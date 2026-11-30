@@ -7,8 +7,8 @@ import { getBlobs } from '../lib/fileStore';
 import { pickLayout, pickPhotos, type PromoLayout } from '../lib/promoPick';
 import { canvasJpeg, renderPromo } from '../lib/promoRender';
 import {
-  deletePromoPhoto, lastUsed, loadPromoCompany, loadPromoNames, loadRouteOptions, promoThumbs, rememberUsed, uploadPromoPhoto,
-  type PromoCompany, type RouteOption,
+  deletePromoPhoto, lastUsed, loadPlates, loadPromoCompany, loadPromoNames, loadRouteOptions, promoThumbs, rememberUsed, uploadPromoPhoto,
+  type PlateOption, type PromoCompany, type RouteOption,
 } from '../lib/promoData';
 
 interface Made { url: string; blob: Blob; file: File; photos: string[]; layout: PromoLayout }
@@ -21,6 +21,8 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [company, setCompany] = useState<PromoCompany | null>(null);
   const [routeId, setRouteId] = useState('');
+  const [plates, setPlates] = useState<PlateOption[]>([]);
+  const [plateId, setPlateId] = useState('');
   const [count, setCount] = useState<2 | 3>(3);
   const [busy, setBusy] = useState<'' | 'make' | 'upload'>('');
   const [made, setMade] = useState<Made | null>(null);
@@ -34,9 +36,9 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
     let alive = true;
     (async () => {
       try {
-        const [list, rs, co] = await Promise.all([loadPromoNames(tenantId), loadRouteOptions(), loadPromoCompany()]);
+        const [list, rs, co, pl] = await Promise.all([loadPromoNames(tenantId), loadRouteOptions(), loadPromoCompany(), loadPlates()]);
         if (!alive) return;
-        setNames(list); setRoutes(rs); setCompany(co);
+        setNames(list); setRoutes(rs); setCompany(co); setPlates(pl);
       } catch (e) { if (alive) toast('error', errMsg(e)); }
     })();
     return () => { alive = false; };
@@ -54,6 +56,7 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
   if (!tenantId) return <p className="card muted">Chưa có nhà xe.</p>;
   const total = names?.length ?? 0;
   const route = routes.find((r) => r.id === routeId) ?? null;
+  const plate = plates.find((x) => x.id === plateId)?.plate;
 
   async function make() {
     if (!tenantId || !names || !company) return;
@@ -80,6 +83,7 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
         price: route?.price ?? undefined,
         hotline: company.hotline,
         logo,
+        plate,
       });
       const blob = await canvasJpeg(canvas);
       photos.forEach((p) => p.close());
@@ -135,6 +139,13 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
           <select value={routeId} onChange={(e) => setRouteId(e.target.value)}>
             <option value="">Không ghi tuyến (chỉ tên nhà xe)</option>
             {routes.map((r) => <option key={r.id} value={r.id}>{r.label}{r.price == null ? ' (chưa có giá)' : ''}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span>Biển số xe ghi lên ảnh (không bắt buộc)</span>
+          <select value={plateId} onChange={(e) => setPlateId(e.target.value)}>
+            <option value="">Không ghi biển số</option>
+            {plates.map((x) => <option key={x.id} value={x.id}>{x.plate}</option>)}
           </select>
         </label>
         {route && route.price == null && <p className="muted small">Tuyến này chưa có giá vé áp dụng hôm nay nên ảnh không ghi giá.</p>}

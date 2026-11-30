@@ -7,6 +7,7 @@ export interface PromoText {
   price?: number;               // giá vé từ (đồng)
   hotline?: string;
   logo?: ImageBitmap | null;    // logo đã giải mã (trống thì không vẽ)
+  plate?: string;               // biển số xe đã chọn (trống thì không vẽ)
 }
 
 export const PROMO_W = 1080;
@@ -95,6 +96,9 @@ export function renderPromo(photos: ImageBitmap[], layout: PromoLayout, text: Pr
   drawLines(ctx, wrapLines(ctx, text.company.toUpperCase(), headW, 2), pad, pad + 46, 56);
   ctx.shadowBlur = 0;
 
+  // Biển số xe (kiểu biển nền vàng chữ đen) đặt dưới tên nhà xe
+  if (text.plate) drawPlate(ctx, text.plate, pad, pad + 46 + 56 * 2 + 30);
+
   // Chữ dưới cùng, xếp từ dưới lên: hotline → giá → tên tuyến → nhãn "TUYẾN XE"
   const contentW = PROMO_W - pad * 2;
   let base = PROMO_H - 64;
@@ -121,6 +125,31 @@ export function renderPromo(photos: ImageBitmap[], layout: PromoLayout, text: Pr
     ctx.fillText('TUYẾN XE', pad, first - 66);
   }
   return c;
+}
+
+/** Biển số: khung vàng, viền đen, chữ đen đậm; ghi đúng biển số trong hồ sơ xe */
+export function drawPlate(ctx: CanvasRenderingContext2D, plate: string, x: number, y: number) {
+  const text = plate.toUpperCase();
+  const size = 66;
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = Math.max(320, Math.ceil(ctx.measureText(text).width) + 56);
+  const h = 104;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ffd400';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 14);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#111111';
+  ctx.stroke();
+  ctx.fillStyle = '#111111';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + w / 2, y + h / 2 + 2);
+  ctx.restore();
 }
 
 /** Ảnh JPEG để tải về / chia sẻ */

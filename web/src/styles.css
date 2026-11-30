@@ -2117,3 +2117,23 @@ body.has-music-big .content { padding-bottom: 270px; }
   font-size: 11px; line-height: 18px; text-align: center; animation: nav-blink 1s ease-in-out infinite; }
 @keyframes nav-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .side-link.nav-alert i, .nav-badge { animation: none; } }
+
+/* Bộ hồ sơ bảo dưỡng 2026: bảo hành, giao việc BM-04, cảnh báo */
+.warn-text { color: var(--warn-text); }
+.rep-warranty { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 10px; }
+.rep-warranty > p { grid-column: 1 / -1; margin: 0; }
+.rep-sub { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-left: 4px; }
+.rep-sub > label { display: block; margin: 0; min-width: 0; font-size: .85rem; }
+.rep-sub > label > span { display: block; color: var(--muted); font-size: .78rem; margin-bottom: 2px; }
+.rep-sub input { width: 100%; min-width: 0; }
+.bm-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.bm-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.bm-checks label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.bm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.bm-grid > .bm-wide { grid-column: 1 / -1; }
+.bm-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.bm-table th, .bm-table td { border: 1px solid var(--line); padding: 6px; vertical-align: middle; text-align: left; }
+.bm-table input, .bm-table select { width: 100%; min-width: 0; }
+@media (max-width: 720px) {
+  .rep-sub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

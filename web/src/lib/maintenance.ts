@@ -8,6 +8,10 @@ import { rpc, supabase } from './supabase';
 export interface MaintCfg { km: number; months: number; warnKm: number; warnDays: number }
 export const MAINT_KEYS = { km: 'bao_duong.chu_ky_km', months: 'bao_duong.chu_ky_thang', warnKm: 'bao_duong.bao_truoc_km', warnDays: 'bao_duong.bao_truoc_ngay' } as const;
 export const MAINT_DEFAULT: MaintCfg = { km: 10000, months: 3, warnKm: 1000, warnDays: 15 };
+/** Khuyến nghị nội bộ trong Bộ hồ sơ 2026 (HS-02): 4.000 km hoặc 3 tháng. Đặt dài hơn thì app cảnh báo. */
+export const LONG_CYCLE = { km: 4000, months: 3 } as const;
+export const isLongCycle = (c: MaintCfg) => c.km > LONG_CYCLE.km || c.months > LONG_CYCLE.months;
+const NOTE_KEY = 'bao_duong.chu_ky_hang';
 export interface MaintRow { vehicle_id: string; last_on: string | null; last_odo: number | null; last_code: string | null; km_since: number | null }
 export type MaintState = 'qua_han' | 'sap_den' | 'con_han' | 'chua_co';
 export interface Maint { row: MaintRow; state: MaintState; dueOn: string | null; daysLeft: number | null; kmLeft: number | null; dueOdo: number | null; text: string }
@@ -29,6 +33,15 @@ export async function loadMaintCfg(): Promise<MaintCfg> {
   const get = (k: string, d: number) => { const v = Number(((data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value); return Number.isFinite(v) && v >= 0 ? v : d; };
   return { km: get(MAINT_KEYS.km, MAINT_DEFAULT.km), months: get(MAINT_KEYS.months, MAINT_DEFAULT.months),
     warnKm: get(MAINT_KEYS.warnKm, MAINT_DEFAULT.warnKm), warnDays: get(MAINT_KEYS.warnDays, MAINT_DEFAULT.warnDays) };
+}
+/** Ghi chú chu kỳ bảo dưỡng theo hãng xe (ô nhập tự do, dùng để đối chiếu với khuyến nghị nội bộ). */
+export async function loadMaintNote(): Promise<string> {
+  const { data } = await supabase.from('tenant_settings').select('value').eq('key', NOTE_KEY).maybeSingle();
+  return typeof data?.value === 'string' ? data.value : '';
+}
+export async function saveMaintNote(text: string): Promise<void> {
+  const { error } = await supabase.from('tenant_settings').upsert({ key: NOTE_KEY, value: text.trim().slice(0, 300) }, { onConflict: 'tenant_id,key' });
+  if (error) throw new Error(error.message);
 }
 export async function saveMaintCfg(c: MaintCfg): Promise<void> {
   const rows = (Object.keys(MAINT_KEYS) as (keyof MaintCfg)[]).map((k) => ({ key: MAINT_KEYS[k], value: Math.round(c[k]) }));
@@ -58,7 +71,7 @@ export const byUrgency = (a: Maint, b: Maint) => ORDER[a.state] - ORDER[b.state]
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 /** Các ngày dự kiến bảo dưỡng trong năm (theo chu kỳ tháng, từ hạn kế tiếp). */
-function planDates(m: Maint, c: MaintCfg, year: number): string[] {
+export function planDates(m: Maint, c: MaintCfg, year: number): string[] {
   const out: string[] = [];
   let d = m.dueOn ?? `${year}-01-01`;
   if (!m.dueOn) { out.push('Bảo dưỡng ngay để lấy mốc'); return out; }

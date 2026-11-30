@@ -16,7 +16,7 @@ export const DOC_COLS = 'id, vehicle_id, staff_id, doc_type, doc_no, issuer, iss
 
 export const SHORT: Record<string, string> = {
   dang_ky: 'Đăng ký', kiem_dinh: 'Kiểm định', bh_tnds: 'BH TNDS', bh_vat_chat: 'BH vật chất', bh_hanh_khach: 'BH hành khách',
-  phu_hieu: 'Phù hiệu', hop_dong_thue: 'HĐ thuê', cai_tao: 'Cải tạo',
+  phu_hieu: 'Phù hiệu', hop_dong_thue: 'HĐ thuê', cai_tao: 'Cải tạo', binh_chua_chay: 'Bình chữa cháy', bua_thoat_hiem: 'Búa thoát hiểm',
   cccd: 'CCCD', gplx: 'GPLX', kham_suc_khoe: 'Khám sức khỏe', tap_huan: 'Tập huấn', hop_dong_ld: 'HĐ lao động',
 };
 

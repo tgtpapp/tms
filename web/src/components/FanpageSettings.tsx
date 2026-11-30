@@ -9,6 +9,10 @@ interface Post { id: string; kind: 'tuan' | 'tay'; status: string; content: stri
 interface Inbox { id: string; channel: 'tin_nhan' | 'binh_luan'; sender_name: string | null; message: string; state: string; reply: string | null; reply_error: string | null; received_at: string }
 interface Qa { id: string; question: string; answer: string; status: string; hits: number }
 interface PageOpt { id: string; name: string }
+interface AppStatus {
+  source: 'rieng' | 'nen_tang' | 'chua_co'; app_id: string | null; has_secret: boolean; verify_token: string | null;
+  callback_url: string; connected: boolean; connected_app: string | null;
+}
 
 const POST_STATUS: Record<string, string> = { nhap: 'Nháp', da_duyet: 'Đã duyệt, chờ đến giờ', da_dang: 'Đã đăng', bo_qua: 'Bỏ qua', loi: 'Lỗi' };
 const INBOX_STATE: Record<string, string> = {
@@ -28,6 +32,8 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
   const [drafts, setDrafts] = useState<Record<string, { content: string; when: string }>>({});
   const [replies, setReplies] = useState<Record<string, { text: string; keep: boolean }>>({});
   const [newPost, setNewPost] = useState({ content: '', when: '' });
+  const [app, setApp] = useState<AppStatus | null>(null);
+  const [appForm, setAppForm] = useState({ app_id: '', app_secret: '' });
 
   const load = useCallback(async () => {
     try {
@@ -44,10 +50,15 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
       setPosts((p.data ?? []) as Post[]);
       setInbox((i.data ?? []) as Inbox[]);
       setQa((q.data ?? []) as Qa[]);
+      if (canEdit) {
+        const a = await fanpageCall<AppStatus>({ action: 'app_status' });
+        setApp(a);
+        setAppForm((f) => (f.app_id ? f : { app_id: a.source === 'rieng' ? a.app_id ?? '' : '', app_secret: '' }));
+      }
     } catch (e) {
       toast('error', errMsg(e));
     }
-  }, [toast]);
+  }, [toast, canEdit]);
 
   useEffect(() => {
     // Meta chuyển về app sau khi nhà xe cấp quyền: chọn Fanpage cần kết nối
@@ -123,6 +134,53 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
     <section className="card form">
       <h2>Fanpage Facebook</h2>
       {!st && <p className="muted">Đang tải…</p>}
+
+      {canEdit && app && (
+        <>
+          <h3>Ứng dụng Meta</h3>
+          {app.source === 'rieng' && <p className="small">Đang dùng ứng dụng riêng của nhà xe, App ID <b>{app.app_id}</b>.</p>}
+          {app.source === 'nen_tang' && <p className="small">Đang dùng ứng dụng của nền tảng. Nếu nhà xe muốn dùng ứng dụng Meta riêng của mình, nhập bên dưới.</p>}
+          {app.source === 'chua_co' && <p className="small">Chưa có ứng dụng Meta. Nhập App ID và App Secret của ứng dụng bên dưới.</p>}
+          {app.source === 'rieng' && (
+            <div className="small">
+              <p>Dán vào Meta: <b>Callback URL</b> và <b>Valid OAuth Redirect URI</b></p>
+              <p><code>{app.callback_url}</code></p>
+              <p><b>Verify token</b> (ô Verify token của Webhooks): <code>{app.verify_token}</code></p>
+            </div>
+          )}
+          <ol className="small muted">
+            <li>Trên developers.facebook.com, tạo ứng dụng loại Business, thêm Facebook Login và Webhooks.</li>
+            <li>Facebook Login › Cài đặt: dán Callback URL vào Valid OAuth Redirect URI.</li>
+            <li>Webhooks › đối tượng Page: dán Callback URL và Verify token; bật trường messages và feed.</li>
+            <li>Cài đặt › Cơ bản: lấy App ID và App Secret rồi nhập bên dưới.</li>
+            <li>Thêm quản trị viên Fanpage làm vai trò trên ứng dụng (khi ứng dụng còn ở chế độ phát triển).</li>
+          </ol>
+          <label>App ID
+            <input inputMode="numeric" value={appForm.app_id} onChange={(e) => setAppForm({ ...appForm, app_id: e.target.value.trim() })} />
+          </label>
+          <label>App Secret
+            <input type="password" autoComplete="off" value={appForm.app_secret}
+              placeholder={app.has_secret ? 'Đã lưu. Để trống nếu không đổi' : 'Dán App Secret'}
+              onChange={(e) => setAppForm({ ...appForm, app_secret: e.target.value.trim() })} />
+          </label>
+          <div className="actions">
+            <button className="btn primary" disabled={busy || !appForm.app_id || (!appForm.app_secret && !app.has_secret)} onClick={() => {
+              const f = appForm;
+              void run(async () => {
+                await fanpageCall({ action: 'app_save', app_id: f.app_id, app_secret: f.app_secret });
+                setAppForm({ app_id: f.app_id, app_secret: '' });
+              }, 'Đã lưu ứng dụng Meta');
+            }}>Lưu ứng dụng Meta</button>
+            {app.source === 'rieng' && (
+              <button className="btn small link" disabled={busy} onClick={() => void run(async () => {
+                await fanpageCall({ action: 'app_clear' });
+                setAppForm({ app_id: '', app_secret: '' });
+              }, 'Đã bỏ ứng dụng riêng, dùng ứng dụng của nền tảng')}>Bỏ ứng dụng riêng</button>
+            )}
+          </div>
+          {app.connected && <p className="small muted">Đang kết nối Fanpage. Ngắt kết nối trước khi đổi hoặc bỏ ứng dụng Meta.</p>}
+        </>
+      )}
 
       {st && (st.connected ? (
         <div className="item-head">

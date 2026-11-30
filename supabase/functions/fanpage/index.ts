@@ -1,8 +1,9 @@
 // Edge Function: Fanpage Facebook của nhà xe.
-//   GET  ?hub.mode=subscribe&hub.verify_token=…   → Meta xác minh địa chỉ webhook (FANPAGE_VERIFY_TOKEN)
+//   GET  ?hub.mode=subscribe&hub.verify_token=…   → Meta xác minh địa chỉ webhook (mã của nền tảng hoặc của một nhà xe)
 //   GET  ?code=&state=                             → Meta chuyển về sau khi nhà xe cấp quyền → lưu danh sách Fanpage, quay lại app
-//   POST (có X-Hub-Signature-256)                  → Meta gửi tin nhắn / bình luận mới (kiểm chữ ký bằng FANPAGE_APP_SECRET)
+//   POST (có X-Hub-Signature-256)                  → Meta gửi tin nhắn / bình luận mới (kiểm chữ ký bằng khóa của ứng dụng đã kết nối Fanpage)
 //   POST {action: connect | pages | pick | disconnect | send_now | draft_week} → nhân viên nhà xe (có phiên đăng nhập)
+//   POST {action: app_status | app_save | app_clear}  → ứng dụng Meta riêng của nhà xe (cần quyền sửa cài đặt)
 //   POST {action: cron, secret}                    → việc nền 5 phút/lần (gửi trả lời đã duyệt, đăng bài đến giờ, soạn bài tuần)
 // Mã truy cập Fanpage chỉ đọc / ghi bằng service_role, không bao giờ trả về trình duyệt.
 // Trả lời tự động chỉ cho: giá vé, hotline, địa chỉ (từ dữ liệu nhà xe) và câu mẫu đã duyệt. Còn lại vào hàng chờ.
@@ -11,7 +12,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import {
   addressReply, bestQa, classify, fareReply, GRAPH, hotlineReply, parseWebhook, pickPhotos, postSlots, randomToken,
-  safeEqual, verifySignature, weekKey, weeklyPostText, type InEvent, type QaRow, type RouteFare, type RouteTimes,
+  safeEqual, validAppId, validAppSecret, verifySignature, weekKey, weeklyPostText, type InEvent, type QaRow, type RouteFare, type RouteTimes,
 } from '../_shared/fanpage.ts';
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
 
@@ -22,7 +23,8 @@ const APP_ID = Deno.env.get('FANPAGE_APP_ID') ?? '';
 const APP_SECRET = Deno.env.get('FANPAGE_APP_SECRET') ?? '';
 const VERIFY_TOKEN = Deno.env.get('FANPAGE_VERIFY_TOKEN') ?? '';
 const REDIRECT_URI = Deno.env.get('FANPAGE_REDIRECT_URI') || `${SUPABASE_URL}/functions/v1/fanpage`;
-const OAUTH_SCOPES = 'pages_show_list,pages_messaging,pages_manage_metadata,pages_manage_posts,pages_read_engagement';
+// pages_manage_engagement: trả lời bình luận (cần App Review khi dùng cho Fanpage không thuộc app)
+const OAUTH_SCOPES = 'pages_show_list,pages_messaging,pages_manage_metadata,pages_manage_posts,pages_read_engagement,pages_manage_engagement';
 const STATE_TTL_MS = 15 * 60_000;
 
 const CORS = {
@@ -56,11 +58,43 @@ async function graph(path: string, o: GraphOpts = {}): Promise<Record<string, an
   return j;
 }
 
-interface Conn { page_id: string; page_name: string | null; page_token: string }
+interface Conn { page_id: string; page_name: string | null; page_token: string; app_id: string | null }
 
 async function connOf(tenant: string): Promise<Conn | null> {
-  const c = await db.from('fanpage_connections').select('page_id, page_name, page_token').eq('tenant_id', tenant).maybeSingle();
+  const c = await db.from('fanpage_connections').select('page_id, page_name, page_token, app_id').eq('tenant_id', tenant).maybeSingle();
   return (c.data as Conn | null) ?? null;
+}
+
+// ------------------------------------------------------------------ ứng dụng Meta (của nền tảng hoặc riêng từng nhà xe)
+interface OwnApp { app_id: string; app_secret: string; verify_token: string }
+interface AppCred { app_id: string; secret: string; source: 'rieng' | 'nen_tang' }
+
+async function ownApp(tenant: string): Promise<OwnApp | null> {
+  const r = await db.from('fanpage_apps').select('app_id, app_secret, verify_token').eq('tenant_id', tenant).maybeSingle();
+  return (r.data as OwnApp | null) ?? null;
+}
+
+/** Ứng dụng dùng để kết nối Fanpage của nhà xe: ứng dụng riêng nếu có, không thì ứng dụng của nền tảng. */
+async function appFor(tenant: string): Promise<AppCred | null> {
+  const own = await ownApp(tenant);
+  if (own) return { app_id: own.app_id, secret: own.app_secret, source: 'rieng' };
+  if (APP_ID && APP_SECRET) return { app_id: APP_ID, secret: APP_SECRET, source: 'nen_tang' };
+  return null;
+}
+
+/** App Secret của một ứng dụng. Ứng dụng riêng chỉ đọc được khi thuộc đúng nhà xe đó. */
+async function secretOfApp(appId: string, tenant: string): Promise<string | null> {
+  if (APP_ID && appId === APP_ID) return APP_SECRET || null;
+  const r = await db.from('fanpage_apps').select('app_secret').eq('tenant_id', tenant).eq('app_id', appId).maybeSingle();
+  return (r.data as { app_secret: string } | null)?.app_secret ?? null;
+}
+
+/** Mã xác minh webhook: của nền tảng, hoặc của một nhà xe đã cấu hình ứng dụng riêng. */
+async function verifyTokenOk(token: string): Promise<boolean> {
+  if (!token) return false;
+  if (VERIFY_TOKEN && safeEqual(token, VERIFY_TOKEN)) return true;
+  const r = await db.from('fanpage_apps').select('tenant_id').eq('verify_token', token).maybeSingle();
+  return r.data !== null;
 }
 
 async function audit(tenant: string, actor: string | null, action: string, name: string | null) {
@@ -84,12 +118,13 @@ async function who(req: Request): Promise<Me | null> {
 }
 
 async function connect(me: Me, returnUrl: string) {
-  if (!APP_ID) throw new FanError(503, 'Chưa cấu hình ứng dụng Meta trên máy chủ');
+  const cred = await appFor(me.tenant!);
+  if (!cred) throw new FanError(503, 'Chưa có ứng dụng Meta cho nhà xe. Nhập App ID và App Secret ở mục Ứng dụng Meta.');
   const state = randomToken();
-  const ins = await db.from('fanpage_oauth_states').insert({ state, tenant_id: me.tenant, user_id: me.userId, return_url: returnUrl });
+  const ins = await db.from('fanpage_oauth_states').insert({ state, tenant_id: me.tenant, user_id: me.userId, return_url: returnUrl, app_id: cred.app_id });
   if (ins.error) throw new FanError(400, 'Địa chỉ quay lại không hợp lệ (phải bắt đầu bằng https://)');
   const u = new URL('https://www.facebook.com/v21.0/dialog/oauth');
-  u.searchParams.set('client_id', APP_ID);
+  u.searchParams.set('client_id', cred.app_id);
   u.searchParams.set('redirect_uri', REDIRECT_URI);
   u.searchParams.set('state', state);
   u.searchParams.set('response_type', 'code');
@@ -98,8 +133,8 @@ async function connect(me: Me, returnUrl: string) {
 }
 
 async function stateFor(me: Me, state: string) {
-  const s = await db.from('fanpage_oauth_states').select('user_id, tenant_id, pages, created_at').eq('state', state).maybeSingle();
-  const row = s.data as { user_id: string; tenant_id: string; pages: { id: string; name: string; token: string }[] | null; created_at: string } | null;
+  const s = await db.from('fanpage_oauth_states').select('user_id, tenant_id, pages, created_at, app_id').eq('state', state).maybeSingle();
+  const row = s.data as { user_id: string; tenant_id: string; pages: { id: string; name: string; token: string }[] | null; created_at: string; app_id: string | null } | null;
   if (!row || row.user_id !== me.userId || row.tenant_id !== me.tenant) throw new FanError(404, 'Phiên kết nối không còn hiệu lực');
   if (Date.now() - new Date(row.created_at).getTime() > STATE_TTL_MS) {
     await db.from('fanpage_oauth_states').delete().eq('state', state);
@@ -122,7 +157,7 @@ async function pick(me: Me, state: string, pageId: string) {
   // 2) lưu kết nối (mỗi nhà xe một Fanpage; mỗi Fanpage chỉ thuộc một nhà xe)
   const up = await db.from('fanpage_connections').upsert({
     tenant_id: me.tenant, page_id: page.id, page_name: page.name, page_token: page.token,
-    connected_by: me.userId, connected_at: new Date().toISOString(),
+    app_id: row.app_id, connected_by: me.userId, connected_at: new Date().toISOString(),
   }, { onConflict: 'tenant_id' });
   if (up.error) throw new FanError(409, 'Fanpage này đã kết nối với nhà xe khác');
   await db.from('fanpage_oauth_states').delete().eq('state', state);
@@ -144,8 +179,8 @@ async function disconnect(me: Me) {
 async function oauthCallback(url: URL): Promise<Response> {
   const state = url.searchParams.get('state') ?? '';
   const s = state
-    ? ((await db.from('fanpage_oauth_states').select('state, return_url, created_at').eq('state', state).maybeSingle()).data as
-      { state: string; return_url: string; created_at: string } | null)
+    ? ((await db.from('fanpage_oauth_states').select('state, return_url, created_at, app_id, tenant_id').eq('state', state).maybeSingle()).data as
+      { state: string; return_url: string; created_at: string; app_id: string | null; tenant_id: string } | null)
     : null;
   if (!s) return new Response('Phiên kết nối không còn hiệu lực. Quay lại app và bấm Kết nối lại.', { status: 400 });
   const back = (q: string) => Response.redirect(`${s.return_url}${s.return_url.includes('?') ? '&' : '?'}${q}`, 302);
@@ -159,9 +194,12 @@ async function oauthCallback(url: URL): Promise<Response> {
     return back('fanpage=huy');
   }
   try {
-    const short = await graph('/oauth/access_token', { params: { client_id: APP_ID, client_secret: APP_SECRET, redirect_uri: REDIRECT_URI, code } });
+    const appId = s.app_id ?? APP_ID;
+    const secret = await secretOfApp(appId, s.tenant_id);
+    if (!secret) throw new FanError(503, 'Thiếu App Secret của ứng dụng Meta');
+    const short = await graph('/oauth/access_token', { params: { client_id: appId, client_secret: secret, redirect_uri: REDIRECT_URI, code } });
     const long = await graph('/oauth/access_token', {
-      params: { grant_type: 'fb_exchange_token', client_id: APP_ID, client_secret: APP_SECRET, fb_exchange_token: String(short.access_token) },
+      params: { grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: String(short.access_token) },
     });
     const accts = await graph('/me/accounts', { token: String(long.access_token), params: { fields: 'id,name,access_token', limit: '100' } });
     const pages = ((accts.data ?? []) as { id: string; name: string; access_token: string }[])
@@ -371,17 +409,85 @@ async function draftWeek(tenant: string, now = new Date()): Promise<{ made: numb
   return { made: rows.length };
 }
 
+// ------------------------------------------------------------------ ứng dụng Meta riêng của nhà xe
+/** Trạng thái để hiển thị. Không bao giờ trả App Secret; mã xác minh chỉ trả cho người có quyền sửa. */
+async function appStatus(me: Me) {
+  const own = await ownApp(me.tenant!);
+  const c = await connOf(me.tenant!);
+  return {
+    source: own ? 'rieng' : (APP_ID && APP_SECRET ? 'nen_tang' : 'chua_co'),
+    app_id: own?.app_id ?? (APP_ID || null),
+    has_secret: own !== null,
+    verify_token: own?.verify_token ?? null,
+    callback_url: REDIRECT_URI,
+    connected: c !== null,
+    connected_app: c ? (c.app_id ?? APP_ID) : null,
+  };
+}
+
+async function auditApp(tenant: string, actor: string, action: string, appId: string | null) {
+  await db.from('audit_logs').insert({ tenant_id: tenant, actor_id: actor, action, entity: 'fanpage_apps', entity_id: tenant,
+    detail: { app_id: appId } });
+}
+
+async function appSave(me: Me, body: Record<string, any>) {
+  const appId = String(body.app_id ?? '').trim();
+  const secret = String(body.app_secret ?? '').trim();
+  if (!validAppId(appId)) throw new FanError(400, 'App ID phải là dãy chữ số');
+  if (APP_ID && appId === APP_ID) throw new FanError(400, 'Đây là ứng dụng của nền tảng, không cần nhập');
+  const own = await ownApp(me.tenant!);
+  const c = await connOf(me.tenant!);
+  // Fanpage đang kết nối bằng ứng dụng khác thì phải ngắt trước, tránh webhook của Fanpage không còn khớp khóa
+  if (c && (c.app_id ?? APP_ID) !== appId) throw new FanError(409, 'Ngắt kết nối Fanpage hiện tại trước khi đổi ứng dụng Meta');
+  if (secret && !validAppSecret(secret)) throw new FanError(400, 'App Secret không đúng định dạng');
+  if (!secret && (!own || own.app_id !== appId)) throw new FanError(400, 'Nhập App Secret của ứng dụng');
+  const up = await db.from('fanpage_apps').upsert({
+    tenant_id: me.tenant, app_id: appId, app_secret: secret || own!.app_secret,
+    verify_token: own?.verify_token ?? randomToken(24), updated_by: me.userId, updated_at: new Date().toISOString(),
+  }, { onConflict: 'tenant_id' });
+  if (up.error) throw new FanError(500, 'Không lưu được ứng dụng Meta');
+  await auditApp(me.tenant!, me.userId, 'fanpage_app_save', appId);
+  return appStatus(me);
+}
+
+async function appClear(me: Me) {
+  const c = await connOf(me.tenant!);
+  if (c && (c.app_id ?? APP_ID) !== APP_ID) throw new FanError(409, 'Ngắt kết nối Fanpage trước khi bỏ ứng dụng riêng');
+  await db.from('fanpage_apps').delete().eq('tenant_id', me.tenant!);
+  await auditApp(me.tenant!, me.userId, 'fanpage_app_clear', null);
+  return appStatus(me);
+}
+
 // ------------------------------------------------------------------ đầu vào
+/** Nhận webhook: kiểm chữ ký bằng khóa của ứng dụng đang kết nối các Fanpage trong sự kiện. */
 async function webhook(raw: string, sig: string | null): Promise<Response> {
-  if (!(await verifySignature(APP_SECRET, raw, sig))) return json(401, { error: 'Chữ ký không hợp lệ' });
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return json(400, { error: 'Dữ liệu không hợp lệ' }); }
+  const events = parseWebhook(body);
+  const pageIds = [...new Set(events.map((e) => e.page_id))];
+  const conns = (pageIds.length === 0 ? [] : ((await db.from('fanpage_connections').select('page_id, tenant_id, app_id').in('page_id', pageIds)).data ?? [])) as
+    { page_id: string; tenant_id: string; app_id: string | null }[];
+  // Khóa có thể dùng để kiểm chữ ký: ứng dụng của nền tảng và ứng dụng riêng của các nhà xe liên quan
+  const keys = new Map<string, string>();   // App Secret → App ID
+  if (APP_ID && APP_SECRET) keys.set(APP_SECRET, APP_ID);
+  for (const c of conns) {
+    const appId = c.app_id ?? APP_ID;
+    const secret = appId ? await secretOfApp(appId, c.tenant_id) : null;
+    if (secret) keys.set(secret, appId);
+  }
+  let appOk: string | null = null;
+  for (const [secret, appId] of keys) {
+    if (await verifySignature(secret, raw, sig)) { appOk = appId; break; }
+  }
+  if (appOk === null) return json(401, { error: 'Chữ ký không hợp lệ' });
+
   const byPage = new Map<string, InEvent[]>();
-  for (const e of parseWebhook(body)) byPage.set(e.page_id, [...(byPage.get(e.page_id) ?? []), e]);
-  for (const [pid, evs] of byPage) {
-    const c = await db.from('fanpage_connections').select('tenant_id').eq('page_id', pid).maybeSingle();
-    if (!c.data) continue;                         // Fanpage chưa kết nối với nhà xe nào
-    try { await ingest(String((c.data as { tenant_id: string }).tenant_id), evs); }
+  for (const e of events) byPage.set(e.page_id, [...(byPage.get(e.page_id) ?? []), e]);
+  for (const c of conns) {
+    if ((c.app_id ?? APP_ID) !== appOk) continue;   // sự kiện của ứng dụng khác không được xử lý trong lần gọi này
+    const evs = byPage.get(c.page_id);
+    if (!evs) continue;
+    try { await ingest(c.tenant_id, evs); }
     catch (e) { console.error('fanpage ingest', e instanceof Error ? e.message : 'lỗi'); }
   }
   return json(200, { ok: true });   // Meta cần 200 để không gửi lại
@@ -415,7 +521,7 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     if (req.method === 'GET') {
       if (url.searchParams.get('hub.mode') === 'subscribe') {
-        const ok = VERIFY_TOKEN !== '' && safeEqual(url.searchParams.get('hub.verify_token') ?? '', VERIFY_TOKEN);
+        const ok = await verifyTokenOk(url.searchParams.get('hub.verify_token') ?? '');
         return ok ? new Response(url.searchParams.get('hub.challenge') ?? '', { status: 200 }) : new Response('Sai mã xác minh', { status: 403 });
       }
       if (url.searchParams.get('state')) return await oauthCallback(url);
@@ -445,6 +551,9 @@ Deno.serve(async (req) => {
         return json(200, { ok: true, ...s, ...p });
       }
       case 'draft_week': return json(200, await draftWeek(me.tenant));
+      case 'app_status': return json(200, await appStatus(me));
+      case 'app_save': return json(200, await appSave(me, body));
+      case 'app_clear': return json(200, await appClear(me));
       default: return json(400, { error: 'Thao tác không hợp lệ' });
     }
   } catch (e) {

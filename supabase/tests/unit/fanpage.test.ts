@@ -2,7 +2,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   addressReply, bestQa, classify, fareReply, fold, hotlineReply, money, parseWebhook, pickPhotos, postSlots,
-  similarity, verifySignature, weekKey, weeklyPostText,
+  similarity, validAppId, validAppSecret, verifySignature, weekKey, weeklyPostText,
 } from '../../functions/_shared/fanpage.ts';
 
 Deno.test('Chuẩn hóa tiếng Việt: bỏ dấu, đ → d, gọn khoảng trắng', () => {
@@ -137,4 +137,13 @@ Deno.test('Tuần ISO và giờ đăng theo giờ Việt Nam', () => {
   const [wed, sat] = postSlots(new Date('2026-11-30T03:00:00Z'));
   assertEquals(wed!.toISOString(), '2026-12-02T12:00:00.000Z');   // thứ Tư 19:00 VN
   assertEquals(sat!.toISOString(), '2026-12-05T12:00:00.000Z');   // thứ Bảy 19:00 VN
+});
+
+Deno.test('Ứng dụng Meta riêng: App ID là chữ số, App Secret không có khoảng trắng', () => {
+  assert(validAppId('1234567890'));
+  assert(!validAppId('12ab56'));
+  assert(!validAppId(''));
+  assert(validAppSecret('0123456789abcdef0123456789abcdef'));
+  assert(!validAppSecret('co khoang trang trong secret'));
+  assert(!validAppSecret('ngan'));
 });

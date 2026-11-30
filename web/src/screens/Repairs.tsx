@@ -13,7 +13,6 @@ import { profileChanged } from '../lib/profileAutoArchive';
 import { PaperView } from '../components/ProfilePapers';
 import { addMonths, byUrgency, dmy, isLongCycle, LONG_CYCLE, loadMaint, loadMaintNote, maintPlanPages, saveMaintCfg, saveMaintNote, saveMaintPlan, type Maint, type MaintCfg } from '../lib/maintenance';
 import { OrderPapers, type PapersOrder } from '../components/MaintPapers';
-import { DailyCheck } from '../components/DailyCheck';
 import type { Acc, PreCheck, Req } from '../lib/maintForms';
 import { loadYear, saveYearPdf, yearPages } from '../lib/maintYear';
 import type { Page } from '../lib/profilePapers';
@@ -68,7 +67,6 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   const [papers, setPapers] = useState<Order | null>(null);
   const [curOdo, setCurOdo] = useState<Record<string, number>>({});
   const [drivers, setDrivers] = useState<Drv[]>([]);
-  const canDaily = perms.has('vehicle.manage') || perms.has('trip.manage');
   const [yearPack, setYearPack] = useState<{ pages: Page[]; year: number } | null>(null);
   const [yearBusy, setYearBusy] = useState(false);
   async function openYear() {
@@ -181,9 +179,6 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
           {month && <button className="btn small link" onClick={() => setMonth('')}>Xem mọi tháng</button>}
         </div>
       </section>
-      {canDaily && ctx.tenant_id && (
-        <DailyCheck tenantId={ctx.tenant_id} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} canEdit={canDaily} vehicles={vehicles} drivers={drivers} />
-      )}
       {(canEdit || perms.has('repair.view_all')) && (
         <MaintPlan ctx={ctx} canEdit={canEdit} canCfg={perms.has('settings.edit')} plate={plate} tick={maintTick}
           onRecord={(vehicle_id) => open(null, { vehicle_id, kind: 'bao_duong' })} />

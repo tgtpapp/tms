@@ -28,7 +28,7 @@ Theo Bộ hồ sơ kế hoạch bảo dưỡng kỹ thuật và sửa chữa ph�
 
 | Biểu mẫu | Nằm ở đâu trong app | Trạng thái |
 | --- | --- | --- |
-| BM-01 Kiểm tra trước chuyến (12 hạng mục) | Không còn trong mục Sửa chữa. Việc kiểm tra trước chuyến nằm ở Điều hành › An toàn giao thông › Checklist trước chuyến | Đã chuyển sang Điều hành (biểu mẫu BM-01 in trắng vẫn có trong Bộ hồ sơ năm) |
+| BM-01 Kiểm tra trước chuyến (12 hạng mục) | Không còn trong mục Sửa chữa. Việc kiểm tra trước chuyến nằm ở Điều hành › An toàn giao thông › Checklist trước chuyến | Đã chuyển sang Điều hành; không còn biểu mẫu BM-01 trong Bộ hồ sơ năm |
 | BM-02 Kiểm tra trước bảo dưỡng | Sửa chữa › phiếu › Biên bản | Có |
 | BM-03 Đề nghị sửa chữa (mức ưu tiên, phê duyệt) | Sửa chữa › phiếu › Biên bản | Có, người quản lý ghi thay lái xe (chưa có lái xe tự gửi) |
 | BM-04 Giao việc (người thực hiện, phụ tùng cũ, phát sinh được duyệt) | Sửa chữa › phiếu (từng dòng) và Biên bản | Có |

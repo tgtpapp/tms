@@ -1,4 +1,4 @@
-// Biểu mẫu bảo dưỡng – sửa chữa phương tiện (BM-01 … BM-06) theo Bộ hồ sơ kế hoạch bảo dưỡng 2026.
+// Biểu mẫu bảo dưỡng – sửa chữa phương tiện (BM-02 … BM-06) theo Bộ hồ sơ kế hoạch bảo dưỡng 2026. BM-01 đã chuyển sang Điều hành (Checklist trước chuyến).
 // Mỗi biểu mẫu là một trang A4 dạng HTML để in hoặc lưu PDF. Ô không có số liệu thực tế thì để trống:
 // không điền sẵn biển số, km, ngày, kết quả hay chữ ký.
 import { boss, company, head, signCol, type Boss, type Company } from './profilePapers';
@@ -9,7 +9,7 @@ export async function formCtx(tenantId: string, me: { id: string | null; name: s
   return { co, b };
 }
 
-// ------------------------------------------------------------------ dữ liệu lưu trên phiếu sửa chữa / BM-01
+// ------------------------------------------------------------------ dữ liệu lưu trên phiếu sửa chữa
 /** Trạng thái một dòng kiểm tra: dat = Đạt, khong_dat = Không đạt, null = chưa kiểm tra. */
 export interface CheckItem { no: number; state: 'dat' | 'khong_dat' | null; note: string }
 /** BM-02 – phiếu kiểm tra tình trạng xe trước bảo dưỡng (lưu trong repair_orders.pre_check). */
@@ -23,20 +23,6 @@ export interface Req { no: string; found_by: string; dept: string; description: 
 export interface Acc { on: string; place: string; items: CheckItem[]; conclusion: string; extra: string; docs: string[];
   done_scope: string; condition: string; condition_note: string; parts: string; handover_docs: string[] }
 
-export const BM01_ITEMS = [
-  'Ngoại quan, biển số, kính, gương, cần gạt nước, cửa và lối thoát hiểm',
-  'Lốp, áp suất, độ mòn, nứt/phồng; bánh dự phòng và dụng cụ thay lốp',
-  'Dầu động cơ, nước làm mát, dầu phanh/ly hợp, nước rửa kính; không rò rỉ',
-  'Phanh chính, phanh đỗ, đèn phanh; không có cảnh báo bất thường',
-  'Hệ thống lái, còi, đèn chiếu sáng, đèn tín hiệu, đèn cảnh báo',
-  'Ắc quy, dây điện, dây cu-roa, các đường ống và liên kết',
-  'Động cơ khởi động, tiếng ồn/rung bất thường, khí thải bất thường',
-  'Dây đai an toàn, ghế, tay vịn, cửa lên xuống, búa phá kính/thoát hiểm',
-  'Bình chữa cháy còn hạn, niêm phong/áp suất theo hướng dẫn; dụng cụ y tế và trang bị theo quy định',
-  'Thiết bị giám sát hành trình/camera và thiết bị khác (nếu thuộc diện trang bị) hoạt động',
-  'Sàn, khoang hành khách, khoang hành lý; không có vật cản nguy hiểm',
-  'Giấy tờ xe và giấy tờ cần thiết còn hiệu lực',
-];
 export const BM02_SYSTEMS = [
   'Động cơ, dầu bôi trơn, lọc, làm mát',
   'Hộp số, ly hợp, truyền lực, cầu',
@@ -94,20 +80,6 @@ const itemRows = (items: CheckItem[], labels: string[]) => labels.map((label, i)
   const it = items.find((x) => x.no === i + 1);
   return [String(i + 1), esc(label), box(it?.state === 'dat'), box(it?.state === 'khong_dat'), esc(it?.note ?? '')];
 });
-
-// ------------------------------------------------------------------ BM-01
-export interface Bm01Data { day: string; plate: string; driver: string; route: string; odo: string; items: CheckItem[]; conclusion: string; note: string }
-export function bm01Html(ctx: FormCtx, d: Bm01Data): string {
-  const body = `
-    <p style="margin:4px 0">Ngày: ${fill(dmy(d.day), 90)} &nbsp; Biển số: ${fill(d.plate, 120)} &nbsp; Lái xe: ${fill(d.driver, 160)}</p>
-    <p style="margin:4px 0">Tuyến: ${fill(d.route, 260)} &nbsp; Km đầu ngày: ${fill(d.odo, 120)}</p>
-    ${grid(['STT', 'Hạng mục kiểm tra', 'Đạt', 'Không đạt', 'Ghi chú / xử lý'],
-      itemRows(d.items, BM01_ITEMS), ['6%', '54%', '8%', '10%', '22%'])}
-    <p style="margin:6px 0">Kết luận: ${check(d.conclusion === 'du_dieu_kien', 'Đủ điều kiện khai thác')}${check(d.conclusion === 'khong_du_dieu_kien', 'Không đủ điều kiện – yêu cầu khắc phục/đưa xe kiểm tra')}</p>
-    <p style="margin:4px 0">Hư hỏng/kiến nghị: ${fill(d.note, 380)}</p>
-    ${signRow([['LÁI XE KIỂM TRA', '(Ký, ghi rõ họ tên)'], ['NGƯỜI TIẾP NHẬN / ĐIỀU HÀNH', '(Ký, ghi rõ họ tên)']])}`;
-  return sheet(ctx, 'BM-01', 'PHIẾU KIỂM TRA KỸ THUẬT XE TRƯỚC CHUYẾN / ĐẦU NGÀY', '', body);
-}
 
 // ------------------------------------------------------------------ BM-02
 export interface Bm02Data { date: string; plate: string; brand: string; vin: string; odo: string; pre: PreCheck | null }

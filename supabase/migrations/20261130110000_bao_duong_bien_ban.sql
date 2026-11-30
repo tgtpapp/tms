@@ -5,7 +5,7 @@
 -- - Hạng mục phiếu sửa chữa (BM-04): người thực hiện, ngày hoàn thành, tình trạng phụ tùng cũ, kết quả.
 -- - Kiểm tra kỹ thuật xe trước chuyến / đầu ngày (BM-01): 12 hạng mục, mỗi lần kiểm tra một dòng.
 -- - Giấy tờ xe mới cho PL-02: bình chữa cháy (có hạn) và búa phá kính thoát hiểm (không hạn).
--- Quyền: phiếu sửa chữa và BM-01 dùng quyền sẵn có (vehicle.manage / trip.manage). Không đổi quyền.
+-- Quyền: phiếu sửa chữa dùng quyền repair.* sẵn có; BM-01 dùng trip.* / vehicle.* (mã nguyên tử). Không tạo quyền mới.
 -- =====================================================================
 
 alter table public.repair_orders
@@ -78,8 +78,19 @@ alter table public.vehicle_daily_checks enable row level security;
 revoke all on public.vehicle_daily_checks from public, anon, authenticated;
 grant select, insert, update, delete on public.vehicle_daily_checks to authenticated, service_role;
 
+-- Quyền theo mã nguyên tử (mã vehicle.manage / trip.manage đã tách từ migration 20261120110000, không còn trong catalog).
+-- Ai được sửa điều hành / xe thì xem và ghi BM-01; lái xe không có quyền nào trong số này nên không xem, không ghi.
 create policy vehicle_daily_checks_select on public.vehicle_daily_checks for select to authenticated
-  using (tenant_id = app.current_tenant_id() and (app.has_permission('vehicle.manage') or app.has_permission('trip.manage')));
-create policy vehicle_daily_checks_write on public.vehicle_daily_checks for all to authenticated
-  using (tenant_id = app.current_tenant_id() and (app.has_permission('vehicle.manage') or app.has_permission('trip.manage')))
-  with check (tenant_id = app.current_tenant_id() and (app.has_permission('vehicle.manage') or app.has_permission('trip.manage')));
+  using (tenant_id = app.current_tenant_id()
+         and (app.has_permission('trip.edit') or app.has_permission('vehicle.edit')));
+create policy vehicle_daily_checks_ins on public.vehicle_daily_checks for insert to authenticated
+  with check (tenant_id = app.current_tenant_id()
+              and (app.has_permission('trip.add') or app.has_permission('vehicle.add')));
+create policy vehicle_daily_checks_upd on public.vehicle_daily_checks for update to authenticated
+  using (tenant_id = app.current_tenant_id()
+         and (app.has_permission('trip.edit') or app.has_permission('vehicle.edit')))
+  with check (tenant_id = app.current_tenant_id()
+              and (app.has_permission('trip.edit') or app.has_permission('vehicle.edit')));
+create policy vehicle_daily_checks_del on public.vehicle_daily_checks for delete to authenticated
+  using (tenant_id = app.current_tenant_id()
+         and (app.has_permission('trip.delete') or app.has_permission('vehicle.delete')));

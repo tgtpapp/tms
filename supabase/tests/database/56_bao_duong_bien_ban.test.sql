@@ -8,7 +8,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'p@test.local'),
   ('00000000-0000-0000-0000-0000000000b1', 'ua@test.local'),
   ('00000000-0000-0000-0000-0000000000b2', 'lx@test.local'),
-  ('00000000-0000-0000-0000-0000000000c1', 'ub@test.local');
+  ('00000000-0000-0000-0000-0000000000c1', 'ub@test.local'),
+  ('00000000-0000-0000-0000-0000000000d1', 'dd@test.local');
 
 create schema t;
 create table t.ids (k text primary key, v uuid not null);
@@ -25,6 +26,7 @@ insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-a';
 insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-b';
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select v from t.ids where k = 'A'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select v from t.ids where k = 'A'), '0900000002', 'Lái A', 'driver') $$, 'Lái xe A');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d1', (select v from t.ids where k = 'A'), '0900000004', 'Điều hành A', 'dispatcher') $$, 'Điều hành A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select v from t.ids where k = 'B'), '0900000003', 'Chủ B', 'owner') $$, 'Chủ B');
 
 -- Danh mục giấy tờ mới
@@ -43,7 +45,7 @@ select is((select assignee from public.repair_items limit 1), 'Thợ A', 'Lưu n
 select is((select old_part from public.repair_items limit 1), 'Nhớt cũ đã thu hồi', 'Lưu tình trạng phụ tùng cũ');
 select is((select result from public.repair_items limit 1), 'Đạt', 'Lưu kết quả hạng mục');
 
--- BM-06: bàn giao + bảo hành, BM-02 / BM-05 lưu bằng cập nhật phiếu (quyền vehicle.manage)
+-- BM-06: bàn giao + bảo hành, BM-02 / BM-05 lưu bằng cập nhật phiếu (quyền repair.edit)
 select lives_ok($$ update public.repair_orders set handover_on = '2026-11-21', warranty_months = 2, warranty_km = 1500,
   pre_check = '{"reasons":["km"],"items":[{"no":1,"state":"dat"}],"conclusion":"bao_duong"}'::jsonb,
   acceptance = '{"conclusion":"dat","items":[{"no":1,"state":"dat"}]}'::jsonb $$, 'Cập nhật biên bản, bảo hành của phiếu');
@@ -73,6 +75,13 @@ select lives_ok($$ select public.save_official_doc(null, 'ke_hoach_bd', '2026-12
 select lives_ok($$ select public.save_official_doc(null, 'qd_bd_nam', '2026-12-01', 'Về việc ban hành kế hoạch bảo dưỡng năm 2027', null, '{"nam":"2027","dieu":"Điều 2. Thi hành"}'::jsonb, null) $$, 'Chủ A lập quyết định HS-01');
 select is((select code from public.official_docs where template = 'ke_hoach_bd'), 'KH', 'HS-02 mang mã KH');
 select is((select code from public.official_docs where template = 'qd_bd_nam'), 'QD', 'HS-01 mang mã QD');
+
+-- Điều hành (có quyền sửa / thêm điều hành xe) ghi và xem được BM-01 của nhà xe mình
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok($$ insert into public.vehicle_daily_checks (vehicle_id, check_on, conclusion) values ('11111111-1111-1111-1111-111111111111', '2026-12-01', 'du_dieu_kien') $$, 'Điều hành ghi được BM-01');
+select is((select count(*)::int from public.vehicle_daily_checks), 2, 'Điều hành xem được BM-01 của nhà xe mình');
 
 -- Lái xe không ghi được BM-01 và phiếu sửa chữa
 reset role;

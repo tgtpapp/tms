@@ -82,7 +82,7 @@ Bảng ở trên là mốc đối chiếu ban đầu. Sau khi bổ sung:
 
 | Mục | Trạng thái | Ghi chú |
 | --- | --- | --- |
-| BM-01 | ✅ | Phiếu theo xe và ngày, 12 hạng mục đạt / không đạt, không cho "Đủ điều kiện" khi có hạng mục không đạt. Ghi và xem: `vehicle.manage` hoặc `trip.manage`. |
+| BM-01 | ✅ | Phiếu theo xe và ngày, 12 hạng mục đạt / không đạt, không cho "Đủ điều kiện" khi có hạng mục không đạt. Xem và sửa: `trip.edit` hoặc `vehicle.edit`; thêm: `trip.add` / `vehicle.add`; xóa: `trip.delete` / `vehicle.delete`. Lái xe không xem, không ghi. |
 | BM-02 | ✅ | Lưu trên phiếu sửa chữa (`pre_check`). |
 | BM-03 | ⚠️ | Có mức ưu tiên, đề xuất, phê duyệt. **Chưa có luồng lái xe tự gửi yêu cầu**: lái xe không có quyền lưu phiếu, người quản lý ghi thay. |
 | BM-04 | ✅ | Người thực hiện, ngày hoàn thành, phụ tùng cũ, kết quả từng dòng; phát sinh và phê duyệt. |
@@ -96,4 +96,4 @@ Bảng ở trên là mốc đối chiếu ban đầu. Sau khi bổ sung:
 | Căn cứ pháp lý | ✅ có ghi chú | Ghi "cần xác minh" ở đầu danh sách. Chưa đối chiếu văn bản gốc trong phiên này. |
 | Cảnh báo chu kỳ | ✅ | Cảnh báo khi đặt dài hơn 4.000 km hoặc 3 tháng; có ô ghi chú chu kỳ hãng. Mặc định của app vẫn 10.000 km / 3 tháng, chờ quyết định. |
 
-**Chưa kiểm chứng:** migration `20261130110000` và test `56` chưa chạy được (sandbox không có Docker, Supabase CLI, psql). `npm run check` đạt.
+**Đã kiểm chứng:** dựng PostgreSQL 17 cục bộ (giả lập schema Supabase, role `postgres` không phải superuser), chạy đủ 159 migration rồi 57 file pgTAP: đạt toàn bộ. Lỗi làm CI đỏ ở commit `1be9574` là policy BM-01 dùng mã quyền `vehicle.manage` / `trip.manage` đã bị tách từ trước, nên không ai ghi được BM-01; đã sửa sang mã nguyên tử và thêm ca điều hành vào test 56. `npm run check` đạt.

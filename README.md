@@ -22,6 +22,21 @@ Theo menu của app:
 
 Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Biển số xe (nếu chọn) lấy từ hồ sơ xe, vẽ đúng loại biển đã khai: vàng (xe kinh doanh vận tải) hoặc trắng (xe không kinh doanh). Loại biển khai ở Xe › Sửa thông tin xe; xe cũ mặc định biển vàng, cần rà lại. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
 
+### Fanpage Facebook
+
+Menu **Quản trị › Cài đặt › Công ty › Fanpage Facebook** (cần quyền sửa cài đặt để kết nối và duyệt). Mỗi nhà xe kết nối **một** Fanpage bằng quyền quản trị trên Facebook; mã truy cập Fanpage chỉ nằm trên máy chủ.
+
+| Việc | Cách hoạt động |
+| --- | --- |
+| Bài tuần (2 bài/tuần, thứ Tư và thứ Bảy 19:00) | Soạn từ giá vé, giờ chạy, loại xe đang hoạt động. Chỉ ghi số liệu có thật; thiếu mục nào thì bỏ mục đó. Bài vào hàng chờ, **phải duyệt mới đăng**. Ảnh lấy từ thư viện quảng bá (tối đa 2 ảnh mỗi bài) |
+| Bài soạn tay | Nhân viên soạn, duyệt, đặt giờ đăng (tối đa 3 ảnh, chọn từ thư viện quảng bá) |
+| Tin nhắn và bình luận | Tự trả lời **chỉ** khi là giá vé, hotline, địa chỉ hoặc câu mẫu đã duyệt. Câu khác vào hàng chờ để nhân viên trả lời; có thể lưu thành câu mẫu để lần sau tự trả |
+| Dọn dữ liệu | Tin khách đã xử lý được xóa sau 180 ngày (cần xác minh theo quy định bảo vệ dữ liệu cá nhân) |
+
+Việc nền chạy mỗi 5 phút (gửi trả lời đã duyệt, đăng bài đến giờ, soạn bài tuần) qua pg_cron gọi Edge Function `fanpage`.
+
+Cấu hình trên Meta (một lần, do người quản trị nền tảng làm): tạo ứng dụng Meta, thêm sản phẩm Facebook Login và Messenger, khai báo **Valid OAuth Redirect URI** là `https://<project>.supabase.co/functions/v1/fanpage`, và webhook trỏ về cùng địa chỉ. Đặt các secret GitHub `FANPAGE_APP_ID`, `FANPAGE_APP_SECRET`, `FANPAGE_VERIFY_TOKEN`; CI sẽ chép sang Supabase. Quyền đăng bài và đọc tin nhắn cần App Review của Meta và xác minh doanh nghiệp (cần xác minh thời gian và điều kiện hiện hành trên trang nhà phát triển Meta). Chưa kiểm thử được với Facebook thật trong môi trường phát triển.
+
 ### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
 
 Theo Bộ hồ sơ kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện (xe khách tuyến cố định, năm 2026). Đối chiếu chi tiết: [`docs/doi-chieu-ho-so-bao-duong-2026.md`](docs/doi-chieu-ho-so-bao-duong-2026.md).
@@ -130,6 +145,7 @@ Nhánh phụ chỉ chạy kiểm tra, không đưa lên bản chạy thật.
 | `doc-reader` | AI đọc giấy tờ, điền sẵn các ô để người dùng kiểm tra |
 | `doc-writer` | AI soạn / sửa văn bản, người soạn luôn xem lại trước khi lưu |
 | `drive` | Lưu hồ sơ trên Google Drive của nhà xe |
+| `fanpage` | Kết nối Fanpage Facebook, nhận tin nhắn / bình luận (có chữ ký), soạn và đăng bài, trả lời |
 | `lenh` | Lưu lệnh vận chuyển đã đóng dấu, lái xe quét mã QR trên lệnh |
 | `push` | Thông báo đẩy (Web Push) |
 | `qr-login` | Đăng nhập máy tính bằng mã QR từ điện thoại |

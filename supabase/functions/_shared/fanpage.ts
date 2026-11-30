@@ -159,6 +159,16 @@ export function postSlots(d: Date): Date[] {
   return [at(2), at(5)];
 }
 
+/** App ID của Meta là dãy chữ số. */
+export function validAppId(s: string): boolean {
+  return /^[0-9]{5,25}$/.test(s);
+}
+
+/** App Secret của Meta là chuỗi chữ và số (không khoảng trắng). */
+export function validAppSecret(s: string): boolean {
+  return /^[A-Za-z0-9]{16,100}$/.test(s);
+}
+
 /** So sánh chuỗi không lộ thời gian xử lý. */
 export function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

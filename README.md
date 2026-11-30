@@ -35,7 +35,12 @@ Menu **Quản trị › Cài đặt › Công ty › Fanpage Facebook** (cần q
 
 Việc nền chạy mỗi 5 phút (gửi trả lời đã duyệt, đăng bài đến giờ, soạn bài tuần) qua pg_cron gọi Edge Function `fanpage`.
 
-Cấu hình trên Meta (một lần, do người quản trị nền tảng làm): tạo ứng dụng Meta, thêm sản phẩm Facebook Login và Messenger, khai báo **Valid OAuth Redirect URI** là `https://<project>.supabase.co/functions/v1/fanpage`, và webhook trỏ về cùng địa chỉ. Đặt các secret GitHub `FANPAGE_APP_ID`, `FANPAGE_APP_SECRET`, `FANPAGE_VERIFY_TOKEN`; CI sẽ chép sang Supabase. Quyền đăng bài và đọc tin nhắn cần App Review của Meta và xác minh doanh nghiệp (cần xác minh thời gian và điều kiện hiện hành trên trang nhà phát triển Meta). Chưa kiểm thử được với Facebook thật trong môi trường phát triển.
+Cấu hình Meta có hai cách, nhà xe chọn trong **Cài đặt › Công ty › Fanpage Facebook › Ứng dụng Meta**:
+
+- **Dùng ứng dụng của nền tảng** (mặc định): người quản trị nền tảng tạo một app Meta, đặt `FANPAGE_APP_ID`, `FANPAGE_APP_SECRET`, `FANPAGE_VERIFY_TOKEN` trong secret GitHub (CI chép sang Supabase). Nhà xe không phải làm gì trên Meta, nhưng quyền đăng bài và đọc tin cần App Review và xác minh doanh nghiệp của Meta.
+- **Dùng ứng dụng Meta riêng**: nhà xe tự tạo app Business trên developers.facebook.com, nhập App ID và App Secret vào app. App lưu theo từng nhà xe, App Secret chỉ đọc được ở máy chủ và không hiện lại trên giao diện. Callback URL và Verify token hiện ngay trong màn hình để dán vào Meta. Webhook xác minh chữ ký bằng khóa của đúng app đang kết nối Fanpage.
+
+Callback URL (Valid OAuth Redirect URI và Webhook) là `https://<project>.supabase.co/functions/v1/fanpage`. Quyền xin: `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (trả lời bình luận). Ứng dụng ở chế độ phát triển chỉ dùng được với người có vai trò trên app; để dùng cho Fanpage khác, cần App Review và xác minh doanh nghiệp (thời gian và điều kiện: kiểm tra trên trang nhà phát triển Meta). Chưa kiểm thử được với Facebook thật trong môi trường phát triển.
 
 ### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
 

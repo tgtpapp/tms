@@ -18,6 +18,26 @@ Theo menu của app:
 | Quản trị | Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký |
 | Cá nhân | Giải trí, Tài khoản của tôi, Báo sự cố |
 
+### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
+
+Theo Bộ hồ sơ kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện (xe khách tuyến cố định, năm 2026). Đối chiếu chi tiết: [`docs/doi-chieu-ho-so-bao-duong-2026.md`](docs/doi-chieu-ho-so-bao-duong-2026.md).
+
+| Biểu mẫu | Nằm ở đâu trong app | Trạng thái |
+| --- | --- | --- |
+| BM-01 Kiểm tra trước chuyến (12 hạng mục) | Sửa chữa › Kiểm tra trước chuyến | Có |
+| BM-02 Kiểm tra trước bảo dưỡng | Sửa chữa › phiếu › Biên bản | Có |
+| BM-03 Đề nghị sửa chữa (mức ưu tiên, phê duyệt) | Sửa chữa › phiếu › Biên bản | Có, người quản lý ghi thay lái xe (chưa có lái xe tự gửi) |
+| BM-04 Giao việc (người thực hiện, phụ tùng cũ, phát sinh được duyệt) | Sửa chữa › phiếu (từng dòng) và Biên bản | Có |
+| BM-05 Nghiệm thu sau bảo dưỡng / sửa chữa | Sửa chữa › phiếu › Biên bản | Có |
+| BM-06 Bàn giao và bảo hành | Sửa chữa › phiếu › Biên bản; cảnh báo bảo hành sắp hết | Có |
+| BM-07 Sổ theo dõi toàn đội | Sửa chữa › Bộ hồ sơ năm | Có |
+| HS-03 Danh mục xe, HS-04 Lịch bảo dưỡng 12 tháng | Sửa chữa › Bộ hồ sơ năm | Có |
+| HS-01 Quyết định ban hành, HS-02 Kế hoạch tổng thể | Văn bản › Kế hoạch bảo dưỡng (số QĐ, KH theo năm) | Có |
+| PL-02 Kiểm soát hạn (kể cả bình chữa cháy, búa thoát hiểm) | Sửa chữa › Bộ hồ sơ năm | Có |
+| PL-03 Tổng hợp cuối năm | Sửa chữa › Bộ hồ sơ năm | Có |
+
+Quy tắc đang áp dụng: chu kỳ mặc định của app là 10.000 km / 3 tháng. Khuyến nghị trong bộ hồ sơ là 4.000 km / 3 tháng; app cảnh báo khi đặt dài hơn và có ô ghi chú chu kỳ của hãng xe. Căn cứ pháp lý trong bộ hồ sơ được ghi là **cần xác minh** trước khi ban hành.
+
 ## Công nghệ
 
 | Thành phần | Dùng |

@@ -11,18 +11,46 @@ import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { profileChanged } from '../lib/profileAutoArchive';
 import { PaperView } from '../components/ProfilePapers';
-import { byUrgency, dmy, loadMaint, maintPlanPages, saveMaintCfg, saveMaintPlan, type Maint, type MaintCfg } from '../lib/maintenance';
+import { addMonths, byUrgency, dmy, isLongCycle, LONG_CYCLE, loadMaint, loadMaintNote, maintPlanPages, saveMaintCfg, saveMaintNote, saveMaintPlan, type Maint, type MaintCfg } from '../lib/maintenance';
+import { OrderPapers, type PapersOrder } from '../components/MaintPapers';
+import { DailyCheck } from '../components/DailyCheck';
+import type { Acc, PreCheck, Req } from '../lib/maintForms';
+import { loadYear, saveYearPdf, yearPages } from '../lib/maintYear';
+import type { Page } from '../lib/profilePapers';
 
-interface Order { id: string; code: string; vehicle_id: string; driver_id: string | null; repaired_on: string; odo_km: number | null; workshop: string | null; kind: string; note: string | null; files: string[]; created_by: string | null }
-interface Item { order_id: string; seq: number; content: string; unit: string | null; qty: number; unit_price: number }
+interface Order { id: string; code: string; vehicle_id: string; driver_id: string | null; repaired_on: string; odo_km: number | null; workshop: string | null; kind: string; note: string | null; files: string[]; created_by: string | null;
+  handover_on: string | null; warranty_months: number | null; warranty_km: number | null; pre_check: PreCheck | null; request: Req | null; acceptance: Acc | null }
+interface Item { order_id: string; seq: number; content: string; unit: string | null; qty: number; unit_price: number; assignee: string | null; done_on: string | null; old_part: string | null; result: string | null }
 interface Veh { id: string; plate: string; is_active: boolean }
-interface Line { content: string; unit: string; qty: string; unit_price: string }
-interface Form { id: string | null; vehicle_id: string; driver_id: string; repaired_on: string; odo_km: string; workshop: string; kind: string; note: string; files: string[]; add: File[]; lines: Line[] }
+interface Drv { id: string; full_name: string; position: string; is_active: boolean }
+interface Line { content: string; unit: string; qty: string; unit_price: string; assignee: string; done_on: string; old_part: string; result: string }
+interface Form { id: string | null; vehicle_id: string; driver_id: string; repaired_on: string; odo_km: string; workshop: string; kind: string; note: string; files: string[]; add: File[]; lines: Line[];
+  handover_on: string; warranty_months: string; warranty_km: string }
 
 const KIND: Record<string, string> = { bao_duong: 'Bảo dưỡng', sua_chua: 'Sửa chữa', thay_the: 'Thay thế phụ tùng' };
 const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 const total = (l: { qty: number; unit_price: number }[]) => l.reduce((a, x) => a + Number(x.qty) * Number(x.unit_price), 0);
-const EMPTY_LINE: Line = { content: '', unit: '', qty: '1', unit_price: '' };
+const EMPTY_LINE: Line = { content: '', unit: '', qty: '1', unit_price: '', assignee: '', done_on: '', old_part: '', result: '' };
+const ORDER_COLS = 'id, code, vehicle_id, driver_id, repaired_on, odo_km, workshop, kind, note, files, created_by, handover_on, warranty_months, warranty_km, pre_check, request, acceptance';
+
+/** Bảo hành (BM-06): còn bao nhiêu ngày / km. Cảnh báo khi còn ≤ 30 ngày hoặc ≤ 500 km. */
+function warrantyOf(o: Pick<Order, 'handover_on' | 'warranty_months' | 'warranty_km' | 'odo_km'>, curOdo: number | undefined, today: string): { text: string; warn: boolean } | null {
+  if (!o.handover_on || (!o.warranty_months && !o.warranty_km)) return null;
+  const parts: string[] = [];
+  let warn = false;
+  if (o.warranty_months) {
+    const end = addMonths(o.handover_on, o.warranty_months);
+    const left = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+    if (left < 0) parts.push(`hết hạn ${dmy(end)}`);
+    else { parts.push(`còn ${left} ngày (đến ${dmy(end)})`); if (left <= 30) warn = true; }
+  }
+  if (o.warranty_km && o.odo_km != null && curOdo != null) {
+    const left = o.odo_km + o.warranty_km - curOdo;
+    if (left < 0) parts.push('hết theo km');
+    else { parts.push(`còn ${left.toLocaleString('vi-VN')} km`); if (left <= 500) warn = true; }
+  }
+  return { text: `Bảo hành: ${parts.join(' · ')}`, warn };
+}
 
 export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permissions }) {
   const toast = useToast();
@@ -37,24 +65,43 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   const [busy, setBusy] = useState(false);
   const [prn, setPrn] = useState<Order | null>(null);
   const [maintTick, setMaintTick] = useState(0);
-  const [drivers, setDrivers] = useState<{ id: string; full_name: string; position: string; is_active: boolean }[]>([]);
+  const [papers, setPapers] = useState<Order | null>(null);
+  const [curOdo, setCurOdo] = useState<Record<string, number>>({});
+  const [drivers, setDrivers] = useState<Drv[]>([]);
+  const canDaily = perms.has('vehicle.manage') || perms.has('trip.manage');
+  const [yearPack, setYearPack] = useState<{ pages: Page[]; year: number } | null>(null);
+  const [yearBusy, setYearBusy] = useState(false);
+  async function openYear() {
+    if (!ctx.tenant_id) return;
+    setYearBusy(true);
+    try {
+      const year = Number(today().slice(0, 4));
+      const data = await loadYear(year);
+      setYearPack({ pages: await yearPages(ctx.tenant_id, { id: ctx.user_id, name: ctx.full_name ?? '' }, year, data), year });
+    } catch (e) { toast('error', errMsg(e)); } finally { setYearBusy(false); }
+  }
   useEffect(() => { void supabase.from('staff_members').select('id, full_name, position, is_active').order('full_name').then(({ data }) => setDrivers((data ?? []) as typeof drivers)); }, []);
 
   const load = useCallback(async () => {
-    let q = supabase.from('repair_orders').select('id, code, vehicle_id, driver_id, repaired_on, odo_km, workshop, kind, note, files, created_by').order('repaired_on', { ascending: false });
+    let q = supabase.from('repair_orders').select(ORDER_COLS).order('repaired_on', { ascending: false });
     if (month) {
       const [y, m] = month.split('-').map(Number);
       const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
       q = q.gte('repaired_on', `${month}-01`).lt('repaired_on', next);
     }
     if (veh) q = q.eq('vehicle_id', veh);
-    const [o, v] = await Promise.all([q, supabase.from('vehicles').select('id, plate, is_active').order('plate')]);
+    const [o, v, odo] = await Promise.all([q, supabase.from('vehicles').select('id, plate, is_active').order('plate'),
+      supabase.from('repair_orders').select('vehicle_id, odo_km').not('odo_km', 'is', null)]);
     if (o.error) return toast('error', o.error.message);
     const list = (o.data ?? []) as Order[];
     setOrders(list);
     setVehicles((v.data ?? []) as Veh[]);
+    // odo cao nhất đã ghi trên phiếu của từng xe: dùng để cảnh báo bảo hành theo km
+    const top: Record<string, number> = {};
+    for (const r of (odo.data ?? []) as { vehicle_id: string; odo_km: number }[]) top[r.vehicle_id] = Math.max(top[r.vehicle_id] ?? 0, Number(r.odo_km));
+    setCurOdo(top);
     if (list.length) {
-      const it = await supabase.from('repair_items').select('order_id, seq, content, unit, qty, unit_price').in('order_id', list.map((x) => x.id)).order('seq');
+      const it = await supabase.from('repair_items').select('order_id, seq, content, unit, qty, unit_price, assignee, done_on, old_part, result').in('order_id', list.map((x) => x.id)).order('seq');
       if (it.error) toast('error', `Không tải được nội dung phiếu: ${it.error.message}`);
       setItems((it.data ?? []) as Item[]);
     } else setItems([]);
@@ -67,8 +114,10 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
 
   function open(o: Order | null, preset?: { vehicle_id: string; kind: string }) {
     setF(o ? { id: o.id, vehicle_id: o.vehicle_id, driver_id: o.driver_id ?? '', repaired_on: o.repaired_on, odo_km: o.odo_km?.toString() ?? '', workshop: o.workshop ?? '', kind: o.kind, note: o.note ?? '', files: o.files, add: [],
-      lines: [...itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: String(x.qty), unit_price: String(x.unit_price) })), { ...EMPTY_LINE }] }
-      : { id: null, vehicle_id: preset?.vehicle_id || veh || vehicles.find((v) => v.is_active)?.id || '', driver_id: '', repaired_on: today(), odo_km: '', workshop: '', kind: preset?.kind ?? 'sua_chua', note: '', files: [], add: [], lines: [{ ...EMPTY_LINE }] });
+      handover_on: o.handover_on ?? '', warranty_months: o.warranty_months?.toString() ?? '', warranty_km: o.warranty_km?.toString() ?? '',
+      lines: [...itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: String(x.qty), unit_price: String(x.unit_price), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '' })), { ...EMPTY_LINE }] }
+      : { id: null, vehicle_id: preset?.vehicle_id || veh || vehicles.find((v) => v.is_active)?.id || '', driver_id: '', repaired_on: today(), odo_km: '', workshop: '', kind: preset?.kind ?? 'sua_chua', note: '', files: [], add: [], lines: [{ ...EMPTY_LINE }],
+        handover_on: '', warranty_months: '', warranty_km: '' });
   }
   async function save() {
     if (!f || !ctx.tenant_id) return;
@@ -80,8 +129,15 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         const prepared = await Promise.all(f.add.map(prepareFile));
         files = [...files, ...(await uploadFiles(ctx.tenant_id, 'xe', f.vehicle_id, plate(f.vehicle_id), 'sua_chua', prepared))];
       }
-      await rpc('save_repair', { p_id: f.id, p: { vehicle_id: f.vehicle_id, driver_id: f.driver_id || null, repaired_on: f.repaired_on, odo_km: f.odo_km, workshop: f.workshop, kind: f.kind, note: f.note, files },
-        p_items: f.lines.filter((l) => l.content.trim()).map((l) => ({ content: l.content, unit: l.unit.trim(), qty: Number(l.qty) || 1, unit_price: Number(l.unit_price) || 0 })) });
+      const id = await rpc<string>('save_repair', { p_id: f.id, p: { vehicle_id: f.vehicle_id, driver_id: f.driver_id || null, repaired_on: f.repaired_on, odo_km: f.odo_km, workshop: f.workshop, kind: f.kind, note: f.note, files },
+        p_items: f.lines.filter((l) => l.content.trim()).map((l) => ({ content: l.content, unit: l.unit.trim(), qty: Number(l.qty) || 1, unit_price: Number(l.unit_price) || 0,
+          assignee: l.assignee.trim(), done_on: l.done_on || null, old_part: l.old_part.trim(), result: l.result.trim() })) });
+      // bảo hành (BM-06) lưu trực tiếp trên phiếu (save_repair không đụng các cột này)
+      const wm = f.warranty_months.trim() === '' ? null : Math.round(Number(f.warranty_months));
+      const wk = f.warranty_km.trim() === '' ? null : Math.round(Number(f.warranty_km));
+      if ((wm != null && (wm < 0 || wm > 120)) || (wk != null && (wk < 0 || wk > 1000000))) throw new Error('Bảo hành: tháng từ 0 đến 120, km từ 0 đến 1.000.000');
+      const bh = await supabase.from('repair_orders').update({ handover_on: f.handover_on || null, warranty_months: wm, warranty_km: wk }).eq('id', id);
+      if (bh.error) throw new Error(bh.error.message);
       toast('ok', f.id ? 'Đã lưu phiếu sửa chữa' : 'Đã thêm phiếu sửa chữa');
       setMaintTick((n) => n + 1);
       profileChanged();   // Lưu trữ hồ sơ tự lưu / lưu đè PDF phiếu này
@@ -100,13 +156,19 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
     await load();
   }
   const setLine = (i: number, p: Partial<Line>) => f && setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) });
+  const papersOf = (o: Order): PapersOrder => ({ id: o.id, code: o.code, vehicle_id: o.vehicle_id, plate: plate(o.vehicle_id), repaired_on: o.repaired_on, odo_km: o.odo_km, workshop: o.workshop,
+    handover_on: o.handover_on, warranty_months: o.warranty_months, warranty_km: o.warranty_km, pre_check: o.pre_check, request: o.request, acceptance: o.acceptance,
+    items: itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: Number(x.qty), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '', unit_price: Number(x.unit_price) })) });
 
   return (
     <>
       <section className="card">
         <div className="item-head">
           <h2>Sửa chữa · {orders.length} phiếu · {money(sum)}</h2>
-          {canEdit && <button className="btn primary" onClick={() => open(null)}>+ Phiếu sửa chữa</button>}
+          <div className="actions">
+            {(canEdit || perms.has('repair.view_all')) && <button className="btn small" disabled={yearBusy} onClick={() => void openYear()}>{yearBusy ? 'Đang tổng hợp…' : `Bộ hồ sơ năm ${today().slice(0, 4)}`}</button>}
+            {canEdit && <button className="btn primary" onClick={() => open(null)}>+ Phiếu sửa chữa</button>}
+          </div>
         </div>
         <div className="inline-form">
           <MonthPicker value={month} onChange={setMonth} allowEmpty />
@@ -119,6 +181,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
           {month && <button className="btn small link" onClick={() => setMonth('')}>Xem mọi tháng</button>}
         </div>
       </section>
+      {canDaily && ctx.tenant_id && (
+        <DailyCheck tenantId={ctx.tenant_id} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} canEdit={canDaily} vehicles={vehicles} drivers={drivers} />
+      )}
       {(canEdit || perms.has('repair.view_all')) && (
         <MaintPlan ctx={ctx} canEdit={canEdit} canCfg={perms.has('settings.edit')} plate={plate} tick={maintTick}
           onRecord={(vehicle_id) => open(null, { vehicle_id, kind: 'bao_duong' })} />
@@ -134,14 +199,15 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                 return (
                   <tr key={o.id}>
                     <td className="c-code"><b>{o.code}</b><div className="small muted">{KIND[o.kind]}</div></td>
-                    <td className="c-date" data-l="Ngày">{fmtDate(o.repaired_on)}</td>
+                    <td className="c-date" data-l="Ngày">{fmtDate(o.repaired_on)}{(() => { const w = warrantyOf(o, curOdo[o.vehicle_id], today()); return w && <div className={`small ${w.warn ? 'warn-text' : 'muted'}`}>{w.warn && '⚠ '}{w.text}</div>; })()}</td>
                     <td className="c-xe" data-l="Xe">{plate(o.vehicle_id)}{o.driver_id && <div className="small muted">{drivers.find((d) => d.id === o.driver_id)?.full_name}</div>}</td>
                     <td className="c-km" data-l="Km">{o.odo_km ? o.odo_km.toLocaleString('vi-VN') : ''}</td>
                     <td className="small c-nd">{its.map((x) => `${x.content}${Number(x.qty) > 1 ? ` (x${x.qty})` : ''}`).join('; ')}{o.note && <div className="muted">{o.note}</div>}
                       <FilesViewButton files={o.files} label={`Xem ${o.files.length} hóa đơn`} /></td>
                     <td className="small c-gara" data-l="Gara">{o.workshop}</td>
                     <td className="c-tien"><b>{money(total(its))}</b></td>
-                    <td className="hs-act c-act"><button className="btn small" onClick={() => setPrn(o)}>In</button>{canEdit && <><button className="btn small" onClick={() => open(o)}>Sửa</button>
+                    <td className="hs-act c-act"><button className="btn small" onClick={() => setPrn(o)}>In</button>
+                      <button className="btn small" onClick={() => setPapers(o)}>Biên bản</button>{canEdit && <><button className="btn small" onClick={() => open(o)}>Sửa</button>
                       <button className="btn small link danger-text" onClick={() => void del(o)}>Xóa</button></>}</td>
                   </tr>
                 );
@@ -150,6 +216,12 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
           </table>
         </div>
       </section>
+      {yearPack && <PaperView title={`Bộ hồ sơ bảo dưỡng – sửa chữa năm ${yearPack.year}`} pages={yearPack.pages} onClose={() => setYearPack(null)}
+        onPrint={canEdit ? () => void saveYearPdf(yearPack.pages, yearPack.year).catch((e) => toast('error', errMsg(e))) : undefined} />}
+      {papers && ctx.tenant_id && (
+        <OrderPapers order={papersOf(papers)} tenantId={ctx.tenant_id} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} onClose={() => setPapers(null)}
+          onSaved={() => { setPapers(null); void load(); }} />
+      )}
       {prn && ctx.tenant_id && (
         <RepairPrint tenantId={ctx.tenant_id} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} onClose={() => setPrn(null)}
           order={{ ...prn, plate: plate(prn.vehicle_id), items: itemsOf(prn.id).map((x) => ({ content: x.content, unit: x.unit, qty: Number(x.qty), unit_price: Number(x.unit_price) })) }} />
@@ -169,6 +241,12 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
               <label>Gara / xưởng<input value={f.workshop} onChange={(e) => setF({ ...f, workshop: e.target.value })} /></label>
               <label>Ghi chú<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
             </div>
+            <div className="rep-warranty">
+              <label>Ngày bàn giao xe<input type="date" value={f.handover_on} onChange={(e) => setF({ ...f, handover_on: e.target.value })} /></label>
+              <label>Bảo hành (tháng)<input type="number" min={0} max={120} inputMode="numeric" value={f.warranty_months} onChange={(e) => setF({ ...f, warranty_months: e.target.value })} /></label>
+              <label>Bảo hành (km)<input type="number" min={0} step={100} inputMode="numeric" value={f.warranty_km} onChange={(e) => setF({ ...f, warranty_km: e.target.value })} /></label>
+              <p className="small muted">Bảo hành tối thiểu theo TT 53/2014 là 2 tháng hoặc 1.500 km (cần xác minh văn bản hiện hành).</p>
+            </div>
             <div className="rep-lines">
               <div className="rep-line rep-head"><span>Nội dung</span><span>ĐVT</span><span>SL</span><span>Đơn giá</span><span>Thành tiền</span><span /></div>
               {f.lines.map((l, i) => (
@@ -179,6 +257,12 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                   <label className="c-dg"><span>Đơn giá</span><input type="number" min={0} step={1000} inputMode="numeric" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} /></label>
                   <div className="c-tt"><span>Thành tiền</span><b>{money((Number(l.qty) || 0) * (Number(l.unit_price) || 0))}</b></div>
                   <button type="button" className="btn small link c-x" aria-label="Bỏ dòng" onClick={() => setF({ ...f, lines: f.lines.filter((_, k) => k !== i) })}>×</button>
+                  <div className="rep-sub">
+                    <label><span>Người thực hiện</span><input value={l.assignee} aria-label={`Người thực hiện ${i + 1}`} onChange={(e) => setLine(i, { assignee: e.target.value })} /></label>
+                    <label><span>Hoàn thành</span><input type="date" value={l.done_on} aria-label={`Ngày hoàn thành ${i + 1}`} onChange={(e) => setLine(i, { done_on: e.target.value })} /></label>
+                    <label><span>Phụ tùng cũ</span><input value={l.old_part} aria-label={`Phụ tùng cũ ${i + 1}`} onChange={(e) => setLine(i, { old_part: e.target.value })} placeholder="đã thu hồi / bỏ" /></label>
+                    <label><span>Kết quả</span><input value={l.result} aria-label={`Kết quả ${i + 1}`} onChange={(e) => setLine(i, { result: e.target.value })} placeholder="đạt / ghi chú" /></label>
+                  </div>
                 </div>
               ))}
             </div>
@@ -210,11 +294,13 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
   const toast = useToast();
   const [data, setData] = useState<{ cfg: MaintCfg; list: Maint[] } | null>(null);
   const [cfg, setCfg] = useState<Record<keyof MaintCfg, string> | null>(null);
+  const [note, setNote] = useState('');
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [view, setView] = useState<{ pages: string[]; year: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await loadMaint()); } catch (e) { toast('error', errMsg(e)); }
+    try { setData(await loadMaint()); setNote(await loadMaintNote()); } catch (e) { toast('error', errMsg(e)); }
   }, [toast]);
   useEffect(() => { void load(); }, [load, tick]);
   if (!data) return null;
@@ -225,7 +311,12 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
   async function saveCfg() {
     if (!cfg) return;
     try {
-      await saveMaintCfg({ km: Number(cfg.km), months: Number(cfg.months), warnKm: Number(cfg.warnKm), warnDays: Number(cfg.warnDays) });
+      const next = { km: Number(cfg.km), months: Number(cfg.months), warnKm: Number(cfg.warnKm), warnDays: Number(cfg.warnDays) };
+      if (!Number.isFinite(next.km) || next.km < 500 || !Number.isFinite(next.months) || next.months < 1) throw new Error('Chu kỳ tối thiểu 500 km và 1 tháng');
+      const noteNow = (noteDraft ?? note).trim();
+      if (isLongCycle(next) && !noteNow && !window.confirm(`Chu kỳ dài hơn khuyến nghị ${LONG_CYCLE.km.toLocaleString('vi-VN')} km / ${LONG_CYCLE.months} tháng và chưa có ghi chú chu kỳ của hãng. Vẫn lưu?`)) return;
+      await saveMaintCfg(next);
+      if (noteDraft !== null) { await saveMaintNote(noteDraft); setNote(noteDraft.trim()); setNoteDraft(null); }
       toast('ok', 'Đã lưu chu kỳ bảo dưỡng');
       setCfg(null);
       await load();
@@ -261,9 +352,15 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
           <label>Báo trước (km)<input type="number" min={0} step={100} inputMode="numeric" value={cfg.warnKm} onChange={(e) => setCfg({ ...cfg, warnKm: e.target.value })} /></label>
           <label>Báo trước (ngày)<input type="number" min={0} max={180} inputMode="numeric" value={cfg.warnDays} onChange={(e) => setCfg({ ...cfg, warnDays: e.target.value })} /></label>
           <button className="btn small primary" onClick={() => void saveCfg()}>Lưu</button>
-          <button className="btn small link" onClick={() => setCfg(null)}>Thôi</button>
+          <button className="btn small link" onClick={() => { setCfg(null); setNoteDraft(null); }}>Thôi</button>
+          {isLongCycle({ km: Number(cfg.km), months: Number(cfg.months), warnKm: 0, warnDays: 0 }) && (
+            <p className="warn-text small" style={{ flexBasis: '100%', margin: 0 }}>Chu kỳ dài hơn khuyến nghị {LONG_CYCLE.km.toLocaleString('vi-VN')} km / {LONG_CYCLE.months} tháng. Chỉ đặt khi có chu kỳ của hãng xe (ghi ở ô bên dưới). Cần xác minh với hãng.</p>
+          )}
+          <label style={{ flexBasis: '100%' }}>Chu kỳ theo hãng xe (ghi chú)<input value={noteDraft ?? note} maxLength={300} onFocus={() => setNoteDraft(note)} onChange={(e) => setNoteDraft(e.target.value)} placeholder="vd: Sổ bảo dưỡng hãng 10.000 km / 6 tháng" /></label>
         </div>
       )}
+      {note && !cfg && <p className="small muted">Chu kỳ theo hãng: {note}</p>}
+      {isLongCycle(c) && !cfg && <p className="warn-text small">Đang đặt chu kỳ dài hơn khuyến nghị {LONG_CYCLE.km.toLocaleString('vi-VN')} km / {LONG_CYCLE.months} tháng. Cần xác minh với hãng.</p>}
       {shown.length > 0 && (
         <ul className="list">
           {shown.map((m) => (

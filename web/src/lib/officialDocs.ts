@@ -11,7 +11,7 @@ import { paginate } from './pdfMaker';
 import { bankName } from './vietqr';
 import { moneyWords } from './vnWords';
 
-export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe';
+export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd';
 export const isWord = (t: Template) => t.startsWith('word_');
 export type Content = Record<string, string>;
 export interface OfficialDoc {
@@ -19,7 +19,7 @@ export interface OfficialDoc {
   staff_id: string | null; content: Content; status: 'hieu_luc' | 'da_huy'; cancel_reason: string | null; created_at: string;
 }
 
-export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX';
+export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH';
 export const TEMPLATES: { key: Template; name: string; folder: string; code: DocCode }[] = [
   { key: 'qd_bo_nhiem', name: 'Quyết định bổ nhiệm người điều hành vận tải', folder: 'Quyết định bổ nhiệm người điều hành', code: 'QD' },
   { key: 'qd_atgt', name: 'Quyết định thành lập Ban An toàn giao thông', folder: 'Quyết định thành lập Ban ATGT', code: 'QD' },
@@ -27,6 +27,8 @@ export const TEMPLATES: { key: Template; name: string; folder: string; code: Doc
   { key: 'quyet_dinh', name: 'Quyết định khác', folder: 'Quyết định', code: 'QD' },
   { key: 'qd_thoi_viec', name: 'Đơn xin nghỉ việc + Quyết định thôi việc', folder: 'Nghỉ việc', code: 'QDTV' },
   { key: 'hd_bai_xe', name: 'Hợp đồng thuê bãi đậu xe', folder: 'Hợp đồng thuê bãi đậu xe', code: 'HDBX' },
+  { key: 'qd_bd_nam', name: 'Quyết định ban hành kế hoạch bảo dưỡng, sửa chữa năm (HS-01)', folder: 'Quyết định', code: 'QD' },
+  { key: 'ke_hoach_bd', name: 'Kế hoạch tổng thể bảo dưỡng, sửa chữa năm (HS-02)', folder: 'Kế hoạch bảo dưỡng', code: 'KH' },
   { key: 'cong_van', name: 'Công văn', folder: 'Công văn', code: 'CV' },
   { key: 'thong_bao', name: 'Thông báo', folder: 'Thông báo', code: 'TB' },
   { key: 'word_qd', name: 'Quyết định tự soạn (từ file Word / AI)', folder: 'Quyết định', code: 'QD' },
@@ -44,9 +46,51 @@ export const FIELDS: [string, string][] = [
   ['{Chữ ký và dấu}', 'Chữ ký giám đốc + con dấu (đặt trong ô ký)'], ['{Chữ ký người làm đơn}', 'Chữ ký của người được chọn'],
 ];
 export const tplOf = (k: Template) => TEMPLATES.find((t) => t.key === k)!;
-export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe' };
+export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch' };
 /** Ký hiệu in trong số văn bản */
 export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'QĐTV' : c === 'HDBX' ? 'HĐBX' : c);
+
+/** HS-01 / HS-02: nội dung mặc định (sửa được trước khi ký). Chu kỳ theo Thông tư 53/2014 và nội bộ 4.000 km / 3 tháng: cần xác minh. */
+const BD_CAN_CU = [
+  'Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27/6/2024;',
+  'Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27/6/2024;',
+  'Căn cứ Thông tư số 53/2014/TT-BGTVT ngày 20/10/2014 của Bộ trưởng Bộ Giao thông vận tải quy định về bảo dưỡng kỹ thuật, sửa chữa phương tiện giao thông cơ giới đường bộ;',
+  'Căn cứ Thông tư số 36/2024/TT-BGTVT ngày 15/11/2024, được sửa đổi, bổ sung bởi các văn bản có liên quan và văn bản hợp nhất hiện hành, quy định về tổ chức, quản lý hoạt động vận tải bằng xe ô tô;',
+  'Căn cứ tình hình quản lý, khai thác đội xe và yêu cầu bảo đảm an toàn kỹ thuật của đơn vị.',
+].join('\n');
+const BD_DIEU = [
+  'Điều 2. Bộ phận quản lý phương tiện chịu trách nhiệm lập danh sách xe, theo dõi số km và thời gian khai thác, chủ động bố trí bảo dưỡng đúng hạn; phối hợp với lái xe, bộ phận điều hành và cơ sở bảo dưỡng để thực hiện, kiểm tra, nghiệm thu và lưu hồ sơ.',
+  'Điều 3. Lái xe có trách nhiệm kiểm tra phương tiện trước, trong và sau chuyến đi; báo ngay các dấu hiệu bất thường; không tự ý tiếp tục khai thác xe có nguy cơ mất an toàn. Bộ phận điều hành không bố trí xe không bảo đảm điều kiện an toàn kỹ thuật.',
+  'Điều 4. Quyết định này có hiệu lực kể từ ngày ký. Các bộ phận, cá nhân có liên quan chịu trách nhiệm thi hành.',
+].join('\n');
+const BD_KE_HOACH = [
+  'I. MỤC ĐÍCH, YÊU CẦU',
+  '1. Duy trì tình trạng kỹ thuật, an toàn và bảo vệ môi trường của phương tiện trong suốt quá trình khai thác vận tải hành khách theo tuyến cố định.',
+  '2. Phòng ngừa hư hỏng, giảm nguy cơ tai nạn, hạn chế xe nằm đường và gián đoạn chuyến; kiểm soát chi phí và lịch sử bảo dưỡng.',
+  '3. Tất cả phương tiện thuộc phạm vi quản lý phải được kiểm tra thường xuyên, bảo dưỡng định kỳ và sửa chữa khi phát hiện hư hỏng; hồ sơ phải phản ánh đúng việc đã làm.',
+  'II. PHẠM VI, ĐỐI TƯỢNG',
+  'Áp dụng cho toàn bộ xe khách từ 16 đến 45 chỗ thuộc sở hữu hoặc do đơn vị quản lý, sử dụng để kinh doanh vận tải hành khách theo tuyến cố định. Danh sách chi tiết theo HS-03 (mục Sửa chữa › Bộ hồ sơ năm).',
+  'III. CĂN CỨ VÀ NGUYÊN TẮC CHU KỲ',
+  '1. Thông tư 36/2024/TT-BGTVT, Điều 4 khoản 2: đơn vị kinh doanh vận tải hành khách phải xây dựng và thực hiện kế hoạch bảo dưỡng kỹ thuật, sửa chữa; lập và cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.',
+  '2. Thông tư 53/2014/TT-BGTVT: kiểm tra trước khi bảo dưỡng/sửa chữa; bảo dưỡng thường xuyên hàng ngày hoặc trước, sau và trong chuyến; bảo dưỡng định kỳ theo quy định của nhà sản xuất; khi không có quy định của nhà sản xuất thì áp dụng chu kỳ Phụ lục II và nội dung phù hợp.',
+  '3. Chu kỳ tham chiếu cho xe chở người từ 10 chỗ trở lên: 4.000–8.000 km / 3–6 tháng; lấy điều kiện đến trước. Kế hoạch nội bộ kiểm soát tại 4.000 km hoặc 03 tháng, tùy điều kiện đến trước; nếu hướng dẫn của hãng ngắn hơn thì theo hãng.',
+  'Lưu ý: các con số trên theo bộ hồ sơ tham khảo; cần đối chiếu văn bản gốc và tình trạng hiệu lực trước khi ký ban hành.',
+  'IV. NỘI DUNG THỰC HIỆN',
+  'Kiểm tra thường xuyên: lốp, phanh, lái, đèn, còi, kính/gạt mưa, rò rỉ, dầu/nước, dây đai, cửa, búa thoát hiểm, bình chữa cháy, thiết bị an toàn. Thời điểm: hàng ngày; trước/sau và trong chuyến khi cần. Chịu trách nhiệm: lái xe; điều hành giám sát.',
+  'Bảo dưỡng định kỳ: động cơ, lọc, dầu, hệ thống làm mát, truyền lực, phanh, lái, treo, lốp, điện, điều hòa, thân vỏ, thiết bị chuyên dùng. Thời điểm: theo hãng; nếu không có chu kỳ hãng thì kiểm soát tối đa 4.000 km hoặc 03 tháng. Chịu trách nhiệm: phụ trách phương tiện và cơ sở bảo dưỡng.',
+  'Sửa chữa đột xuất: khắc phục hư hỏng, thay thế chi tiết, kiểm tra chạy thử. Thời điểm: ngay khi phát hiện; trước khi đưa xe trở lại khai thác. Chịu trách nhiệm: phụ trách phương tiện và cơ sở sửa chữa.',
+  'Kiểm soát hồ sơ: cập nhật km, chuyến, ngày bảo dưỡng, sửa chữa, cải tạo, địa điểm và chứng từ. Thời điểm: sau mỗi lần phát sinh; tổng hợp hàng tháng. Chịu trách nhiệm: nhân viên hồ sơ phương tiện.',
+  'V. TỔ CHỨC THỰC HIỆN',
+  '1. Người phụ trách phương tiện lập lịch theo từng xe trên cơ sở km hiện tại, km bình quân tháng, thời hạn theo hãng và chu kỳ kiểm soát. Cập nhật số km tối thiểu hàng tuần; cảnh báo trước hạn 500 km hoặc 15 ngày.',
+  '2. Lái xe ghi nhận số km đầu/cuối ngày hoặc chuyến theo quy trình nội bộ; kiểm tra xe và báo ngay khi phát hiện bất thường. Không tự ý sửa chữa các hệ thống an toàn nếu không được phân công.',
+  '3. Điều hành bố trí xe dự phòng hoặc điều chỉnh kế hoạch khai thác để xe được bảo dưỡng đúng hạn; không giao xe đang có lỗi ảnh hưởng an toàn.',
+  '4. Bảo dưỡng định kỳ và sửa chữa thực hiện tại cơ sở có đủ năng lực, thiết bị phù hợp; lưu phiếu kiểm tra trước/sau, lệnh sửa chữa, hóa đơn/chứng từ, biên bản nghiệm thu và bàn giao.',
+  '5. Cuối mỗi tháng, phụ trách phương tiện đối chiếu số km, chuyến, công việc đã làm và kế hoạch tháng tiếp theo; báo cáo Giám đốc các trường hợp trễ hạn, phát sinh lớn hoặc xe phải dừng khai thác.',
+  'VI. KINH PHÍ',
+  'Kinh phí lấy từ nguồn chi phí hoạt động của đơn vị theo dự toán được duyệt. Các hạng mục thay thế lớn phải có đề xuất, báo giá/phê duyệt theo quy chế tài chính nội bộ.',
+  'VII. CHẾ ĐỘ LƯU TRỮ',
+  'Lưu hồ sơ theo từng xe và theo năm; tối thiểu gồm lý lịch phương tiện, lịch bảo dưỡng, phiếu kiểm tra, yêu cầu sửa chữa, phiếu công việc, nghiệm thu, bàn giao, chứng từ và tài liệu của nhà sản xuất. Thời hạn lưu theo quy định pháp luật chuyên ngành và quy chế lưu trữ của đơn vị.',
+].join('\n');
 
 /** Nội dung mặc định khi soạn mới (theo app cũ). */
 export function defaults(t: Template, noi: string, director: string): Content {
@@ -68,6 +112,8 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
+  if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
+  if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
 }
 /** Trích yếu tự đặt theo mẫu (người dùng vẫn sửa được). */
@@ -76,7 +122,9 @@ export const autoTitle = (t: Template, c: Content) =>
     : t === 'qd_atgt' ? `Về việc thành lập ${c.ten_ban || 'Ban An toàn giao thông'}`
     : t === 'qd_giam_sat' ? 'Về việc giao nhiệm vụ giám sát, quản lý an toàn giao thông và bộ hồ sơ theo dõi thực hiện'
     : t === 'qd_thoi_viec' ? 'Về việc chấm dứt hợp đồng lao động'
-    : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}` : '';
+    : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}`
+    : t === 'qd_bd_nam' ? `Về việc ban hành Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}`
+    : t === 'ke_hoach_bd' ? `Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}` : '';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const lines = (s: string | undefined) => String(s ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -169,6 +217,7 @@ export function docPages(t: Template, number: string, signed: string, title: str
   }
   if (t === 'hd_bai_xe') return paginate(baiXeBlocks(number, signed, c, x).map((b) => `<div style="font-size:14px;line-height:1.5;text-align:justify">${b}</div>`));
   if (t === 'qd_giam_sat') return paginate(giamSatBlocks(number, signed, title, c, x).map((b) => `<div style="font-size:14px;line-height:1.5;text-align:justify">${b}</div>`));
+  if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x).map((b) => `<div style="font-size:13px;line-height:1.5;text-align:justify">${b}</div>`));
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');
@@ -178,8 +227,30 @@ export function docPages(t: Template, number: string, signed: string, title: str
 }
 
 /** Trang in của 1 văn bản. number: số đã cấp, hoặc chữ chờ khi xem trước bản chưa lưu. */
+/** HS-02: kế hoạch tổng thể, tách từng đoạn để phân trang. */
+export function keHoachBlocks(number: string, signed: string, title: string, c: Content, x: DocCtx): string[] {
+  const top = `${head(x, number, signed, c.noi)}<h2 style="text-align:center;margin:16px 0 0;font-size:19px">KẾ HOẠCH</h2><div style="text-align:center;font-weight:bold;margin-bottom:10px">${esc(title)}</div>`;
+  const body = lines(c.noi_dung).map((l) => (/^[IVX]+\.\s/.test(l)
+    ? `<p style="margin:10px 0 3px;font-weight:bold">${esc(l)}</p>`
+    : `<p style="margin:3px 0">${esc(l)}</p>`));
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>${signCol('NGƯỜI LẬP KẾ HOẠCH', '(Ký, ghi rõ họ tên)', '', '', null, 50)}${bossCol(x.boss, esc(x.title.toUpperCase()), 50)}</tr></table>`;
+  return [top, ...body, sign];
+}
+
 export function docHtml(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx): string {
   const co = x.company.name || 'Công ty', CO = co.toUpperCase();
+  if (t === 'ke_hoach_bd') return wrap(keHoachBlocks(number, signed, title, c, x).join(''));
+  if (t === 'qd_bd_nam') {
+    const nam = c.nam || String(new Date().getFullYear());
+    return wrap(`${head(x, number, signed, c.noi)}
+      <h2 style="text-align:center;margin:16px 0 0;font-size:19px">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
+      <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
+      <div style="font-style:italic;margin-left:18px">${lines(c.can_cu).map((l) => `<div>- ${esc(l.replace(/^-\s*/, ''))}</div>`).join('')}</div>
+      <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
+      <p style="margin:4px 0;text-align:justify"><b>Điều 1.</b> Ban hành kèm theo Quyết định này “Kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện năm ${esc(nam)}” áp dụng đối với toàn bộ xe ô tô chở người từ 16 đến 45 chỗ thuộc quyền sở hữu hoặc quyền quản lý, sử dụng hợp pháp của ${esc(co)}.</p>
+      ${lines(c.dieu).map((l) => `<p style="margin:4px 0;text-align:justify">${esc(l)}</p>`).join('')}
+      ${foot(x, c.noi_nhan || '- Như Điều 4;\n- Lưu: VT, HS.')}`);
+  }
   if (t === 'qd_bo_nhiem') {
     const e = x.person, ong = e?.gender === 'Nữ' ? 'Bà' : 'Ông', cd = c.chuc_danh || 'Người trực tiếp điều hành hoạt động vận tải', hl = c.hieu_luc || signed;
     const li = (l: string, v: string) => `<li style="margin:3px 0"><b>${l}:</b> ${v}</li>`;

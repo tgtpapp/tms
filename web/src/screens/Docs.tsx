@@ -19,6 +19,7 @@ import { sanitizeHtml } from '../lib/sanitize';
 const MENU: [string, [Template, string][]][] = [
   ['Quyết định', [['qd_bo_nhiem', 'Bổ nhiệm người điều hành vận tải'], ['qd_atgt', 'Thành lập Ban An toàn giao thông'],
     ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
+  ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
   ['Công văn, thông báo', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],
   ['Tự soạn từ file Word / AI', [['word_qd', 'Quyết định'], ['word_cv', 'Công văn'], ['word_tb', 'Thông báo']]],
@@ -82,6 +83,16 @@ const FIELDS: Record<Template, Field[]> = {
     { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 3 },
   ],
   word_qd: [], word_cv: [], word_tb: [], qd_thoi_viec: [],
+  qd_bd_nam: [
+    { key: 'nam', label: 'Năm kế hoạch', type: 'number', hint: 'Tiêu đề và Điều 1 lấy năm này' },
+    { key: 'can_cu', label: 'Căn cứ (mỗi dòng một căn cứ)', area: 5 },
+    { key: 'dieu', label: 'Điều 2 trở đi (mỗi dòng là một Điều, ghi rõ “Điều 2.”, “Điều 3.”…)', area: 6 },
+    { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 3 },
+  ],
+  ke_hoach_bd: [
+    { key: 'nam', label: 'Năm kế hoạch', type: 'number', hint: 'Tiêu đề lấy năm này' },
+    { key: 'noi_dung', label: 'Nội dung (mỗi dòng một đoạn; dòng bắt đầu bằng “I.”, “II.” là tiêu đề mục)', area: 14 },
+  ],
   hd_bai_xe: [
     { key: 'vai_tro', label: 'Nhà xe là', options: [['thue', 'Bên thuê bãi (Bên B)'], ['cho_thue', 'Bên cho thuê bãi (Bên A)']] },
     { key: 'ben_ten', label: 'Tên bên kia (đơn vị / cá nhân)', ph: 'vd: Bến xe khách Biên Hòa' }, { key: 'ben_dia_chi', label: 'Địa chỉ bên kia' },

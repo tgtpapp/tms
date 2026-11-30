@@ -64,6 +64,10 @@ export const DOC_TYPES: DocTypeDef[] = [
   { code: 'cai_tao', owner: 'xe', name: 'Giấy chứng nhận cải tạo', hasExpiry: false, required: false,
     fields: [f('so_giay', 'Số giấy chứng nhận'), ...XE_CO_BAN, f('noi_dung_cai_tao', 'Nội dung cải tạo'),
              f('noi_cap', 'Cơ quan cấp'), f('ngay_cap', 'Ngày cấp', 'date')] },
+  { code: 'binh_chua_chay', owner: 'xe', name: 'Bình chữa cháy (hạn nạp / kiểm định)', hasExpiry: true, required: false,
+    fields: [f('so_giay', 'Số / mã bình'), ...XE_CO_BAN, f('noi_cap', 'Đơn vị nạp / kiểm định'), f('ngay_cap', 'Ngày nạp / kiểm định gần nhất', 'date'), f('het_han', 'Hết hạn ngày', 'date')] },
+  { code: 'bua_thoat_hiem', owner: 'xe', name: 'Búa phá kính thoát hiểm', hasExpiry: false, required: false,
+    fields: [...XE_CO_BAN, f('so_luong', 'Số lượng (cái)', 'int'), f('vi_tri', 'Vị trí treo')] },
   // ------------------------------------------------------------ Giấy tờ cá nhân
   {
     code: 'cccd', owner: 'nhan_su', name: 'Căn cước / Căn cước công dân', hasExpiry: true, required: true,

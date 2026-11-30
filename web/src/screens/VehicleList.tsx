@@ -24,10 +24,10 @@ export interface Vehicle {
   id: string; plate: string; vehicle_type_id: string; chassis_no: string | null; engine_no: string | null;
   owner_name: string | null; color: string | null; country_of_origin: string | null; manufacture_year: number | null; driver_pay: number;
   condition: 'nguyen_chiec' | 'cai_tao'; ownership: 'so_huu' | 'thue' | 'hop_tac' | 'xa_vien'; acquired_on: string | null;
-  business_type: 'tuyen_co_dinh' | 'hop_dong' | 'ca_hai'; gsht_provider: string | null; gsht_device_no: string | null;
+  business_type: 'tuyen_co_dinh' | 'hop_dong' | 'ca_hai'; plate_color: 'vang' | 'trang'; gsht_provider: string | null; gsht_device_no: string | null;
   camera_provider: string | null; camera_device_no: string | null; note: string | null; is_active: boolean;
 }
-export const VEHICLE_COLS = 'id, plate, vehicle_type_id, chassis_no, engine_no, owner_name, color, country_of_origin, manufacture_year, condition, ownership, acquired_on, business_type, gsht_provider, gsht_device_no, camera_provider, camera_device_no, note, is_active, driver_pay';
+export const VEHICLE_COLS = 'id, plate, vehicle_type_id, chassis_no, engine_no, owner_name, color, country_of_origin, manufacture_year, condition, ownership, acquired_on, business_type, plate_color, gsht_provider, gsht_device_no, camera_provider, camera_device_no, note, is_active, driver_pay';
 
 const OWNERSHIP = { so_huu: 'Xe của nhà xe', thue: 'Xe thuê', hop_tac: 'Hợp tác kinh doanh', xa_vien: 'Xe của xã viên HTX' } as const;
 const BUSINESS = { tuyen_co_dinh: 'Tuyến cố định', hop_dong: 'Hợp đồng', ca_hai: 'Tuyến cố định + hợp đồng' } as const;
@@ -48,7 +48,7 @@ export function lifeLimit(year: number | null): { text: string; short: string; s
 const EMPTY_VEHICLE = {
   plate: '', vehicle_type_id: '', chassis_no: '', engine_no: '', owner_name: '', color: '', country_of_origin: '',
   manufacture_year: '', condition: 'nguyen_chiec' as Vehicle['condition'], ownership: 'so_huu' as Vehicle['ownership'],
-  acquired_on: '', business_type: 'tuyen_co_dinh' as Vehicle['business_type'], gsht_provider: '', gsht_device_no: '',
+  acquired_on: '', business_type: 'tuyen_co_dinh' as Vehicle['business_type'], plate_color: 'vang' as Vehicle['plate_color'], gsht_provider: '', gsht_device_no: '',
   camera_provider: '', camera_device_no: '', note: '', driver_pay: '',
 };
 type VehicleForm = typeof EMPTY_VEHICLE;
@@ -58,7 +58,7 @@ function vehicleFormOf(v: Vehicle): VehicleForm {
   return {
     plate: v.plate, vehicle_type_id: v.vehicle_type_id, chassis_no: s(v.chassis_no), engine_no: s(v.engine_no),
     owner_name: s(v.owner_name), color: s(v.color), country_of_origin: s(v.country_of_origin), manufacture_year: s(v.manufacture_year),
-    condition: v.condition, ownership: v.ownership, acquired_on: s(v.acquired_on), business_type: v.business_type,
+    condition: v.condition, ownership: v.ownership, acquired_on: s(v.acquired_on), business_type: v.business_type, plate_color: v.plate_color,
     gsht_provider: s(v.gsht_provider), gsht_device_no: s(v.gsht_device_no), camera_provider: s(v.camera_provider),
     camera_device_no: s(v.camera_device_no), note: s(v.note), driver_pay: v.driver_pay ? String(v.driver_pay) : '',
   };
@@ -69,7 +69,7 @@ function vehicleValues(f: VehicleForm) {
     plate: f.plate.trim().toUpperCase(), vehicle_type_id: f.vehicle_type_id, chassis_no: t(f.chassis_no)?.toUpperCase() ?? null,
     engine_no: t(f.engine_no)?.toUpperCase() ?? null, owner_name: t(f.owner_name), color: t(f.color), country_of_origin: t(f.country_of_origin),
     manufacture_year: f.manufacture_year ? Number(f.manufacture_year) : null, condition: f.condition, ownership: f.ownership,
-    acquired_on: t(f.acquired_on), business_type: f.business_type, gsht_provider: t(f.gsht_provider), gsht_device_no: t(f.gsht_device_no),
+    acquired_on: t(f.acquired_on), business_type: f.business_type, plate_color: f.plate_color, gsht_provider: t(f.gsht_provider), gsht_device_no: t(f.gsht_device_no),
     camera_provider: t(f.camera_provider), camera_device_no: t(f.camera_device_no), note: t(f.note),
     driver_pay: Number(String(f.driver_pay).replace(/[^0-9]/g, '')) || 0,
   };
@@ -213,6 +213,12 @@ function VehicleFields({ f, setF, types }: { f: VehicleForm; setF: (f: VehicleFo
         <label>Loại hình kinh doanh
           <select value={f.business_type} onChange={set('business_type')}>
             {Object.entries(BUSINESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label>Loại biển số
+          <select value={f.plate_color} onChange={set('plate_color')}>
+            <option value="vang">Biển vàng (xe kinh doanh vận tải)</option>
+            <option value="trang">Biển trắng (xe không kinh doanh)</option>
           </select>
         </label>
         <label>Đơn vị giám sát hành trình<input value={f.gsht_provider} onChange={set('gsht_provider')} /></label>
@@ -391,6 +397,7 @@ function VehicleDetail(props: { tenantId: string; vehicle: Vehicle; types: Vehic
           <dt>Chủ sở hữu</dt><dd>{vehicle.owner_name ?? '—'}</dd>
           <dt>Nước sản xuất</dt><dd>{vehicle.country_of_origin ?? '—'} · {vehicle.condition === 'cai_tao' ? 'Đã cải tạo' : 'Nguyên chiếc'}</dd>
           <dt>Kinh doanh</dt><dd>{BUSINESS[vehicle.business_type]}{vehicle.acquired_on ? ` · từ ${fmtDate(vehicle.acquired_on)}` : ''}</dd>
+          <dt>Loại biển số</dt><dd>{vehicle.plate_color === 'trang' ? 'Biển trắng' : 'Biển vàng'}</dd>
           <dt>Giám sát hành trình</dt><dd>{[vehicle.gsht_provider, vehicle.gsht_device_no].filter(Boolean).join(' · ') || 'Chưa khai báo'}</dd>
           <dt>Camera</dt><dd>{[vehicle.camera_provider, vehicle.camera_device_no].filter(Boolean).join(' · ') || 'Chưa khai báo'}</dd>
         </dl>

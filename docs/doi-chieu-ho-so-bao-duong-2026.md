@@ -82,7 +82,7 @@ Bảng ở trên là mốc đối chiếu ban đầu. Sau khi bổ sung:
 
 | Mục | Trạng thái | Ghi chú |
 | --- | --- | --- |
-| BM-01 | ✅ | Phiếu theo xe và ngày, 12 hạng mục đạt / không đạt, không cho "Đủ điều kiện" khi có hạng mục không đạt. Xem và sửa: `trip.edit` hoặc `vehicle.edit`; thêm: `trip.add` / `vehicle.add`; xóa: `trip.delete` / `vehicle.delete`. Lái xe không xem, không ghi. |
+| BM-01 | ✅ → đã bỏ khỏi Sửa chữa | Chức năng phiếu theo xe và ngày (12 hạng mục) được gỡ ở migration `20261130140000`: trùng với Điều hành › An toàn giao thông › Checklist trước chuyến. Bảng `vehicle_daily_checks` chưa có phiếu nào nên đã xóa. Biểu mẫu BM-01 in trắng cũng đã bỏ khỏi Bộ hồ sơ năm (theo yêu cầu). |
 | BM-02 | ✅ | Lưu trên phiếu sửa chữa (`pre_check`). |
 | BM-03 | ⚠️ | Có mức ưu tiên, đề xuất, phê duyệt. **Chưa có luồng lái xe tự gửi yêu cầu**: lái xe không có quyền lưu phiếu, người quản lý ghi thay. |
 | BM-04 | ✅ | Người thực hiện, ngày hoàn thành, phụ tùng cũ, kết quả từng dòng; phát sinh và phê duyệt. |

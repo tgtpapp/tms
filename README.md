@@ -18,13 +18,17 @@ Theo menu của app:
 | Quản trị | Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký |
 | Cá nhân | Giải trí, Tài khoản của tôi, Báo sự cố |
 
+### Ảnh quảng bá
+
+Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Biển số xe (nếu chọn) lấy từ hồ sơ xe, vẽ đúng loại biển đã khai: vàng (xe kinh doanh vận tải) hoặc trắng (xe không kinh doanh). Loại biển khai ở Xe › Sửa thông tin xe; xe cũ mặc định biển vàng, cần rà lại. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
+
 ### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
 
 Theo Bộ hồ sơ kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện (xe khách tuyến cố định, năm 2026). Đối chiếu chi tiết: [`docs/doi-chieu-ho-so-bao-duong-2026.md`](docs/doi-chieu-ho-so-bao-duong-2026.md).
 
 | Biểu mẫu | Nằm ở đâu trong app | Trạng thái |
 | --- | --- | --- |
-| BM-01 Kiểm tra trước chuyến (12 hạng mục) | Sửa chữa › Kiểm tra trước chuyến | Có |
+| BM-01 Kiểm tra trước chuyến (12 hạng mục) | Không còn trong mục Sửa chữa. Việc kiểm tra trước chuyến nằm ở Điều hành › An toàn giao thông › Checklist trước chuyến | Đã chuyển sang Điều hành; không còn biểu mẫu BM-01 trong Bộ hồ sơ năm |
 | BM-02 Kiểm tra trước bảo dưỡng | Sửa chữa › phiếu › Biên bản | Có |
 | BM-03 Đề nghị sửa chữa (mức ưu tiên, phê duyệt) | Sửa chữa › phiếu › Biên bản | Có, người quản lý ghi thay lái xe (chưa có lái xe tự gửi) |
 | BM-04 Giao việc (người thực hiện, phụ tùng cũ, phát sinh được duyệt) | Sửa chữa › phiếu (từng dòng) và Biên bản | Có |

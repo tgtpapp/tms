@@ -7,7 +7,7 @@ import { paginate } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { addMonths, loadMaint, planDates, type Maint, type MaintCfg } from './maintenance';
 import { fetchAll, supabase } from './supabase';
-import { bm01Html, bm02Html, bm03Html, bm04Html, bm05Html, bm06Html, dmy, esc, fill, formCtx, grid, n0, sec, type Bm04Line, type FormCtx, type PreCheck } from './maintForms';
+import { bm02Html, bm03Html, bm04Html, bm05Html, bm06Html, dmy, esc, fill, formCtx, grid, n0, sec, type Bm04Line, type FormCtx, type PreCheck } from './maintForms';
 
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
@@ -159,7 +159,6 @@ export function mucLucHtml(ctx: FormCtx, year: number): string {
     ['HS-02', 'Kế hoạch tổng thể và quy trình tổ chức thực hiện (lập tại mục Văn bản)'],
     ['HS-03', 'Danh mục phương tiện và thông số quản lý'],
     ['HS-04', 'Lịch bảo dưỡng định kỳ năm ' + year + ' (theo tháng và bảng kiểm soát chu kỳ từng xe)'],
-    ['BM-01', 'Phiếu kiểm tra kỹ thuật trước chuyến / đầu ngày'],
     ['BM-02', 'Phiếu kiểm tra tình trạng xe trước bảo dưỡng'],
     ['BM-03', 'Phiếu yêu cầu / đề nghị sửa chữa'],
     ['BM-04', 'Phiếu giao việc và theo dõi bảo dưỡng, sửa chữa'],
@@ -304,7 +303,6 @@ export async function yearPages(tenantId: string, me: { id: string | null; name:
   const plate = (id: string) => data.fleet.find((v) => v.id === id)?.plate ?? '?';
   const want = (k: string) => !only || only === k;
   const out: Page[] = [];
-  const blank = { day: '', plate: '', driver: '', route: '', odo: '', items: [], conclusion: '', note: '' };
   if (!only) {
     out.push(pg(coverHtml(ctx, year), false));
     out.push(...pages([mucLucHtml(ctx, year)], false));
@@ -312,7 +310,6 @@ export async function yearPages(tenantId: string, me: { id: string | null; name:
   if (want('hs03')) out.push(...pages(hs03Blocks(ctx, year, data.fleet), true));
   if (want('hs04')) out.push(...pages(hs04Blocks(ctx, { list: data.maint.list, cfg: data.maint.cfg, plate, year }), true));
   if (!only) {
-    out.push(pg(bm01Html(ctx, blank)));
     out.push(pg(bm02Html(ctx, { date: '', plate: '', brand: '', vin: '', odo: '', pre: null })));
     out.push(pg(bm03Html(ctx, { code: '', date: '', plate: '', brand: '', odo: '', req: null })));
     out.push(pg(bm04Html(ctx, { code: '', date: '', plate: '', odo: '', workshop: '', lines: [] })));

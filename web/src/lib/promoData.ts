@@ -60,11 +60,11 @@ export async function loadRouteOptions(): Promise<RouteOption[]> {
   }));
 }
 
-export interface PlateOption { id: string; plate: string }
+export interface PlateOption { id: string; plate: string; plate_color: 'vang' | 'trang' }
 /** Biển số các xe đang hoạt động của nhà xe (dữ liệu thật, không nhập tay) */
 export async function loadPlates(): Promise<PlateOption[]> {
-  const { data } = await supabase.from('vehicles').select('id, plate').eq('is_active', true).order('plate');
-  return ((data ?? []) as PlateOption[]).map((x) => ({ id: x.id, plate: x.plate }));
+  const { data } = await supabase.from('vehicles').select('id, plate, plate_color').eq('is_active', true).order('plate');
+  return ((data ?? []) as PlateOption[]).map((x) => ({ id: x.id, plate: x.plate, plate_color: x.plate_color === 'trang' ? 'trang' : 'vang' }));
 }
 
 export interface PromoCompany { company: string; hotline: string; logoUrl: string | null }

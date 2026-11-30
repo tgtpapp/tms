@@ -56,7 +56,7 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
   if (!tenantId) return <p className="card muted">Chưa có nhà xe.</p>;
   const total = names?.length ?? 0;
   const route = routes.find((r) => r.id === routeId) ?? null;
-  const plate = plates.find((x) => x.id === plateId)?.plate;
+  const plateRow = plates.find((x) => x.id === plateId) ?? null;
 
   async function make() {
     if (!tenantId || !names || !company) return;
@@ -83,7 +83,8 @@ export function PromoScreen({ tenantId, perms }: { tenantId: string | null; perm
         price: route?.price ?? undefined,
         hotline: company.hotline,
         logo,
-        plate,
+        plate: plateRow?.plate,
+        plateColor: plateRow?.plate_color,
       });
       const blob = await canvasJpeg(canvas);
       photos.forEach((p) => p.close());

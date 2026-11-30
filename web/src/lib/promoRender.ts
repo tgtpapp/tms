@@ -8,6 +8,7 @@ export interface PromoText {
   hotline?: string;
   logo?: ImageBitmap | null;    // logo đã giải mã (trống thì không vẽ)
   plate?: string;               // biển số xe đã chọn (trống thì không vẽ)
+  plateColor?: 'vang' | 'trang'; // loại biển: vàng (kinh doanh vận tải) hoặc trắng
 }
 
 export const PROMO_W = 1080;
@@ -97,7 +98,7 @@ export function renderPromo(photos: ImageBitmap[], layout: PromoLayout, text: Pr
   ctx.shadowBlur = 0;
 
   // Biển số xe (kiểu biển nền vàng chữ đen) đặt dưới tên nhà xe
-  if (text.plate) drawPlate(ctx, text.plate, pad, pad + 46 + 56 * 2 + 30);
+  if (text.plate) drawPlate(ctx, text.plate, text.plateColor ?? 'vang', pad, pad + 46 + 56 * 2 + 30);
 
   // Chữ dưới cùng, xếp từ dưới lên: hotline → giá → tên tuyến → nhãn "TUYẾN XE"
   const contentW = PROMO_W - pad * 2;
@@ -127,8 +128,8 @@ export function renderPromo(photos: ImageBitmap[], layout: PromoLayout, text: Pr
   return c;
 }
 
-/** Biển số: khung vàng, viền đen, chữ đen đậm; ghi đúng biển số trong hồ sơ xe */
-export function drawPlate(ctx: CanvasRenderingContext2D, plate: string, x: number, y: number) {
+/** Biển số: nền vàng (xe kinh doanh vận tải) hoặc trắng (xe không kinh doanh), viền đen, chữ đen đậm; ghi đúng biển trong hồ sơ xe */
+export function drawPlate(ctx: CanvasRenderingContext2D, plate: string, color: 'vang' | 'trang', x: number, y: number) {
   const text = plate.toUpperCase();
   const size = 66;
   ctx.font = `800 ${size}px ${FONT}`;
@@ -137,7 +138,7 @@ export function drawPlate(ctx: CanvasRenderingContext2D, plate: string, x: numbe
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.4)';
   ctx.shadowBlur = 14;
-  ctx.fillStyle = '#ffd400';
+  ctx.fillStyle = color === 'trang' ? '#ffffff' : '#ffd400';
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 14);
   ctx.fill();

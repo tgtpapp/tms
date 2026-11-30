@@ -20,7 +20,7 @@ Theo menu của app:
 
 ### Ảnh quảng bá
 
-Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
+Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Biển số xe (nếu chọn) lấy từ hồ sơ xe, vẽ đúng loại biển đã khai: vàng (xe kinh doanh vận tải) hoặc trắng (xe không kinh doanh). Loại biển khai ở Xe › Sửa thông tin xe; xe cũ mặc định biển vàng, cần rà lại. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
 
 ### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
 

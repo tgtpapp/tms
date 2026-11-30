@@ -2137,3 +2137,22 @@ body.has-music-big .content { padding-bottom: 270px; }
 @media (max-width: 720px) {
   .rep-sub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Ảnh quảng bá (điện thoại trước, máy tính rộng hơn) */
+.promo { display: grid; gap: 14px; max-width: 980px; }
+.promo-head h2 { margin: 0 0 4px; }
+.promo-head p { margin: 0; }
+.promo .small { font-size: 0.85rem; margin: 6px 0 0; }
+.promo .field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 0.9rem; color: var(--muted); }
+.promo .btn.disabled { opacity: 0.6; cursor: default; }
+.promo-make .btn.primary { margin-top: 4px; }
+.promo-result { margin-top: 16px; display: grid; gap: 8px; justify-items: start; }
+.promo-preview { width: 100%; max-width: 360px; height: auto; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.promo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.promo-actions .btn { text-decoration: none; display: inline-flex; align-items: center; }
+.promo-lib-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.promo-lib-head h3 { margin: 0; }
+.promo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.promo-tile { margin: 0; display: grid; gap: 4px; justify-items: stretch; }
+.promo-tile img, .promo-tile-ph { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); }
+.promo-tile .btn.link { justify-self: start; color: var(--danger); }

@@ -18,6 +18,10 @@ Theo menu của app:
 | Quản trị | Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký |
 | Cá nhân | Giải trí, Tài khoản của tôi, Báo sự cố |
 
+### Ảnh quảng bá
+
+Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
+
 ### Bảo dưỡng, sửa chữa và hồ sơ năm 2026
 
 Theo Bộ hồ sơ kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện (xe khách tuyến cố định, năm 2026). Đối chiếu chi tiết: [`docs/doi-chieu-ho-so-bao-duong-2026.md`](docs/doi-chieu-ho-so-bao-duong-2026.md).

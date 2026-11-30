@@ -19,6 +19,7 @@ import { ChartersScreen } from './Charters';
 import { ScanScreen } from './Scan';
 import { ArchiveScreen } from './Archive';
 import { DocsScreen } from './Docs';
+import { PromoScreen } from './Promo';
 import { LaborScreen } from './Labor';
 import { TimesheetScreen } from './Timesheet';
 import { SafetyScreen } from './Safety';
@@ -45,7 +46,7 @@ import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
 import { LiveMapScreen } from './LiveMap';
 
-type Tab = 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'promo' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -213,6 +214,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'building', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
     { key: 'docs', label: 'Văn bản', icon: 'document-signed', group: 'Quản trị', show: perms.has('doc.view') },
     { key: 'archive', label: 'Lưu trữ hồ sơ', icon: 'folder', group: 'Quản trị', show: perms.has('archive.view') },
+    { key: 'promo', label: 'Ảnh quảng bá', icon: 'picture', group: 'Quản trị', show: perms.has('settings.view') },
     { key: 'scan', label: 'Scan tài liệu', icon: 'camera', group: 'Quản trị', show: perms.has('archive.view') || perms.has('archive.add') || isCrew },
     { key: 'users', label: 'Người dùng', icon: 'users', group: 'Quản trị', show: perms.hasAnywhere('user.view') },
     { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
@@ -280,6 +282,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'archive' && <ArchiveScreen perms={perms} />}
           {tab === 'scan' && <ScanScreen canSave={perms.has('archive.add')} canAI={perms.has('archive.view') || perms.has('archive.add') || isCrew} canLenh={isCrew} />}
           {tab === 'docs' && <DocsScreen ctx={ctx} perms={perms} />}
+          {tab === 'promo' && <PromoScreen tenantId={ctx.tenant_id} perms={perms} />}
           {tab === 'labor' && <LaborScreen ctx={ctx} perms={perms} />}
           {tab === 'timesheet' && <TimesheetScreen ctx={ctx} perms={perms} />}
           {tab === 'safety' && <SafetyScreen ctx={ctx} perms={perms} />}

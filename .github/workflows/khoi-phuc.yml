@@ -70,8 +70,9 @@ jobs:
           [ -n "${DB:-}" ] || { echo "Không kết nối được database project mới"; exit 1; }
           supabase db push --db-url "$DB" --yes
           psql "$DB" -v ON_ERROR_STOP=1 -qc "select app.set_push_url('https://${REF}.supabase.co/functions/v1/push')"
+          psql "$DB" -v ON_ERROR_STOP=1 -qc "select app.set_fanpage_url('https://${REF}.supabase.co/functions/v1/fanpage')"
           [ -z "$AI_PROVIDERS" ] || supabase secrets set "AI_PROVIDERS=$AI_PROVIDERS" --project-ref "$REF" >/dev/null
-          for f in admin-users doc-reader zalo drive doc-writer app-install push support lenh tep; do
+          for f in admin-users doc-reader zalo drive doc-writer app-install push support lenh tep fanpage; do
             supabase functions deploy "$f" --project-ref "$REF" --no-verify-jwt >/dev/null && echo "Đã đưa hàm $f"
           done
           KEY=$(supabase projects api-keys --project-ref "$REF" -o json | python3 -c 'import json,sys; print([k["api_key"] for k in json.load(sys.stdin) if k["name"]=="service_role"][0])')

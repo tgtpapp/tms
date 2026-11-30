@@ -43,7 +43,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
 select is((select count(*)::int from public.vehicles where id = '22222222-2222-2222-2222-222222222222'), 0, 'Nhà xe B không thấy xe nhà xe A');
-select lives_ok($$ update public.vehicles set plate_color = 'vang' where id = '22222222-2222-2222-2222-222222222222' $$, 'Chủ B cập nhật nhưng không chạm được xe nhà xe A');
+update public.vehicles set plate_color = 'vang' where id = '22222222-2222-2222-2222-222222222222';   -- nhà xe B: không khớp dòng nào (RLS)
 reset role;
 select is((select plate_color from public.vehicles where id = '22222222-2222-2222-2222-222222222222'), 'trang', 'Biển xe nhà xe A không bị đổi bởi nhà xe B');
 

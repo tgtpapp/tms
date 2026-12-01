@@ -240,7 +240,17 @@ const ROOT = '09. An toàn giao thông';
 const monthDir = (d: string) => `Tháng ${d.slice(5, 7)}-${d.slice(0, 4)}`;
 let running = false;
 /** Tự lập và lưu hồ sơ còn thiếu / đã thay đổi. Trả số PDF đã lưu. */
+const LOCK_ATGT = 'tms-tu-lap-atgt';
 export async function autoArchiveSafety(onStep?: (s: string) => void): Promise<number> {
+  if (running) return 0;   // cùng một tab đang chạy
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) return runAutoArchiveSafety(onStep);
+  // Mọi tab của trình duyệt dùng chung một khóa: tab khác đang lập thì bỏ qua lượt này (tab đó sẽ lưu phần còn thiếu).
+  // Nếu không có khóa thì mỗi tab cùng tạo một giấy → trùng bản (đã gặp ở 32 Checklist / Báo cáo tuần).
+  const n = await locks.request(LOCK_ATGT, { ifAvailable: true }, (lock) => (lock ? runAutoArchiveSafety(onStep) : 0));
+  return n ?? 0;
+}
+async function runAutoArchiveSafety(onStep?: (s: string) => void): Promise<number> {
   if (running) return 0;
   running = true;
   try {

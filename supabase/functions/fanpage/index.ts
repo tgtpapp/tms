@@ -229,7 +229,7 @@ async function tenantInfo(tenant: string) {
   return { name: x.legal_name || x.name || '', address: x.address ? String(x.address) : null, hotline: hot || null };
 }
 
-/** Tuyến đang chạy có giá nguyên tuyến áp dụng hôm nay (giống màn hình Ảnh quảng bá). */
+/** Tuyến đang chạy có giá nguyên tuyến áp dụng hôm nay. */
 async function loadFares(tenant: string): Promise<RouteFare[]> {
   const today = vnYmd(new Date());
   const [r, f] = await Promise.all([
@@ -343,7 +343,7 @@ async function ingest(tenant: string, events: InEvent[]) {
 // ------------------------------------------------------------------ đăng bài
 async function uploadPhoto(tenant: string, c: Conn, name: string): Promise<string> {
   const row = await db.from('file_store').select('name, drive_id, mime').eq('tenant_id', tenant).eq('name', name).maybeSingle();
-  if (!row.data) throw new FanError(404, 'Thiếu ảnh trong thư viện quảng bá');
+  if (!row.data) throw new FanError(404, 'Thiếu ảnh xe trong app');
   const cfg = await driveCfg(db, tenant);
   const f = await readFile(db, cfg, row.data as { name: string; drive_id: string | null; mime: string | null });
   const form = new FormData();
@@ -392,8 +392,11 @@ async function draftWeek(tenant: string, now = new Date()): Promise<{ made: numb
   const routes = await loadFares(tenant);
   const times = await loadTimes(tenant);
   const vehicleTypes = await loadVehicleTypes(tenant);
-  const lib = ((await db.from('file_store').select('name').eq('tenant_id', tenant).like('name', `${tenant}/quang_ba/%`)).data ?? [])
-    .map((x: { name: string }) => x.name).filter((n: string) => /\.jpe?g$/i.test(n));
+  // Ảnh xe đang hoạt động lưu trong app (tên: <mã nhà xe>/anh_xe/<mã xe>.jpg)
+  const vs = await db.from('vehicles').select('id').eq('tenant_id', tenant).eq('is_active', true);
+  const vnames = ((vs.data ?? []) as { id: string }[]).map((v) => `${tenant}/anh_xe/${v.id}.jpg`);
+  const lib = vnames.length === 0 ? [] : (((await db.from('file_store').select('name').eq('tenant_id', tenant).in('name', vnames)).data ?? []) as { name: string }[])
+    .map((x) => x.name);
   const rows: Record<string, unknown>[] = [];
   const used: string[] = [];
   for (let i = 0; i < slots.length; i++) {

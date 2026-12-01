@@ -18,18 +18,14 @@ Theo menu của app:
 | Quản trị | Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký |
 | Cá nhân | Giải trí, Tài khoản của tôi, Báo sự cố |
 
-### Ảnh quảng bá
-
-Menu **Quản trị › Ảnh quảng bá** (cần quyền xem cài đặt). Thư viện ảnh do nhà xe tự tải lên (ảnh xe, bến, đội ngũ); lưu trên Google Drive của nhà xe như các tệp khác. Mỗi lần bấm **Tạo ảnh**, app chọn 2 hoặc 3 ảnh khác với lần trước và ghép theo bố cục ngẫu nhiên (1080 × 1350). Chữ trên ảnh lấy từ dữ liệu thật: tên nhà xe, logo, tuyến đã chọn, giá vé áp dụng hôm nay và hotline. Biển số xe (nếu chọn) lấy từ hồ sơ xe, vẽ đúng loại biển đã khai: vàng (xe kinh doanh vận tải) hoặc trắng (xe không kinh doanh). Loại biển khai ở Xe › Sửa thông tin xe; xe cũ mặc định biển vàng, cần rà lại. Ảnh được vẽ trên máy, không gọi dịch vụ AI bên ngoài. Ảnh có thể tải về hoặc chia sẻ (máy hỗ trợ).
-
 ### Fanpage Facebook
 
 Menu **Quản trị › Cài đặt › Công ty › Fanpage Facebook** (cần quyền sửa cài đặt để kết nối và duyệt). Mỗi nhà xe kết nối **một** Fanpage bằng quyền quản trị trên Facebook; mã truy cập Fanpage chỉ nằm trên máy chủ.
 
 | Việc | Cách hoạt động |
 | --- | --- |
-| Bài tuần (2 bài/tuần, thứ Tư và thứ Bảy 19:00) | Soạn từ giá vé, giờ chạy, loại xe đang hoạt động. Chỉ ghi số liệu có thật; thiếu mục nào thì bỏ mục đó. Bài vào hàng chờ, **phải duyệt mới đăng**. Ảnh lấy từ thư viện quảng bá (tối đa 2 ảnh mỗi bài) |
-| Bài soạn tay | Nhân viên soạn, duyệt, đặt giờ đăng (tối đa 3 ảnh, chọn từ thư viện quảng bá) |
+| Bài tuần (2 bài/tuần, thứ Tư và thứ Bảy 19:00) | Soạn từ giá vé, giờ chạy, loại xe đang hoạt động. Chỉ ghi số liệu có thật; thiếu mục nào thì bỏ mục đó. Bài vào hàng chờ, **phải duyệt mới đăng**. Ảnh lấy từ ảnh xe đang hoạt động trong app (tối đa 2 ảnh mỗi bài) |
+| Bài soạn tay | Nhân viên soạn, duyệt, đặt giờ đăng (tối đa 3 ảnh xe đang hoạt động; hiện chưa chọn ảnh trên giao diện) |
 | Tin nhắn và bình luận | Tự trả lời **chỉ** khi là giá vé, hotline, địa chỉ hoặc câu mẫu đã duyệt. Câu khác vào hàng chờ để nhân viên trả lời; có thể lưu thành câu mẫu để lần sau tự trả |
 | Dọn dữ liệu | Tin khách đã xử lý được xóa sau 180 ngày (cần xác minh theo quy định bảo vệ dữ liệu cá nhân) |
 

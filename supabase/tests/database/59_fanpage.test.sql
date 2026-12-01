@@ -26,22 +26,22 @@ select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select v from t.ids where k = 'A'), '0900000002', 'Lái A', 'driver') $$, 'Lái xe A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select v from t.ids where k = 'B'), '0900000003', 'Chủ B', 'owner') $$, 'Chủ B');
 
--- Ảnh quảng bá của A và B (bảng file_store, do quản trị hệ thống tạo như khi tải ảnh lên)
+-- Ảnh xe của A và B (bảng file_store, do quản trị hệ thống tạo như khi tải ảnh lên)
 insert into public.file_store (tenant_id, name, drive_id)
-  values ((select v from t.ids where k = 'A'), (select v from t.ids where k = 'A')::text || '/quang_ba/a1.jpg', 'da1');
+  values ((select v from t.ids where k = 'A'), (select v from t.ids where k = 'A')::text || '/anh_xe/a1.jpg', 'da1');
 insert into public.file_store (tenant_id, name, drive_id)
-  values ((select v from t.ids where k = 'B'), (select v from t.ids where k = 'B')::text || '/quang_ba/b1.jpg', 'db1');
+  values ((select v from t.ids where k = 'B'), (select v from t.ids where k = 'B')::text || '/anh_xe/b1.jpg', 'db1');
 
 -- Chủ A: soạn bài, duyệt bài
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select is((select public.fanpage_status() ->> 'connected'), 'false', 'Chủ A thấy trạng thái: chưa kết nối');
-select lives_ok($$ select public.set_fanpage_post(null, 'Bài tuần: Dĩ An – Đà Lạt từ 150.000đ', array[(select v from t.ids where k = 'A')::text || '/quang_ba/a1.jpg'], now() + interval '1 day', false) $$, 'Chủ A soạn bài nháp');
+select lives_ok($$ select public.set_fanpage_post(null, 'Bài tuần: Dĩ An – Đà Lạt từ 150.000đ', array[(select v from t.ids where k = 'A')::text || '/anh_xe/a1.jpg'], now() + interval '1 day', false) $$, 'Chủ A soạn bài nháp');
 select is((select status from public.fanpage_posts limit 1), 'nhap', 'Bài mới là nháp');
-select throws_ok($$ select public.set_fanpage_post(null, 'Bài dùng ảnh nhà xe B', array[(select v from t.ids where k = 'B')::text || '/quang_ba/b1.jpg'], now(), false) $$, '22023', 'Ảnh không có trong thư viện quảng bá của nhà xe', 'Không dùng được ảnh của nhà xe khác');
-select throws_ok($$ select public.set_fanpage_post(null, 'Bốn ảnh', array['a/quang_ba/1.jpg','a/quang_ba/2.jpg','a/quang_ba/3.jpg','a/quang_ba/4.jpg'], now(), false) $$, '22023', 'Tối đa 3 ảnh mỗi bài', 'Tối đa 3 ảnh mỗi bài');
+select throws_ok($$ select public.set_fanpage_post(null, 'Bài dùng ảnh nhà xe B', array[(select v from t.ids where k = 'B')::text || '/anh_xe/b1.jpg'], now(), false) $$, '22023', 'Ảnh không phải ảnh xe của nhà xe này', 'Không dùng được ảnh của nhà xe khác');
+select throws_ok($$ select public.set_fanpage_post(null, 'Bốn ảnh', array['a/anh_xe/1.jpg','a/anh_xe/2.jpg','a/anh_xe/3.jpg','a/anh_xe/4.jpg'], now(), false) $$, '22023', 'Tối đa 3 ảnh mỗi bài', 'Tối đa 3 ảnh mỗi bài');
 select throws_ok($$ select public.set_fanpage_post(null, '   ', '{}', now(), false) $$, '22023', 'Nội dung bài phải từ 1 đến 2000 ký tự', 'Bài rỗng bị từ chối');
-select lives_ok($$ select public.set_fanpage_post((select id from public.fanpage_posts limit 1), 'Bài tuần đã duyệt', array[(select v from t.ids where k = 'A')::text || '/quang_ba/a1.jpg'], now() + interval '1 day', true) $$, 'Chủ A duyệt bài');
+select lives_ok($$ select public.set_fanpage_post((select id from public.fanpage_posts limit 1), 'Bài tuần đã duyệt', array[(select v from t.ids where k = 'A')::text || '/anh_xe/a1.jpg'], now() + interval '1 day', true) $$, 'Chủ A duyệt bài');
 select is((select status from public.fanpage_posts limit 1), 'da_duyet', 'Bài đã duyệt chờ đăng');
 select is((select approved_by from public.fanpage_posts limit 1), '00000000-0000-0000-0000-0000000000b1'::uuid, 'Ghi người duyệt');
 

@@ -423,6 +423,15 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 placeholder={f.template === 'cong_van' ? 'vd: đăng ký khai thác tuyến' : 'vd: Về việc khen thưởng'} /></label>
             {f.template === 'qd_thoi_viec' && tvForm()}
             {isWord(f.template) && <WordEditor html={f.content.html ?? ''} onChange={(h) => setF((x) => (x ? { ...x, content: { ...x.content, html: h } } : x))} />}
+            {f.template === 'giay_xac_nhan' && (
+              <div className="tv-info" aria-label="Thông tin công ty và giám đốc">
+                <b>Lấy từ Cài đặt (tự điền, sửa ở Cài đặt › Điều hành)</b><br />
+                Công ty: {pctx?.company.name || '…'}<br />
+                Giám đốc: {pctx ? (pctx.boss.gdName || <span className="danger-text">chưa có tên, nhập ở Cài đặt › Điều hành</span>) : '…'}<br />
+                Chức danh ký: {pctx?.title || '…'}<br />
+                <small className="muted">Ngày sinh, CCCD và địa chỉ giám đốc không có trong app: để trống, điền tay trên giấy.</small>
+              </div>
+            )}
             {fields.map((x) => (
               <label key={x.key}>{x.label}
                 {x.options ? <select value={f.content[x.key] ?? ''} onChange={(e) => setC(x.key, e.target.value)}>{x.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

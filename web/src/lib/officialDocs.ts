@@ -233,9 +233,16 @@ export function blobDataUrl(b: Blob): Promise<string> {
   });
 }
 
+/** Khung giấy xác nhận / giới thiệu theo Phụ lục I Nghị định 30/2020/NĐ-CP:
+ *  lề trên/dưới 20 mm, trái 30 mm, phải 15 mm (trang in đã có sẵn 12 mm nên phần đệm thêm = phần còn thiếu);
+ *  phông Times New Roman, cỡ 13 (nội dung), căn đều hai lề, đầu dòng lùi 1,27 cm, giãn dòng đơn đến 1,5. */
+const giayWrap = (s: string) => `<div style="font-family:'Times New Roman',serif;font-size:13pt;line-height:1.15;text-align:justify;color:#000;padding:8mm 3mm 8mm 18mm;box-sizing:border-box">${s}</div>`;
+const GX_P = 'margin:8px 0';     // khoảng cách giữa các đoạn tối thiểu 6 pt
+const GX_IN = 'text-indent:1.27cm';
+
 /** Giấy xác nhận (xn) / giấy giới thiệu (gt) người điều khiển xe vi phạm, theo mẫu nhà xe.
  *  Ô lấy từ app được điền sẵn; ô không có trong app hoặc chưa nhập thì để dấu chấm để điền tay. */
-export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx): string {
+export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx, number = ''): string {
   const p = x.person;
   const CO = esc(x.company.name.toUpperCase());
   const doi = esc(c.doi_gui || 'Đội CSGT Nam Sài Gòn');
@@ -245,13 +252,16 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const bien = dots(c.bien_so, 16);
   const loi = dots(c.loi_vp, 40);
   const g = p?.gplx ?? null;
-  const line = (l: string, v: string) => `<div style="margin:5px 0">${l}: ${v}</div>`;
-  const top = `<div style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto 6px"></div></div>
-    <h2 style="text-align:center;margin:14px 0 10px;font-size:19px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</h2>
-    <div style="margin:6px 0"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
+  const line = (l: string, v: string) => `<div style="margin:4px 0">${l}: ${v}</div>`;
+  // Ô 2 (tên cơ quan, số) bên trái; ô quốc hiệu, tiêu ngữ, địa danh và ngày bên phải
+  const hdr = `<table style="width:100%;border-collapse:collapse"><tr>
+    <td style="width:46%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${number ? esc(number) : '……/…/GX-…'}</span></td>
+    <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">Tp.Hồ Chí Minh, ${dm(signed)}</i></td></tr></table>`;
+  const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
+  const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
+  // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
   const bossX = c.con_dau === '1' ? x.boss : { ...x.boss, seal: null };
-  // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
     line('Do ông/bà', `${dots(x.boss.gdName, 28)} &nbsp; Sinh ngày: ${'.'.repeat(14)}`),
@@ -259,30 +269,30 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     line('Địa chỉ thường trú', '.'.repeat(50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
-  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
-  const date = `<p style="margin:10px 0 0;text-align:right"><i>Tp.Hồ Chí Minh, ${dm(signed)}</i></p>`;
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
+  const top = `${hdr}${title}${kinhGui}${co}`;
   if (which === 'xn') {
-    return `${top}${co}
-      <p style="margin:10px 0 4px">Xác nhận nội dung vụ việc như sau:</p>
-      <div style="margin:5px 0">Vào ngày ${vao}, Công ty chúng tôi có giao phương tiện xe ${xe} mang biển số: ${bien} cho ${ongBa}: ${dots(p?.name, 30)}</div>
+    return giayWrap(`${top}
+      <p style="${GX_P}">Xác nhận nội dung vụ việc như sau:</p>
+      <div style="${GX_P}${';' + GX_IN}">Vào ngày ${vao}, Công ty chúng tôi có giao phương tiện xe ${xe} mang biển số: ${bien} cho ${ongBa}: ${dots(p?.name, 30)}</div>
       ${line('Sinh ngày', dd(p?.birth))}${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
       ${line('Chức vụ', `Tài xế; Giấy phép lái xe số: ${dots(g?.number, 16)} &nbsp; Ngày cấp: ${dd(g?.issued)} &nbsp; Nơi cấp: ${dots(g?.issuer, 16)}`)}
       ${line('Điều khiển xe vi phạm lỗi', loi)}
-      <p style="margin:12px 0 6px;text-align:justify">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
-      <p style="margin:6px 0;text-align:justify">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
-      <p style="margin:6px 0;text-align:justify">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh.</p>
-      ${date}${sign}`;
+      <p style="margin:12px 0 8px;${GX_IN}">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
+      <p style="${GX_P};${GX_IN}">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
+      <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh.</p>
+      ${sign}`);
   }
-  return `${top}${co}
-    <p style="margin:10px 0 4px">Trân trọng giới thiệu:</p>
-    <div style="margin:5px 0">Ông/bà: ${dots(p?.name, 30)} &nbsp; Sinh ngày: ${dd(p?.birth)}</div>
+  return giayWrap(`${top}
+    <p style="${GX_P}">Trân trọng giới thiệu:</p>
+    <div style="${GX_P}">Ông/bà: ${dots(p?.name, 30)} &nbsp; Sinh ngày: ${dd(p?.birth)}</div>
     ${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
     ${line('Chức vụ', 'Tài xế điều khiển xe')}
     ${line('Giấy phép lái xe', `${dots(g?.number, 16)}, cấp ngày: ${dd(g?.issued)} tại Sở Giao thông vận tải TP. Hồ Chí Minh.`)}
-    <p style="margin:12px 0 6px;text-align:justify">Nay Công ty giới thiệu ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện mang biển kiểm soát ${bien} vi phạm lỗi ${loi} ngày ${vao} đến liên hệ Phòng Cảnh sát giao thông để làm thủ tục nộp phạt vi phạm hành chính.</p>
-    <p style="margin:6px 0;text-align:justify">Rất mong được sự giúp đỡ của Phòng Cảnh sát giao thông.</p>
-    ${date}${sign}`;
+    <p style="margin:12px 0 8px;${GX_IN}">Nay Công ty giới thiệu ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện mang biển kiểm soát ${bien} vi phạm lỗi ${loi} ngày ${vao} đến liên hệ Phòng Cảnh sát giao thông để làm thủ tục nộp phạt vi phạm hành chính.</p>
+    <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của Phòng Cảnh sát giao thông.</p>
+    ${sign}`);
 }
 
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). */
@@ -290,7 +300,7 @@ export function docPages(t: Template, number: string, signed: string, title: str
   if (t === 'giay_xac_nhan') {
     // Tab 3 (biên bản đính kèm) chỉ có khi đã tải ảnh biên bản lên
     const ws: ('xn' | 'gt' | 'bb')[] = only === 'xn' || only === 'gt' || only === 'bb' ? [only] : img ? ['xn', 'gt', 'bb'] : ['xn', 'gt'];
-    return ws.flatMap((w) => (w === 'bb' ? (img ? [wrap(bienBanPage(img))] : []) : [wrap(giayPage(w, signed, c, x))]));
+    return ws.flatMap((w) => (w === 'bb' ? (img ? [wrap(bienBanPage(img))] : []) : [giayPage(w, signed, c, x, number)]));
   }
   if (t === 'qd_thoi_viec') {
     const ws: ('don' | 'qd')[] = only === 'don' || only === 'qd' ? [only] : ['don', 'qd'];

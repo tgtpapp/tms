@@ -269,9 +269,10 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   // Địa danh: tỉnh/thành theo địa chỉ công ty (Cài đặt), không lấy ô "Nơi ký" cũ
   const diaTxt = noiFromAddress(x.company.address);
   const dia = diaTxt ? esc(diaTxt) : '.'.repeat(14);
-  const hdr = `<table style="width:100%;border-collapse:collapse"><tr>
-    <td style="width:46%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${number ? esc(number) : '……/…/GX-…'}</span></td>
-    <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">${dia}, ${dm(signed)}</i></td></tr></table>`;
+  // Cột phải đủ rộng để quốc hiệu nằm trên một dòng (không xuống dòng)
+  const hdr = `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>
+    <td style="width:38%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${number ? esc(number) : '……/…/GX-…'}</span></td>
+    <td style="width:62%;text-align:center;vertical-align:top"><b style="white-space:nowrap">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">${dia}, ${dm(signed)}</i></td></tr></table>`;
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
   const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống

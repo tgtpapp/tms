@@ -255,6 +255,10 @@ export async function savePdf(path: string[], name: string, fileName: string, pa
         note: `${note} ${tag}`, replace_id: same2[0]?.id ?? null });
       const extra = same2.slice(1).map((x) => x.id).filter((id) => id !== r.id);
       if (extra.length) await supabase.from('archive_items').update({ is_old: true, replaced_by: r.id }).in('id', extra);
+      // Hai lần lưu chạy cùng lúc (hai tab, hai máy) có thể cùng thấy "chưa có" rồi cùng tạo bản: sau khi lưu, chỉ giữ bản MỚI NHẤT có mã này, còn lại ẩn thành bản cũ.
+      const live = ((await supabase.from('archive_items').select('id').eq('folder_id', folder).eq('is_old', false).like('note', `%${tag}%`)
+        .order('created_at', { ascending: false }).order('id', { ascending: false })).data ?? []) as { id: string }[];
+      if (live.length > 1) await supabase.from('archive_items').update({ is_old: true, replaced_by: live[0]!.id }).in('id', live.slice(1).map((x) => x.id));
       return;
     } catch (e) {
       if (attempt >= RETRY_WAIT.length || !transient(e)) throw e;

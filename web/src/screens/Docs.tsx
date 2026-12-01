@@ -409,7 +409,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             <div className="grid2">
               <label>Số văn bản<input value={f.number ?? 'Tự cấp khi lưu (001 trở đi)'} disabled /></label>
               <label>Ngày ký<input type="date" value={f.signed_on} onChange={(e) => setF({ ...f, signed_on: e.target.value })} /></label>
-              <label>Nơi ký<input value={f.content.noi ?? ''} onChange={(e) => setC('noi', e.target.value)} placeholder="vd: Đồng Nai" /></label>
+              {f.template !== 'giay_xac_nhan' && <label>Nơi ký<input value={f.content.noi ?? ''} onChange={(e) => setC('noi', e.target.value)} placeholder="vd: Đồng Nai" /></label>}
               {f.template !== 'qd_atgt' && f.template !== 'hd_bai_xe' && (
                 <label>{f.template === 'qd_bo_nhiem' ? 'Người được bổ nhiệm' : f.template === 'qd_giam_sat' ? 'Người được giao nhiệm vụ' : f.template === 'qd_thoi_viec' ? 'Người nghỉ việc' : f.template === 'giay_xac_nhan' ? 'Người điều khiển xe vi phạm' : 'Người liên quan (nếu có)'}
                   <select value={f.staff_id} onChange={(e) => setF({ ...f, staff_id: e.target.value })}>

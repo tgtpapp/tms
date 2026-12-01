@@ -247,6 +247,11 @@ const giayWrap = (s: string) => `<div style="font-family:'Times New Roman',serif
 const GX_P = 'margin:8px 0';     // khoảng cách giữa các đoạn tối thiểu 6 pt
 const GX_IN = 'text-indent:1.27cm';
 
+/** Tỉnh/thành từ địa chỉ công ty (lấy phần sau dấu phẩy cuối, bỏ chữ "Thành phố"/"Tỉnh"). */
+export const noiFromAddress = (addr: string | null | undefined) =>
+  (addr ?? '').split(',').pop()?.trim().replace(/^(tỉnh|thành phố|tp\.?)\s*/i, '') ?? '';
+const normName = (v: string | null | undefined) => (v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+
 /** Giấy xác nhận (xn) / giấy giới thiệu (gt) người điều khiển xe vi phạm, theo mẫu nhà xe.
  *  Ô lấy từ app được điền sẵn; ô không có trong app hoặc chưa nhập thì để dấu chấm để điền tay. */
 export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx, number = ''): string {
@@ -261,8 +266,9 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const g = p?.gplx ?? null;
   const line = (l: string, v: string) => `<div style="margin:4px 0">${l}: ${v}</div>`;
   // Ô 2 (tên cơ quan, số) bên trái; ô quốc hiệu, tiêu ngữ, địa danh và ngày bên phải
-  // Địa danh: nơi ký theo Cài đặt công ty (ô "Nơi ký" của văn bản), không ghi cứng
-  const dia = c.noi?.trim() ? esc(c.noi.trim()) : '.'.repeat(14);
+  // Địa danh: tỉnh/thành theo địa chỉ công ty (Cài đặt), không lấy ô "Nơi ký" cũ
+  const diaTxt = noiFromAddress(x.company.address);
+  const dia = diaTxt ? esc(diaTxt) : '.'.repeat(14);
   const hdr = `<table style="width:100%;border-collapse:collapse"><tr>
     <td style="width:46%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${number ? esc(number) : '……/…/GX-…'}</span></td>
     <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">${dia}, ${dm(signed)}</i></td></tr></table>`;
@@ -274,7 +280,10 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const gdP = x.gd ?? null;
   const gdName = gdP?.name ?? x.boss.gdName;
   const dirI = gdP ? { cccd: gdP.cccd, on: gdP.cccdOn, by: gdP.cccdBy } : x.dir ?? null;
-  const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdP ? null : x.boss.gd };
+  // Chữ ký giám đốc của Cài đặt chỉ in khi người được chọn chính là giám đốc đó (trùng tên)
+  const sameBoss = !gdP || normName(gdP.name) === normName(x.boss.gdName);
+  const gdSig = sameBoss ? x.boss.gd : null;
+  const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdSig };
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
     line('Do ông/bà', `${dots(gdName, 28)} &nbsp; Sinh ngày: ${gdP ? dd(gdP.birth) : '.'.repeat(14)}`),
@@ -282,7 +291,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     line('Địa chỉ thường trú', dots(gdP?.address, 50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
-  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdP ? null : x.boss.gd, 50)}</tr></table>`;
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdSig, 50)}</tr></table>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
   const top = `${hdr}${title}${kinhGui}${co}`;
   if (which === 'xn') {

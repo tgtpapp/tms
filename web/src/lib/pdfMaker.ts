@@ -32,6 +32,15 @@ const PAD = Math.round((12 / 25.4) * 96);   // lề 12 mm
 /** Kích thước vùng nội dung (px) của 1 trang A4 dọc / ngang. */
 export const pageBox = (land: boolean) => ({ w: (land ? 1123 : 794) - PAD * 2, h: (land ? 794 : 1123) - PAD * 2 });
 
+/** Khung văn bản hành chính (NĐ 30/2020, Phụ lục I): lề trên/dưới 20 mm, trái 30 mm, phải 15 mm
+ *  (trang đã có lề 12 mm nên khung chỉ thêm 8 mm trên/dưới, 18 mm trái, 3 mm phải). TNR 13 pt, căn đều hai lề, màu đen. */
+export const OFFICIAL_FRAME_STYLE = "position:relative;box-sizing:border-box;padding:8mm 3mm 8mm 18mm;font-family:'Times New Roman',serif;font-size:13pt;line-height:1.5;text-align:justify;color:#000";
+/** Lề khung ngang / dọc (px) để chia trang đúng vùng chữ. */
+const FRAME_X = Math.round((21 / 25.4) * 96), FRAME_Y = Math.round((16 / 25.4) * 96);
+/** Một trang văn bản hành chính; pageNo: số trang (từ trang 2), in giữa phía trên, cỡ 13 pt. */
+export const officialFrame = (html: string, pageNo?: number) =>
+  `<div style="${OFFICIAL_FRAME_STYLE}">${pageNo ? `<div style="position:absolute;top:5mm;left:0;right:0;text-align:center;font-size:13pt">${pageNo}</div>` : ''}${html}</div>`;
+
 /** Đo chiều cao nội dung khi đặt trong khung rộng w (px). */
 function measure(html: string, w: number): number {
   const box = document.createElement('div');
@@ -126,17 +135,19 @@ export async function toDataUrl(url: string | null): Promise<string | null> {
 }
 
 /** Chia các khối HTML thành các trang A4 (đo chiều cao thật), dùng cho văn bản dài như hợp đồng. Khối dài hơn 1 trang đứng riêng 1 trang. */
-export function paginate(blocks: string[], land = false): string[] {
+export function paginate(blocks: string[], land = false, frame = false): string[] {
   const { w, h } = pageBox(land);
-  const limit = h * 0.96;
+  // frame: mỗi trang có khung văn bản hành chính (đo đúng vùng chữ, trang từ 2 có số trang)
+  const tw = frame ? w - FRAME_X : w, limit = (frame ? h - FRAME_Y : h) * 0.96;
   const pages: string[] = [];
+  const close = (cur: string[]) => pages.push(frame ? officialFrame(cur.join(''), pages.length ? pages.length + 1 : undefined) : cur.join(''));
   let cur: string[] = [], used = 0;
   for (const b of blocks) {
-    const bh = measure(`<div style="display:flow-root">${b}</div>`, w);
-    if (cur.length && used + bh > limit) { pages.push(cur.join('')); cur = []; used = 0; }
+    const bh = measure(`<div style="display:flow-root">${b}</div>`, tw);
+    if (cur.length && used + bh > limit) { close(cur); cur = []; used = 0; }
     cur.push(`<div style="display:flow-root">${b}</div>`);
     used += bh;
   }
-  if (cur.length) pages.push(cur.join(''));
+  if (cur.length) close(cur);
   return pages;
 }

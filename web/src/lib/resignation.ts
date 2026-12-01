@@ -68,7 +68,7 @@ export function tvDonHtml(o: TvOpt): string {
   const nhan = c.nguoi_bg ? `Ông/Bà <b>${esc(c.nguoi_bg)}</b>` : 'người được Công ty phân công';
   return `<div style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto 6px"></div>
     <div style="text-align:right;font-style:italic">${esc(c.noi || '……………')}, ${dm(c.ngay_don)}</div></div>
-    <h2 style="text-align:center;margin:16px 0 14px;font-size:19px">ĐƠN XIN NGHỈ VIỆC</h2>
+    <h2 style="text-align:center;margin:16px 0 14px;font-size:14pt">ĐƠN XIN NGHỈ VIỆC</h2>
     <table style="border-collapse:collapse"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:8px"><b>Kính gửi:</b></td>
       <td>- Ban Giám đốc ${esc(o.co || 'Công ty')};<br>- Phòng Nhân sự / Bộ phận Tổ chức - Hành chính;<br>- Trưởng bộ phận ${dots(p.dept, 24)}.</td></tr></table>
     <div style="margin-top:10px">${r('Tôi tên là', dots(p.name.toUpperCase()))}${r('Ngày, tháng, năm sinh', `${dd(p.birth)} &nbsp; Giới tính: ${dots(p.gender, 8)}`)}
@@ -82,11 +82,11 @@ export function tvDonHtml(o: TvOpt): string {
       <li>Bàn giao đầy đủ công việc, tài sản, hồ sơ, tài liệu và công cụ làm việc cho ${nhan}${x.bg ? ` trước ngày <b>${dd(x.bg)}</b>` : ''}${it.length ? `, gồm:<ul style="margin:2px 0;padding-left:20px">${it.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '.'}</li>
       <li>Thanh toán dứt điểm các khoản tạm ứng, công nợ (nếu có) với Công ty.</li></ol>
     <p style="margin:8px 0">Kính mong Ban Giám đốc và Trưởng bộ phận xem xét, chấp thuận. Tôi xin chân thành cảm ơn!</p>
-    <table style="width:100%;border-collapse:collapse"><tr><td style="width:50%"></td><td style="text-align:center;vertical-align:top"><b>NGƯỜI LÀM ĐƠN</b><br><i style="font-size:12px">(Ký và ghi rõ họ tên)</i>
+    <table style="width:100%;border-collapse:collapse"><tr><td style="width:50%"></td><td style="text-align:center;vertical-align:top"><b>NGƯỜI LÀM ĐƠN</b><br><i style="font-size:12pt">(Ký và ghi rõ họ tên)</i>
       <div style="height:80px;display:flex;align-items:center;justify-content:center">${o.sgMe}</div><b>${esc(p.name)}</b></td></tr></table>
-    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;text-align:center;vertical-align:top"><b>Ý KIẾN CỦA TRƯỞNG BỘ PHẬN</b><br><i style="font-size:12px">(Ký và ghi rõ họ tên)</i>
+    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;text-align:center;vertical-align:top"><b>Ý KIẾN CỦA TRƯỞNG BỘ PHẬN</b><br><i style="font-size:12pt">(Ký và ghi rõ họ tên)</i>
       <div style="height:78px"></div><b>${esc(c.truong_bp ?? '')}</b></td>
-      <td style="text-align:center;vertical-align:top"><b>PHÊ DUYỆT CỦA BAN GIÁM ĐỐC</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i><div style="height:78px"></div></td></tr></table>`;
+      <td style="text-align:center;vertical-align:top"><b>PHÊ DUYỆT CỦA BAN GIÁM ĐỐC</b><br><i style="font-size:12pt">(Ký, ghi rõ họ tên)</i><div style="height:78px"></div></td></tr></table>`;
 }
 
 export function tvQdHtml(o: TvOpt): string {
@@ -108,7 +108,7 @@ export function tvQdHtml(o: TvOpt): string {
   return `<table style="width:100%;border-collapse:collapse"><tr>
       <td style="width:44%;text-align:center;vertical-align:top"><b>${esc(CO)}</b><div style="width:90px;border-top:1px solid #000;margin:3px auto"></div>Số: ${esc(o.number)}</td>
       <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div><i>${esc(c.noi || '……………')}, ${dm(o.signed)}</i></td></tr></table>
-    <h2 style="text-align:center;margin:18px 0 2px;font-size:19px">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:12px">${esc(o.title)}${o.title.includes(p.name) || !p.name ? '' : ` đối với ${ong} ${ten}`}</div>
+    <h2 style="text-align:center;margin:18px 0 2px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:12px">${esc(o.title)}${o.title.includes(p.name) || !p.name ? '' : ` đối với ${ong} ${ten}`}</div>
     <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
     <div style="font-style:italic;margin-left:18px">${can.map((t) => `<div>- ${t}</div>`).join('')}</div>
     <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
@@ -121,5 +121,5 @@ export function tvQdHtml(o: TvOpt): string {
     <ol style="margin:2px 0;padding-left:34px"><li>${ong} ${ten} có trách nhiệm bàn giao toàn bộ công việc, hồ sơ, tài liệu, tài sản và công cụ làm việc cho ${nhan}${x.bg ? ` trước ngày <b>${dd(x.bg)}</b>` : ''}${it.length ? ` (${it.map(esc).join('; ')})` : ''}; thanh toán các khoản tạm ứng, công nợ với Công ty (nếu có).</li>
       <li>Phòng Kế toán và Phòng Nhân sự có trách nhiệm thanh toán đầy đủ tiền lương, tiền phép năm chưa nghỉ, trợ cấp thôi việc (nếu đủ điều kiện theo Điều 46 Bộ luật Lao động) và các khoản liên quan đến quyền lợi của người lao động trong thời hạn 14 ngày làm việc${x.han ? `, chậm nhất ngày <b>${dd(x.han)}</b>` : ''}; hoàn thành thủ tục xác nhận thời gian đóng bảo hiểm xã hội và trả lại giấy tờ gốc cho người lao động (nếu Công ty đang giữ).</li></ol>
     <p style="margin:6px 0 2px"><b>Điều 4.</b> Quyết định này có hiệu lực kể từ ngày ký. Phòng Nhân sự, Phòng Kế toán, Trưởng bộ phận ${esc(p.dept ?? '')}, các bộ phận có liên quan và ${ong} ${ten} chịu trách nhiệm thi hành Quyết định này.</p>
-    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;vertical-align:top;font-size:13px"><b><i>Nơi nhận:</i></b>${nn.map((l) => `<br>${esc(l)}`).join('')}</td>${o.sgBoss}</tr></table>`;
+    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;vertical-align:top;font-size:13pt"><b><i>Nơi nhận:</i></b>${nn.map((l) => `<br>${esc(l)}`).join('')}</td>${o.sgBoss}</tr></table>`;
 }

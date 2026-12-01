@@ -2,7 +2,7 @@
 // Lưu: <năm ký> / Pháp lý công ty / <loại văn bản> (khớp cả thư mục "01. Pháp lý công ty"); lưu lại thì thay bản cũ.
 // Căn cứ pháp lý ghi trong mẫu: theo app cũ, cần xác minh.
 import { sanitizeHtml } from './sanitize';
-import { supabase } from './supabase';
+import { rpc, supabase } from './supabase';
 import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } from './profilePapers';
 import { loadSigns, type Sign } from './signatures';
 import { TV_LY_DO, tvBlank, tvDonHtml, tvQdHtml, type TvPerson } from './resignation';
@@ -137,22 +137,26 @@ const dd = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().j
 const dots = (v: string | null | undefined, n = 30) => (v ? `<b>${esc(v)}</b>` : '.'.repeat(n));
 const money = (n: number) => n.toLocaleString('vi-VN');
 
-export interface DocCtx { company: Company; boss: Boss; title: string; person: Person | null; offSat: boolean; tax?: string; phone?: string; bank?: string }
+export interface DocCtx { company: Company; boss: Boss; title: string; person: Person | null; offSat: boolean; tax?: string; phone?: string; bank?: string;
+  /** CCCD giám đốc (Cài đặt › Thông tin công ty › Hồ sơ pháp lý); null nếu chưa nhập hoặc không có quyền soạn văn bản */
+  dir?: { cccd: string | null; on: string | null; by: string | null } | null }
 export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null; gplx?: { number: string | null; issued: string | null; issuer: string | null } | null }
 
 /** Lấy dữ liệu để in: công ty, chữ ký giám đốc + con dấu, người liên quan. */
 export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null): Promise<DocCtx> {
-  const [c, b, ct, person, tn] = await Promise.all([
+  const [c, b, ct, person, tn, dirRaw] = await Promise.all([
     company(), boss(tenantId, me),
     supabase.from('tenant_settings').select('key, value').in('key', ['cong_ty.chuc_danh_ky', 'hdld.ngay_nghi', 'cong_ty.dien_thoai', 'cong_ty.hotline', 'tt.so_tai_khoan', 'tt.ngan_hang_bin', 'tt.ten_tai_khoan']),
     staffId ? loadPerson(tenantId, staffId) : Promise.resolve(null),
     supabase.from('tenants').select('tax_code').maybeSingle(),
+    rpc<{ cccd: string | null; cccd_on: string | null; cccd_by: string | null } | null>('doc_company_director', {}).catch(() => null),
   ]);
   const set = (k: string) => String(((ct.data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value ?? '');
   const acc = set('tt.so_tai_khoan');
   return { company: c, boss: b.b, title: set('cong_ty.chuc_danh_ky') || 'Giám đốc', person, offSat: set('hdld.ngay_nghi') === 'T7CN',
     tax: (tn.data as { tax_code?: string | null } | null)?.tax_code ?? '', phone: set('cong_ty.dien_thoai') || set('cong_ty.hotline'),
-    bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '' };
+    bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '',
+    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null };
 }
 async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
   const [s, p, d, k, sg, g] = await Promise.all([
@@ -265,7 +269,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
     line('Do ông/bà', `${dots(x.boss.gdName, 28)} &nbsp; Sinh ngày: ${'.'.repeat(14)}`),
-    line('Căn cước công dân số', `${'.'.repeat(18)} &nbsp; Cấp ngày: ${'.'.repeat(10)}; Nơi cấp: Cục CSQLHC về TTXH.`),
+    line('Căn cước công dân số', `${dots(x.dir?.cccd, 18)} &nbsp; Cấp ngày: ${dd(x.dir?.on)}; Nơi cấp: ${dots(x.dir?.by, 20)}`),
     line('Địa chỉ thường trú', '.'.repeat(50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');

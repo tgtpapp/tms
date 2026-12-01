@@ -428,9 +428,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <b>Lấy từ Cài đặt (tự điền, sửa ở Cài đặt › Điều hành)</b><br />
                 Công ty: {pctx?.company.name || '…'}<br />
                 Giám đốc: {pctx ? (pctx.boss.gdName || <span className="danger-text">chưa có tên, nhập ở Cài đặt › Điều hành</span>) : '…'}<br />
-                CCCD giám đốc: {pctx ? (pctx.dir?.cccd ? `${pctx.dir.cccd}, cấp ${fmtDate(pctx.dir.on)}, ${pctx.dir.by || '…'}` : <span className="danger-text">chưa có, nhập ở Cài đặt › Công ty › Hồ sơ pháp lý</span>) : '…'}<br />
                 Chức danh ký: {pctx?.title || '…'}<br />
-                <small className="muted">Ngày sinh và địa chỉ thường trú của giám đốc không có trong app: để trống, điền tay trên giấy.</small>
+                <small className="muted">Ngày sinh, CCCD và địa chỉ giám đốc không có trong app: để trống, điền tay trên giấy.</small>
               </div>
             )}
             {fields.map((x) => (

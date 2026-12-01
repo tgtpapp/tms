@@ -273,10 +273,10 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       await load();
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
-  async function cancel(d: OfficialDoc) {
-    const reason = window.prompt(`Hủy văn bản số ${d.number}? Số này giữ trong sổ, không cấp lại.\nNhập lý do hủy:`);
-    if (!reason?.trim()) return;
-    try { await rpc('cancel_official_doc', { p_id: d.id, p_reason: reason }); toast('ok', `Đã hủy văn bản ${d.number}`); await load(); }
+  // Xóa hẳn văn bản. Số đã cấp không cấp lại (sổ có chỗ trống đúng với số đã xóa).
+  async function remove(d: OfficialDoc) {
+    if (!window.confirm(`Xóa hẳn văn bản số ${d.number}?\nKhông hoàn tác được. Số ${d.number} sẽ không được cấp lại.`)) return;
+    try { await rpc('delete_official_doc', { p_id: d.id }); toast('ok', `Đã xóa văn bản ${d.number}`); await load(); }
     catch (e) { toast('error', errMsg(e)); }
   }
   async function saveOne(d: OfficialDoc) {
@@ -393,8 +393,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                   {d.status === 'hieu_luc' && <>
                     <button className="btn small" aria-label={`Sửa văn bản ${d.number}`} onClick={() => startEdit(d)}>Sửa</button>
                     {canArchive && <button className="btn small" disabled={!!busy} onClick={() => void saveOne(d)}>Lưu hồ sơ</button>}
-                    <button className="btn small link danger-text" onClick={() => void cancel(d)}>Hủy</button>
                   </>}
+                  {perms.has('doc.delete') && <button className="btn small link danger-text" aria-label={`Xóa văn bản ${d.number}`} disabled={!!busy} onClick={() => void remove(d)}>Xóa</button>}
                 </td>
               </tr>
             ))}</tbody>

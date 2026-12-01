@@ -114,7 +114,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
-  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '' };
+  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
@@ -139,26 +139,29 @@ const money = (n: number) => n.toLocaleString('vi-VN');
 
 export interface DocCtx { company: Company; boss: Boss; title: string; person: Person | null; offSat: boolean; tax?: string; phone?: string; bank?: string;
   /** CCCD giám đốc (Cài đặt › Thông tin công ty › Hồ sơ pháp lý); null nếu chưa nhập hoặc không có quyền soạn văn bản */
-  dir?: { cccd: string | null; on: string | null; by: string | null } | null }
+  dir?: { cccd: string | null; on: string | null; by: string | null } | null;
+  /** Giám đốc ký giấy chọn từ nhân viên (hồ sơ nhân viên: ngày sinh, địa chỉ, CCCD); null thì lấy từ Cài đặt */
+  gd?: Person | null }
 export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null; gplx?: { number: string | null; issued: string | null; issuer: string | null } | null }
 
 /** Lấy dữ liệu để in: công ty, chữ ký giám đốc + con dấu, người liên quan. */
-export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null): Promise<DocCtx> {
-  const [c, b, ct, person, tn, dirRaw] = await Promise.all([
+export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null, gdStaffId: string | null = null): Promise<DocCtx> {
+  const [c, b, ct, person, tn, dirRaw, gd] = await Promise.all([
     company(), boss(tenantId, me),
     supabase.from('tenant_settings').select('key, value').in('key', ['cong_ty.chuc_danh_ky', 'hdld.ngay_nghi', 'cong_ty.dien_thoai', 'cong_ty.hotline', 'tt.so_tai_khoan', 'tt.ngan_hang_bin', 'tt.ten_tai_khoan']),
     staffId ? loadPerson(tenantId, staffId) : Promise.resolve(null),
     supabase.from('tenants').select('tax_code').maybeSingle(),
     rpc<{ cccd: string | null; cccd_on: string | null; cccd_by: string | null } | null>('doc_company_director', {}).catch(() => null),
+    gdStaffId ? loadPerson(tenantId, gdStaffId) : Promise.resolve(null),
   ]);
   const set = (k: string) => String(((ct.data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value ?? '');
   const acc = set('tt.so_tai_khoan');
   return { company: c, boss: b.b, title: set('cong_ty.chuc_danh_ky') || 'Giám đốc', person, offSat: set('hdld.ngay_nghi') === 'T7CN',
     tax: (tn.data as { tax_code?: string | null } | null)?.tax_code ?? '', phone: set('cong_ty.dien_thoai') || set('cong_ty.hotline'),
     bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '',
-    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null };
+    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null, gd };
 }
-async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
+export async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
   const [s, p, d, k, sg, g] = await Promise.all([
     supabase.from('staff_members').select('full_name, phone, job_title, position, joined_on, department, user_id').eq('id', id).maybeSingle(),
     supabase.from('staff_private').select('birth_date, gender, address, current_address, hometown').eq('staff_id', id).maybeSingle(),
@@ -265,15 +268,19 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
-  const bossX = c.con_dau === '1' ? x.boss : { ...x.boss, seal: null };
+  // Giám đốc: nhân viên được chọn (hồ sơ nhân viên) hoặc người trong Cài đặt
+  const gdP = x.gd ?? null;
+  const gdName = gdP?.name ?? x.boss.gdName;
+  const dirI = gdP ? { cccd: gdP.cccd, on: gdP.cccdOn, by: gdP.cccdBy } : x.dir ?? null;
+  const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdP ? null : x.boss.gd };
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
-    line('Do ông/bà', `${dots(x.boss.gdName, 28)} &nbsp; Sinh ngày: ${'.'.repeat(14)}`),
-    line('Căn cước công dân số', `${dots(x.dir?.cccd, 18)} &nbsp; Cấp ngày: ${dd(x.dir?.on)}; Nơi cấp: ${dots(x.dir?.by, 20)}`),
-    line('Địa chỉ thường trú', '.'.repeat(50)),
+    line('Do ông/bà', `${dots(gdName, 28)} &nbsp; Sinh ngày: ${gdP ? dd(gdP.birth) : '.'.repeat(14)}`),
+    line('Căn cước công dân số', `${dots(dirI?.cccd, 18)} &nbsp; Cấp ngày: ${dd(dirI?.on)}; Nơi cấp: ${dots(dirI?.by, 20)}`),
+    line('Địa chỉ thường trú', dots(gdP?.address, 50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
-  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdP ? null : x.boss.gd, 50)}</tr></table>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
   const top = `${hdr}${title}${kinhGui}${co}`;
   if (which === 'xn') {

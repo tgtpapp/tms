@@ -224,7 +224,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   async function preview(t: Template, number: string, signed: string, title: string, content: Content, staffId: string | null, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null) {
     setBusy('Đang dựng văn bản…');
     try {
-      const x = await loadDocCtx(tenantId, me, staffId);
+      const x = await loadDocCtx(tenantId, me, staffId, (content.gd_staff_id as string | undefined) || null);
       // img: ảnh biên bản (undefined = lấy theo biên bản đã đính kèm trong văn bản)
       const im = img !== undefined ? img : t === 'giay_xac_nhan' && content.bien_ban ? await bienBanDataUrl(content.bien_ban) : null;
       const part = only === 'don' ? 'Đơn xin nghỉ việc' : only === 'qd' ? 'Quyết định thôi việc' : only === 'xn' ? 'Giấy xác nhận' : only === 'gt' ? 'Giấy giới thiệu' : only === 'bb' ? 'Biên bản đính kèm' : tplOf(t).name;
@@ -233,7 +233,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   }
   async function archive(d: OfficialDoc) {
     resetFolders();
-    await saveDocPdf(d, await loadDocCtx(tenantId, me, d.staff_id));
+    await saveDocPdf(d, await loadDocCtx(tenantId, me, d.staff_id, (d.content.gd_staff_id as string | undefined) || null));
   }
 
   async function save() {
@@ -289,13 +289,13 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   // Xem trước bên cạnh khi soạn (như app cũ): văn bản 2 phần (đơn + quyết định) xem theo thẻ
   const [pctx, setPctx] = useState<DocCtx | null>(null);
   const [pvTab, setPvTab] = useState<'don' | 'qd' | 'xn' | 'gt' | 'bb'>('qd');
-  const fStaff = f?.staff_id ?? null, fOpen = !!f;
+  const fStaff = f?.staff_id ?? null, fOpen = !!f, fGd = (f?.content.gd_staff_id as string | undefined) || null;
   useEffect(() => {
     if (!fOpen) { setPctx(null); return; }
     let on = true;
-    void loadDocCtx(tenantId, me, fStaff || null).then((x) => { if (on) setPctx(x); }).catch(() => undefined);
+    void loadDocCtx(tenantId, me, fStaff || null, fGd).then((x) => { if (on) setPctx(x); }).catch(() => undefined);
     return () => { on = false; };
-  }, [fOpen, fStaff, tenantId, me]);
+  }, [fOpen, fStaff, fGd, tenantId, me]);
   const livePages = useMemo(() => {
     if (!f || !pctx) return [];
     const tab = f.template === 'giay_xac_nhan' && pvTab === 'bb' && !bbImg ? 'xn' : pvTab;
@@ -417,6 +417,13 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                     {staff.filter((s) => s.is_active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                   </select></label>
               )}
+              {f.template === 'giay_xac_nhan' && (
+                <label>Giám đốc ký giấy (chọn nhân viên; để trống thì lấy từ Cài đặt)
+                  <select value={f.content.gd_staff_id ?? ''} onChange={(e) => setC('gd_staff_id', e.target.value)}>
+                    <option value="">— Lấy từ Cài đặt —</option>
+                    {staff.filter((s) => s.is_active || s.id === f.content.gd_staff_id).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                  </select></label>
+              )}
             </div>
             <label>{f.template === 'cong_van' || f.template === 'word_cv' ? 'Trích yếu (V/v …)' : 'Trích yếu (Về việc …)'}
               <input value={f.title} maxLength={300} onChange={(e) => setF({ ...f, title: e.target.value, titleAuto: false })}
@@ -427,8 +434,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               <div className="tv-info" aria-label="Thông tin công ty và giám đốc">
                 <b>Lấy từ Cài đặt (tự điền, sửa ở Cài đặt › Điều hành)</b><br />
                 Công ty: {pctx?.company.name || '…'}<br />
-                Giám đốc: {pctx ? (pctx.boss.gdName || <span className="danger-text">chưa có tên, nhập ở Cài đặt › Điều hành</span>) : '…'}<br />
-                CCCD giám đốc: {pctx ? (pctx.dir?.cccd ? `${pctx.dir.cccd}, cấp ${fmtDate(pctx.dir.on)}, ${pctx.dir.by || '…'}` : <span className="danger-text">chưa có, nhập ở Cài đặt › Công ty › Hồ sơ pháp lý</span>) : '…'}<br />
+                Giám đốc: {pctx ? (pctx.gd?.name || pctx.boss.gdName || <span className="danger-text">chưa có tên, nhập ở Cài đặt › Điều hành hoặc chọn giám đốc ở trên</span>) : '…'}<br />
+                CCCD giám đốc: {pctx ? (() => { const d = pctx.gd ? { cccd: pctx.gd.cccd, on: pctx.gd.cccdOn, by: pctx.gd.cccdBy } : pctx.dir; return d?.cccd ? `${d.cccd}, cấp ${fmtDate(d.on ?? null)}, ${d.by || '…'}` : <span className="danger-text">{pctx.gd ? 'chưa có trong hồ sơ nhân viên' : 'chưa có, nhập ở Cài đặt › Công ty › Hồ sơ pháp lý'}</span>; })() : '…'}<br />
                 Chức danh ký: {pctx?.title || '…'}<br />
                 <small className="muted">Ngày sinh và địa chỉ thường trú của giám đốc không có trong app: để trống, điền tay trên giấy.</small>
               </div>

@@ -94,7 +94,7 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
     }
     if (can.docs) {
       const { data } = await supabase.from('official_docs').select('id, template, code, year, seq, number, signed_on, title, staff_id, content, status, cancel_reason, created_at').eq('status', 'hieu_luc');
-      for (const d of (data ?? []) as OfficialDoc[]) await step(async () => saveDocPdf(d, await loadDocCtx(tenantId, me, d.staff_id), sigs), `văn bản ${d.number}`);
+      for (const d of (data ?? []) as OfficialDoc[]) await step(async () => saveDocPdf(d, await loadDocCtx(tenantId, me, d.staff_id, (d.content.gd_staff_id as string | undefined) || null), sigs), `văn bản ${d.number}`);
     }
     if (can.leases) {
       const { data } = await supabase.from('vehicle_leases').select(LEASE_COLS);

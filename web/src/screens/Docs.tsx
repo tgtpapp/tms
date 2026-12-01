@@ -455,6 +455,9 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             </div>
           </div>
           <aside className="doc-pv" aria-label="Xem trước">
+            {f.template === 'giay_xac_nhan' && (
+              <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
+            )}
             {(f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan') && (
               <div className="vx-tabs" role="tablist" aria-label="Phần văn bản">
                 {(f.template === 'giay_xac_nhan'

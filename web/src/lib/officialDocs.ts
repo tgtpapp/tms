@@ -114,7 +114,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
-  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '' };
+  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '' };
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
@@ -249,6 +249,8 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const top = `<div style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto 6px"></div></div>
     <h2 style="text-align:center;margin:14px 0 10px;font-size:19px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</h2>
     <div style="margin:6px 0"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
+  // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
+  const bossX = c.con_dau === '1' ? x.boss : { ...x.boss, seal: null };
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
@@ -257,7 +259,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     line('Địa chỉ thường trú', '.'.repeat(50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
-  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(x.boss), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
   const date = `<p style="margin:10px 0 0;text-align:right"><i>Tp.Hồ Chí Minh, ${dm(signed)}</i></p>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
   if (which === 'xn') {
@@ -267,7 +269,6 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
       ${line('Sinh ngày', dd(p?.birth))}${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
       ${line('Chức vụ', `Tài xế; Giấy phép lái xe số: ${dots(g?.number, 16)} &nbsp; Ngày cấp: ${dd(g?.issued)} &nbsp; Nơi cấp: ${dots(g?.issuer, 16)}`)}
       ${line('Điều khiển xe vi phạm lỗi', loi)}
-      <div style="margin:5px 0">${'.'.repeat(95)}</div>
       <p style="margin:12px 0 6px;text-align:justify">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
       <p style="margin:6px 0;text-align:justify">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
       <p style="margin:6px 0;text-align:justify">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh.</p>

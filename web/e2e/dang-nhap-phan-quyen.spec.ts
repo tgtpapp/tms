@@ -798,7 +798,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('tab', { name: 'Dữ liệu', exact: true }).click();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 1 mới, 0 đã có · 2 giấy tờ/)).toBeVisible();
-  await page.getByLabel('Loại xe cho Hyundai 6 chỗ').selectOption({ label: 'Giường nằm 6 chỗ (GN6)' });
+  await page.getByLabel('Loại xe cho Hyundai 6 chỗ').selectOption({ label: 'Giường nằm 6 chỗ' });
   await page.getByRole('button', { name: 'Nhập dữ liệu' }).click();
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);

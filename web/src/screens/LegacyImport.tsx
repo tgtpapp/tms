@@ -276,7 +276,7 @@ export function LegacyImport({ tenantId }: { tenantId: string }) {
                 <label key={g}>Loại xe TMS cho xe cũ "{label}"
                   <select aria-label={`Loại xe cho ${label}`} value={typeOf[g] ?? ''} onChange={(e) => setTypeOf({ ...typeOf, [g]: e.target.value })}>
                     <option value={NEW}>Tự tạo loại xe mới "{label}" (lấy sơ đồ ghế từ app cũ)</option>
-                    {plan.ex.types.filter((t) => t.is_active).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
+                    {plan.ex.types.filter((t) => t.is_active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
                 </label>
               ))}

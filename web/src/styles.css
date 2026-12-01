@@ -1042,6 +1042,8 @@ button.dt-g { cursor: pointer; }
 .tv-info { background: var(--p-50, #eff6ff); border: 1px solid var(--p-100, #dbeafe); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin: 4px 0 10px; }
 .tv-info.warn { background: #fffbeb; border-color: #fde68a; }
 .tv-free { margin: 4px 0 12px; }
+.bb-upload { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--line, #cbd5e1); border-radius: 8px; }
+.bb-upload input[type=file] { max-width: 100%; }
 /* Menu chọn (soạn văn bản mới…): thả xuống dưới nút; điện thoại: khay trượt từ dưới lên */
 .pick-menu { position: relative; }
 .pick-backdrop { display: none; }

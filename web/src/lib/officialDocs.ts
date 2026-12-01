@@ -7,11 +7,12 @@ import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } fr
 import { loadSigns, type Sign } from './signatures';
 import { TV_LY_DO, tvBlank, tvDonHtml, tvQdHtml, type TvPerson } from './resignation';
 import { savePdf } from './dispatchPapers';
+import { getBlob } from './fileStore';
 import { paginate } from './pdfMaker';
 import { bankName } from './vietqr';
 import { moneyWords } from './vnWords';
 
-export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd';
+export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan';
 export const isWord = (t: Template) => t.startsWith('word_');
 export type Content = Record<string, string>;
 export interface OfficialDoc {
@@ -19,7 +20,7 @@ export interface OfficialDoc {
   staff_id: string | null; content: Content; status: 'hieu_luc' | 'da_huy'; cancel_reason: string | null; created_at: string;
 }
 
-export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH';
+export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH' | 'GX';
 export const TEMPLATES: { key: Template; name: string; folder: string; code: DocCode }[] = [
   { key: 'qd_bo_nhiem', name: 'Quyết định bổ nhiệm người điều hành vận tải', folder: 'Quyết định bổ nhiệm người điều hành', code: 'QD' },
   { key: 'qd_atgt', name: 'Quyết định thành lập Ban An toàn giao thông', folder: 'Quyết định thành lập Ban ATGT', code: 'QD' },
@@ -31,6 +32,7 @@ export const TEMPLATES: { key: Template; name: string; folder: string; code: Doc
   { key: 'ke_hoach_bd', name: 'Kế hoạch tổng thể bảo dưỡng, sửa chữa năm (HS-02)', folder: 'Kế hoạch bảo dưỡng', code: 'KH' },
   { key: 'cong_van', name: 'Công văn', folder: 'Công văn', code: 'CV' },
   { key: 'thong_bao', name: 'Thông báo', folder: 'Thông báo', code: 'TB' },
+  { key: 'giay_xac_nhan', name: 'Giấy xác nhận + giấy giới thiệu người điều khiển xe vi phạm', folder: 'Giấy xác nhận, giới thiệu', code: 'GX' },
   { key: 'word_qd', name: 'Quyết định tự soạn (từ file Word / AI)', folder: 'Quyết định', code: 'QD' },
   { key: 'word_cv', name: 'Công văn tự soạn (từ file Word / AI)', folder: 'Công văn', code: 'CV' },
   { key: 'word_tb', name: 'Thông báo tự soạn (từ file Word / AI)', folder: 'Thông báo', code: 'TB' },
@@ -46,7 +48,7 @@ export const FIELDS: [string, string][] = [
   ['{Chữ ký và dấu}', 'Chữ ký giám đốc + con dấu (đặt trong ô ký)'], ['{Chữ ký người làm đơn}', 'Chữ ký của người được chọn'],
 ];
 export const tplOf = (k: Template) => TEMPLATES.find((t) => t.key === k)!;
-export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch' };
+export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch', GX: 'Giấy xác nhận, giới thiệu' };
 /** Ký hiệu in trong số văn bản */
 export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'QĐTV' : c === 'HDBX' ? 'HĐBX' : c);
 
@@ -112,6 +114,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
+  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '' };
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
@@ -122,6 +125,7 @@ export const autoTitle = (t: Template, c: Content) =>
     : t === 'qd_atgt' ? `Về việc thành lập ${c.ten_ban || 'Ban An toàn giao thông'}`
     : t === 'qd_giam_sat' ? 'Về việc giao nhiệm vụ giám sát, quản lý an toàn giao thông và bộ hồ sơ theo dõi thực hiện'
     : t === 'qd_thoi_viec' ? 'Về việc chấm dứt hợp đồng lao động'
+    : t === 'giay_xac_nhan' ? 'Về việc xác nhận và giới thiệu người điều khiển phương tiện vi phạm hành chính'
     : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}`
     : t === 'qd_bd_nam' ? `Về việc ban hành Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}`
     : t === 'ke_hoach_bd' ? `Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}` : '';
@@ -134,7 +138,7 @@ const dots = (v: string | null | undefined, n = 30) => (v ? `<b>${esc(v)}</b>` :
 const money = (n: number) => n.toLocaleString('vi-VN');
 
 export interface DocCtx { company: Company; boss: Boss; title: string; person: Person | null; offSat: boolean; tax?: string; phone?: string; bank?: string }
-export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null }
+export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null; gplx?: { number: string | null; issued: string | null; issuer: string | null } | null }
 
 /** Lấy dữ liệu để in: công ty, chữ ký giám đốc + con dấu, người liên quan. */
 export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null): Promise<DocCtx> {
@@ -151,13 +155,15 @@ export async function loadDocCtx(tenantId: string, me: { id: string | null; name
     bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '' };
 }
 async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
-  const [s, p, d, k, sg] = await Promise.all([
+  const [s, p, d, k, sg, g] = await Promise.all([
     supabase.from('staff_members').select('full_name, phone, job_title, position, joined_on, department, user_id').eq('id', id).maybeSingle(),
     supabase.from('staff_private').select('birth_date, gender, address, current_address, hometown').eq('staff_id', id).maybeSingle(),
     supabase.from('documents').select('doc_no, issued_on, issuer, data').eq('staff_id', id).eq('doc_type', 'cccd').eq('is_current', true).maybeSingle(),
     supabase.from('labor_contracts').select('number, kind, start_on, end_on').eq('staff_id', id).eq('status', 'hieu_luc').order('start_on', { ascending: false }).limit(1).maybeSingle(),
     loadSigns(tenantId, [`nv_${id}`], true).catch(() => new Map<string, Sign>()),
+    supabase.from('documents').select('doc_no, issued_on, issuer').eq('staff_id', id).eq('doc_type', 'gplx').eq('is_current', true).maybeSingle(),
   ]);
+  const gp = g.data as { doc_no: string | null; issued_on: string | null; issuer: string | null } | null;
   if (!s.data) return null;
   const hd = k.data as { number: string; kind: string; start_on: string; end_on: string | null } | null;
   const own = sg.get(`nv_${id}`);
@@ -168,7 +174,8 @@ async function loadPerson(tenantId: string, id: string): Promise<Person | null> 
     phone: sm.phone, job: sm.job_title || ({ lai_xe: 'Lái xe', phu_xe: 'Phụ xe', nhan_vien: 'Nhân viên' } as Record<string, string>)[sm.position] || null,
     joined: sm.joined_on, dept: sm.department, name: sm.full_name, birth: pv?.birth_date ?? null, gender: pv?.gender === 'nu' ? 'Nữ' : pv?.gender === 'nam' ? 'Nam' : null,
     cccd: cd?.doc_no ?? null, cccdOn: cd?.issued_on ?? null, cccdBy: cd?.issuer ?? null, address: pv?.address || String(cd?.data?.['nv.noi_thuong_tru'] ?? '') || null,
-    sign: own?.img ? own : null, hd: hd ? { number: hd.number, kind: hd.kind, start: hd.start_on, end: hd.end_on } : null };
+    sign: own?.img ? own : null, hd: hd ? { number: hd.number, kind: hd.kind, start: hd.start_on, end: hd.end_on } : null,
+    gplx: gp ? { number: gp.doc_no, issued: gp.issued_on, issuer: gp.issuer } : null };
 }
 
 const head = (x: DocCtx, number: string, signed: string, noi: string, vv?: string) => `<table style="width:100%;border-collapse:collapse"><tr>
@@ -207,10 +214,86 @@ export function tvPage(which: 'don' | 'qd', number: string, signed: string, titl
   const o = { co: x.company.name, number: snap ? '{Số văn bản}' : number, signed, title, c, p, offSat: x.offSat, sgBoss, sgMe };
   return wrap(which === 'don' ? tvDonHtml(o) : tvQdHtml(o));
 }
+/** Ảnh biên bản đính kèm: đúng khung giấy A4, giữ tỉ lệ. */
+export function bienBanPage(img: string): string {
+  return `<div style="text-align:center"><img src="${img}" alt="Biên bản vi phạm đính kèm" style="max-width:100%;max-height:260mm;object-fit:contain"></div>`;
+}
+/** Dữ liệu ảnh (data URL) của biên bản đã đính kèm trong Lưu trữ. Có tên nhưng không tải được thì báo lỗi, không in thiếu lặng lẽ. */
+export async function bienBanDataUrl(name: string): Promise<string> {
+  const b = await getBlob(name);
+  if (!b) throw new Error('Không tải được biên bản đã đính kèm');
+  return blobDataUrl(b);
+}
+export function blobDataUrl(b: Blob): Promise<string> {
+  return new Promise((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => bad(new Error('Không đọc được ảnh'));
+    r.readAsDataURL(b);
+  });
+}
+
+/** Giấy xác nhận (xn) / giấy giới thiệu (gt) người điều khiển xe vi phạm, theo mẫu nhà xe.
+ *  Ô lấy từ app được điền sẵn; ô không có trong app hoặc chưa nhập thì để dấu chấm để điền tay. */
+export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx): string {
+  const p = x.person;
+  const CO = esc(x.company.name.toUpperCase());
+  const doi = esc(c.doi_gui || 'Đội CSGT Nam Sài Gòn');
+  const ongBa = p?.gender === 'Nữ' ? 'Bà' : p?.gender === 'Nam' ? 'Ông' : 'Ông/bà';
+  const xe = c.loai_xe === 'mo_to' ? 'Mô tô' : 'Ôtô';
+  const vao = dd(c.ngay_vp);
+  const bien = dots(c.bien_so, 16);
+  const loi = dots(c.loi_vp, 40);
+  const g = p?.gplx ?? null;
+  const line = (l: string, v: string) => `<div style="margin:5px 0">${l}: ${v}</div>`;
+  const top = `<div style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto 6px"></div></div>
+    <h2 style="text-align:center;margin:14px 0 10px;font-size:19px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</h2>
+    <div style="margin:6px 0"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
+  // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
+  const co = [
+    line('Chúng tôi', `<b>${CO}</b>`),
+    line('Do ông/bà', `${dots(x.boss.gdName, 28)} &nbsp; Sinh ngày: ${'.'.repeat(14)}`),
+    line('Căn cước công dân số', `${'.'.repeat(18)} &nbsp; Cấp ngày: ${'.'.repeat(10)}; Nơi cấp: Cục CSQLHC về TTXH.`),
+    line('Địa chỉ thường trú', '.'.repeat(50)),
+    line('Chức vụ', `<b>${esc(x.title)}</b>`),
+  ].join('');
+  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(x.boss), x.boss.gdName, x.boss.gd, 50)}</tr></table>`;
+  const date = `<p style="margin:10px 0 0;text-align:right"><i>Tp.Hồ Chí Minh, ${dm(signed)}</i></p>`;
+  const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
+  if (which === 'xn') {
+    return `${top}${co}
+      <p style="margin:10px 0 4px">Xác nhận nội dung vụ việc như sau:</p>
+      <div style="margin:5px 0">Vào ngày ${vao}, Công ty chúng tôi có giao phương tiện xe ${xe} mang biển số: ${bien} cho ${ongBa}: ${dots(p?.name, 30)}</div>
+      ${line('Sinh ngày', dd(p?.birth))}${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
+      ${line('Chức vụ', `Tài xế; Giấy phép lái xe số: ${dots(g?.number, 16)} &nbsp; Ngày cấp: ${dd(g?.issued)} &nbsp; Nơi cấp: ${dots(g?.issuer, 16)}`)}
+      ${line('Điều khiển xe vi phạm lỗi', loi)}
+      <div style="margin:5px 0">${'.'.repeat(95)}</div>
+      <p style="margin:12px 0 6px;text-align:justify">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
+      <p style="margin:6px 0;text-align:justify">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
+      <p style="margin:6px 0;text-align:justify">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh.</p>
+      ${date}${sign}`;
+  }
+  return `${top}${co}
+    <p style="margin:10px 0 4px">Trân trọng giới thiệu:</p>
+    <div style="margin:5px 0">Ông/bà: ${dots(p?.name, 30)} &nbsp; Sinh ngày: ${dd(p?.birth)}</div>
+    ${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
+    ${line('Chức vụ', 'Tài xế điều khiển xe')}
+    ${line('Giấy phép lái xe', `${dots(g?.number, 16)}, cấp ngày: ${dd(g?.issued)} tại Sở Giao thông vận tải TP. Hồ Chí Minh.`)}
+    <p style="margin:12px 0 6px;text-align:justify">Nay Công ty giới thiệu ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện mang biển kiểm soát ${bien} vi phạm lỗi ${loi} ngày ${vao} đến liên hệ Phòng Cảnh sát giao thông để làm thủ tục nộp phạt vi phạm hành chính.</p>
+    <p style="margin:6px 0;text-align:justify">Rất mong được sự giúp đỡ của Phòng Cảnh sát giao thông.</p>
+    ${date}${sign}`;
+}
+
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). */
-export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd'): string[] {
+export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
+  if (t === 'giay_xac_nhan') {
+    // Tab 3 (biên bản đính kèm) chỉ có khi đã tải ảnh biên bản lên
+    const ws: ('xn' | 'gt' | 'bb')[] = only === 'xn' || only === 'gt' || only === 'bb' ? [only] : img ? ['xn', 'gt', 'bb'] : ['xn', 'gt'];
+    return ws.flatMap((w) => (w === 'bb' ? (img ? [wrap(bienBanPage(img))] : []) : [wrap(giayPage(w, signed, c, x))]));
+  }
   if (t === 'qd_thoi_viec') {
-    return (only ? [only] : ['don', 'qd'] as const).map((w) => {
+    const ws: ('don' | 'qd')[] = only === 'don' || only === 'qd' ? [only] : ['don', 'qd'];
+    return ws.map((w) => {
       const own = w === 'don' ? c.html_don : c.html_qd;
       return own?.replace(/<[^>]+>|&nbsp;/g, '').trim() ? wrap(fillFields(own, number, signed, title, c, x)) : tvPage(w, number, signed, title, c, x);
     });
@@ -318,12 +401,13 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 /** Lưu PDF văn bản vào <năm ký> / Pháp lý công ty / <loại> (QĐ giao nhiệm vụ giám sát: <năm> / An toàn giao thông / Quyết định giao nhiệm vụ). */
 export async function saveDocPdf(d: OfficialDoc, x: DocCtx, sigs?: Map<string, string>): Promise<boolean> {
   const tp = tplOf(d.template);
-  const pages = docPages(d.template, d.number, d.signed_on, d.title, d.content, x).map((html) => ({ html, land: false }));
+  const img = d.template === 'giay_xac_nhan' && d.content.bien_ban ? await bienBanDataUrl(d.content.bien_ban) : null;
+  const pages = docPages(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img).map((html) => ({ html, land: false }));
   const sig = paperSig(pages);
   if (sigs && sigs.get(`vb:${d.id}`) === sig) return false;   // tự cập nhật: nội dung không đổi thì bỏ qua
   const who = d.template === 'hd_bai_xe' ? (d.content.ben_ten ? ` · ${d.content.ben_ten}` : '')
-    : (d.template === 'qd_bo_nhiem' || d.template === 'qd_giam_sat' || d.template === 'qd_thoi_viec') && x.person ? ` · ${x.person.name}` : '';
-  await savePdf(d.template === 'hd_bai_xe' ? [String(d.year), '03. Phương tiện', tp.folder] : d.template === 'qd_giam_sat' ? [String(d.year), '09. An toàn giao thông', tp.folder] : d.template === 'qd_thoi_viec' ? [String(d.year), 'Nhân sự', tp.folder] : [String(d.year), 'Pháp lý công ty', tp.folder], `${CODE_NAME[d.code]} số ${d.number}${who} · ${d.title}`.slice(0, 200), `${slug(d.number)}.pdf`,
+    : (d.template === 'qd_bo_nhiem' || d.template === 'qd_giam_sat' || d.template === 'qd_thoi_viec' || d.template === 'giay_xac_nhan') && x.person ? ` · ${x.person.name}` : '';
+  await savePdf(d.template === 'hd_bai_xe' ? [String(d.year), '03. Phương tiện', tp.folder] : d.template === 'qd_giam_sat' ? [String(d.year), '09. An toàn giao thông', tp.folder] : d.template === 'qd_thoi_viec' || d.template === 'giay_xac_nhan' ? [String(d.year), 'Nhân sự', tp.folder] : [String(d.year), 'Pháp lý công ty', tp.folder], `${CODE_NAME[d.code]} số ${d.number}${who} · ${d.title}`.slice(0, 200), `${slug(d.number)}.pdf`,
     pages, `Lưu từ Văn bản · sig:${sig}`, `vb:${d.id}`);
   return true;
 }

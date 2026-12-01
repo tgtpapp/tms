@@ -303,6 +303,9 @@ async function prepareAvatar(file: Blob, px = 320, q = 0.85): Promise<Blob> {
   return new Promise((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(new Error('Không nén được ảnh'))), 'image/jpeg', q));
 }
 
+/** Thu nhỏ ảnh chụp / quét (biên bản, giấy tờ) giữ nguyên khung; JPEG ~0,5 MB cho ảnh điện thoại. */
+export const shrinkPhoto = (file: Blob, px = 1800, q = 0.85): Promise<Blob> => prepareAvatar(file, px, q);
+
 export async function uploadAvatar(tenantId: string, staffId: string, file: Blob, dir: AvaDir = 'anh_dai_dien'): Promise<void> {
   const blob = dir === 'anh_dai_dien' ? await prepareAvatar(file, 320, 0.8) : await prepareAvatar(file);
   await putImage(avatarPath(tenantId, staffId, dir), blob, 'image/jpeg');

@@ -52,8 +52,9 @@ function measure(html: string, w: number): number {
   return h;
 }
 
+// scale 2 ≈ 190 dpi trên A4 (trước là 1.4 ≈ 134 dpi, chữ nhòe khi phóng to / xem trên điện thoại)
 /** compact: giấy tờ chữ lưu hàng loạt → ảnh 16 màu nén (tệp nhỏ, gửi nhanh). */
-export async function pageImg(html: string, land: boolean, scale = 1.4, compact = false): Promise<PdfPage> {
+export async function pageImg(html: string, land: boolean, scale = 2, compact = false): Promise<PdfPage> {
   const W = land ? 1123 : 794, H = land ? 794 : 1123, { w, h } = pageBox(land);
   const real = measure(html, w);
   const k = real > h ? h / real : 1;                // nội dung dài hơn trang: thu nhỏ cho vừa 1 trang

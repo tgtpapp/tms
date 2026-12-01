@@ -411,9 +411,6 @@ function VehicleDetail(props: { tenantId: string; vehicle: Vehicle; types: Vehic
         </form>
       )}
       {life && <p className={`small state-${life.state}`}>{life.text} <span className="muted">(cần xác minh cách tính)</span></p>}
-      {(!vehicle.gsht_device_no || !vehicle.camera_device_no) && (
-        <p className="warn small">Xe kinh doanh vận tải hành khách phải lắp thiết bị giám sát hành trình và camera ghi hình lái xe.</p>
-      )}
       {canEdit && !editing && (
         <div className="actions">
           <button className="btn small" onClick={() => setEditing(true)}>Sửa thông tin xe</button>

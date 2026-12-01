@@ -22,6 +22,8 @@ interface Veh { id: string; plate: string; is_active: boolean; fuel_norm: number
 interface Drv { id: string; full_name: string; position: string; is_active: boolean }
 interface Form { id: string | null; kind: FuelKind; entry_date: string; entry_time: string; vehicle_id: string; driver_id: string; odo_km: string; liters: string;
   unit_price: string; supplier: string; invoice_no: string; note: string; files: string[]; add: File[]; market_price: boolean;
+  /** Phiếu tạo từ ảnh: chỉ lưu 1 lần (server chặn trùng) */
+  from_photo?: boolean;
   report?: { id: string; who: string } }
 /** Phiếu lái xe gửi từ app, chờ điều hành duyệt */
 export interface FuelReport { id: string; staff_id: string; vehicle_id: string; entry_date: string; entry_time: string | null; odo_km: number | null; liters: number;
@@ -142,7 +144,8 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         files = [...files, ...(await uploadFiles(ctx.tenant_id, 'xe', owner, f.kind === 'nhap' ? 'BON' : plate(f.vehicle_id), 'nhien_lieu', prepared))];
       }
       const mp = mkPrice(mk, set.fuel_type);
-      const p = { ...f, add: undefined, report: undefined, files, market_price: f.kind !== 'nhap' && !!mp && Number(f.unit_price) === mp };
+      const nguon = f.from_photo && !f.id && !f.report ? 'anh' : undefined;
+      const p = { ...f, add: undefined, report: undefined, from_photo: undefined, nguon, files, market_price: f.kind !== 'nhap' && !!mp && Number(f.unit_price) === mp };
       const id = f.report ? await rpc<string>('approve_fuel_report', { p_id: f.report.id, p })
         : await rpc<string>('save_fuel', { p_id: f.id, p });
       if (f.report) window.dispatchEvent(new Event('tms-fuel-changed'));
@@ -155,7 +158,10 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
       const fresh = await load();
       if (printAfter && fresh) await printSlips([id], fresh);
     } catch (e) {
-      toast('error', errMsg(e));
+      const m = errMsg(e);
+      // Phiếu từ ảnh đã có trong sổ: bỏ qua, không lưu thêm
+      if (m.includes('đã có trong sổ')) { toast('error', `${m}. Bỏ qua ảnh này.`); setF(null); }
+      else toast('error', m);
     } finally {
       setBusy(false);
     }
@@ -183,7 +189,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
     if (!fs.length) return;
     setAi('AI đang đọc trụ bơm, hóa đơn, biển số… (khoảng 10–30 giây)');
     const base: Form = { id: null, kind: 'ngoai', entry_date: today(), entry_time: '', vehicle_id: '', driver_id: '', odo_km: '', liters: '', unit_price: '', supplier: '',
-      invoice_no: '', note: 'Tạo từ ảnh', files: [], add: fs, market_price: false };
+      invoice_no: '', note: 'Tạo từ ảnh', files: [], add: fs, market_price: false, from_photo: true };
     try {
       const prepared = await Promise.all(fs.map(prepareFile));
       const v = await readFuelPhotos(prepared), xe = matchPlate(vehicles, v.plate), day = v.date;
@@ -192,6 +198,13 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         const t = await supabase.from('trips').select('id').eq('vehicle_id', xe.id).eq('service_date', day).eq('status', 'mo').order('depart_at').limit(5);
         const ids = ((t.data ?? []) as { id: string }[]).map((x) => x.id);
         if (ids.length) drv = (((await supabase.from('trip_crew').select('staff_id').in('trip_id', ids).eq('role', 'lai_xe_1').eq('active', true).limit(1)).data ?? []) as { staff_id: string }[])[0]?.staff_id ?? '';
+      }
+      // Đã có phiếu cùng xe, ngày, lít, đơn giá thì bỏ qua, không mở phiếu mới
+      if (xe && v.liters && v.price) {
+        const d = await supabase.from('fuel_entries').select('code').eq('kind', 'ngoai').eq('vehicle_id', xe.id).eq('entry_date', day)
+          .eq('liters', Math.round(v.liters * 100) / 100).eq('unit_price', v.price).limit(1);
+        const dup = ((d.data ?? []) as { code: string }[])[0];
+        if (dup) { toast('error', `Ảnh này đã có trong sổ (phiếu ${dup.code}), không lưu lại`); return; }
       }
       const warn = [day && day.slice(0, 7) !== today().slice(0, 7) ? `ngày trên ảnh là ${day.split('-').reverse().join('/')}, kiểm tra lại ngày` : '', !xe && v.plate ? `AI đọc biển số "${v.plate}" nhưng không thấy trong danh sách xe` : '', ...v.warnings].filter(Boolean);
       setF({ ...base, entry_date: day, entry_time: v.time, vehicle_id: xe?.id ?? '', driver_id: drv, odo_km: v.km, liters: v.liters ? String(v.liters) : '',

@@ -188,7 +188,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Chưa cấu hình AI đọc giấy tờ, vui lòng nhập tay')).toBeVisible();
   await page.getByLabel('Đăng ký: Số đăng ký').fill('012345');
   await page.getByRole('textbox', { name: 'Biển số xe' }).fill('51B-123.45');
-  await page.getByRole('combobox', { name: /^Loại xe/ }).selectOption({ label: 'Giường nằm 6 chỗ (GN6)' });
+  await page.getByRole('combobox', { name: /^Loại xe/ }).selectOption({ label: 'Giường nằm 6 chỗ' });
   await page.getByRole('spinbutton', { name: 'Năm sản xuất', exact: true }).fill('2020');
   await page.getByRole('button', { name: 'Lưu xe' }).click();
   await expect(page.getByText('Đã thêm xe 51B-123.45')).toBeVisible();

@@ -187,7 +187,7 @@ function VehicleFields({ f, setF, types }: { f: VehicleForm; setF: (f: VehicleFo
         <label>Loại xe
           <select value={f.vehicle_type_id} onChange={set('vehicle_type_id')} required>
             <option value="">Chọn loại xe</option>
-            {types.filter((t) => t.is_active || t.id === f.vehicle_type_id).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
+            {types.filter((t) => t.is_active || t.id === f.vehicle_type_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </label>
         <label>Số khung<input value={f.chassis_no} onChange={set('chassis_no')} /></label>

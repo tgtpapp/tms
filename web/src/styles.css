@@ -2146,3 +2146,8 @@ body.has-music-big .content { padding-bottom: 270px; }
   .lenh-overlay > .lenh-bar, .lenh-overlay:has(> .print-stack) > .lenh-bar { width: auto; min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .lenh-bar b { overflow-wrap: anywhere; min-width: 0; }
 }
+/* Bảng rộng trong màn xem / in trên điện thoại: cuộn ngang trong chính bảng (chữ giữ cỡ đọc được), không làm cả trang tràn ra ngoài */
+@media screen and (max-width: 600px) {
+  .lenh-overlay .lenh table { display: block; max-width: 100%; overflow-x: auto; }
+  .lenh-overlay .lenh table[style*="width:100%"] { width: 100%; }
+}

@@ -261,9 +261,11 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const g = p?.gplx ?? null;
   const line = (l: string, v: string) => `<div style="margin:4px 0">${l}: ${v}</div>`;
   // Ô 2 (tên cơ quan, số) bên trái; ô quốc hiệu, tiêu ngữ, địa danh và ngày bên phải
+  // Địa danh: nơi ký theo Cài đặt công ty (ô "Nơi ký" của văn bản), không ghi cứng
+  const dia = c.noi?.trim() ? esc(c.noi.trim()) : '.'.repeat(14);
   const hdr = `<table style="width:100%;border-collapse:collapse"><tr>
     <td style="width:46%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${number ? esc(number) : '……/…/GX-…'}</span></td>
-    <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">Tp.Hồ Chí Minh, ${dm(signed)}</i></td></tr></table>`;
+    <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span><br><i style="display:block;margin-top:8px">${dia}, ${dm(signed)}</i></td></tr></table>`;
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
   const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
@@ -300,7 +302,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     <div style="${GX_P}">Ông/bà: ${dots(p?.name, 30)} &nbsp; Sinh ngày: ${dd(p?.birth)}</div>
     ${line('Địa chỉ', dots(p?.address, 50))}${line('Số CCCD', cccd)}
     ${line('Chức vụ', 'Tài xế điều khiển xe')}
-    ${line('Giấy phép lái xe', `${dots(g?.number, 16)}, cấp ngày: ${dd(g?.issued)} tại Sở Giao thông vận tải TP. Hồ Chí Minh.`)}
+    ${line('Giấy phép lái xe', `${dots(g?.number, 16)}, cấp ngày: ${dd(g?.issued)} tại ${dots(g?.issuer, 30)}.`)}
     <p style="margin:12px 0 8px;${GX_IN}">Nay Công ty giới thiệu ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện mang biển kiểm soát ${bien} vi phạm lỗi ${loi} ngày ${vao} đến liên hệ Phòng Cảnh sát giao thông để làm thủ tục nộp phạt vi phạm hành chính.</p>
     <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của Phòng Cảnh sát giao thông.</p>
     ${sign}`);

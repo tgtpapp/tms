@@ -32,6 +32,7 @@ export const REPORT_COLS = 'id, staff_id, vehicle_id, entry_date, entry_time, od
 const num = (n: number, d = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: d });
 const money = (n: number) => `${num(Math.round(n))} đ`;
 const nowTime = () => new Date().toTimeString().slice(0, 5);
+const inMonthOf = (d: string, ym: string) => !ym || (d >= `${ym}-01` && d < monthEnd(ym));
 const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
 
 const FUEL_COLS = 'id, code, kind, entry_date, entry_time, vehicle_id, driver_id, odo_km, liters, unit_price, supplier, invoice_no, note, files, market_price, created_by';
@@ -145,7 +146,11 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
       const id = f.report ? await rpc<string>('approve_fuel_report', { p_id: f.report.id, p })
         : await rpc<string>('save_fuel', { p_id: f.id, p });
       if (f.report) window.dispatchEvent(new Event('tms-fuel-changed'));
-      toast('ok', f.report ? `Đã duyệt phiếu đổ dầu của ${f.report.who}` : f.id ? 'Đã lưu phiếu' : `Đã thêm phiếu ${FUEL_KIND[f.kind].short.toLowerCase()}`);
+      // Phiếu nằm ngoài tháng / xe / loại đang lọc thì chuyển bộ lọc tới phiếu vừa lưu, để không "mất" phiếu
+      const hidden = !inMonthOf(f.entry_date, month) || (!!veh && veh !== f.vehicle_id) || (!!kind && kind !== f.kind);
+      if (hidden) { if (!inMonthOf(f.entry_date, month)) setMonth(f.entry_date.slice(0, 7)); if (veh && veh !== f.vehicle_id) setVeh(''); if (kind && kind !== f.kind) setKind(''); }
+      const where = hidden ? ` (đang xem tháng ${f.entry_date.slice(5, 7)}/${f.entry_date.slice(0, 4)})` : '';
+      toast('ok', f.report ? `Đã duyệt phiếu đổ dầu của ${f.report.who}` : f.id ? `Đã lưu phiếu${where}` : `Đã thêm phiếu ${FUEL_KIND[f.kind].short.toLowerCase()}${where}`);
       setF(null);
       const fresh = await load();
       if (printAfter && fresh) await printSlips([id], fresh);
@@ -188,7 +193,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         const ids = ((t.data ?? []) as { id: string }[]).map((x) => x.id);
         if (ids.length) drv = (((await supabase.from('trip_crew').select('staff_id').in('trip_id', ids).eq('role', 'lai_xe_1').eq('active', true).limit(1)).data ?? []) as { staff_id: string }[])[0]?.staff_id ?? '';
       }
-      const warn = [!xe && v.plate ? `AI đọc biển số "${v.plate}" nhưng không thấy trong danh sách xe` : '', ...v.warnings].filter(Boolean);
+      const warn = [day && day.slice(0, 7) !== today().slice(0, 7) ? `ngày trên ảnh là ${day.split('-').reverse().join('/')}, kiểm tra lại ngày` : '', !xe && v.plate ? `AI đọc biển số "${v.plate}" nhưng không thấy trong danh sách xe` : '', ...v.warnings].filter(Boolean);
       setF({ ...base, entry_date: day, entry_time: v.time, vehicle_id: xe?.id ?? '', driver_id: drv, odo_km: v.km, liters: v.liters ? String(v.liters) : '',
         unit_price: v.price ? String(v.price) : '', supplier: v.supplier, invoice_no: v.invoice, market_price: false });
       toast('ok', `AI đã điền sẵn phiếu, kiểm tra lại số lít, tiền, biển số rồi Lưu${warn.length ? ` (${warn.join('; ')})` : ''}`);

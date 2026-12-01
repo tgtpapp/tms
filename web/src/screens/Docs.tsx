@@ -394,7 +394,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                     <button className="btn small" aria-label={`Sửa văn bản ${d.number}`} onClick={() => startEdit(d)}>Sửa</button>
                     {canArchive && <button className="btn small" disabled={!!busy} onClick={() => void saveOne(d)}>Lưu hồ sơ</button>}
                   </>}
-                  {perms.has('doc.delete') && <button className="btn small link danger-text" aria-label={`Xóa văn bản ${d.number}`} disabled={!!busy} onClick={() => void remove(d)}>Xóa</button>}
+                  {perms.has('doc.delete') && <button className="btn small link danger-text" aria-label={`Xóa văn bản ${d.number}`} disabled={!!busy} onClick={() => void remove(d)}>Xóa luôn</button>}
                 </td>
               </tr>
             ))}</tbody>

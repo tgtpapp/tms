@@ -5,7 +5,7 @@ import { fanpageCall, fanpageConnectUrl, fromVnInput, toVnInput } from '../lib/f
 import { useToast } from '../lib/toast';
 
 interface Status { connected: boolean; page_name: string | null; connected_at: string | null }
-interface Post { id: string; kind: 'tuan' | 'tay'; status: string; content: string; photos: string[]; scheduled_for: string; published_at: string | null; error: string | null }
+interface Post { id: string; kind: 'tuan' | 'tay'; soan_boi: 'ai' | 'mau'; status: string; content: string; photos: string[]; scheduled_for: string; published_at: string | null; error: string | null }
 interface Inbox { id: string; channel: 'tin_nhan' | 'binh_luan'; sender_name: string | null; message: string; state: string; reply: string | null; reply_error: string | null; received_at: string }
 interface Qa { id: string; question: string; answer: string; status: string; hits: number }
 interface PageOpt { id: string; name: string }
@@ -39,7 +39,7 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
     try {
       const [s, p, i, q] = await Promise.all([
         rpc<Status | null>('fanpage_status'),
-        supabase.from('fanpage_posts').select('id, kind, status, content, photos, scheduled_for, published_at, error')
+        supabase.from('fanpage_posts').select('id, kind, soan_boi, status, content, photos, scheduled_for, published_at, error')
           .in('status', ['nhap', 'da_duyet', 'loi', 'da_dang']).order('scheduled_for', { ascending: false }).limit(20),
         supabase.from('fanpage_inbox').select('id, channel, sender_name, message, state, reply, reply_error, received_at')
           .in('state', ['cho_duyet', 'cho_gui', 'tu_dong_tra', 'da_tra', 'loi']).order('received_at', { ascending: false }).limit(30),
@@ -237,7 +237,7 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
               return (
                 <li key={p.id} className="item small">
                   <div className="item-head">
-                    <span>{p.kind === 'tuan' ? 'Bài tuần' : 'Bài soạn tay'} · {toVnInput(p.scheduled_for).replace('T', ' ')} · {p.photos.length} ảnh</span>
+                    <span>{p.kind === 'tuan' ? 'Bài tuần' : 'Bài soạn tay'}{p.kind === 'tuan' ? (p.soan_boi === 'ai' ? ' (AI soạn, cần duyệt)' : ' (bài mẫu)') : ''} · {toVnInput(p.scheduled_for).replace('T', ' ')} · {p.photos.length} ảnh</span>
                     <span className={`badge ${p.status === 'loi' ? 'locked' : p.status === 'da_dang' ? '' : 'warn-badge'}`}>{POST_STATUS[p.status] ?? p.status}</span>
                   </div>
                   {editable ? (

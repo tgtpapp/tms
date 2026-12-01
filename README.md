@@ -24,7 +24,7 @@ Menu **Quản trị › Cài đặt › Công ty › Fanpage Facebook** (cần q
 
 | Việc | Cách hoạt động |
 | --- | --- |
-| Bài tuần (2 bài/tuần, thứ Tư và thứ Bảy 19:00) | Soạn từ giá vé, giờ chạy, loại xe đang hoạt động. Chỉ ghi số liệu có thật; thiếu mục nào thì bỏ mục đó. Bài vào hàng chờ, **phải duyệt mới đăng**. Ảnh lấy từ ảnh xe đang hoạt động trong app (tối đa 2 ảnh mỗi bài) |
+| Bài tuần (2 bài/tuần, thứ Tư và thứ Bảy 19:00) | AI (cấu hình `AI_PROVIDERS`, dùng chung với AI đọc giấy tờ) viết từ giá vé, giờ chạy, loại xe đang hoạt động và hotline. Kiểm tra đầu ra: không được có số ngoài dữ liệu thật, không có link; không đạt hoặc không có AI thì dùng bài mẫu cố định, thiếu mục nào thì bỏ mục đó. Nhãn trên màn hình ghi rõ bài do AI hay bài mẫu. Bài vào hàng chờ, **phải duyệt mới đăng**. Ảnh lấy từ ảnh xe đang hoạt động trong app (tối đa 2 ảnh mỗi bài) |
 | Bài soạn tay | Nhân viên soạn, duyệt, đặt giờ đăng (tối đa 3 ảnh xe đang hoạt động; hiện chưa chọn ảnh trên giao diện) |
 | Tin nhắn và bình luận | Tự trả lời **chỉ** khi là giá vé, hotline, địa chỉ hoặc câu mẫu đã duyệt. Câu khác vào hàng chờ để nhân viên trả lời; có thể lưu thành câu mẫu để lần sau tự trả |
 | Dọn dữ liệu | Tin khách đã xử lý được xóa sau 180 ngày (cần xác minh theo quy định bảo vệ dữ liệu cá nhân) |

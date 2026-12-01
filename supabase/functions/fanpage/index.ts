@@ -15,6 +15,8 @@ import {
   safeEqual, validAppId, validAppSecret, verifySignature, weekKey, weeklyPostText, type InEvent, type QaRow, type RouteFare, type RouteTimes,
 } from '../_shared/fanpage.ts';
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
+import { parseProviders, ReaderError, type Provider } from '../_shared/doc_reader.ts';
+import { writeAiPost, type PostFacts } from '../_shared/fanpage_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -381,6 +383,17 @@ async function publishDue(tenant: string): Promise<{ published: number; failed: 
   return { published, failed };
 }
 
+/** Cấu hình AI dùng chung với AI đọc giấy tờ (secret AI_PROVIDERS). Sai cấu hình thì coi như chưa có AI. */
+function aiProviders(): Provider[] {
+  try {
+    return parseProviders(Deno.env.get('AI_PROVIDERS'));
+  } catch (e) {
+    if (!(e instanceof ReaderError)) throw e;
+    console.error('fanpage: AI_PROVIDERS sai cấu hình');
+    return [];
+  }
+}
+
 /** Soạn 2 bài cho tuần hiện tại (thứ Tư, thứ Bảy) từ giá vé thật. Bài vào hàng chờ duyệt. */
 async function draftWeek(tenant: string, now = new Date()): Promise<{ made: number; reason?: string }> {
   const wk = weekKey(now);
@@ -397,15 +410,20 @@ async function draftWeek(tenant: string, now = new Date()): Promise<{ made: numb
   const vnames = ((vs.data ?? []) as { id: string }[]).map((v) => `${tenant}/anh_xe/${v.id}.jpg`);
   const lib = vnames.length === 0 ? [] : (((await db.from('file_store').select('name').eq('tenant_id', tenant).in('name', vnames)).data ?? []) as { name: string }[])
     .map((x) => x.name);
+  if (routes.length === 0) return { made: 0, reason: 'Chưa có tuyến nào có giá vé áp dụng để soạn bài' };
+  const facts: PostFacts = { company: info.name, routes, times, vehicleTypes, hotline: info.hotline };
+  const providers = aiProviders();
   const rows: Record<string, unknown>[] = [];
   const used: string[] = [];
   for (let i = 0; i < slots.length; i++) {
-    const text = weeklyPostText({ company: info.name, routes, times, vehicleTypes, hotline: info.hotline, variant: i });
+    // AI viết từ dữ liệu thật; không đạt (sai số, thiếu hotline, hết AI) thì dùng bài mẫu cố định
+    const ai = providers.length ? await writeAiPost(providers, facts, i) : null;
+    const text = ai?.text ?? weeklyPostText({ company: info.name, routes, times, vehicleTypes, hotline: info.hotline, variant: i });
     if (!text) return { made: 0, reason: 'Chưa có tuyến nào có giá vé áp dụng để soạn bài' };
     const photos = pickPhotos(lib, 2, used);
     used.push(...photos);
     rows.push({ tenant_id: tenant, kind: 'tuan', week_key: wk, status: 'nhap', content: text, photos,
-      scheduled_for: slots[i]!.toISOString() });
+      soan_boi: ai ? 'ai' : 'mau', scheduled_for: slots[i]!.toISOString() });
   }
   const ins = await db.from('fanpage_posts').insert(rows);
   if (ins.error) throw new FanError(500, 'Không lưu được bài soạn');

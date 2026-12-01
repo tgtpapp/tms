@@ -38,14 +38,21 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfDoc> {
   };
 }
 
+/** Số điểm ảnh thật của màn hình cho chiều rộng nội dung (CSS px × mật độ điểm ảnh), để chữ không bị nhòe trên điện thoại. */
+export function screenPx(cap = 2000): number {
+  const css = Math.min(window.innerWidth || 390, 1000);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  return Math.min(cap, Math.max(360, Math.round(css * dpr)));
+}
+
 /** Ảnh nhỏ trang đầu + số trang (dùng cho ô xem trước) */
-export async function pdfThumb(bytes: Uint8Array, width = 360): Promise<{ thumb: string; pages: number }> {
+export async function pdfThumb(bytes: Uint8Array, width = screenPx()): Promise<{ thumb: string; pages: number }> {
   const d = await openPdf(bytes);
   try { return { thumb: await d.render(1, width), pages: d.pages }; } finally { d.close(); }
 }
 
 /** Ảnh tất cả các trang (tối đa max trang) để xem lớn */
-export async function pdfAllPages(bytes: Uint8Array, width = 1200, max = 40): Promise<string[]> {
+export async function pdfAllPages(bytes: Uint8Array, width = Math.max(1200, screenPx()), max = 40): Promise<string[]> {
   const d = await openPdf(bytes);
   try {
     const out: string[] = [];

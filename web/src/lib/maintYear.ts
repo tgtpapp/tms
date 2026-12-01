@@ -236,13 +236,14 @@ export function pl02Blocks(ctx: FormCtx, year: number, fleet: Fleet[], docs: Veh
   };
   const of = (id: string, t: string) => docs.filter((d) => d.vehicle_id === id && d.doc_type === t).sort((a, b) => (b.expires_on ?? '').localeCompare(a.expires_on ?? ''))[0];
   const rows = fleet.filter((v) => v.is_active && !v.retired_on).sort(sortPlate).map((v, i) => {
-    const bua = of(v.id, 'bua_thoat_hiem');
+    // Mặc định: xe chưa có bản ghi trong app thì ghi "Có (mặc định)"; việc đối chiếu với xe thực tế làm riêng.
+    const bua = of(v.id, 'bua_thoat_hiem'), bcc = of(v.id, 'binh_chua_chay');
     return [String(i + 1), `<b>${esc(v.plate)}</b>`, exp(of(v.id, 'kiem_dinh')?.expires_on), exp(of(v.id, 'bh_tnds')?.expires_on),
-      exp(of(v.id, 'binh_chua_chay')?.expires_on), bua ? 'Có' : 'Chưa có', '', ''];
+      bcc ? exp(bcc.expires_on) : `Có <i>(mặc định)</i>`, bua ? 'Có' : `Có <i>(mặc định)</i>`, '', ''];
   });
   return [hdr(ctx, 'PL-02', 'BẢNG KIỂM SOÁT HẠN ĐĂNG KIỂM, BẢO HIỂM VÀ THIẾT BỊ AN TOÀN', `Năm ${year} · cập nhật đến ${dmy(now)}`),
     ...tables(['STT', 'Biển số', 'Hạn kiểm định', 'Hạn bảo hiểm TNDS', 'Bình chữa cháy / hạn', 'Búa thoát hiểm', 'Thiết bị bắt buộc khác', 'Người theo dõi'], rows, ['5%', '11%', '17%', '16%', '17%', '10%', '12%', '12%'], 18),
-    `<p style="font-size:11.5px"><i>Bảng này là công cụ quản trị nội bộ, không thay thế giấy chứng nhận kiểm định, bảo hiểm hoặc nghĩa vụ trang bị theo quy định áp dụng cho từng xe. Dữ liệu lấy từ mục Giấy tờ xe của app (bản hiện hành).</i></p>`];
+    `<p style="font-size:11.5px"><i>Bảng này là công cụ quản trị nội bộ, không thay thế giấy chứng nhận kiểm định, bảo hiểm hoặc nghĩa vụ trang bị theo quy định áp dụng cho từng xe. Dữ liệu lấy từ mục Giấy tờ xe của app (bản hiện hành). Ô ghi \"(mặc định)\" là xe chưa có bản ghi bình chữa cháy / búa thoát hiểm trong app, nên mặc định ghi là có.</i></p>`];
 }
 
 export interface Pl03Row { vehicle_id: string; plate: string; planned: number; done: number; repairs: number; late: number; kmYear: number; odoEnd: number | null; stopped: boolean }

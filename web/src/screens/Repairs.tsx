@@ -11,7 +11,7 @@ import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { profileChanged } from '../lib/profileAutoArchive';
 import { PaperView } from '../components/ProfilePapers';
-import { addMonths, byUrgency, dmy, isLongCycle, LONG_CYCLE, loadMaint, loadMaintNote, maintPlanPages, saveMaintCfg, saveMaintNote, saveMaintPlan, type Maint, type MaintCfg } from '../lib/maintenance';
+import { addMonths, byUrgency, dmy, isLongCycle, LONG_CYCLE, loadMaint, loadMaintNote, loadPlanData, maintPlanPages, planOccurrences, saveMaintCfg, saveMaintNote, saveMaintPlan, todayIso, type Maint, type MaintCfg, type Occ } from '../lib/maintenance';
 import { OrderPapers, type PapersOrder } from '../components/MaintPapers';
 import type { Acc, PreCheck, Req } from '../lib/maintForms';
 import { loadYear, saveYearPdf, yearPages } from '../lib/maintYear';
@@ -293,9 +293,15 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [view, setView] = useState<{ pages: string[]; year: number } | null>(null);
+  const [nextPark, setNextPark] = useState<Record<string, Occ>>({});
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await loadMaint()); setNote(await loadMaintNote()); } catch (e) { toast('error', errMsg(e)); }
+    try {
+      const d = await loadMaint(); setData(d); setNote(await loadMaintNote());
+      const now = todayIso(), pd = await loadPlanData(now), next: Record<string, Occ> = {};
+      for (const o of planOccurrences(d.list, d.cfg, pd, Number(now.slice(0, 4)), now)) if (!next[o.vid]) next[o.vid] = o;
+      setNextPark(next);
+    } catch (e) { toast('error', errMsg(e)); }
   }, [toast]);
   useEffect(() => { void load(); }, [load, tick]);
   if (!data) return null;
@@ -320,7 +326,7 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
   async function plan() {
     if (!ctx.tenant_id || !data) return;
     setBusy(true);
-    try { setView({ pages: await maintPlanPages(ctx.tenant_id, { id: ctx.user_id, name: ctx.full_name ?? '' }, data.list, plate, data.cfg, year), year }); }
+    try { const pd = await loadPlanData(); setView({ pages: await maintPlanPages(ctx.tenant_id, { id: ctx.user_id, name: ctx.full_name ?? '' }, data.list, plate, data.cfg, year, pd), year }); }
     catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
   }
   async function archive() {
@@ -366,6 +372,7 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
                     {m.state === 'qua_han' ? 'Quá hạn' : m.state === 'sap_den' ? 'Sắp đến hạn' : m.state === 'chua_co' ? 'Chưa có mốc' : 'Còn hạn'}</span>
                   <div className="small">{m.text}</div>
                   {m.row.last_on && <div className="small muted">Lần gần nhất {dmy(m.row.last_on)}{m.row.last_code ? ` · ${m.row.last_code}` : ''} · đã chạy {Math.round(Number(m.row.km_since ?? 0)).toLocaleString('vi-VN')} km</div>}
+                  {nextPark[m.row.vehicle_id] && <div className="small">Gợi ý bảo dưỡng: {nextPark[m.row.vehicle_id]!.date ? dmy(nextPark[m.row.vehicle_id]!.date) : 'xếp tay'} · {nextPark[m.row.vehicle_id]!.reason}</div>}
                 </div>
                 {canEdit && <button className="btn small primary" onClick={() => onRecord(m.row.vehicle_id)}>Ghi bảo dưỡng</button>}
               </div>

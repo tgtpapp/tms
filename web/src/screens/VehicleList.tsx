@@ -369,7 +369,6 @@ function VehicleDetail(props: { tenantId: string; vehicle: Vehicle; types: Vehic
   const [editing, setEditing] = useState(canEdit);
   const [f, setF] = useState<VehicleForm>(() => vehicleFormOf(vehicle));
   const mine = useMemo(() => docs.filter((d) => d.vehicle_id === vehicle.id), [docs, vehicle.id]);
-  const life = lifeLimit(vehicle.manufacture_year);
 
   async function saveVehicle(e: FormEvent) {
     e.preventDefault();
@@ -410,7 +409,6 @@ function VehicleDetail(props: { tenantId: string; vehicle: Vehicle; types: Vehic
           </div>
         </form>
       )}
-      {life && <p className={`small state-${life.state}`}>{life.text} <span className="muted">(cần xác minh cách tính)</span></p>}
       {canEdit && !editing && (
         <div className="actions">
           <button className="btn small" onClick={() => setEditing(true)}>Sửa thông tin xe</button>

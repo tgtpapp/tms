@@ -252,13 +252,26 @@ Deno.serve(async (req) => {
       }
       const made = (ins.data ?? []) as { id: string; folder_id: string; note: string | null; name: string }[];
       // Bản cũ cùng mã giấy (hoặc cùng tên, lưu kiểu cũ không có mã) trong thư mục: ẩn, trỏ sang bản mới
-      const cur = await allRows<{ id: string; folder_id: string; note: string | null; name: string }>(() => user.from('archive_items').select('id, folder_id, note, name').in('folder_id', fids).eq('is_old', false));
+      // Có mã: chỉ giữ bản MỚI NHẤT của mã đó trong thư mục, các bản còn lại ẩn. Hai lô cùng lưu một giấy
+      // (hai tab, hai máy) thì cả hai đều chỉ ẩn bản cũ hơn, nên luôn còn đúng một bản hiệu lực.
+      // Không mã (lưu kiểu cũ): bản cũ cùng tên trong thư mục được ẩn, trỏ sang bản mới.
+      const cur = await allRows<{ id: string; folder_id: string; note: string | null; name: string; created_at: string }>(() => user.from('archive_items').select('id, folder_id, note, name, created_at').in('folder_id', fids).eq('is_old', false));
+      const live = (cur.data ?? []) as { id: string; folder_id: string; note: string | null; name: string; created_at: string }[];
       const newIds = new Set(made.map((m) => m.id));
+      const keyOf = (note: string | null) => /\[([^\]]+)\]\s*$/.exec(note ?? '')?.[1] ?? null;
+      const hide = new Map<string, string[]>();   // bản mới nhất (id) → các bản bị ẩn trỏ tới nó
+      const addHide = (by: string, id: string) => { const g = hide.get(by) ?? []; g.push(id); hide.set(by, g); };
+      const groups = new Map<string, typeof live>();
+      for (const o of live) { const k = keyOf(o.note); if (k) { const g = groups.get(`${o.folder_id}|${k}`) ?? []; g.push(o); groups.set(`${o.folder_id}|${k}`, g); } }
+      for (const g of groups.values()) {
+        g.sort((a, b) => (b.created_at > a.created_at ? 1 : b.created_at < a.created_at ? -1 : b.id.localeCompare(a.id)));
+        for (const o of g.slice(1)) addHide(g[0]!.id, o.id);
+      }
       for (const m of made) {
-        const key = /\[([^\]]+)\]\s*$/.exec(m.note ?? '')?.[1];
-        const old = ((cur.data ?? []) as typeof made).filter((o) => !newIds.has(o.id) && o.folder_id === m.folder_id
-          && ((!!key && (o.note ?? '').includes(`[${key}]`)) || (!(o.note ?? '').includes('[') && o.name === m.name)));
-        if (old.length) await user.from('archive_items').update({ is_old: true, replaced_by: m.id }).in('id', old.map((o) => o.id));
+        for (const o of live) if (!newIds.has(o.id) && o.folder_id === m.folder_id && !(o.note ?? '').includes('[') && o.name === m.name) addHide(m.id, o.id);
+      }
+      for (const [by, ids] of hide) {
+        if (ids.length) await user.from('archive_items').update({ is_old: true, replaced_by: by }).in('id', ids);
       }
       let k = 0;
       return json(200, { old_script: oldScript, results: items.map((_, i) => (up[i] && 'id' in up[i]! ? { id: made[k++]?.id } : { error: (up[i] as { error?: string } | undefined)?.error ?? 'Không lưu được' })) });

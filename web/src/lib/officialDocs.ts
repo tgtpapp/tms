@@ -7,6 +7,7 @@ import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } fr
 import { loadSigns, type Sign } from './signatures';
 import { TV_LY_DO, tvBlank, tvDonHtml, tvQdHtml, type TvPerson } from './resignation';
 import { savePdf } from './dispatchPapers';
+import { getBlob } from './fileStore';
 import { paginate } from './pdfMaker';
 import { bankName } from './vietqr';
 import { moneyWords } from './vnWords';
@@ -113,7 +114,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
-  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '' };
+  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '' };
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
@@ -213,6 +214,25 @@ export function tvPage(which: 'don' | 'qd', number: string, signed: string, titl
   const o = { co: x.company.name, number: snap ? '{Số văn bản}' : number, signed, title, c, p, offSat: x.offSat, sgBoss, sgMe };
   return wrap(which === 'don' ? tvDonHtml(o) : tvQdHtml(o));
 }
+/** Ảnh biên bản đính kèm: đúng khung giấy A4, giữ tỉ lệ. */
+export function bienBanPage(img: string): string {
+  return `<div style="text-align:center"><img src="${img}" alt="Biên bản vi phạm đính kèm" style="max-width:100%;max-height:260mm;object-fit:contain"></div>`;
+}
+/** Dữ liệu ảnh (data URL) của biên bản đã đính kèm trong Lưu trữ. Có tên nhưng không tải được thì báo lỗi, không in thiếu lặng lẽ. */
+export async function bienBanDataUrl(name: string): Promise<string> {
+  const b = await getBlob(name);
+  if (!b) throw new Error('Không tải được biên bản đã đính kèm');
+  return blobDataUrl(b);
+}
+export function blobDataUrl(b: Blob): Promise<string> {
+  return new Promise((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => bad(new Error('Không đọc được ảnh'));
+    r.readAsDataURL(b);
+  });
+}
+
 /** Giấy xác nhận (xn) / giấy giới thiệu (gt) người điều khiển xe vi phạm, theo mẫu nhà xe.
  *  Ô lấy từ app được điền sẵn; ô không có trong app hoặc chưa nhập thì để dấu chấm để điền tay. */
 export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx): string {
@@ -265,10 +285,11 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
 }
 
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). */
-export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt'): string[] {
+export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
   if (t === 'giay_xac_nhan') {
-    const ws: ('xn' | 'gt')[] = only === 'xn' || only === 'gt' ? [only] : ['xn', 'gt'];
-    return ws.map((w) => wrap(giayPage(w, signed, c, x)));
+    // Tab 3 (biên bản đính kèm) chỉ có khi đã tải ảnh biên bản lên
+    const ws: ('xn' | 'gt' | 'bb')[] = only === 'xn' || only === 'gt' || only === 'bb' ? [only] : img ? ['xn', 'gt', 'bb'] : ['xn', 'gt'];
+    return ws.flatMap((w) => (w === 'bb' ? (img ? [wrap(bienBanPage(img))] : []) : [wrap(giayPage(w, signed, c, x))]));
   }
   if (t === 'qd_thoi_viec') {
     const ws: ('don' | 'qd')[] = only === 'don' || only === 'qd' ? [only] : ['don', 'qd'];
@@ -380,7 +401,8 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 /** Lưu PDF văn bản vào <năm ký> / Pháp lý công ty / <loại> (QĐ giao nhiệm vụ giám sát: <năm> / An toàn giao thông / Quyết định giao nhiệm vụ). */
 export async function saveDocPdf(d: OfficialDoc, x: DocCtx, sigs?: Map<string, string>): Promise<boolean> {
   const tp = tplOf(d.template);
-  const pages = docPages(d.template, d.number, d.signed_on, d.title, d.content, x).map((html) => ({ html, land: false }));
+  const img = d.template === 'giay_xac_nhan' && d.content.bien_ban ? await bienBanDataUrl(d.content.bien_ban) : null;
+  const pages = docPages(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img).map((html) => ({ html, land: false }));
   const sig = paperSig(pages);
   if (sigs && sigs.get(`vb:${d.id}`) === sig) return false;   // tự cập nhật: nội dung không đổi thì bỏ qua
   const who = d.template === 'hd_bai_xe' ? (d.content.ben_ten ? ` · ${d.content.ben_ten}` : '')

@@ -34,7 +34,7 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfDoc> {
       canvas.width = 0; canvas.height = 0;
       return url;
     },
-    close: () => { void doc.destroy(); },
+    close: () => { void doc.loadingTask.destroy(); },   // pdf.js 6: destroy() nằm ở loadingTask
   };
 }
 

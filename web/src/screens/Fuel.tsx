@@ -22,6 +22,8 @@ interface Veh { id: string; plate: string; is_active: boolean; fuel_norm: number
 interface Drv { id: string; full_name: string; position: string; is_active: boolean }
 interface Form { id: string | null; kind: FuelKind; entry_date: string; entry_time: string; vehicle_id: string; driver_id: string; odo_km: string; liters: string;
   unit_price: string; supplier: string; invoice_no: string; note: string; files: string[]; add: File[]; market_price: boolean;
+  /** Phiếu tạo từ ảnh: chỉ lưu 1 lần (kiểm tra trùng trước khi lưu) */
+  from_photo?: boolean;
   report?: { id: string; who: string } }
 /** Phiếu lái xe gửi từ app, chờ điều hành duyệt */
 export interface FuelReport { id: string; staff_id: string; vehicle_id: string; entry_date: string; entry_time: string | null; odo_km: number | null; liters: number;
@@ -32,6 +34,13 @@ export const REPORT_COLS = 'id, staff_id, vehicle_id, entry_date, entry_time, od
 const num = (n: number, d = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: d });
 const money = (n: number) => `${num(Math.round(n))} đ`;
 const nowTime = () => new Date().toTimeString().slice(0, 5);
+/** Mã phiếu đổ ngoài đã có cùng xe, ngày, số lít (2 số lẻ), đơn giá; không có thì null. */
+async function dupFuelCode(vehicleId: string, day: string, liters: number, price: number): Promise<string | null> {
+  if (!(liters > 0) || !(price > 0)) return null;
+  const d = await supabase.from('fuel_entries').select('code').eq('kind', 'ngoai').eq('vehicle_id', vehicleId).eq('entry_date', day)
+    .eq('liters', Math.round(liters * 100) / 100).eq('unit_price', price).limit(1);
+  return ((d.data ?? []) as { code: string }[])[0]?.code ?? null;
+}
 const inMonthOf = (d: string, ym: string) => !ym || (d >= `${ym}-01` && d < monthEnd(ym));
 const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
 
@@ -135,6 +144,11 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
     if (!f || !ctx.tenant_id) return;
     setBusy(true);
     try {
+      // Phiếu từ ảnh chỉ lưu 1 lần: nếu đã có phiếu cùng dữ liệu thì bỏ qua, không lưu thêm
+      if (f.from_photo && !f.id && !f.report && f.vehicle_id) {
+        const dup = await dupFuelCode(f.vehicle_id, f.entry_date, Number(f.liters), Number(f.unit_price));
+        if (dup) { toast('error', `Phiếu này đã có trong sổ (phiếu ${dup}), không lưu lại`); setF(null); return; }
+      }
       let files = f.files;
       if (f.add.length) {
         const prepared = await Promise.all(f.add.map(prepareFile));
@@ -142,7 +156,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         files = [...files, ...(await uploadFiles(ctx.tenant_id, 'xe', owner, f.kind === 'nhap' ? 'BON' : plate(f.vehicle_id), 'nhien_lieu', prepared))];
       }
       const mp = mkPrice(mk, set.fuel_type);
-      const p = { ...f, add: undefined, report: undefined, files, market_price: f.kind !== 'nhap' && !!mp && Number(f.unit_price) === mp };
+      const p = { ...f, add: undefined, report: undefined, from_photo: undefined, files, market_price: f.kind !== 'nhap' && !!mp && Number(f.unit_price) === mp };
       const id = f.report ? await rpc<string>('approve_fuel_report', { p_id: f.report.id, p })
         : await rpc<string>('save_fuel', { p_id: f.id, p });
       if (f.report) window.dispatchEvent(new Event('tms-fuel-changed'));
@@ -183,7 +197,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
     if (!fs.length) return;
     setAi('AI đang đọc trụ bơm, hóa đơn, biển số… (khoảng 10–30 giây)');
     const base: Form = { id: null, kind: 'ngoai', entry_date: today(), entry_time: '', vehicle_id: '', driver_id: '', odo_km: '', liters: '', unit_price: '', supplier: '',
-      invoice_no: '', note: 'Tạo từ ảnh', files: [], add: fs, market_price: false };
+      invoice_no: '', note: 'Tạo từ ảnh', files: [], add: fs, market_price: false, from_photo: true };
     try {
       const prepared = await Promise.all(fs.map(prepareFile));
       const v = await readFuelPhotos(prepared), xe = matchPlate(vehicles, v.plate), day = v.date;
@@ -193,6 +207,9 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         const ids = ((t.data ?? []) as { id: string }[]).map((x) => x.id);
         if (ids.length) drv = (((await supabase.from('trip_crew').select('staff_id').in('trip_id', ids).eq('role', 'lai_xe_1').eq('active', true).limit(1)).data ?? []) as { staff_id: string }[])[0]?.staff_id ?? '';
       }
+      // Đã có phiếu cùng xe, ngày, lít, đơn giá thì bỏ qua, không mở phiếu mới
+      const dupCode = xe ? await dupFuelCode(xe.id, day, v.liters, v.price) : null;
+      if (dupCode) { toast('error', `Ảnh này đã có trong sổ (phiếu ${dupCode}), không lưu lại`); return; }
       const warn = [day && day.slice(0, 7) !== today().slice(0, 7) ? `ngày trên ảnh là ${day.split('-').reverse().join('/')}, kiểm tra lại ngày` : '', !xe && v.plate ? `AI đọc biển số "${v.plate}" nhưng không thấy trong danh sách xe` : '', ...v.warnings].filter(Boolean);
       setF({ ...base, entry_date: day, entry_time: v.time, vehicle_id: xe?.id ?? '', driver_id: drv, odo_km: v.km, liters: v.liters ? String(v.liters) : '',
         unit_price: v.price ? String(v.price) : '', supplier: v.supplier, invoice_no: v.invoice, market_price: false });

@@ -280,9 +280,9 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const gdP = x.gd ?? null;
   const gdName = gdP?.name ?? x.boss.gdName;
   const dirI = gdP ? { cccd: gdP.cccd, on: gdP.cccdOn, by: gdP.cccdBy } : x.dir ?? null;
-  // Chữ ký giám đốc của Cài đặt chỉ in khi người được chọn chính là giám đốc đó (trùng tên)
+  // Chữ ký: ưu tiên chữ ký trong hồ sơ của người ký (giám đốc chọn ở trên); không có thì dùng chữ ký Cài đặt khi đúng là giám đốc đó
   const sameBoss = !gdP || normName(gdP.name) === normName(x.boss.gdName);
-  const gdSig = sameBoss ? x.boss.gd : null;
+  const gdSig = gdP?.sign?.img ? gdP.sign : sameBoss ? x.boss.gd : null;
   const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdSig };
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),

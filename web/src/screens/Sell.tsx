@@ -294,11 +294,20 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       )}
       {mine.length > 0 && <QueuePanel list={mine} online={online} onSync={() => void sync()} />}
       <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-        <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm vé"
-               placeholder="Tìm vé theo số điện thoại, tên khách, mã vé…" />
-        {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
-      </label>
-      {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
+          <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm vé"
+                 placeholder="Tìm vé theo số điện thoại, tên khách, mã vé…" />
+          {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
+        </label>
+
+      <div className="sell-routes">
+        {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
+        {seeVe && canGui && (
+          <div className="actions mode-bar">
+            <button type="button" className={mode === 've' ? 'btn primary' : 'btn'} onClick={() => setMode('ve')}>Bán vé</button>
+            <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
+          </div>
+        )}
+      </div>
       {finding.trim() && (
         <TicketSearch q={finding} routes={routes} stopName={stopName}
                       onPick={(x) => {
@@ -341,12 +350,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             </SeatNameCtx.Provider>
           )}
           </>}
-          {seeVe && canGui && (
-            <div className="actions mode-bar">
-              <button type="button" className={mode === 've' ? 'btn primary' : 'btn'} onClick={() => setMode('ve')}>Bán vé</button>
-              <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
-            </div>
-          )}
         </div>
       </div>
       {extra && (

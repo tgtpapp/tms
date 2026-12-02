@@ -457,6 +457,7 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
   const video = useRef<HTMLVideoElement>(null), ov = useRef<HTMLCanvasElement>(null), flash = useRef<HTMLDivElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [count, setCount] = useState(0);
+  const grab = useRef<HTMLCanvasElement | null>(null);   // ảnh thu nhỏ của khung ngắm, dùng lại (không tạo canvas 4K mỗi 450 ms)
   const [last, setLast] = useState('');
   const [torch, setTorch] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null);
@@ -477,8 +478,10 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
           const r = v.getBoundingClientRect(); o.width = r.width; o.height = r.height;
           const g = o.getContext('2d')!; g.clearRect(0, 0, o.width, o.height);
           try {
-            const f = cv(v.videoWidth, v.videoHeight); f.getContext('2d')!.drawImage(v, 0, 0);
-            const sm = fit(f, 480), dr = detectEx(sm), q = dr.q, k0 = sm.width / v.videoWidth, sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+            const kk = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight)), sw = Math.max(1, Math.round(v.videoWidth * kk)), sh = Math.max(1, Math.round(v.videoHeight * kk));
+            if (!grab.current || grab.current.width !== sw || grab.current.height !== sh) grab.current = cv(sw, sh);
+            const sm = grab.current; sm.getContext('2d')!.drawImage(v, 0, 0, sw, sh);   // vẽ thẳng video đã thu nhỏ
+            const dr = detectEx(sm), q = dr.q, k0 = sm.width / v.videoWidth, sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
             const ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
             const pts = q.map(([x, y]) => [ox + x / k0 * sc, oy + y / k0 * sc]);
             g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x!, y!) : g.moveTo(x!, y!))); g.closePath();

@@ -281,6 +281,7 @@ export function DocRow(props: {
       setScanned(null);
       setReqId(crypto.randomUUID());
       await reload();
+      window.dispatchEvent(new Event('tms-hs-doi'));   // giấy xe tự lưu vào 03. Phương tiện theo số xe (chờ ~20 giây gom)
     } catch (e) {
       toast('error', errMsg(e));
     } finally {
@@ -298,6 +299,7 @@ export function DocRow(props: {
       toast('ok', `Đã sửa ${def.name}`);
       setMode('view');
       await reload();
+      window.dispatchEvent(new Event('tms-hs-doi'));   // giấy đổi: bản trong 03. Phương tiện được thay đúng chỗ
     } catch (e) {
       toast('error', errMsg(e));
     } finally {

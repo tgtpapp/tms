@@ -1978,13 +1978,14 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .dv-sbar input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; padding: 0; }
 .dv-sbar input::-webkit-search-cancel-button { display: none; }
 .dv-sx { border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px 6px; }
-.dv-sbar + .vx-rcards, .sell-top + .vx-rcards { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 0 10px; padding-bottom: 2px; }
-.dv-sbar + .vx-rcards .vx-rc, .sell-top + .vx-rcards .vx-rc { flex: 0 0 auto; min-width: 190px; }
-/* Hàng đầu: thanh tìm vé + 2 nút chuyển Bán vé / Gửi hàng căn phải */
-.sell-top { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
-.sell-top .dv-sbar { flex: 1 1 auto; min-width: 0; margin: 0; }
-.sell-top .mode-bar { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; }
-.sell-top .mode-bar .btn { white-space: nowrap; }
+.dv-sbar + .vx-rcards, .sell-routes > .vx-rcards { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 0 10px; padding-bottom: 2px; }
+.dv-sbar + .vx-rcards .vx-rc, .sell-routes > .vx-rcards .vx-rc { flex: 0 0 auto; min-width: 190px; }
+/* Hàng thẻ tuyến + 2 nút Bán vé / Gửi hàng căn phải, cùng hàng */
+.sell-routes { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.sell-routes:empty { display: none; }
+.sell-routes > .vx-rcards { flex: 1 1 auto; min-width: 0; margin: 0; }
+.sell-routes .mode-bar { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; margin-left: auto; }
+.sell-routes .mode-bar .btn { white-space: nowrap; }
 .qs-inline { margin-bottom: 10px; }
 .qs-inline .qs-list { max-height: none; }
 .vx-left .vx-trips { grid-template-columns: repeat(2, minmax(0, 1fr)); }

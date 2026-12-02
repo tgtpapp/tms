@@ -12,7 +12,7 @@ import { ensurePath, resetFolders } from '../lib/dispatchPapers';
 import { drive } from '../lib/drive';
 import { bytesToBase64 } from '../lib/pdfMaker';
 import {
-  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
+  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, gridFromQuad, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
   type DocRead, type Filter, type Fmt, type Page, type Pt, type Quad, type RouteRow,
 } from '../lib/scan';
 import { errMsg, fetchAll, supabase } from '../lib/supabase';
@@ -70,7 +70,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       const Q = ['tl', 'tr', 'br', 'bl'].map(at);
       if (!quadOk(Q, W, H)) { if (force) toast('error', 'AI chưa dò được khung giấy, hãy kéo 4 góc'); return false; }
       if (p.touched && !force) return false;
-      p.q = refine(p.src, Q); p.ai = true; p.weak = false; p.thumb = null; p.touched = false;
+      p.q = refine(p.src, Q); p.mesh = undefined; p.ai = true; p.weak = false; p.thumb = null; p.touched = false;
       return true;
     } catch (e) {
       if (force) toast('error', `AI chưa dò được khung: ${errMsg(e)}`);
@@ -252,11 +252,12 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
           <section className="card scn-col">
             <div className="scn-h">1. Chỉnh khung giấy <small>kéo 4 góc tròn cho khớp mép giấy{pg.ai ? ' · AI đã dò khung' : ''}</small></div>
             {pg.weak && <div className="scn-weak">⚠ Chưa chắc khung giấy (có thể lấy cả nền hoặc lệch mép). Hãy kéo 4 góc tròn cho khớp mép giấy trước khi lưu.</div>}
-            <Stage key={`${cur}-${pg.src.width}x${pg.src.height}`} page={pg} onChange={() => touch(pg)} />
+            <Stage key={`${cur}-${pg.src.width}x${pg.src.height}-${pg.mesh ? 'm' : 'q'}`} page={pg} onChange={() => touch(pg)} />
             <div className="scn-tools">
               {canAI && <button type="button" className="btn small primary" onClick={() => { setBusy('AI đang dò khung…'); void aiQuad(pg, true).then((ok) => { setBusy(null); if (ok) { toast('ok', 'AI đã dò khung giấy'); touch(pg); } }); }}>🤖 AI dò khung</button>}
-              <button type="button" className="btn small" onClick={() => { const r = detectEx(pg.src); pg.q = r.q; pg.ai = false; pg.weak = !r.ok; touch(pg); }}>Tự nhận khung</button>
-              <button type="button" className="btn small" onClick={() => { pg.q = fullQuad(pg.src); pg.ai = false; pg.weak = false; touch(pg); }}>Toàn ảnh</button>
+              <button type="button" className="btn small" onClick={() => { const r = detectEx(pg.src); pg.q = r.q; pg.mesh = undefined; pg.ai = false; pg.weak = !r.ok; touch(pg); }}>Tự nhận khung</button>
+              <button type="button" className="btn small" onClick={() => { pg.q = fullQuad(pg.src); pg.mesh = undefined; pg.ai = false; pg.weak = false; touch(pg); }}>Toàn ảnh</button>
+              <button type="button" className={`btn small${pg.mesh ? ' primary' : ''}`} title="Giấy cong, gập hoặc nhăn: bật lưới rồi kéo các điểm cho khớp mép giấy" onClick={() => { pg.mesh = pg.mesh ? undefined : gridFromQuad(pg.q); pg.ai = false; touch(pg); }}>{pg.mesh ? '✓ Nắn thẳng: đang bật' : '📐 Nắn thẳng'}</button>
               <button type="button" className="btn small" onClick={() => { rotate(pg, false); touch(pg); }}>⟲ Xoay trái</button>
               <button type="button" className="btn small" onClick={() => { rotate(pg, true); touch(pg); }}>⟳ Xoay phải</button>
               <button type="button" className="btn small link danger-text" onClick={() => delPage(cur)}>Xóa trang</button>
@@ -327,9 +328,9 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
 function Stage({ page, onChange }: { page: Page; onChange: () => void }) {
   const wrap = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const [k, setK] = useState(0);
-  const [q, setQ] = useState<Quad>(page.q);
+  const [q, setQ] = useState<Pt[]>(page.mesh ?? page.q);
   const drag = useRef(-1);
-  useEffect(() => { setQ(page.q); }, [page.q]);
+  useEffect(() => { setQ(page.mesh ?? page.q); }, [page.q, page.mesh]);
   useEffect(() => {
     const draw = () => {
       const el = wrap.current, c = canvas.current; if (!el || !c) return;
@@ -348,17 +349,30 @@ function Stage({ page, onChange }: { page: Page; onChange: () => void }) {
     return [Math.max(0, Math.min(page.src.width, (e.clientX - r.left) / k)), Math.max(0, Math.min(page.src.height, (e.clientY - r.top) / k))];
   };
   const P = q.map(([x, y]) => [x * k, y * k]);
+  const n = Math.round(Math.sqrt(q.length));            // lưới n×n khi nắn thẳng, 4 góc khi không
+  const polyOf = (idx: number[]) => idx.map((i) => P[i]!.join(',')).join(' ');
+  const outline = page.mesh ? [0, n - 1, n * n - 1, n * (n - 1)] : [0, 1, 2, 3];   // 4 góc
   return (
     <div className="scn-stage" ref={wrap}>
       <canvas ref={canvas} />
       {k > 0 && (
         <svg width={page.src.width * k} height={page.src.height * k}
           onPointerDown={(e) => { const h = (e.target as Element).closest('[data-h]'); if (!h) return; drag.current = Number(h.getAttribute('data-h')); e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); }}
-          onPointerMove={(e) => { if (drag.current < 0) return; const nq = [...q] as Quad; nq[drag.current] = pos(e); setQ(nq); }}
-          onPointerUp={() => { if (drag.current < 0) return; drag.current = -1; page.q = q; page.touched = true; page.ai = false; page.weak = false; onChange(); }}
+          onPointerMove={(e) => { if (drag.current < 0) return; const nq = [...q]; nq[drag.current] = pos(e); setQ(nq); }}
+          onPointerUp={() => {
+            if (drag.current < 0) return; drag.current = -1;
+            if (page.mesh) { page.mesh = q; page.q = [q[0], q[n - 1], q[n * n - 1], q[n * (n - 1)]] as Quad; } else { page.q = q as Quad; }
+            page.touched = true; page.ai = false; page.weak = false; onChange();
+          }}
           onPointerCancel={() => { drag.current = -1; }}>
-          <polygon points={P.map((p) => p.join(',')).join(' ')} fill="rgba(37,99,235,.15)" stroke="#2563eb" strokeWidth={2} />
-          {P.map((p, i) => <circle key={i} data-h={i} cx={p[0]} cy={p[1]} r={14} fill="#fff" stroke="#2563eb" strokeWidth={3} />)}
+          <polygon points={polyOf(outline)} fill="rgba(37,99,235,.15)" stroke="#2563eb" strokeWidth={2} />
+          {page.mesh && Array.from({ length: n }, (_, r) => (
+            <polyline key={`r${r}`} points={polyOf(Array.from({ length: n }, (_, c) => r * n + c))} fill="none" stroke="#2563eb" strokeWidth={1.5} strokeDasharray="6 4" />
+          ))}
+          {page.mesh && Array.from({ length: n }, (_, c) => (
+            <polyline key={`c${c}`} points={polyOf(Array.from({ length: n }, (_, r) => r * n + c))} fill="none" stroke="#2563eb" strokeWidth={1.5} strokeDasharray="6 4" />
+          ))}
+          {P.map((p, i) => <circle key={i} data-h={i} cx={p[0]} cy={p[1]} r={page.mesh ? 11 : 14} fill="#fff" stroke="#2563eb" strokeWidth={3} />)}
         </svg>
       )}
     </div>
@@ -368,7 +382,7 @@ function Stage({ page, onChange }: { page: Page; onChange: () => void }) {
 /** Ảnh kết quả (nắn + làm rõ), dựng lại khi đổi khung / kiểu làm rõ */
 function Result({ page }: { page: Page }) {
   const [src, setSrc] = useState('');
-  const key = `${page.q.flat().map((x) => Math.round(x)).join(',')}|${page.f}|${page.src.width}`;
+  const key = `${page.q.flat().map((x) => Math.round(x)).join(',')}|${page.mesh ? page.mesh.flat().map((x) => Math.round(x)).join(',') : ''}|${page.f}|${page.src.width}`;
   useEffect(() => {
     const t = setTimeout(() => setSrc(render(page, 1100).toDataURL('image/jpeg', 0.85)), 60);
     return () => clearTimeout(t);

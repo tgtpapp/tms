@@ -12,7 +12,7 @@ import { ensurePath, resetFolders } from '../lib/dispatchPapers';
 import { drive } from '../lib/drive';
 import { bytesToBase64 } from '../lib/pdfMaker';
 import {
-  FILTERS, MAX, buildFiles, cv, detect, docName, docPath, fit, fullQuad, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
+  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
   type DocRead, type Filter, type Fmt, type Page, type Pt, type Quad, type RouteRow,
 } from '../lib/scan';
 import { errMsg, fetchAll, supabase } from '../lib/supabase';
@@ -70,7 +70,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       const Q = ['tl', 'tr', 'br', 'bl'].map(at);
       if (!quadOk(Q, W, H)) { if (force) toast('error', 'AI chưa dò được khung giấy, hãy kéo 4 góc'); return false; }
       if (p.touched && !force) return false;
-      p.q = refine(p.src, Q); p.ai = true; p.thumb = null; p.touched = false;
+      p.q = refine(p.src, Q); p.ai = true; p.weak = false; p.thumb = null; p.touched = false;
       return true;
     } catch (e) {
       if (force) toast('error', `AI chưa dò được khung: ${errMsg(e)}`);
@@ -86,9 +86,12 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     if (!p) { save(); return; }
     qBusy.current = true;
     setTimeout(() => {
-      try { p.q = detect(p.src); } catch { /* giữ toàn ảnh */ }
+      try { const r = detectEx(p.src); p.q = r.q; p.weak = !r.ok; } catch { p.weak = true; /* giữ toàn ảnh, báo người dùng kéo góc */ }
       p.pending = false; p.thumb = null; qBusy.current = false; redraw();
-      if (aiMode === 'auto' && canAI) void aiQuad(p, false).then((ok) => { if (ok) { save(); redraw(); } });
+      // dò kém mà AI cũng không cứu được → mở ngay trang đó để người dùng kéo góc
+      const showWeak = () => { const at = P.current.indexOf(p); if (p.weak && at >= 0) { setCur(at); redraw(); } };
+      if (aiMode === 'auto' && canAI) void aiQuad(p, false).then((ok) => { if (ok) { save(); redraw(); } else showWeak(); });
+      else showWeak();
       runQ();
     }, 30);
   }, [aiMode, aiQuad, canAI, redraw, save]);
@@ -224,6 +227,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
             {P.current.map((p, i) => (
               <div key={i} className={i === cur ? 'scn-pg on' : 'scn-pg'}>
                 <button type="button" className="scn-pg-img" aria-label={`Trang ${i + 1}`} onClick={() => setCur(i)}><img src={thumbOf(p)} alt="" /></button>
+                {p.weak && <span className="scn-pg-weak" title="Chưa chắc khung giấy, cần kéo lại 4 góc">⚠</span>}
                 <b>{i + 1}</b>
                 <button type="button" className="scn-x" aria-label={`Bỏ trang ${i + 1}`} onClick={() => delPage(i)}>×</button>
                 {i > 0 && <button type="button" className="scn-mv l" aria-label={`Đưa trang ${i + 1} lên trước`} onClick={() => move(i, -1)}>‹</button>}
@@ -247,11 +251,12 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
         <div className="scn-ed">
           <section className="card scn-col">
             <div className="scn-h">1. Chỉnh khung giấy <small>kéo 4 góc tròn cho khớp mép giấy{pg.ai ? ' · AI đã dò khung' : ''}</small></div>
+            {pg.weak && <div className="scn-weak">⚠ Chưa chắc khung giấy (có thể lấy cả nền hoặc lệch mép). Hãy kéo 4 góc tròn cho khớp mép giấy trước khi lưu.</div>}
             <Stage key={`${cur}-${pg.src.width}x${pg.src.height}`} page={pg} onChange={() => touch(pg)} />
             <div className="scn-tools">
               {canAI && <button type="button" className="btn small primary" onClick={() => { setBusy('AI đang dò khung…'); void aiQuad(pg, true).then((ok) => { setBusy(null); if (ok) { toast('ok', 'AI đã dò khung giấy'); touch(pg); } }); }}>🤖 AI dò khung</button>}
-              <button type="button" className="btn small" onClick={() => { pg.q = detect(pg.src); pg.ai = false; touch(pg); }}>Tự nhận khung</button>
-              <button type="button" className="btn small" onClick={() => { pg.q = fullQuad(pg.src); pg.ai = false; touch(pg); }}>Toàn ảnh</button>
+              <button type="button" className="btn small" onClick={() => { const r = detectEx(pg.src); pg.q = r.q; pg.ai = false; pg.weak = !r.ok; touch(pg); }}>Tự nhận khung</button>
+              <button type="button" className="btn small" onClick={() => { pg.q = fullQuad(pg.src); pg.ai = false; pg.weak = false; touch(pg); }}>Toàn ảnh</button>
               <button type="button" className="btn small" onClick={() => { rotate(pg, false); touch(pg); }}>⟲ Xoay trái</button>
               <button type="button" className="btn small" onClick={() => { rotate(pg, true); touch(pg); }}>⟳ Xoay phải</button>
               <button type="button" className="btn small link danger-text" onClick={() => delPage(cur)}>Xóa trang</button>
@@ -350,7 +355,7 @@ function Stage({ page, onChange }: { page: Page; onChange: () => void }) {
         <svg width={page.src.width * k} height={page.src.height * k}
           onPointerDown={(e) => { const h = (e.target as Element).closest('[data-h]'); if (!h) return; drag.current = Number(h.getAttribute('data-h')); e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); }}
           onPointerMove={(e) => { if (drag.current < 0) return; const nq = [...q] as Quad; nq[drag.current] = pos(e); setQ(nq); }}
-          onPointerUp={() => { if (drag.current < 0) return; drag.current = -1; page.q = q; page.touched = true; page.ai = false; onChange(); }}
+          onPointerUp={() => { if (drag.current < 0) return; drag.current = -1; page.q = q; page.touched = true; page.ai = false; page.weak = false; onChange(); }}
           onPointerCancel={() => { drag.current = -1; }}>
           <polygon points={P.map((p) => p.join(',')).join(' ')} fill="rgba(37,99,235,.15)" stroke="#2563eb" strokeWidth={2} />
           {P.map((p, i) => <circle key={i} data-h={i} cx={p[0]} cy={p[1]} r={14} fill="#fff" stroke="#2563eb" strokeWidth={3} />)}
@@ -426,11 +431,12 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
           const g = o.getContext('2d')!; g.clearRect(0, 0, o.width, o.height);
           try {
             const f = cv(v.videoWidth, v.videoHeight); f.getContext('2d')!.drawImage(v, 0, 0);
-            const sm = fit(f, 480), q = detect(sm), k0 = sm.width / v.videoWidth, sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+            const sm = fit(f, 480), dr = detectEx(sm), q = dr.q, k0 = sm.width / v.videoWidth, sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
             const ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
             const pts = q.map(([x, y]) => [ox + x / k0 * sc, oy + y / k0 * sc]);
             g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x!, y!) : g.moveTo(x!, y!))); g.closePath();
-            g.fillStyle = 'rgba(20,184,166,.18)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14b8a6'; g.stroke();
+            // dò kém: khung màu cam (chưa chắc mép giấy)
+            g.fillStyle = dr.ok ? 'rgba(20,184,166,.18)' : 'rgba(245,158,11,.22)'; g.fill(); g.lineWidth = 3; g.strokeStyle = dr.ok ? '#14b8a6' : '#f59e0b'; g.stroke();
           } catch { /* bỏ khung lần này */ }
         }
         timer = window.setTimeout(loop, 450);

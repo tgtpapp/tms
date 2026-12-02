@@ -117,7 +117,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       // Chủ nhà xe: tệp còn ở kho cũ tự chuyển dần lên Google Drive (chạy nền)
       if (p.has('settings.edit')) void moveOldFiles();
       // Mở app vào thẳng Bán vé (ai có quyền bán vé); không có thì như cũ
-      setTab((cur) => cur ?? (p.has('sell.view') ? 'sell' : p.hasAnywhere('user.view') ? 'users' : drv ? 'driver' : crew ? 'staff' : 'account'));
+      setTab((cur) => cur ?? ((p.has('sell.view') || p.has('parcel.view')) ? 'sell' : p.hasAnywhere('user.view') ? 'users' : drv ? 'driver' : crew ? 'staff' : 'account'));
       if (hasShare()) {
         const files = (await takeSharedFiles()).filter((f) => f.type.startsWith('image/'));
         if (!files.length) setShareMsg('Không nhận được ảnh chia sẻ, thử chia sẻ lại.');
@@ -193,8 +193,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
   const tabs: { key: Tab; label: string; icon: string; group: string; show: boolean }[] = [
     { key: 'driver', label: 'Việc của tôi', icon: 'marker', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
-    { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') },
-    { key: 'parcels', label: 'Gửi hàng', icon: 'box', group: 'Bán vé & điều hành', show: perms.has('parcel.view') },
+    { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
     { key: 'charters', label: 'Hợp đồng', icon: 'document', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
     { key: 'vitri', label: 'Vị trí xe', icon: 'marker', group: 'Bán vé & điều hành', show: perms.has('trip.view') || isAdmin },
     { key: 'trips', label: 'Điều hành', icon: 'calendar', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },

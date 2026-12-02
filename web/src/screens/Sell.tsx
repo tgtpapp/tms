@@ -5,6 +5,7 @@ import { TripColorPicker } from '../components/TripColorPicker';
 import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
+import { ParcelsScreen } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
 import { Modal } from '../components/Modal';
@@ -86,6 +87,12 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const names = useSeatNames();
   const toast = useToast();
   const canSell = perms.has('ticket.sell');
+  // Phần vé hiện khi có sell.view; phần Gửi hàng hiện khi có parcel.view. Có cả hai thì chuyển bằng nút dưới khung.
+  const seeVe = perms.has('sell.view');
+  const canGui = perms.has('parcel.view');
+  const [modeL, setModeL] = useState<'ve' | 'gui'>(() => { try { return localStorage.getItem('ban_ve.che_do') === 'gui' ? 'gui' : 've'; } catch { return 've'; } });
+  const mode: 've' | 'gui' = !seeVe ? 'gui' : !canGui ? 've' : modeL;
+  const setMode = (m: 've' | 'gui') => { setModeL(m); try { localStorage.setItem('ban_ve.che_do', m); } catch { /* bỏ qua */ } };
   const [day, setDay] = useState(today());
   const [trips, setTrips] = useState<Trip[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -139,7 +146,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       supabase.from('vehicle_type_seats').select('vehicle_type_id, label, deck, row_no, col_no, kind, is_priority, is_sellable'),
       cachedRows(`${ctx.tenant_id}:${ctx.user_id}:xe`, 'vehicles', 'id, plate'),
     ]);
-    const err = t.error ?? r.error ?? rs.error ?? st.error ?? vt.error ?? se.error ?? v.error;
+    const err = t.error ?? r.error ?? rs.error ?? st.error ?? (seeVe ? (vt.error ?? se.error) : null) ?? v.error;
     if (err) {
       // Mất mạng: dùng bản sao đã lưu trên máy
       const c = isNetworkError(err.message) ? cacheGet<BaseData>(cacheKey) : null;
@@ -165,7 +172,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     apply(d);
     setCachedAt(null);
     cacheSet(cacheKey, d);
-  }, [day, toast, apply, ctx.tenant_id, ctx.user_id]);
+  }, [day, toast, apply, ctx.tenant_id, ctx.user_id, seeVe]);
 
   // Có mạng lại: tự gửi vé đã bán trên máy
   const sync = useCallback(async () => {
@@ -318,6 +325,8 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           {pastTrips.length > 0 && <><h4 className="past-head">Đã qua giờ khởi hành</h4><div className="vx-trips">{pastTrips.map(card)}</div></>}
         </aside>
         <div className="vx-right" ref={rightRef}>
+          {mode === 'gui' && <ParcelsScreen ctx={ctx} shared={{ day, setDay, rf: rfOk, setRf, tripId, setTripId }} />}
+          {mode === 've' && <>
           {!trip && <section className="card"><p className="muted">Chọn chuyến bên trái để bán vé.</p>{online && <CashToday userId={ctx.user_id} version={version} />}</section>}
           {trip && (
             <SeatNameCtx.Provider value={names.byType(trip.vehicle_type_id)}>
@@ -329,6 +338,13 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                       sold={counts[trip.id] ?? 0} total={sellable(trip.vehicle_type_id)} day={day}
                       cash={online ? <CashToday userId={ctx.user_id} version={version} /> : null} focus={focus} onFocused={() => setFocus(null)} />
             </SeatNameCtx.Provider>
+          )}
+          </>}
+          {seeVe && canGui && (
+            <div className="actions mode-bar">
+              <button type="button" className={mode === 've' ? 'btn primary' : 'btn'} onClick={() => setMode('ve')}>Bán vé</button>
+              <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
+            </div>
           )}
         </div>
       </div>

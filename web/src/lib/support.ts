@@ -41,7 +41,7 @@ export async function reportFromLogin(code: string, phone: string, text: string)
 /** Màn hình và quyền cần để thấy màn hình đó (giống điều kiện hiện mục ở TenantShell) + từ người dùng hay gọi */
 export const SCREENS: { key: string; label: string; perm: string; words: string[] }[] = [
   { key: 'sell', label: 'Bán vé', perm: 'sell.view', words: ['ban ve', 'dat ve', 'so do ghe', 'ghe', 've xe', 'quay ve'] },
-  { key: 'parcels', label: 'Gửi hàng', perm: 'parcel.view', words: ['gui hang', 'hang hoa', 'kien hang'] },
+  { key: 'sell', label: 'Gửi hàng', perm: 'parcel.view', words: ['gui hang', 'hang hoa', 'kien hang'] },
   { key: 'charters', label: 'Hợp đồng', perm: 'charter.view', words: ['hop dong van chuyen', 'xe hop dong', 'thue xe'] },
   { key: 'trips', label: 'Điều hành', perm: 'trip.view', words: ['dieu hanh', 'xep xe', 'xep chuyen', 'lich chay', 'cap lenh', 'lenh van chuyen'] },
   { key: 'safety', label: 'Giám sát ATGT', perm: 'safety.view', words: ['atgt', 'an toan giao thong', 'giam sat'] },

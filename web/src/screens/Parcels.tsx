@@ -57,9 +57,13 @@ async function tripInfo(tripId: string | null): Promise<{ plate: string; driver:
   return { plate: (v.data as { plate?: string } | null)?.plate ?? '', driver: st?.full_name ?? '', phone: st?.phone ?? '' };
 }
 
-export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
+/** Ngày / tuyến / chuyến dùng chung khi Gửi hàng nằm trong màn Bán vé (không có thì tự quản lý như cũ) */
+export interface ParcelShared { day: string; setDay: (d: string) => void; rf: string; setRf: (k: string) => void; tripId: string | null; setTripId: (id: string | null) => void }
+export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: ParcelShared }) {
   const toast = useToast();
-  const [day, setDay] = useState(today());
+  const [dayL, setDayL] = useState(today());
+  const day = shared ? shared.day : dayL;
+  const setDay = shared ? shared.setDay : setDayL;
   const [list, setList] = useState<Shipment[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [stops, setStops] = useState<Stop[]>([]);
@@ -71,7 +75,9 @@ export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
   const [finding, setFinding] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [rf, setRf] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
+  const [rfL, setRfL] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
+  const rf = shared ? shared.rf : rfL;
+  const setRf = shared ? shared.setRf : setRfL;
   useEffect(() => { try { localStorage.setItem(ROUTE_KEY, rf); } catch { /* bỏ qua */ } }, [rf]);
   const [calOpen, setCalOpen] = useState(true);
   const [co, setCo] = useState<Co>({ name: ctx.tenant_name ?? '', address: '', phone: '', tax: '', logo: null });
@@ -156,6 +162,7 @@ export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
   }, [rk, rd, ordered, stops]);
   /** Chọn chuyến: điểm gửi / nhận mặc định đầu, cuối tuyến (giữ nếu đã chọn đúng tuyến) */
   const pickTrip = (t: Trip | null) => {
+    shared?.setTripId(t ? t.id : null);
     if (!t) return setF((x) => ({ ...x, trip_id: '' }));
     const ids = ordered(t.route_id, t.direction);
     const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
@@ -166,8 +173,17 @@ export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
       if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
       return { ...x, trip_id: t.id, from: fi >= 0 ? x.from : nm(ids[0]) || x.from, to: ti >= 0 ? x.to : nm(ids[ids.length - 1]) || x.to };
     });
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    if (!shared) setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
+  // Chuyến đang chọn bên Bán vé → điền vào form Gửi hàng (chỉ khi chuyến đã có trong danh sách của ngày)
+  useEffect(() => {
+    if (!shared) return;
+    if (!shared.tripId) { if (f.trip_id) setF((x) => ({ ...x, trip_id: '' })); return; }
+    if (f.trip_id === shared.tripId) return;
+    const t = trips.find((x) => x.id === shared.tripId);
+    if (t) pickTrip(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared?.tripId, trips, f.trip_id]);
   const pickRoute = (key: string) => {
     setRf(key);
     const l = trips.filter((t) => !key || `${t.route_id}|${t.direction}` === key);
@@ -263,35 +279,8 @@ export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
   );
   const up = shown.filter((t) => new Date(t.depart_at).getTime() >= nowMs), past = shown.filter((t) => new Date(t.depart_at).getTime() < nowMs);
 
-  return (
+  const rightPart = (
     <>
-      {printing && <ParcelPrint slips={printing} onClose={() => setPrinting(null)} />}
-      <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-        <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
-               placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
-        {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
-      </label>
-      {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
-      {finding.trim() && (
-        <ParcelSearch q={finding} stopName={stopName}
-                      onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
-      )}
-      <div className="vx" hidden={!!finding.trim()}>
-        <aside className="vx-left">
-          <RouteViewToggle view={rview} onChange={setRview} />
-          <TripColorPicker />
-          {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
-              {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </select>}
-          <div className="vx-cal">
-            {calOpen ? <MiniCal day={day} onPick={(d) => { setDay(d); setF((x) => ({ ...x, trip_id: '' })); }} /> : <p className="vx-calday">{fmtDate(day)}</p>}
-            <button type="button" className="vx-fold" aria-label={calOpen ? 'Thu gọn lịch' : 'Mở lịch'} onClick={() => setCalOpen(!calOpen)}>{calOpen ? '︿' : '﹀'}</button>
-          </div>
-          {shown.length === 0 && <p className="muted small">{rfOk ? 'Tuyến này chưa có chuyến trong ngày.' : 'Không có chuyến đang mở trong ngày.'}</p>}
-          <div className="vx-trips">{up.map(card)}</div>
-          {past.length > 0 && <><h4 className="past-head">Đã qua giờ khởi hành</h4><div className="vx-trips">{past.map(card)}</div></>}
-        </aside>
-        <div className="vx-right">
           <form ref={formRef} className="card form" onSubmit={(e) => void create(e, false)}>
             <h2>Nhận hàng gửi</h2>
             <div className="gh-cur">
@@ -355,8 +344,40 @@ export function ParcelsScreen({ ctx }: { ctx: AccountContext }) {
               {routeList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
             </ul>
           </section>
-        </div>
-      </div>
+    </>
+  );
+
+  return (
+    <>
+      {printing && <ParcelPrint slips={printing} onClose={() => setPrinting(null)} />}
+      <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+        <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
+               placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
+        {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
+      </label>
+      {!shared && rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
+      {finding.trim() && (
+        <ParcelSearch q={finding} stopName={stopName}
+                      onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
+      )}
+      {shared ? rightPart : (
+      <div className="vx" hidden={!!finding.trim()}>
+        <aside className="vx-left">
+          <RouteViewToggle view={rview} onChange={setRview} />
+          <TripColorPicker />
+          {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
+              {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            </select>}
+          <div className="vx-cal">
+            {calOpen ? <MiniCal day={day} onPick={(d) => { setDay(d); setF((x) => ({ ...x, trip_id: '' })); }} /> : <p className="vx-calday">{fmtDate(day)}</p>}
+            <button type="button" className="vx-fold" aria-label={calOpen ? 'Thu gọn lịch' : 'Mở lịch'} onClick={() => setCalOpen(!calOpen)}>{calOpen ? '︿' : '﹀'}</button>
+          </div>
+          {shown.length === 0 && <p className="muted small">{rfOk ? 'Tuyến này chưa có chuyến trong ngày.' : 'Không có chuyến đang mở trong ngày.'}</p>}
+          <div className="vx-trips">{up.map(card)}</div>
+          {past.length > 0 && <><h4 className="past-head">Đã qua giờ khởi hành</h4><div className="vx-trips">{past.map(card)}</div></>}
+        </aside>
+        <div className="vx-right">{rightPart}</div>
+      </div>)}
     </>
   );
 }

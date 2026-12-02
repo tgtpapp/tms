@@ -8,6 +8,7 @@ import { errMsg, fetchAll, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { drive, fileToBase64, openBase64 } from '../lib/drive';
 import { DocViewer } from '../components/DocViewer';
+import { archiveVehicleDocs } from '../lib/vehicleDocArchive';
 
 interface Folder { id: string; parent_id: string | null; name: string; note: string | null; created_at: string }
 interface Item {
@@ -324,6 +325,15 @@ export function ArchiveScreen({ perms }: { perms: Permissions }) {
           {canEdit && (
             <>
               <button type="button" className="btn small primary" disabled={!driveOk || !!busy} onClick={() => { replaceRef.current = null; fileRef.current?.click(); }}>⬆ Tải hồ sơ lên</button>
+              <button type="button" className="btn small" disabled={!driveOk || !!busy} title="Lưu ngay giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) vào 03. Phương tiện, theo biển số"
+                onClick={async () => {
+                  setBusy('Đang đồng bộ giấy tờ xe…');
+                  try {
+                    const n = await archiveVehicleDocs();
+                    toast('ok', n ? `Đã lưu ${n} tệp giấy tờ xe vào 03. Phương tiện` : 'Giấy tờ xe đã có đủ trong 03. Phương tiện (không có tệp mới)');
+                  } catch (e) { toast('error', errMsg(e)); }
+                  finally { setBusy(null); }
+                }}>⟳ Đồng bộ giấy xe</button>
               <button type="button" className="btn small" onClick={() => setDlg({ k: 'link', id: null, name: '', url: '', expires: '', note: '' })}>🔗 Thêm liên kết</button>
               <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: null, parent: sel || (yr && yr !== OTHERS ? yr : null), name: '', note: '' })}>+ Thư mục{sel ? ' con' : ''}</button>
               {cur && (

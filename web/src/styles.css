@@ -2052,6 +2052,8 @@ table.cc { width: 100%; }
 .gt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .gt-hist { margin: 6px 0 12px; }
 .gt-hist-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.gt-prog { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+.gt-prog > i { display: block; height: 100%; background: var(--primary); }
 .gt-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
 .gt-chip:hover { border-color: var(--primary); color: var(--primary); }
 /* Khung nhạc dùng chung (trợ lý giọng nói mở nhạc): góc dưới, không mất khi chuyển màn hình; khung video tối thiểu 200px theo quy định nhúng YouTube */

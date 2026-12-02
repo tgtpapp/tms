@@ -35,7 +35,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   const [busy, setBusy] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [fmt, setFmt] = useState<Fmt>(() => pref('fmt', 'pdf') as Fmt);
-  const [quality, setQuality] = useState(() => Number(pref('q', '2200')) || 2200);
+  const [quality, setQuality] = useState(() => { const q0 = Number(pref('q', '2200')) || 2200; return q0 === 2400 ? MAX : q0; });   // 2400 = mức 'Rất cao' cũ
   const [folder, setFolder] = useState('');
   const [mode, setMode] = useState(() => pref('mode', 'don'));
   const [aiMode, setAiMode] = useState(() => pref('ai', 'auto'));

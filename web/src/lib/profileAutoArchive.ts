@@ -48,6 +48,10 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
       try { if (await fn()) n++; }
       catch (e) { console.warn('Tự lưu hồ sơ', what, e); if (++fail >= 3 && n === 0) throw e; }   // lỗi liên tiếp (mất kết nối Drive): dừng
     };
+    // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện.
+    // Chạy TRƯỚC các bước PDF: một bước lỗi (lý lịch, hợp đồng…) không được chặn việc lưu giấy xe.
+    // Tách khỏi quyền xem xe: người lưu giấy (vd. nhân viên có archive.add) cũng phải tự lưu được.
+    if (can.vehDocs) n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
     if (can.drivers) {
       const { data } = await supabase.from('staff_members').select('id, full_name').eq('is_active', true).eq('position', 'lai_xe');
       for (const s of (data ?? []) as { id: string; full_name: string }[]) {
@@ -72,9 +76,6 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
         }, `lý lịch phương tiện ${v.plate}`);
       }
     }
-    // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện.
-    // Tách khỏi quyền xem xe: người lưu giấy (vd. nhân viên có archive.add) cũng phải tự lưu được.
-    if (can.vehDocs) n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
     if (can.contracts) {
       const year = new Date(Date.now() + 7 * 3600_000).getUTCFullYear();   // năm theo giờ VN
       const { data } = await supabase.from('labor_contracts').select(CONTRACT_COLS).eq('year', year).eq('status', 'hieu_luc').order('seq');

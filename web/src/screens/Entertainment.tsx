@@ -1,5 +1,6 @@
 // Giải trí YouTube: (1) tìm & xem ngay trong app; (2) danh sách phát trên xe cho khách (văn phòng chọn sẵn, phát toàn màn hình, lặp lại).
 // Tìm kiếm qua Edge Function "youtube" (khóa API ở máy chủ). Danh sách phát lưu trong cấu hình nhà xe (giai_tri.ds).
+// Lịch sử đã xem lưu trên máy (localStorage), tối đa 30 video gần nhất.
 import { useEffect, useRef, useState } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
@@ -12,6 +13,19 @@ const TOPICS: { nhom: string; ds: string[] }[] = [
   { nhom: 'Việt Nam', ds: ['Nhạc trẻ hay nhất', 'Bolero trữ tình', 'Nhạc Trịnh Công Sơn', 'Nhạc vàng xưa', 'Nhạc quê hương', 'Nhạc cách mạng', 'Nhạc không lời Việt Nam', 'Nhạc Tết', 'Nhạc thiếu nhi', 'Lofi Việt chill'] },
   { nhom: 'Anh Quốc', ds: ['UK top hits', 'The Beatles', 'Adele', 'Ed Sheeran', 'Coldplay', 'Queen', 'Elton John', 'Dua Lipa', 'British rock classics', 'UK chill acoustic'] },
 ];
+const HKEY = 'tms.yt.lich_su';
+const HMAX = 30;
+type Seen = Vid & { t: number };
+/** Lịch sử đã xem trên máy: video mới nhất đứng đầu */
+function readHist(): Seen[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(HKEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? (v as Seen[]).filter((x) => x && /^[\w-]{11}$/.test(x.id)).slice(0, HMAX) : [];
+  } catch { return []; }
+}
+function writeHist(l: Seen[]) {
+  try { localStorage.setItem(HKEY, JSON.stringify(l.slice(0, HMAX))); } catch { /* máy không cho lưu thì thôi */ }
+}
 const thumbOf = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 const embed = (id: string, q: Record<string, string>) => `https://www.youtube-nocookie.com/embed/${id}?${new URLSearchParams({ rel: '0', modestbranding: '1', playsinline: '1', ...q })}`;
 /** Lấy mã video từ link YouTube (watch?v=, youtu.be/, shorts/, embed/) */
@@ -33,6 +47,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
   const [play, setPlay] = useState<Vid | null>(null);
   const [list, setList] = useState<Vid[]>([]);
   const [show, setShow] = useState(false);
+  const [hist, setHist] = useState<Seen[]>(readHist);
   const stage = useRef<HTMLDivElement>(null);
 
   // Đang phát thì giữ màn hình luôn sáng (máy hỗ trợ Wake Lock); quay lại app thì xin lại, dừng phát thì trả.
@@ -85,7 +100,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
   async function search(page?: string, term?: string) {
     const qq = term ?? q;
     const id = ytId(qq);
-    if (id) { setPlay({ id, title: qq.trim() }); return; }
+    if (id) { openVideo({ id, title: qq.trim() }); return; }
     if (!qq.trim()) return;
     setNote('');
     const k = ckey(qq, page);
@@ -104,6 +119,12 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
       setHits((h) => (page ? [...(h ?? []), ...d.items!] : d.items!)); setNext(d.next ?? null);
     } catch (e) { setNote(errMsg(e)); } finally { setBusy(false); }
   }
+  /** Mở video để xem và ghi vào lịch sử đã xem */
+  function openVideo(v: Vid) {
+    const l: Seen[] = [{ id: v.id, title: v.title, channel: v.channel, thumb: v.thumb, t: Date.now() }, ...readHist().filter((x) => x.id !== v.id)].slice(0, HMAX);
+    writeHist(l); setHist(l); setPlay(v);
+  }
+  function clearHist() { writeHist([]); setHist([]); toast('ok', 'Đã xóa lịch sử đã xem'); }
   async function saveList(l: Vid[], msg: string) {
     const { error } = await supabase.from('tenant_settings').upsert([{ key: KEY, value: l.map(({ id, title }) => ({ id, title })) }], { onConflict: 'tenant_id,key' });
     if (error) { toast('error', error.message); return; }
@@ -142,6 +163,22 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
+        {!hits && !play && hist.length > 0 && (
+          <div className="gt-hist">
+            <div className="gt-hist-h"><b>Đã xem gần đây</b><button type="button" className="btn small link danger-text" onClick={clearHist}>Xóa lịch sử</button></div>
+            <div className="gt-grid">
+              {hist.map((v) => (
+                <div key={v.id} className="gt-item">
+                  <button type="button" className="gt-th" onClick={() => { openVideo(v); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label={`Xem lại ${v.title}`}>
+                    <img src={v.thumb || thumbOf(v.id)} alt="" loading="lazy" /><span className="gt-pl">▶</span>
+                  </button>
+                  <b className="gt-t">{v.title}</b><span className="small muted">{v.channel}</span>
+                  {canEdit && <button type="button" className="btn small" onClick={() => add(v)}>+ Phát trên xe</button>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {play && (
           <div className="gt-player">
             <iframe src={embed(play.id, { autoplay: '1' })} title={play.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
@@ -154,7 +191,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
         <div className="gt-grid">
           {(hits ?? []).map((v) => (
             <div key={v.id} className="gt-item">
-              <button type="button" className="gt-th" onClick={() => { setPlay(v); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label={`Xem ${v.title}`}>
+              <button type="button" className="gt-th" onClick={() => { openVideo(v); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label={`Xem ${v.title}`}>
                 <img src={v.thumb || thumbOf(v.id)} alt="" loading="lazy" /><span className="gt-pl">▶</span>
               </button>
               <b className="gt-t">{v.title}</b><span className="small muted">{v.channel}</span>

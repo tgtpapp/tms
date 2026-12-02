@@ -90,9 +90,10 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   // Phần vé hiện khi có sell.view; phần Gửi hàng hiện khi có parcel.view. Có cả hai thì chuyển bằng nút dưới khung.
   const seeVe = perms.has('sell.view');
   const canGui = perms.has('parcel.view');
-  const [modeL, setModeL] = useState<'ve' | 'gui'>(() => { try { return localStorage.getItem('ban_ve.che_do') === 'gui' ? 'gui' : 've'; } catch { return 've'; } });
+  // Mở màn Bán vé luôn ở chế độ Đặt vé (như cũ); không nhớ lựa chọn giữa các lần mở
+  const [modeL, setModeL] = useState<'ve' | 'gui'>('ve');
   const mode: 've' | 'gui' = !seeVe ? 'gui' : !canGui ? 've' : modeL;
-  const setMode = (m: 've' | 'gui') => { setModeL(m); try { localStorage.setItem('ban_ve.che_do', m); } catch { /* bỏ qua */ } };
+  const setMode = (m: 've' | 'gui') => setModeL(m);
   const [day, setDay] = useState(today());
   const [trips, setTrips] = useState<Trip[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);

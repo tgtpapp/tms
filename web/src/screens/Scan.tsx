@@ -24,6 +24,9 @@ const setPref = (k: string, v: string) => { try { localStorage.setItem(`scan.${k
 const defaultName = () => { const n = new Date(), p = (x: number) => String(x).padStart(2, '0'); return `Scan ${fmtDate(today()).replace(/\//g, '-')} ${p(n.getHours())}h${p(n.getMinutes())}`; };
 const b64 = async (c: HTMLCanvasElement, q = 0.85) => bytesToBase64(new Uint8Array(await (await toBlob(c, 'image/jpeg', q)).arrayBuffer()));
 
+/** Một lượt lưu hồ sơ chạy ngầm: trang đã chụp lại sẵn, không phụ thuộc màn hình đang scan */
+type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string };
+
 export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }: {
   canSave: boolean; canAI: boolean; canLenh?: boolean; forTrip?: { id: string; label: string }; onDone?: () => void;
 }) {
@@ -46,6 +49,16 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   const [folders, setFolders] = useState<Folder[]>([]);
   const [routes, setRoutes] = useState<RouteRow[]>([]);
   const [suffix, setSuffix] = useState('');
+  const [bgRunning, setBgRunning] = useState(0);            // số lượt lưu hồ sơ đang chạy nền
+  const [bgFailed, setBgFailed] = useState<SaveJob[]>([]);  // lượt lưu lỗi, giữ lại để thử lại
+  const bgChain = useRef<Promise<void>>(Promise.resolve()), jobSeq = useRef(0);   // các lượt lưu chạy lần lượt
+  // đang lưu ngầm hoặc còn lượt lỗi thì hỏi trước khi đóng trang, tránh mất trang đã scan
+  useEffect(() => {
+    if (bgRunning === 0 && bgFailed.length === 0) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [bgRunning, bgFailed.length]);
   const n = P.current.length, pg = P.current[cur];
 
   const save = useCallback(() => { void persist(P.current); }, []);
@@ -117,14 +130,21 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     const r = await readByAI('scan_doc', [{ blob: new Blob(), mime: 'image/jpeg', base64: await b64(render(p, 1800), 0.9), ext: 'jpg' }]);
     return { v: r.fields as unknown as DocRead, by: r.provider };
   }
-  async function applyRule(v: DocRead): Promise<{ name: string; folder: string } | null> {
+  /** Quy tắc Lệnh vận chuyển / Hợp đồng: tính tên + thư mục, không đụng màn hình (dùng được cho lượt lưu nền) */
+  async function ruleFor(nmIn: string, folderIn: string, v: DocRead): Promise<{ name: string; folder: string; label: string | null; placed: boolean } | null> {
     if (!ruleApplies(v)) return null;
-    const nm = /lệnh/i.test(v.loai ?? '') ? docName(v, suffix) : name;
-    if (nm) setName(nm);
+    const nm = /lệnh/i.test(v.loai ?? '') ? docName(v, suffix) : nmIn;
     const path = docPath(v, routes, today());
-    let fd = folder;
-    if (path && canSave) { resetFolders(); fd = await ensurePath(path); setFolder(fd); setFolders((await fetchAll<Folder>(() => supabase.from('archive_folders').select('id, parent_id, name').order('id')))); }
-    return { name: nm, folder: fd };
+    let fd = folderIn, placed = false;
+    if (path && canSave) { resetFolders(); fd = await ensurePath(path); placed = true; setFolders((await fetchAll<Folder>(() => supabase.from('archive_folders').select('id, parent_id, name').order('id')))); }
+    return { name: nm, folder: fd, label: placed && path ? path.join(' / ') : null, placed };
+  }
+  async function applyRule(v: DocRead): Promise<{ name: string; folder: string } | null> {
+    const r = await ruleFor(name, folder, v);
+    if (!r) return null;
+    if (r.name) setName(r.name);
+    if (r.placed) setFolder(r.folder);
+    return { name: r.name, folder: r.folder };
   }
   async function aiRead() {
     if (!pg) return;
@@ -162,30 +182,39 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     setBusy('Đang chuẩn bị bản in…');
     try { setPrinting(P.current.map((p) => render(p, 1800).toDataURL('image/jpeg', 0.88))); } finally { setBusy(null); }
   }
-  async function saveArchive() {
+  /** Lưu vào hồ sơ chạy ngầm: màn hình xóa ngay để scan tiếp, mở máy quét luôn */
+  function saveArchive() {
     if (!n || busy) return;
-    setBusy('Đang chuẩn bị lưu…');
-    try {
-      let nm = name || defaultName(), fd = folder;
-      // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục theo quy tắc rồi mới lưu
-      if (!fd && canAI) {
-        setBusy('AI đang đọc trang đầu để xếp thư mục…');
-        try { const r = await applyRule((await readDoc(P.current[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
-      }
-      setBusy('Đang tạo tệp…');
-      const out = await buildFiles(P.current, nm, fmt, quality), safe = safeName(nm);
-      let i = 0;
-      for (const f of out) {
-        setBusy(`Đang lưu ${++i}/${out.length}…`);
-        const base = f.name.replace(/\.[^.]+$/, '');
-        // tên hồ sơ giữ dấu "/" như số lệnh in (26070706/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-"
-        const hsName = nm !== safe && base.startsWith(safe) ? nm + base.slice(safe.length) : base;
-        await drive({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
-          expires_on: null, note: `Scan tài liệu · ${n} trang`, replace_id: null });
-      }
-      toast('ok', `Đã lưu ${out.length} tệp vào “${fd ? ptxt(fd) : 'Thư mục gốc'}”`);
-      P.current = []; setCur(-1); setReview(-1); setName(''); setFolder(''); save(); redraw();   // lưu xong: về mặc định (giữ định dạng, chất lượng)
-    } catch (e) { toast('error', `Chưa lưu được: ${errMsg(e)}`); } finally { setBusy(null); }
+    const job: SaveJob = { id: ++jobSeq.current, pages: P.current.slice(), name: name || defaultName(), folder, fmt, quality, n, label: folder ? ptxt(folder) : 'Thư mục gốc' };
+    P.current = []; setCur(-1); setReview(-1); setName(''); setFolder(''); save(); redraw();
+    queueSave(job);
+    toast('ok', 'Đang lưu vào hồ sơ ở nền, mời scan tiếp');
+    setCamOn(true);
+  }
+  function queueSave(job: SaveJob) {
+    setBgRunning((x) => x + 1);
+    bgChain.current = bgChain.current.then(async () => {
+      try { await runSave(job); }
+      catch (e) { setBgFailed((l) => [...l.filter((x) => x.id !== job.id), job]); toast('error', `Chưa lưu được “${job.name}”: ${errMsg(e)}`); }
+      finally { setBgRunning((x) => x - 1); }
+    });
+  }
+  function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
+  /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
+  async function runSave(job: SaveJob): Promise<void> {
+    let nm = job.name, fd = job.folder, label = job.label;
+    if (!fd && canAI) {   // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục
+      try { const r = await ruleFor(nm, fd, (await readDoc(job.pages[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
+    }
+    const out = await buildFiles(job.pages, nm, job.fmt, job.quality), safe = safeName(nm);
+    for (const f of out) {
+      const base = f.name.replace(/\.[^.]+$/, '');
+      // tên hồ sơ giữ dấu "/" như số lệnh in (26070706/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-"
+      const hsName = nm !== safe && base.startsWith(safe) ? nm + base.slice(safe.length) : base;
+      await drive({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
+        expires_on: null, note: `Scan tài liệu · ${job.n} trang`, replace_id: null });
+    }
+    toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
   }
 
   /** Lái xe / nhân viên lưu lệnh vận chuyển: máy chủ cho AI đọc trang đầu, đúng là lệnh thì tự đặt tên + thư mục rồi lưu */
@@ -222,6 +251,10 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
         </div>
         {busy ? <p className="upload">{busy}</p> : <p className="small muted">{n ? `${n} trang · bấm ảnh nhỏ để chỉnh từng trang` : 'Chụp hoặc chọn một hay nhiều ảnh. Mỗi ảnh là 1 trang.'}</p>}
         {pending > 0 && <p className="small" style={{ color: '#0f766e' }}>⏳ Đang nhận khung {pending} trang…</p>}
+        {bgRunning > 0 && <p className="small" style={{ color: '#0f766e' }}>💾 Đang lưu {bgRunning} lượt vào hồ sơ ở nền, không cần chờ</p>}
+        {bgFailed.map((j) => (
+          <p key={j.id} className="small" style={{ color: '#b91c1c' }}>⚠ Chưa lưu được “{j.name}” ({j.n} trang). <button type="button" className="btn small" onClick={() => retrySave(j)}>Thử lại</button>{' '}<button type="button" className="btn small link danger-text" onClick={() => setBgFailed((l) => l.filter((x) => x.id !== j.id))}>Bỏ</button></p>
+        ))}
         {n > 0 && (
           <div className="scn-pages">
             {P.current.map((p, i) => (
@@ -294,7 +327,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
             <button type="button" className="btn primary" disabled={!!busy} onClick={() => void download()}>Tải về máy</button>
             <button type="button" className="btn" disabled={!!busy} onClick={() => void share()}>Chia sẻ</button>
             <button type="button" className="btn" disabled={!!busy} onClick={() => void print()}>In</button>
-            {canSave && !forTrip && <button type="button" className="btn" disabled={!!busy} onClick={() => void saveArchive()}>Lưu vào Lưu trữ hồ sơ</button>}
+            {canSave && !forTrip && <button type="button" className="btn" disabled={!!busy} onClick={() => saveArchive()}>Lưu vào Lưu trữ hồ sơ</button>}
             {canLenh && (forTrip || !canSave) && <button type="button" className="btn primary" disabled={!!busy} onClick={() => void saveLenh()}>Lưu lệnh vận chuyển</button>}
           </div>
           <div className="actions"><button type="button" className="btn small link danger-text" onClick={clearAll}>Xóa hết, scan tài liệu mới</button></div>

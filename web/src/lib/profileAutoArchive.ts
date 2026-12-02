@@ -5,7 +5,7 @@
 //   <năm> / Nhân sự / Hợp đồng lao động / <tên>     – hợp đồng năm nay đang hiệu lực [hdld:<id>:<năm>]
 //   <năm> / 02. Nhân sự / Sơ yếu lý lịch            – mỗi người đang làm 1 tệp        [syll:<id>]
 //   <năm> / … / <loại văn bản>                      – văn bản còn hiệu lực           [vb:<id>]
-//   <năm> / 03. Phương tiện / Hợp đồng thuê xe       – hợp đồng thuê xe              [hdtx:<id>]
+//   (hợp đồng thuê: không lưu bản sao chung; bản gốc nằm ở 03. Phương tiện / <biển số> của từng xe)
 //   <năm> / Tài chính - Kế toán / BHXH & lương chuyển khoản – mỗi tháng có dữ liệu   [bhxh:<yyyy-mm>]
 //   <năm> / 03. Phương tiện / Sửa chữa / Tháng mm-yyyy – mỗi phiếu sửa chữa             [psc:<id>]
 //   <năm> / 02. Nhân sự / Nghỉ phép / Tháng mm-yyyy     – mỗi đơn nghỉ phép đã duyệt       [dnp:<id>]
@@ -17,7 +17,6 @@ import { avatarUrls } from './documents';
 import { staffCvPages } from './staffCv';
 import { repairPaperHtml } from '../components/RepairPrint';
 import { loadDocCtx, saveDocPdf, type OfficialDoc } from './officialDocs';
-import { archiveLeasePdf, LEASE_COLS, loadLeaseCtx, type Lease } from './vehicleLease';
 import { archiveVehicleDocs } from './vehicleDocArchive';
 import { resetFolders, savePdf } from './dispatchPapers';
 import { boss, bossCol, company, driverPages, loadDriverPaper, loadVehiclePaper, paperSig, saveDriverPaper, saveVehiclePaper, sharedBase, signCol, signImg, vehiclePages } from './profilePapers';
@@ -100,12 +99,6 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
     if (can.docs) {
       const { data } = await supabase.from('official_docs').select('id, template, code, year, seq, number, signed_on, title, staff_id, content, status, cancel_reason, created_at').eq('status', 'hieu_luc');
       for (const d of (data ?? []) as OfficialDoc[]) await step(async () => saveDocPdf(d, await loadDocCtx(tenantId, me, d.staff_id, (d.content.gd_staff_id as string | undefined) || null), sigs), `văn bản ${d.number}`);
-    }
-    if (can.leases) {
-      const { data } = await supabase.from('vehicle_leases').select(LEASE_COLS);
-      for (const k of (data ?? []) as unknown as Lease[]) {
-        await step(async () => archiveLeasePdf(k, await loadLeaseCtx(tenantId, me, k.items.map((i) => i.vehicle_id), k.id), sigs), `hợp đồng thuê xe ${k.number}`);
-      }
     }
     if (can.pay) {
       const { data } = await supabase.from('staff_pay_months').select('month');

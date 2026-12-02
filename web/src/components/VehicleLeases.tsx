@@ -112,8 +112,8 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
       setBusy('Đang lưu PDF vào hồ sơ xe…');
       const k = ((await supabase.from('vehicle_leases').select(LEASE_COLS).eq('id', r.id).single()).data as unknown as Lease);
       k.items = k.items.map((i) => ({ ...i, price: Number(i.price) }));
-      const warn = await saveLeasePdf(tenantId, k, await loadLeaseCtx(tenantId, me, k.items.map((i) => i.vehicle_id), k.id));
-      toast(warn ? 'error' : 'ok', `Đã lưu hợp đồng ${r.number} và PDF vào hồ sơ xe${warn ? `; ${warn}` : ''}`);
+      await saveLeasePdf(tenantId, k, await loadLeaseCtx(tenantId, me, k.items.map((i) => i.vehicle_id), k.id));
+      toast('ok', `Đã lưu hợp đồng ${r.number} và PDF vào hồ sơ xe`);
       setF(null);
       await load(); await onSaved();
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }

@@ -83,7 +83,7 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
         <ul className="list">
           {branches.filter(visible).map((b) => (
             <li key={b.id} className="item">
-              <PlaceRow place={b} canEdit={perms.has('branch.manage', b.id)}
+              <PlaceRow place={b} canEdit={perms.has('branch.edit', b.id)}
                         onSave={(f) => save('branches', b.id, clean(f), 'Đã lưu chi nhánh')}
                         onToggle={() => save('branches', b.id, { is_active: !b.is_active },
                                              b.is_active ? 'Đã ngừng hoạt động chi nhánh' : 'Đã mở lại chi nhánh')}

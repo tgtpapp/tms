@@ -209,11 +209,44 @@ function homo(W: number, H: number, Q: Quad): number[] {
   }
   return B.map((v, i) => v / A[i]![i]!);
 }
-export function warp(src: HTMLCanvasElement, Q: Quad, max: number): HTMLCanvasElement {
+/** Số điểm mỗi cạnh của lưới nắn cong */
+export const GRID_N = 5;
+/** Lưới n×n điểm (theo hàng, từ trên xuống, trái sang phải) nội suy từ 4 góc: điểm ban đầu trước khi kéo */
+export function gridFromQuad(Q: Quad, n = GRID_N): Pt[] {
+  const out: Pt[] = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const s = c / (n - 1), t = r / (n - 1), w = [(1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t];
+    out.push([0, 1].map((ax) => w.reduce((a, wi, i) => a + wi * Q[i]![ax]!, 0)) as Pt);
+  }
+  return out;
+}
+/** Nắn giấy cong: mỗi ô lưới một phép biến đổi phối cảnh từ 4 điểm của ô; cạnh chung dùng chung điểm nên liền mạch */
+function warpMesh(src: HTMLCanvasElement, M: Pt[], W: number, H: number): HTMLCanvasElement {
+  const sw = src.width, sh = src.height, sd = ctx2(src).getImageData(0, 0, sw, sh).data;
+  const out = cv(W, H), oc = ctx2(out), od = oc.createImageData(W, H), o = od.data;
+  const n = Math.round(Math.sqrt(M.length)), nc = n - 1, cw = W / nc, ch = H / nc, P = (r: number, c: number): Pt => M[r * n + c]!;
+  const Hm: number[][] = [];
+  for (let cy = 0; cy < nc; cy++) for (let cx = 0; cx < nc; cx++) Hm[cy * nc + cx] = homo(cw, ch, [P(cy, cx), P(cy, cx + 1), P(cy + 1, cx + 1), P(cy + 1, cx)] as Quad);
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const cx = Math.min(nc - 1, Math.floor(u / cw)), cy = Math.min(nc - 1, Math.floor(v / ch)), m = Hm[cy * nc + cx] as [number, number, number, number, number, number, number, number];
+    const lu = u - cx * cw, lv = v - cy * ch;
+    const [a, b, c, d, e, f, g, h] = m;
+    const z = g * lu + h * lv + 1, x = (a * lu + b * lv + c) / z, y = (d * lu + e * lv + f) / z;
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, oi = (v * W + u) * 4;
+    if (x0 < 0 || y0 < 0 || x0 >= sw - 1 || y0 >= sh - 1) { o[oi] = o[oi + 1] = o[oi + 2] = 255; o[oi + 3] = 255; continue; }
+    const i1 = (y0 * sw + x0) * 4, i2 = i1 + 4, i3 = i1 + sw * 4, i4 = i3 + 4;
+    for (let ch2 = 0; ch2 < 3; ch2++) o[oi + ch2] = (sd[i1 + ch2]! * (1 - fx) + sd[i2 + ch2]! * fx) * (1 - fy) + (sd[i3 + ch2]! * (1 - fx) + sd[i4 + ch2]! * fx) * fy;
+    o[oi + 3] = 255;
+  }
+  oc.putImageData(od, 0, 0);
+  return out;
+}
+export function warp(src: HTMLCanvasElement, Q: Quad, max: number, mesh?: Pt[]): HTMLCanvasElement {
   const dd = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let W = Math.max(dd(Q[0], Q[1]), dd(Q[3], Q[2])), H = Math.max(dd(Q[0], Q[3]), dd(Q[1], Q[2]));
   const k = Math.min(1, max / Math.max(W, H));
   W = Math.max(1, Math.round(W * k)); H = Math.max(1, Math.round(H * k));
+  if (mesh && mesh.length >= 4 && Math.round(Math.sqrt(mesh.length)) ** 2 === mesh.length) return warpMesh(src, mesh.map(([x, y]) => [x * k, y * k] as Pt), W, H);
   const [a, b, c, d, e, f, g, h] = homo(W, H, Q) as [number, number, number, number, number, number, number, number];
   const sw = src.width, sh = src.height, sd = ctx2(src).getImageData(0, 0, sw, sh).data, out = cv(W, H), oc = ctx2(out), od = oc.createImageData(W, H), o = od.data;
   for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
@@ -272,13 +305,13 @@ export function applyFilter(c: HTMLCanvasElement, mode: Filter): HTMLCanvasEleme
   return c;
 }
 
-export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; weak?: boolean; thumb?: string | null }
+export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; weak?: boolean; mesh?: Pt[]; thumb?: string | null }
 /** Trang kết quả: nắn phẳng + làm rõ, cạnh dài tối đa max px */
-export const render = (pg: Page, max: number) => applyFilter(warp(pg.src, pg.q, max), pg.f);
+export const render = (pg: Page, max: number) => applyFilter(warp(pg.src, pg.q, max, pg.mesh), pg.f);
 export function thumbOf(pg: Page): string {
   if (!pg.thumb) {
     const k = Math.min(1, 500 / Math.max(pg.src.width, pg.src.height));
-    pg.thumb = render({ src: fit(pg.src, 500), q: pg.q.map(([x, y]) => [x * k, y * k]) as Quad, f: pg.f }, 220).toDataURL('image/jpeg', 0.8);
+    pg.thumb = render({ src: fit(pg.src, 500), q: pg.q.map(([x, y]) => [x * k, y * k]) as Quad, f: pg.f, mesh: pg.mesh?.map(([x, y]) => [x * k, y * k] as Pt) }, 220).toDataURL('image/jpeg', 0.8);
   }
   return pg.thumb;
 }
@@ -287,9 +320,18 @@ export function rotate(pg: Page, cw = true): void {
   const s = pg.src, c = cv(s.height, s.width), x = ctx2(c);
   if (cw) { x.translate(c.width, 0); x.rotate(Math.PI / 2); } else { x.translate(0, c.height); x.rotate(-Math.PI / 2); }
   x.drawImage(s, 0, 0);
-  const q = pg.q.map(([a, b]) => (cw ? [s.height - b, a] : [b, s.width - a]) as Pt);
+  const tp = (a: number, b: number): Pt => (cw ? [s.height - b, a] : [b, s.width - a]);
+  const q = pg.q.map(([a, b]) => tp(a, b));
   pg.src = c;
   pg.q = (cw ? [q[3], q[0], q[1], q[2]] : [q[1], q[2], q[3], q[0]]) as Quad;
+  if (pg.mesh) {
+    const n = Math.round(Math.sqrt(pg.mesh.length)), nm: Pt[] = new Array(n * n);
+    for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) {
+      const p = pg.mesh[r * n + cc]!;
+      nm[(cw ? cc : n - 1 - cc) * n + (cw ? n - 1 - r : r)] = tp(p[0], p[1]);
+    }
+    pg.mesh = nm;
+  }
   pg.thumb = null;
 }
 
@@ -403,16 +445,16 @@ export async function persist(pages: Page[]): Promise<void> {
   const rows = await Promise.all(pages.map(async (p) => {
     let b = blobCache.get(p.src);
     if (!b) { b = await toBlob(p.src, 'image/jpeg', 0.92); blobCache.set(p.src, b); }
-    return { q: p.q, f: p.f, w: p.weak, img: b };
+    return { q: p.q, f: p.f, w: p.weak, m: p.mesh, img: b };
   }));
   try { db.transaction('p', 'readwrite').objectStore('p').put(rows, 'pages'); } catch { /* bộ nhớ đầy: bỏ qua */ }
 }
 export async function restore(): Promise<Page[]> {
   const db = await idb(); if (!db) return [];
-  const rows = await new Promise<{ q: Quad; f: Filter; w?: boolean; img: Blob }[]>((ok) => {
-    try { const r = db.transaction('p').objectStore('p').get('pages'); r.onsuccess = () => ok((r.result as { q: Quad; f: Filter; w?: boolean; img: Blob }[]) ?? []); r.onerror = () => ok([]); } catch { ok([]); }
+  const rows = await new Promise<{ q: Quad; f: Filter; w?: boolean; m?: Pt[]; img: Blob }[]>((ok) => {
+    try { const r = db.transaction('p').objectStore('p').get('pages'); r.onsuccess = () => ok((r.result as { q: Quad; f: Filter; w?: boolean; m?: Pt[]; img: Blob }[]) ?? []); r.onerror = () => ok([]); } catch { ok([]); }
   });
   const out: Page[] = [];
-  for (const r of rows) { try { const src = await loadImage(r.img); blobCache.set(src, r.img); out.push({ src, q: r.q, f: r.f, weak: r.w }); } catch { /* bỏ trang hỏng */ } }
+  for (const r of rows) { try { const src = await loadImage(r.img); blobCache.set(src, r.img); out.push({ src, q: r.q, f: r.f, weak: r.w, mesh: r.m }); } catch { /* bỏ trang hỏng */ } }
   return out;
 }

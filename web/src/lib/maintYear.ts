@@ -325,7 +325,7 @@ export async function yearPages(tenantId: string, me: { id: string | null; name:
 }
 
 export async function saveYearPdf(pagesList: Page[], year: number, label = 'Bộ hồ sơ bảo dưỡng – sửa chữa'): Promise<void> {
-  await savePdf([String(year), '03. Phương tiện', 'Kế hoạch bảo dưỡng'], `${label} năm ${year}`, `ho-so-bao-duong-${year}.pdf`,
+  await savePdf([String(year), '06. Sửa chữa - Nhiên liệu', 'Kế hoạch bảo dưỡng'], `${label} năm ${year}`, `ho-so-bao-duong-${year}.pdf`,
     pagesList.map((p) => ({ html: p.html, land: p.land })), 'Lưu từ Sửa chữa › Hồ sơ năm', `hs:${year}`);
 }
 

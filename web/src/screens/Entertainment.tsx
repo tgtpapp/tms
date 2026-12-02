@@ -48,6 +48,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
   const [list, setList] = useState<Vid[]>([]);
   const [show, setShow] = useState(false);
   const [hist, setHist] = useState<Seen[]>(readHist);
+  const [histAll, setHistAll] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
   // Đang phát thì giữ màn hình luôn sáng (máy hỗ trợ Wake Lock); quay lại app thì xin lại, dừng phát thì trả.
@@ -124,7 +125,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
     const l: Seen[] = [{ id: v.id, title: v.title, channel: v.channel, thumb: v.thumb, t: Date.now() }, ...readHist().filter((x) => x.id !== v.id)].slice(0, HMAX);
     writeHist(l); setHist(l); setPlay(v);
   }
-  function clearHist() { writeHist([]); setHist([]); toast('ok', 'Đã xóa lịch sử đã xem'); }
+  function clearHist() { writeHist([]); setHist([]); setHistAll(false); toast('ok', 'Đã xóa lịch sử đã xem'); }
   async function saveList(l: Vid[], msg: string) {
     const { error } = await supabase.from('tenant_settings').upsert([{ key: KEY, value: l.map(({ id, title }) => ({ id, title })) }], { onConflict: 'tenant_id,key' });
     if (error) { toast('error', error.message); return; }
@@ -163,11 +164,11 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
-        {!hits && !play && hist.length > 0 && (
+        {!play && hist.length > 0 && (
           <div className="gt-hist">
-            <div className="gt-hist-h"><b>Đã xem gần đây</b><button type="button" className="btn small link danger-text" onClick={clearHist}>Xóa lịch sử</button></div>
+            <div className="gt-hist-h"><b>Đã xem gần đây ({hist.length})</b><button type="button" className="btn small link danger-text" onClick={clearHist}>Xóa lịch sử</button></div>
             <div className="gt-grid">
-              {hist.map((v) => (
+              {hist.slice(0, histAll ? HMAX : 6).map((v) => (
                 <div key={v.id} className="gt-item">
                   <button type="button" className="gt-th" onClick={() => { openVideo(v); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label={`Xem lại ${v.title}`}>
                     <img src={v.thumb || thumbOf(v.id)} alt="" loading="lazy" /><span className="gt-pl">▶</span>
@@ -177,6 +178,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
                 </div>
               ))}
             </div>
+            {hist.length > 6 && <div className="actions"><button type="button" className="btn small" onClick={() => setHistAll(!histAll)}>{histAll ? 'Thu gọn' : `Xem tất cả (${hist.length})`}</button></div>}
           </div>
         )}
         {play && (

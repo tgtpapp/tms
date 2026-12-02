@@ -26,7 +26,7 @@ import { CONTRACT_COLS } from '../components/ContractEditor';
 import { fetchAll, supabase } from './supabase';
 import { archiveLeavePdf, LEAVE_PAPER_COLS, type LeaveRow } from './leavePaper';
 
-export interface AutoCan { drivers: boolean; vehicles: boolean; contracts: boolean; cv: boolean; docs: boolean; leases: boolean; pay: boolean; repairs: boolean; leaves?: boolean }
+export interface AutoCan { drivers: boolean; vehicles: boolean; contracts: boolean; cv: boolean; docs: boolean; leases: boolean; pay: boolean; repairs: boolean; leaves?: boolean; vehDocs?: boolean }
 let running = false, again = false;
 
 /** Dựng lại và lưu đè hồ sơ đã đổi / còn thiếu. Trả số tệp đã lưu. */
@@ -71,9 +71,10 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
           return true;
         }, `lý lịch phương tiện ${v.plate}`);
       }
-      // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện
-      n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
     }
+    // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện.
+    // Tách khỏi quyền xem xe: người lưu giấy (vd. nhân viên có archive.add) cũng phải tự lưu được.
+    if (can.vehDocs) n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
     if (can.contracts) {
       const year = new Date(Date.now() + 7 * 3600_000).getUTCFullYear();   // năm theo giờ VN
       const { data } = await supabase.from('labor_contracts').select(CONTRACT_COLS).eq('year', year).eq('status', 'hieu_luc').order('seq');

@@ -18,6 +18,7 @@ import { staffCvPages } from './staffCv';
 import { repairPaperHtml } from '../components/RepairPrint';
 import { loadDocCtx, saveDocPdf, type OfficialDoc } from './officialDocs';
 import { archiveLeasePdf, LEASE_COLS, loadLeaseCtx, type Lease } from './vehicleLease';
+import { archiveVehicleDocs } from './vehicleDocArchive';
 import { resetFolders, savePdf } from './dispatchPapers';
 import { boss, bossCol, company, driverPages, loadDriverPaper, loadVehiclePaper, paperSig, saveDriverPaper, saveVehiclePaper, sharedBase, signCol, signImg, vehiclePages } from './profilePapers';
 import { loadLaborCtx, saveContractPdf, type Contract } from './laborContract';
@@ -70,6 +71,8 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
           return true;
         }, `lý lịch phương tiện ${v.plate}`);
       }
+      // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện
+      n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
     }
     if (can.contracts) {
       const year = new Date(Date.now() + 7 * 3600_000).getUTCFullYear();   // năm theo giờ VN

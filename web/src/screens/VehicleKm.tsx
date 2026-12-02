@@ -19,7 +19,9 @@ const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); ret
 
 export function VehicleKmScreen({ perms }: { perms: Permissions }) {
   const toast = useToast();
-  const canEdit = perms.has('vehicle.manage');
+  // Km xe: nhập (GPS / tay) theo km.add; Sửa theo km.edit; Xóa theo km.delete
+  const canEdit = perms.has('km.add');
+  const canKmEdit = perms.has('km.edit'), canKmDel = perms.has('km.delete');
   const [vehicles, setVehicles] = useState<Veh[]>([]);
   const [sum, setSum] = useState<Record<string, { days: number; km: number; total: number }>>({});
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -105,8 +107,8 @@ export function VehicleKmScreen({ perms }: { perms: Permissions }) {
             <tbody>
               {days.map((r) => (
                 <tr key={r.id}><td>{fmtDate(r.run_date)}</td><td>{num(r.km)}</td><td className="small muted">{SRC[r.source]}</td>
-                  <td className="hs-act">{canEdit && <><button className="btn small" onClick={() => setOne({ id: r.id, vehicle_id: r.vehicle_id, run_date: r.run_date, km: String(r.km) })}>Sửa</button>
-                    <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button></>}</td></tr>
+                  <td className="hs-act">{canKmEdit && <button className="btn small" onClick={() => setOne({ id: r.id, vehicle_id: r.vehicle_id, run_date: r.run_date, km: String(r.km) })}>Sửa</button>}
+                    {canKmDel && <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button>}</td></tr>
               ))}
             </tbody>
           </table>

@@ -53,7 +53,8 @@ function warrantyOf(o: Pick<Order, 'handover_on' | 'warranty_months' | 'warranty
 
 export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permissions }) {
   const toast = useToast();
-  const canEdit = perms.has('vehicle.manage');
+  // Phiếu sửa chữa: Thêm / Sửa theo ô quyền repair (không dùng ô xe nữa)
+  const canEdit = perms.has('repair.add') || perms.has('repair.edit');
   const [orders, setOrders] = useState<Order[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [vehicles, setVehicles] = useState<Veh[]>([]);

@@ -48,12 +48,20 @@ export function quadOk(Q: (Pt | null)[] | null, w: number, h: number): Q is Quad
   return Math.abs(a) / 2 > w * h * 0.12;
 }
 
-/** Tự nhận khung giấy trên máy */
-export function detect(src: HTMLCanvasElement): Quad {
-  const q = detectRough(src);
-  return src.width > 500 ? refine(src, q) : q;
+/** Diện tích đa giác (px²) */
+const polyArea = (Q: Quad): number => Math.abs(Q.reduce((a, p, i) => { const r = Q[(i + 1) % 4]!; return a + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2;
+/** Khung chiếm dưới 90% ảnh: nếu gần bằng toàn ảnh thì nhiều khả năng đã lấy cả nền */
+const notWhole = (Q: Quad, src: HTMLCanvasElement): boolean => polyArea(Q) < src.width * src.height * 0.9;
+
+/** Tự nhận khung giấy trên máy. ok = false khi dò không chắc (không thấy vùng hợp lý, không khớp đủ mép, hoặc khung gần bằng toàn ảnh) → app nên báo người dùng kéo góc. */
+export function detectEx(src: HTMLCanvasElement): { q: Quad; ok: boolean } {
+  const r = detectRough(src);
+  if (src.width <= 500) return { q: r.q, ok: r.ok && notWhole(r.q, src) };
+  const f = refineEx(src, r.q);
+  return { q: f.q, ok: r.ok && f.ok && notWhole(f.q, src) };
 }
-function detectRough(src: HTMLCanvasElement): Quad {
+export function detect(src: HTMLCanvasElement): Quad { return detectEx(src).q; }
+function detectRough(src: HTMLCanvasElement): { q: Quad; ok: boolean } {
   const s = fit(src, 360), w = s.width, h = s.height, d = ctx2(s).getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
   const b = new Float32Array(w * h), R = 2;   // làm mờ nhẹ
@@ -95,7 +103,7 @@ function detectRough(src: HTMLCanvasElement): Quad {
   const k = src.width / w, at = (x: number, y: number): Pt => [x * k, y * k];
   if (bestL < 0 || bestN < w * h * 0.12 || bestN > w * h * 0.97) {
     const m = 0.03;
-    return [at(w * m, h * m), at(w * (1 - m), h * m), at(w * (1 - m), h * (1 - m)), at(w * m, h * (1 - m))];
+    return { q: [at(w * m, h * m), at(w * (1 - m), h * m), at(w * (1 - m), h * (1 - m)), at(w * m, h * (1 - m))], ok: false };
   }
   let tl = [0, 0, 1e9], tr = [0, 0, -1e9], br = [0, 0, -1e9], bl = [0, 0, 1e9];
   for (let p = 0; p < w * h; p++) {
@@ -108,11 +116,13 @@ function detectRough(src: HTMLCanvasElement): Quad {
   }
   const Q = [at(tl[0]!, tl[1]!), at(tr[0]!, tr[1]!), at(br[0]!, br[1]!), at(bl[0]!, bl[1]!)];
   const cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4;
-  return Q.map(([x, y]) => [x + (cx - x) * 0.012, y + (cy - y) * 0.012]) as Quad;   // thu vào chút xíu để không dính mép bàn
+  return { q: Q.map(([x, y]) => [x + (cx - x) * 0.012, y + (cy - y) * 0.012]) as Quad, ok: true };   // thu vào chút xíu để không dính mép bàn
 }
 
 /** Tinh chỉnh khung theo mép giấy thật: dò dọc từng cạnh chỗ đổi từ giấy sáng sang nền tối, khớp đường thẳng (bỏ điểm nhiễu), lấy giao điểm. */
-export function refine(src: HTMLCanvasElement, Q: Quad): Quad {
+export function refine(src: HTMLCanvasElement, Q: Quad): Quad { return refineEx(src, Q).q; }
+/** Như refine, kèm cờ ok: true chỉ khi cả 4 cạnh đều khớp mép giấy và kết quả hợp lệ */
+function refineEx(src: HTMLCanvasElement, Q: Quad): { q: Quad; ok: boolean } {
   try {
     const s = fit(src, 900), w = s.width, h = s.height, k = src.width / w, d = ctx2(s).getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
@@ -166,13 +176,15 @@ export function refine(src: HTMLCanvasElement, Q: Quad): Quad {
       return [a.ax + a.ux * t, a.ay + a.uy * t];
     };
     const N = [0, 1, 2, 3].map((i) => X(lineOf((i + 3) % 4), lineOf(i)));   // góc i = giao cạnh (i-1) và cạnh i
-    if (N.some((p) => !p)) return Q;
+    if (N.some((p) => !p)) return { q: Q, ok: false };
+    const allEdges = lines.every((l) => l !== null);
     const out = (N as Pt[]).map(([x, y]) => [Math.max(-w * 0.02, Math.min(w * 1.02, x)) * k, Math.max(-h * 0.02, Math.min(h * 1.02, y)) * k])
       .map(([x, y]) => [Math.max(0, Math.min(src.width, x!)), Math.max(0, Math.min(src.height, y!))] as Pt) as Quad;
     const moved = Math.max(...out.map((p, i) => Math.hypot(p[0] - Q[i]![0], p[1] - Q[i]![1])));
-    return quadOk(out, src.width, src.height) && moved < Math.max(src.width, src.height) * 0.2 ? out : Q;
+    const good = allEdges && quadOk(out, src.width, src.height) && moved < Math.max(src.width, src.height) * 0.2;
+    return good ? { q: out, ok: true } : { q: Q, ok: false };
   } catch {
-    return Q;
+    return { q: Q, ok: false };
   }
 }
 
@@ -260,7 +272,7 @@ export function applyFilter(c: HTMLCanvasElement, mode: Filter): HTMLCanvasEleme
   return c;
 }
 
-export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; thumb?: string | null }
+export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; weak?: boolean; thumb?: string | null }
 /** Trang kết quả: nắn phẳng + làm rõ, cạnh dài tối đa max px */
 export const render = (pg: Page, max: number) => applyFilter(warp(pg.src, pg.q, max), pg.f);
 export function thumbOf(pg: Page): string {
@@ -391,16 +403,16 @@ export async function persist(pages: Page[]): Promise<void> {
   const rows = await Promise.all(pages.map(async (p) => {
     let b = blobCache.get(p.src);
     if (!b) { b = await toBlob(p.src, 'image/jpeg', 0.92); blobCache.set(p.src, b); }
-    return { q: p.q, f: p.f, img: b };
+    return { q: p.q, f: p.f, w: p.weak, img: b };
   }));
   try { db.transaction('p', 'readwrite').objectStore('p').put(rows, 'pages'); } catch { /* bộ nhớ đầy: bỏ qua */ }
 }
 export async function restore(): Promise<Page[]> {
   const db = await idb(); if (!db) return [];
-  const rows = await new Promise<{ q: Quad; f: Filter; img: Blob }[]>((ok) => {
-    try { const r = db.transaction('p').objectStore('p').get('pages'); r.onsuccess = () => ok((r.result as { q: Quad; f: Filter; img: Blob }[]) ?? []); r.onerror = () => ok([]); } catch { ok([]); }
+  const rows = await new Promise<{ q: Quad; f: Filter; w?: boolean; img: Blob }[]>((ok) => {
+    try { const r = db.transaction('p').objectStore('p').get('pages'); r.onsuccess = () => ok((r.result as { q: Quad; f: Filter; w?: boolean; img: Blob }[]) ?? []); r.onerror = () => ok([]); } catch { ok([]); }
   });
   const out: Page[] = [];
-  for (const r of rows) { try { const src = await loadImage(r.img); blobCache.set(src, r.img); out.push({ src, q: r.q, f: r.f }); } catch { /* bỏ trang hỏng */ } }
+  for (const r of rows) { try { const src = await loadImage(r.img); blobCache.set(src, r.img); out.push({ src, q: r.q, f: r.f, weak: r.w }); } catch { /* bỏ trang hỏng */ } }
   return out;
 }

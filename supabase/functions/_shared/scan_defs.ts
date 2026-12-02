@@ -9,7 +9,13 @@ export const SCAN_QUAD: ReadDef = {
     const n = { tl: 'trên trái', tr: 'trên phải', br: 'dưới phải', bl: 'dưới trái' }[k];
     return [t(`${k}_x`, `Góc ${n}: x (0 = mép trái ảnh, 1000 = mép phải)`, 'int'), t(`${k}_y`, `Góc ${n}: y (0 = mép trên ảnh, 1000 = mép dưới)`, 'int')];
   }),
-  hint: 'Đây không phải đọc chữ: hãy tìm 4 GÓC MÉP NGOÀI của tờ giấy (mép giấy thật, không lấy khung kẻ bên trong, không lấy mép bàn). Tọa độ theo thang 0-1000 của ảnh. Góc nằm ngoài ảnh thì lấy điểm trên mép ảnh gần nhất.',
+  hint: [
+    'Đây không phải đọc chữ: hãy tìm 4 GÓC MÉP NGOÀI của tờ giấy, tức chỗ tờ giấy chạm nền. Tọa độ theo thang 0-1000 của ảnh.',
+    'Mép giấy có thể đồng màu hoặc chỉ hơi khác nền (giấy trắng trên bàn trắng, giấy vàng trên nền xanh, bóng đổ mờ): khi đó nhìn hình dạng. Tờ giấy là hình chữ nhật có 4 cạnh thẳng, góc gần vuông. Đặt mỗi góc tại giao của hai cạnh thẳng kéo dài, không đặt theo màu.',
+    'Không lấy khung kẻ, chữ hay viền in bên trong tờ giấy; không lấy mép bàn, mép khay hay bóng đổ bên ngoài tờ giấy.',
+    'Mỗi góc đặt đúng theo vị trí trong ảnh chụp (trên trái = góc phía trên bên trái của ảnh), không theo chiều chữ trên giấy. Tờ giấy bị cong hoặc nghiêng: lấy 4 góc của hình tứ giác bao quanh tờ giấy.',
+    'Góc nằm ngoài ảnh thì đặt trên mép ảnh gần nhất. Chỉ để null khi không thấy tờ giấy nào; nếu thấy tờ giấy mà mép mờ thì vẫn ước lượng 4 góc.',
+  ].join('\n'),
 };
 // Scan tài liệu: AI đọc nội dung (nhận dạng chữ) + nhận ra Lệnh vận chuyển / Hợp đồng để tự đặt tên, xếp thư mục
 export const SCAN_DOC: ReadDef = {

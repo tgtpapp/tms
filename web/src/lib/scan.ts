@@ -53,79 +53,182 @@ const polyArea = (Q: Quad): number => Math.abs(Q.reduce((a, p, i) => { const r =
 /** Khung chiếm dưới 90% ảnh: nếu gần bằng toàn ảnh thì nhiều khả năng đã lấy cả nền */
 const notWhole = (Q: Quad, src: HTMLCanvasElement): boolean => polyArea(Q) < src.width * src.height * 0.9;
 
+/* ---------- dò khung: độ sáng + màu, nhiều ứng viên, chấm điểm theo mép ---------- */
+/** Đặc trưng điểm ảnh: độ sáng + độ bão hòa màu. Giấy khác nền về MÀU (giấy vàng trên nền xanh cùng độ sáng) vẫn tách được. Ảnh xám cho đúng bằng độ sáng. */
+const feat = (d: Uint8ClampedArray, i: number): number => {
+  const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!;
+  return r * 0.299 + g * 0.587 + b * 0.114 + 0.8 * (Math.max(r, g, b) - Math.min(r, g, b));
+};
+
+/** Ngưỡng Otsu cho mảng giá trị (làm tròn xuống, kẹp 0..511) */
+function otsuOf(v: Float32Array): number {
+  const hist = new Array<number>(512).fill(0);
+  let sum = 0;
+  for (let i = 0; i < v.length; i++) { const k = Math.max(0, Math.min(511, v[i]! | 0)); hist[k]!++; sum += k; }
+  const N = v.length;
+  let sB = 0, wB = 0, best = -1, th = 128;
+  for (let i = 0; i < 512; i++) {
+    wB += hist[i]!; if (!wB) continue;
+    const wF = N - wB; if (!wF) break;
+    sB += i * hist[i]!;
+    const mB = sB / wB, mF = (sum - sB) / wF, val = wB * wF * (mB - mF) * (mB - mF);
+    if (val > best) { best = val; th = i; }
+  }
+  return th;
+}
+
+/** Giãn (grow) hoặc co hình vuông bán kính r. Ngoài ảnh: khi co coi là 1 để không xóa vùng chạm mép. */
+function morph(m: Uint8Array, w: number, h: number, r: number, grow: boolean): Uint8Array {
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = grow ? 0 : 1;
+    for (let i = -r; i <= r; i++) {
+      const xx = x + i, p = xx < 0 || xx >= w ? (grow ? 0 : 1) : m[y * w + xx]!;
+      v = grow ? v | p : v & p;
+    }
+    t[y * w + x] = v;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = grow ? 0 : 1;
+    for (let j = -r; j <= r; j++) {
+      const yy = y + j, p = yy < 0 || yy >= h ? (grow ? 0 : 1) : t[yy * w + x]!;
+      v = grow ? v | p : v & p;
+    }
+    o[y * w + x] = v;
+  }
+  return o;
+}
+
+/** Lấp lỗ: vùng không nối được tới mép ảnh (qua điểm 0) thì thành 1. Giúp giấy có chữ / vân bên trong vẫn thành một khối. */
+function fillHoles(m: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(m), seen = new Uint8Array(w * h), st: number[] = [];
+  const push = (p: number) => { if (!seen[p] && !m[p]) { seen[p] = 1; st.push(p); } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (st.length) {
+    const p = st.pop()!, x = p % w, y = (p / w) | 0;
+    if (x > 0) push(p - 1);
+    if (x < w - 1) push(p + 1);
+    if (y > 0) push(p - w);
+    if (y < h - 1) push(p + w);
+  }
+  for (let p = 0; p < w * h; p++) if (!seen[p]) out[p] = 1;
+  return out;
+}
+
 /** Tự nhận khung giấy trên máy. ok = false khi dò không chắc (không thấy vùng hợp lý, không khớp đủ mép, hoặc khung gần bằng toàn ảnh) → app nên báo người dùng kéo góc. */
 export function detectEx(src: HTMLCanvasElement): { q: Quad; ok: boolean } {
   const r = detectRough(src);
   if (src.width <= 500) return { q: r.q, ok: r.ok && notWhole(r.q, src) };
-  const f = refineEx(src, r.q);
-  return { q: f.q, ok: r.ok && f.ok && notWhole(f.q, src) };
+  const f = refineEx(src, r.q, 0.05);   // bước dò thô đã chính xác: tinh chỉnh chỉ được lệch tối đa 5% ảnh, quá thì bỏ
+  return { q: f.q, ok: r.ok && notWhole(f.q, src) };   // khung thô đã đạt tiêu chí mép; tinh chỉnh chỉ sửa vài px (có chặn lệch 5%)
 }
 export function detect(src: HTMLCanvasElement): Quad { return detectEx(src).q; }
+/** Ứng viên khung: vùng liên thông của mặt nạ (sau lấp lỗ); mỗi ứng viên được chấm theo độ rõ của mép, độ vuông góc và tỉ lệ cạnh */
 function detectRough(src: HTMLCanvasElement): { q: Quad; ok: boolean } {
-  const s = fit(src, 360), w = s.width, h = s.height, d = ctx2(s).getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
-  const b = new Float32Array(w * h), R = 2;   // làm mờ nhẹ
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let t = 0, n = 0;
-    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < w && yy < h) { t += g[yy * w + xx]!; n++; } }
-    b[y * w + x] = t / n;
-  }
-  const hist = new Array<number>(256).fill(0);
-  b.forEach((v) => { hist[v | 0]!++; });
-  let sum = 0;
-  for (let i = 0; i < 256; i++) sum += i * hist[i]!;
-  let sB = 0, wB = 0, best = 0, th = 128;
-  for (let i = 0; i < 256; i++) {
-    wB += hist[i]!; if (!wB) continue;
-    const wF = w * h - wB; if (!wF) break;
-    sB += i * hist[i]!;
-    const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
-    if (v > best) { best = v; th = i; }
-  }
-  const lab = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h);
-  let bestN = 0, bestL = -1, L = 0;
-  for (let p0 = 0; p0 < w * h; p0++) {
-    if (lab[p0]! >= 0 || b[p0]! <= th) continue;
-    let qh = 0, qt = 0, n = 0;
-    q[qt++] = p0; lab[p0] = L;
-    while (qh < qt) {
-      const p = q[qh++]!; n++;
-      const x = p % w, y = (p / w) | 0;
-      for (const [xx, yy] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]] as Pt[]) {
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const pp = yy * w + xx;
-        if (lab[pp]! < 0 && b[pp]! > th) { lab[pp] = L; q[qt++] = pp; }
-      }
+  const s = fit(src, 360), w = s.width, h = s.height, n = w * h, d = ctx2(s).getImageData(0, 0, w, h).data;
+  const f0 = new Float32Array(n), l0 = new Float32Array(n);
+  for (let i = 0; i < n; i++) { f0[i] = feat(d, i * 4); l0[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114; }
+  const blur = (g: Float32Array): Float32Array => {   // làm mờ hộp bán kính 2
+    const out = new Float32Array(n), R = 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let t = 0, c = 0;
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < w && yy < h) { t += g[yy * w + xx]!; c++; } }
+      out[y * w + x] = t / c;
     }
-    if (n > bestN) { bestN = n; bestL = L; }
-    L++;
+    return out;
+  };
+  const b = blur(f0), bl = blur(l0);
+  // độ đổi (mép) tại mỗi điểm: dùng để chấm điểm ứng viên
+  const G = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const xl = Math.max(0, x - 1), xr = Math.min(w - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(h - 1, y + 1);
+    G[y * w + x] = Math.abs(b[y * w + xr]! - b[y * w + xl]!) + Math.abs(b[yd * w + x]! - b[yu * w + x]!);
   }
   const k = src.width / w, at = (x: number, y: number): Pt => [x * k, y * k];
-  if (bestL < 0 || bestN < w * h * 0.12 || bestN > w * h * 0.97) {
+
+  // Mặt nạ ứng viên: (1) theo đặc trưng màu+sáng; (2) theo độ sáng như trước. (Thử thêm mặt nạ tương phản cục bộ: gây sai im lặng khi giấy sát nền, đã bỏ.)
+  const masks: Uint8Array[] = [];
+  const tA = otsuOf(b);
+  masks.push(Uint8Array.from(b, (v) => (v > tA ? 1 : 0)));
+  const tL = otsuOf(bl);
+  masks.push(Uint8Array.from(bl, (v) => (v > tL ? 1 : 0)));
+
+  type Cand = { q: Quad; edge: number; fill: number; area: number; score: number };
+  let best: Cand | null = null;
+  for (const raw of masks) {
+    const m = fillHoles(morph(morph(raw, w, h, 2, true), w, h, 2, false), w, h);
+    // các vùng liên thông, lấy 4 vùng lớn nhất
+    const lab = new Int32Array(n).fill(-1), sizes: number[] = [];
+    const q = new Int32Array(n);
+    for (let p0 = 0; p0 < n; p0++) {
+      if (!m[p0] || lab[p0]! >= 0) continue;
+      const L = sizes.length;
+      let qh = 0, qt = 0, cnt = 0;
+      q[qt++] = p0; lab[p0] = L;
+      while (qh < qt) {
+        const p = q[qh++]!; cnt++;
+        const x = p % w, y = (p / w) | 0;
+        if (x > 0 && m[p - 1] && lab[p - 1]! < 0) { lab[p - 1] = L; q[qt++] = p - 1; }
+        if (x < w - 1 && m[p + 1] && lab[p + 1]! < 0) { lab[p + 1] = L; q[qt++] = p + 1; }
+        if (y > 0 && m[p - w] && lab[p - w]! < 0) { lab[p - w] = L; q[qt++] = p - w; }
+        if (y < h - 1 && m[p + w] && lab[p + w]! < 0) { lab[p + w] = L; q[qt++] = p + w; }
+      }
+      sizes.push(cnt);
+    }
+    const order = sizes.map((_, i) => i).sort((a, c) => sizes[c]! - sizes[a]!).slice(0, 4);
+    for (const L of order) {
+      const size = sizes[L]!, area = size / n;
+      if (area < 0.06 || area > 0.97) continue;
+      // 4 góc: điểm cực trị của vùng theo x+y và x−y
+      let tl = [0, 0, 1e9], tr = [0, 0, -1e9], br = [0, 0, -1e9], bl2 = [0, 0, 1e9];
+      for (let p = 0; p < n; p++) {
+        if (lab[p] !== L) continue;
+        const x = p % w, y = (p / w) | 0, s1 = x + y, s2 = x - y;
+        if (s1 < tl[2]!) tl = [x, y, s1];
+        if (s1 > br[2]!) br = [x, y, s1];
+        if (s2 > tr[2]!) tr = [x, y, s2];
+        if (s2 < bl2[2]!) bl2 = [x, y, s2];
+      }
+      const C: Pt[] = [[tl[0]!, tl[1]!], [tr[0]!, tr[1]!], [br[0]!, br[1]!], [bl2[0]!, bl2[1]!]];
+      const Aq = Math.abs(C.reduce((acc, p, i) => { const r2 = C[(i + 1) % 4]!; return acc + p[0] * r2[1] - r2[0] * p[1]; }, 0)) / 2;
+      if (Aq < 1) continue;
+      const fill = Math.min(1.2, size / Aq);
+      const sides = C.map((p, i) => Math.hypot(C[(i + 1) % 4]![0] - p[0], C[(i + 1) % 4]![1] - p[1]));
+      const aspect = Math.max(...sides) / Math.max(1, Math.min(...sides));
+      // độ rõ của mép: trung bình độ đổi dọc theo 4 cạnh
+      let es = 0, ec = 0;
+      for (let e = 0; e < 4; e++) {
+        const A2 = C[e]!, B2 = C[(e + 1) % 4]!;
+        for (let t = 0.05; t <= 0.95; t += 0.05) {
+          const x = Math.round(A2[0] + (B2[0] - A2[0]) * t), y = Math.round(A2[1] + (B2[1] - A2[1]) * t);
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          es += G[y * w + x]!; ec++;
+        }
+      }
+      const edge = ec ? es / ec : 0;
+      const score = edge * Math.min(1, fill) ** 2 * (aspect <= 3.2 ? 1 : 0.4) * (area > 0.9 ? 0.6 : 1);
+      if (!best || score > best.score) best = { q: C.map(([x, y]) => at(x, y)) as unknown as Quad, edge, fill, area, score };
+    }
+  }
+  if (!best) {
     const m = 0.03;
     return { q: [at(w * m, h * m), at(w * (1 - m), h * m), at(w * (1 - m), h * (1 - m)), at(w * m, h * (1 - m))], ok: false };
   }
-  let tl = [0, 0, 1e9], tr = [0, 0, -1e9], br = [0, 0, -1e9], bl = [0, 0, 1e9];
-  for (let p = 0; p < w * h; p++) {
-    if (lab[p] !== bestL) continue;
-    const x = p % w, y = (p / w) | 0, s1 = x + y, s2 = x - y;
-    if (s1 < tl[2]!) tl = [x, y, s1];
-    if (s1 > br[2]!) br = [x, y, s1];
-    if (s2 > tr[2]!) tr = [x, y, s2];
-    if (s2 < bl[2]!) bl = [x, y, s2];
-  }
-  const Q = [at(tl[0]!, tl[1]!), at(tr[0]!, tr[1]!), at(br[0]!, br[1]!), at(bl[0]!, bl[1]!)];
-  const cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4;
-  return { q: Q.map(([x, y]) => [x + (cx - x) * 0.012, y + (cy - y) * 0.012]) as Quad, ok: true };   // thu vào chút xíu để không dính mép bàn
+  const B = best as Cand;
+  const Q = B.q as Quad, cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4;
+  // khung đáng tin: mép đủ rõ, và vùng khớp gần đúng một tứ giác (lấp đầy 0.92–1.10; lớn hơn hẳn khung = đã dính nền/bóng)
+  const ok = B.edge >= 18 && B.fill >= 0.92 && B.fill <= 1.1 && B.area <= 0.95;
+  return { q: Q.map(([x, y]) => [x + (cx - x) * 0.012, y + (cy - y) * 0.012]) as Quad, ok };   // thu vào chút xíu để không dính mép bàn
 }
 
 /** Tinh chỉnh khung theo mép giấy thật: dò dọc từng cạnh chỗ đổi từ giấy sáng sang nền tối, khớp đường thẳng (bỏ điểm nhiễu), lấy giao điểm. */
 export function refine(src: HTMLCanvasElement, Q: Quad): Quad { return refineEx(src, Q).q; }
 /** Như refine, kèm cờ ok: true chỉ khi cả 4 cạnh đều khớp mép giấy và kết quả hợp lệ */
-function refineEx(src: HTMLCanvasElement, Q: Quad): { q: Quad; ok: boolean } {
+function refineEx(src: HTMLCanvasElement, Q: Quad, maxFrac = 0.2): { q: Quad; ok: boolean } {
   try {
     const s = fit(src, 900), w = s.width, h = s.height, k = src.width / w, d = ctx2(s).getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
-    for (let i = 0; i < w * h; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
+    for (let i = 0; i < w * h; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;   // độ sáng: tinh chỉnh chỉ khớp đường mép sáng→tối (đã thử màu+sáng: lệch góc)
     const at = (x: number, y: number) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= h ? NaN : g[y * w + x]!; };
     const P = Q.map(([x, y]) => [x / k, y / k] as Pt), cx = P.reduce((a, p) => a + p[0], 0) / 4, cy = P.reduce((a, p) => a + p[1], 0) / 4;
     const R = Math.round(Math.min(w, h) * 0.09), WIN = Math.max(4, Math.round(Math.min(w, h) * 0.012));
@@ -181,7 +284,7 @@ function refineEx(src: HTMLCanvasElement, Q: Quad): { q: Quad; ok: boolean } {
     const out = (N as Pt[]).map(([x, y]) => [Math.max(-w * 0.02, Math.min(w * 1.02, x)) * k, Math.max(-h * 0.02, Math.min(h * 1.02, y)) * k])
       .map(([x, y]) => [Math.max(0, Math.min(src.width, x!)), Math.max(0, Math.min(src.height, y!))] as Pt) as Quad;
     const moved = Math.max(...out.map((p, i) => Math.hypot(p[0] - Q[i]![0], p[1] - Q[i]![1])));
-    const good = allEdges && quadOk(out, src.width, src.height) && moved < Math.max(src.width, src.height) * 0.2;
+    const good = allEdges && quadOk(out, src.width, src.height) && moved < Math.max(src.width, src.height) * maxFrac;
     return good ? { q: out, ok: true } : { q: Q, ok: false };
   } catch {
     return { q: Q, ok: false };

@@ -17,7 +17,7 @@ import { avatarUrls } from './documents';
 import { staffCvPages } from './staffCv';
 import { repairPaperHtml } from '../components/RepairPrint';
 import { loadDocCtx, saveDocPdf, type OfficialDoc } from './officialDocs';
-import { archiveVehicleDocs } from './vehicleDocArchive';
+import { syncVehicleDocs } from './vehicleDocArchive';
 import { resetFolders, savePdf } from './dispatchPapers';
 import { boss, bossCol, company, driverPages, loadDriverPaper, loadVehiclePaper, paperSig, saveDriverPaper, saveVehiclePaper, sharedBase, signCol, signImg, vehiclePages } from './profilePapers';
 import { loadLaborCtx, saveContractPdf, type Contract } from './laborContract';
@@ -26,15 +26,31 @@ import { fetchAll, supabase } from './supabase';
 import { archiveLeavePdf, LEAVE_PAPER_COLS, type LeaveRow } from './leavePaper';
 
 export interface AutoCan { drivers: boolean; vehicles: boolean; contracts: boolean; cv: boolean; docs: boolean; leases: boolean; pay: boolean; repairs: boolean; leaves?: boolean; vehDocs?: boolean }
+/** Kết quả một lượt đồng bộ: lưu mới / bỏ qua vì đã có sẵn đúng nội dung / lỗi */
+export interface ArchiveStats { saved: number; kept: number; failed: number }
 let running = false, again = false;
 
-/** Dựng lại và lưu đè hồ sơ đã đổi / còn thiếu. Trả số tệp đã lưu. */
-export async function autoArchiveProfiles(tenantId: string, me: { id: string | null; name: string }, can: AutoCan): Promise<number> {
-  if (running) { again = true; return 0; }
+/** Đang có một lượt đồng bộ chạy (tự động hoặc bấm nút) */
+export const isArchiving = () => running;
+
+/** Quyền lưu từng nhóm hồ sơ, theo đúng quyền của màn Lưu trữ (cùng quy tắc với TenantShell). */
+export function archiveCan(perms: { has(p: string): boolean } | null | undefined): AutoCan {
+  const arch = !!perms && perms.has('archive.view') && perms.has('archive.add');
+  const drv = arch && !!perms?.has('staff.view_all'), veh = arch && !!perms?.has('vehicle.view');
+  return {
+    drivers: drv, vehicles: veh, contracts: arch && !!perms?.has('labor.view_all'), cv: drv,
+    docs: arch && !!perms?.has('doc.view'), leases: veh, pay: arch && !!perms?.has('salary.view'),
+    repairs: arch && !!perms?.has('repair.view'), leaves: arch && !!perms?.has('leave.view_all'), vehDocs: arch,
+  };
+}
+
+/** Dựng lại và lưu đè hồ sơ đã đổi / còn thiếu. Hồ sơ đã lưu đúng nội dung thì bỏ qua. */
+export async function autoArchiveProfiles(tenantId: string, me: { id: string | null; name: string }, can: AutoCan): Promise<ArchiveStats> {
+  if (running) { again = true; return { saved: 0, kept: 0, failed: 0 }; }
   running = true;
-  let n = 0;
+  let n = 0, kept = 0, vdFail = 0;
   try {
-    if (!Object.values(can).some(Boolean)) return 0;
+    if (!Object.values(can).some(Boolean)) return { saved: 0, kept: 0, failed: 0 };
     await drive({ action: 'ping' });   // chưa kết nối Google Drive thì dừng ngay, không dựng giấy
     resetFolders();
     const items = await fetchAll<{ note: string | null }>(() => supabase.from('archive_items').select('note').eq('is_old', false)
@@ -44,13 +60,16 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
     const base = sharedBase();
     let fail = 0;
     const step = async (fn: () => Promise<boolean>, what: string) => {
-      try { if (await fn()) n++; }
+      try { if (await fn()) n++; else kept++; }
       catch (e) { console.warn('Tự lưu hồ sơ', what, e); if (++fail >= 3 && n === 0) throw e; }   // lỗi liên tiếp (mất kết nối Drive): dừng
     };
     // Giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) lưu theo số xe trong 03. Phương tiện.
     // Chạy TRƯỚC các bước PDF: một bước lỗi (lý lịch, hợp đồng…) không được chặn việc lưu giấy xe.
     // Tách khỏi quyền xem xe: người lưu giấy (vd. nhân viên có archive.add) cũng phải tự lưu được.
-    if (can.vehDocs) n += await archiveVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); return 0; });
+    if (can.vehDocs) {
+      const v = await syncVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); vdFail++; return null; });
+      if (v) { n += v.saved; kept += v.kept; vdFail += v.failed; }
+    }
     if (can.drivers) {
       const { data } = await supabase.from('staff_members').select('id, full_name').eq('is_active', true).eq('position', 'lai_xe');
       for (const s of (data ?? []) as { id: string; full_name: string }[]) {
@@ -121,6 +140,7 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
       const orders = await fetchAll<{ id: string; code: string; vehicle_id: string; driver_id: string | null; repaired_on: string; odo_km: number | null; workshop: string | null; note: string | null; created_by: string | null; updated_at: string }>(
         () => supabase.from('repair_orders').select('id, code, vehicle_id, driver_id, repaired_on, odo_km, workshop, note, created_by, updated_at').order('id'));
       const todo = orders.filter((o) => !saved.has(o.id) || o.updated_at > saved.get(o.id)!);
+      kept += orders.length - todo.length;
       if (todo.length) {
         const { data: vs } = await supabase.from('vehicles').select('id, plate');
         const plates = new Map(((vs ?? []) as { id: string; plate: string }[]).map((v) => [v.id, v.plate]));
@@ -141,7 +161,7 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
       const list = await fetchAll<LeaveRow>(() => supabase.from('staff_leaves').select(LEAVE_PAPER_COLS).eq('status', 'da_duyet').order('id'));
       for (const l of list) await step(async () => archiveLeavePdf(tenantId, me, { ...l, days: Number(l.days) }, sigs), `đơn nghỉ phép ${l.from_on}`);
     }
-    return n;
+    return { saved: n, kept, failed: fail + vdFail };
   } finally {
     running = false;
     if (again) { again = false; setTimeout(() => void autoArchiveProfiles(tenantId, me, can).catch(() => undefined), 5_000); }

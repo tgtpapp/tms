@@ -148,10 +148,20 @@ export function ArchiveScreen({ perms }: { perms: Permissions }) {
 
   const cur = sel ? by(sel) : undefined;
   const subs = sel ? kids(sel) : yr === OTHERS ? others : [];
-  // Mọi thư mục: ngày lớn (mới nhất) trên đầu, ngày nhỏ ở dưới; cùng ngày thì bản lưu sau lên trước
+  // Thứ tự trong thư mục, theo 1 quy tắc chung:
+  //  1) giấy CÒN HẠN lên trên (hạn gần hết trước);
+  //  2) tài liệu / scan KHÔNG có hạn ở giữa (ngày nhỏ → lớn);
+  //  3) giấy HẾT HẠN xuống dưới cùng (hạn cũ → mới).
+  const todayStr = today();
+  const rankOf = (h: Item) => (!h.expires_on ? 1 : h.expires_on >= todayStr ? 0 : 2);
   const list = items.filter((h) => (h.folder_id ?? '') === sel && (showOld || !h.is_old))
-    .sort((a, b) => itemDay(b).localeCompare(itemDay(a)) || b.created_at.localeCompare(a.created_at)
-      || (b.file_name ?? '').localeCompare(a.file_name ?? '', 'vi', { numeric: true }));
+    .sort((a, b) => {
+      const ra = rankOf(a), rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
+      if (ra !== 1) return a.expires_on!.localeCompare(b.expires_on!) || itemDay(a).localeCompare(itemDay(b)) || a.created_at.localeCompare(b.created_at);
+      return itemDay(a).localeCompare(itemDay(b)) || a.created_at.localeCompare(b.created_at)
+        || (a.file_name ?? '').localeCompare(b.file_name ?? '', 'vi', { numeric: true });
+    });
   const oldCount = items.filter((h) => (h.folder_id ?? '') === sel && h.is_old).length;
   const ql = q.trim().toLowerCase();
   const found = ql ? items.filter((h) => (showOld || !h.is_old) && [h.name, h.file_name, h.note, h.url, ptxt(h.folder_id)].join(' ').toLowerCase().includes(ql)) : [];

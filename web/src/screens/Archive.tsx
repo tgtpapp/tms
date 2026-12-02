@@ -8,7 +8,7 @@ import { errMsg, fetchAll, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { drive, fileToBase64, openBase64 } from '../lib/drive';
 import { DocViewer } from '../components/DocViewer';
-import { archiveVehicleDocs } from '../lib/vehicleDocArchive';
+import { archiveCan, autoArchiveProfiles, isArchiving } from '../lib/profileAutoArchive';
 
 interface Folder { id: string; parent_id: string | null; name: string; note: string | null; created_at: string }
 interface Item {
@@ -83,7 +83,7 @@ type Dlg =
   | { k: 'delF'; id: string }
   | { k: 'delI'; id: string };
 
-export function ArchiveScreen({ perms }: { perms: Permissions }) {
+export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; tenantId: string; me: { id: string | null; name: string } }) {
   const toast = useToast();
   const canEdit = perms.has('archive.manage');
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -335,15 +335,17 @@ export function ArchiveScreen({ perms }: { perms: Permissions }) {
           {canEdit && (
             <>
               <button type="button" className="btn small primary" disabled={!driveOk || !!busy} onClick={() => { replaceRef.current = null; fileRef.current?.click(); }}>⬆ Tải hồ sơ lên</button>
-              <button type="button" className="btn small" disabled={!driveOk || !!busy} title="Lưu ngay giấy tờ xe (đăng ký, đăng kiểm, bảo hiểm, phù hiệu, hợp đồng thuê) vào 03. Phương tiện, theo biển số"
+              <button type="button" className="btn small" disabled={!driveOk || !!busy} title="Đồng bộ toàn bộ hồ sơ vào Lưu trữ: hồ sơ đã lưu và không đổi thì bỏ qua, hồ sơ chưa có hoặc đã đổi thì lưu"
                 onClick={async () => {
-                  setBusy('Đang đồng bộ giấy tờ xe…');
+                  if (isArchiving()) { toast('error', 'Đang đồng bộ ở nền, vui lòng đợi rồi bấm lại'); return; }
+                  setBusy('Đang đồng bộ hồ sơ…');
                   try {
-                    const n = await archiveVehicleDocs();
-                    toast('ok', n ? `Đã lưu ${n} tệp giấy tờ xe vào 03. Phương tiện` : 'Giấy tờ xe đã có đủ trong 03. Phương tiện (không có tệp mới)');
+                    const st = await autoArchiveProfiles(tenantId, me, archiveCan(perms));
+                    toast('ok', `Đồng bộ xong: lưu mới ${st.saved} tệp, bỏ qua ${st.kept} hồ sơ đã có${st.failed ? `, lỗi ${st.failed}` : ''}`);
+                    await load();
                   } catch (e) { toast('error', errMsg(e)); }
                   finally { setBusy(null); }
-                }}>⟳ Đồng bộ giấy xe</button>
+                }}>⟳ Đồng bộ hồ sơ</button>
               <button type="button" className="btn small" onClick={() => setDlg({ k: 'link', id: null, name: '', url: '', expires: '', note: '' })}>🔗 Thêm liên kết</button>
               <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: null, parent: sel || (yr && yr !== OTHERS ? yr : null), name: '', note: '' })}>+ Thư mục{sel ? ' con' : ''}</button>
               {cur && (

@@ -42,8 +42,14 @@ async function sha256Hex(blob: Blob): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Đồng bộ mọi giấy tờ xe hiện hành vào Lưu trữ hồ sơ. Trả số tệp đã lưu mới (không tính tệp chỉ đổi ghi chú / dùng lại). */
-export async function archiveVehicleDocs(): Promise<number> {
+export interface VehicleDocSync {
+  saved: number;    // tệp mới tải lên Lưu trữ (hoặc giấy đổi thông tin nên lưu lại)
+  kept: number;     // tệp đã có sẵn, đúng nội dung: bỏ qua, không tải về
+  failed: number;   // tệp lỗi (không tải được tệp đã lưu, mất kết nối Drive…)
+}
+
+/** Đồng bộ mọi giấy tờ xe hiện hành vào Lưu trữ hồ sơ. Tệp đã lưu đúng nội dung được bỏ qua ngay, không tải về lại. */
+export async function syncVehicleDocs(): Promise<VehicleDocSync> {
   const { data: vs, error: ve } = await supabase.from('vehicles').select('id, plate').eq('is_active', true);
   if (ve) throw new Error(ve.message);
   const plate = new Map(((vs ?? []) as { id: string; plate: string }[]).map((v) => [v.id, v.plate]));
@@ -65,7 +71,7 @@ export async function archiveVehicleDocs(): Promise<number> {
   }
   const dropFromHash = (id: string) => { for (const [k, v] of byHash) if (v.id === id) byHash.delete(k); };
 
-  let n = 0, fail = 0;
+  let n = 0, fail = 0, kept = 0;
   const current = new Set<string>();
   const keep = new Set<string>();      // bản đang hiện vẫn được dùng (không ẩn)
   const hide = new Set<string>();      // bản bị thay bằng nội dung khác (ẩn, giữ lại)
@@ -75,12 +81,22 @@ export async function archiveVehicleDocs(): Promise<number> {
     if (!pl || !d.files?.length) continue;
     const label = docTypeOf(d.doc_type)?.name ?? d.doc_type;
     const folder = await ensurePath([yearOf(d), '03. Phương tiện', GROUP[d.doc_type]!, pl]);
-    const got = await loadStoredFiles(d.files).catch((e) => { fail++; console.warn('Tự lưu giấy xe', pl, e); return null; });
+    const sigFor = (i: number) => sigOf(JSON.stringify([folder, d.doc_no, d.issuer, d.issued_on, d.valid_from, d.expires_on, d.data, d.files![i]]));
+    // Tệp đã lưu và đúng nội dung hiện tại: bỏ qua ngay, không tải về. Chỉ tải các tệp còn thiếu hoặc đã đổi.
+    const pending: number[] = [];
+    for (let i = 0; i < d.files.length; i++) {
+      const cur = saved.get(`gt:${d.id}:${i + 1}`);
+      if (cur && cur.sig === sigFor(i)) { keep.add(cur.id); kept++; }
+      else pending.push(i);
+    }
+    if (!pending.length) continue;
+    const got = await loadStoredFiles(pending.map((i) => d.files![i]!)).catch((e) => { fail++; console.warn('Tự lưu giấy xe', pl, e); return null; });
     if (!got) continue;
-    for (let i = 0; i < got.length; i++) {
+    for (let j = 0; j < got.length; j++) {
+      const i = pending[j]!;
       const key = `gt:${d.id}:${i + 1}`;
-      const f = got[i]!;
-      const sig = sigOf(JSON.stringify([folder, d.doc_no, d.issuer, d.issued_on, d.valid_from, d.expires_on, d.data, d.files![i]]));
+      const f = got[j]!;
+      const sig = sigFor(i);
       const hash = await sha256Hex(f.blob);
       const cur = saved.get(key);
       const sameHash = byHash.get(`${folder}|${hash}`);
@@ -89,18 +105,20 @@ export async function archiveVehicleDocs(): Promise<number> {
       const note = `${what} [${key}] sig:${sig} h:${hash}`;
       const name = `${pl} · ${label}${d.doc_no ? ` · ${d.doc_no}` : ''}`;
       try {
-        if (step.kind === 'keep') { keep.add(step.id); continue; }
+        if (step.kind === 'keep') { keep.add(step.id); kept++; continue; }
         if (step.kind === 'touch') {
           // Cùng nội dung, đổi thông tin (số, ngày, hạn): cập nhật bản đang có, không tạo bản mới
           const { error } = await supabase.from('archive_items').update({ name, note, expires_on: d.expires_on }).eq('id', step.id);
           if (error) console.warn('Cập nhật giấy xe', pl, error.message);
           else saved.set(key, { id: step.id, folderId: folder, sig, hash, key });
           keep.add(step.id);
+          kept++;
           continue;
         }
         if (step.kind === 'reuse') {
           // Nội dung đã có sẵn trong thư mục: không tải lên lần nữa
           keep.add(step.id);
+          kept++;
           if (step.supersede) { hide.add(step.supersede); dropFromHash(step.supersede); saved.delete(key); }
           continue;
         }
@@ -140,5 +158,6 @@ export async function archiveVehicleDocs(): Promise<number> {
     if (error) console.warn('Ẩn bản cũ giấy xe', error.message);
   }
   if (fail && !n) throw new Error('Không lưu được giấy tờ xe');
-  return n;
+  return { saved: n, kept, failed: fail };
 }
+

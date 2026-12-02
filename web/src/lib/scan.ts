@@ -8,7 +8,7 @@ export type Pt = [number, number];
 export type Quad = [Pt, Pt, Pt, Pt];
 export type Filter = 'magic' | 'color' | 'gray' | 'bw';
 export const FILTERS: [Filter, string][] = [['magic', 'Tăng nét (khuyên dùng)'], ['color', 'Màu gốc'], ['gray', 'Xám'], ['bw', 'Đen trắng']];
-export const MAX = 2400;
+export const MAX = 3200;
 
 export function cv(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -364,14 +364,18 @@ export function warp(src: HTMLCanvasElement, Q: Quad, max: number, mesh?: Pt[]):
 }
 
 /* ---------- làm rõ chữ ---------- */
-function background(c: HTMLCanvasElement) {   // ảnh nền mờ nhỏ (1/8) bằng tích phân
+function background(c: HTMLCanvasElement) {   // nền = max cục bộ (bỏ mực tối, chỉ giữ giấy) rồi làm mịn; ảnh nhỏ (1/8) để nhanh
   const s = fit(c, Math.max(48, Math.max(c.width, c.height) / 8)), w = s.width, h = s.height, d = ctx2(s).getImageData(0, 0, w, h).data;
   const R = Math.max(2, Math.round(Math.max(w, h) / 14)), out = new Float32Array(w * h * 3);
   for (let ch = 0; ch < 3; ch++) {
+    const tmp = new Float32Array(w * h), mx = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let xx = Math.max(0, x - R), e = Math.min(w - 1, x + R); xx <= e; xx++) { const v = d[(y * w + xx) * 4 + ch]!; if (v > m) m = v; } tmp[y * w + x] = m; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let yy = Math.max(0, y - R), e = Math.min(h - 1, y + R); yy <= e; yy++) { const v = tmp[yy * w + x]!; if (v > m) m = v; } mx[y * w + x] = m; }
     const I = new Float64Array((w + 1) * (h + 1));
-    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += d[(y * w + x) * 4 + ch]!; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1]! + row; } }
+    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += mx[y * w + x]!; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1]! + row; } }
+    const R2 = 2;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const x1 = Math.max(0, x - R), y1 = Math.max(0, y - R), x2 = Math.min(w, x + R + 1), y2 = Math.min(h, y + R + 1);
+      const x1 = Math.max(0, x - R2), y1 = Math.max(0, y - R2), x2 = Math.min(w, x + R2 + 1), y2 = Math.min(h, y + R2 + 1);
       out[(y * w + x) * 3 + ch] = (I[y2 * (w + 1) + x2]! - I[y1 * (w + 1) + x2]! - I[y2 * (w + 1) + x1]! + I[y1 * (w + 1) + x1]!) / ((x2 - x1) * (y2 - y1));
     }
   }
@@ -393,17 +397,13 @@ export function applyFilter(c: HTMLCanvasElement, mode: Filter): HTMLCanvasEleme
     const by = Math.min(B.h - 1, (y * sy) | 0);
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4, bi = (by * B.w + Math.min(B.w - 1, (x * sx) | 0)) * 3, r = p[i]!, g = p[i + 1]!, bb = p[i + 2]!;
-      const nr = Math.min(255, r / (B.v[bi] || 1) * 250), ng = Math.min(255, g / (B.v[bi + 1] || 1) * 250), nb = Math.min(255, bb / (B.v[bi + 2] || 1) * 250), l = nr * 0.299 + ng * 0.587 + nb * 0.114;
+      const nr = Math.min(255, r / (B.v[bi] || 1) * 255), ng = Math.min(255, g / (B.v[bi + 1] || 1) * 255), nb = Math.min(255, bb / (B.v[bi + 2] || 1) * 255), l = nr * 0.299 + ng * 0.587 + nb * 0.114;
       if (mode === 'gray') { p[i] = p[i + 1] = p[i + 2] = lv(l); continue; }
       if (mode === 'bw') { p[i] = p[i + 1] = p[i + 2] = l < 175 ? 0 : 255; continue; }
-      const L2 = lv(l), k = l > 1 ? L2 / l : 0, sat = 1.45;   // giữ sắc mực, tăng bão hòa
-      let R = l + (nr - l) * sat, G = l + (ng - l) * sat, Bl = l + (nb - l) * sat;
-      R *= k; G *= k; Bl *= k;
-      if (L2 > 246) R = G = Bl = 255;
-      p[i] = R; p[i + 1] = G; p[i + 2] = Bl;
+      p[i] = nr; p[i + 1] = ng; p[i + 2] = nb;   // đã chuẩn hóa theo nền: giấy ≈ 255, mực giữ đúng màu
     }
   }
-  if (mode !== 'bw') sharpen(p, W, H, mode === 'gray' ? 0.8 : 1.0);
+  if (mode !== 'bw') sharpen(p, W, H, mode === 'gray' ? 0.8 : 0.5);
   ctx.putImageData(id, 0, 0);
   return c;
 }

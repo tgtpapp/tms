@@ -7,6 +7,8 @@ import { paginate } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { numberToWords } from './vnWords';
 import { BANKS } from './vietqr';
+import { loadBrand, withLogoPages } from './brand';
+import { getLogoPref } from './logoPref';
 import { HD_CANCU, HD_CV, HD_D1b, HD_DIEU, HD_YC } from './laborText';
 
 export type Kind = 'xac_dinh' | 'thoi_vu' | 'khong_xac_dinh';
@@ -22,6 +24,8 @@ export const TERMS_KEYS = ['hdld.ngay_tra_luong', 'hdld.gio_ngay', 'hdld.ngay_ng
 interface Person { name: string; gender: string | null; birth: string | null; nation: string | null; cccd: string | null; cccdOn: string | null; cccdBy: string | null;
   address: string | null; current: string | null; hometown?: string | null; phone: string | null; bhxh: string | null; sign: Sign }
 export interface LaborCtx {
+  /** Logo công ty (data URL) để chèn chìm */
+  logo?: string | null;
   company: Company & { tax: string; phone: string; bank: string; bankNo: string; email: string; dkkd: string }; boss: Boss; director: string; title: string; terms: Terms; person: Person;
 }
 
@@ -49,7 +53,9 @@ export async function loadLaborCtx(tenantId: string, me: { id: string | null; na
   const p = pv.data as { birth_date: string | null; gender: string | null; address: string | null; current_address: string | null; hometown: string | null; bhxh_no: string | null } | null;
   const d = cd.data as { doc_no: string | null; issued_on: string | null; issuer: string | null; data: Record<string, unknown> | null } | null;
   const tt = t.data as { tax_code: string | null; phone: string | null; transport_license_no: string | null } | null;
+  const logo = (await loadBrand().catch(() => null))?.logo ?? null;
   return {
+    logo,
     company: { ...c, tax: tt?.tax_code ?? '', phone: tt?.phone ?? '', email: set('cong_ty.email'), dkkd: tt?.transport_license_no || tt?.tax_code || '', bankNo: set('tt.so_tai_khoan'), bank: BANKS.find((x) => x.bin === set('tt.ngan_hang_bin'))?.name ?? '' },
     boss: b, director: set('cong_ty.giam_doc'), title: set('cong_ty.chuc_danh_ky') || 'Giám đốc', terms,
     person: { name: s.full_name, gender: p?.gender === 'nu' ? 'Nữ' : p?.gender === 'nam' ? 'Nam' : null, birth: p?.birth_date ?? null,
@@ -66,8 +72,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const money = (n: number) => n.toLocaleString('vi-VN');
 export const months = (tu: string, den: string | null) => (den ? (+den.slice(0, 4) - +tu.slice(0, 4)) * 12 + (+den.slice(5, 7) - +tu.slice(5, 7)) + 1 : 0);
 
-/** Các trang A4 của 1 hợp đồng (hợp đồng, Phụ lục I, Phụ lục II – mỗi phần bắt đầu trang mới). */
-export function contractPages(k: Contract, x: LaborCtx): string[] {
+/** Các trang A4 của 1 hợp đồng (hợp đồng, Phụ lục I, Phụ lục II – mỗi phần bắt đầu trang mới), có logo chìm theo tùy chọn. */
+export const contractPages = (k: Contract, x: LaborCtx): string[] => withLogoPages(contractPagesRaw(k, x), x.logo, getLogoPref());
+/** Các trang hợp đồng không có logo chìm */
+function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   const co = x.company, e = x.person, up = (v: string | null | undefined) => (v ? esc(v.toUpperCase()) : '............');
   const ten = esc(e.name.toUpperCase());
   const lw = numberToWords(k.salary);
@@ -137,14 +145,16 @@ export function contractPages(k: Contract, x: LaborCtx): string[] {
 /** Lưu PDF theo quy tắc app cũ: <năm bắt đầu> / Nhân sự / Hợp đồng lao động / <họ tên>;
  *  tên "Hợp đồng lao động - <tên> (<số>)", tệp "HĐLĐ <số> - <tên>.pdf"; mỗi người mỗi năm 1 bản (sửa thì đè bản của năm đó);
  *  nội dung không đổi so với bản đã lưu thì bỏ qua. Trả 'saved' | 'same'. */
-export async function saveContractPdf(k: Contract, x: LaborCtx): Promise<'saved' | 'same'> {
-  const pages = contractPages(k, x);
-  const sig = hash(pages.join(''));
+export async function saveContractPdf(k: Contract, x: LaborCtx, force = false): Promise<'saved' | 'same'> {
+  const raw = contractPagesRaw(k, x);
+  const sig = hash(raw.join(''));   // sig không tính logo: bật/tắt logo không làm hợp đồng cũ tự lưu lại
+  const pages = withLogoPages(raw, x.logo, getLogoPref());
   const key = `hdld:${k.staff_id}:${k.year}`;
   const path = [String(k.year), 'Nhân sự', 'Hợp đồng lao động', x.person.name];
   const so = k.number.replace(/[\\/:*?"<>|]+/g, '-');
   const { data } = await supabase.from('archive_items').select('id, note').eq('is_old', false).like('note', `%[${key}]%`);
-  if (((data ?? []) as { note: string | null }[]).some((r) => r.note?.includes(`sig:${sig}`))) return 'same';
+  // force: thao tác lưu/in đơn lẻ luôn ghi bản theo tùy chọn logo hiện tại (bản cũ cùng khóa được thay); tự động / hàng loạt bỏ qua nếu không đổi
+  if (!force && ((data ?? []) as { note: string | null }[]).some((r) => r.note?.includes(`sig:${sig}`))) return 'same';
   await savePdf(path, `Hợp đồng lao động - ${x.person.name} (${so})`, `HĐLĐ ${so} - ${x.person.name}.pdf`,
     pages.map((html) => ({ html, land: false })), `Tự tạo PDF khi lưu/in · sig:${sig}`, key);
   return 'saved';

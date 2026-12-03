@@ -10,6 +10,7 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { KIND_NAME, contractPages, loadLaborCtx, saveContractPdf, type Allow, type Contract, type Kind } from '../lib/laborContract';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
+import { LogoPrefCheck } from './LogoPrefCheck';
 
 export interface CStaff { id: string; full_name: string; position: string; job_title: string | null; joined_on: string; left_on: string | null; is_active: boolean }
 export interface CForm {
@@ -56,11 +57,11 @@ export function useContracts(tenantId: string, me: Me, canArchive: boolean) {
   const [busy, setBusy] = useState('');
   const [pdf, setPdf] = useState<{ title: string; name: string; b64: string } | null>(null);
 
-  async function archive(k: Contract, quiet = false): Promise<boolean> {
+  async function archive(k: Contract, quiet = false, force = false): Promise<boolean> {
     if (!canArchive) return false;
     resetFolders();
     try {
-      const r = await saveContractPdf(k, await loadLaborCtx(tenantId, me, k.staff_id));
+      const r = await saveContractPdf(k, await loadLaborCtx(tenantId, me, k.staff_id), force);
       if (!quiet || r === 'saved') toast('ok', r === 'saved' ? `Đã lưu PDF hợp đồng ${k.number} vào hồ sơ` : `PDF hợp đồng ${k.number} đã có trong hồ sơ (nội dung không đổi)`);
       return true;
     } catch (e) { toast('error', `Chưa lưu được PDF hợp đồng vào hồ sơ: ${errMsg(e)}`); return false; }
@@ -74,7 +75,7 @@ export function useContracts(tenantId: string, me: Me, canArchive: boolean) {
       if (canArchive) {
         setBusy('Đang tạo PDF hợp đồng vào hồ sơ…');
         const { data } = await supabase.from('labor_contracts').select(CONTRACT_COLS).eq('id', r.id).single();
-        await archive(data as Contract, true);
+        await archive(data as Contract, true, true);
       }
       return true;
     } catch (e) { toast('error', errMsg(e)); return false; } finally { setBusy(''); }
@@ -101,7 +102,7 @@ export function useContracts(tenantId: string, me: Me, canArchive: boolean) {
   }
   const viewer = (<>
     {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)}
-                        onPrint={() => { void archive(view.k, true); }} />}
+                        onPrint={() => { void archive(view.k, true, true); }} />}
     {pdf && <DocViewer title={pdf.title} name={pdf.name} mime="application/pdf" b64={pdf.b64} onClose={() => setPdf(null)} />}
   </>);
   return { busy, save, show, showPdf, archive, archiveMany, viewer };
@@ -134,6 +135,7 @@ export function ContractEditor({ form, setForm, pay, busy, onSave, onClose }: {
         <div className="grid2">
           {ALLOW.map(([k, l]) => <label key={k}>{l}<input inputMode="numeric" value={parse(f.allow[k]) ? num(parse(f.allow[k])) : ''} placeholder="0" onChange={(e) => setForm({ ...f, allow: { ...f.allow, [k]: e.target.value } })} /></label>)}
         </div>
+        <LogoPrefCheck />
         {busy && <p className="upload">{busy}</p>}
         <div className="actions">
           <button className="btn primary" disabled={!!busy} onClick={onSave}>{f.id ? 'Lưu' : 'Lập & cấp số'}</button>

@@ -9,6 +9,8 @@ import { safeName } from './documents';
 import { putFile } from './fileStore';
 import { loadSigns, showName, type Sign } from './signatures';
 import { bankName } from './vietqr';
+import { loadBrand, withLogoPages } from './brand';
+import { getLogoPref } from './logoPref';
 
 export interface Person { name?: string; birth_year?: string; cccd?: string; cccd_on?: string; cccd_by?: string; hometown?: string; address?: string; phone?: string; files?: string[] }
 export interface Lease {
@@ -25,7 +27,7 @@ export interface LeaseVehicle {
 }
 export interface LeaseCtx { company: Company & { tax: string }; boss: Boss; director: string; dir: { cccd: string; cccd_on: string; cccd_by: string; phone: string };
   vehicles: Map<string, LeaseVehicle>; signA: Sign | null; signB: Sign | null;
-  bankB: { holder: string; account: string; bank: string } }   // tài khoản doanh nghiệp trong Cấu hình (khi hợp đồng chưa ghi)
+  bankB: { holder: string; account: string; bank: string }; logo?: string | null }   // tài khoản doanh nghiệp trong Cấu hình (khi hợp đồng chưa ghi)
 /** Mã chữ ký chủ xe / vợ chồng theo hợp đồng (thư mục chu_ky) */
 export const leaseSignKey = (leaseId: string, who: 'a' | 'b') => `hdtx_${leaseId}_${who}`;
 
@@ -59,13 +61,15 @@ export async function loadLeaseCtx(tenantId: string, me: { id: string | null; na
   return { company: { ...c, tax: (t.data as { tax_code?: string } | null)?.tax_code ?? '' }, boss: b, director: set('cong_ty.giam_doc'),
     dir: { cccd: d('cccd'), cccd_on: d('cccd_on'), cccd_by: d('cccd_by'), phone: d('phone') }, vehicles,
     bankB: { holder: set('tt.ten_tai_khoan'), account: set('tt.so_tai_khoan'), bank: set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : '' },
-    signA: sg.get(ka)?.img ? sg.get(ka)! : null, signB: sg.get(kb)?.img ? sg.get(kb)! : null };
+    signA: sg.get(ka)?.img ? sg.get(ka)! : null, signB: sg.get(kb)?.img ? sg.get(kb)! : null, logo: (await loadBrand().catch(() => null))?.logo ?? null };
 }
 
 const months = (a: string, b: string) => { const m = (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7)) + (+b.slice(8) >= +a.slice(8) - 1 ? 1 : 0); return Math.max(1, m); };
 
 /** Các trang A4 của hợp đồng */
-export function leasePages(k: Lease, x: LeaseCtx): string[] {
+/** Các trang hợp đồng thuê xe, có logo chìm theo tùy chọn trên máy */
+export const leasePages = (k: Lease, x: LeaseCtx): string[] => withLogoPages(leasePagesRaw(k, x), x.logo, getLogoPref());
+function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
   const co = x.company, A = k.lessor, S = A.spouse, V = k.items.map((i) => ({ i, v: x.vehicles.get(i.vehicle_id) })).filter((r) => r.v);
   const P = (t: string) => `<p style="margin:3px 0">${t}</p>`, H = (t: string) => `<p style="margin:9px 0 3px"><b>${t}</b></p>`;
   const [sy, sm, sd] = (k.signed_on || '').split('-');

@@ -61,6 +61,19 @@ export function letterhead(b: Brand): string {
   <div style="border-top:1.5px solid #000;margin:5px 0 8px"></div>`;
 }
 
+/** Logo chìm: căn giữa trang A4 (cả ngang lẫn dọc), rộng 84 mm (≈ 40% chiều rộng trang), giữ tỉ lệ; mờ 10%, nằm dưới chữ,
+ *  không chặn bôi đen hay bấm. Khối trang cao 273 mm (vùng nội dung A4 trừ lề 12 mm) để tâm logo đúng tâm trang;
+ *  khi in, styles.css (.wm-sheet) đặt lại chiều cao theo lề in 8 mm. */
+export function watermarkPage(html: string, logo: string): string {
+  return `<div class="wm-sheet" style="position:relative;min-height:273mm">`
+    + `<img src="${logo}" alt="" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84mm;height:auto;max-height:150mm;object-fit:contain;opacity:.1;z-index:0;pointer-events:none">`
+    + `<div style="position:relative;z-index:1">${html}</div></div>`;
+}
+/** Thêm logo chìm vào từng trang khi bật và công ty có logo */
+export function withLogoPages(pages: string[], logo: string | null | undefined, on: boolean): string[] {
+  return on && logo ? pages.map((h) => watermarkPage(h, logo)) : pages;
+}
+
 /* ---------- Màn chờ lúc tải lại trang: tên nhà xe + logo chìm của nhà xe đăng nhập lần trước trên máy này ---------- */
 const SPLASH_KEY = 'tms.man_cho';
 export function splashBrand(): { name: string; logo: string | null } | null {

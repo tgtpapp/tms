@@ -10,7 +10,8 @@ import { savePdf } from './dispatchPapers';
 import { getBlob } from './fileStore';
 import { officialFrame, paginate } from './pdfMaker';
 import { bankName } from './vietqr';
-import { loadBrand } from './brand';
+import { loadBrand, withLogoPages } from './brand';
+import { getLogoPref } from './logoPref';
 import { moneyWords } from './vnWords';
 
 export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan';
@@ -324,24 +325,12 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     ${sign}`);
 }
 
-/** Logo chìm: căn giữa trang A4 (cả ngang lẫn dọc), rộng 84 mm (≈ 40% chiều rộng trang), giữ tỉ lệ; mờ 10%, nằm dưới chữ,
- *  không chặn bôi đen hay bấm. Khối trang cao 273 mm (vùng nội dung A4 trừ lề 12 mm) để tâm logo đúng tâm trang;
- *  khi in, styles.css (.wm-sheet) đặt lại chiều cao theo lề in. */
-export const logoOn = (c: Content) => c.logo_chim !== '0';   // chưa có khóa = bật (mặc định tích)
-export function watermarkPage(html: string, logo: string): string {
-  return `<div class="wm-sheet" style="position:relative;min-height:273mm">`
-    + `<img src="${logo}" alt="" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84mm;height:auto;max-height:150mm;object-fit:contain;opacity:.1;z-index:0;pointer-events:none">`
-    + `<div style="position:relative;z-index:1">${html}</div></div>`;
-}
-/** Thêm logo chìm vào từng trang nếu văn bản bật logo và công ty có logo */
-function withLogo(pages: string[], c: Content, x: DocCtx): string[] {
-  const logo = x.logo;
-  return logo && logoOn(c) ? pages.map((h) => watermarkPage(h, logo)) : pages;
-}
+/** Logo chìm theo tùy chọn trên máy (ô Chèn logo chìm) */
+const withLogo = (pages: string[], x: DocCtx) => withLogoPages(pages, x.logo, getLogoPref());
 
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). Có logo chìm nếu bật (xem trước, in, lưu PDF). */
 export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
-  return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
+  return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), x);
 }
 /** Trang văn bản không có logo chìm */
 function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
@@ -464,7 +453,7 @@ export async function saveDocPdf(d: OfficialDoc, x: DocCtx, sigs?: Map<string, s
   // Chữ ký (sig) tính trên trang KHÔNG có logo chìm: bật/tắt logo không làm mọi văn bản cũ tự lưu lại khi đồng bộ nền
   const raw = docPagesRaw(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img);
   const sig = paperSig(raw.map((html) => ({ html, land: false })));
-  const pages = withLogo(raw, d.content, x).map((html) => ({ html, land: false }));
+  const pages = withLogo(raw, x).map((html) => ({ html, land: false }));
   if (sigs && sigs.get(`vb:${d.id}`) === sig) return false;   // tự cập nhật: nội dung không đổi thì bỏ qua
   const who = d.template === 'hd_bai_xe' ? (d.content.ben_ten ? ` · ${d.content.ben_ten}` : '')
     : (d.template === 'qd_bo_nhiem' || d.template === 'qd_giam_sat' || d.template === 'qd_thoi_viec' || d.template === 'giay_xac_nhan') && x.person ? ` · ${x.person.name}` : '';

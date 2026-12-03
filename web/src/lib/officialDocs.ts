@@ -10,6 +10,7 @@ import { savePdf } from './dispatchPapers';
 import { getBlob } from './fileStore';
 import { officialFrame, paginate } from './pdfMaker';
 import { bankName } from './vietqr';
+import { loadBrand } from './brand';
 import { moneyWords } from './vnWords';
 
 export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan';
@@ -141,25 +142,28 @@ export interface DocCtx { company: Company; boss: Boss; title: string; person: P
   /** CCCD giám đốc (Cài đặt › Thông tin công ty › Hồ sơ pháp lý); null nếu chưa nhập hoặc không có quyền soạn văn bản */
   dir?: { cccd: string | null; on: string | null; by: string | null } | null;
   /** Giám đốc ký giấy chọn từ nhân viên (hồ sơ nhân viên: ngày sinh, địa chỉ, CCCD); null thì lấy từ Cài đặt */
-  gd?: Person | null }
+  gd?: Person | null;
+  /** Logo công ty (data URL) để chèn chìm vào văn bản; null nếu chưa có */
+  logo?: string | null }
 export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null; gplx?: { number: string | null; issued: string | null; issuer: string | null } | null }
 
 /** Lấy dữ liệu để in: công ty, chữ ký giám đốc + con dấu, người liên quan. */
 export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null, gdStaffId: string | null = null): Promise<DocCtx> {
-  const [c, b, ct, person, tn, dirRaw, gd] = await Promise.all([
+  const [c, b, ct, person, tn, dirRaw, gd, logo] = await Promise.all([
     company(), boss(tenantId, me),
     supabase.from('tenant_settings').select('key, value').in('key', ['cong_ty.chuc_danh_ky', 'hdld.ngay_nghi', 'cong_ty.dien_thoai', 'cong_ty.hotline', 'tt.so_tai_khoan', 'tt.ngan_hang_bin', 'tt.ten_tai_khoan']),
     staffId ? loadPerson(tenantId, staffId) : Promise.resolve(null),
     supabase.from('tenants').select('tax_code').maybeSingle(),
     rpc<{ cccd: string | null; cccd_on: string | null; cccd_by: string | null } | null>('doc_company_director', {}).catch(() => null),
     gdStaffId ? loadPerson(tenantId, gdStaffId) : Promise.resolve(null),
+    loadBrand().then((br) => br.logo).catch(() => null),
   ]);
   const set = (k: string) => String(((ct.data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value ?? '');
   const acc = set('tt.so_tai_khoan');
   return { company: c, boss: b.b, title: set('cong_ty.chuc_danh_ky') || 'Giám đốc', person, offSat: set('hdld.ngay_nghi') === 'T7CN',
     tax: (tn.data as { tax_code?: string | null } | null)?.tax_code ?? '', phone: set('cong_ty.dien_thoai') || set('cong_ty.hotline'),
     bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '',
-    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null, gd };
+    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null, gd, logo: logo ?? null };
 }
 export async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
   const [s, p, d, k, sg, g] = await Promise.all([
@@ -320,8 +324,27 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     ${sign}`);
 }
 
-/** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). */
+/** Logo chìm: căn giữa trang A4 (cả ngang lẫn dọc), rộng 84 mm (≈ 40% chiều rộng trang), giữ tỉ lệ; mờ 10%, nằm dưới chữ,
+ *  không chặn bôi đen hay bấm. Khối trang cao 273 mm (vùng nội dung A4 trừ lề 12 mm) để tâm logo đúng tâm trang;
+ *  khi in, styles.css (.wm-sheet) đặt lại chiều cao theo lề in. */
+export const logoOn = (c: Content) => c.logo_chim !== '0';   // chưa có khóa = bật (mặc định tích)
+export function watermarkPage(html: string, logo: string): string {
+  return `<div class="wm-sheet" style="position:relative;min-height:273mm">`
+    + `<img src="${logo}" alt="" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84mm;height:auto;max-height:150mm;object-fit:contain;opacity:.1;z-index:0;pointer-events:none">`
+    + `<div style="position:relative;z-index:1">${html}</div></div>`;
+}
+/** Thêm logo chìm vào từng trang nếu văn bản bật logo và công ty có logo */
+function withLogo(pages: string[], c: Content, x: DocCtx): string[] {
+  const logo = x.logo;
+  return logo && logoOn(c) ? pages.map((h) => watermarkPage(h, logo)) : pages;
+}
+
+/** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). Có logo chìm nếu bật (xem trước, in, lưu PDF). */
 export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
+  return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
+}
+/** Trang văn bản không có logo chìm */
+function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
   if (t === 'giay_xac_nhan') {
     // Tab 3 (biên bản đính kèm) chỉ có khi đã tải ảnh biên bản lên
     const ws: ('xn' | 'gt' | 'bb')[] = only === 'xn' || only === 'gt' || only === 'bb' ? [only] : img ? ['xn', 'gt', 'bb'] : ['xn', 'gt'];
@@ -438,8 +461,10 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 export async function saveDocPdf(d: OfficialDoc, x: DocCtx, sigs?: Map<string, string>): Promise<boolean> {
   const tp = tplOf(d.template);
   const img = d.template === 'giay_xac_nhan' && d.content.bien_ban ? await bienBanDataUrl(d.content.bien_ban) : null;
-  const pages = docPages(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img).map((html) => ({ html, land: false }));
-  const sig = paperSig(pages);
+  // Chữ ký (sig) tính trên trang KHÔNG có logo chìm: bật/tắt logo không làm mọi văn bản cũ tự lưu lại khi đồng bộ nền
+  const raw = docPagesRaw(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img);
+  const sig = paperSig(raw.map((html) => ({ html, land: false })));
+  const pages = withLogo(raw, d.content, x).map((html) => ({ html, land: false }));
   if (sigs && sigs.get(`vb:${d.id}`) === sig) return false;   // tự cập nhật: nội dung không đổi thì bỏ qua
   const who = d.template === 'hd_bai_xe' ? (d.content.ben_ten ? ` · ${d.content.ben_ten}` : '')
     : (d.template === 'qd_bo_nhiem' || d.template === 'qd_giam_sat' || d.template === 'qd_thoi_viec' || d.template === 'giay_xac_nhan') && x.person ? ` · ${x.person.name}` : '';

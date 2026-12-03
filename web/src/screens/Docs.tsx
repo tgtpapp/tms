@@ -9,7 +9,7 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
 import { putFile } from '../lib/fileStore';
 import {
-  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type OfficialDoc, type Template,
+  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, logoOn, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type OfficialDoc, type Template,
 } from '../lib/officialDocs';
 import { TV_HT, TV_LY_DO, earliest, notice, tvFacts } from '../lib/resignation';
 import type { Permissions } from '../lib/permissions';
@@ -493,6 +493,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             </div>
           </div>
           <aside className="doc-pv" aria-label="Xem trước" ref={setPvBox}>
+            <label className="check"><input type="checkbox" checked={logoOn(f.content)} onChange={(e) => setC('logo_chim', e.target.checked ? '1' : '0')} /> Chèn logo chìm vào văn bản{pctx && !pctx.logo ? ' (công ty chưa có logo: Cấu hình › Thông tin công ty)' : ''}</label>
             {f.template === 'giay_xac_nhan' && (
               <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
             )}

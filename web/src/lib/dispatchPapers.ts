@@ -6,7 +6,7 @@
 import { mergeRecordPapers } from './recordPapers';
 import { dirName, type Dir } from './routes';
 import { loadSigns, showName, type Sign } from './signatures';
-import { fetchAll, supabase } from './supabase';
+import { supabase } from './supabase';
 import { logoPages } from './brand';
 import { bytesToBase64, makePdf, pageImg } from './pdfMaker';
 import { drive } from './drive';
@@ -204,37 +204,19 @@ export function safetyPage(d: DayData, x: DriverDay): string {
 }
 
 // ------------------------------------------------------------------ Lưu vào Lưu trữ hồ sơ
-interface Folder { id: string; parent_id: string | null; name: string }
-// So tên thư mục như app cũ: không phân biệt hoa thường, bỏ số thứ tự đầu ("01. Pháp lý công ty" = "Pháp lý công ty")
-const bare = (x: string) => x.trim().toLowerCase().replace(/^\d+\s*[.)\-]\s*/, '');
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || (!/^\d{4}$/.test(a.trim()) && bare(a) === bare(b));
 
-/** Tìm / tạo thư mục theo đường dẫn tên, trả id thư mục cuối. Danh sách thư mục tải 1 lần cho cả lượt lưu. */
-let folderList: Promise<Folder[]> | null = null;
+/** Tìm / tạo thư mục theo đường dẫn tên, trả id thư mục cuối. Máy chủ (Edge drive) làm việc này: nhân viên có quyền theo chi nhánh cũng tạo được. */
 let folderPending: Promise<unknown> = Promise.resolve();
 export async function ensurePath(names: string[]): Promise<string> {
   const run = folderPending.then(async () => {      // tạo thư mục lần lượt để 2 việc song song không tạo trùng
-    if (!folderList) {
-      folderList = Promise.resolve(await fetchAll<Folder>(() => supabase.from('archive_folders').select('id, parent_id, name').order('id')));
-    }
-    const all: Folder[] = await folderList;
-    let parent: string | null = null;
-    for (const n of names) {
-      let f = all.find((x) => x.parent_id === parent && same(x.name, n));
-      if (!f) {
-        const ins = await supabase.from('archive_folders').insert({ parent_id: parent, name: n }).select('id, parent_id, name').single();
-        if (ins.error) { folderList = null; throw new Error(`Không tạo được thư mục ${n}: ${ins.error.message}`); }
-        f = ins.data as Folder;
-        all.push(f);
-      }
-      parent = f.id;
-    }
-    return parent!;
+    const r = await drive<{ id: string }>({ action: 'ensure_path', names });
+    return r.id;
   });
   folderPending = run.catch(() => undefined);
   return run;
 }
-export const resetFolders = () => { folderList = null; };
+/** Không còn cache thư mục ở máy: giữ hàm để các nơi gọi cũ vẫn chạy. */
+export const resetFolders = () => undefined;
 
 export const monthPath = (day: string, kind: string) => [day.slice(0, 4), '08. Điều hành xe', kind, `Tháng ${day.slice(5, 7)}-${day.slice(0, 4)}`];
 

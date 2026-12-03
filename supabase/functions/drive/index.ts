@@ -55,6 +55,13 @@ async function perms(user: SupabaseClient): Promise<Set<string>> {
 }
 
 interface Folder { id: string; parent_id: string | null; name: string; drive_id?: string | null; drive_path?: string | null }
+/** Lệnh vận chuyển (tên …/LVC-TGTP): mỗi mã chỉ còn 1 bản đang dùng, trên mọi thư mục. Bản vừa lưu là bản mới nhất; các bản cũ cùng tên ẩn thành bản cũ.
+ *  Dùng service role để làm được với mọi nhân viên có quyền lưu (RLS của archive_items chỉ cho sửa khi có archive.edit). */
+async function keepOnlyNewest(admin: SupabaseClient, tenant: string, name: string, newId: string): Promise<void> {
+  const { error } = await admin.from('archive_items').update({ is_old: true, replaced_by: newId })
+    .eq('tenant_id', tenant).eq('kind', 'file').eq('name', name).eq('is_old', false).neq('id', newId);
+  if (error) throw new HttpError(500, `Đã lưu nhưng chưa ẩn được bản cũ cùng mã: ${error.message}`);
+}
 const pathOf = (all: Folder[], id: string | null) => {
   const out: string[] = [];
   let cur = all.find((f) => f.id === id);
@@ -168,6 +175,7 @@ Deno.serve(async (req) => {
       const sv = await admin.rpc('svc_save_order_scan', { p_tenant: t.data, p_user: uid, p_path: path, p_name: name, p_file_name: fileName, p_mime: String(b.mime ?? 'application/pdf'),
         p_drive_id: String(r.id), p_drive_url: String(r.url ?? ''), p_size: Number(r.size ?? 0) || null, p_trip: trip, p_order_no: name, p_route: path[3] ?? null });
       if (sv.error) { await gas(cfg, { action: 'hs_del', id: r.id }).catch(() => undefined); throw new HttpError(400, sv.error.message); }
+      await keepOnlyNewest(admin, String(t.data), name, String(sv.data));   // cả khi trùng nằm ở thư mục khác (RPC chỉ so trong cùng thư mục)
       return json(200, { name, path: path.join(' / ') });
     }
 
@@ -189,6 +197,7 @@ Deno.serve(async (req) => {
       const ins = await user.from('archive_items').insert(row).select('id').single();
       if (ins.error) { await gas(cfg, { action: 'hs_del', id: r.id }).catch(() => undefined); throw new HttpError(400, ins.error.message); }
       if (b.replace_id) await user.from('archive_items').update({ is_old: true, replaced_by: ins.data.id }).eq('id', String(b.replace_id));
+      if (/LVC-TGTP$/i.test(row.name)) await keepOnlyNewest(admin, String(t.data), row.name, String(ins.data.id));
       return json(200, { id: ins.data.id });
     }
 

@@ -62,6 +62,33 @@ async function keepOnlyNewest(admin: SupabaseClient, tenant: string, name: strin
     .eq('tenant_id', tenant).eq('kind', 'file').eq('name', name).eq('is_old', false).neq('id', newId);
   if (error) throw new HttpError(500, `Đã lưu nhưng chưa ẩn được bản cũ cùng mã: ${error.message}`);
 }
+/** Tên thư mục khớp như app: không phân biệt hoa thường, bỏ số thứ tự đầu ("01. Pháp lý" = "Pháp lý"), trừ năm 4 chữ số. */
+const bareName = (x: string) => x.trim().toLowerCase().replace(/^\d+\s*[.)\-]\s*/, '');
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || (!/^\d{4}$/.test(a.trim()) && bareName(a) === bareName(b));
+/** Tìm hoặc tạo thư mục theo đường dẫn tên, trả id thư mục cuối. Service role: người có quyền Lưu trữ theo chi nhánh cũng tạo được. */
+async function ensureFolderPath(admin: SupabaseClient, tenant: string, names: string[]): Promise<string> {
+  const load = () => allRows<Folder>(() => admin.from('archive_folders').select('id, parent_id, name').eq('tenant_id', tenant));
+  const got = await load();
+  if (got.error) throw new HttpError(500, 'Không đọc được thư mục');
+  const list = got.data;
+  let parent: string | null = null;
+  for (const n of names) {
+    let f = list.find((x) => x.parent_id === parent && sameName(x.name, n));
+    if (!f) {
+      const ins = await admin.from('archive_folders').insert({ tenant_id: tenant, parent_id: parent, name: n.slice(0, 200) })
+        .select('id, parent_id, name').single();
+      if (ins.error) {   // có lượt khác vừa tạo cùng thư mục: đọc lại
+        const again = await load();
+        f = (again.data ?? []).find((x) => x.parent_id === parent && sameName(x.name, n));
+        if (!f) throw new HttpError(400, `Không tạo được thư mục ${n}: ${ins.error.message}`);
+      } else f = ins.data as Folder;
+      list.push(f);
+    }
+    parent = f.id;
+  }
+  return parent!;
+}
+
 const pathOf = (all: Folder[], id: string | null) => {
   const out: string[] = [];
   let cur = all.find((f) => f.id === id);
@@ -93,11 +120,18 @@ Deno.serve(async (req) => {
     const t = await user.rpc('my_tenant_id');
     if (t.error || !t.data) throw new HttpError(403, 'Không xác định được nhà xe');
     const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const b = await req.json().catch(() => ({})) as Record<string, unknown>;
+    const need = (p: string[]) => { if (!p.some((x) => P.has(x))) throw new HttpError(403, 'Không có quyền'); };
+    // Tạo/tìm thư mục lưu trữ: không cần Drive, kiểm quyền theo phạm vi (my_permissions), ghi bằng service role
+    if (b.action === 'ensure_path') {
+      need(['archive.add']);
+      const names = Array.isArray(b.names) ? (b.names as unknown[]).map((x) => String(x ?? '').trim()) : [];
+      if (!names.length || names.length > 10 || names.some((x) => !x)) throw new HttpError(400, 'Đường dẫn thư mục không hợp lệ');
+      return json(200, { id: await ensureFolderPath(admin, String(t.data), names) });
+    }
     const c = await admin.from('tenant_drive').select('url, key').eq('tenant_id', t.data).maybeSingle();
     if (!c.data) throw new HttpError(409, 'Nhà xe chưa kết nối Google Drive. Vào Cấu hình → Kho hồ sơ Google Drive');
     const cfg = c.data as { url: string; key: string };
-    const b = await req.json().catch(() => ({})) as Record<string, unknown>;
-    const need = (p: string[]) => { if (!p.some((x) => P.has(x))) throw new HttpError(403, 'Không có quyền'); };
 
     if (b.action === 'ping') {
       need(['settings.view', 'archive.add', 'archive.edit']);
@@ -180,23 +214,29 @@ Deno.serve(async (req) => {
     }
 
     if (b.action === 'put') {
-      need(b.replace_id ? ['archive.edit', 'archive.add'] : ['archive.add']);
+      // Ghi bằng service role sau khi kiểm quyền theo phạm vi (my_permissions): RLS của archive_* chỉ nhận quyền cấp nhà xe,
+      // nên nhân viên có Lưu trữ hồ sơ theo chi nhánh/phòng vé sẽ bị chặn oan. Thay bản cũ cần Sửa lưu trữ hồ sơ.
+      need(b.replace_id ? ['archive.edit'] : ['archive.add']);
+      const tenant = String(t.data);
       const data = typeof b.data === 'string' ? b.data : '';
       if (!data || data.length > MAX_B64) throw new HttpError(413, 'Tệp trống hoặc lớn hơn 10 MB. Tệp lớn hãy thêm bằng "Liên kết"');
       const folderId = (b.folder_id as string | null) || null;
-      const all = await allRows<Folder>(() => user.from('archive_folders').select('id, parent_id, name'));
-      if (all.error) throw new HttpError(403, 'Không đọc được thư mục');
+      const all = await allRows<Folder>(() => admin.from('archive_folders').select('id, parent_id, name').eq('tenant_id', tenant));
+      if (all.error) throw new HttpError(500, 'Không đọc được thư mục');
       if (folderId && !(all.data ?? []).some((f) => f.id === folderId)) throw new HttpError(404, 'Không tìm thấy thư mục');
       const fileName = String(b.file_name ?? 'tep').slice(0, 200);
       const r = await gas(cfg, { action: 'hs_put', path: pathOf((all.data ?? []) as Folder[], folderId), name: fileName, mime: String(b.mime ?? 'application/octet-stream'), data }, 180000);
       const row = {
-        folder_id: folderId, kind: 'file', name: String(b.name ?? fileName).slice(0, 300), drive_id: String(r.id), drive_url: String(r.url ?? ''),
+        tenant_id: tenant, folder_id: folderId, kind: 'file', name: String(b.name ?? fileName).slice(0, 300), drive_id: String(r.id), drive_url: String(r.url ?? ''),
         file_name: fileName, mime: String(b.mime ?? ''), size_bytes: Number(r.size ?? 0) || null,
-        expires_on: (b.expires_on as string) || null, note: (b.note as string) || null,
+        expires_on: (b.expires_on as string) || null, note: (b.note as string) || null, created_by: (await user.auth.getUser()).data.user?.id ?? null,
       };
-      const ins = await user.from('archive_items').insert(row).select('id').single();
+      const ins = await admin.from('archive_items').insert(row).select('id').single();
       if (ins.error) { await gas(cfg, { action: 'hs_del', id: r.id }).catch(() => undefined); throw new HttpError(400, ins.error.message); }
-      if (b.replace_id) await user.from('archive_items').update({ is_old: true, replaced_by: ins.data.id }).eq('id', String(b.replace_id));
+      if (b.replace_id) {
+        const rep = await admin.from('archive_items').update({ is_old: true, replaced_by: ins.data.id }).eq('tenant_id', tenant).eq('id', String(b.replace_id));
+        if (rep.error) throw new HttpError(500, `Đã lưu nhưng chưa ẩn được bản cũ: ${rep.error.message}`);
+      }
       if (/LVC-TGTP$/i.test(row.name)) await keepOnlyNewest(admin, String(t.data), row.name, String(ins.data.id));
       return json(200, { id: ins.data.id });
     }

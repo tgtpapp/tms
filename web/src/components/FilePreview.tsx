@@ -1,7 +1,7 @@
 // Xem trước tệp giấy tờ ngay trong form (ảnh, PDF scan), bấm vào để xem lớn; dùng chung cho mọi mục (nhân viên, xe, sửa chữa, nhiên liệu…).
 import { useEffect, useState } from 'react';
 import { signedUrl } from '../lib/documents';
-import { FrameView, PdfPages, pdfJpegs } from './DocViewer';
+import { BigDialog, pdfJpegs } from './DocViewer';
 import { pdfThumb } from '../lib/pdfRender';
 import { pdfPageImages } from '../lib/pdfImages';
 
@@ -72,14 +72,8 @@ export function FilePreviews({ files = [], blobs = [] }: { files?: string[]; blo
         ))}
       </div>
       {big && (
-        <div className="doc-big" role="dialog" aria-label="Xem lớn">
-          <div className="doc-big-bar"><b>{big.name}</b>
-            <a className="btn small" href={big.url} target="_blank" rel="noopener noreferrer" download>Tải về</a>
-            <button type="button" className="btn small" onClick={() => setBig(null)}>Đóng</button></div>
-          {big.bytes ? <PdfPages bytes={big.bytes} url={big.url} name={big.name} />
-            : big.pages.length ? <div className="doc-big-pages">{big.pages.map((p, i) => <img key={i} src={p} alt={`Trang ${i + 1}`} />)}</div>
-            : <FrameView url={big.url} name={big.name} />}
-        </div>
+        <BigDialog title={big.name} name={big.name} ratioSrc={big.pages[0] ?? big.thumb} pages={big.pages} bytes={big.bytes} url={big.url} onClose={() => setBig(null)}
+          download={<a className="btn small" href={big.url} target="_blank" rel="noopener noreferrer" download>Tải về</a>} />
       )}
     </>
   );

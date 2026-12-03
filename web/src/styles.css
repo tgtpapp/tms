@@ -1973,13 +1973,14 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 /* ===== Thẻ giờ chạy kiểu thẻ nhân viên: dải màu đậm bên trái (giờ chạy to, chữ trắng), bên phải nền ánh màu nhạt ===== */
 .vx-trip.tc { flex-direction: row; gap: 0; padding: 0; min-height: 66px; border-radius: 9px; overflow: hidden; border: 1px solid var(--tc, #cbd5e1); background: #fff; }
 .vx-trip.tc.on { padding: 0; border: 2px solid #2563eb; }
-.vx-trip.tc .tc-l { flex: 0 0 46%; display: flex; align-items: center; justify-content: center;
+.vx-trip.tc .tc-l { flex: 0 0 auto; min-width: 0; padding: 0 7px; display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 20% 0, rgba(255,255,255,.25), transparent 55%), linear-gradient(165deg, var(--tc-d, #1e3a8a), var(--tc, #2563eb)); }
 .vx-trip.tc .vx-time { color: #fff; font-size: 1.08rem; letter-spacing: .3px; }
 .vx-trip.tc.past .vx-time { color: #fff; }
 .vx-trip.tc.past { opacity: .6; }
 .vx-trip.tc .tc-r { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 6px; background: var(--tc-bg, #fff); }
-.vx-trip.tc .vx-meta { flex-direction: column; gap: 1px; }
+.vx-trip.tc .vx-meta { flex-direction: column; gap: 1px; align-items: flex-start; white-space: nowrap; }
+.vx-trip.tc .vx-time { white-space: nowrap; }
 .vx-trip.tc.phoi { border-left-width: 1px; }
 .vx-trip.tc.phoi .tc-r { box-shadow: inset -4px 0 0 #7c3aed; }
 .vx-trip.tc .vx-bar span { background: var(--tc, #3b82f6); }
@@ -2027,7 +2028,9 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .sell-routes .mode-bar .btn { white-space: nowrap; }
 .qs-inline { margin-bottom: 10px; }
 .qs-inline .qs-list { max-height: none; }
-.vx-left .vx-trips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Thẻ giờ gọn (Bán vé + Gửi hàng): mỗi thẻ rộng 118–150 px, không kéo đầy cột; giờ và số ghế nằm sát nhau.
+   Hết chỗ thì xuống hàng, khoảng cách thẻ đều (gap). Giờ chỉ dãn theo nội dung (không còn chiếm 46% thẻ). */
+.vx-left .vx-trips { grid-template-columns: repeat(auto-fill, minmax(118px, 150px)); justify-content: start; gap: 6px; }
 @media (min-width: 1000px) { .vx { grid-template-columns: 450px minmax(0, 1fr); } }
 .vx[hidden] { display: none; }
 .dv-sbar input { color: var(--text); }

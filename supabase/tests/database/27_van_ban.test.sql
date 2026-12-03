@@ -1,4 +1,4 @@
--- Kiểm thử Văn bản: cấp số 001 tự tăng theo loại × năm, không trùng, không dùng lại số đã hủy, chống bấm 2 lần,
+-- Kiểm thử Văn bản: cấp số 001 tự tăng theo loại × năm, không trùng, số đã hủy được cấp lại (số trống nhỏ nhất), chống bấm 2 lần,
 -- không đổi năm / loại sau khi cấp số, quyền, cô lập nhà xe.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -29,21 +29,21 @@ select is(public.save_official_doc(null, 'cong_van', '2026-04-02', 'V/v đăng k
 select is(public.save_official_doc(null, 'thong_bao', '2026-04-02', 'Thông báo nghỉ lễ', null, '{}', null) ->> 'number', '001/2026/TB-TP', 'Thông báo dãy riêng');
 select is(public.save_official_doc(null, 'quyet_dinh', '2027-01-02', 'Về việc khen thưởng', null, '{}', null) ->> 'number', '001/2027/QĐ-TP', 'Sang năm mới bắt đầu lại 001');
 select lives_ok(format('select public.cancel_official_doc(%L, %L)', (select id from public.official_docs where number = '002/2026/QĐ-TP'), 'Soạn nhầm'), 'Hủy văn bản');
-select is(public.save_official_doc(null, 'quyet_dinh', '2026-05-01', 'Về việc điều động', null, '{}', null) ->> 'number', '003/2026/QĐ-TP', 'Số đã hủy không cấp lại');
+select is(public.save_official_doc(null, 'quyet_dinh', '2026-05-01', 'Về việc điều động', null, '{}', null) ->> 'number', '002/2026/QĐ-TP', 'Số đã hủy được cấp lại');
 select is((select count(*)::int from public.official_docs where code = 'QD' and year = 2026), 3, 'Sổ giữ cả văn bản đã hủy');
-select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '003/2026/QĐ-TP'), 'quyet_dinh', '2027-02-01', 'Đổi năm', '{}'),
+select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'quyet_dinh', '2027-02-01', 'Đổi năm', '{}'),
   '22023', null, 'Không đổi năm ký sau khi đã cấp số');
-select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '003/2026/QĐ-TP'), 'cong_van', '2026-05-01', 'Đổi loại', '{}'),
+select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'cong_van', '2026-05-01', 'Đổi loại', '{}'),
   '22023', null, 'Không đổi loại sau khi đã cấp số');
-select lives_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '003/2026/QĐ-TP'), 'quyet_dinh', '2026-05-03', 'Về việc điều động lái xe', '{"dieu":["a"]}'),
+select lives_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'quyet_dinh', '2026-05-03', 'Về việc điều động lái xe', '{"dieu":["a"]}'),
   'Sửa nội dung, giữ số');
-select is((select number from public.official_docs where title = 'Về việc điều động lái xe'), '003/2026/QĐ-TP', 'Sửa không đổi số');
-select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP'), 'qd_atgt', '2026-04-01', 'Sửa', '{}'),
+select is((select number from public.official_docs where title = 'Về việc điều động lái xe'), '002/2026/QĐ-TP', 'Sửa không đổi số');
+select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'da_huy'), 'qd_atgt', '2026-04-01', 'Sửa', '{}'),
   '22023', null, 'Văn bản đã hủy không sửa được');
 select throws_ok($$ delete from public.official_docs $$, '42501', null, 'Trình duyệt không xóa được văn bản');
 select throws_ok($$ insert into public.official_docs (template, code, year, seq, number, signed_on, title) values ('cong_van', 'CV', 2026, 2, 'x', '2026-01-01', 'x') $$, '42501', null, 'Trình duyệt không tự ghi số');
 reset role;
--- Cùng lúc có số lớn hơn bộ đếm (dữ liệu cũ): cấp số nhảy qua, không trùng
+-- Bộ đếm lệch (dữ liệu cũ): số trống nhỏ nhất vẫn không trùng số đang hiệu lực
 update public.doc_counters set last_no = 0 where code = 'CV' and year = 2026;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
@@ -66,7 +66,7 @@ select is((select count(*)::int from public.official_docs where status = 'hieu_l
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select is(public.save_official_doc(null, 'word_cv', '2026-07-01', 'V/v tự soạn', null, '{"html":"<p>Số: {Số văn bản}</p>"}', null) ->> 'number', '003/2026/CV-TP', 'Văn bản tự soạn dùng chung dãy Công văn');
-select is(public.save_official_doc(null, 'word_qd', '2026-07-01', 'Về việc tự soạn', null, '{"html":"<p>x</p>"}', null) ->> 'number', '004/2026/QĐ-TP', 'Quyết định tự soạn dùng chung dãy QĐ');
+select is(public.save_official_doc(null, 'word_qd', '2026-07-01', 'Về việc tự soạn', null, '{"html":"<p>x</p>"}', null) ->> 'number', '003/2026/QĐ-TP', 'Quyết định tự soạn dùng chung dãy QĐ');
 reset role;
 select * from finish();
 rollback;

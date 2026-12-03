@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { companyFileUrl } from './documents';
 import { toDataUrl } from './pdfMaker';
+import { getLogoPref } from './logoPref';
 
 export interface Brand { name: string; address: string; phone: string; hotline: string; email: string; website: string; logo: string | null }
 
@@ -64,14 +65,21 @@ export function letterhead(b: Brand): string {
 /** Logo chìm: căn giữa trang A4 (cả ngang lẫn dọc), rộng 84 mm (≈ 40% chiều rộng trang), giữ tỉ lệ; mờ 10%, nằm dưới chữ,
  *  không chặn bôi đen hay bấm. Khối trang cao 273 mm (vùng nội dung A4 trừ lề 12 mm) để tâm logo đúng tâm trang;
  *  khi in, styles.css (.wm-sheet) đặt lại chiều cao theo lề in 8 mm. */
-export function watermarkPage(html: string, logo: string): string {
-  return `<div class="wm-sheet" style="position:relative;min-height:273mm">`
-    + `<img src="${logo}" alt="" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84mm;height:auto;max-height:150mm;object-fit:contain;opacity:.1;z-index:0;pointer-events:none">`
+export function watermarkPage(html: string, logo: string, land = false): string {
+  return `<div class="wm-sheet${land ? ' wm-land' : ''}" style="position:relative;min-height:${land ? '186mm' : '273mm'}">`
+    + `<img src="${logo}" alt="" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84mm;height:auto;max-height:${land ? '130mm' : '150mm'};object-fit:contain;opacity:.1;z-index:0;pointer-events:none">`
     + `<div style="position:relative;z-index:1">${html}</div></div>`;
 }
 /** Thêm logo chìm vào từng trang khi bật và công ty có logo */
-export function withLogoPages(pages: string[], logo: string | null | undefined, on: boolean): string[] {
-  return on && logo ? pages.map((h) => watermarkPage(h, logo)) : pages;
+/** Chèn logo chìm vào các trang theo tùy chọn chung trên máy (ô Chèn logo chìm); tắt hoặc chưa có logo thì giữ nguyên */
+export async function logoPages<T extends { html: string; land?: boolean }>(pages: T[]): Promise<T[]> {
+  if (!getLogoPref()) return pages;
+  const logo = (await loadBrand()).logo;
+  return logo ? pages.map((p) => ({ ...p, html: watermarkPage(p.html, logo, !!p.land) })) : pages;
+}
+
+export function withLogoPages(pages: string[], logo: string | null | undefined, on: boolean, land = false): string[] {
+  return on && logo ? pages.map((h) => watermarkPage(h, logo, land)) : pages;
 }
 
 /* ---------- Màn chờ lúc tải lại trang: tên nhà xe + logo chìm của nhà xe đăng nhập lần trước trên máy này ---------- */

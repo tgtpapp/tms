@@ -3,6 +3,9 @@ import { sanitizeHtml } from '../lib/sanitize';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Modal';
+import { LogoPrefCheck } from './LogoPrefCheck';
+import { useBrand, watermarkPage } from '../lib/brand';
+import { useLogoPref } from '../lib/logoPref';
 import { errMsg } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { resetFolders } from '../lib/dispatchPapers';
@@ -14,8 +17,11 @@ export type Me = { id: string | null; name: string };
 type Kind = 'driver' | 'vehicle';
 
 /** Xem trước các trang A4, bấm In. */
-export function PaperView({ title, pages, onClose, onPrint }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void }) {
+export function PaperView({ title, pages, onClose, onPrint, logoPref }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean }) {
   const stack = useRef<HTMLDivElement>(null);
+  // logoPref: bản in không có bản ghi (chấm công, bảng lương, lý lịch) theo tùy chọn chung trên máy; đổi ngay trên thanh xem
+  const logoOn = useLogoPref(), logo = useBrand()?.logo;
+  const showPages = logoPref && logoOn && logo ? pages.map((p) => ({ ...p, html: watermarkPage(p.html, logo, !!p.land) })) : pages;
   // 1) Nội dung rộng hơn trang (bảng nhiều cột): thu nhỏ vừa khổ giấy – in ra không bị cắt.
   // 2) Màn hình hẹp (điện thoại): thu cả trang vừa bề ngang màn hình, giữ đúng khổ A4 (in vẫn đúng cỡ thật).
   useLayoutEffect(() => {
@@ -43,10 +49,11 @@ export function PaperView({ title, pages, onClose, onPrint }: { title: string; p
     <div className="lenh-overlay paper-top">
       <div className="lenh-bar no-print">
         <b>{title}</b>
+        {logoPref && <LogoPrefCheck />}
         <button className="btn small primary" onClick={() => { onPrint?.(); window.print(); }}>In</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
-      <div className="print-stack pv-fit" ref={stack}>{pages.map((p, i) => (
+      <div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (
         <div key={i} className={`lenh dp${p.land ? ' land' : ''}`}><div className="dp-fit" dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.html) }} /></div>
       ))}</div>
     </div>, document.body);
@@ -80,7 +87,7 @@ export function PaperActions({ kind, id, label, tenantId, me, canSave }: { kind:
         {canSave && <button type="button" className="btn small" disabled={!!busy} onClick={() => void save()}>💾 Lưu {what} vào hồ sơ</button>}
         {busy && <span className="small muted">{busy}</span>}
       </div>
-      {view && <PaperView title={`${what.charAt(0).toUpperCase()}${what.slice(1)} · ${label}`} pages={view} onClose={() => setView(null)} />}
+      {view && <PaperView title={`${what.charAt(0).toUpperCase()}${what.slice(1)} · ${label}`} pages={view} onClose={() => setView(null)} logoPref />}
     </>
   );
 }

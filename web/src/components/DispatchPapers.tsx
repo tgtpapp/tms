@@ -2,6 +2,9 @@
 import { sanitizeHtml } from '../lib/sanitize';
 import { useState } from 'react';
 import { Modal } from './Modal';
+import { LogoPrefCheck } from './LogoPrefCheck';
+import { useBrand, watermarkPage } from '../lib/brand';
+import { useLogoPref } from '../lib/logoPref';
 import { fmtDate } from './Documents';
 import { assignPages, driversOf, loadDay, missing, monthPath, newCache, resetFolders, safetyPage, savePdfMany, type DayData, type PdfSpec } from '../lib/dispatchPapers';
 import { errMsg } from '../lib/supabase';
@@ -11,6 +14,7 @@ const addDay = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`);
 
 export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: string; tenantId: string; me: { id: string | null; name: string }; canSave: boolean; onClose: () => void }) {
   const toast = useToast();
+  const logoOn = useLogoPref(), logo = useBrand()?.logo;
   const [from, setFrom] = useState(day);
   const [to, setTo] = useState(day);
   const [pc, setPc] = useState(true);
@@ -85,10 +89,11 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
       <div className="lenh-overlay">
         <div className="lenh-bar no-print">
           <b>{fmtDate(view.d.day)} · {view.d.rows.length} chuyến</b>
+          <LogoPrefCheck />
           <button className="btn small primary" onClick={() => window.print()}>In</button>
           <button className="btn small" onClick={() => setView(null)}>Đóng</button>
         </div>
-        <div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.h) }} />)}</div>
+        <div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div>
       </div>
     );
   }

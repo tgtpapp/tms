@@ -11,7 +11,6 @@ import { getBlob } from './fileStore';
 import { officialFrame, paginate } from './pdfMaker';
 import { bankName } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
-import { getLogoPref } from './logoPref';
 import { moneyWords } from './vnWords';
 
 export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan';
@@ -325,12 +324,12 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     ${sign}`);
 }
 
-/** Logo chìm theo tùy chọn trên máy (ô Chèn logo chìm) */
-const withLogo = (pages: string[], x: DocCtx) => withLogoPages(pages, x.logo, getLogoPref());
+/** Logo chìm theo từng văn bản (ô Chèn logo chìm; chưa có khóa = bật) */
+const withLogo = (pages: string[], c: Content, x: DocCtx) => withLogoPages(pages, x.logo, c.logo_chim !== '0');
 
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). Có logo chìm nếu bật (xem trước, in, lưu PDF). */
 export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
-  return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), x);
+  return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
 }
 /** Trang văn bản không có logo chìm */
 function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
@@ -453,7 +452,7 @@ export async function saveDocPdf(d: OfficialDoc, x: DocCtx, sigs?: Map<string, s
   // Chữ ký (sig) tính trên trang KHÔNG có logo chìm: bật/tắt logo không làm mọi văn bản cũ tự lưu lại khi đồng bộ nền
   const raw = docPagesRaw(d.template, d.number, d.signed_on, d.title, d.content, x, undefined, img);
   const sig = paperSig(raw.map((html) => ({ html, land: false })));
-  const pages = withLogo(raw, x).map((html) => ({ html, land: false }));
+  const pages = withLogo(raw, d.content, x).map((html) => ({ html, land: false }));
   if (sigs && sigs.get(`vb:${d.id}`) === sig) return false;   // tự cập nhật: nội dung không đổi thì bỏ qua
   const who = d.template === 'hd_bai_xe' ? (d.content.ben_ten ? ` · ${d.content.ben_ten}` : '')
     : (d.template === 'qd_bo_nhiem' || d.template === 'qd_giam_sat' || d.template === 'qd_thoi_viec' || d.template === 'giay_xac_nhan') && x.person ? ` · ${x.person.name}` : '';

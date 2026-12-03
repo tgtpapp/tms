@@ -8,7 +8,6 @@ import { savePdf } from './dispatchPapers';
 import { numberToWords } from './vnWords';
 import { BANKS } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
-import { getLogoPref } from './logoPref';
 import { HD_CANCU, HD_CV, HD_D1b, HD_DIEU, HD_YC } from './laborText';
 
 export type Kind = 'xac_dinh' | 'thoi_vu' | 'khong_xac_dinh';
@@ -17,6 +16,8 @@ export interface Allow { an_trua?: number; xang?: number; dien_thoai?: number; k
 export interface Contract {
   id: string; staff_id: string; year: number; seq: number; number: string; kind: Kind; start_on: string; end_on: string | null; salary: number;
   position: string | null; department: string | null; job_desc: string | null; allowances: Allow; status: 'hieu_luc' | 'da_huy'; cancel_reason: string | null;
+  /** Chèn logo chìm (mặc định bật) */
+  logo_chim?: boolean;
 }
 export interface Terms { payDay: number; hours: number; off: 'CN' | 'T7CN' }
 export const TERMS_KEYS = ['hdld.ngay_tra_luong', 'hdld.gio_ngay', 'hdld.ngay_nghi'];
@@ -73,7 +74,7 @@ const money = (n: number) => n.toLocaleString('vi-VN');
 export const months = (tu: string, den: string | null) => (den ? (+den.slice(0, 4) - +tu.slice(0, 4)) * 12 + (+den.slice(5, 7) - +tu.slice(5, 7)) + 1 : 0);
 
 /** Các trang A4 của 1 hợp đồng (hợp đồng, Phụ lục I, Phụ lục II – mỗi phần bắt đầu trang mới), có logo chìm theo tùy chọn. */
-export const contractPages = (k: Contract, x: LaborCtx): string[] => withLogoPages(contractPagesRaw(k, x), x.logo, getLogoPref());
+export const contractPages = (k: Contract, x: LaborCtx): string[] => withLogoPages(contractPagesRaw(k, x), x.logo, k.logo_chim !== false);
 /** Các trang hợp đồng không có logo chìm */
 function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   const co = x.company, e = x.person, up = (v: string | null | undefined) => (v ? esc(v.toUpperCase()) : '............');
@@ -148,7 +149,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
 export async function saveContractPdf(k: Contract, x: LaborCtx, force = false): Promise<'saved' | 'same'> {
   const raw = contractPagesRaw(k, x);
   const sig = hash(raw.join(''));   // sig không tính logo: bật/tắt logo không làm hợp đồng cũ tự lưu lại
-  const pages = withLogoPages(raw, x.logo, getLogoPref());
+  const pages = withLogoPages(raw, x.logo, k.logo_chim !== false);
   const key = `hdld:${k.staff_id}:${k.year}`;
   const path = [String(k.year), 'Nhân sự', 'Hợp đồng lao động', x.person.name];
   const so = k.number.replace(/[\\/:*?"<>|]+/g, '-');

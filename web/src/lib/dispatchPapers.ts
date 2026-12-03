@@ -7,6 +7,7 @@ import { mergeRecordPapers } from './recordPapers';
 import { dirName, type Dir } from './routes';
 import { loadSigns, showName, type Sign } from './signatures';
 import { fetchAll, supabase } from './supabase';
+import { logoPages } from './brand';
 import { bytesToBase64, makePdf, pageImg } from './pdfMaker';
 import { drive } from './drive';
 
@@ -293,7 +294,7 @@ export async function savePdfMany<T extends { spec: () => PdfSpec }>(jobs: T[], 
       const job = jobs[next++]!;
       try {
         const s = job.spec(), imgs = [];
-        for (const p of s.pages) imgs.push(await pageImg(p.html, p.land, 2, true));
+        for (const p of await logoPages(s.pages)) imgs.push(await pageImg(p.html, p.land, 2, true));
         const folder = await ensurePath(s.path);
         ready.push({ job, item: { folder_id: folder, name: s.name, file_name: s.fileName, mime: 'application/pdf', data: bytesToBase64(makePdf(imgs)), note: s.note, key: s.key } });
       } catch (e) { failed.push({ job, error: e instanceof Error ? e.message : String(e) }); }

@@ -2,7 +2,7 @@
 // CCCD, chữ ký chủ xe để trống được, bổ sung sau (sửa hợp đồng). Lưu xong tự lưu PDF vào hồ sơ từng xe + Lưu trữ hồ sơ.
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from './Modal';
-import { LogoPrefCheck } from './LogoPrefCheck';
+import { LogoDocCheck } from './LogoPrefCheck';
 import { PaperView, type Me } from './ProfilePapers';
 import { fmtDate, Scanner, today, type Scanned } from './Documents';
 import { Cropper } from './Cropper';
@@ -18,7 +18,7 @@ import { useToast } from '../lib/toast';
 interface V { id: string; plate: string; ownership: string; is_active: boolean; owner_name: string | null }
 type P = Required<Pick<Person, 'name' | 'birth_year' | 'cccd' | 'cccd_on' | 'cccd_by' | 'hometown' | 'address' | 'phone'>>;
 interface Form {
-  id: string | null; req: string; signed_on: string; start_on: string; end_on: string; pay_day: string; late_days: string; tax_party: '' | 'A' | 'B';
+  id: string | null; req: string; logo: boolean; signed_on: string; start_on: string; end_on: string; pay_day: string; late_days: string; tax_party: '' | 'A' | 'B';
   a: P; joint: boolean; s: P; bank: { holder: string; account: string; bank: string }; dir: { cccd_on: string; cccd_by: string; phone: string; bank_holder: string; bank_account: string; bank_name: string };
   copyFrom: string | null;                // sao chép từ hợp đồng này (chữ ký chủ xe chép theo)
   hasName: Record<'a' | 'b', boolean>;    // chữ ký đã có họ tên: không in thêm họ tên
@@ -60,7 +60,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
     const ts = (k: string) => String(tt.find((x) => x.key === k)?.value ?? '');
     const co = { bank_holder: ts('tt.ten_tai_khoan'), bank_account: ts('tt.so_tai_khoan'), bank_name: ts('tt.ngan_hang_bin') ? bankName(ts('tt.ngan_hang_bin')) : '' };
     void rpc<Record<string, string | null> | null>('lease_company_info', {}).then(setBInfo).catch(() => setBInfo(null));
-    setF({ id: null, req: crypto.randomUUID(), signed_on: s, start_on: s, end_on: addYear(s), pay_day: '5', late_days: '15', tax_party: '', a: emptyP(v.owner_name ?? ''), joint: false, s: emptyP(),
+    setF({ id: null, req: crypto.randomUUID(), logo: true, signed_on: s, start_on: s, end_on: addYear(s), pay_day: '5', late_days: '15', tax_party: '', a: emptyP(v.owner_name ?? ''), joint: false, s: emptyP(),
       bank: { holder: '', account: '', bank: '' }, dir: { cccd_on: last?.director?.cccd_on ?? '', cccd_by: last?.director?.cccd_by ?? '', phone: last?.director?.phone ?? '', bank_holder: last?.director?.bank_holder || co.bank_holder,
         bank_account: last?.director?.bank_account || co.bank_account, bank_name: last?.director?.bank_name || co.bank_name }, items: { [v.id]: '' }, filesA: [], filesB: [], copyFrom: null, hasName: { a: false, b: false } });
   }
@@ -75,7 +75,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
     setPend({ ...noPend(), old: { a, b } });
     void rpc<Record<string, string | null> | null>('lease_company_info', {}).then(setBInfo).catch(() => setBInfo(null));
     const p = (x?: Person | null): P => ({ ...emptyP(), ...Object.fromEntries(Object.entries(x ?? {}).map(([a, b]) => [a, String(b ?? '')])) }) as P;
-    setF({ id: k.id, req: crypto.randomUUID(), signed_on: k.signed_on, start_on: k.start_on, end_on: k.end_on, pay_day: k.pay_day?.toString() ?? '', late_days: k.late_days?.toString() ?? '',
+    setF({ id: k.id, req: crypto.randomUUID(), logo: k.logo_chim !== false, signed_on: k.signed_on, start_on: k.start_on, end_on: k.end_on, pay_day: k.pay_day?.toString() ?? '', late_days: k.late_days?.toString() ?? '',
       tax_party: k.tax_party ?? '', a: p(k.lessor), joint: !!k.lessor.spouse?.name, s: p(k.lessor.spouse), bank: { holder: k.bank.holder ?? '', account: k.bank.account ?? '', bank: k.bank.bank ?? '' },
       dir: { cccd_on: k.director.cccd_on ?? '', cccd_by: k.director.cccd_by ?? '', phone: k.director.phone ?? '', bank_holder: k.director.bank_holder ?? '',
         bank_account: k.director.bank_account ?? '', bank_name: k.director.bank_name ?? '' },
@@ -102,6 +102,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
         lessor: { ...clean(f.a, fa), ...(f.joint && f.s.name.trim() ? { spouse: clean(f.s, fb) } : {}) }, bank: f.bank, director: f.dir,
         items: Object.entries(f.items).map(([vehicle_id, price]) => ({ vehicle_id, price: Number(digits(price)) || 0 })) };
       const r = await rpc<{ id: string; number: string }>('save_vehicle_lease', { p_id: f.id, p, p_request_id: f.id ? null : f.req });
+      await rpc('set_logo_chim', { p_kind: 'thue_xe', p_id: r.id, p_on: f.logo });
       for (const who of ['a', 'b'] as const) {
         if (pend.sign[who]) await uploadSignature(tenantId, leaseSignKey(r.id, who), pend.sign[who]!);
         else if (f.copyFrom && (who === 'a' || f.joint)) {   // bản sao: chép chữ ký đã tách nền của hợp đồng gốc
@@ -216,7 +217,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
               <label>Số tài khoản (Bên B)<input inputMode="numeric" value={f.dir.bank_account} onChange={(e) => setF({ ...f, dir: { ...f.dir, bank_account: e.target.value } })} /></label>
               <label>Ngân hàng (Bên B)<input value={f.dir.bank_name} onChange={(e) => setF({ ...f, dir: { ...f.dir, bank_name: e.target.value } })} /></label>
             </div>
-            <LogoPrefCheck />
+            <LogoDocCheck on={f.logo} onChange={(on) => setF({ ...f, logo: on })} />
             <div className="actions">
               <button type="button" className="btn primary" disabled={!!busy} onClick={() => void save()}>{busy || (f.id ? 'Lưu hợp đồng' : 'Lập & cấp số')}</button>
               <button type="button" className="btn link" disabled={!!busy} onClick={() => setF(null)}>Thôi</button>

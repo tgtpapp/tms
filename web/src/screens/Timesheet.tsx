@@ -403,7 +403,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
         <span className="small">Trang {pg + 1}/{pages} · {found.length} người</span>
         <button type="button" className="btn small" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Sau ›</button>
       </div>}
-      {view && <PaperView title={view.title} pages={[{ html: view.html, land: view.land ?? true }]} onClose={() => setView(null)} />}
+      {view && <PaperView title={view.title} pages={[{ html: view.html, land: view.land ?? true }]} onClose={() => setView(null)} logoPref />}
     </section>
     </>
   );

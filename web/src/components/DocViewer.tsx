@@ -78,6 +78,8 @@ export function BigDialog({ title, name, ratioSrc, pages, bytes, url, download, 
   title: string; name: string; ratioSrc?: string | null; pages: string[]; bytes?: Uint8Array | null; url: string; download: React.ReactNode; onClose: () => void;
 }) {
   const r = useRatio(ratioSrc ?? pages[0] ?? null);
+  // Khung PDF của trình duyệt: canh vừa bề ngang (không còn dải tối hai bên)
+  const viewUrl = url.includes('#') ? url : `${url}#view=FitH`;
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
@@ -87,9 +89,9 @@ export function BigDialog({ title, name, ratioSrc, pages, bytes, url, download, 
     <div className="doc-big-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="doc-big" role="dialog" aria-modal="true" aria-label={title} style={{ '--r': r } as CSSProperties}>
         <div className="doc-big-bar"><b>{title}</b>{download}<button type="button" className="btn small" onClick={onClose}>Đóng</button></div>
-        {bytes ? <PdfPages bytes={bytes} url={url} name={name} />
+        {bytes ? <PdfPages bytes={bytes} url={viewUrl} name={name} />
           : pages.length ? <div className="doc-big-pages">{pages.map((p, i) => <img key={i} src={p} alt={`Trang ${i + 1}`} />)}</div>
-          : <FrameView url={url} name={name} />}
+          : <FrameView url={viewUrl} name={name} />}
       </div>
     </div>
   );

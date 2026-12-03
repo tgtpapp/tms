@@ -719,8 +719,9 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .doc-view .actions .btn { min-height: 48px; padding: 0 18px; font-size: 1rem; }
 .doc-close { width: 100%; min-height: 52px; font-size: 1.05rem; }
 /* Xem lớn: khung nổi giữa trang. Chiều rộng = min(90vw, (90vh - thanh) × tỷ lệ giấy) để không vượt 90vw × 90vh và không méo */
-.doc-big-wrap { position: fixed; inset: 0; z-index: 1100; background: rgba(15, 23, 42, .72); display: flex; align-items: center; justify-content: center; padding: 0; }
-.doc-big { --bar: 48px; --r: .7071; display: flex; flex-direction: column; background: #111; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+/* Khung xem lớn: nền sáng trung tính (không đen) để hai bên khung không hiện viền tối */
+.doc-big-wrap { position: fixed; inset: 0; z-index: 1100; background: #e5e7eb; display: flex; align-items: center; justify-content: center; padding: 0; }
+.doc-big { --bar: 48px; --r: .7071; display: flex; flex-direction: column; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
   width: min(90vw, calc((90vh - var(--bar)) * var(--r))); height: calc(min(90vw, (90vh - var(--bar)) * var(--r)) / var(--r) + var(--bar)); }
 .doc-big .doc-frame { flex: 1; min-height: 0; padding: 0; }
 .doc-big .doc-frame iframe { flex: 1; min-height: 0; height: 100%; border-radius: 0; }
@@ -728,7 +729,7 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .doc-big-bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; height: var(--bar); box-sizing: border-box; flex: none; }
 .doc-big-bar b { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Xem lớn: trang giấy rộng đúng khung (không còn viền đen hai bên); cuộn dọc để xem hết trang */
-.doc-big-pages { flex: 1; min-height: 0; overflow: auto; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
+.doc-big-pages { flex: 1; min-height: 0; overflow: auto; padding: 0; background: #e5e7eb; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
 .doc-big-pages img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
 /* Xem trước tệp giấy tờ trong form */
 .fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }
@@ -2113,7 +2114,9 @@ body.has-music-big .content { padding-bottom: 270px; }
 .qr-ok-note { margin: 10px 0 0; font-size: .92rem; color: var(--muted); max-width: 340px; }
 .qr-ok-acts { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 24px; max-width: 520px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .qr-ok-acts .btn { min-height: 54px; font-size: 1.05rem; width: 100%; }
-.doc-big .doc-loading { color: #e2e8f0; text-align: center; padding: 32px 12px; }
+.doc-big .doc-loading { color: #334155; text-align: center; padding: 32px 12px; }
+/* Điện thoại: khung xem lớn chiếm cả màn hình, trang rộng đúng bề ngang máy */
+@media (max-width: 600px) { .doc-big { width: 100vw !important; height: 100dvh !important; border-radius: 0; } }
 /* Vị trí xe (mô phỏng màn Skysoft): cột danh sách bên trái tự ẩn, bản đồ bên phải */
 .lm-page { position: relative; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 12px rgba(0, 0, 0, .08); }
 .lm-map { position: relative; overflow: hidden; height: max(420px, calc(100dvh - 230px)); background: #e8eaed; touch-action: none; cursor: grab; user-select: none; }

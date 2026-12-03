@@ -709,11 +709,17 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .doc-pages { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: .8rem; border-radius: 999px; padding: 2px 10px; }
 .doc-view .actions .btn { min-height: 48px; padding: 0 18px; font-size: 1rem; }
 .doc-close { width: 100%; min-height: 52px; font-size: 1.05rem; }
-.doc-big { position: fixed; inset: 0; z-index: 1100; background: #111; display: flex; flex-direction: column; }
-.doc-big-bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; }
+/* Xem lớn: khung nổi giữa trang. Chiều rộng = min(90vw, (90vh - thanh) × tỷ lệ giấy) để không vượt 90vw × 90vh và không méo */
+.doc-big-wrap { position: fixed; inset: 0; z-index: 1100; background: rgba(15, 23, 42, .72); display: flex; align-items: center; justify-content: center; padding: 0; }
+.doc-big { --bar: 48px; --r: .7071; display: flex; flex-direction: column; background: #111; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+  width: min(90vw, calc((90vh - var(--bar)) * var(--r))); height: calc(min(90vw, (90vh - var(--bar)) * var(--r)) / var(--r) + var(--bar)); }
+.doc-big .doc-frame { flex: 1; min-height: 0; padding: 0; }
+.doc-big .doc-frame iframe { flex: 1; min-height: 0; height: 100%; border-radius: 0; }
+.doc-big .doc-frame p { display: none; }
+.doc-big-bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; height: var(--bar); box-sizing: border-box; flex: none; }
 .doc-big-bar b { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Xem lớn: trang giấy rộng đúng khung (không còn viền đen hai bên); cuộn dọc để xem hết trang */
-.doc-big-pages { flex: 1; overflow: auto; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
+.doc-big-pages { flex: 1; min-height: 0; overflow: auto; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
 .doc-big-pages img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
 /* Xem trước tệp giấy tờ trong form */
 .fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }

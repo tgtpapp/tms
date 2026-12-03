@@ -1,5 +1,5 @@
 -- Kiểm thử xóa văn bản: chỉ người có quyền xóa, chỉ trong nhà xe của mình,
--- số đã xóa không cấp lại, xóa được cả văn bản đã hủy.
+-- số đã xóa / đã hủy được cấp lại (số nhỏ nhất còn trống), xóa được cả văn bản đã hủy.
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
@@ -26,24 +26,27 @@ reset role;
 -- Bán vé (không có quyền xóa văn bản) không xóa được
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
-select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1)) $$, '42501', null, 'Bán vé không xóa được văn bản');
+select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1 and status = 'hieu_luc')) $$, '42501', null, 'Bán vé không xóa được văn bản');
 reset role;
 
 -- Nhà xe khác không thấy và không xóa được văn bản của nhà xe A
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
-select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1)) $$, 'P0002', null, 'Nhà xe B không xóa được văn bản nhà xe A');
+select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1 and status = 'hieu_luc')) $$, 'P0002', null, 'Nhà xe B không xóa được văn bản nhà xe A');
 reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 2)) $$, 'Chủ A xóa văn bản 002');
+select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 2 and status = 'hieu_luc')) $$, 'Chủ A xóa văn bản 002');
 select is((select count(*)::int from public.official_docs), 2, 'Sau xóa còn 2 văn bản');
-select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 2)) $$, 'P0002', null, 'Xóa lại văn bản đã xóa: không tìm thấy');
-select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-13', 'Về việc xác nhận 4', null, '{}', null) ->> 'number', '004/2026/GX', 'Số 002 đã xóa không cấp lại (cấp 004)');
-select lives_ok($$ select public.cancel_official_doc((select id from public.official_docs where seq = 1), 'Nhập nhầm') $$, 'Hủy văn bản 001');
-select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1)) $$, 'Xóa được văn bản đã hủy');
+select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 2 and status = 'hieu_luc')) $$, 'P0002', null, 'Xóa lại văn bản đã xóa: không tìm thấy');
+select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-13', 'Về việc xác nhận 4', null, '{}', null) ->> 'number', '002/2026/GX', 'Số 002 đã xóa được cấp lại');
+select lives_ok($$ select public.cancel_official_doc((select id from public.official_docs where seq = 1 and status = 'hieu_luc'), 'Nhập nhầm') $$, 'Hủy văn bản 001');
+select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-14', 'Về việc xác nhận 5', null, '{}', null) ->> 'number', '001/2026/GX', 'Số 001 đã hủy được cấp lại');
+select is((select count(*)::int from (select seq from public.official_docs where status = 'hieu_luc' group by seq having count(*) > 1) d), 0, 'Không có số hiệu lực nào bị cấp trùng');
+select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1 and status = 'da_huy')) $$, 'Xóa được văn bản đã hủy');
+select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-15', 'Về việc xác nhận 6', null, '{}', null) ->> 'number', '004/2026/GX', 'Hết số trống thì cấp số kế tiếp (004)');
 reset role;
-select is((select count(*)::int from public.official_docs), 2, 'Còn 2 văn bản (003, 004)');
+select is((select count(*)::int from public.official_docs), 4, 'Còn 4 văn bản (001, 002, 003, 004)');
 select finish();
 rollback;

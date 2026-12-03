@@ -1,5 +1,5 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
-// không trùng, không dùng lại) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Không xóa, chỉ hủy (giữ số trong sổ).
+// không trùng; số đã hủy / đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Hủy: giữ dòng để tra cứu, số trống lại. Xóa: bỏ hẳn.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
@@ -273,9 +273,9 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       await load();
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
-  // Xóa hẳn văn bản. Số đã cấp không cấp lại (sổ có chỗ trống đúng với số đã xóa).
+  // Xóa hẳn văn bản. Số đã xóa trở thành trống, văn bản mới sẽ được cấp lại đúng số này.
   async function remove(d: OfficialDoc) {
-    if (!window.confirm(`Xóa hẳn văn bản số ${d.number}?\nKhông hoàn tác được. Số ${d.number} sẽ không được cấp lại.`)) return;
+    if (!window.confirm(`Xóa hẳn văn bản số ${d.number}?\nKhông hoàn tác được. Số ${d.number} sẽ trống và có thể được cấp cho văn bản mới.`)) return;
     try { await rpc('delete_official_doc', { p_id: d.id }); toast('ok', `Đã xóa văn bản ${d.number}`); await load(); }
     catch (e) { toast('error', errMsg(e)); }
   }

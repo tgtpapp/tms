@@ -244,7 +244,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
           <button type="button" className="btn primary" onClick={() => setCamOn(true)}>📷 Mở máy quét</button>
           <label className="btn scn-in">Chụp bằng camera máy<input type="file" accept="image/*" capture="environment" multiple onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} /></label>
           <label className="btn scn-in">Chọn ảnh có sẵn<input type="file" accept="image/*" multiple aria-label="Chọn ảnh tài liệu" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} /></label>
-          {n > 0 && canSave && !forTrip && <button type="button" className="btn" disabled={!!busy} onClick={() => saveArchive()}>Lưu vào Lưu trữ hồ sơ</button>}
+          {n > 0 && canSave && !forTrip && <button type="button" className="btn primary" disabled={!!busy} onClick={() => saveArchive()}>Lưu vào Lưu trữ hồ sơ</button>}
         </div>
         <div className="scn-sw">
           <span>Chế độ:</span>

@@ -1,7 +1,7 @@
 // Giai đoạn 6.4 – Vận tải hợp đồng: hợp đồng, danh sách hành khách, ký / chạy / xong, thu tiền, in.
 // Pháp lý (cần xác minh): bản in là thông tin hợp đồng + danh sách hành khách mang theo xe; mẫu hợp đồng chính thức theo quy định hiện hành cần xác minh.
 import { Modal } from '../components/Modal';
-import { LogoPrefCheck } from '../components/LogoPrefCheck';
+import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { CharterPrint, type CharterDoc } from '../components/CharterPrint';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { errMsg, rpc, supabase } from '../lib/supabase';
@@ -10,6 +10,7 @@ import { moneyWords } from '../lib/vnWords';
 
 type Status = 'nhap' | 'da_ky' | 'dang_chay' | 'xong' | 'huy';
 export interface Charter {
+  logo_chim?: boolean;
   id: string; code: string; customer_name: string; customer_phone: string | null; customer_tax_code: string | null; customer_address: string | null;
   pickup_place: string; destination: string; itinerary: string | null; start_at: string; end_at: string; passengers: number;
   vehicle_id: string | null; driver1_id: string | null; driver2_id: string | null; price: number; deposit: number; status: Status;
@@ -20,7 +21,7 @@ interface Pax { charter_id: string; seq: number; full_name: string; phone: strin
 interface Veh { id: string; plate: string; is_active: boolean; seats: number | null }
 interface Staff { id: string; full_name: string; is_active: boolean }
 
-export const CH_COLS = 'id, code, customer_name, customer_phone, customer_tax_code, customer_address, pickup_place, destination, itinerary, start_at, end_at, passengers, vehicle_id, driver1_id, driver2_id, price, deposit, status, note, cancel_reason, contract_no, signed_on, customer_email, customer_rep, distance_km, payment_terms, toll_by, meals_by, attendant, round_trip';
+export const CH_COLS = 'id, logo_chim, code, customer_name, customer_phone, customer_tax_code, customer_address, pickup_place, destination, itinerary, start_at, end_at, passengers, vehicle_id, driver1_id, driver2_id, price, deposit, status, note, cancel_reason, contract_no, signed_on, customer_email, customer_rep, distance_km, payment_terms, toll_by, meals_by, attendant, round_trip';
 export const CH_STATUS: Record<Status, [string, string]> = {
   nhap: ['Nháp', 'idle'], da_ky: ['Đã ký', 'warn-badge'], dang_chay: ['Đang chạy', 'warn-badge'], xong: ['Xong', ''], huy: ['Đã hủy', 'locked'],
 };
@@ -31,7 +32,7 @@ const fromLocal = (v: string) => (v ? new Date(`${v}:00+07:00`).toISOString() : 
 const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
 const EMPTY = { customer_name: '', customer_phone: '', customer_tax_code: '', customer_address: '', pickup_place: '', destination: '', itinerary: '',
   start: '', end: '', passengers: '', vehicle_id: '', driver1_id: '', driver2_id: '', price: '', deposit: '', note: '', pax: '',
-  contract_no: '', signed_on: '', customer_email: '', customer_rep: '', distance_km: '', payment_terms: '', toll_by: '', meals_by: '', attendant: '', round_trip: 'true' };
+  logo_chim: 'true', contract_no: '', signed_on: '', customer_email: '', customer_rep: '', distance_km: '', payment_terms: '', toll_by: '', meals_by: '', attendant: '', round_trip: 'true' };
 
 const paxText = (l: Pax[]) => l.map((p) => [p.full_name, p.phone ?? '', p.birth_year ?? ''].filter((x) => x !== '').join(' - ')).join('\n');
 const parsePax = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean).map((line) => {
@@ -88,15 +89,16 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!edit) return;
-    const f = edit.f;
+    const { logo_chim, ...f } = edit.f;
     try {
-      const r = await rpc<{ code: string; contract_no: string }>('save_charter', {
+      const r = await rpc<{ id: string; code: string; contract_no: string }>('save_charter', {
         p_id: edit.id,
         p: { ...f, start_at: fromLocal(f.start), end_at: fromLocal(f.end), passengers: Number(f.passengers) || 0, price: Number(f.price) || 0,
              deposit: Number(f.deposit) || 0, vehicle_id: f.vehicle_id || null, driver1_id: f.driver1_id || null, driver2_id: f.driver2_id || null,
              round_trip: f.round_trip === 'true' },
         p_passengers: parsePax(f.pax),
       });
+      await rpc('set_logo_chim', { p_kind: 'chuyen', p_id: r.id, p_on: logo_chim !== 'false' });
       toast('ok', `Đã lưu hợp đồng ${r.contract_no}`);
       setEdit(null);
       await load();
@@ -171,7 +173,7 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
           <label>Lộ trình<textarea rows={2} value={edit.f.itinerary} onChange={set('itinerary')} placeholder="vd Biên Hòa – QL20 – Đà Lạt và ngược lại" /></label>
           <label>Danh sách hành khách (mỗi dòng: Họ tên - SĐT - năm sinh)<textarea rows={5} value={edit.f.pax} onChange={set('pax')} /></label>
           <label>Ghi chú<input value={edit.f.note} onChange={set('note')} /></label>
-          <LogoPrefCheck />
+          <LogoDocCheck on={edit.f.logo_chim !== 'false'} onChange={(on) => setEdit({ ...edit, f: { ...edit.f, logo_chim: on ? 'true' : 'false' } })} />
           <div className="actions">
             <button className="btn primary">Lưu hợp đồng</button>
             <button type="button" className="btn link" onClick={() => setEdit(null)}>Thôi</button>
@@ -206,7 +208,7 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
                     <button className="btn small" onClick={() => setPrinting([c.id])}>In hợp đồng</button>
                     {c.status !== 'xong' && c.status !== 'huy' && (
                       <>
-                        <button className="btn small" onClick={() => setEdit({ id: c.id, f: { customer_name: c.customer_name, customer_phone: c.customer_phone ?? '',
+                        <button className="btn small" onClick={() => setEdit({ id: c.id, f: { logo_chim: c.logo_chim === false ? 'false' : 'true', customer_name: c.customer_name, customer_phone: c.customer_phone ?? '',
                           customer_tax_code: c.customer_tax_code ?? '', customer_address: c.customer_address ?? '', pickup_place: c.pickup_place, destination: c.destination,
                           itinerary: c.itinerary ?? '', start: toLocal(c.start_at), end: toLocal(c.end_at), passengers: String(c.passengers), vehicle_id: c.vehicle_id ?? '',
                           driver1_id: c.driver1_id ?? '', driver2_id: c.driver2_id ?? '', price: String(c.price), deposit: String(c.deposit), note: c.note ?? '', pax: paxText(p),

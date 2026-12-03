@@ -10,14 +10,15 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { KIND_NAME, contractPages, loadLaborCtx, saveContractPdf, type Allow, type Contract, type Kind } from '../lib/laborContract';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
-import { LogoPrefCheck } from './LogoPrefCheck';
+import { LogoDocCheck } from './LogoPrefCheck';
 
 export interface CStaff { id: string; full_name: string; position: string; job_title: string | null; joined_on: string; left_on: string | null; is_active: boolean }
 export interface CForm {
+  logo: boolean;
   id: string | null; number: string | null; staff: CStaff; kind: Kind; start_on: string; end_on: string; salary: string; position: string; department: string;
   job_desc: string; allow: Record<keyof Allow, string>; req: string;
 }
-export const CONTRACT_COLS = 'id, staff_id, year, seq, number, kind, start_on, end_on, salary, position, department, job_desc, allowances, status, cancel_reason';
+export const CONTRACT_COLS = 'id, staff_id, year, seq, number, kind, start_on, end_on, salary, position, department, job_desc, allowances, status, cancel_reason, logo_chim';
 const POSITION: Record<string, string> = { lai_xe: 'Lái xe', phu_xe: 'Phụ xe', nhan_vien: 'Nhân viên' };
 export const ALLOW: [keyof Allow, string][] = [['an_trua', 'Hỗ trợ ăn trưa'], ['xang', 'Hỗ trợ xăng xe / đi lại'], ['dien_thoai', 'Hỗ trợ điện thoại'], ['khac', 'Hỗ trợ khác']];
 const num = (n: number) => n.toLocaleString('vi-VN');
@@ -37,11 +38,11 @@ export function contractDefaults(s: CStaff, year: number, contractType: string |
   const kind: Kind = contractType === 'khong_xac_dinh' || contractType === 'thoi_vu' ? contractType : 'xac_dinh';
   const start = s.joined_on > `${year}-01-01` && s.joined_on.startsWith(String(year)) ? s.joined_on : `${year}-01-01`;
   const end = !s.is_active && s.left_on && s.left_on.startsWith(String(year)) && s.left_on >= start ? s.left_on : `${year}-12-31`;
-  return { id: null, number: null, staff: s, kind, start_on: start, end_on: kind === 'khong_xac_dinh' ? '' : end, salary: String(pay[`${s.id}|${start.slice(0, 7)}`] ?? 0),
+  return { logo: true, id: null, number: null, staff: s, kind, start_on: start, end_on: kind === 'khong_xac_dinh' ? '' : end, salary: String(pay[`${s.id}|${start.slice(0, 7)}`] ?? 0),
     position: s.job_title || POSITION[s.position] || '', department: '', job_desc: '', allow: { an_trua: '', xang: '', dien_thoai: '', khac: '' }, req: crypto.randomUUID() };
 }
 export function formOf(k: Contract, s: CStaff): CForm {
-  return { id: k.id, number: k.number, staff: s, kind: k.kind, start_on: k.start_on, end_on: k.end_on ?? '', salary: String(k.salary), position: k.position ?? '',
+  return { logo: k.logo_chim !== false, id: k.id, number: k.number, staff: s, kind: k.kind, start_on: k.start_on, end_on: k.end_on ?? '', salary: String(k.salary), position: k.position ?? '',
     department: k.department ?? '', job_desc: k.job_desc ?? '', allow: Object.fromEntries(ALLOW.map(([a]) => [a, k.allowances?.[a] ? String(k.allowances[a]) : ''])) as CForm['allow'], req: '' };
 }
 export const contractArgs = (x: CForm, req: string | null) => ({
@@ -71,6 +72,7 @@ export function useContracts(tenantId: string, me: Me, canArchive: boolean) {
     setBusy(f.id ? 'Đang lưu…' : 'Đang cấp số…');
     try {
       const r = await rpc<{ id: string; number: string }>('save_labor_contract', contractArgs(f, f.id ? null : f.req));
+      await rpc('set_logo_chim', { p_kind: 'hdld', p_id: r.id, p_on: f.logo });
       toast('ok', f.id ? `Đã lưu hợp đồng ${r.number}` : `Đã lập hợp đồng số ${r.number}`);
       if (canArchive) {
         setBusy('Đang tạo PDF hợp đồng vào hồ sơ…');
@@ -135,7 +137,7 @@ export function ContractEditor({ form, setForm, pay, busy, onSave, onClose }: {
         <div className="grid2">
           {ALLOW.map(([k, l]) => <label key={k}>{l}<input inputMode="numeric" value={parse(f.allow[k]) ? num(parse(f.allow[k])) : ''} placeholder="0" onChange={(e) => setForm({ ...f, allow: { ...f.allow, [k]: e.target.value } })} /></label>)}
         </div>
-        <LogoPrefCheck />
+        <LogoDocCheck on={f.logo} onChange={(on) => setForm({ ...f, logo: on })} />
         {busy && <p className="upload">{busy}</p>}
         <div className="actions">
           <button className="btn primary" disabled={!!busy} onClick={onSave}>{f.id ? 'Lưu' : 'Lập & cấp số'}</button>

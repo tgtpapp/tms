@@ -10,7 +10,6 @@ import { putFile } from './fileStore';
 import { loadSigns, showName, type Sign } from './signatures';
 import { bankName } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
-import { getLogoPref } from './logoPref';
 
 export interface Person { name?: string; birth_year?: string; cccd?: string; cccd_on?: string; cccd_by?: string; hometown?: string; address?: string; phone?: string; files?: string[] }
 export interface Lease {
@@ -18,8 +17,10 @@ export interface Lease {
   tax_party: 'A' | 'B' | null; lessor: Person & { spouse?: Person | null }; bank: { holder?: string; account?: string; bank?: string };
   director: { cccd_on?: string; cccd_by?: string; phone?: string; bank_holder?: string; bank_account?: string; bank_name?: string }; status: 'hieu_luc' | 'cham_dut'; note: string | null;
   items: { vehicle_id: string; price: number }[];
+  /** Chèn logo chìm (mặc định bật) */
+  logo_chim?: boolean;
 }
-export const LEASE_COLS = 'id, number, year, signed_on, start_on, end_on, pay_day, late_days, tax_party, lessor, bank, director, status, note, items:vehicle_lease_items(vehicle_id, price)';
+export const LEASE_COLS = 'id, number, year, signed_on, start_on, end_on, pay_day, late_days, tax_party, lessor, bank, director, status, note, logo_chim, items:vehicle_lease_items(vehicle_id, price)';
 
 export interface LeaseVehicle {
   id: string; plate: string; type: string; brand: string | null; model: string | null; color: string | null; engine_no: string | null; chassis_no: string | null;
@@ -68,7 +69,7 @@ const months = (a: string, b: string) => { const m = (+b.slice(0, 4) - +a.slice(
 
 /** Các trang A4 của hợp đồng */
 /** Các trang hợp đồng thuê xe, có logo chìm theo tùy chọn trên máy */
-export const leasePages = (k: Lease, x: LeaseCtx): string[] => withLogoPages(leasePagesRaw(k, x), x.logo, getLogoPref());
+export const leasePages = (k: Lease, x: LeaseCtx): string[] => withLogoPages(leasePagesRaw(k, x), x.logo, k.logo_chim !== false);
 function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
   const co = x.company, A = k.lessor, S = A.spouse, V = k.items.map((i) => ({ i, v: x.vehicles.get(i.vehicle_id) })).filter((r) => r.v);
   const P = (t: string) => `<p style="margin:3px 0">${t}</p>`, H = (t: string) => `<p style="margin:9px 0 3px"><b>${t}</b></p>`;

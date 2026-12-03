@@ -6,11 +6,10 @@ import { signatureUrl } from '../lib/documents';
 import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
 import { useBrand } from '../lib/brand';
-import { useLogoPref } from '../lib/logoPref';
-import { LogoPrefCheck } from './LogoPrefCheck';
 import { moneyWords } from '../lib/vnWords';
 
 export interface CharterDoc {
+  logo_chim?: boolean;
   id: string; contract_no: string; signed_on: string | null; customer_name: string; customer_phone: string | null; customer_tax_code: string | null;
   customer_address: string | null; customer_email: string | null; customer_rep: string | null; pickup_place: string; destination: string;
   itinerary: string | null; start_at: string; end_at: string; passengers: number; price: number; deposit: number; distance_km: number | null;
@@ -47,10 +46,8 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
   const [ex, setEx] = useState<Extra | null>(null);
   // Chữ ký giám đốc / lái xe luôn có sẵn; con dấu mặc định không chèn, tích chọn mới chèn
   const [stamp, setStamp] = useState(false);
-  // Logo chìm theo tùy chọn chung (ô Chèn logo chìm trên thanh in); trang có logo được căn giữa A4
-  const logoOn = useLogoPref(), brand = useBrand();
-  const wmCls = logoOn && brand?.logo ? ' wm-page' : '';
-  const wmLayer = logoOn && brand?.logo ? <div className="wm-layer" aria-hidden="true"><img src={brand.logo} alt="" /></div> : null;
+  // Logo chìm theo từng hợp đồng (mặc định bật): căn giữa trang A4, nằm dưới chữ
+  const brand = useBrand();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void (async () => {
@@ -94,13 +91,13 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
       <div className="lenh-bar no-print">
         <b>{docs.length === 1 ? `Hợp đồng ${docs[0].contract_no}` : `${docs.length} hợp đồng`}</b>
         <label className="check"><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} /> Chèn con dấu</label>
-        <LogoPrefCheck />
         <button className="btn small primary" disabled={!co || !ex} onClick={() => window.print()}>In / lưu PDF</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       <div ref={ref} className="print-stack">
         {(!co || !ex) && <p className="no-print">Đang chuẩn bị bản in…</p>}
         {co && ex && docs.map((c) => {
+          const wm = c.logo_chim !== false && brand?.logo ? brand.logo : null;
           const coName = (co.legal_name || co.name).toUpperCase();
           const d1 = c.driver1_id ?? null, d2 = c.driver2_id ?? null;
           const bd = c.vehicle_id ? ex.badge.get(c.vehicle_id) : undefined;
@@ -112,7 +109,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
           const rh = `${Math.max(5, Math.min(11, 150 / rows)).toFixed(1)}mm`;
           return [
             /* ---------------- Trang 1: Hợp đồng ---------------- */
-            <div key={`${c.id}-hd`} className={`lenh hdvc hdvc1${wmCls}`}>{wmLayer}
+            <div key={`${c.id}-hd`} className={`lenh hdvc hdvc1${wm ? ' wm-page' : ''}`}>{wm && <div className="wm-layer" aria-hidden="true"><img src={wm} alt="" /></div>}
               <div className="lenh-head">
                 <div className="c"><b>{coName}</b><div>Số: {c.contract_no}</div></div>
                 {quocHieu}
@@ -171,7 +168,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
 
             /* ---------------- Trang 2: Danh sách hành khách ---------------- */
-            <div key={`${c.id}-ds`} className={`lenh hdvc${wmCls}`}>{wmLayer}
+            <div key={`${c.id}-ds`} className={`lenh hdvc${wm ? ' wm-page' : ''}`}>{wm && <div className="wm-layer" aria-hidden="true"><img src={wm} alt="" /></div>}
               <h2 className="c">PHỤ LỤC 01: DANH SÁCH HÀNH KHÁCH</h2>
               <p className="c"><i>(Kèm theo Hợp đồng vận chuyển hành khách số {c.contract_no} ngày {c.signed_on ? dmy(c.signed_on) : dots(10)})</i></p>
               <p>Đơn vị vận tải (Bên A): <b>{coName}</b><br />
@@ -194,7 +191,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
 
             /* ---------------- Trang 3: Lệnh vận chuyển ---------------- */
-            <div key={`${c.id}-lvc`} className={`lenh hdvc${wmCls}`}>{wmLayer}
+            <div key={`${c.id}-lvc`} className={`lenh hdvc${wm ? ' wm-page' : ''}`}>{wm && <div className="wm-layer" aria-hidden="true"><img src={wm} alt="" /></div>}
               {quocHieu}
               <p style={{ marginTop: 10 }}><b>TÊN ĐƠN VỊ VẬN TẢI: {coName}</b><br />
                 Địa chỉ: <V v={co.address} n={40} /> · Số điện thoại: <V v={co.phone} /><br />

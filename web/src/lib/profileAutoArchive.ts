@@ -11,7 +11,7 @@
 //   <năm> / 02. Nhân sự / Nghỉ phép / Tháng mm-yyyy     – mỗi đơn nghỉ phép đã duyệt       [dnp:<id>]
 // Nội dung không đổi (so mã nội dung "sig" ghi trong ghi chú tệp) thì bỏ qua, không tải lên lại.
 // PDF phải vẽ trên trình duyệt nên chạy ngầm trên máy người có quyền: sau khi mở app, khi vừa sửa dữ liệu, và định kỳ.
-import { letterhead, loadBrand } from './brand';
+import { letterhead, loadBrand, logoPages } from './brand';
 import { drive } from './drive';
 import { avatarUrls } from './documents';
 import { staffCvPages } from './staffCv';
@@ -128,7 +128,7 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
           const sig = paperSig(pages);
           if (sigs.get(`bhxh:${m}`) === sig) return false;
           const [y, mo] = m.split('-');
-          await savePdf([y!, 'Tài chính - Kế toán', 'BHXH & lương chuyển khoản'], `BHXH và lương chuyển khoản tháng ${mo}/${y}`, `BHXH-LuongCK-${m}.pdf`, pages, `Bảng tháng ${mo}/${y} · sig:${sig}`, `bhxh:${m}`);
+          await savePdf([y!, 'Tài chính - Kế toán', 'BHXH & lương chuyển khoản'], `BHXH và lương chuyển khoản tháng ${mo}/${y}`, `BHXH-LuongCK-${m}.pdf`, await logoPages(pages), `Bảng tháng ${mo}/${y} · sig:${sig}`, `bhxh:${m}`);
           return true;
         }, `BHXH tháng ${m}`);
       }

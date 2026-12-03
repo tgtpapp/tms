@@ -9,6 +9,7 @@ import { loadSigns, showName, type Sign } from './signatures';
 import { signatureUrl } from './documents';
 import { toDataUrl } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
+import { logoPages } from './brand';
 
 export interface Page { html: string; land: boolean }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -316,8 +317,8 @@ function hash(t: string): string {
 }
 export const paperSig = (pages: Page[]) => hash(pages.map((p) => p.html).join('').replace(/ngày (<b>)?\d{1,2}(<\/b>)? tháng (<b>)?\d{1,2}(<\/b>)? năm (<b>)?\d{4}/gi, ''));
 export async function saveDriverPaper(x: DriverPaper, pages = driverPages(x)): Promise<void> {
-  await savePdf(DRIVER_PATH(), `Lý lịch hành nghề · ${x.s.full_name}`, `LLHN_${slug(x.s.full_name)}.pdf`, pages, `Lý lịch hành nghề người lái xe · sig:${paperSig(pages)}`, `llhn:${x.s.id}`);
+  await savePdf(DRIVER_PATH(), `Lý lịch hành nghề · ${x.s.full_name}`, `LLHN_${slug(x.s.full_name)}.pdf`, await logoPages(pages), `Lý lịch hành nghề người lái xe · sig:${paperSig(pages)}`, `llhn:${x.s.id}`);
 }
 export async function saveVehiclePaper(x: VehiclePaper, pages = vehiclePages(x)): Promise<void> {
-  await savePdf(VEHICLE_PATH(), `Lý lịch phương tiện · ${x.v.plate}`, `LLPT_${slug(x.v.plate)}.pdf`, pages, `Lý lịch phương tiện · sig:${paperSig(pages)}`, `llpt:${x.v.id}`);
+  await savePdf(VEHICLE_PATH(), `Lý lịch phương tiện · ${x.v.plate}`, `LLPT_${slug(x.v.plate)}.pdf`, await logoPages(pages), `Lý lịch phương tiện · sig:${paperSig(pages)}`, `llpt:${x.v.id}`);
 }

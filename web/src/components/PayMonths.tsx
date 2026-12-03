@@ -1,6 +1,6 @@
 // Đóng BHXH & lương chuyển khoản theo tháng (như Cài đặt của app cũ): chọn tháng, tick người đóng BHXH, nhập lương chuyển khoản
 // và mức lương đóng BHXH; sửa xong tự lưu. Lưu bảng thành PDF vào Năm › Tài chính - Kế toán › BHXH & lương chuyển khoản.
-import { letterhead, loadBrand } from '../lib/brand';
+import { letterhead, loadBrand, logoPages } from '../lib/brand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MonthPicker } from './MonthPicker';
 import { today } from './Documents';
@@ -103,7 +103,7 @@ export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: 
     try {
       resetFolders();
       await savePdf([y, 'Tài chính - Kế toán', 'BHXH & lương chuyển khoản'], `BHXH và lương chuyển khoản tháng ${mo}/${y}`, `BHXH-LuongCK-${month}.pdf`,
-        [{ html: await html(), land: false }], `Bảng tháng ${mo}/${y}`, `bhxh:${month}`);
+        await logoPages([{ html: await html(), land: false }]), `Bảng tháng ${mo}/${y}`, `bhxh:${month}`);
       toast('ok', `Đã lưu bảng tháng ${mo}/${y} vào hồ sơ`);
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
@@ -143,7 +143,7 @@ export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: 
           </tbody>
         </table>
       </div>
-      {view && <PaperView title={`BHXH & lương chuyển khoản tháng ${mo}/${y}`} pages={[{ html: view, land: false }]} onClose={() => setView(null)} />}
+      {view && <PaperView title={`BHXH & lương chuyển khoản tháng ${mo}/${y}`} pages={[{ html: view, land: false }]} onClose={() => setView(null)} logoPref />}
     </section>
   );
 }

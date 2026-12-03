@@ -1,14 +1,14 @@
 // Bán vé / Gửi hàng: chọn tuyến bằng ô thả xuống hoặc bằng thẻ tuyến (như app cũ). Không có "Tất cả tuyến" để tránh đặt nhầm tuyến.
 import { useState } from 'react';
 
-export type RouteView = 'o' | 'the' | '3d';
+export type RouteView = 'o' | 'the';
 const KEY = 'tms.ban_ve.kieu_tuyen';
 const read = (): RouteView => { try { return localStorage.getItem(KEY) === 'the' ? 'the' : 'o'; } catch { return 'o'; } };
 
 /** Kiểu chọn tuyến dùng chung cho Bán vé và Gửi hàng, nhớ trên máy */
 export function useRouteView(): [RouteView, (v: RouteView) => void] {
   const [v, setV] = useState<RouteView>(read);
-  return [v, (x) => { setV(x); if (x === '3d') return; try { localStorage.setItem(KEY, x); } catch { /* trình duyệt chặn lưu: chỉ đổi trong phiên */ } }];   // 3D không nhớ: lần sau vẫn mở 2D
+  return [v, (x) => { setV(x); try { localStorage.setItem(KEY, x); } catch { /* trình duyệt chặn lưu: chỉ đổi trong phiên */ } }];
 }
 
 export function RouteViewToggle({ view, onChange }: { view: RouteView; onChange: (v: RouteView) => void }) {
@@ -16,7 +16,6 @@ export function RouteViewToggle({ view, onChange }: { view: RouteView; onChange:
     <div className="seg vx-rv" role="group" aria-label="Kiểu chọn tuyến">
       <button type="button" className={view === 'o' ? 'on' : ''} aria-pressed={view === 'o'} onClick={() => onChange('o')}>Ô chọn</button>
       <button type="button" className={view === 'the' ? 'on' : ''} aria-pressed={view === 'the'} onClick={() => onChange('the')}>Thẻ tuyến</button>
-      <button type="button" className={view === '3d' ? 'on' : ''} aria-pressed={view === '3d'} onClick={() => onChange('3d')}>Mô phỏng 3D</button>
     </div>
   );
 }

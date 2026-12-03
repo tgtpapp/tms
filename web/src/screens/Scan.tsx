@@ -44,6 +44,8 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   const [aiMode, setAiMode] = useState(() => pref('ai', 'auto'));
   const [review, setReview] = useState(-1);
   const [camOn, setCamOn] = useState(false);
+  // máy quét đang mở: không hiện thông báo thành công (thông báo che nút chụp); lỗi vẫn hiện
+  const camOpenRef = useRef(false); camOpenRef.current = camOn;
   const [doc, setDoc] = useState<{ v: DocRead | null; err?: string; by?: string } | null>(null);
   const [printing, setPrinting] = useState<string[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -214,7 +216,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       await drive({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
         expires_on: null, note: `Scan tài liệu · ${job.n} trang`, replace_id: null });
     }
-    toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
+    if (!camOpenRef.current) toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
   }
 
   /** Lái xe / nhân viên lưu lệnh vận chuyển: máy chủ cho AI đọc trang đầu, đúng là lệnh thì tự đặt tên + thư mục rồi lưu */

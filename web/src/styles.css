@@ -2214,16 +2214,20 @@ body.has-music-big .content { padding-bottom: 270px; }
 }
 
 /* ===== Tài khoản → Tùy chỉnh icon ===== */
-.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 4px; }
-.ip-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; text-align: left; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 8px 0 4px; }
+.ip-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; text-align: left; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
 .ip-card:hover { border-color: var(--primary); }
 .ip-card.on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
 .ip-card b { font-size: .98rem; }
 .ip-card small { color: var(--muted); line-height: 1.4; }
-.ip-prev { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; width: 100%; padding: 12px; border-radius: var(--radius-s); background: var(--surface-2, #f1f5f9); }
+/* Một hàng 6 icon mẫu, các ô đều nhau */
+.ip-prev { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-items: center; justify-items: center; width: 100%; box-sizing: border-box; padding: 10px 6px; border-radius: var(--radius-s); background: var(--surface-2, #f1f5f9); }
 .ip-prev i { font-size: 22px; color: #334155; line-height: 1; }
 html[data-mode='dark'] .ip-prev i { color: #e2e8f0; }
-/* Đa sắc phân nhóm: mỗi nhóm một màu (sidebar: màu của nhóm mục; xem trước: màu mẫu) */
-html[data-icon-pack='colored'] .side-link .fi,
-[data-ip-prev='colored'] i { color: var(--ic, currentColor); }
-html[data-icon-pack='colored'] .side-link.on .fi { color: #fff; }
+/* Bộ đa sắc: mỗi nhóm chức năng một màu (màu gán sẵn trong style của từng mẫu) */
+[data-ip-prev='colored'] i { color: var(--ic, #334155); }
+
+/* Thanh bên: 3 bộ không đa sắc dùng cùng một tông trung tính; chỉ mục đang chọn nổi bật */
+html:not([data-icon-pack='colored']) .side-link .fi { background: #334155; color: #fff; }
+html:not([data-icon-pack='colored']) .side-link.on .fi { background: #fff; color: var(--primary); }
+html:not([data-icon-pack='colored']) .nav-rip { background: #475569; }

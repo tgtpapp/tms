@@ -8,11 +8,7 @@ import { setFavicon, splashBrand } from './lib/brand';
 import { installErrorLog } from './lib/support';
 import { newVersionAvailable } from './lib/version';
 import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao tác bán vé, xếp chuyến…
-import '@flaticon/flaticon-uicons/css/regular/rounded.css';   // bộ biểu tượng Uicons (Flaticon) – kiểu Regular Rounded (mặc định)
-// Các bộ icon khác (Tài khoản → Tùy chỉnh icon): Regular Straight, Solid Rounded, Bold Rounded
-import '@flaticon/flaticon-uicons/css/regular/straight.css';
-import '@flaticon/flaticon-uicons/css/solid/rounded.css';
-import '@flaticon/flaticon-uicons/css/bold/rounded.css';
+// Biểu tượng Flaticon (Uicons) dạng SVG cho 4 bộ (Tài khoản → Tùy chỉnh icon); sinh bởi scripts/gen-icon-svgs.py
 import './iconPacks.css';
 import './styles.css';
 initPwa();

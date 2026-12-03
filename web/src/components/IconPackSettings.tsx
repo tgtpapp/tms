@@ -1,11 +1,16 @@
 // Tab Tài khoản → Tùy chỉnh icon: chọn bộ icon của tài khoản đang đăng nhập; đổi là thấy ngay trên toàn giao diện.
 import { useState } from 'react';
-import { ICON_PACKS, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackId } from '../lib/iconPack';
+import { GROUP_COLORS, ICON_PACKS, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackId } from '../lib/iconPack';
 
-/** Vài biểu tượng mẫu để xem trước từng bộ (trong các mục menu) */
-const SAMPLE = ['user', 'ticket', 'calendar', 'bus', 'settings', 'marker', 'folder', 'route'];
-/** Màu của từng nhóm khi chọn "Đa sắc phân nhóm" (theo thứ tự mục xem trước) */
-const SAMPLE_COLOR = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#475569', '#e11d48', '#059669', '#0ea5e9'];
+/** 6 biểu tượng mẫu (một hàng); bộ Đa sắc tô theo nhóm chức năng của chính mục đó */
+const SAMPLE: { icon: string; group: string }[] = [
+  { icon: 'ticket', group: 'Bán vé & điều hành' },
+  { icon: 'calendar', group: 'Bán vé & điều hành' },
+  { icon: 'route', group: 'Danh mục' },
+  { icon: 'bus', group: 'Danh mục' },
+  { icon: 'folder', group: 'Quản trị' },
+  { icon: 'settings', group: 'Quản trị' },
+];
 
 export function IconPackSettings({ userId }: { userId: string | null }) {
   const [cur, setCur] = useState<IconPackId>(() => getIconPack(userId));
@@ -22,8 +27,8 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
         {ICON_PACKS.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} className={cur === p.id ? 'ip-card on' : 'ip-card'} onClick={() => pick(p.id)}>
             <span className="ip-prev" data-ip-prev={p.id}>
-              {SAMPLE.map((n, i) => (
-                <i key={n} className={`fi fi-rr-${n}`} aria-hidden="true" style={p.id === 'colored' ? { ['--ic' as string]: SAMPLE_COLOR[i] } : undefined} />
+              {SAMPLE.map((m) => (
+                <i key={m.icon} className={`fi fi-rr-${m.icon}`} aria-hidden="true" style={p.id === 'colored' ? { ['--ic' as string]: GROUP_COLORS[m.group] } : undefined} />
               ))}
             </span>
             <b>{p.name}{p.id === ICON_PACK_DEF ? ' (mặc định)' : ''}</b>

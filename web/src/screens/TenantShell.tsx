@@ -26,7 +26,7 @@ import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, iosIconFrom } from '../lib/pwa';
-import { applyIconPack, getIconPack } from '../lib/iconPack';
+import { applyIconPack, getIconPack, GROUP_COLORS, NEUTRAL_ICON } from '../lib/iconPack';
 import { EntertainmentScreen } from './Entertainment';
 import { autoArchiveSafety } from '../lib/safety';
 import { RepairsScreen } from './Repairs';
@@ -50,8 +50,6 @@ type Tab = 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'd
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
-const NAV_PAL = ['#ef4444', '#f97316', '#f59e0b', '#22c55e', '#14b8a6', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899', '#84cc16'];
-const navColor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return NAV_PAL[h % NAV_PAL.length]; };
 /** Gợn sóng màu khi bấm mục menu */
 function ripple(e: { clientX: number; clientY: number; currentTarget: HTMLElement }) {
   const a = e.currentTarget, b = a.getBoundingClientRect(), r = document.createElement('span');
@@ -258,7 +256,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
               {shown.filter((t) => t.group === g).map((t) => (
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
                         aria-current={tab === t.key ? 'page' : undefined} title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
-                        style={{ ['--ic' as string]: navColor(t.key) }}
+                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />
                   <span>{t.label}</span>

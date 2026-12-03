@@ -712,8 +712,9 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .doc-big { position: fixed; inset: 0; z-index: 1100; background: #111; display: flex; flex-direction: column; }
 .doc-big-bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; }
 .doc-big-bar b { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-big-pages { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; align-items: center; touch-action: pan-x pan-y pinch-zoom; }
-.doc-big-pages img { width: 100%; max-width: 1000px; height: auto; background: #fff; }
+/* Xem lớn: trang giấy rộng đúng khung (không còn viền đen hai bên); cuộn dọc để xem hết trang */
+.doc-big-pages { flex: 1; overflow: auto; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
+.doc-big-pages img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
 /* Xem trước tệp giấy tờ trong form */
 .fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }
 .fp-grid { align-items: start; }
@@ -1255,7 +1256,7 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
 .scn-stage svg { position: absolute; left: 0; top: 0; touch-action: none; }
 .scn-stage circle { cursor: grab; }
 .scn-res { background: #e5e7eb; border-radius: 8px; padding: 8px; text-align: center; }
-.scn-res img { max-width: 100%; max-height: 70vh; box-shadow: 0 4px 14px rgba(0,0,0,.2); background: #fff; }
+.scn-res img { display: block; width: 100%; max-width: 100%; max-height: none; height: auto; box-shadow: 0 4px 14px rgba(0,0,0,.2); background: #fff; }
 .scn-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .scn-air { background: #0f766e !important; border-color: #0f766e !important; color: #fff !important; }
 .scn-rv { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 10px 14px; margin: 10px 0; color: #065f46; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1426,8 +1427,8 @@ html:not([data-mode='dark']) { --bg: color-mix(in srgb, var(--primary) 5%, #f6f7
 }
 .doc-pv { background: #e5e7eb; border-radius: var(--radius-s); padding: 10px; }
 .doc-pv .vx-tabs { background: var(--surface); border-radius: var(--radius-s); margin-bottom: 10px; }
-.doc-pv .lenh.dp { zoom: .62; box-shadow: 0 2px 10px rgba(0, 0, 0, .15); margin: 0 auto 14px; }
-@media (max-width: 1099px) { .doc-pv .lenh.dp { zoom: .45; } }
+/* Zoom theo chiều rộng khung xem: Docs.tsx (fitPv) đặt inline zoom để trang vừa khung, không còn zoom cố định */
+.doc-pv .lenh.dp { box-shadow: 0 2px 10px rgba(0, 0, 0, .15); margin: 0 auto 14px; }
 
 /* Bảng giá vé (như app cũ) */
 .bg-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }

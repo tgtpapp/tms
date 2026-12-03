@@ -1,6 +1,6 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
 // không trùng; số đã hủy / đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Hủy: giữ dòng để tra cứu, số trống lại. Xóa: bỏ hẳn.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
 import { WordEditor } from '../components/WordEditor';
@@ -296,11 +296,32 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     void loadDocCtx(tenantId, me, fStaff || null, fGd).then((x) => { if (on) setPctx(x); }).catch(() => undefined);
     return () => { on = false; };
   }, [fOpen, fStaff, fGd, tenantId, me]);
+  // Khung xem trước: mỗi trang thu/phóng vừa đúng bề ngang khung (không còn zoom cố định → không viền trống hai bên)
+  const pvBox = useRef<HTMLElement | null>(null);
+  const fitPv = useCallback(() => {
+    const box = pvBox.current;
+    if (!box) return;
+    const cs = getComputedStyle(box), room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    box.querySelectorAll<HTMLElement>(':scope > .lenh.dp').forEach((el) => {
+      el.style.zoom = '1';
+      el.style.maxWidth = 'none';   // .lenh có max-width:100% → phải bỏ để đo đúng khổ giấy thật
+      const w = el.offsetWidth;
+      el.style.maxWidth = '';
+      el.style.zoom = w > room && room > 0 ? String(room / w) : '1';
+    });
+  }, []);
+  const setPvBox = useCallback((el: HTMLElement | null) => { pvBox.current = el; fitPv(); }, [fitPv]);
   const livePages = useMemo(() => {
     if (!f || !pctx) return [];
     const tab = f.template === 'giay_xac_nhan' && pvTab === 'bb' && !bbImg ? 'xn' : pvTab;
     try { return docPages(f.template, pendingNo(f), f.signed_on, f.title, f.content, pctx, f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' ? tab : undefined, bbImg); } catch { return []; }
   }, [f, pctx, pvTab, bbImg]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // đo lại khi trang xem trước đổi (nội dung/tab) hoặc khi đổi cỡ màn hình
+  useLayoutEffect(() => {
+    fitPv();
+    window.addEventListener('resize', fitPv);
+    return () => window.removeEventListener('resize', fitPv);
+  }, [fitPv, livePages]);
   const fields = f ? FIELDS[f.template] : [];
   /** Form Nghỉ việc (như app cũ) + sửa tự do từng mẫu */
   function tvForm() {
@@ -471,7 +492,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               <button className="btn primary" disabled={!!busy} onClick={() => void save()}>{f.id ? 'Lưu' : 'Lưu & cấp số'}</button>
             </div>
           </div>
-          <aside className="doc-pv" aria-label="Xem trước">
+          <aside className="doc-pv" aria-label="Xem trước" ref={setPvBox}>
             {f.template === 'giay_xac_nhan' && (
               <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
             )}

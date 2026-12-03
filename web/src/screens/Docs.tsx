@@ -1,5 +1,7 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
 // không trùng; số đã hủy / đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Hủy: giữ dòng để tra cứu, số trống lại. Xóa: bỏ hẳn.
+import { LogoPrefCheck } from '../components/LogoPrefCheck';
+import { useLogoPref } from '../lib/logoPref';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
@@ -9,7 +11,7 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
 import { putFile } from '../lib/fileStore';
 import {
-  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, logoOn, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type OfficialDoc, type Template,
+  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type OfficialDoc, type Template,
 } from '../lib/officialDocs';
 import { TV_HT, TV_LY_DO, earliest, notice, tvFacts } from '../lib/resignation';
 import type { Permissions } from '../lib/permissions';
@@ -288,6 +290,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const pendingNo = (x: Form) => x.number ?? `……/${x.signed_on.slice(0, 4)}/${codeLabel(tplOf(x.template).code)}-…`;
   // Xem trước bên cạnh khi soạn (như app cũ): văn bản 2 phần (đơn + quyết định) xem theo thẻ
   const [pctx, setPctx] = useState<DocCtx | null>(null);
+  const logoChim = useLogoPref();
   const [pvTab, setPvTab] = useState<'don' | 'qd' | 'xn' | 'gt' | 'bb'>('qd');
   const fStaff = f?.staff_id ?? null, fOpen = !!f, fGd = (f?.content.gd_staff_id as string | undefined) || null;
   useEffect(() => {
@@ -315,7 +318,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     if (!f || !pctx) return [];
     const tab = f.template === 'giay_xac_nhan' && pvTab === 'bb' && !bbImg ? 'xn' : pvTab;
     try { return docPages(f.template, pendingNo(f), f.signed_on, f.title, f.content, pctx, f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' ? tab : undefined, bbImg); } catch { return []; }
-  }, [f, pctx, pvTab, bbImg]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f, pctx, pvTab, bbImg, logoChim]);   // eslint-disable-line react-hooks/exhaustive-deps
   // đo lại khi trang xem trước đổi (nội dung/tab) hoặc khi đổi cỡ màn hình
   useLayoutEffect(() => {
     fitPv();
@@ -493,7 +496,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             </div>
           </div>
           <aside className="doc-pv" aria-label="Xem trước" ref={setPvBox}>
-            <label className="check"><input type="checkbox" checked={logoOn(f.content)} onChange={(e) => setC('logo_chim', e.target.checked ? '1' : '0')} /> Chèn logo chìm vào văn bản{pctx && !pctx.logo ? ' (công ty chưa có logo: Cấu hình › Thông tin công ty)' : ''}</label>
+            <LogoPrefCheck />
             {f.template === 'giay_xac_nhan' && (
               <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
             )}

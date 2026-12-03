@@ -1,6 +1,7 @@
 // Giai đoạn 6.4 – Vận tải hợp đồng: hợp đồng, danh sách hành khách, ký / chạy / xong, thu tiền, in.
 // Pháp lý (cần xác minh): bản in là thông tin hợp đồng + danh sách hành khách mang theo xe; mẫu hợp đồng chính thức theo quy định hiện hành cần xác minh.
 import { Modal } from '../components/Modal';
+import { LogoPrefCheck } from '../components/LogoPrefCheck';
 import { CharterPrint, type CharterDoc } from '../components/CharterPrint';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { errMsg, rpc, supabase } from '../lib/supabase';
@@ -170,6 +171,7 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
           <label>Lộ trình<textarea rows={2} value={edit.f.itinerary} onChange={set('itinerary')} placeholder="vd Biên Hòa – QL20 – Đà Lạt và ngược lại" /></label>
           <label>Danh sách hành khách (mỗi dòng: Họ tên - SĐT - năm sinh)<textarea rows={5} value={edit.f.pax} onChange={set('pax')} /></label>
           <label>Ghi chú<input value={edit.f.note} onChange={set('note')} /></label>
+          <LogoPrefCheck />
           <div className="actions">
             <button className="btn primary">Lưu hợp đồng</button>
             <button type="button" className="btn link" onClick={() => setEdit(null)}>Thôi</button>

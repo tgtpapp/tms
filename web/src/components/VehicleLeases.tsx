@@ -2,6 +2,7 @@
 // CCCD, chữ ký chủ xe để trống được, bổ sung sau (sửa hợp đồng). Lưu xong tự lưu PDF vào hồ sơ từng xe + Lưu trữ hồ sơ.
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from './Modal';
+import { LogoPrefCheck } from './LogoPrefCheck';
 import { PaperView, type Me } from './ProfilePapers';
 import { fmtDate, Scanner, today, type Scanned } from './Documents';
 import { Cropper } from './Cropper';
@@ -215,6 +216,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
               <label>Số tài khoản (Bên B)<input inputMode="numeric" value={f.dir.bank_account} onChange={(e) => setF({ ...f, dir: { ...f.dir, bank_account: e.target.value } })} /></label>
               <label>Ngân hàng (Bên B)<input value={f.dir.bank_name} onChange={(e) => setF({ ...f, dir: { ...f.dir, bank_name: e.target.value } })} /></label>
             </div>
+            <LogoPrefCheck />
             <div className="actions">
               <button type="button" className="btn primary" disabled={!!busy} onClick={() => void save()}>{busy || (f.id ? 'Lưu hợp đồng' : 'Lập & cấp số')}</button>
               <button type="button" className="btn link" disabled={!!busy} onClick={() => setF(null)}>Thôi</button>

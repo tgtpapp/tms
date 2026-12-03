@@ -193,6 +193,11 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 @media print {
   .wm-sheet { min-height: 280mm !important; }
 }
+/* Logo chìm trang React (hợp đồng chuyến): nằm dưới chữ, căn giữa trang A4 */
+.wm-page { position: relative; isolation: isolate; min-height: 297mm; }
+.wm-layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: -1; pointer-events: none; }
+.wm-layer img { width: 84mm; height: auto; max-height: 150mm; object-fit: contain; opacity: .1; }
+@media print { .wm-page { min-height: 280mm !important; } }
 
 /* Vé nhiệt */
 .ve-list { display: flex; flex-direction: column; gap: 12px; align-items: center; }

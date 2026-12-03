@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { signatureUrl } from '../lib/documents';
 import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
+import { useBrand } from '../lib/brand';
+import { useLogoPref } from '../lib/logoPref';
+import { LogoPrefCheck } from './LogoPrefCheck';
 import { moneyWords } from '../lib/vnWords';
 
 export interface CharterDoc {
@@ -44,6 +47,10 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
   const [ex, setEx] = useState<Extra | null>(null);
   // Chữ ký giám đốc / lái xe luôn có sẵn; con dấu mặc định không chèn, tích chọn mới chèn
   const [stamp, setStamp] = useState(false);
+  // Logo chìm theo tùy chọn chung (ô Chèn logo chìm trên thanh in); trang có logo được căn giữa A4
+  const logoOn = useLogoPref(), brand = useBrand();
+  const wmCls = logoOn && brand?.logo ? ' wm-page' : '';
+  const wmLayer = logoOn && brand?.logo ? <div className="wm-layer" aria-hidden="true"><img src={brand.logo} alt="" /></div> : null;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void (async () => {
@@ -87,6 +94,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
       <div className="lenh-bar no-print">
         <b>{docs.length === 1 ? `Hợp đồng ${docs[0].contract_no}` : `${docs.length} hợp đồng`}</b>
         <label className="check"><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} /> Chèn con dấu</label>
+        <LogoPrefCheck />
         <button className="btn small primary" disabled={!co || !ex} onClick={() => window.print()}>In / lưu PDF</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
@@ -104,7 +112,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
           const rh = `${Math.max(5, Math.min(11, 150 / rows)).toFixed(1)}mm`;
           return [
             /* ---------------- Trang 1: Hợp đồng ---------------- */
-            <div key={`${c.id}-hd`} className="lenh hdvc hdvc1">
+            <div key={`${c.id}-hd`} className={`lenh hdvc hdvc1${wmCls}`}>{wmLayer}
               <div className="lenh-head">
                 <div className="c"><b>{coName}</b><div>Số: {c.contract_no}</div></div>
                 {quocHieu}
@@ -163,7 +171,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
 
             /* ---------------- Trang 2: Danh sách hành khách ---------------- */
-            <div key={`${c.id}-ds`} className="lenh hdvc">
+            <div key={`${c.id}-ds`} className={`lenh hdvc${wmCls}`}>{wmLayer}
               <h2 className="c">PHỤ LỤC 01: DANH SÁCH HÀNH KHÁCH</h2>
               <p className="c"><i>(Kèm theo Hợp đồng vận chuyển hành khách số {c.contract_no} ngày {c.signed_on ? dmy(c.signed_on) : dots(10)})</i></p>
               <p>Đơn vị vận tải (Bên A): <b>{coName}</b><br />
@@ -186,7 +194,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
 
             /* ---------------- Trang 3: Lệnh vận chuyển ---------------- */
-            <div key={`${c.id}-lvc`} className="lenh hdvc">
+            <div key={`${c.id}-lvc`} className={`lenh hdvc${wmCls}`}>{wmLayer}
               {quocHieu}
               <p style={{ marginTop: 10 }}><b>TÊN ĐƠN VỊ VẬN TẢI: {coName}</b><br />
                 Địa chỉ: <V v={co.address} n={40} /> · Số điện thoại: <V v={co.phone} /><br />

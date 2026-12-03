@@ -95,6 +95,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
 
   /* ---------- thêm trang: nhận khung trên máy (lần lượt), chế độ Tự động thì AI dò lại cho chuẩn ---------- */
   const queue = useRef<Page[]>([]), qBusy = useRef(false);
+  const autoSaveRef = useRef<((p: Page) => void) | undefined>(undefined);
   const runQ = useCallback(() => {
     if (qBusy.current) return;
     const p = queue.current.shift();
@@ -105,12 +106,24 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       p.pending = false; p.thumb = null; qBusy.current = false; redraw();
       // dò kém mà AI cũng không cứu được → mở ngay trang đó để người dùng kéo góc
       const showWeak = () => { const at = P.current.indexOf(p); if (p.weak && at >= 0) { setCur(at); redraw(); } };
-      if (aiMode === 'auto' && canAI) void aiQuad(p, false).then((ok) => { if (ok) { save(); redraw(); } else showWeak(); });
-      else showWeak();
+      // Đơn + Tự động: dò xong và khung ổn thì lưu luôn (không qua bước duyệt); dò kém thì giữ lại để người dùng kéo góc
+      const autoDone = () => { if (p.autoSave && !p.weak) { p.autoSave = false; autoSaveRef.current?.(p); } };
+      if (aiMode === 'auto' && canAI) void aiQuad(p, false).then((ok) => { if (ok) { save(); redraw(); autoDone(); } else showWeak(); });
+      else { showWeak(); autoDone(); }
       runQ();
     }, 30);
   }, [aiMode, aiQuad, canAI, redraw, save]);
-  const enqueue = useCallback((src: HTMLCanvasElement) => { const p: Page = { src, q: fullQuad(src), f: 'magic', pending: true }; P.current.push(p); queue.current.push(p); runQ(); }, [runQ]);
+  const enqueue = useCallback((src: HTMLCanvasElement, auto = false) => { const p: Page = { src, q: fullQuad(src), f: 'magic', pending: true, autoSave: auto }; P.current.push(p); queue.current.push(p); runQ(); }, [runQ]);
+  /** Lưu đúng 1 trang vừa chụp (Đơn + Tự động), chạy nền; không đụng các trang khác đang duyệt */
+  function saveShotNow(p: Page) {
+    if (!P.current.includes(p)) return;
+    const job: SaveJob = { id: ++jobSeq.current, pages: [p], name: defaultName(), folder: '', fmt, quality, n: 1, label: 'Thư mục gốc' };
+    P.current = P.current.filter((x) => x !== p);
+    setCur(P.current.length - 1); setReview(-1); save(); redraw();
+    queueSave(job);
+    toast('ok', 'Đã chụp, đang lưu vào hồ sơ ở nền. Mời chụp tiếp');
+  }
+  autoSaveRef.current = saveShotNow;
   const afterAdd = useCallback((n0: number) => { if (P.current.length > n0) { setCur(n0); setReview(aiMode === 'tay' ? n0 : -1); } redraw(); }, [aiMode, redraw]);
   async function addFiles(list: FileList | File[] | null) {
     const files = [...(list ?? [])].filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
@@ -466,7 +479,7 @@ function DocView({ v, by, suffix, path, canSave, onName, onFolder }: { v: DocRea
 }
 
 /** Máy quét trong app: camera toàn màn hình, khung xanh bám mép giấy, Đơn (chụp 1 tấm rồi chỉnh) / Hàng loạt (chụp liên tục) */
-function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string; onMode: (m: string) => void; aiMode: string; onShot: (c: HTMLCanvasElement) => void; onClose: (n0: number) => void; start: number }) {
+function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string; onMode: (m: string) => void; aiMode: string; onShot: (c: HTMLCanvasElement, auto?: boolean) => void; onClose: (n0: number) => void; start: number }) {
   const toast = useToast();
   const video = useRef<HTMLVideoElement>(null), ov = useRef<HTMLCanvasElement>(null), flash = useRef<HTMLDivElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -515,8 +528,9 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
     const fl = flash.current; if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
     try { navigator.vibrate?.(30); } catch { /* máy không rung */ }
     const c = fit(f, MAX);
-    onShot(c); setCount((x) => x + 1); setLast(fit(c, 120).toDataURL('image/jpeg', 0.7));
-    if (mode === 'don') close();
+    const auto = mode === 'don' && aiMode === 'auto';
+    onShot(c, auto); setCount((x) => x + 1); setLast(fit(c, 120).toDataURL('image/jpeg', 0.7));
+    if (mode === 'don' && !auto) close();   // Đơn + Tự động: giữ máy mở để chụp tiếp tài liệu sau
   }
   async function toggleTorch() {
     const tr = stream.current?.getVideoTracks()[0]; if (!tr) return;

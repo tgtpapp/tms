@@ -414,7 +414,7 @@ export function applyFilter(c: HTMLCanvasElement, mode: Filter): HTMLCanvasEleme
   return c;
 }
 
-export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; weak?: boolean; mesh?: Pt[]; thumb?: string | null }
+export interface Page { src: HTMLCanvasElement; q: Quad; f: Filter; pending?: boolean; touched?: boolean; ai?: boolean; weak?: boolean; mesh?: Pt[]; thumb?: string | null; autoSave?: boolean }
 /** Trang kết quả: nắn phẳng + làm rõ, cạnh dài tối đa max px */
 export const render = (pg: Page, max: number) => applyFilter(warp(pg.src, pg.q, max, pg.mesh), pg.f);
 export function thumbOf(pg: Page): string {

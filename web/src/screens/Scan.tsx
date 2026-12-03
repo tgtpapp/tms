@@ -285,7 +285,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
         <div className="scn-ed">
           <section className="card scn-col">
             <div className="scn-h">1. Chỉnh khung giấy <small>kéo 4 góc tròn cho khớp mép giấy{pg.ai ? ' · AI đã dò khung' : ''}</small></div>
-            {pg.weak && <div className="scn-weak">⚠ Chưa chắc khung giấy (có thể lấy cả nền hoặc lệch mép). Hãy kéo 4 góc tròn cho khớp mép giấy trước khi lưu.</div>}
+            {pg.weak && <div className="scn-weak">⚠ Chưa chắc khung giấy (khung có thể chưa khớp mép tờ giấy). Hãy kéo 4 góc tròn cho khớp mép giấy trước khi lưu.</div>}
             <Stage key={`${cur}-${pg.src.width}x${pg.src.height}-${pg.mesh ? 'm' : 'q'}`} page={pg} onChange={() => touch(pg)} />
             <div className="scn-tools">
               {canAI && <button type="button" className="btn small primary" onClick={() => { setBusy('AI đang dò khung…'); void aiQuad(pg, true).then((ok) => { setBusy(null); if (ok) { toast('ok', 'AI đã dò khung giấy'); touch(pg); } }); }}>🤖 AI dò khung</button>}

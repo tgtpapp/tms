@@ -106,7 +106,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       p.pending = false; p.thumb = null; qBusy.current = false; redraw();
       // dò kém mà AI cũng không cứu được → mở ngay trang đó để người dùng kéo góc
       const showWeak = () => { const at = P.current.indexOf(p); if (p.weak && at >= 0) { setCur(at); redraw(); } };
-      // Đơn + Tự động: dò xong và khung ổn thì lưu luôn (không qua bước duyệt); dò kém thì giữ lại để người dùng kéo góc
+      // Đơn: dò xong và khung ổn thì lưu luôn (cả Tự động lẫn Thủ công); dò kém thì giữ lại để người dùng kéo góc
       const autoDone = () => { if (p.autoSave && !p.weak) { p.autoSave = false; autoSaveRef.current?.(p); } };
       if (aiMode === 'auto' && canAI) void aiQuad(p, false).then((ok) => { if (ok) { save(); redraw(); autoDone(); } else showWeak(); });
       else { showWeak(); autoDone(); }
@@ -528,9 +528,9 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
     const fl = flash.current; if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
     try { navigator.vibrate?.(30); } catch { /* máy không rung */ }
     const c = fit(f, MAX);
-    const auto = mode === 'don' && aiMode === 'auto';
+    const auto = mode === 'don';
     onShot(c, auto); setCount((x) => x + 1); setLast(fit(c, 120).toDataURL('image/jpeg', 0.7));
-    if (mode === 'don' && !auto) close();   // Đơn + Tự động: giữ máy mở để chụp tiếp tài liệu sau
+    if (mode === 'don' && !auto) close();   // Đơn: giữ máy mở để chụp tiếp tài liệu sau (đã tự lưu, dò kém thì vẫn hiện để sửa)
   }
   async function toggleTorch() {
     const tr = stream.current?.getVideoTracks()[0]; if (!tr) return;

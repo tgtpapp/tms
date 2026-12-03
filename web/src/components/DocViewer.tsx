@@ -1,6 +1,6 @@
 // Xem hồ sơ như app cũ: cửa sổ có tiêu đề, ảnh xem trước của tài liệu, nút "Xem lớn", "Tải về", "Đóng".
 // PDF scan / PDF do app tạo: lấy ảnh từng trang (JPEG) ngay trong file để xem trước, không cần thư viện.
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { pdfPageImages } from '../lib/pdfImages';
 import { pdfAllPages, pdfThumb } from '../lib/pdfRender';
 import { Modal } from './Modal';
@@ -58,26 +58,10 @@ export function PdfPages({ bytes, url, name }: { bytes: Uint8Array; url: string;
   return <div className="doc-big-pages">{pages.map((p, i) => <img key={i} src={p} alt={`Trang ${i + 1}`} />)}</div>;
 }
 
-const A4 = 210 / 297;
-/** Tỷ lệ rộng/cao của ảnh trang (để khung xem lớn đúng khổ giấy). Chưa đo được thì dùng A4 dọc. */
-export function useRatio(src: string | null | undefined): number {
-  const [r, setR] = useState(A4);
-  useEffect(() => {
-    if (!src) { setR(A4); return; }
-    let alive = true;
-    const im = new Image();
-    im.onload = () => { if (alive && im.naturalWidth && im.naturalHeight) setR(im.naturalWidth / im.naturalHeight); };
-    im.src = src;
-    return () => { alive = false; };
-  }, [src]);
-  return r;
-}
-
-/** Xem lớn: khung nổi giữa trang hiện tại (không mở tab, không chuyển trang), tối đa 90vw × 90vh, đúng tỷ lệ giấy; Đóng / Esc / bấm nền để thu lại. */
-export function BigDialog({ title, name, ratioSrc, pages, bytes, url, download, onClose }: {
-  title: string; name: string; ratioSrc?: string | null; pages: string[]; bytes?: Uint8Array | null; url: string; download: React.ReactNode; onClose: () => void;
+/** Xem lớn: khung nổi giữa trang hiện tại (không mở tab, không chuyển trang), rộng tới 1100px, cao 88vh; thanh tiêu đề cố định, trang cuộn bên trong; Đóng / Esc / bấm nền để thu lại. */
+export function BigDialog({ title, name, pages, bytes, url, download, onClose }: {
+  title: string; name: string; pages: string[]; bytes?: Uint8Array | null; url: string; download: React.ReactNode; onClose: () => void;
 }) {
-  const r = useRatio(ratioSrc ?? pages[0] ?? null);
   // Khung PDF của trình duyệt: canh vừa bề ngang (không còn dải tối hai bên)
   const viewUrl = url.includes('#') ? url : `${url}#view=FitH`;
   useEffect(() => {
@@ -87,7 +71,7 @@ export function BigDialog({ title, name, ratioSrc, pages, bytes, url, download, 
   }, [onClose]);
   return (
     <div className="doc-big-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="doc-big" role="dialog" aria-modal="true" aria-label={title} style={{ '--r': r } as CSSProperties}>
+      <div className="doc-big" role="dialog" aria-modal="true" aria-label={title}>
         <div className="doc-big-bar"><b>{title}</b>{download}<button type="button" className="btn small" onClick={onClose}>Đóng</button></div>
         {bytes ? <PdfPages bytes={bytes} url={viewUrl} name={name} />
           : pages.length ? <div className="doc-big-pages">{pages.map((p, i) => <img key={i} src={p} alt={`Trang ${i + 1}`} />)}</div>

@@ -72,7 +72,7 @@ export function FilePreviews({ files = [], blobs = [] }: { files?: string[]; blo
         ))}
       </div>
       {big && (
-        <BigDialog title={big.name} name={big.name} ratioSrc={big.pages[0] ?? big.thumb} pages={big.pages} bytes={big.bytes} url={big.url} onClose={() => setBig(null)}
+        <BigDialog title={big.name} name={big.name} pages={big.pages} bytes={big.bytes} url={big.url} onClose={() => setBig(null)}
           download={<a className="btn small" href={big.url} target="_blank" rel="noopener noreferrer" download>Tải về</a>} />
       )}
     </>

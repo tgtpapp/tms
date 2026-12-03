@@ -23,21 +23,25 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref }: { title:
   const logoOn = useLogoPref(), logo = useBrand()?.logo;
   const showPages = logoPref && logoOn && logo ? pages.map((p) => ({ ...p, html: watermarkPage(p.html, logo, !!p.land) })) : pages;
   // 1) Nội dung rộng hơn trang (bảng nhiều cột): thu nhỏ vừa khổ giấy – in ra không bị cắt.
-  // 2) Màn hình hẹp (điện thoại): thu cả trang vừa bề ngang màn hình, giữ đúng khổ A4 (in vẫn đúng cỡ thật).
+  // 2) Cửa sổ rộng tới 1100px (96vw) trên máy tính: phóng trang A4 vừa bề ngang cửa sổ cho rõ chữ; điện thoại: thu vừa màn hình.
+  // Chỉ đổi zoom trên màn hình (quy tắc @media print đặt lại 1): nội dung và in luôn cỡ thật.
   useLayoutEffect(() => {
     const el = stack.current;
     if (!el) return;
     const fit = () => {
-      el.style.zoom = '1';
+      const pages = [...el.querySelectorAll<HTMLElement>(':scope > .lenh')];
+      pages.forEach((x) => { x.style.zoom = '1'; });
       el.querySelectorAll<HTMLElement>(':scope > .lenh > .dp-fit').forEach((x) => {
         x.style.zoom = '1';
         const w = x.clientWidth, sw = x.scrollWidth;
         if (sw > w + 1) x.style.zoom = String(Math.max(0.45, w / sw));
       });
-      const page = Math.max(...[...el.querySelectorAll<HTMLElement>(':scope > .lenh')].map((x) => x.offsetWidth), 1);
+      const page = Math.max(...pages.map((x) => x.offsetWidth), 1);
       const cs = getComputedStyle(el), padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);   // khung trắng quanh trang
-      const room = (el.parentElement?.clientWidth ?? window.innerWidth) - 8;
-      el.style.zoom = String(Math.min(1, room / (page + padX)));
+      const mobile = window.innerWidth <= 600;
+      const avail = mobile ? (el.parentElement?.clientWidth ?? window.innerWidth) - 8 : Math.min(1100, window.innerWidth * 0.96);
+      const z = Math.min(mobile ? 1 : 1.45, Math.max(0.3, (avail - padX) / page));
+      pages.forEach((x) => { x.style.zoom = String(z); });
     };
     fit();
     const imgs = [...el.querySelectorAll('img')];

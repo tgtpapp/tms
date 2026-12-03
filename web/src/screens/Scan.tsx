@@ -215,11 +215,10 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     });
   }
   function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
-  /** Chỉ giữ 1 bản đang dùng cho cùng tên (mã lệnh) trong cùng thư mục: bản vừa lưu là bản mới nhất, các bản còn lại ẩn. */
-  async function keepNewestLenh(folder: string | null, name: string, newId: string): Promise<void> {
-    let q = supabase.from('archive_items').select('id').eq('kind', 'file').eq('name', name).eq('is_old', false)
+  /** Chỉ giữ 1 bản đang dùng cho cùng mã lệnh (tên …/LVC-TGTP) trên MỌI thư mục: bản vừa lưu là bản mới nhất, các bản còn lại ẩn. */
+  async function keepNewestLenh(name: string, newId: string): Promise<void> {
+    const q = supabase.from('archive_items').select('id').eq('kind', 'file').eq('name', name).eq('is_old', false)
       .order('created_at', { ascending: false }).order('id', { ascending: false });
-    q = folder ? q.eq('folder_id', folder) : q.is('folder_id', null);
     const live = ((await q).data ?? []) as { id: string }[];
     const old = live.map((x) => x.id).filter((id) => id !== newId);
     if (old.length) await supabase.from('archive_items').update({ is_old: true, replaced_by: newId }).in('id', old);
@@ -239,7 +238,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       const r = await drive<{ id: string }>({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
         expires_on: null, note: `Scan tài liệu · ${job.n} trang`, replace_id: null });
       // Lệnh vận chuyển (mã …/LVC-TGTP): cùng mã trong cùng thư mục chỉ giữ bản MỚI NHẤT, các bản cũ ẩn thành bản cũ (như lưu PDF hồ sơ)
-      if (/LVC-TGTP$/i.test(hsName)) await keepNewestLenh(fd || null, hsName, r.id);
+      if (/LVC-TGTP$/i.test(hsName)) await keepNewestLenh(hsName, r.id);
     }
     if (!camOpenRef.current) toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
   }

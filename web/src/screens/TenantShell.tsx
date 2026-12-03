@@ -26,6 +26,7 @@ import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, iosIconFrom } from '../lib/pwa';
+import { applyIconPack, getIconPack } from '../lib/iconPack';
 import { EntertainmentScreen } from './Entertainment';
 import { autoArchiveSafety } from '../lib/safety';
 import { RepairsScreen } from './Repairs';
@@ -77,6 +78,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Phiếu đổ dầu lái xe gửi đang chờ duyệt: biểu tượng Nhiên liệu nhấp nháy đỏ đến khi duyệt / bỏ hết
   const [fuelWait, setFuelWait] = useState(0);
   const avas = useAvatars(ctx.tenant_id);
+  // Bộ icon của tài khoản này (Tài khoản → Tùy chỉnh icon) áp dụng cho toàn giao diện
+  useEffect(() => { applyIconPack(getIconPack(ctx.user_id)); }, [ctx.user_id]);
   // Ảnh chia sẻ từ Zalo vào app: văn phòng (quyền thêm phiếu nhiên liệu) → tạo phiếu từ ảnh; lái xe → báo đổ dầu
   const [share, setShare] = useState<{ to: 'fuel' | 'driver'; files: File[] } | null>(null);
   const [shareMsg, setShareMsg] = useState('');

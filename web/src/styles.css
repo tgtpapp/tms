@@ -592,11 +592,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .hs-fc small { color: var(--muted); }
 .hs-tbl td { vertical-align: top; }
 .hs-ic { font-size: 1.2rem; width: 28px; }
-.hs-act { white-space: nowrap; min-width: 336px; }
-/* Các nút thao tác: cùng kích thước, xếp lưới 3 cột (máy tính, máy tính bảng); nút liên kết có viền để cùng kiểu */
-.hs-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.hs-act .btn { margin: 0; width: 100%; display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; white-space: nowrap; }
-.hs-act .btn.link { border: 1px solid var(--input-line); background: var(--surface); }
+.hs-act { min-width: 0; }
+/* Các nút thao tác: cùng kích thước, xếp lưới 3 cột vừa khung ô; nút liên kết có viền để cùng kiểu với nút khác */
+.hs-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.hs-acts .btn { margin: 0; width: 100%; display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; white-space: nowrap; }
+.hs-acts .btn.link { border: 1px solid var(--input-line); background: var(--surface); }
 /* Điện thoại: mỗi hồ sơ thành một thẻ; tên ở dòng đầu, thông tin phụ ở dòng sau, nút 3 cột đều nhau */
 @media (max-width: 640px) {
   .hs-tbl thead { display: none; }
@@ -609,8 +609,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
   .hs-tbl td:nth-child(3) { grid-column: 2; grid-row: 2; }
   .hs-tbl td:nth-child(4) { grid-column: 3; grid-row: 2; }
   .hs-tbl td:nth-child(5) { grid-column: 2 / 5; grid-row: 3; }
-  .hs-tbl td.hs-act { grid-column: 1 / 5; grid-row: 4; min-width: 0; white-space: normal; }
-  .hs-act .btn { font-size: 0.85rem; min-height: 40px; }
+  .hs-tbl td.hs-act { grid-column: 1 / 5; grid-row: 4; }
+  .hs-acts .btn { font-size: 0.85rem; min-height: 40px; }
 }
 .hs-old { opacity: .6; }
 .hs-nm { padding: 0; text-align: left; }

@@ -279,7 +279,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
       <td className="small">{size(it.size_bytes)}</td>
       <td>{hanBadge(it)}</td>
       <td className="small muted">{it.created_by ? people[it.created_by] ?? '' : ''}<br />{when(it.created_at)}</td>
-      <td className="hs-act">
+      <td className="hs-act"><div className="hs-acts">
         <button type="button" className="btn small" onClick={() => void view(it, it.kind === 'file')}>{it.kind === 'link' ? 'Mở' : 'Tải xuống'}</button>
         {it.drive_url && <a className="btn small link" href={it.drive_url} target="_blank" rel="noopener noreferrer">Drive</a>}
         {canEdit && (
@@ -293,7 +293,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
             <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delI', id: it.id })}>Xóa</button>
           </>
         )}
-      </td>
+      </div></td>
     </tr>
   );
 

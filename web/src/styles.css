@@ -189,6 +189,10 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
   .lenh-overlay { position: static; background: none; padding: 0; }
   .no-print { display: none !important; }
 }
+/* Logo chìm của văn bản: khi in, trang không padding, lề in 8 mm → tâm logo đúng giữa tờ giấy */
+@media print {
+  .wm-sheet { min-height: 280mm !important; }
+}
 
 /* Vé nhiệt */
 .ve-list { display: flex; flex-direction: column; gap: 12px; align-items: center; }

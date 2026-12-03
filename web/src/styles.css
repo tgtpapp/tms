@@ -2231,3 +2231,28 @@ html[data-mode='dark'] .ip-prev i { color: #e2e8f0; }
 html:not([data-icon-pack='colored']) .side-link .fi { background: #334155; color: #fff; }
 html:not([data-icon-pack='colored']) .side-link.on .fi { background: #fff; color: var(--primary); }
 html:not([data-icon-pack='colored']) .nav-rip { background: #475569; }
+
+/* ===== Bán vé → Mô phỏng 3D (chỉ xem; CSS 3D, xem components/Sim3D.tsx) ===== */
+.s3 { display: grid; gap: 10px; min-width: 0; }
+.s3-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.s3-top h3 { margin: 0; font-size: 1rem; }
+.s3-stage { position: relative; height: 340px; perspective: 1100px; perspective-origin: 50% 40%; overflow: hidden; border-radius: 12px;
+  border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 15%, #ffffff 0%, #eef2f7 75%); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.s3-stage:active { cursor: grabbing; }
+.s3-scene { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.s3-grp { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
+.s3-p { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(15, 23, 42, .2);
+  font: 700 11px/1.1 system-ui, sans-serif; color: #0f172a; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.s3-p.hit { pointer-events: auto; cursor: pointer; }
+.s3-p.wall { background: rgba(148, 163, 184, .16); }
+.s3-p.glass { background: rgba(186, 230, 253, .3); }
+.s3-p.sel { outline: 3px solid #2563eb; outline-offset: -3px; }
+.s3-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.s3-hint { flex: 1 1 220px; }
+.s3-info { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); display: grid; gap: 4px; font-size: .9rem; }
+.s3-info-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.s3-legend { margin: 0; line-height: 1.9; }
+.s3-trips { display: flex; flex-wrap: wrap; gap: 6px; }
+.s3-trip { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.s3-trip.on { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+@media (max-width: 600px) { .s3-stage { height: 300px; } }

@@ -4,7 +4,8 @@ import { SeatNameCtx, useSeatName, useSeatNames } from '../lib/seatNames';
 import { TripColorPicker } from '../components/TripColorPicker';
 import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
-import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
+import { Sim3D } from '../components/Sim3D';
+import { RouteCards, RouteViewToggle, useRouteView, type RouteView } from '../components/RouteCards';
 import { ParcelsScreen } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
@@ -228,6 +229,9 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   // Luôn đang ở 1 tuyến (không có "Tất cả tuyến" để tránh đặt nhầm tuyến)
   const rfOk = routeOpts.some((o) => o.key === rf) ? rf : (routeOpts[0]?.key ?? '');
   const [rview, setRview] = useRouteView();
+  // Kiểu 2D gần nhất (Ô chọn / Thẻ tuyến): dùng để quay lại từ Mô phỏng 3D
+  const [flatView, setFlatView] = useState<'o' | 'the'>(rview === 'the' ? 'the' : 'o');
+  const changeView = (v: RouteView) => { if (v !== '3d') setFlatView(v); setRview(v); };
   const shownTrips = rfOk ? trips.filter((t) => `${t.route_id}|${t.direction}` === rfOk) : trips;
 
   const canTrip = perms.has('trip.manage');
@@ -320,9 +324,9 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                                 onClose={() => setDead(null)} />}
       <div className="vx" hidden={!!finding.trim()}>
         <aside className="vx-left">
-          <RouteViewToggle view={rview} onChange={setRview} />
+          <RouteViewToggle view={rview} onChange={changeView} />
           <TripColorPicker />
-          {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
+          {rview !== 'the' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
               {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>}
           <div className="vx-cal">
@@ -337,7 +341,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         <div className="vx-right" ref={rightRef}>
           {mode === 'gui' && <ParcelsScreen ctx={ctx} shared={{ day, setDay, rf: rfOk, setRf, tripId, setTripId }} />}
           {mode === 've' && <>
-          {!trip && <section className="card"><p className="muted">Chọn chuyến bên trái để bán vé.</p>{online && <CashToday userId={ctx.user_id} version={version} />}</section>}
+          {!trip && <section className="card"><p className="muted">{rview === '3d' ? 'Chọn chuyến bên trái để xem mô phỏng 3D.' : 'Chọn chuyến bên trái để bán vé.'}</p>{online && <CashToday userId={ctx.user_id} version={version} />}</section>}
           {trip && (
             <SeatNameCtx.Provider value={names.byType(trip.vehicle_type_id)}>
               <TripSell key={trip.id} trip={trip} ctx={ctx} canSell={canSell} canOrder={perms.has('order.add') || perms.has('trip.edit')} canOverride={perms.has('settings.edit')} changeFee={changeFee} routeName={dirName(routes.find((r) => r.id === trip.route_id), trip.direction)}
@@ -346,7 +350,9 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                       otherTrips={trips.filter((x) => x.route_id === trip.route_id && x.direction === trip.direction)}
                       footer={footer} logo={logo} bank={bank} online={online && !cachedAt} queue={mine} onChanged={async () => { setVersion((v) => v + 1); await loadBase(); }}
                       sold={counts[trip.id] ?? 0} total={sellable(trip.vehicle_type_id)} day={day}
-                      cash={online ? <CashToday userId={ctx.user_id} version={version} /> : null} focus={focus} onFocused={() => setFocus(null)} />
+                      cash={online ? <CashToday userId={ctx.user_id} version={version} /> : null} focus={focus} onFocused={() => setFocus(null)}
+                      sim3d={rview === '3d'} onBack={() => setRview(flatView)} backLabel={flatView === 'the' ? 'Thẻ tuyến' : 'Ô chọn'}
+                      onPickTrip={(id) => setTripId(id)} soldOf={(id) => counts[id] ?? 0} totalOf={(t) => sellable(t.vehicle_type_id)} />
             </SeatNameCtx.Provider>
           )}
           </>}
@@ -525,6 +531,7 @@ interface TripSellProps {
   type: VType | null; seats: Seat[]; plate: string | null; otherTrips: Trip[]; footer: string | null; logo: string | null; bank: BankAccount | null; onChanged: () => Promise<void>;
   online: boolean; queue: OfflineSale[]; sold: number; total: number; day: string; cash: ReactNode;
   focus: string | null; onFocused: () => void;
+  sim3d: boolean; onBack: () => void; backLabel: string; onPickTrip: (id: string) => void; soldOf: (id: string) => number; totalOf: (t: Trip) => number;
 }
 
 function TripSell(props: TripSellProps) {
@@ -692,6 +699,29 @@ function TripSell(props: TripSellProps) {
   const myHolds = tickets.filter((t) => isMine(t) && t.booking_id === bookingId && active(t));
   const onSeat = (label: string) => all.filter((t) => t.seat_label === label && active(t));
   const overlapping = (label: string) => onSeat(label).find((t) => t.from_idx < toIdx && fromIdx < t.to_idx);
+  const seatStatus = (label: string): { cls: string; t?: Ticket } => {
+      if (offSel.includes(label)) return { cls: 'mine' };
+      const hit = overlapping(label);
+      if (!hit) return { cls: 'free' };
+      if (hit.id.startsWith('q:')) return { cls: 'cho_gui', t: hit };
+      const mine = isMine(hit);
+      return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded' : hit.status === 'dat' && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
+  };
+  // Thông tin nhanh khi bấm ghế trên mô phỏng 3D (chỉ đọc)
+  const seatInfo = (label: string): { title: string; lines: string[] } => {
+    const st = seatStatus(label);
+    const t = st.t && st.t.status !== 'giu' ? st.t : null;
+    const lines = [`Trạng thái: ${st.cls === 'free' ? 'Trống' : (ST_LABEL[st.cls] ?? st.cls)}`];
+    if (t) {
+      lines.push(`Chặng: ${shortStop(stopName(t.from_stop_id))} - ${shortStop(stopName(t.to_stop_id))}`);
+      lines.push(`Giá vé: ${money(t.price)}`);
+      const khach = `${t.passenger_name ?? ''} ${t.passenger_phone ?? ''}`.trim();
+      if (khach) lines.push(`Khách: ${khach}`);
+      const code = bookingOf(t.booking_id)?.code;
+      if (code) lines.push(`Mã đặt: ${code}`);
+    }
+    return { title: `Ghế ${sn(label)}`, lines };
+  };
 
   async function clickSeat(label: string) {
     if (!canSell) return;
@@ -752,6 +782,17 @@ function TripSell(props: TripSellProps) {
 
   if (!type) {
     return <section className="card"><p className="muted">Chuyến chưa có sơ đồ ghế. Vào mục Điều hành chọn loại xe cho nốt hoặc chuyến.</p></section>;
+  }
+
+  if (props.sim3d) {
+    if (!type) return <section className="card"><p className="muted">Chuyến này chưa có loại xe nên chưa có mô phỏng 3D.</p></section>;
+    return (
+      <Sim3D title={`${hhmm(trip.depart_at)} • ${fmtDate(props.day)} • ${props.routeName}`} decks={type.decks} rows={type.layout_rows} cols={type.layout_cols}
+             seats={seats.map((x) => ({ ...x, name: sn(x.label) }))} statusOf={(l) => seatStatus(l).cls} infoOf={seatInfo}
+             trips={props.otherTrips.slice().sort((a, b) => new Date(a.depart_at).getTime() - new Date(b.depart_at).getTime())
+               .map((x) => ({ id: x.id, time: hhmm(x.depart_at), sold: props.soldOf(x.id), total: props.totalOf(x), current: x.id === trip.id }))}
+             onPickTrip={props.onPickTrip} onBack={props.onBack} backLabel={props.backLabel} />
+    );
   }
 
   return (
@@ -842,14 +883,7 @@ function TripSell(props: TripSellProps) {
         )}
         {view === 'so_do' && (
           <>
-            <SeatMap type={type} seats={seats} stopName={stopName} bookingOf={bookingOf} depOf={(bid) => { const p = bookingDep(bid); return p > 0 ? { paid: p, due: bookingDue(bid) } : null; }} statusOf={(label) => {
-              if (offSel.includes(label)) return { cls: 'mine' };
-              const hit = overlapping(label);
-              if (!hit) return { cls: 'free' };
-              if (hit.id.startsWith('q:')) return { cls: 'cho_gui', t: hit };
-              const mine = isMine(hit);
-              return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded' : hit.status === 'dat' && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
-            }} onClick={(l) => void clickSeat(l)} />
+            <SeatMap type={type} seats={seats} stopName={stopName} bookingOf={bookingOf} depOf={(bid) => { const p = bookingDep(bid); return p > 0 ? { paid: p, due: bookingDue(bid) } : null; }} statusOf={seatStatus} onClick={(l) => void clickSeat(l)} />
             <p className="muted small legend">
               <span className="seat-dot free" /> trống <span className="seat-dot mine" /> đang chọn <span className="seat-dot held" /> quầy khác giữ
               <span className="seat-dot dat" /> đặt chưa trả <span className="seat-dot coc" /> đã cọc <span className="seat-dot da_tt" /> đã thanh toán <span className="seat-dot boarded" /> đã lên xe

@@ -117,11 +117,17 @@ function fillHoles(m: Uint8Array, w: number, h: number): Uint8Array {
 }
 
 /** Tự nhận khung giấy trên máy. ok = false khi dò không chắc (không thấy vùng hợp lý, không khớp đủ mép, hoặc khung gần bằng toàn ảnh) → app nên báo người dùng kéo góc. */
+/** Khung chạm từ 3 mép ảnh trở lên: gần như chắc chắn đang lấy cả bàn / nền, không phải một tờ giấy (ảnh đã kiểm: bàn kem bị nhận là giấy) */
+function touchesFrame(Q: Quad, src: HTMLCanvasElement): boolean {
+  const m = 0.01 * Math.max(src.width, src.height), W = src.width, H = src.height;
+  const sides = [Q.some((p) => p[0] <= m), Q.some((p) => p[0] >= W - m), Q.some((p) => p[1] <= m), Q.some((p) => p[1] >= H - m)];
+  return sides.filter(Boolean).length >= 3;
+}
 export function detectEx(src: HTMLCanvasElement): { q: Quad; ok: boolean } {
   const r = detectRough(src);
-  if (src.width <= 500) return { q: r.q, ok: r.ok && notWhole(r.q, src) };
+  if (src.width <= 500) return { q: r.q, ok: r.ok && notWhole(r.q, src) && !touchesFrame(r.q, src) };
   const f = refineEx(src, r.q, 0.05);   // bước dò thô đã chính xác: tinh chỉnh chỉ được lệch tối đa 5% ảnh, quá thì bỏ
-  return { q: f.q, ok: r.ok && notWhole(f.q, src) };   // khung thô đã đạt tiêu chí mép; tinh chỉnh chỉ sửa vài px (có chặn lệch 5%)
+  return { q: f.q, ok: r.ok && notWhole(f.q, src) && !touchesFrame(f.q, src) };   // khung thô đã đạt tiêu chí mép; tinh chỉnh chỉ sửa vài px (có chặn lệch 5%)
 }
 export function detect(src: HTMLCanvasElement): Quad { return detectEx(src).q; }
 /** Ứng viên khung: vùng liên thông của mặt nạ (sau lấp lỗ); mỗi ứng viên được chấm theo độ rõ của mép, độ vuông góc và tỉ lệ cạnh */

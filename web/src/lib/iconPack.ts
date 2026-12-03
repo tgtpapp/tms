@@ -7,6 +7,14 @@ export const ICON_PACKS = [
   { id: 'colored', name: 'Đa sắc phân nhóm', desc: 'Mỗi nhóm mục menu một màu riêng, dễ nhớ theo màu.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
+
+/** Màu theo nhóm chức năng của thanh bên — chỉ bộ "Đa sắc phân nhóm" dùng; các bộ khác dùng một tông trung tính */
+export const GROUP_COLORS: Record<string, string> = {
+  'Bán vé & điều hành': '#2563eb',
+  'Danh mục': '#0d9488',
+  'Quản trị': '#7c3aed',
+};
+export const NEUTRAL_ICON = '#334155';
 export const ICON_PACK_DEF: IconPackId = 'outline';
 
 const isPack = (v: string | null): v is IconPackId => ICON_PACKS.some((p) => p.id === v);

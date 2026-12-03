@@ -289,7 +289,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       {review >= 0 && review < n && (
         <div className="scn-rv">
           <span>✋ Duyệt thủ công: trang <b>{cur + 1}/{n}</b>. Kéo 4 góc cho khớp, chọn kiểu làm rõ rồi bấm</span>
-          <button type="button" className="btn primary small" onClick={() => { if (cur + 1 < n) { setCur(cur + 1); setReview(cur + 1); } else { setReview(-1); toast('ok', 'Đã duyệt xong, chọn định dạng rồi lưu'); } save(); }}>
+          <button type="button" className="btn primary small" onClick={() => { if (cur + 1 < n) { setCur(cur + 1); setReview(cur + 1); } else { setReview(-1); save(); if (P.current.some((p) => p.pending)) toast('ok', 'Đã duyệt xong, đợi các trang đang dò khung rồi bấm lưu'); else saveArchive(); return; } save(); }}>
             {cur + 1 < n ? `Xong trang này → trang ${cur + 2}` : '✓ Xong tất cả'}
           </button>
         </div>

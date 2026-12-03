@@ -25,7 +25,7 @@ const defaultName = () => { const n = new Date(), p = (x: number) => String(x).p
 const b64 = async (c: HTMLCanvasElement, q = 0.85) => bytesToBase64(new Uint8Array(await (await toBlob(c, 'image/jpeg', q)).arrayBuffer()));
 
 /** Một lượt lưu hồ sơ chạy ngầm: trang đã chụp lại sẵn, không phụ thuộc màn hình đang scan */
-type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string };
+type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string; lenh?: boolean };
 
 export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }: {
   canSave: boolean; canAI: boolean; canLenh?: boolean; forTrip?: { id: string; label: string }; onDone?: () => void;
@@ -117,11 +117,15 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   /** Lưu đúng 1 trang vừa chụp (Đơn + Tự động), chạy nền; không đụng các trang khác đang duyệt */
   function saveShotNow(p: Page) {
     if (!P.current.includes(p)) return;
-    const job: SaveJob = { id: ++jobSeq.current, pages: [p], name: defaultName(), folder: '', fmt, quality, n: 1, label: 'Thư mục gốc' };
+    // Không có quyền Lưu trữ hồ sơ (lái xe): trang vừa chụp gửi như lệnh vận chuyển; không có cả hai quyền thì giữ lại để xem
+    if (!canSave && !canLenh) return;
+    const job: SaveJob = canSave
+      ? { id: ++jobSeq.current, pages: [p], name: defaultName(), folder: '', fmt, quality, n: 1, label: 'Thư mục gốc' }
+      : { id: ++jobSeq.current, pages: [p], name: defaultName(), folder: '', fmt, quality, n: 1, label: 'Lệnh vận chuyển', lenh: true };
     P.current = P.current.filter((x) => x !== p);
     setCur(P.current.length - 1); setReview(-1); save(); redraw();
     queueSave(job);
-    toast('ok', 'Đã chụp, đang lưu vào hồ sơ ở nền. Mời chụp tiếp');
+    toast('ok', canSave ? 'Đã chụp, đang lưu vào hồ sơ ở nền. Mời chụp tiếp' : 'Đã chụp, đang gửi lệnh vận chuyển ở nền. Mời chụp tiếp');
   }
   autoSaveRef.current = saveShotNow;
   const afterAdd = useCallback((n0: number) => { if (P.current.length > n0) { setCur(n0); setReview(aiMode === 'tay' ? n0 : -1); } redraw(); }, [aiMode, redraw]);
@@ -216,7 +220,16 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   }
   function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
   /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
+  /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc số lệnh và lưu đúng mã (chạy nền, thử lại được nếu lỗi) */
+  async function runLenh(job: SaveJob): Promise<void> {
+    const pdf = (await buildFiles(job.pages, 'lenh', 'pdf', job.quality))[0]!;
+    const r = await drive<{ name: string; path: string }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
+      page: await b64(render(job.pages[0]!, 1800), 0.9), trip_id: forTrip?.id ?? null });
+    toast('ok', `Đã lưu lệnh ${r.name} vào ${r.path}`);
+  }
+
   async function runSave(job: SaveJob): Promise<void> {
+    if (job.lenh) return runLenh(job);
     let nm = job.name, fd = job.folder, label = job.label;
     if (!fd && canAI) {   // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục
       try { const r = await ruleFor(nm, fd, (await readDoc(job.pages[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }

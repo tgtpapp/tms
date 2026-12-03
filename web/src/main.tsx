@@ -8,7 +8,12 @@ import { setFavicon, splashBrand } from './lib/brand';
 import { installErrorLog } from './lib/support';
 import { newVersionAvailable } from './lib/version';
 import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao tác bán vé, xếp chuyến…
-import '@flaticon/flaticon-uicons/css/regular/rounded.css';   // bộ biểu tượng Uicons (Flaticon) – kiểu Regular Rounded
+import '@flaticon/flaticon-uicons/css/regular/rounded.css';   // bộ biểu tượng Uicons (Flaticon) – kiểu Regular Rounded (mặc định)
+// Các bộ icon khác (Tài khoản → Tùy chỉnh icon): Regular Straight, Solid Rounded, Bold Rounded
+import '@flaticon/flaticon-uicons/css/regular/straight.css';
+import '@flaticon/flaticon-uicons/css/solid/rounded.css';
+import '@flaticon/flaticon-uicons/css/bold/rounded.css';
+import './iconPacks.css';
 import './styles.css';
 initPwa();
 try { sessionStorage.removeItem('tms.tai_lai_ban_moi'); } catch { /* trình duyệt chặn lưu */ }   // đã tải được tệp chính: lần sau gặp lỗi tải lại được tiếp

@@ -293,7 +293,8 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     line('Địa chỉ thường trú', dots(gdP?.address, 50)),
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
-  const sign = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr><td style="width:50%"></td>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdSig, 50)}</tr></table>`;
+  // Khối ký giám đốc nằm bên phải: bảng rộng nửa trang, lề trái 50%, ô ký chiếm hết bảng
+  const sign = `<table style="width:50%;margin:10px 0 0 50%;border-collapse:collapse"><tr>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdSig, 100)}</tr></table>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
   const top = `${hdr}${title}${kinhGui}${co}`;
   if (which === 'xn') {

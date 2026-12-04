@@ -7,6 +7,7 @@
 // và giới hạn làm thêm giờ (Điều 107 BLLĐ 2019: tối đa 40 giờ/tháng, 200 giờ/năm; trường hợp đặc biệt 300 giờ/năm).
 import { pageBox } from './pdfMaker';
 import { sanitizeHtml } from './sanitize';
+import { docHeader } from './docHeader';
 import { showName, type Sign } from './signatures';
 
 export const NQ_QD_CAN_CU = [
@@ -184,9 +185,9 @@ const dm = (iso: string | undefined) => {
   const [y, m, d] = iso.split('-');
   return `ngày ${d} tháng ${m} năm ${y}`;
 };
-const dd = (iso: string | undefined) => (iso ? iso.split('-').reverse().join('/') : '…/…/……');
+const dd = (iso: string | undefined) => (iso ? iso.split('-').reverse().join('/') : '././..');
 
-const BODY_FONT = "font-family:'Times New Roman',Times,serif;font-size:13pt;line-height:1.35;color:#000";
+const BODY_FONT = "font-family:'Times New Roman',Times,serif;font-size:13pt;line-height:1.15;color:#000";
 const FRAME_STYLE = `position:relative;box-sizing:border-box;padding:8mm 3mm 8mm 18mm;${BODY_FONT};text-align:justify`;
 const FRAME_X = Math.round((21 / 25.4) * 96);
 const FRAME_Y = Math.round((16 / 25.4) * 96);
@@ -210,20 +211,7 @@ function sub(text: string, o: NqOpt): string {
  *  cột trái 40% (tên cơ quan in hoa 12pt đậm + gạch ngang 45% + số hiệu 13pt thường);
  *  cột phải 60% (Quốc hiệu 12pt đậm 1 dòng + Tiêu ngữ 13pt đậm gạch dưới bằng chữ + địa danh ngày tháng 13pt nghiêng). */
 function nqHead(o: NqOpt, docNo: string | null): string {
-  const CO = esc((o.co || 'CÔNG TY').toUpperCase());
-  const dia = esc(o.c.noi || o.noi || '……………');
-  return `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>
-    <td style="width:40%;text-align:center;vertical-align:top;padding-right:6px;line-height:1.25">
-      <div style="font-size:12pt;font-weight:bold">${CO}</div>
-      <div style="width:45%;min-width:68px;border-top:1px solid #000;margin:3px auto 4px"></div>
-      ${docNo ? `<div style="font-size:13pt">Số: ${esc(docNo)}</div>` : ''}
-    </td>
-    <td style="width:60%;text-align:center;vertical-align:top;line-height:1.25">
-      <div style="font-size:12pt;font-weight:bold;white-space:nowrap">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-      <div style="margin-top:2px"><span style="display:inline-block;font-size:13pt;font-weight:bold;border-bottom:1px solid #000;padding-bottom:2px">Độc lập - Tự do - Hạnh phúc</span></div>
-      <div style="font-size:13pt;font-style:italic;margin-top:7px">${dia}, ${dm(o.signed)}</div>
-    </td>
-  </tr></table>`;
+  return docHeader({ co: o.co || 'CÔNG TY', number: docNo ?? '', noi: o.c.noi || o.noi || '', date: dm(o.signed) });
 }
 
 /** Phần cuối trang (Nơi nhận + khối ký Giám đốc) theo Phụ lục I NĐ 30/2020. */
@@ -241,7 +229,7 @@ function nqFoot(o: NqOpt, rawNoiNhan: string): string {
     </td>
     <td style="width:52%;text-align:center;vertical-align:top;line-height:1.25">
       <div style="font-size:13pt;font-weight:bold">${role}</div>
-      <div style="font-size:12pt;font-style:italic;margin-top:2px">(Ký tên, đóng dấu)</div>
+      <div style="font-size:12pt;font-style:italic;margin-top:2px">(ký tên, đóng dấu, ghi rõ họ tên)</div>
       <div style="height:92px;display:flex;align-items:center;justify-content:center;position:relative">${o.signInner}</div>
       <div style="font-size:13pt;font-weight:bold">${show ? esc(o.gdName) : ''}</div>
     </td>

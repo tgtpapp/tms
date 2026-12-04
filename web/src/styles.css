@@ -196,9 +196,6 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
   .wm-sheet { min-height: 280mm !important; }
   /* Ẩn khung xem trước bên cạnh trong form soạn khi in từ cửa sổ Xem / in */
   body .doc-pv.no-print { display: none !important; }
-  /* Nội quy lao động (NĐ 30/2020 Phụ lục I): @page 8 mm + padding = trên/dưới 20 mm, trái 30 mm, phải 15 mm */
-  .nq-doc { padding: 12mm 7mm 12mm 22mm !important; }
-  .nq-doc > .nq-pg { top: 3mm !important; left: 22mm !important; right: 7mm !important; }
 }
 /* Logo chìm trang React (hợp đồng chuyến): nằm dưới chữ, căn giữa trang A4 */
 .wm-page { position: relative; isolation: isolate; min-height: 297mm; }
@@ -706,6 +703,15 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 /* Bảng phân công (A4 ngang) + nghiệm thu an toàn (A4 dọc) */
 .lenh.dp { font-family: 'Times New Roman', Times, serif; font-size: 13px; margin-bottom: 12px; }
 .lenh.dp.land { width: 297mm; page: land; }
+/* Văn bản hành chính (NĐ 30/2020): tờ A4 210 × 297 mm; 12 mm bọc + lề khung = trên/dưới 20 mm, trái 30 mm, phải 15 mm.
+   Màn hình, bản in và PDF lưu trữ đều vẽ theo cùng số liệu này. */
+.lenh.dp.doc-sheet { width: 210mm; max-width: 100%; height: 297mm; box-sizing: border-box; padding: 12mm; margin: 0 auto 12px; overflow: hidden; page: docsheet; }
+@page docsheet { size: A4; margin: 0; }
+@media print {
+  .lenh.dp.doc-sheet { width: 210mm !important; height: 297mm !important; padding: 12mm !important; margin: 0 !important; zoom: 1 !important; box-shadow: none !important; overflow: hidden !important; }
+  .lenh.dp.doc-sheet { break-after: page; page-break-after: always; }
+  .lenh.dp.doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+}
 @page land { size: A4 landscape; margin: 8mm; }
 /* Thống kê km: bảng rộng, cột xe dính bên trái */
 .km-stats th, .km-stats td { white-space: nowrap; text-align: right; font-size: 0.85rem; padding: 4px 6px; }
@@ -946,10 +952,20 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .word-ed { display: flex; flex-direction: column; gap: 6px; }
 .word-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .word-bar .upload { margin: 0; }
-.word-page { min-height: 320px; max-height: 60vh; overflow: auto; background: #fff; color: #000; border: 1px solid var(--line); border-radius: 8px;
-  padding: 16px 20px; font-family: 'Times New Roman', serif; font-size: 14px; line-height: 1.5; outline: none; }
-.word-page:focus { border-color: var(--primary, #2563eb); }
-.word-page table td { border: 1px dashed #cbd5e1; }
+.word-stage { min-width: 0; overflow-x: auto; background: #e5e7eb; border-radius: 8px; padding: 14px 0; }
+.word-page { border-radius: 2px; }
+.word-tools { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; }
+.word-tools .wt-btn { min-width: 30px; padding: 3px 7px; font: inherit; font-size: 13px; line-height: 1.3; color: #0f172a; background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.word-tools .wt-btn:hover:not(:disabled) { background: #eef2ff; }
+.word-tools .wt-btn[aria-pressed="true"] { background: #dbeafe; border-color: #60a5fa; }
+.word-tools .wt-btn:disabled { opacity: .45; cursor: default; }
+.word-tools select, .word-tools input[type="color"] { height: 30px; font-size: 13px; padding: 2px 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.word-tools input[type="color"] { width: 36px; padding: 2px; cursor: pointer; }
+.word-tools select { width: auto; min-width: 84px; max-width: 170px; }
+.word-tools select[aria-label="Cỡ chữ"] { min-width: 56px; }
+.word-tools select[aria-label="Ô tự điền"] { max-width: 220px; }
+.word-tools .wt-sep { width: 1px; align-self: stretch; margin: 0 2px; background: var(--line); }
+@media (max-width: 600px) { .word-tools { flex-wrap: nowrap; overflow-x: auto; } }
 .word-ai { display: flex; gap: 6px; align-items: flex-end; }
 .word-ai textarea { flex: 1; }
 /* Bảng chấm công (như app cũ) */
@@ -1479,6 +1495,10 @@ html:not([data-mode='dark']) { --bg: color-mix(in srgb, var(--primary) 5%, #f6f7
 /* Soạn văn bản: xem trước bên cạnh (như app cũ) */
 .modal.xwide { max-width: min(1500px, 96vw); }
 .doc-edit { display: grid; gap: 16px; }
+/* Soạn văn bản: nhãn, khung ghi chú và ô nhập luôn tự xuống dòng, không bị cắt ở mép phải trên mọi kích thước màn hình */
+.doc-edit { grid-template-columns: minmax(0, 1fr); }
+.doc-edit label, .doc-edit .tv-info, .doc-edit .tv-info b, .doc-edit .tv-info small { white-space: normal; word-break: break-word; overflow-wrap: break-word; min-width: 0; max-width: 100%; }
+.doc-edit input, .doc-edit select, .doc-edit textarea { min-width: 0; max-width: 100%; white-space: normal; word-break: break-word; }
 @media (min-width: 1100px) {
   .doc-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .doc-pv { position: sticky; top: 0; max-height: calc(92vh - 90px); overflow: auto; }

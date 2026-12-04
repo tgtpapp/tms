@@ -102,7 +102,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       {!info ? <p className="muted">Đang chuẩn bị phiếu…</p> : (
-        <div className="lenh dp doc-sheet" dangerouslySetInnerHTML={{ __html: sanitizeHtml(repairSheetHtml(order, info,
+        <div className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(repairSheetHtml(order, info,
           got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date())) }} />
       )}
     </div>,

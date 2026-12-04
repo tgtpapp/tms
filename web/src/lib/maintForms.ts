@@ -148,7 +148,7 @@ export function bm05Html(ctx: FormCtx, d: Bm05Data): string {
   const body = `
     <p style="margin:4px 0">Hôm nay, ngày ${fill(a?.on ? a.on.split('-')[2] : '', 40)} tháng ${fill(a?.on ? a.on.split('-')[1] : '', 40)} năm ${fill(a?.on ? a.on.split('-')[0] : '', 60)}, tại ${fill(a?.place, 300)}</p>
     <p style="margin:4px 0">Chúng tôi gồm: Đại diện đơn vị ${fill('', 180)}; Đại diện cơ sở bảo dưỡng ${fill(d.workshop, 180)}</p>
-    <p style="margin:4px 0">Xe biển số: ${fill(d.plate, 120)} &nbsp; Km sau thực hiện: ${fill(d.odo, 120)} &nbsp; Phiếu công việc số: ${fill(d.code, 120)}</p>
+    <p style="margin:4px 0">Xe biển số: ${fill(d.plate, 120)} &nbsp; Km sau khi thực hiện: ${fill(d.odo, 120)} &nbsp; Phiếu công việc số: ${fill(d.code, 120)}</p>
     ${grid(['STT', 'Nội dung kiểm tra / nghiệm thu', 'Đạt', 'Không đạt', 'Ghi chú'],
       itemRows(a?.items ?? [], BM05_ITEMS), ['6%', '54%', '8%', '10%', '22%'])}
     <p style="margin:6px 0">Kết luận: ${Object.entries(BM05_CONCLUSION).map(([k, v]) => check(a?.conclusion === k, v)).join('')}</p>
@@ -170,7 +170,7 @@ export function bm06Html(ctx: FormCtx, d: Bm06Data): string {
       ${a?.condition === 'luu_y' ? `Ghi rõ: ${fill(a.condition_note, 220)}` : 'Ghi rõ: ……………………………'}</p>
     <p style="margin:4px 0">Phụ tùng / vật tư đã thay: ${fill(a?.parts, 480)}</p>
     <p style="margin:4px 0">Bảo hành dịch vụ: ${fill(d.warranty_months ?? '', 60)} tháng hoặc ${fill(d.warranty_km ?? '', 80)} km, tùy điều kiện nào đến trước; điều kiện bảo hành theo phiếu/xác nhận của cơ sở sửa chữa.</p>
-    <p style="margin:4px 0;font-size:11.5px"><i>Tham chiếu: Thông tư 53/2014/TT-BGTVT (Điều 6 và Điều 9) quy định thời hạn bảo hành tối thiểu đối với bảo dưỡng định kỳ/sửa chữa là 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước. Cần xác minh văn bản hiện hành trước khi áp dụng.</i></p>
+    <p style="margin:4px 0;font-size:11.5px"><i>Căn cứ: Thông tư 53/2014/TT-BGTVT, Điều 6 khoản 5 (bảo dưỡng định kỳ) và Điều 9 khoản 4 (sửa chữa): thời hạn bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước, tính từ thời điểm giao xe xuất xưởng. Kiểm tra hiệu lực văn bản trước khi áp dụng.</i></p>
     <p style="margin:4px 0">Tài liệu giao kèm: ${BM06_DOCS.map((x) => check(!!a?.handover_docs.includes(x), x)).join('')}</p>
     ${signRow([['BÊN GIAO XE', 'Ký, ghi rõ họ tên'], ['BÊN NHẬN XE', 'Ký, ghi rõ họ tên'], ['ĐẠI DIỆN CƠ SỞ', 'Ký, ghi rõ họ tên']])}`;
   return sheet(ctx, 'BM-06', 'BIÊN BẢN BÀN GIAO XE SAU BẢO DƯỠNG / SỬA CHỮA', '', body);

@@ -119,22 +119,22 @@ const pg = (html: string, land = false): Page => ({ html, land });
 // ------------------------------------------------------------------ HS-01 · HS-02 · căn cứ · bìa · mục lục
 export function canCuBlocks(ctx: FormCtx, year: number): string[] {
   const rows = [
-    ['Luật Đường bộ số 35/2024/QH15 ngày 27/6/2024.'],
-    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27/6/2024.'],
-    ['Thông tư số 36/2024/TT-BGTVT ngày 15/11/2024; khi sử dụng cần đối chiếu nội dung đã được sửa đổi, bổ sung, hợp nhất đến thời điểm áp dụng. Điều 4 khoản 2 quy định nghĩa vụ xây dựng, thực hiện kế hoạch bảo dưỡng, sửa chữa và lập/cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.'],
-    ['Văn bản hợp nhất số 29/2026/VBHN-BXD về Thông tư quản lý hoạt động vận tải bằng xe ô tô, phản ánh các sửa đổi, bổ sung đến năm 2026 (trong đó có Thông tư 72/2025/TT-BXD và Thông tư 24/2026/TT-BXD). Đơn vị cần kiểm tra văn bản gốc và tình trạng hiệu lực tại ngày ký ban hành hồ sơ.'],
-    ['Thông tư số 53/2014/TT-BGTVT ngày 20/10/2014. Điều 4 (nguyên tắc, yêu cầu nhà sản xuất và đặc thù khai thác); Điều 5 (bảo dưỡng thường xuyên); Điều 6 (bảo dưỡng định kỳ, kiểm tra/nghiệm thu và bảo hành); Điều 8 (kiểm tra trước/sau và ghi sổ); Điều 9 (sửa chữa và chạy thử); Điều 10 (trách nhiệm đơn vị, chủ xe, lái xe); Phụ lục I (nội dung kiểm tra/bảo dưỡng thường xuyên); Phụ lục II (chu kỳ định kỳ).'],
+    ['Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 6 năm 2024.'],
+    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 6 năm 2024.'],
+    ['Thông tư số 36/2024/TT-BGTVT ngày 15 tháng 11 năm 2024; khi sử dụng cần đối chiếu nội dung đã được sửa đổi, bổ sung, hợp nhất đến thời điểm áp dụng. Điều 4 khoản 2 quy định nghĩa vụ xây dựng, thực hiện kế hoạch bảo dưỡng, sửa chữa và lập/cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.'],
+    ['Văn bản hợp nhất số 29/2026/VBHN-BXD về Thông tư quản lý hoạt động vận tải bằng xe ô tô, phản ánh các sửa đổi, bổ sung đến năm 2026 (trong đó có Thông tư số 72/2025/TT-BXD và Thông tư số 24/2026/TT-BXD). Đơn vị cần kiểm tra văn bản gốc và tình trạng hiệu lực tại ngày ký ban hành hồ sơ.'],
+    ['Thông tư số 53/2014/TT-BGTVT ngày 20 tháng 10 năm 2014. Điều 4 (nguyên tắc, yêu cầu nhà sản xuất và đặc thù khai thác); Điều 5 (bảo dưỡng thường xuyên); Điều 6 (bảo dưỡng định kỳ, kiểm tra/nghiệm thu và bảo hành); Điều 8 (kiểm tra trước/sau và ghi sổ); Điều 9 (sửa chữa và chạy thử); Điều 10 (trách nhiệm đơn vị, chủ xe, lái xe); Phụ lục I (nội dung kiểm tra/bảo dưỡng thường xuyên); Phụ lục II (chu kỳ định kỳ).'],
   ];
   const links = [
-    'Thông tư 36/2024/TT-BGTVT – bản gốc: https://vbpl.vn/FileData/TW/Lists/vbpq/Attachments/173086/VanBanGoc_Thong%20tu%20so%2036.2024.TT-BGTVT.pdf',
+    'Thông tư số 36/2024/TT-BGTVT – bản gốc: https://vbpl.vn/FileData/TW/Lists/vbpq/Attachments/173086/VanBanGoc_Thong%20tu%20so%2036.2024.TT-BGTVT.pdf',
     'Văn bản hợp nhất 29/2026/VBHN-BXD: https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/6/29-2026-vbhn-bxd.pdf',
-    'Thông tư 53/2014/TT-BGTVT – Công báo Chính phủ: https://congbao.chinhphu.vn/tai-ve-van-ban-so-53-2014-tt-bgtvt-14525-9583?format=pdf',
+    'Thông tư số 53/2014/TT-BGTVT – Công báo Chính phủ: https://congbao.chinhphu.vn/tai-ve-van-ban-so-53-2014-tt-bgtvt-14525-9583?format=pdf',
   ];
   return [
     hdr(ctx, 'CĂN CỨ', 'CĂN CỨ PHÁP LÝ VÀ NGUỒN TRA CỨU', `Kế hoạch năm ${year}`),
     `<div style="font-size:12.5px;line-height:1.45"><p style="margin:4px 0;color:#9a3412"><b>Cần xác minh:</b> các căn cứ và liên kết dưới đây chưa được đối chiếu với văn bản gốc và tình trạng hiệu lực hiện hành. Trước khi ban hành, đối chiếu từng điều khoản.</p>${rows.map((r, i) => `<p style="margin:4px 0">${i + 1}. ${esc(r[0])}</p>`).join('')}
      <p style="margin:6px 0 2px"><b>Nguồn tra cứu trực tuyến:</b></p>${links.map((l) => `<p style="margin:2px 0;font-size:11.5px;word-break:break-all">• ${esc(l)}</p>`).join('')}
-     <p style="margin:8px 0;font-size:12px"><b>Ghi chú:</b> Bộ hồ sơ này là mẫu tham khảo để doanh nghiệp hoàn thiện theo thực tế đội xe. Đây không phải biểu mẫu ban hành kèm theo văn bản quy phạm pháp luật (ngoại trừ cấu trúc/thông tin tối thiểu của Hồ sơ lý lịch phương tiện được tham chiếu Phụ lục I Thông tư 36/2024/TT-BGTVT). Trước khi ký, cần điền thông tin doanh nghiệp, danh sách xe, chu kỳ từng dòng xe theo hướng dẫn nhà sản xuất và quy trình nội bộ; rà soát văn bản pháp luật đang có hiệu lực tại ngày ký.</p></div>`,
+     <p style="margin:8px 0;font-size:12px"><b>Ghi chú:</b> Bộ hồ sơ này là mẫu tham khảo để doanh nghiệp hoàn thiện theo thực tế đội xe. Đây không phải biểu mẫu ban hành kèm theo văn bản quy phạm pháp luật (ngoại trừ cấu trúc/thông tin tối thiểu của Hồ sơ lý lịch phương tiện được tham chiếu Phụ lục I Thông tư số 36/2024/TT-BGTVT). Trước khi ký, cần điền thông tin doanh nghiệp, danh sách xe, chu kỳ từng dòng xe theo hướng dẫn nhà sản xuất và quy trình nội bộ; rà soát văn bản pháp luật đang có hiệu lực tại ngày ký.</p></div>`,
   ];
 }
 

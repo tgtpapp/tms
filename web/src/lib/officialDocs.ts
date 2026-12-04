@@ -79,8 +79,8 @@ const BD_KE_HOACH = [
   'II. PHẠM VI, ĐỐI TƯỢNG',
   'Áp dụng cho toàn bộ xe khách từ 16 đến 45 chỗ thuộc sở hữu hoặc do đơn vị quản lý, sử dụng để kinh doanh vận tải hành khách theo tuyến cố định. Danh sách chi tiết theo HS-03 (mục Sửa chữa › Bộ hồ sơ năm).',
   'III. CĂN CỨ VÀ NGUYÊN TẮC CHU KỲ',
-  '1. Thông tư 36/2024/TT-BGTVT, Điều 4 khoản 2: đơn vị kinh doanh vận tải hành khách phải xây dựng và thực hiện kế hoạch bảo dưỡng kỹ thuật, sửa chữa; lập và cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.',
-  '2. Thông tư 53/2014/TT-BGTVT: kiểm tra trước khi bảo dưỡng/sửa chữa; bảo dưỡng thường xuyên hàng ngày hoặc trước, sau và trong chuyến; bảo dưỡng định kỳ theo quy định của nhà sản xuất; khi không có quy định của nhà sản xuất thì áp dụng chu kỳ Phụ lục II và nội dung phù hợp.',
+  '1. Thông tư số 36/2024/TT-BGTVT, Điều 4 khoản 2: đơn vị kinh doanh vận tải hành khách phải xây dựng và thực hiện kế hoạch bảo dưỡng kỹ thuật, sửa chữa; lập và cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.',
+  '2. Thông tư số 53/2014/TT-BGTVT: kiểm tra trước khi bảo dưỡng/sửa chữa; bảo dưỡng thường xuyên hàng ngày hoặc trước, sau và trong chuyến; bảo dưỡng định kỳ theo quy định của nhà sản xuất; khi không có quy định của nhà sản xuất thì áp dụng chu kỳ Phụ lục II và nội dung phù hợp.',
   '3. Chu kỳ tham chiếu cho xe chở người từ 10 chỗ trở lên: 4.000–8.000 km / 3–6 tháng; lấy điều kiện đến trước. Kế hoạch nội bộ kiểm soát tại 4.000 km hoặc 03 tháng, tùy điều kiện đến trước; nếu hướng dẫn của hãng ngắn hơn thì theo hãng.',
   'Lưu ý: các con số trên theo bộ hồ sơ tham khảo; cần đối chiếu văn bản gốc và tình trạng hiệu lực trước khi ký ban hành.',
   'IV. NỘI DUNG THỰC HIỆN',
@@ -252,7 +252,7 @@ export function blobDataUrl(b: Blob): Promise<string> {
   });
 }
 
-/** Khung giấy xác nhận / giới thiệu theo Phụ lục I Nghị định 30/2020/NĐ-CP:
+/** Khung giấy xác nhận / giới thiệu theo Phụ lục I Nghị định số 30/2020/NĐ-CP:
  *  lề trên/dưới 20 mm, trái 30 mm, phải 15 mm (trang in đã có sẵn 12 mm nên phần đệm thêm = phần còn thiếu);
  *  phông Times New Roman, cỡ 13 (nội dung), căn đều hai lề, đầu dòng lùi 1,27 cm, giãn dòng đơn đến 1,5. */
 const giayWrap = (s: string) => `<div style="font-family:'Times New Roman',serif;font-size:13pt;line-height:1.15;text-align:justify;color:#000;padding:8mm 3mm 8mm 18mm;box-sizing:border-box">${s}</div>`;
@@ -599,7 +599,7 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
     <p style="margin:8px 0;font-size:12pt"><i>Lưu ý: Văn bản hợp nhất 58/VBHN-BXD nêu thời gian lưu trữ tối thiểu 03 năm đối với các hồ sơ, sổ sách được dẫn chiếu tại khoản 9 Điều 11; cần xác định đúng loại hồ sơ thuộc phạm vi này. Không dùng bảng này để rút ngắn thời hạn lưu trữ khác do pháp luật quy định.</i></p>
     <p style="margin:8px 0;font-size:12pt">Hồ sơ lưu tự động trên phần mềm: <b>Lưu trữ hồ sơ › Năm › An toàn giao thông</b> (Quyết định giao nhiệm vụ, Checklist trước chuyến, Sổ giám sát hằng ngày, Biên bản xác minh, Sự cố khẩn cấp, Báo cáo tuần / tháng / năm).</p>`);
   B.push(`<h3 style="margin:14px 0 4px;font-size:13pt">PHỤ LỤC 9 – CĂN CỨ VÀ LƯU Ý KHI ÁP DỤNG</h3>
-    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 7 năm 2026 của Bộ Xây dựng, hợp nhất Nghị định số 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định 218/2026/NĐ-CP.</p>
+    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 7 năm 2026 của Bộ Xây dựng, hợp nhất Nghị định số 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định số 218/2026/NĐ-CP.</p>
     <p style="margin:8px 0">Điều 11 tập trung yêu cầu đơn vị kinh doanh vận tải có bộ phận quản lý an toàn; nhân sự theo dõi, giám sát xe và lái xe; giao nhiệm vụ; rà soát dữ liệu trước chuyến; tiếp nhận phản ánh; phối hợp bố trí lái xe bảo đảm thời gian lái và nghỉ; giám sát trong hành trình; thống kê, báo cáo sau chuyến/ca; nhiệm vụ định kỳ tháng, quý, năm và lưu trữ.</p>
     <p style="margin:8px 0">Tài liệu này là mẫu quản trị nội bộ, không phải biểu mẫu bắt buộc của cơ quan nhà nước. Công ty cần điều chỉnh tên chức danh, phạm vi xe, loại hình vận tải, phân quyền, quy chế xử lý và quy trình ứng phó sự cố phù hợp thực tế; đối chiếu văn bản pháp luật chính thức khi ký ban hành.</p>`);
   return B;

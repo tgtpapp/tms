@@ -170,7 +170,7 @@ export function bm06Html(ctx: FormCtx, d: Bm06Data): string {
       ${a?.condition === 'luu_y' ? `Ghi rõ: ${fill(a.condition_note, 220)}` : 'Ghi rõ: ……………………………'}</p>
     <p style="margin:4px 0">Phụ tùng / vật tư đã thay: ${fill(a?.parts, 480)}</p>
     <p style="margin:4px 0">Bảo hành dịch vụ: ${fill(d.warranty_months ?? '', 60)} tháng hoặc ${fill(d.warranty_km ?? '', 80)} km, tùy điều kiện nào đến trước; điều kiện bảo hành theo phiếu/xác nhận của cơ sở sửa chữa.</p>
-    <p style="margin:4px 0;font-size:11.5px"><i>Căn cứ: Thông tư 53/2014/TT-BGTVT, Điều 6 khoản 5 (bảo dưỡng định kỳ) và Điều 9 khoản 4 (sửa chữa): thời hạn bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước, tính từ thời điểm giao xe xuất xưởng. Kiểm tra hiệu lực văn bản trước khi áp dụng.</i></p>
+    <p style="margin:4px 0;font-size:11.5px"><i>Căn cứ: Thông tư số 53/2014/TT-BGTVT, Điều 6 khoản 5 (bảo dưỡng định kỳ) và Điều 9 khoản 4 (sửa chữa): thời hạn bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước, tính từ thời điểm giao xe xuất xưởng. Kiểm tra hiệu lực văn bản trước khi áp dụng.</i></p>
     <p style="margin:4px 0">Tài liệu giao kèm: ${BM06_DOCS.map((x) => check(!!a?.handover_docs.includes(x), x)).join('')}</p>
     ${signRow([['BÊN GIAO XE', 'Ký, ghi rõ họ tên'], ['BÊN NHẬN XE', 'Ký, ghi rõ họ tên'], ['ĐẠI DIỆN CƠ SỞ', 'Ký, ghi rõ họ tên']])}`;
   return sheet(ctx, 'BM-06', 'BIÊN BẢN BÀN GIAO XE SAU BẢO DƯỠNG / SỬA CHỮA', '', body);

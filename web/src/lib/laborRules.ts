@@ -1,5 +1,5 @@
 // Nội quy lao động: Quyết định ban hành (QĐ) + Nội quy lao động (NQ), 8 Chương 30 Điều.
-// Trình bày theo chuẩn thể thức văn bản hành chính Nghị định 30/2020/NĐ-CP (Phụ lục I):
+// Trình bày theo chuẩn thể thức văn bản hành chính Nghị định số 30/2020/NĐ-CP (Phụ lục I):
 // khổ A4 dọc; lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman 13 pt, căn đều hai lề,
 // thụt đầu dòng 1,27 cm, giãn dòng 1,35; số trang từ trang 2 canh giữa lề trên (đánh riêng cho Nội quy).
 // Không viết cứng tên nhà xe / giám đốc: dùng {CÔNG TY}, {Ngày lấy ý kiến}, {Cơ quan lao động} lấy từ Cài đặt và form.
@@ -12,7 +12,7 @@ import { showName, type Sign } from './signatures';
 
 export const NQ_QD_CAN_CU = [
   'Căn cứ Bộ luật Lao động số 45/2019/QH14 ngày 20 tháng 11 năm 2019;',
-  'Căn cứ Nghị định 145/2020/NĐ-CP ngày 14 tháng 12 năm 2020 hướng dẫn thi hành một số điều của Bộ luật Lao động;',
+  'Căn cứ Nghị định số 145/2020/NĐ-CP ngày 14 tháng 12 năm 2020 của Chính phủ hướng dẫn thi hành một số điều của Bộ luật Lao động;',
   'Căn cứ Điều lệ của {CÔNG TY};',
   'Căn cứ kết quả lấy ý kiến góp ý của tổ chức đại diện người lao động về nội dung của Nội quy lao động vào ngày {Ngày lấy ý kiến}.',
 ].join('\n');
@@ -207,7 +207,7 @@ function sub(text: string, o: NqOpt): string {
     .replace(/\{Cơ quan lao động\}/g, coQuan);
 }
 
-/** Phần đầu trang theo Phụ lục I Nghị định 30/2020/NĐ-CP:
+/** Phần đầu trang theo Phụ lục I Nghị định số 30/2020/NĐ-CP:
  *  cột trái 40% (tên cơ quan in hoa 12pt đậm + gạch ngang 45% + số hiệu 13pt thường);
  *  cột phải 60% (Quốc hiệu 12pt đậm 1 dòng + Tiêu ngữ 13pt đậm gạch dưới bằng chữ + địa danh ngày tháng 13pt nghiêng). */
 function nqHead(o: NqOpt, docNo: string | null): string {

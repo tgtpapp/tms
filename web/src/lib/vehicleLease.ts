@@ -105,7 +105,7 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
     P('Sau khi bàn bạc, thỏa thuận, hai bên thống nhất ký kết Hợp đồng thuê xe ô tô với các điều khoản cụ thể như sau:'),
     H('Điều 1. Đặc điểm tài sản cho thuê') + P(`Bên A đồng ý cho Bên B thuê và Bên B đồng ý thuê ${String(V.length).padStart(2, '0')} xe ô tô thuộc quyền sở hữu hợp pháp của Bên A với các thông số kỹ thuật sau:`) + dieu1
       + P(`${one ? '7' : ''}${one ? '. ' : ''}Tình trạng xe khi bàn giao: Xe hoạt động bình thường, đầy đủ giấy tờ pháp lý bản chính/bản sao theo quy định (Giấy đăng ký xe, Giấy chứng nhận kiểm định ATKT &amp; BVMT, Bảo hiểm TNDS bắt buộc còn hiệu lực).`),
-    H('Điều 2. Mục đích và thời hạn thuê') + P('1. Mục đích thuê: Bên B thuê xe để trực tiếp quản lý, điều hành và sử dụng vào mục đích kinh doanh vận tải hành khách / hàng hóa theo đúng quy định của Nghị định 158/2024/NĐ-CP và các văn bản hướng dẫn thi hành.')
+    H('Điều 2. Mục đích và thời hạn thuê') + P('1. Mục đích thuê: Bên B thuê xe để trực tiếp quản lý, điều hành và sử dụng vào mục đích kinh doanh vận tải hành khách / hàng hóa theo đúng quy định của Nghị định số 158/2024/NĐ-CP và các văn bản hướng dẫn thi hành.')
       + P(`2. Thời hạn thuê: ${months(k.start_on, k.end_on)} tháng, tính từ ngày ${dmy(k.start_on)} đến hết ngày ${dmy(k.end_on)}.`)
       + P('3. Khi hết thời hạn thuê, nếu hai bên có nhu cầu tiếp tục hợp tác sẽ ký phụ lục gia hạn hoặc ký hợp đồng mới trước ngày hết hạn ít nhất 15 ngày.'),
     H('Điều 3. Giá thuê, phương thức thanh toán và nghĩa vụ thuế') + P(`1. Giá thuê xe: ${one ? priceTxt(total) : `theo bảng tại Điều 1, tổng cộng ${priceTxt(total)}`}.`)

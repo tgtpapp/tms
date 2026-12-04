@@ -90,7 +90,7 @@ const FIELDS: Record<Template, Field[]> = {
   word_qd: [], word_cv: [], word_tb: [], qd_thoi_viec: [],
   giay_xac_nhan: [
     { key: 'doi_gui', label: 'Đội CSGT nhận giấy', ph: 'Đội CSGT Nam Sài Gòn' },
-    { key: 'loai_xe', label: 'Loại xe trên giấy', options: [['oto', 'Ôtô'], ['mo_to', 'Mô tô']] },
+    { key: 'loai_xe', label: 'Loại xe trên giấy', options: [['oto', 'Ô tô'], ['mo_to', 'Mô tô']] },
     { key: 'bien_so', label: 'Biển số xe', ph: 'vd: 60F-004.05', hint: 'Để trống thì để trống trên giấy, điền tay sau' },
     { key: 'ngay_vp', label: 'Ngày vi phạm (trên thông báo)', type: 'date', hint: 'Để trống thì để trống trên giấy' },
     { key: 'loi_vp', label: 'Lỗi vi phạm (theo thông báo)', area: 2, ph: 'vd: điều khiển xe chạy quá tốc độ từ 10 đến 20 km/h' },

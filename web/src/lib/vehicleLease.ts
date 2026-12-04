@@ -92,8 +92,8 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
   const blocks = [
     `<table style="width:100%;border-collapse:collapse"><tr><td style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập – Tự do – Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>
      <div style="text-align:center;margin:8px 0"><b style="font-size:17px">HỢP ĐỒNG THUÊ XE Ô TÔ</b><br><i>(V/v: Thuê phương tiện phục vụ hoạt động kinh doanh vận tải)</i><br>Số: <b>${esc(k.number)}</b></div>`,
-    [P('- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015;'), P('- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;'),
-      P('- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18/12/2024 của Chính phủ quy định về hoạt động vận tải đường bộ;'), P('- Căn cứ nhu cầu và khả năng thực tế của hai bên.')].join(''),
+    [P('- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;'), P('- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;'),
+      P('- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;'), P('- Căn cứ nhu cầu và khả năng thực tế của hai bên.')].join(''),
     P(`Hôm nay, ngày ${sd ?? '..'} tháng ${sm ?? '..'} năm ${sy ?? '..'}, tại trụ sở ${esc(co.name)}, chúng tôi gồm có:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + person(A) + P(`Số điện thoại: ${hv(A.phone)}`)
       + (S?.name ? `<p style="margin:3px 0"><i>(Xe là tài sản chung vợ chồng, cả hai cùng ký tên)</i></p>${person(S)}` : ''),

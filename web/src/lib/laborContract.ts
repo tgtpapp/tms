@@ -1,8 +1,8 @@
 // Hợp đồng lao động (như app cũ): mẫu in 8 điều + Phụ lục I (mô tả công việc) + Phụ lục II (phụ cấp, hỗ trợ).
 // Câu chữ điều khoản chép nguyên văn app cũ (laborText.ts). Lưu PDF vào <năm> / Nhân sự / Hợp đồng lao động / <họ tên>.
 import { supabase } from './supabase';
-import { boss, bossCol, company, signCol, signImg, type Boss, type Company } from './profilePapers';
-import { loadSigns, type Sign } from './signatures';
+import { boss, company, signCol, signImg, type Boss, type Company } from './profilePapers';
+import { loadSigns, showName, type Sign } from './signatures';
 import { paginate } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { numberToWords } from './vnWords';
@@ -67,8 +67,10 @@ export async function loadLaborCtx(tenantId: string, me: { id: string | null; na
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const hv = (x: unknown, dflt = '............') => (x != null && String(x).trim() !== '' ? esc(x) : dflt);
-const hd8 = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : '..../..../........');
+/** Ô chưa có dữ liệu: một quy ước duy nhất trong toàn bộ hợp đồng (để ký tay bổ sung). */
+const DOT = '............';
+const hv = (x: unknown, dflt = DOT) => (x != null && String(x).trim() !== '' ? esc(x) : dflt);
+const hd8 = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : DOT);
 const pad = (n: number) => String(n).padStart(2, '0');
 const money = (n: number) => n.toLocaleString('vi-VN');
 export const months = (tu: string, den: string | null) => (den ? (+den.slice(0, 4) - +tu.slice(0, 4)) * 12 + (+den.slice(5, 7) - +tu.slice(5, 7)) + 1 : 0);
@@ -77,7 +79,7 @@ export const months = (tu: string, den: string | null) => (den ? (+den.slice(0, 
 export const contractPages = (k: Contract, x: LaborCtx): string[] => withLogoPages(contractPagesRaw(k, x), x.logo, k.logo_chim !== false);
 /** Các trang hợp đồng không có logo chìm */
 function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
-  const co = x.company, e = x.person, up = (v: string | null | undefined) => (v ? esc(v.toUpperCase()) : '............');
+  const co = x.company, e = x.person, up = (v: string | null | undefined) => (v ? esc(v.toUpperCase()) : DOT);
   const ten = esc(e.name.toUpperCase());
   const lw = numberToWords(k.salary);
   const R: Record<string, string> = { TU: hd8(k.start_on), LUONG: money(k.salary), LUONGCHU: esc(lw.charAt(0).toLowerCase() + lw.slice(1) + ' đồng'),
@@ -86,11 +88,18 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   const P = (t: string) => (t.startsWith('#') ? `<p style="margin:3px 0"><b>${fill(t.slice(1))}</b></p>` : `<p style="margin:3px 0">${fill(t)}</p>`);
   const H = (t: string) => `<div style="font-size:13px;font-weight:bold;margin:11px 0 3px">${t}</div>`;
   const th = months(k.start_on, k.end_on);
-  const l11 = k.kind === 'khong_xac_dinh' ? 'Hợp đồng lao động không xác định thời hạn' : `Hợp đồng lao động ${k.kind === 'thoi_vu' ? 'thời vụ' : 'xác định thời hạn'} [${th || '....'}] tháng`;
+  const l11 = k.kind === 'khong_xac_dinh' ? 'Hợp đồng lao động không xác định thời hạn' : `Hợp đồng lao động ${k.kind === 'thoi_vu' ? 'thời vụ' : 'xác định thời hạn'} ${th || DOT} tháng`;
   const pc = (v: number | undefined) => (Number(v) > 0 ? `${money(Number(v))} đồng/tháng` : 'Không áp dụng');
+  /** Khối ký Bên A: dấu + chữ ký giám đốc như bossCol, thêm chức vụ dưới tên (theo phần đại diện ở đầu hợp đồng). */
+  const bossSig = (x: LaborCtx, w: number) => {
+    const b = x.boss;
+    const inner = `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="position:relative;max-height:70px;max-width:180px">` : ''}`;
+    return `<td style="width:${w}%;text-align:center;vertical-align:top"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG</b><br><i style="font-size:12px">(Ký, đóng dấu)</i>
+      <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b>${showName(b.gd) ? esc(b.gdName) : ''}</b><br><i style="font-size:12px">${hv(x.title)}</i></td>`;
+  };
   const sig = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr>
     ${signCol('NGƯỜI LAO ĐỘNG', '(Ký tên)', signImg(e.sign), e.name.toUpperCase(), e.sign, 50)}
-    ${bossCol(x.boss, 'NGƯỜI SỬ DỤNG LAO ĐỘNG', 50)}</tr></table>`;
+    ${bossSig(x, 50)}</tr></table>`;
   const wrap = (s: string) => `<div style="font-size:12.5px;line-height:1.42;text-align:justify">${s}</div>`;
   const coName = esc(co.name.toUpperCase()).replace(/^CÔNG TY TNHH MTV /, 'CÔNG TY TNHH MTV<br>');
 
@@ -110,7 +119,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
     `${H('ĐIỀU 1. ĐIỀU KHOẢN CHUNG')}<p style="margin:3px 0">1.1. Loại HĐLĐ: ${l11}.</p>
      <p style="margin:3px 0">1.2. Thời hạn HĐLĐ: kể từ ngày ${hd8(k.start_on)}${k.kind === 'khong_xac_dinh' ? '' : ` đến hết ngày ${hd8(k.end_on)}`}.</p>
      <p style="margin:3px 0">1.3. Nơi làm việc: tại trụ sở ${esc(co.name)}</p><p style="margin:3px 0">1.4. Vị trí: ${up(k.position)}. Phòng ban: ${up(k.department)}.</p><p style="margin:3px 0">1.5. Nhiệm vụ công việc:</p>
-     ${HD_D1b.map((t) => `<p style="margin:3px 0">${t}</p>`).join('')}`,
+     ${HD_D1b.map((t, i) => `<p style="margin:3px 0">${String.fromCharCode(97 + i)}) ${t}</p>`).join('')}`,
     ...HD_DIEU.flatMap(([h, ps]) => [H(h) + P(ps[0] ?? ''), ...ps.slice(1).map(P)]),
     sig,
   ];
@@ -137,7 +146,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
      <p style="margin:3px 0">Khoản theo tháng được thanh toán cùng kỳ lương; khoản theo ngày/thực tế được xác định theo thời gian làm việc, chứng từ và điều kiện hưởng tương ứng.</p>
      <p style="margin:3px 0">Nghĩa vụ thuế và việc xác định khoản làm căn cứ đóng BHXH thực hiện theo quy định pháp luật tại từng thời điểm.</p>
      <p style="margin:3px 0">Phụ lục có hiệu lực từ ngày <b>${R.TU}</b>, là bộ phận không tách rời của HĐLĐ. Mọi sửa đổi, bổ sung được lập thành văn bản phù hợp pháp luật.</p>
-     <p style="margin:3px 0">Phụ lục được lập thành số bản và có giá trị pháp lý tương ứng với HĐLĐ kèm theo.</p>`,
+     <p style="margin:3px 0">Phụ lục được lập thành 02 (hai) bản có giá trị như nhau, mỗi bên giữ 01 (một) bản.</p>`,
     sig,
   ];
   return [...paginate(main.map(wrap)), ...paginate(pl1.map(wrap)), ...paginate(pl2.map(wrap))];

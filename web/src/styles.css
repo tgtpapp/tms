@@ -746,13 +746,15 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .doc-big-pages { flex: 1; min-height: 0; overflow: auto; padding: 0; background: #e5e7eb; display: flex; flex-direction: column; gap: 8px; align-items: stretch; touch-action: pan-x pan-y pinch-zoom; }
 .doc-big-pages img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
 /* Xem trước tệp giấy tờ trong form */
-.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }
+/* Tệp đính kèm / ảnh xem trước: rộng đúng bề ngang form. auto-fit (không phải auto-fill) để 1–2 tệp giãn hết hàng,
+   không còn bị dồn vào cột trái vì cột trống. Nhiều tệp thì xếp nhiều cột đều nhau và xuống hàng khi hết chỗ. */
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; width: 100%; min-width: 0; box-sizing: border-box; }
 .fp-grid { align-items: start; }
-.fp-thumb { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; min-height: 90px; }
-.fp-thumb img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: contain; }
+.fp-thumb { position: relative; width: 100%; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; min-height: 90px; }
+.fp-thumb img { display: block; width: 100%; height: auto; max-height: 600px; object-fit: contain; }
 .fp-thumb span { font-weight: 800; font-size: 1.4rem; color: var(--muted); }
 .fp-thumb em { position: absolute; right: 6px; bottom: 6px; font-style: normal; font-size: .75rem; background: rgba(0,0,0,.6); color: #fff; border-radius: 999px; padding: 1px 8px; }
-.fp-pop { flex-basis: 100%; width: 100%; }
+.fp-pop { flex-basis: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
 /* ===== Bán vé kiểu Vexere ===== */
 .vx { display: grid; gap: 12px; align-items: start; }
 @media (min-width: 1000px) { .vx { grid-template-columns: 300px minmax(0, 1fr); } .vx-left { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; } }
@@ -1029,9 +1031,10 @@ table.cc { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .fuel-wait { background: #fff7ed; border: 1px solid #fdba74; border-radius: 14px; padding: 10px 14px; margin: 10px 0; display: grid; gap: 8px; }
 .fuel-wait-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px dashed #fed7aa; padding-top: 8px; }
 .fuel-wait-row .grow { flex: 1; min-width: 200px; }
-.fr-thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.fr-thumbs div { position: relative; }
-.fr-thumbs img { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; display: block; }
+/* Ảnh chụp đổ dầu đang chọn: dàn đều theo bề ngang khung (không co cụm 76px ở góc trái) */
+.fr-thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; width: 100%; box-sizing: border-box; }
+.fr-thumbs div { position: relative; min-width: 0; }
+.fr-thumbs img { width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; display: block; }
 .fr-thumbs button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #ef4444; color: #fff; font-weight: 700; line-height: 24px; padding: 0; cursor: pointer; }
 .fr-big { width: 100%; justify-content: center; padding: 12px; font-size: 16px; }
 .fr-list { display: grid; gap: 6px; margin-top: 8px; }

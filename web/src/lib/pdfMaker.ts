@@ -33,8 +33,8 @@ const PAD = Math.round((12 / 25.4) * 96);   // lề 12 mm
 export const pageBox = (land: boolean) => ({ w: (land ? 1123 : 794) - PAD * 2, h: (land ? 794 : 1123) - PAD * 2 });
 
 /** Khung văn bản hành chính (NĐ 30/2020, Phụ lục I): lề trên/dưới 20 mm, trái 30 mm, phải 15 mm
- *  (trang đã có lề 12 mm nên khung chỉ thêm 8 mm trên/dưới, 18 mm trái, 3 mm phải). TNR 13 pt, căn đều hai lề, màu đen. */
-export const OFFICIAL_FRAME_STYLE = "position:relative;box-sizing:border-box;padding:8mm 3mm 8mm 18mm;font-family:'Times New Roman',serif;font-size:13pt;line-height:1.5;text-align:justify;color:#000";
+ *  (trang đã có lề 12 mm nên khung chỉ thêm 8 mm trên/dưới, 18 mm trái, 3 mm phải). TNR 13 pt, giãn dòng 1,15 (mẫu GX-TGTP), căn đều hai lề, màu đen. */
+export const OFFICIAL_FRAME_STYLE = "position:relative;box-sizing:border-box;padding:8mm 3mm 8mm 18mm;font-family:'Times New Roman',serif;font-size:13pt;line-height:1.15;text-align:justify;color:#000";
 /** Lề khung ngang / dọc (px) để chia trang đúng vùng chữ. */
 const FRAME_X = Math.round((21 / 25.4) * 96), FRAME_Y = Math.round((16 / 25.4) * 96);
 /** Một trang văn bản hành chính; pageNo: số trang (từ trang 2), in giữa phía trên, cỡ 13 pt. */

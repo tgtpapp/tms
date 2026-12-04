@@ -33,8 +33,8 @@ export interface LeaseCtx { company: Company & { tax: string }; boss: Boss; dire
 export const leaseSignKey = (leaseId: string, who: 'a' | 'b') => `hdtx_${leaseId}_${who}`;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const hv = (x: unknown, d = '……………………') => (x != null && String(x).trim() !== '' ? esc(x) : d);
-const dmy = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : '……/……/………');
+const hv = (x: unknown, d = '........') => (x != null && String(x).trim() !== '' ? esc(x) : d);
+const dmy = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : '../../...');
 const money = (n: number) => n.toLocaleString('vi-VN');
 const BODY: Record<string, string> = { ghe_ngoi: 'Xe ô tô khách', giuong_nam: 'Xe ô tô khách giường nằm', limousine: 'Xe ô tô khách (limousine)', phong_nam: 'Xe ô tô khách giường nằm (cabin)', khac: 'Xe ô tô' };
 
@@ -74,32 +74,32 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
   const co = x.company, A = k.lessor, S = A.spouse, V = k.items.map((i) => ({ i, v: x.vehicles.get(i.vehicle_id) })).filter((r) => r.v);
   const P = (t: string) => `<p style="margin:3px 0">${t}</p>`, H = (t: string) => `<p style="margin:9px 0 3px"><b>${t}</b></p>`;
   const [sy, sm, sd] = (k.signed_on || '').split('-');
-  const person = (p: Person | null | undefined) => [P(`Ông/Bà: <b>${hv(p?.name?.toUpperCase())}</b> &nbsp; Sinh năm: ${hv(p?.birth_year, '……………')}`),
-    P(`Số CCCD: ${hv(p?.cccd)} &nbsp; Cấp ngày: ${p?.cccd_on ? dmy(p.cccd_on) : '……………'} &nbsp; Nơi cấp: ${hv(p?.cccd_by)}`),
-    P(`Quê quán: ${hv(p?.hometown, '………………………………………………………………')}`), P(`Nơi thường trú: ${hv(p?.address, '………………………………………………………………')}`)].join('');
+  const person = (p: Person | null | undefined) => [P(`Ông/Bà: <b>${hv(p?.name?.toUpperCase())}</b> &nbsp; Sinh năm: ${hv(p?.birth_year, '.....')}`),
+    P(`Số CCCD: ${hv(p?.cccd)} &nbsp; Cấp ngày: ${p?.cccd_on ? dmy(p.cccd_on) : '.....'} &nbsp; Nơi cấp: ${hv(p?.cccd_by)}`),
+    P(`Quê quán: ${hv(p?.hometown, '........................')}`), P(`Nơi thường trú: ${hv(p?.address, '........................')}`)].join('');
   const total = V.reduce((a, r) => a + r.i.price, 0);
   const words = (n: number) => { const w = numberToWords(n); return w.charAt(0).toLowerCase() + w.slice(1); };
-  const priceTxt = (n: number) => n ? `${money(n)} VNĐ/tháng (Bằng chữ: ${esc(words(n))} đồng trên một tháng)` : '………………… VNĐ/tháng (Bằng chữ: ……………………………………… đồng trên một tháng)';
+  const priceTxt = (n: number) => n ? `${money(n)} VNĐ/tháng (Bằng chữ: ${esc(words(n))} đồng trên một tháng)` : '..................... VNĐ/tháng (Bằng chữ: ............................................. đồng trên một tháng)';
   const one = V.length === 1 ? V[0]!.v! : null;
   const dieu1 = one
     ? [P('1. Loại phương tiện: ' + esc(one.type)), P(`2. Nhãn hiệu: ${hv(one.brand)} &nbsp; Số loại: ${hv(one.model)}`), P(`3. Biển số đăng ký: <b>${esc(one.plate)}</b> &nbsp; Màu sơn: ${hv(one.color)}`),
       P(`4. Số máy: ${hv(one.engine_no)} &nbsp; Số khung: ${hv(one.chassis_no)}`), P(`5. Số chỗ ngồi / Trọng tải cho phép: ${hv(one.seats)}`),
-      P(`6. Giấy chứng nhận đăng ký xe số: ${hv(one.reg_no)} do ${hv(one.reg_by)} cấp ngày ${one.reg_on ? dmy(one.reg_on) : '……………'} mang tên: ${hv(one.reg_owner || A.name)}`)].join('')
+      P(`6. Giấy chứng nhận đăng ký xe số: ${hv(one.reg_no)} do ${hv(one.reg_by)} cấp ngày ${one.reg_on ? dmy(one.reg_on) : '.....'} mang tên: ${hv(one.reg_owner || A.name)}`)].join('')
     : `<table style="width:100%;border-collapse:collapse;margin:4px 0">${['STT', 'Biển số', 'Loại / nhãn hiệu, số loại', 'Số máy / số khung', 'Số chỗ', 'Giấy đăng ký xe (số, nơi cấp, ngày cấp)', 'Giá thuê (VNĐ/tháng)']
-        .map((h) => `<th style="border:1px solid #000;padding:3px;font-size:11.5px">${h}</th>`).join('')}${V.map((r, n) => `<tr>${[String(n + 1), `<b>${esc(r.v!.plate)}</b>`, `${esc(r.v!.type)}<br>${hv(r.v!.brand, '…')} ${hv(r.v!.model, '')}`,
-        `${hv(r.v!.engine_no, '…')}<br>${hv(r.v!.chassis_no, '…')}`, hv(r.v!.seats, '…'), `${hv(r.v!.reg_no, '…')}, ${hv(r.v!.reg_by, '…')}, ${r.v!.reg_on ? dmy(r.v!.reg_on) : '…'}`, r.i.price ? money(r.i.price) : '…']
+        .map((h) => `<th style="border:1px solid #000;padding:3px;font-size:11.5px">${h}</th>`).join('')}${V.map((r, n) => `<tr>${[String(n + 1), `<b>${esc(r.v!.plate)}</b>`, `${esc(r.v!.type)}<br>${hv(r.v!.brand, '.')} ${hv(r.v!.model, '')}`,
+        `${hv(r.v!.engine_no, '.')}<br>${hv(r.v!.chassis_no, '.')}`, hv(r.v!.seats, '.'), `${hv(r.v!.reg_no, '.')}, ${hv(r.v!.reg_by, '.')}, ${r.v!.reg_on ? dmy(r.v!.reg_on) : '.'}`, r.i.price ? money(r.i.price) : '.']
         .map((c) => `<td style="border:1px solid #000;padding:3px;font-size:11.5px;vertical-align:top">${c}</td>`).join('')}</tr>`).join('')}</table>`;
   const blocks = [
     `<table style="width:100%;border-collapse:collapse"><tr><td style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập – Tự do – Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>
      <div style="text-align:center;margin:8px 0"><b style="font-size:17px">HỢP ĐỒNG THUÊ XE Ô TÔ</b><br><i>(V/v: Thuê phương tiện phục vụ hoạt động kinh doanh vận tải)</i><br>Số: <b>${esc(k.number)}</b></div>`,
     [P('- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015;'), P('- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;'),
       P('- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18/12/2024 của Chính phủ quy định về hoạt động vận tải đường bộ;'), P('- Căn cứ nhu cầu và khả năng thực tế của hai bên.')].join(''),
-    P(`Hôm nay, ngày ${sd ?? '……'} tháng ${sm ?? '……'} năm ${sy ?? '……'}, tại trụ sở ${esc(co.name)}, chúng tôi gồm có:`),
+    P(`Hôm nay, ngày ${sd ?? '..'} tháng ${sm ?? '..'} năm ${sy ?? '..'}, tại trụ sở ${esc(co.name)}, chúng tôi gồm có:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + person(A) + P(`Số điện thoại: ${hv(A.phone)}`)
       + (S?.name ? `<p style="margin:3px 0"><i>(Xe là tài sản chung vợ chồng, cả hai cùng ký tên)</i></p>${person(S)}` : ''),
     H('BÊN THUÊ (Sau đây gọi tắt là Bên B):') + P(`Tên doanh nghiệp: <b>${esc(co.name.toUpperCase())}</b>`) + P(`Mã số doanh nghiệp: ${hv(co.tax)}`)
       + P(`Địa chỉ trụ sở chính: ${hv(co.address)}`) + P(`Đại diện theo pháp luật: Ông <b>${hv(x.director.toUpperCase())}</b> — Chức vụ: Giám đốc`)
-      + P(`Số CCCD: ${hv(x.dir.cccd)} — Cấp ngày: ${x.dir.cccd_on || k.director.cccd_on ? dmy(x.dir.cccd_on || k.director.cccd_on) : '……………'} — Nơi cấp: ${hv(x.dir.cccd_by || k.director.cccd_by)}`)
+      + P(`Số CCCD: ${hv(x.dir.cccd)} — Cấp ngày: ${x.dir.cccd_on || k.director.cccd_on ? dmy(x.dir.cccd_on || k.director.cccd_on) : '.....'} — Nơi cấp: ${hv(x.dir.cccd_by || k.director.cccd_by)}`)
       + P(`Số điện thoại: ${hv(x.dir.phone || k.director.phone)}`)
       + P(`Số tài khoản: ${hv(k.director.bank_account || x.bankB.account)} &nbsp; Tại Ngân hàng: ${hv(k.director.bank_name || x.bankB.bank)} &nbsp; Chủ tài khoản: ${hv(k.director.bank_holder || x.bankB.holder)}`),
     P('Sau khi bàn bạc, thỏa thuận, hai bên thống nhất ký kết Hợp đồng thuê xe ô tô với các điều khoản cụ thể như sau:'),
@@ -109,17 +109,17 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
       + P(`2. Thời hạn thuê: ${months(k.start_on, k.end_on)} tháng, tính từ ngày ${dmy(k.start_on)} đến hết ngày ${dmy(k.end_on)}.`)
       + P('3. Khi hết thời hạn thuê, nếu hai bên có nhu cầu tiếp tục hợp tác sẽ ký phụ lục gia hạn hoặc ký hợp đồng mới trước ngày hết hạn ít nhất 15 ngày.'),
     H('Điều 3. Giá thuê, phương thức thanh toán và nghĩa vụ thuế') + P(`1. Giá thuê xe: ${one ? priceTxt(total) : `theo bảng tại Điều 1, tổng cộng ${priceTxt(total)}`}.`)
-      + P(`2. Phương thức thanh toán: Thanh toán bằng tiền mặt hoặc chuyển khoản vào tài khoản của Bên A vào ngày ${k.pay_day ?? '……'} hàng tháng.`)
+      + P(`2. Phương thức thanh toán: Thanh toán bằng tiền mặt hoặc chuyển khoản vào tài khoản của Bên A vào ngày ${k.pay_day ?? '..'} hàng tháng.`)
       + P(`Chủ tài khoản: ${hv(k.bank.holder)}`) + P(`Số tài khoản: ${hv(k.bank.account)} &nbsp; Tại Ngân hàng: ${hv(k.bank.bank)}`)
       + P('3. Nghĩa vụ thuế và chi phí phát sinh:')
       + P(k.tax_party === 'B' ? 'Các khoản thuế phát sinh từ hoạt động cho thuê tài sản của cá nhân (thuế GTGT, thuế TNCN, lệ phí môn bài nếu doanh thu cho thuê trên mức quy định) do Bên B khấu trừ, kê khai và nộp thay Bên A theo quy định của pháp luật thuế.'
-        : `Các khoản thuế phát sinh từ hoạt động cho thuê tài sản của cá nhân (thuế GTGT, thuế TNCN, lệ phí môn bài nếu doanh thu cho thuê trên mức quy định) do Bên ${k.tax_party ?? '……'} chịu trách nhiệm kê khai và nộp theo quy định của pháp luật thuế.`)
+        : `Các khoản thuế phát sinh từ hoạt động cho thuê tài sản của cá nhân (thuế GTGT, thuế TNCN, lệ phí môn bài nếu doanh thu cho thuê trên mức quy định) do Bên ${k.tax_party ?? '..'} chịu trách nhiệm kê khai và nộp theo quy định của pháp luật thuế.`)
       + P('Toàn bộ chi phí vận hành thực tế trong quá trình kinh doanh (nhiên liệu, phí cầu đường, bến bãi, lương lái xe, bảo dưỡng định kỳ, đăng kiểm, bảo hiểm, phạt vi phạm hành chính do lỗi điều hành/lái xe của Bên B) do Bên B tự chi trả.'),
     H('Điều 4. Quyền và nghĩa vụ của Bên A') + P('1. Nghĩa vụ của Bên A:') + P('- Bàn giao xe và đầy đủ hồ sơ pháp lý của xe đúng thời gian, tình trạng như thỏa thuận tại Điều 1.')
       + P('- Cam đoan xe thuộc quyền sở hữu hợp pháp của Bên A, không có tranh chấp, không bị kê biên hoặc ràng buộc bởi giao dịch khác làm ảnh hưởng đến quyền sử dụng của Bên B (Nếu xe đang thế chấp ngân hàng, phải có văn bản đồng ý cho thuê của ngân hàng đính kèm).')
       + P('- Phối hợp với Bên B trong việc ký các giấy tờ, thủ tục cần thiết để Bên B đăng ký cấp Phù hiệu xe kinh doanh vận tải, lắp đặt thiết bị giám sát hành trình (GPS), camera hành trình theo quy định.')
       + P('2. Quyền của Bên A:') + P('- Nhận tiền thuê xe đầy đủ và đúng thời hạn theo Điều 3.') + P('- Nhận lại xe đúng hiện trạng ban đầu (trừ hao mòn tự nhiên) khi hết hạn hợp đồng.')
-      + P(`- Đơn phương chấm dứt hợp đồng nếu Bên B chậm thanh toán tiền thuê quá ${k.late_days ?? '……'} ngày hoặc sử dụng xe vào mục đích trái pháp luật.`),
+      + P(`- Đơn phương chấm dứt hợp đồng nếu Bên B chậm thanh toán tiền thuê quá ${k.late_days ?? '..'} ngày hoặc sử dụng xe vào mục đích trái pháp luật.`),
     H('Điều 5. Quyền và nghĩa vụ của Bên B') + P('1. Nghĩa vụ của Bên B:') + P('- Trực tiếp quản lý, điều hành phương tiện, bố trí lái xe có Giấy phép lái xe đúng hạng, đủ điều kiện sức khỏe và tập huấn nghiệp vụ vận tải theo quy định.')
       + P('- Thực hiện đầy đủ các quy định về điều kiện kinh doanh vận tải (đăng ký phù hiệu, duy trì dữ liệu giám sát hành trình, khám sức khỏe định kỳ, bảo dưỡng kỹ thuật xe).')
       + P('- Không được tự ý bán, cầm cố, thế chấp hoặc cho bên thứ ba thuê lại xe khi chưa có sự đồng ý bằng văn bản của Bên A.')

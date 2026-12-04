@@ -310,7 +310,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
 
-  const pendingNo = (x: Form) => x.number ?? `……/${x.signed_on.slice(0, 4)}/${codeLabel(tplOf(x.template).code)}-…`;
+  const pendingNo = (x: Form) => x.number ?? `......./${x.signed_on.slice(0, 4)}/${codeLabel(tplOf(x.template).code)}-......`;
   // Xem trước bên cạnh khi soạn (như app cũ): văn bản 2 phần (đơn + quyết định, xác nhận + giới thiệu, QĐ + nội quy) xem theo thẻ
   const [pctx, setPctx] = useState<DocCtx | null>(null);
   const [pvTab, setPvTab] = useState<DocPart>('qd');

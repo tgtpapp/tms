@@ -61,8 +61,8 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({
 export const box = (on: boolean) => (on ? '☑' : '☐');
 export const dmy = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '');
 export const n0 = (n: number) => Math.round(n).toLocaleString('vi-VN');
-const TH = 'border:1px solid #333;padding:4px 5px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:4px 5px;font-size:12pt;vertical-align:top';
+const TH = 'border:1px solid #333;padding:3px 4px;font-size:11pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:3px 4px;font-size:11pt;vertical-align:top';
 /** Ô điền: có giá trị thì in ra, không có thì để đường kẻ trống. */
 export const fill = (v: string | number | null | undefined, min = 140) =>
   v != null && String(v).trim() !== '' ? `<b style="border-bottom:1px dotted #555;padding:0 3px">${esc(v)}</b>`
@@ -75,7 +75,7 @@ export const sheet = (ctx: FormCtx, code: string, title: string, sub: string, bo
   officialFrame(`<div>${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div>
    <h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 8px;font-size:12pt"><i>${sub}</i></p>` : '<div style="height:8px"></div>'}${body}</div>`);
 export const signRow = (cols: [string, string][]) =>
-  `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>${cols.map(([t, h]) => signCol(t, h, '', '', null, Math.round(100 / cols.length))).join('')}</tr></table>`;
+  `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${cols.map(([t, h]) => signCol(t, h, '', '', null, Math.round(100 / cols.length))).join('')}</tr></table>`;
 const check = (on: boolean, label: string) => `<span style="margin-right:14px">${box(on)} ${esc(label)}</span>`;
 const itemRows = (items: CheckItem[], labels: string[]) => labels.map((label, i) => {
   const it = items.find((x) => x.no === i + 1);

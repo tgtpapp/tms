@@ -148,14 +148,15 @@ export function assignPages(d: DayData): string[] {
   const table = (rs: Row[], start: number) => `<table style="width:100%;border-collapse:collapse"><tr>${H.map((h) => `<th style="${th}">${h}</th>`).join('')}</tr>${rs.map((r, i) => row(r, start + i)).join('')}</table>`;
   const top = `${head(d, 'BẢNG PHÂN CÔNG LỊCH TÀI &amp; XE HÀNG NGÀY', `<i>${longDay(d.day)[0].toUpperCase()}${longDay(d.day).slice(1)}</i>`).replace('<h2', '<div style="font-weight:bold;margin-top:4px">BỘ PHẬN ĐIỀU HÀNH VẬN TẢI</div><h2')}`;
   const pages: string[] = [];
-  const first = 7, next = 11;
+  const first = 5, next = 8;
   let i = 0;
   if (d.rows.length <= first - 2) return [officialFrame(`${top}${table(d.rows, 0)}${foot}`)];
   pages.push(`${top}${table(d.rows.slice(0, first), 0)}`);
   i = first;
   while (i < d.rows.length) {
-    const rest = d.rows.length - i, take = rest <= next - 4 ? rest : Math.min(next, rest);
-    pages.push(`${table(d.rows.slice(i, i + take), i)}${i + take >= d.rows.length ? foot : ''}`);
+    const rest = d.rows.length - i, take = Math.min(next, rest);
+    // chữ ký chỉ gắn vào trang cuối khi còn ít dòng; nếu không sẽ sang trang riêng
+    pages.push(`${table(d.rows.slice(i, i + take), i)}${i + take >= d.rows.length && rest <= 5 ? foot : ''}`);
     i += take;
   }
   if (!pages[pages.length - 1].includes('XÁC NHẬN')) pages.push(foot);

@@ -29,7 +29,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
     <div className="ve gh8">
       <PrintHead k80 fallback={{ name: d.company.name, logo: d.company.logo }} />
       <div className="c ve-title">PHIẾU GỬI HÀNG{n > 1 ? ` (${i + 1}/${n})` : ''}</div>
-      <div className="c">Số phiếu <b>{d.code ?? '(cấp khi lưu)'}</b></div>
+      <div className="c">Số phiếu: <b>{d.code ?? '(cấp khi lưu)'}</b></div>
       <div className="ve-line" />
       <div className="gh8-big">
         <div><small>GIỜ CHẠY</small><b>{d.departAt ? fmt(d.departAt, { hour: '2-digit', minute: '2-digit', hour12: false }) : '--:--'}</b>
@@ -52,7 +52,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
       </div>
       {d.note && <div className="small">Ghi chú: {d.note}</div>}
       <div className="ve-line" />
-      <div className="gh8-sg"><div><small>NGƯỜI GỬI</small><div className="gh8-sp" /><b>{d.senderName}</b></div><div><small>NV NHẬN HÀNG</small><div className="gh8-sp">{d.staffSign?.img && <img src={d.staffSign.img} alt="" />}</div><b>{showName(d.staffSign) ? d.staff : ''}</b></div></div>
+      <div className="gh8-sg"><div><small>NGƯỜI GỬI</small><div className="gh8-sp" /><b>{d.senderName}</b></div><div><small>NHÂN VIÊN NHẬN HÀNG</small><div className="gh8-sp">{d.staffSign?.img && <img src={d.staffSign.img} alt="" />}</div><b>{showName(d.staffSign) ? d.staff : ''}</b></div></div>
       <div className="ve-line" />
       <div className="c small">Quý khách kiểm tra hàng khi nhận.<br />Giữ phiếu để đối chiếu.</div>
       <div className="small">Lập phiếu: {d.staff} · {fmt(d.at, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false })}</div>

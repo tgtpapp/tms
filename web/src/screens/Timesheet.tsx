@@ -265,10 +265,10 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
     const who = `nv_${e.id}`;
     const b = await boss(ctx.tenant_id ?? '', me, [who, e.user_id ?? '']);
     const own = b.m.get(who), es = own?.img ? own : (e.user_id && b.m.get(e.user_id)) || null;
-    const B = 'border:1px solid #000;padding:5px 8px;font-size:13px';
+    const B = 'border:1px solid #000;padding:5px 8px;font-size:12pt';
     const r = (n: string, l: string, g: string, v: number | string) => `<tr><td style="${B};text-align:center">${n}</td><td style="${B}">${l}</td><td style="${B}">${esc(g)}</td><td style="${B};text-align:right">${typeof v === 'number' ? money(v) : v}</td></tr>`;
-    setView({ title: `Phiếu lương ${e.full_name} ${monthTxt}`, land: false, html: `<div style="font-size:13px">${letterhead(await loadBrand())}
-      <h2 style="text-align:center;margin:12px 0 2px;font-size:18px">PHIẾU LƯƠNG</h2><div style="text-align:center;margin-bottom:10px">Kỳ lương ${esc(monthTxt)}</div>
+    setView({ title: `Phiếu lương ${e.full_name} ${monthTxt}`, land: false, html: `<div style="font-family:'Times New Roman',serif;font-size:13pt">${letterhead(await loadBrand())}
+      <h2 style="text-align:center;margin:12px 0 2px;font-size:14pt">PHIẾU LƯƠNG</h2><div style="text-align:center;margin-bottom:10px">Kỳ lương ${esc(monthTxt)}</div>
       <p>Họ và tên: <b>${esc(e.full_name)}</b>${e.job_title ? ` · ${esc(e.job_title)}` : ''}${e.department ? ` · ${esc(e.department)}` : ''}</p>
       <table style="width:100%;border-collapse:collapse;margin:6px 0"><tr style="background:#e2e8f0"><th style="${B}">STT</th><th style="${B}">Khoản mục</th><th style="${B}">Diễn giải</th><th style="${B}">Số tiền (đ)</th></tr>
         ${r('1', 'Công làm', '', numf(s.lv))}

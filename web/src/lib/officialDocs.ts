@@ -197,6 +197,18 @@ export async function loadPerson(tenantId: string, id: string): Promise<Person |
 }
 
 const head = (x: DocCtx, number: string, signed: string, noi: string, vv?: string) => docHeader({ co: x.company.name, number, noi, date: dm(signed), vv });
+/** Căn cứ ban hành (NĐ 30/2020, Phụ lục I): chữ nghiêng, không gạch đầu dòng; mỗi căn cứ kết thúc bằng dấu chấm phẩy, căn cứ cuối cùng bằng dấu chấm. */
+const canCuHtml = (items: string[]) => {
+  const ls = items.map((s) => s.trim().replace(/^[-–]\s*/, '').replace(/[;.]\s*$/, '')).filter(Boolean);
+  return `<div style="font-style:italic;text-align:justify">${ls.map((s, i) => `<div>${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</div>`;
+};
+/** Ô “Kính gửi” (NĐ 30/2020, Phụ lục I, ô 9a): chữ đứng cỡ 13, không đậm. Một nơi nhận: cùng dòng, không dấu chấm.
+ *  Nhiều nơi nhận: mỗi nơi một dòng, gạch đầu dòng thẳng hàng sau dấu hai chấm, cuối dòng dấu chấm phẩy, dòng cuối dấu chấm. */
+const kinhGuiHtml = (kg: string[]) => {
+  const ls = kg.map((s) => s.trim().replace(/^[-–]\s*/, '').replace(/[;.]\s*$/, '')).filter(Boolean);
+  if (ls.length <= 1) return `<div style="margin:12px 0 8px">Kính gửi: ${esc(ls[0] ?? '........')}</div>`;
+  return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
+};
 const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
   <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}</td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
@@ -283,7 +295,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   // Cột phải đủ rộng để quốc hiệu nằm trên một dòng (không xuống dòng)
   const hdr = docHeader({ co: x.company.name, number: number || '....../....../......', noi: diaTxt, date: dm(signed) });
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
-  const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an TP. Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh'}</div>`;
+  const kinhGui = `<div style="${GX_P}">Kính gửi: ${which === 'xn' ? `- Phòng CSGT - Công an TP. Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
   const { gdP, gdName, gdSig, bossX } = resolveSigner(c, x);
@@ -409,7 +421,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px">${lines(c.can_cu).map((l) => `<div>- ${esc(l.replace(/^-\s*/, ''))}</div>`).join('')}</div>
+      ${canCuHtml(lines(c.can_cu))}
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Ban hành kèm theo Quyết định này “Kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện năm ${esc(nam)}” áp dụng đối với toàn bộ xe ô tô chở người từ 16 đến 45 chỗ thuộc quyền sở hữu hoặc quyền quản lý, sử dụng hợp pháp của ${esc(co)}.</p>
       ${lines(c.dieu).map((l) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${esc(l)}</p>`).join('')}
@@ -425,8 +437,8 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:10px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
-        <div>- Căn cứ Điều lệ tổ chức và hoạt động của Công ty;</div><div>- Căn cứ năng lực, trình độ chuyên môn và nhu cầu công tác thực tế của đơn vị.</div></div>
+      <div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
+        <div>Căn cứ Điều lệ tổ chức và hoạt động của Công ty;</div><div>Căn cứ năng lực, trình độ chuyên môn và nhu cầu công tác thực tế của đơn vị.</div></div>
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Bổ nhiệm ${ong} có tên dưới đây giữ chức vụ <b>${esc(cd)}</b> của ${esc(co)}, kể từ ${dm(hl)}:</p>
       <ul style="margin:4px 0 4px 18px;padding-left:18px">${li('Họ và tên (viết in hoa)', dots(e?.name.toUpperCase()))}${li('Ngày, tháng, năm sinh', `${dd(e?.birth)} &nbsp; <b>Giới tính:</b> ${dots(e?.gender, 10)}`)}
@@ -445,8 +457,8 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="margin-left:6px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
-        <div>- Căn cứ Điều lệ tổ chức và hoạt động của ${esc(co)};</div><div>- Xét yêu cầu ${esc(c.muc_dich)}.</div></div>
+      <div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;</div><div>Căn cứ Nghị định số 158/2024/NĐ-CP của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
+        <div>Căn cứ Điều lệ tổ chức và hoạt động của ${esc(co)};</div><div>Xét yêu cầu ${esc(c.muc_dich)}.</div></div>
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Thành lập <b>${esc(c.ten_ban)}</b> của ${esc(co)} gồm các thành viên sau:</p>
       <table style="width:100%;border-collapse:collapse;margin:4px 0 6px"><tr><th style="${b};width:7%">STT</th><th style="${b}">Họ và tên</th><th style="${b}">Chức vụ tại công ty</th><th style="${b}">Chức danh trong Ban</th></tr>
@@ -460,7 +472,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px">${lines(c.can_cu).map((l) => `<div>- ${esc(l.replace(/^-\s*/, ''))}</div>`).join('')}</div>
+      ${canCuHtml(lines(c.can_cu))}
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       ${lines(c.dieu).map((l, i) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều ${i + 1}.</b> ${esc(l.replace(/^Điều\s*\d+\.?\s*/i, ''))}</p>`).join('')}
       ${foot(x, c.noi_nhan)}`);
@@ -468,7 +480,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
   if (t === 'cong_van') {
     const kg = lines(c.kinh_gui);
     return wrap(`${head(x, number, signed, c.noi, title)}
-      <div style="margin:16px 0 8px;text-align:center"><b>Kính gửi:</b> ${kg.length > 1 ? `<div style="display:inline-block;text-align:left;vertical-align:top">${kg.map((l) => `- ${esc(l.replace(/^-\s*/, ''))}`).join('<br>')}</div>` : esc(kg[0] ?? '........')}</div>
+            ${kinhGuiHtml(kg)}
       ${lines(c.noi_dung).map((l) => `<p style="margin:8px 0;text-indent:1.27cm">${esc(l)}</p>`).join('')}
       ${foot(x, c.noi_nhan)}`);
   }
@@ -578,9 +590,9 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
   const B: string[] = [];
   B.push(`${head(x, number, signed, c.noi)}<h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold">${esc(title)}</div>
     <div style="text-align:center;font-style:italic;margin-bottom:8px">(Áp dụng cho đơn vị kinh doanh vận tải bằng xe ô tô)</div><div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>`);
-  B.push(`<div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>- Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
-    <div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026;</div>
-    <div>- Căn cứ quy định pháp luật hiện hành, nhu cầu tổ chức quản lý và bảo đảm an toàn trong hoạt động vận tải của Công ty;</div></div>
+  B.push(`<div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
+    <div>Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026;</div>
+    <div>Căn cứ quy định pháp luật hiện hành, nhu cầu tổ chức quản lý và bảo đảm an toàn trong hoạt động vận tải của Công ty.</div></div>
     <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>`);
   B.push(`<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1. Giao nhiệm vụ và thông tin người được giao</b></p>
     <p style="margin:8px 0 8px 18px">Giao ${ong}: ${dots(e?.name, 40)}</p><p style="margin:8px 0 8px 18px">Chức danh/chức vụ: ${dots(e?.job, 40)}</p>
@@ -625,8 +637,8 @@ function baiXeBlocks(number: string, signed: string, c: Content, x: DocCtx): str
   return [
     `${quocHieuBlock(c.noi || '', dm(signed))}
      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">HỢP ĐỒNG THUÊ BÃI ĐẬU XE</h2><div style="text-align:center;margin-bottom:8px">Số: ${esc(number)}</div>
-     <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 06 năm 2005;</div>
-       <div>- Căn cứ nhu cầu và khả năng của hai bên.</div></div>`,
+     <div style="font-style:italic"><div>Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 06 năm 2005;</div>
+       <div>Căn cứ nhu cầu và khả năng của hai bên.</div></div>`,
     P(`Hôm nay, ${dm(signed)}, tại ${esc(c.noi || '.....')}, chúng tôi gồm:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + A,
     H('BÊN THUÊ (Sau đây gọi tắt là Bên B):') + B,

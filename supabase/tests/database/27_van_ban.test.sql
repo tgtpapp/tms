@@ -1,5 +1,5 @@
--- Kiểm thử Văn bản: cấp số 001 tự tăng theo loại × năm, không trùng, số đã hủy được cấp lại (số trống nhỏ nhất), chống bấm 2 lần,
--- không đổi năm / loại sau khi cấp số, quyền, cô lập nhà xe.
+-- Kiểm thử Văn bản: cấp số 001 tự tăng theo loại × năm, không trùng, số đã xóa được cấp lại (số trống nhỏ nhất), chống bấm 2 lần,
+-- không đổi năm / loại sau khi cấp số, quyền, cô lập nhà xe. Không còn trạng thái "đã hủy": chỉ xóa hẳn.
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
@@ -28,9 +28,9 @@ select is(public.save_official_doc(null, 'qd_atgt', '2026-04-01', 'Về việc t
 select is(public.save_official_doc(null, 'cong_van', '2026-04-02', 'V/v đăng ký tuyến', null, '{}', null) ->> 'number', '001/2026/CV-TP', 'Công văn dãy riêng, bắt đầu 001');
 select is(public.save_official_doc(null, 'thong_bao', '2026-04-02', 'Thông báo nghỉ lễ', null, '{}', null) ->> 'number', '001/2026/TB-TP', 'Thông báo dãy riêng');
 select is(public.save_official_doc(null, 'quyet_dinh', '2027-01-02', 'Về việc khen thưởng', null, '{}', null) ->> 'number', '001/2027/QĐ-TP', 'Sang năm mới bắt đầu lại 001');
-select lives_ok(format('select public.cancel_official_doc(%L, %L)', (select id from public.official_docs where number = '002/2026/QĐ-TP'), 'Soạn nhầm'), 'Hủy văn bản');
-select is(public.save_official_doc(null, 'quyet_dinh', '2026-05-01', 'Về việc điều động', null, '{}', null) ->> 'number', '002/2026/QĐ-TP', 'Số đã hủy được cấp lại');
-select is((select count(*)::int from public.official_docs where code = 'QD' and year = 2026), 3, 'Sổ giữ cả văn bản đã hủy');
+select lives_ok(format('select public.delete_official_doc(%L)', (select id from public.official_docs where number = '002/2026/QĐ-TP')), 'Xóa hẳn văn bản 002');
+select is(public.save_official_doc(null, 'quyet_dinh', '2026-05-01', 'Về việc điều động', null, '{}', null) ->> 'number', '002/2026/QĐ-TP', 'Số đã xóa được cấp lại');
+select is((select count(*)::int from public.official_docs where code = 'QD' and year = 2026), 2, 'Sau xóa hẳn và cấp lại: còn đúng 2 quyết định 2026');
 select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'quyet_dinh', '2027-02-01', 'Đổi năm', '{}'),
   '22023', null, 'Không đổi năm ký sau khi đã cấp số');
 select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'cong_van', '2026-05-01', 'Đổi loại', '{}'),
@@ -38,8 +38,6 @@ select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %
 select lives_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'hieu_luc'), 'quyet_dinh', '2026-05-03', 'Về việc điều động lái xe', '{"dieu":["a"]}'),
   'Sửa nội dung, giữ số');
 select is((select number from public.official_docs where title = 'Về việc điều động lái xe'), '002/2026/QĐ-TP', 'Sửa không đổi số');
-select throws_ok(format('select public.save_official_doc(%L, %L, %L, %L, null, %L, null)', (select id from public.official_docs where number = '002/2026/QĐ-TP' and status = 'da_huy'), 'qd_atgt', '2026-04-01', 'Sửa', '{}'),
-  '22023', null, 'Văn bản đã hủy không sửa được');
 select throws_ok($$ delete from public.official_docs $$, '42501', null, 'Trình duyệt không xóa được văn bản');
 select throws_ok($$ insert into public.official_docs (template, code, year, seq, number, signed_on, title) values ('cong_van', 'CV', 2026, 2, 'x', '2026-01-01', 'x') $$, '42501', null, 'Trình duyệt không tự ghi số');
 reset role;
@@ -59,7 +57,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
 select is((select count(*)::int from public.official_docs), 0, 'Nhà xe B không thấy văn bản của A');
-select throws_ok(format('select public.cancel_official_doc(%L, %L)', (select id from public.official_docs limit 1), 'x'), 'P0002', null, 'Nhà xe B không hủy được (không tìm thấy)');
+select throws_ok(format('select public.delete_official_doc(%L)', (select id from public.official_docs limit 1)), 'P0002', null, 'Nhà xe B không xóa được (không tìm thấy)');
 select is(public.save_official_doc(null, 'cong_van', '2026-04-02', 'V/v B', null, '{}', null) ->> 'number', '001/2026/CV', 'Nhà xe B dãy riêng; chưa có ký hiệu thì bỏ phần cuối');
 reset role;
 select is((select count(*)::int from public.official_docs where status = 'hieu_luc' and number like '%-TP'), 6, 'Nhà xe A còn 6 văn bản hiệu lực');

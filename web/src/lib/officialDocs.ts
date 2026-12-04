@@ -60,8 +60,8 @@ export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'Q
 
 /** HS-01 / HS-02: nội dung mặc định (sửa được trước khi ký). Chu kỳ theo Thông tư 53/2014 và nội bộ 4.000 km / 3 tháng: cần xác minh. */
 const BD_CAN_CU = [
-  'Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 6 năm 2024;',
-  'Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 6 năm 2024;',
+  'Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;',
+  'Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;',
   'Căn cứ Thông tư số 53/2014/TT-BGTVT ngày 20 tháng 10 năm 2014 của Bộ trưởng Bộ Giao thông vận tải quy định về bảo dưỡng kỹ thuật, sửa chữa phương tiện giao thông cơ giới đường bộ;',
   'Căn cứ Thông tư số 36/2024/TT-BGTVT ngày 15 tháng 11 năm 2024, được sửa đổi, bổ sung bởi các văn bản có liên quan và văn bản hợp nhất hiện hành, quy định về tổ chức, quản lý hoạt động vận tải bằng xe ô tô;',
   'Căn cứ tình hình quản lý, khai thác đội xe và yêu cầu bảo đảm an toàn kỹ thuật của đơn vị.',
@@ -425,7 +425,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:10px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 6 năm 2024;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
+      <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
         <div>- Căn cứ Điều lệ tổ chức và hoạt động của Công ty;</div><div>- Căn cứ năng lực, trình độ chuyên môn và nhu cầu công tác thực tế của đơn vị.</div></div>
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Bổ nhiệm ${ong} có tên dưới đây giữ chức vụ <b>${esc(cd)}</b> của ${esc(co)}, kể từ ${dm(hl)}:</p>
@@ -578,8 +578,8 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
   const B: string[] = [];
   B.push(`${head(x, number, signed, c.noi)}<h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold">${esc(title)}</div>
     <div style="text-align:center;font-style:italic;margin-bottom:8px">(Áp dụng cho đơn vị kinh doanh vận tải bằng xe ô tô)</div><div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>`);
-  B.push(`<div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 6 năm 2024;</div><div>- Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 6 năm 2024;</div>
-    <div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 7 năm 2026;</div>
+  B.push(`<div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>- Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
+    <div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026;</div>
     <div>- Căn cứ quy định pháp luật hiện hành, nhu cầu tổ chức quản lý và bảo đảm an toàn trong hoạt động vận tải của Công ty;</div></div>
     <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>`);
   B.push(`<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1. Giao nhiệm vụ và thông tin người được giao</b></p>
@@ -599,7 +599,7 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
     <p style="margin:8px 0;font-size:12pt"><i>Lưu ý: Văn bản hợp nhất 58/VBHN-BXD nêu thời gian lưu trữ tối thiểu 03 năm đối với các hồ sơ, sổ sách được dẫn chiếu tại khoản 9 Điều 11; cần xác định đúng loại hồ sơ thuộc phạm vi này. Không dùng bảng này để rút ngắn thời hạn lưu trữ khác do pháp luật quy định.</i></p>
     <p style="margin:8px 0;font-size:12pt">Hồ sơ lưu tự động trên phần mềm: <b>Lưu trữ hồ sơ › Năm › An toàn giao thông</b> (Quyết định giao nhiệm vụ, Checklist trước chuyến, Sổ giám sát hằng ngày, Biên bản xác minh, Sự cố khẩn cấp, Báo cáo tuần / tháng / năm).</p>`);
   B.push(`<h3 style="margin:14px 0 4px;font-size:13pt">PHỤ LỤC 9 – CĂN CỨ VÀ LƯU Ý KHI ÁP DỤNG</h3>
-    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 7 năm 2026 của Bộ Xây dựng, hợp nhất Nghị định số 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định số 218/2026/NĐ-CP.</p>
+    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026 của Bộ Xây dựng, hợp nhất Nghị định số 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định số 218/2026/NĐ-CP.</p>
     <p style="margin:8px 0">Điều 11 tập trung yêu cầu đơn vị kinh doanh vận tải có bộ phận quản lý an toàn; nhân sự theo dõi, giám sát xe và lái xe; giao nhiệm vụ; rà soát dữ liệu trước chuyến; tiếp nhận phản ánh; phối hợp bố trí lái xe bảo đảm thời gian lái và nghỉ; giám sát trong hành trình; thống kê, báo cáo sau chuyến/ca; nhiệm vụ định kỳ tháng, quý, năm và lưu trữ.</p>
     <p style="margin:8px 0">Tài liệu này là mẫu quản trị nội bộ, không phải biểu mẫu bắt buộc của cơ quan nhà nước. Công ty cần điều chỉnh tên chức danh, phạm vi xe, loại hình vận tải, phân quyền, quy chế xử lý và quy trình ứng phó sự cố phù hợp thực tế; đối chiếu văn bản pháp luật chính thức khi ký ban hành.</p>`);
   return B;
@@ -625,7 +625,7 @@ function baiXeBlocks(number: string, signed: string, c: Content, x: DocCtx): str
   return [
     `${quocHieuBlock(c.noi || '', dm(signed))}
      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">HỢP ĐỒNG THUÊ BÃI ĐẬU XE</h2><div style="text-align:center;margin-bottom:8px">Số: ${esc(number)}</div>
-     <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 6 năm 2005;</div>
+     <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 06 năm 2005;</div>
        <div>- Căn cứ nhu cầu và khả năng của hai bên.</div></div>`,
     P(`Hôm nay, ${dm(signed)}, tại ${esc(c.noi || '.....')}, chúng tôi gồm:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + A,

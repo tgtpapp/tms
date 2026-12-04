@@ -3,7 +3,7 @@
 // BM-07 sổ theo dõi toàn đội · PL-02 kiểm soát hạn giấy tờ · PL-03 tổng hợp cuối năm.
 // Số liệu lấy từ app (xe, phiếu sửa chữa / bảo dưỡng, km, giấy tờ). Phần cần người ký / điền để trống.
 import { bossCol, head, signCol, type Page } from './profilePapers';
-import { paginate } from './pdfMaker';
+import { officialFrame, paginate } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { addMonths, loadMaint, planDates, type Maint, type MaintCfg } from './maintenance';
 import { fetchAll, supabase } from './supabase';
@@ -112,15 +112,15 @@ const emptyRow = (n: number) => Array.from({ length: n }, () => '');
 const tables = (cols: string[], rows: string[][], widths: string[] = [], n = 14) =>
   (rows.length ? chunks(rows, n) : [[emptyRow(cols.length)]]).map((r) => grid(cols, r, widths));
 const hdr = (ctx: FormCtx, code: string, title: string, sub = '') =>
-  `${head(ctx.co)}<div style="text-align:right;font-size:11px;margin-top:4px">Mẫu ${esc(code)}</div><h2 style="text-align:center;margin:4px 0 2px;font-size:17px">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 6px;font-size:12px"><i>${sub}</i></p>` : ''}`;
-const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land).map((html) => ({ html, land }));
+  `${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div><h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 6px;font-size:12px"><i>${sub}</i></p>` : ''}`;
+const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land, !land).map((html) => ({ html, land }));
 const pg = (html: string, land = false): Page => ({ html, land });
 
 // ------------------------------------------------------------------ HS-01 · HS-02 · căn cứ · bìa · mục lục
 export function canCuBlocks(ctx: FormCtx, year: number): string[] {
   const rows = [
-    ['Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 6 năm 2024.'],
-    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 6 năm 2024.'],
+    ['Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024.'],
+    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024.'],
     ['Thông tư số 36/2024/TT-BGTVT ngày 15 tháng 11 năm 2024; khi sử dụng cần đối chiếu nội dung đã được sửa đổi, bổ sung, hợp nhất đến thời điểm áp dụng. Điều 4 khoản 2 quy định nghĩa vụ xây dựng, thực hiện kế hoạch bảo dưỡng, sửa chữa và lập/cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.'],
     ['Văn bản hợp nhất số 29/2026/VBHN-BXD về Thông tư quản lý hoạt động vận tải bằng xe ô tô, phản ánh các sửa đổi, bổ sung đến năm 2026 (trong đó có Thông tư số 72/2025/TT-BXD và Thông tư số 24/2026/TT-BXD). Đơn vị cần kiểm tra văn bản gốc và tình trạng hiệu lực tại ngày ký ban hành hồ sơ.'],
     ['Thông tư số 53/2014/TT-BGTVT ngày 20 tháng 10 năm 2014. Điều 4 (nguyên tắc, yêu cầu nhà sản xuất và đặc thù khai thác); Điều 5 (bảo dưỡng thường xuyên); Điều 6 (bảo dưỡng định kỳ, kiểm tra/nghiệm thu và bảo hành); Điều 8 (kiểm tra trước/sau và ghi sổ); Điều 9 (sửa chữa và chạy thử); Điều 10 (trách nhiệm đơn vị, chủ xe, lái xe); Phụ lục I (nội dung kiểm tra/bảo dưỡng thường xuyên); Phụ lục II (chu kỳ định kỳ).'],
@@ -305,7 +305,7 @@ export async function yearPages(tenantId: string, me: { id: string | null; name:
   const want = (k: string) => !only || only === k;
   const out: Page[] = [];
   if (!only) {
-    out.push(pg(coverHtml(ctx, year), false));
+    out.push(pg(officialFrame(coverHtml(ctx, year)), false));
     out.push(...pages([mucLucHtml(ctx, year)], false));
   }
   if (want('hs03')) out.push(...pages(hs03Blocks(ctx, year, data.fleet), true));

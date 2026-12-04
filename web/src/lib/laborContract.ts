@@ -115,7 +115,6 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
      <p style="margin:3px 0">Ông/Bà: <b>${ten}</b> &nbsp; Giới tính: ${up(e.gender)}</p><p style="margin:3px 0">Sinh ngày: ${hd8(e.birth)} &nbsp; Quốc tịch: ${hv(e.nation || 'Việt Nam')}</p>
      <p style="margin:3px 0">Số CCCD (hoặc CMND/hộ chiếu): ${hv(e.cccd)} &nbsp; Ngày cấp: ${hd8(e.cccdOn)} &nbsp; Nơi cấp: ${hv(e.cccdBy)}</p>
      <p style="margin:3px 0">Quê quán: ${hv(e.hometown)}</p><p style="margin:3px 0">Nơi thường trú: ${hv(e.address)}</p><p style="margin:3px 0">Số điện thoại: ${hv(e.phone)}</p>
-     <p style="margin:3px 0">Số sổ lao động/Sổ BHXH (nếu có): ${hv(e.bhxh)}</p>
      <p style="margin:3px 0">Sau khi trao đổi, hai bên đồng ý ký kết Hợp đồng lao động (“HĐLĐ”) và cam kết thực hiện đúng các điều khoản cụ thể sau đây:</p>`,
     `${H('ĐIỀU 1. ĐIỀU KHOẢN CHUNG')}<p style="margin:3px 0">1.1. Loại HĐLĐ: ${l11}.</p>
      <p style="margin:3px 0">1.2. Thời hạn HĐLĐ: kể từ ngày ${hd8(k.start_on)}${k.kind === 'khong_xac_dinh' ? '' : ` đến hết ngày ${hd8(k.end_on)}`}.</p>

@@ -2,6 +2,7 @@
 // Mỗi biểu mẫu là một trang A4 dạng HTML để in hoặc lưu PDF. Ô không có số liệu thực tế thì để trống:
 // không điền sẵn biển số, km, ngày, kết quả hay chữ ký.
 import { boss, company, head, signCol, type Boss, type Company } from './profilePapers';
+import { officialFrame } from './pdfMaker';
 
 export interface FormCtx { co: Company; b: Boss }
 export async function formCtx(tenantId: string, me: { id: string | null; name: string }): Promise<FormCtx> {
@@ -60,8 +61,8 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({
 export const box = (on: boolean) => (on ? '☑' : '☐');
 export const dmy = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '');
 export const n0 = (n: number) => Math.round(n).toLocaleString('vi-VN');
-const TH = 'border:1px solid #333;padding:4px 5px;font-size:12px;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:4px 5px;font-size:12px;vertical-align:top';
+const TH = 'border:1px solid #333;padding:4px 5px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:4px 5px;font-size:12pt;vertical-align:top';
 /** Ô điền: có giá trị thì in ra, không có thì để đường kẻ trống. */
 export const fill = (v: string | number | null | undefined, min = 140) =>
   v != null && String(v).trim() !== '' ? `<b style="border-bottom:1px dotted #555;padding:0 3px">${esc(v)}</b>`
@@ -69,10 +70,10 @@ export const fill = (v: string | number | null | undefined, min = 140) =>
 export const grid = (cols: string[], rows: string[][], widths: string[] = []) =>
   `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px"><tr>${cols.map((h, i) => `<th style="${TH}${widths[i] ? `;width:${widths[i]}` : ''}">${h}</th>`).join('')}</tr>${
     rows.map((r) => `<tr>${r.map((c) => `<td style="${TD}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
-export const sec = (t: string) => `<div style="font-weight:bold;font-size:13px;margin:8px 0 3px">${t}</div>`;
+export const sec = (t: string) => `<div style="font-weight:bold;font-size:13pt;margin:8px 0 3px">${t}</div>`;
 export const sheet = (ctx: FormCtx, code: string, title: string, sub: string, body: string) =>
-  `<div style="font-size:13px;line-height:1.45">${head(ctx.co)}<div style="text-align:right;font-size:11px;margin-top:4px">Mẫu ${esc(code)}</div>
-   <h2 style="text-align:center;margin:4px 0 2px;font-size:17px">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 8px;font-size:12px"><i>${sub}</i></p>` : '<div style="height:8px"></div>'}${body}</div>`;
+  officialFrame(`<div>${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div>
+   <h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 8px;font-size:12pt"><i>${sub}</i></p>` : '<div style="height:8px"></div>'}${body}</div>`);
 export const signRow = (cols: [string, string][]) =>
   `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>${cols.map(([t, h]) => signCol(t, h, '', '', null, Math.round(100 / cols.length))).join('')}</tr></table>`;
 const check = (on: boolean, label: string) => `<span style="margin-right:14px">${box(on)} ${esc(label)}</span>`;

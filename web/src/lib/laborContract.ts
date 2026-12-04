@@ -106,13 +106,14 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   const main = [
     `<table style="width:100%;border-collapse:collapse"><tr><td style="width:40%;text-align:center;vertical-align:top;padding:8px"><b>${coName}</b><br><b><i>Số: ${esc(k.number)}</i></b></td>
       <td style="text-align:center;vertical-align:top;padding:8px"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><br>-----***-----</td></tr></table>`,
+    `<p style="text-align:center;margin:10px 0 4px;font-size:16px"><b>HỢP ĐỒNG LAO ĐỘNG</b></p>`,
     `<div style="margin-top:4px">${HD_CANCU.map((t) => `<p style="margin:3px 0">- ${t}</p>`).join('')}</div>`,
     `<p style="margin:3px 0">Chúng tôi, một bên là:</p><p style="margin:3px 0"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG (BÊN A):</b></p><p style="margin:3px 0"><b>${esc(co.name)}</b></p>
      <p style="margin:3px 0">Người đại diện: Ông ${hv(x.director)} &nbsp; Chức vụ: ${hv(x.title)}</p><p style="margin:3px 0">Địa chỉ: ${hv(co.address)}</p><p style="margin:3px 0">MST: ${hv(co.tax)}</p>
      <p style="margin:3px 0">Số điện thoại: ${hv(co.phone)} &nbsp; Email: ${hv(co.email)}</p><p style="margin:3px 0">Số tài khoản: ${hv(co.bankNo)} &nbsp; Tại: ${hv(co.bank)}</p><p style="margin:3px 0">ĐKKD số: ${hv(co.dkkd)}</p>`,
     `<p style="margin:3px 0"><b>NGƯỜI LAO ĐỘNG (BÊN B):</b></p>
      <p style="margin:3px 0">Ông/Bà: <b>${ten}</b> &nbsp; Giới tính: ${up(e.gender)}</p><p style="margin:3px 0">Sinh ngày: ${hd8(e.birth)} &nbsp; Quốc tịch: ${hv(e.nation || 'Việt Nam')}</p>
-     <p style="margin:3px 0">CMND/CCCD số: ${hv(e.cccd)} &nbsp; Ngày cấp: ${hd8(e.cccdOn)} &nbsp; Nơi cấp: ${hv(e.cccdBy)}</p>
+     <p style="margin:3px 0">Số CCCD (hoặc CMND/hộ chiếu): ${hv(e.cccd)} &nbsp; Ngày cấp: ${hd8(e.cccdOn)} &nbsp; Nơi cấp: ${hv(e.cccdBy)}</p>
      <p style="margin:3px 0">Quê quán: ${hv(e.hometown)}</p><p style="margin:3px 0">Nơi thường trú: ${hv(e.address)}</p><p style="margin:3px 0">Số điện thoại: ${hv(e.phone)}</p>
      <p style="margin:3px 0">Số sổ lao động/Sổ BHXH (nếu có): ${hv(e.bhxh)}</p>
      <p style="margin:3px 0">Sau khi trao đổi, hai bên đồng ý ký kết Hợp đồng lao động (“HĐLĐ”) và cam kết thực hiện đúng các điều khoản cụ thể sau đây:</p>`,
@@ -135,7 +136,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   ];
   const a = k.allowances ?? {};
   const pl2 = [
-    `<p style="text-align:center;margin:3px 0"><b>PHỤ LỤC II<br>BẢNG MỨC PHỤ CẤP, HỖ TRỢ CỦA NGƯỜI LAO ĐỘNG</b><br><i>(Kèm theo Hợp đồng lao động số ${esc(k.number)} ký ngày ${R.TU})</i><br>
+    `<p style="text-align:center;margin:3px 0"><b>PHỤ LỤC II<br>BẢNG MỨC PHỤ CẤP, HỖ TRỢ CỦA NGƯỜI LAO ĐỘNG</b><br><i>(Kèm theo Hợp đồng lao động số ${esc(k.number)})</i><br>
        <i>Hai bên thống nhất các khoản phụ cấp, hỗ trợ áp dụng đối với Người lao động như sau:</i></p>
      <table style="width:100%;border-collapse:collapse"><tr><th style="${td};width:36px">STT</th><th style="${td}">Khoản phụ cấp/hỗ trợ</th><th style="${td}">Mức áp dụng</th><th style="${td}">Điều kiện chi trả</th></tr>
        <tr><td style="${td};text-align:center">1</td><td style="${td}">Hỗ trợ ăn trưa</td><td style="${td}">${pc(a.an_trua)}</td><td style="${td}">Theo số ngày làm việc thực tế và quy định của Công ty.</td></tr>

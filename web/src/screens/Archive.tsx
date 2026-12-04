@@ -17,6 +17,24 @@ interface Item {
   created_by: string | null; created_at: string;
 }
 const OTHERS = '__o';
+const ITEM_COLS = 'id, folder_id, kind, name, drive_id, drive_url, file_name, mime, size_bytes, url, expires_on, note, is_old, created_by, created_at';
+const PAGE = 1000;
+/** Tải toàn bộ hồ sơ: đếm trước rồi tải các trang SONG SONG (trước đây tải nối tiếp từng trang, chậm trên điện thoại). */
+async function loadAllItems(): Promise<Item[]> {
+  const head = await supabase.from('archive_items').select('id', { count: 'exact', head: true });
+  if (head.error || head.count == null) return fetchAll<Item>(() => supabase.from('archive_items').select(ITEM_COLS).order('id'));
+  const n = Math.ceil(head.count / PAGE);
+  const pages = await Promise.all(Array.from({ length: n }, (_, k) =>
+    supabase.from('archive_items').select(ITEM_COLS).order('id').range(k * PAGE, k * PAGE + PAGE - 1)));
+  // trang cuối còn đầy (hồ sơ thêm trong lúc đếm): đọc lại tuần tự cho chắc đủ
+  if (n > 0 && (pages[n - 1]!.data?.length ?? 0) === PAGE) return fetchAll<Item>(() => supabase.from('archive_items').select(ITEM_COLS).order('id'));
+  const out: Item[] = [];
+  for (const p of pages) {
+    if (p.error) throw new Error(p.error.message);
+    out.push(...((p.data ?? []) as Item[]));
+  }
+  return out;
+}
 const isYear = (f: Folder) => !f.parent_id && /^\d{4}$/.test(f.name.trim());
 /** Ngày của bản nghiệm thu an toàn (yyyy-mm-dd): lấy từ mã [ntat:ngày:…] hoặc "dd/mm/yyyy" trong tên. */
 const ntDay = (h: { name: string; note: string | null }) => {
@@ -97,27 +115,31 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
   const [q, setQ] = useState('');
   const [showOld, setShowOld] = useState(false);
   const [dlg, setDlg] = useState<Dlg | null>(null);
+  const [ready, setReady] = useState<'wait' | 'ok' | 'err'>('wait');   // đang tải / đã tải / lỗi: không hiện 'trống' khi chưa tải xong
   const [busy, setBusy] = useState<string | null>(null);
   const [doc, setDoc] = useState<{ title: string; name: string; mime: string; b64: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<Item | null>(null);
 
   const load = useCallback(async () => {
-    const [f, i, st] = await Promise.all([
+    const [f, i, st, u, v] = await Promise.all([
       // Đọc đủ mọi dòng (máy chủ trả tối đa 1000 dòng mỗi lần): kho hồ sơ có hàng nghìn tệp
       fetchAll<Folder>(() => supabase.from('archive_folders').select('id, parent_id, name, note, created_at').order('id')).then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: e })),
-      fetchAll<Item>(() => supabase.from('archive_items').select('id, folder_id, kind, name, drive_id, drive_url, file_name, mime, size_bytes, url, expires_on, note, is_old, created_by, created_at').order('id'))
-        .then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: e })),
+      loadAllItems().then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: e })),
       supabase.rpc('drive_status'),
+      supabase.from('app_users').select('id, full_name'),
+      supabase.from('vehicles').select('plate').eq('is_active', true).order('plate'),
     ]);
-    if (f.error || i.error) return toast('error', (f.error ?? i.error)!.message);
+    if (f.error || i.error) {
+      setReady((r) => (r === 'ok' ? 'ok' : 'err'));
+      return toast('error', (f.error ?? i.error)!.message);
+    }
     setFolders((f.data ?? []) as Folder[]);
     setItems((i.data ?? []) as Item[]);
     setDriveOk(!!(st.data as { configured?: boolean } | null)?.configured);
-    const u = await supabase.from('app_users').select('id, full_name');
     if (!u.error) setPeople(Object.fromEntries(((u.data ?? []) as { id: string; full_name: string }[]).map((x) => [x.id, x.full_name])));
-    const v = await supabase.from('vehicles').select('plate').eq('is_active', true).order('plate');
     if (!v.error) setPlates(((v.data ?? []) as { plate: string }[]).map((x) => x.plate));
+    setReady('ok');
   }, [toast]);
   useEffect(() => { void load(); }, [load]);
 
@@ -375,7 +397,9 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
             <button type="button" className="hs-name" onClick={() => pick(f.id)}>📁 {f.name}</button><em>{count(f.id) || ''}</em></div>
             {(open.has(f.id) || path(sel).some((x) => x.id === f.id)) && <Tree id={f.id} lv={1} />}</div>)
             : yr ? <Tree id={yr} lv={1} /> : null}
-          {(!yr || (yr !== OTHERS && kids(yr).length === 0)) && (
+          {ready === 'wait' && <p className="muted small hs-empty">Đang tải hồ sơ…</p>}
+          {ready === 'err' && <p className="muted small hs-empty">Chưa tải được hồ sơ. Tải lại trang để thử lại.</p>}
+          {ready === 'ok' && (!yr || (yr !== OTHERS && kids(yr).length === 0)) && (
             <div className="muted small hs-empty">Chưa có thư mục trong năm này.
               {canEdit && <><br /><button type="button" className="btn small primary" onClick={() => void run('s', seed, 'Đã tạo cây thư mục mẫu, đổi tên, thêm, bớt tùy ý')}>Tạo cây thư mục mẫu cho nhà xe</button></>}
             </div>
@@ -403,7 +427,8 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
                 <button key={f.id} type="button" className="hs-fc" onClick={() => pick(f.id)}>📁 <span><b>{f.name}</b>
                   <small>{kids(f.id).length ? `${kids(f.id).length} thư mục · ` : ''}{count(f.id)} hồ sơ</small></span></button>
               ))}</div>}
-              {list.length > 0 ? table(list, false) : subs.length ? null : <p className="muted hs-empty">📂 Thư mục trống.{canEdit && driveOk ? ' Bấm "Tải hồ sơ lên" để thêm.' : ''}</p>}
+              {ready !== 'ok' ? <p className="muted hs-empty">{ready === 'wait' ? 'Đang tải hồ sơ…' : 'Chưa tải được hồ sơ.'}</p>
+                : list.length > 0 ? table(list, false) : subs.length ? null : <p className="muted hs-empty">📂 Thư mục trống.{canEdit && driveOk ? ' Bấm "Tải hồ sơ lên" để thêm.' : ''}</p>}
             </>
           )}
         </section>

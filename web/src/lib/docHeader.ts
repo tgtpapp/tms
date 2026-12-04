@@ -17,7 +17,7 @@ function quocHieuInner(noi: string, date: string): string {
 export function docHeader(o: { co: string; number: string; noi: string; date: string; vv?: string }): string {
   const CO = esc(o.co.toUpperCase());
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>
-    <td style="width:38%;text-align:center;vertical-align:top"><div style="display:inline-block;font-weight:bold;border-bottom:1px solid #000;padding-bottom:1px">${CO}</div><br><span>Số: ${o.number ? esc(o.number) : '....../....../......'}</span>${o.vv ? `<div style="margin-top:2px">V/v ${esc(o.vv.replace(/^V\/v\s*/i, ''))}</div>` : ''}</td>
+    <td style="width:38%;text-align:center;vertical-align:top"><div style="font-weight:bold">${CO}</div><div style="width:50%;margin:1px auto 0;border-bottom:1px solid #000"></div><div style="margin-top:6px">Số: ${o.number ? esc(o.number) : '....../....../......'}</div>${o.vv ? `<div style="margin-top:2px">V/v ${esc(o.vv.replace(/^V\/v\s*/i, ''))}</div>` : ''}</td>
     <td style="width:62%;text-align:center;vertical-align:top">${quocHieuInner(o.noi, o.date)}</td></tr></table>`;
 }
 

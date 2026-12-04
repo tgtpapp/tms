@@ -86,7 +86,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
     NGAYTRA: pad(x.terms.payDay), GIO: pad(x.terms.hours), NGAYLAM: x.terms.off === 'T7CN' ? 'Thứ 6' : 'Thứ 7' };
   const fill = (t: string) => t.replace(/\{(\w+)\}/g, (m, key: string) => R[key] ?? m);
   const P = (t: string) => (t.startsWith('#') ? `<p style="margin:3px 0"><b>${fill(t.slice(1))}</b></p>` : `<p style="margin:3px 0">${fill(t)}</p>`);
-  const H = (t: string) => `<div style="font-size:13px;font-weight:bold;margin:11px 0 3px">${t}</div>`;
+  const H = (t: string) => `<div style="font-size:13pt;font-weight:bold;margin:11px 0 3px">${t}</div>`;
   const th = months(k.start_on, k.end_on);
   const l11 = k.kind === 'khong_xac_dinh' ? 'Hợp đồng lao động không xác định thời hạn' : `Hợp đồng lao động ${k.kind === 'thoi_vu' ? 'thời vụ' : 'xác định thời hạn'} ${th || DOT} tháng`;
   const pc = (v: number | undefined) => (Number(v) > 0 ? `${money(Number(v))} đồng/tháng` : 'Không áp dụng');
@@ -94,27 +94,27 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   const bossSig = (x: LaborCtx, w: number) => {
     const b = x.boss;
     const inner = `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="position:relative;max-height:70px;max-width:180px">` : ''}`;
-    return `<td style="width:${w}%;text-align:center;vertical-align:top"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG</b><br><i style="font-size:12px">(Ký, đóng dấu)</i>
-      <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b>${showName(b.gd) ? esc(b.gdName) : ''}</b><br><i style="font-size:12px">${hv(x.title)}</i></td>`;
+    return `<td style="width:${w}%;text-align:center;vertical-align:top"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG</b><br><i style="font-size:12pt">(Ký, đóng dấu)</i>
+      <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b>${showName(b.gd) ? esc(b.gdName) : ''}</b><br><i style="font-size:12pt">${hv(x.title)}</i></td>`;
   };
   const sig = `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr>
     ${signCol('NGƯỜI LAO ĐỘNG', '(Ký tên)', signImg(e.sign), e.name.toUpperCase(), e.sign, 50)}
     ${bossSig(x, 50)}</tr></table>`;
-  const wrap = (s: string) => `<div style="font-size:12.5px;line-height:1.42;text-align:justify">${s}</div>`;
+  const wrap = (s: string) => `<div style="font-family:'Times New Roman',serif;font-size:13pt;line-height:1.3;text-align:justify;color:#000">${s}</div>`;
   const coName = esc(co.name.toUpperCase()).replace(/^CÔNG TY TNHH MTV /, 'CÔNG TY TNHH MTV<br>');
 
   const main = [
     `<table style="width:100%;border-collapse:collapse"><tr><td style="width:40%;text-align:center;vertical-align:top;padding:8px"><b>${coName}</b><br><b><i>Số: ${esc(k.number)}</i></b></td>
       <td style="text-align:center;vertical-align:top;padding:8px"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><br>-----***-----</td></tr></table>`,
+    `<p style="text-align:center;margin:10px 0 4px;font-size:14pt"><b>HỢP ĐỒNG LAO ĐỘNG</b></p>`,
     `<div style="margin-top:4px">${HD_CANCU.map((t) => `<p style="margin:3px 0">- ${t}</p>`).join('')}</div>`,
     `<p style="margin:3px 0">Chúng tôi, một bên là:</p><p style="margin:3px 0"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG (BÊN A):</b></p><p style="margin:3px 0"><b>${esc(co.name)}</b></p>
      <p style="margin:3px 0">Người đại diện: Ông ${hv(x.director)} &nbsp; Chức vụ: ${hv(x.title)}</p><p style="margin:3px 0">Địa chỉ: ${hv(co.address)}</p><p style="margin:3px 0">MST: ${hv(co.tax)}</p>
      <p style="margin:3px 0">Số điện thoại: ${hv(co.phone)} &nbsp; Email: ${hv(co.email)}</p><p style="margin:3px 0">Số tài khoản: ${hv(co.bankNo)} &nbsp; Tại: ${hv(co.bank)}</p><p style="margin:3px 0">ĐKKD số: ${hv(co.dkkd)}</p>`,
     `<p style="margin:3px 0"><b>NGƯỜI LAO ĐỘNG (BÊN B):</b></p>
      <p style="margin:3px 0">Ông/Bà: <b>${ten}</b> &nbsp; Giới tính: ${up(e.gender)}</p><p style="margin:3px 0">Sinh ngày: ${hd8(e.birth)} &nbsp; Quốc tịch: ${hv(e.nation || 'Việt Nam')}</p>
-     <p style="margin:3px 0">CMND/CCCD số: ${hv(e.cccd)} &nbsp; Ngày cấp: ${hd8(e.cccdOn)} &nbsp; Nơi cấp: ${hv(e.cccdBy)}</p>
+     <p style="margin:3px 0">Số CCCD (hoặc CMND/hộ chiếu): ${hv(e.cccd)} &nbsp; Ngày cấp: ${hd8(e.cccdOn)} &nbsp; Nơi cấp: ${hv(e.cccdBy)}</p>
      <p style="margin:3px 0">Quê quán: ${hv(e.hometown)}</p><p style="margin:3px 0">Nơi thường trú: ${hv(e.address)}</p><p style="margin:3px 0">Số điện thoại: ${hv(e.phone)}</p>
-     <p style="margin:3px 0">Số sổ lao động/Sổ BHXH (nếu có): ${hv(e.bhxh)}</p>
      <p style="margin:3px 0">Sau khi trao đổi, hai bên đồng ý ký kết Hợp đồng lao động (“HĐLĐ”) và cam kết thực hiện đúng các điều khoản cụ thể sau đây:</p>`,
     `${H('ĐIỀU 1. ĐIỀU KHOẢN CHUNG')}<p style="margin:3px 0">1.1. Loại HĐLĐ: ${l11}.</p>
      <p style="margin:3px 0">1.2. Thời hạn HĐLĐ: kể từ ngày ${hd8(k.start_on)}${k.kind === 'khong_xac_dinh' ? '' : ` đến hết ngày ${hd8(k.end_on)}`}.</p>
@@ -124,7 +124,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
     sig,
   ];
   const cv = (k.job_desc ?? '').split('\n').map((t) => t.trim()).filter(Boolean);
-  const td = 'border:1px solid #333;padding:5px 8px;vertical-align:top;font-size:12px';
+  const td = 'border:1px solid #333;padding:5px 8px;vertical-align:top;font-size:12pt';
   const pl1 = [
     `<p style="text-align:center;margin:3px 0"><b>PHỤ LỤC I<br>BẢNG MÔ TẢ CÔNG VIỆC CHI TIẾT</b></p>
      <table style="width:100%;border-collapse:collapse"><tr><td style="${td};width:30%"><b>Vị trí</b></td><td style="${td}">${up(k.position)}</td></tr>
@@ -135,7 +135,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
   ];
   const a = k.allowances ?? {};
   const pl2 = [
-    `<p style="text-align:center;margin:3px 0"><b>PHỤ LỤC II<br>BẢNG MỨC PHỤ CẤP, HỖ TRỢ CỦA NGƯỜI LAO ĐỘNG</b><br><i>(Kèm theo Hợp đồng lao động số ${esc(k.number)} ký ngày ${R.TU})</i><br>
+    `<p style="text-align:center;margin:3px 0"><b>PHỤ LỤC II<br>BẢNG MỨC PHỤ CẤP, HỖ TRỢ CỦA NGƯỜI LAO ĐỘNG</b><br><i>(Kèm theo Hợp đồng lao động số ${esc(k.number)})</i><br>
        <i>Hai bên thống nhất các khoản phụ cấp, hỗ trợ áp dụng đối với Người lao động như sau:</i></p>
      <table style="width:100%;border-collapse:collapse"><tr><th style="${td};width:36px">STT</th><th style="${td}">Khoản phụ cấp/hỗ trợ</th><th style="${td}">Mức áp dụng</th><th style="${td}">Điều kiện chi trả</th></tr>
        <tr><td style="${td};text-align:center">1</td><td style="${td}">Hỗ trợ ăn trưa</td><td style="${td}">${pc(a.an_trua)}</td><td style="${td}">Theo số ngày làm việc thực tế và quy định của Công ty.</td></tr>

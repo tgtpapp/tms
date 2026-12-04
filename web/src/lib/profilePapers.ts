@@ -7,7 +7,7 @@
 import { fetchAll, rpc, supabase } from './supabase';
 import { loadSigns, showName, type Sign } from './signatures';
 import { signatureUrl } from './documents';
-import { toDataUrl } from './pdfMaker';
+import { officialFrame, toDataUrl } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { logoPages } from './brand';
 
@@ -41,22 +41,22 @@ export async function boss(tenantId: string, me: { id: string | null; name: stri
     me: meSign, meName: me.name } };
 }
 export const head = (c: Company) => `<table style="width:100%;border-collapse:collapse"><tr>
-  <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(c.name.toUpperCase())}</b><br><span style="font-size:12px">${esc(c.address)}</span></td>
+  <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(c.name.toUpperCase())}</b><br><span style="font-size:12pt">${esc(c.address)}</span></td>
   <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>`;
 const today = () => { const [y, m, dd] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 export const signImg = (s: Sign | null | undefined) => (s?.img ? `<img src="${s.img}" alt="" style="max-height:66px;max-width:190px">` : '');
 export const signCol = (title: string, hint: string, inner: string, name: string, s: Sign | null | undefined, w: number) =>
-  `<td style="width:${w}%;text-align:center;vertical-align:top"><b>${title}</b><br><i style="font-size:12px">${hint}</i>
+  `<td style="width:${w}%;text-align:center;vertical-align:top"><b>${title}</b><br><i style="font-size:12pt">${hint}</i>
    <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b>${showName(s) ? esc(name) : ''}</b></td>`;
 export const bossCol = (b: Boss, title: string, w: number) => signCol(title, '(Ký, đóng dấu)',
   `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="position:relative;max-height:70px;max-width:180px">` : ''}`,
   b.gdName, b.gd, w);
-const TH = 'border:1px solid #333;padding:5px 5px;font-size:12.5px;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:5px 5px;font-size:12.5px;vertical-align:top';
+const TH = 'border:1px solid #333;padding:5px 5px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:5px 5px;font-size:12pt;vertical-align:top';
 const table = (H: string[], rows: string[][], blank: number) => `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px"><tr>${H.map((h) => `<th style="${TH}">${h}</th>`).join('')}</tr>
   ${rows.map((r) => `<tr>${r.map((c) => `<td style="${TD}">${c}</td>`).join('')}</tr>`).join('')}
   ${Array.from({ length: Math.max(0, blank - rows.length) }, () => `<tr style="height:28px">${H.map(() => `<td style="${TD}"></td>`).join('')}</tr>`).join('')}</table>`;
-const sec = (t: string) => `<div style="font-weight:bold;font-size:14px;margin:10px 0 3px">${t}</div>`;
+const sec = (t: string) => `<div style="font-weight:bold;font-size:13pt;margin:10px 0 3px">${t}</div>`;
 
 // ------------------------------------------------------------------ Lý lịch hành nghề người lái xe
 interface DocRow { doc_type: string; doc_no: string | null; issuer: string | null; issued_on: string | null; valid_from: string | null; expires_on: string | null; is_current: boolean; data: Record<string, unknown> | null }
@@ -111,8 +111,8 @@ export function driverPages(x: DriverPaper): Page[] {
   const cccd = cur('cccd'), gplx = cur('gplx');
   const dt = (g: DocRow | undefined, k: string) => String(g?.data?.[k] ?? '');
   const recs = (k: string) => x.recs.filter((r) => r.kind === k);
-  const kv = (l: string, v: string) => `<td style="padding:3px 0;font-size:13.5px;width:50%">${l}: <b>${esc(v)}</b></td>`;
-  const one = (l: string, v: string) => `<tr><td colspan="2" style="padding:3px 0;font-size:13.5px">${l}: <b>${esc(v)}</b></td></tr>`;
+  const kv = (l: string, v: string) => `<td style="padding:3px 0;font-size:13pt;width:50%">${l}: <b>${esc(v)}</b></td>`;
+  const one = (l: string, v: string) => `<tr><td colspan="2" style="padding:3px 0;font-size:13pt">${l}: <b>${esc(v)}</b></td></tr>`;
   const plate = (r: Rec) => (r.vehicle_id ? x.plates.get(r.vehicle_id) : '') || String(r.data?.bien_so ?? '');
   // 3. Sức khỏe: dòng lý lịch + giấy khám sức khỏe (cả bản cũ), trùng ngày thì lấy 1
   const sk = new Map<string, string[]>();
@@ -146,8 +146,8 @@ export function driverPages(x: DriverPaper): Page[] {
   const work = [[x.s.joined_on ? `Từ ${d(x.s.joined_on)}` : x.work.first ? `Từ ${d(x.work.first)}` : '', esc(dt(gplx, 'hang')), esc(x.work.types.join(', ')),
     esc(x.work.seats.join(', ')), esc(x.p?.contract_type ? CONTRACT[x.p.contract_type] ?? '' : '')]];
 
-  const p1 = `<div style="font-size:13.5px;line-height:1.4">${head(x.company)}
-    <h2 style="text-align:center;margin:12px 0 10px;font-size:19px">LÝ LỊCH HÀNH NGHỀ NGƯỜI LÁI XE</h2>
+  const p1 = `<div style="font-size:13pt;line-height:1.15">${head(x.company)}
+    <h2 style="text-align:center;margin:12px 0 10px;font-size:14pt">LÝ LỊCH HÀNH NGHỀ NGƯỜI LÁI XE</h2>
     ${sec('1. Thông tin chung')}
     <table style="width:100%;border-collapse:collapse">
       <tr>${kv('Họ và tên', x.s.full_name.toUpperCase())}${kv('Ngày sinh', d(x.p?.birth_date))}</tr>
@@ -164,7 +164,7 @@ export function driverPages(x: DriverPaper): Page[] {
     ${table(['Ngày khám', 'Cơ sở khám', 'Kết quả khám', 'Hạn giấy khám'], skRows, 3)}
     ${sec('4. Vi phạm quy định về an toàn giao thông')}
     ${table(['Ngày', 'Lỗi vi phạm', 'Hình thức xử lý', 'Ghi chú'], vp, 3)}</div>`;
-  const p2 = `<div style="font-size:13.5px;line-height:1.4">
+  const p2 = `<div style="font-size:13pt;line-height:1.15">
     ${sec('5. Tai nạn giao thông')}
     ${table(['Ngày', 'Xe', 'Địa điểm', 'Thiệt hại về người và phương tiện', 'Nguyên nhân / kết luận trách nhiệm'], tn, 3)}
     ${sec('6. Khen thưởng, kỷ luật')}
@@ -177,7 +177,7 @@ export function driverPages(x: DriverPaper): Page[] {
       ${signCol('NGƯỜI LÁI XE', '(Ký, ghi rõ họ tên)', signImg(x.driverSign), x.s.full_name, x.driverSign, 33)}
       ${bossCol(x.boss, 'THỦ TRƯỞNG ĐƠN VỊ', 34)}
     </tr></table></div>`;
-  return [{ html: p1, land: false }, { html: p2, land: false }];
+  return [{ html: officialFrame(p1), land: false }, { html: officialFrame(p2, 2), land: false }];
 }
 
 // ------------------------------------------------------------------ Lý lịch phương tiện
@@ -263,9 +263,9 @@ export function vehiclePages(x: VehiclePaper): Page[] {
   const brand = [t?.brand, t?.model_code].filter(Boolean).join(' / ') || t?.name || '';
   const li = (n: number, l: string, val: string) => `<div style="margin:5px 0"><b>${n}. ${l}:</b> ${val}</div>`;
   const sub = (l: string, val: string) => `<div style="margin:2px 0 2px 24px">○ ${l}: ${val}</div>`;
-  const h3 = (s: string) => `<h3 style="margin:12px 0 6px;font-size:14.5px">${s}</h3>`;
-  const wrap = (s: string) => `<div style="font-size:13.5px;line-height:1.4">${s}</div>`;
-  const p1 = wrap(`${head(x.company)}<div style="text-align:center;margin-top:8px"><h2 style="margin:6px 0 2px;font-size:19px">LÝ LỊCH PHƯƠNG TIỆN KINH DOANH VẬN TẢI</h2>
+  const h3 = (s: string) => `<h3 style="margin:12px 0 6px;font-size:13pt">${s}</h3>`;
+  const wrap = (s: string) => `<div style="font-size:13pt;line-height:1.15">${s}</div>`;
+  const p1 = wrap(`${head(x.company)}<div style="text-align:center;margin-top:8px"><h2 style="margin:6px 0 2px;font-size:14pt">LÝ LỊCH PHƯƠNG TIỆN KINH DOANH VẬN TẢI</h2>
     <div style="font-weight:bold">${esc(x.company.name)}</div><div style="margin-top:4px">SỐ LÝ LỊCH XE: <b>${esc(v.plate)}/LLPT</b></div></div>
     ${h3('TRANG 1: THÔNG TIN CHUNG CỦA PHƯƠNG TIỆN')}
     ${li(1, 'Biển kiểm soát', dots(v.plate))}${li(2, 'Nhãn hiệu / Số loại', dots(brand))}
@@ -300,7 +300,7 @@ export function vehiclePages(x: VehiclePaper): Page[] {
       ${signCol('NGƯỜI LẬP SỔ LÝ LỊCH', '(Ký, ghi rõ họ tên)', signImg(x.boss.me), x.boss.meName, x.boss.me, 50)}
       ${bossCol(x.boss, 'ĐẠI DIỆN ĐƠN VỊ KINH DOANH VẬN TẢI', 50)}
     </tr></table>`);
-  return [{ html: p1, land: false }, { html: p2, land: false }, { html: p3, land: false }];
+  return [{ html: officialFrame(p1), land: false }, { html: officialFrame(p2, 2), land: false }, { html: officialFrame(p3, 3), land: false }];
 }
 
 // ------------------------------------------------------------------ Lưu vào Lưu trữ hồ sơ

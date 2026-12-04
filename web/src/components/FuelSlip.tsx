@@ -36,7 +36,7 @@ export function FuelSlip({ list, onClose }: { list: FuelSlipData[]; onClose: () 
             <div key={r.code} className="ve nl80">
               <PrintHead k80 fallback={{ name: r.company }} />
               <div className="c ve-title">{TITLE[r.kind]}</div>
-              <div className="c">Số: <b>{r.code}</b></div>
+              <div className="c">Số phiếu: <b>{r.code}</b></div>
               <div className="c small">{r.date.split('-').reverse().join('/')}{r.time ? ` · ${r.time}` : ''}</div>
               <div className="ve-line" />
               {r.kind === 'nhap' ? <>{kv('Nhà cung cấp', r.supplier)}{kv('Số hóa đơn', r.invoice)}{kv('Nhập vào', r.tank)}</> : <>
@@ -58,7 +58,7 @@ export function FuelSlip({ list, onClose }: { list: FuelSlipData[]; onClose: () 
                 <td><b>{r.kind === 'nhap' ? 'Thủ kho' : 'Lái xe nhận'}</b><br /><i>(Ký, họ tên)</i>
                   <SignCell s={r.kind === 'nhap' ? r.bySign : r.driverSign} fallback={r.kind === 'nhap' ? r.by : r.driver} /></td>
               </tr></tbody></table>
-              <div className="c small">{r.by ? `Lập: ${r.by} · ` : ''}In: {pad(now.getDate())}/{pad(now.getMonth() + 1)} {pad(now.getHours())}:{pad(now.getMinutes())}</div>
+              <div className="c small">{r.by ? `Lập phiếu: ${r.by} · ` : ''}In: {pad(now.getDate())}/{pad(now.getMonth() + 1)}/{now.getFullYear()} {pad(now.getHours())}:{pad(now.getMinutes())}</div>
             </div>
           );
         })}

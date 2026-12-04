@@ -2,6 +2,7 @@
 // Mỗi biểu mẫu là một trang A4 dạng HTML để in hoặc lưu PDF. Ô không có số liệu thực tế thì để trống:
 // không điền sẵn biển số, km, ngày, kết quả hay chữ ký.
 import { boss, company, head, signCol, type Boss, type Company } from './profilePapers';
+import { officialFrame } from './pdfMaker';
 
 export interface FormCtx { co: Company; b: Boss }
 export async function formCtx(tenantId: string, me: { id: string | null; name: string }): Promise<FormCtx> {
@@ -60,8 +61,8 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({
 export const box = (on: boolean) => (on ? '☑' : '☐');
 export const dmy = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '');
 export const n0 = (n: number) => Math.round(n).toLocaleString('vi-VN');
-const TH = 'border:1px solid #333;padding:4px 5px;font-size:12px;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:4px 5px;font-size:12px;vertical-align:top';
+const TH = 'border:1px solid #333;padding:2px 4px;font-size:11pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:2px 4px;font-size:11pt;vertical-align:top';
 /** Ô điền: có giá trị thì in ra, không có thì để đường kẻ trống. */
 export const fill = (v: string | number | null | undefined, min = 140) =>
   v != null && String(v).trim() !== '' ? `<b style="border-bottom:1px dotted #555;padding:0 3px">${esc(v)}</b>`
@@ -69,12 +70,12 @@ export const fill = (v: string | number | null | undefined, min = 140) =>
 export const grid = (cols: string[], rows: string[][], widths: string[] = []) =>
   `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px"><tr>${cols.map((h, i) => `<th style="${TH}${widths[i] ? `;width:${widths[i]}` : ''}">${h}</th>`).join('')}</tr>${
     rows.map((r) => `<tr>${r.map((c) => `<td style="${TD}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
-export const sec = (t: string) => `<div style="font-weight:bold;font-size:13px;margin:8px 0 3px">${t}</div>`;
+export const sec = (t: string) => `<div style="font-weight:bold;font-size:13pt;margin:8px 0 3px">${t}</div>`;
 export const sheet = (ctx: FormCtx, code: string, title: string, sub: string, body: string) =>
-  `<div style="font-size:13px;line-height:1.45">${head(ctx.co)}<div style="text-align:right;font-size:11px;margin-top:4px">Mẫu ${esc(code)}</div>
-   <h2 style="text-align:center;margin:4px 0 2px;font-size:17px">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 8px;font-size:12px"><i>${sub}</i></p>` : '<div style="height:8px"></div>'}${body}</div>`;
+  officialFrame(`<div>${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div>
+   <h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 8px;font-size:12pt"><i>${sub}</i></p>` : '<div style="height:8px"></div>'}${body}</div>`);
 export const signRow = (cols: [string, string][]) =>
-  `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>${cols.map(([t, h]) => signCol(t, h, '', '', null, Math.round(100 / cols.length))).join('')}</tr></table>`;
+  `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${cols.map(([t, h]) => signCol(t, h, '', '', null, Math.round(100 / cols.length))).join('')}</tr></table>`;
 const check = (on: boolean, label: string) => `<span style="margin-right:14px">${box(on)} ${esc(label)}</span>`;
 const itemRows = (items: CheckItem[], labels: string[]) => labels.map((label, i) => {
   const it = items.find((x) => x.no === i + 1);
@@ -133,9 +134,9 @@ export function bm04Html(ctx: FormCtx, d: Bm04Data): string {
     <p style="margin:6px 0 2px">Dầu/mỡ và vật tư sử dụng (chủng loại, cấp chất lượng, lượng dùng):</p>
     <div style="border-bottom:1px dotted #555;height:22px"></div><div style="border-bottom:1px dotted #555;height:22px"></div>
     <p style="margin:6px 0 2px">Phụ tùng thay thế (tên, mã, số lượng, tình trạng phụ tùng cũ):</p>
-    ${olds.length ? olds.map((o) => `<div style="font-size:12px">– ${o}</div>`).join('') : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
+    ${olds.length ? olds.map((o) => `<div style="font-size:12pt">– ${o}</div>`).join('') : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
     <p style="margin:6px 0 2px">Phát sinh ngoài yêu cầu ban đầu và phê duyệt bổ sung:</p>
-    ${d.extra?.work ? `<div style="font-size:12px">– ${esc(d.extra.work)}</div>` : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
+    ${d.extra?.work ? `<div style="font-size:12pt">– ${esc(d.extra.work)}</div>` : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
     <p style="margin:4px 0">Phê duyệt phát sinh: ${Object.entries(BM03_APPROVAL).map(([k, v]) => check(d.extra?.approval === k, v)).join('')}</p>
     ${signRow([['NGƯỜI GIAO XE / CỐ VẤN KỸ THUẬT', 'Ký, ghi rõ họ tên'], ['KỸ THUẬT XƯỞNG', 'Ký, ghi rõ họ tên'], ['NGƯỜI THỰC HIỆN', 'Ký, ghi rõ họ tên']])}`;
   return sheet(ctx, 'BM-04', 'PHIẾU GIAO VIỆC VÀ THEO DÕI BẢO DƯỠNG, SỬA CHỮA', '', body);
@@ -148,7 +149,7 @@ export function bm05Html(ctx: FormCtx, d: Bm05Data): string {
   const body = `
     <p style="margin:4px 0">Hôm nay, ngày ${fill(a?.on ? a.on.split('-')[2] : '', 40)} tháng ${fill(a?.on ? a.on.split('-')[1] : '', 40)} năm ${fill(a?.on ? a.on.split('-')[0] : '', 60)}, tại ${fill(a?.place, 300)}</p>
     <p style="margin:4px 0">Chúng tôi gồm: Đại diện đơn vị ${fill('', 180)}; Đại diện cơ sở bảo dưỡng ${fill(d.workshop, 180)}</p>
-    <p style="margin:4px 0">Xe biển số: ${fill(d.plate, 120)} &nbsp; Km sau thực hiện: ${fill(d.odo, 120)} &nbsp; Phiếu công việc số: ${fill(d.code, 120)}</p>
+    <p style="margin:4px 0">Xe biển số: ${fill(d.plate, 120)} &nbsp; Km sau khi thực hiện: ${fill(d.odo, 120)} &nbsp; Phiếu công việc số: ${fill(d.code, 120)}</p>
     ${grid(['STT', 'Nội dung kiểm tra / nghiệm thu', 'Đạt', 'Không đạt', 'Ghi chú'],
       itemRows(a?.items ?? [], BM05_ITEMS), ['6%', '54%', '8%', '10%', '22%'])}
     <p style="margin:6px 0">Kết luận: ${Object.entries(BM05_CONCLUSION).map(([k, v]) => check(a?.conclusion === k, v)).join('')}</p>
@@ -170,7 +171,7 @@ export function bm06Html(ctx: FormCtx, d: Bm06Data): string {
       ${a?.condition === 'luu_y' ? `Ghi rõ: ${fill(a.condition_note, 220)}` : 'Ghi rõ: ……………………………'}</p>
     <p style="margin:4px 0">Phụ tùng / vật tư đã thay: ${fill(a?.parts, 480)}</p>
     <p style="margin:4px 0">Bảo hành dịch vụ: ${fill(d.warranty_months ?? '', 60)} tháng hoặc ${fill(d.warranty_km ?? '', 80)} km, tùy điều kiện nào đến trước; điều kiện bảo hành theo phiếu/xác nhận của cơ sở sửa chữa.</p>
-    <p style="margin:4px 0;font-size:11.5px"><i>Tham chiếu: Thông tư 53/2014/TT-BGTVT (Điều 6 và Điều 9) quy định thời hạn bảo hành tối thiểu đối với bảo dưỡng định kỳ/sửa chữa là 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước. Cần xác minh văn bản hiện hành trước khi áp dụng.</i></p>
+    <p style="margin:4px 0;font-size:11pt"><i>Căn cứ: Thông tư số 53/2014/TT-BGTVT, Điều 6 khoản 5 (bảo dưỡng định kỳ) và Điều 9 khoản 4 (sửa chữa): thời hạn bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước, tính từ thời điểm giao xe xuất xưởng. Kiểm tra hiệu lực văn bản trước khi áp dụng.</i></p>
     <p style="margin:4px 0">Tài liệu giao kèm: ${BM06_DOCS.map((x) => check(!!a?.handover_docs.includes(x), x)).join('')}</p>
     ${signRow([['BÊN GIAO XE', 'Ký, ghi rõ họ tên'], ['BÊN NHẬN XE', 'Ký, ghi rõ họ tên'], ['ĐẠI DIỆN CƠ SỞ', 'Ký, ghi rõ họ tên']])}`;
   return sheet(ctx, 'BM-06', 'BIÊN BẢN BÀN GIAO XE SAU BẢO DƯỠNG / SỬA CHỮA', '', body);

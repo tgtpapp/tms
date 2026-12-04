@@ -116,9 +116,16 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
               </div>
               <h1 className="c">HỢP ĐỒNG VẬN CHUYỂN HÀNH KHÁCH</h1>
               <p className="c"><i>(Vận tải hành khách theo hợp đồng)</i></p>
-              <p><i>Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015; Luật Đường bộ số 35/2024/QH15 ngày 27/6/2024; Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27/6/2024;
-                Nghị định số 10/2020/NĐ-CP ngày 17/01/2020 của Chính phủ quy định về kinh doanh và điều kiện kinh doanh vận tải bằng xe ô tô; Nghị định số 47/2022/NĐ-CP ngày 25/7/2022;
-                Nghị định số 41/2024/NĐ-CP ngày 16/4/2024; Nghị định số 158/2024/NĐ-CP ngày 18/12/2024 và các văn bản hướng dẫn thi hành hiện hành; nhu cầu và khả năng thực tế của hai bên.</i></p>
+              <div><i>
+                <div>- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div>
+                <div>- Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
+                <div>- Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
+                <div>- Căn cứ Nghị định số 10/2020/NĐ-CP ngày 17 tháng 01 năm 2020 của Chính phủ quy định về kinh doanh và điều kiện kinh doanh vận tải bằng xe ô tô;</div>
+                <div>- Căn cứ Nghị định số 47/2022/NĐ-CP ngày 25 tháng 07 năm 2022;</div>
+                <div>- Căn cứ Nghị định số 41/2024/NĐ-CP ngày 16 tháng 04 năm 2024;</div>
+                <div>- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 và các văn bản hướng dẫn thi hành hiện hành;</div>
+                <div>- Căn cứ nhu cầu và khả năng thực tế của hai bên.</div>
+              </i></div>
               <p>Hôm nay, ngày {c.signed_on ? dmy(c.signed_on) : '....../....../........'}, chúng tôi gồm:</p>
               <p><b>BÊN VẬN CHUYỂN (Bên A): {coName}</b><br />
                 Mã số thuế / Số ĐKKD: <V v={co.tax_code} /> · Địa chỉ trụ sở: <V v={co.address} n={40} /><br />

@@ -232,7 +232,7 @@ export function OrderPapers({ order, tenantId, me, onClose, onSaved }: {
               <label>Bảo hành (tháng)<input type="number" min={0} max={120} inputMode="numeric" value={hand.warranty_months} onChange={(e) => setHand({ ...hand, warranty_months: e.target.value })} /></label>
               <label>Bảo hành (km)<input type="number" min={0} step={100} inputMode="numeric" value={hand.warranty_km} onChange={(e) => setHand({ ...hand, warranty_km: e.target.value })} /></label>
             </div>
-            <p className="small muted">Tham chiếu: Thông tư 53/2014/TT-BGTVT (Điều 6 và 9) ghi bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước. Cần xác minh văn bản hiện hành.</p>
+            <p className="small muted">Tham chiếu: Thông tư số 53/2014/TT-BGTVT (Điều 6 và 9) ghi bảo hành tối thiểu 02 tháng hoặc 1.500 km, tùy điều kiện nào đến trước. Cần xác minh văn bản hiện hành.</p>
             <div className="bm-checks">{BM06_DOCS.map((d) => (
               <label key={d}><input type="checkbox" checked={acc.handover_docs.includes(d)} onChange={() => setAcc({ ...acc, handover_docs: toggle(acc.handover_docs, d) })} /> {d}</label>))}</div>
           </div>

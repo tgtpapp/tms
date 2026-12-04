@@ -3,7 +3,7 @@
 // BM-07 sổ theo dõi toàn đội · PL-02 kiểm soát hạn giấy tờ · PL-03 tổng hợp cuối năm.
 // Số liệu lấy từ app (xe, phiếu sửa chữa / bảo dưỡng, km, giấy tờ). Phần cần người ký / điền để trống.
 import { bossCol, head, signCol, type Page } from './profilePapers';
-import { paginate } from './pdfMaker';
+import { officialFrame, paginate } from './pdfMaker';
 import { savePdf } from './dispatchPapers';
 import { addMonths, loadMaint, planDates, type Maint, type MaintCfg } from './maintenance';
 import { fetchAll, supabase } from './supabase';
@@ -112,41 +112,41 @@ const emptyRow = (n: number) => Array.from({ length: n }, () => '');
 const tables = (cols: string[], rows: string[][], widths: string[] = [], n = 14) =>
   (rows.length ? chunks(rows, n) : [[emptyRow(cols.length)]]).map((r) => grid(cols, r, widths));
 const hdr = (ctx: FormCtx, code: string, title: string, sub = '') =>
-  `${head(ctx.co)}<div style="text-align:right;font-size:11px;margin-top:4px">Mẫu ${esc(code)}</div><h2 style="text-align:center;margin:4px 0 2px;font-size:17px">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 6px;font-size:12px"><i>${sub}</i></p>` : ''}`;
-const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land).map((html) => ({ html, land }));
+  `${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div><h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 6px;font-size:12pt"><i>${sub}</i></p>` : ''}`;
+const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land, true).map((html) => ({ html, land }));
 const pg = (html: string, land = false): Page => ({ html, land });
 
 // ------------------------------------------------------------------ HS-01 · HS-02 · căn cứ · bìa · mục lục
 export function canCuBlocks(ctx: FormCtx, year: number): string[] {
   const rows = [
-    ['Luật Đường bộ số 35/2024/QH15 ngày 27/6/2024.'],
-    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27/6/2024.'],
-    ['Thông tư số 36/2024/TT-BGTVT ngày 15/11/2024; khi sử dụng cần đối chiếu nội dung đã được sửa đổi, bổ sung, hợp nhất đến thời điểm áp dụng. Điều 4 khoản 2 quy định nghĩa vụ xây dựng, thực hiện kế hoạch bảo dưỡng, sửa chữa và lập/cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.'],
-    ['Văn bản hợp nhất số 29/2026/VBHN-BXD về Thông tư quản lý hoạt động vận tải bằng xe ô tô, phản ánh các sửa đổi, bổ sung đến năm 2026 (trong đó có Thông tư 72/2025/TT-BXD và Thông tư 24/2026/TT-BXD). Đơn vị cần kiểm tra văn bản gốc và tình trạng hiệu lực tại ngày ký ban hành hồ sơ.'],
-    ['Thông tư số 53/2014/TT-BGTVT ngày 20/10/2014. Điều 4 (nguyên tắc, yêu cầu nhà sản xuất và đặc thù khai thác); Điều 5 (bảo dưỡng thường xuyên); Điều 6 (bảo dưỡng định kỳ, kiểm tra/nghiệm thu và bảo hành); Điều 8 (kiểm tra trước/sau và ghi sổ); Điều 9 (sửa chữa và chạy thử); Điều 10 (trách nhiệm đơn vị, chủ xe, lái xe); Phụ lục I (nội dung kiểm tra/bảo dưỡng thường xuyên); Phụ lục II (chu kỳ định kỳ).'],
+    ['Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024.'],
+    ['Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024.'],
+    ['Thông tư số 36/2024/TT-BGTVT ngày 15 tháng 11 năm 2024; khi sử dụng cần đối chiếu nội dung đã được sửa đổi, bổ sung, hợp nhất đến thời điểm áp dụng. Điều 4 khoản 2 quy định nghĩa vụ xây dựng, thực hiện kế hoạch bảo dưỡng, sửa chữa và lập/cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.'],
+    ['Văn bản hợp nhất số 29/2026/VBHN-BXD về Thông tư quản lý hoạt động vận tải bằng xe ô tô, phản ánh các sửa đổi, bổ sung đến năm 2026 (trong đó có Thông tư số 72/2025/TT-BXD và Thông tư số 24/2026/TT-BXD). Đơn vị cần kiểm tra văn bản gốc và tình trạng hiệu lực tại ngày ký ban hành hồ sơ.'],
+    ['Thông tư số 53/2014/TT-BGTVT ngày 20 tháng 10 năm 2014. Điều 4 (nguyên tắc, yêu cầu nhà sản xuất và đặc thù khai thác); Điều 5 (bảo dưỡng thường xuyên); Điều 6 (bảo dưỡng định kỳ, kiểm tra/nghiệm thu và bảo hành); Điều 8 (kiểm tra trước/sau và ghi sổ); Điều 9 (sửa chữa và chạy thử); Điều 10 (trách nhiệm đơn vị, chủ xe, lái xe); Phụ lục I (nội dung kiểm tra/bảo dưỡng thường xuyên); Phụ lục II (chu kỳ định kỳ).'],
   ];
   const links = [
-    'Thông tư 36/2024/TT-BGTVT – bản gốc: https://vbpl.vn/FileData/TW/Lists/vbpq/Attachments/173086/VanBanGoc_Thong%20tu%20so%2036.2024.TT-BGTVT.pdf',
+    'Thông tư số 36/2024/TT-BGTVT – bản gốc: https://vbpl.vn/FileData/TW/Lists/vbpq/Attachments/173086/VanBanGoc_Thong%20tu%20so%2036.2024.TT-BGTVT.pdf',
     'Văn bản hợp nhất 29/2026/VBHN-BXD: https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/6/29-2026-vbhn-bxd.pdf',
-    'Thông tư 53/2014/TT-BGTVT – Công báo Chính phủ: https://congbao.chinhphu.vn/tai-ve-van-ban-so-53-2014-tt-bgtvt-14525-9583?format=pdf',
+    'Thông tư số 53/2014/TT-BGTVT – Công báo Chính phủ: https://congbao.chinhphu.vn/tai-ve-van-ban-so-53-2014-tt-bgtvt-14525-9583?format=pdf',
   ];
   return [
     hdr(ctx, 'CĂN CỨ', 'CĂN CỨ PHÁP LÝ VÀ NGUỒN TRA CỨU', `Kế hoạch năm ${year}`),
-    `<div style="font-size:12.5px;line-height:1.45"><p style="margin:4px 0;color:#9a3412"><b>Cần xác minh:</b> các căn cứ và liên kết dưới đây chưa được đối chiếu với văn bản gốc và tình trạng hiệu lực hiện hành. Trước khi ban hành, đối chiếu từng điều khoản.</p>${rows.map((r, i) => `<p style="margin:4px 0">${i + 1}. ${esc(r[0])}</p>`).join('')}
-     <p style="margin:6px 0 2px"><b>Nguồn tra cứu trực tuyến:</b></p>${links.map((l) => `<p style="margin:2px 0;font-size:11.5px;word-break:break-all">• ${esc(l)}</p>`).join('')}
-     <p style="margin:8px 0;font-size:12px"><b>Ghi chú:</b> Bộ hồ sơ này là mẫu tham khảo để doanh nghiệp hoàn thiện theo thực tế đội xe. Đây không phải biểu mẫu ban hành kèm theo văn bản quy phạm pháp luật (ngoại trừ cấu trúc/thông tin tối thiểu của Hồ sơ lý lịch phương tiện được tham chiếu Phụ lục I Thông tư 36/2024/TT-BGTVT). Trước khi ký, cần điền thông tin doanh nghiệp, danh sách xe, chu kỳ từng dòng xe theo hướng dẫn nhà sản xuất và quy trình nội bộ; rà soát văn bản pháp luật đang có hiệu lực tại ngày ký.</p></div>`,
+    `<div style="font-size:12pt;line-height:1.45"><p style="margin:4px 0;color:#9a3412"><b>Cần xác minh:</b> các căn cứ và liên kết dưới đây chưa được đối chiếu với văn bản gốc và tình trạng hiệu lực hiện hành. Trước khi ban hành, đối chiếu từng điều khoản.</p>${rows.map((r, i) => `<p style="margin:4px 0">${i + 1}. ${esc(r[0])}</p>`).join('')}
+     <p style="margin:6px 0 2px"><b>Nguồn tra cứu trực tuyến:</b></p>${links.map((l) => `<p style="margin:2px 0;font-size:11pt;word-break:break-all">• ${esc(l)}</p>`).join('')}
+     <p style="margin:8px 0;font-size:12pt"><b>Ghi chú:</b> Bộ hồ sơ này là mẫu tham khảo để doanh nghiệp hoàn thiện theo thực tế đội xe. Đây không phải biểu mẫu ban hành kèm theo văn bản quy phạm pháp luật (ngoại trừ cấu trúc/thông tin tối thiểu của Hồ sơ lý lịch phương tiện được tham chiếu Phụ lục I Thông tư số 36/2024/TT-BGTVT). Trước khi ký, cần điền thông tin doanh nghiệp, danh sách xe, chu kỳ từng dòng xe theo hướng dẫn nhà sản xuất và quy trình nội bộ; rà soát văn bản pháp luật đang có hiệu lực tại ngày ký.</p></div>`,
   ];
 }
 
 export function coverHtml(ctx: FormCtx, year: number): string {
-  return `<div style="text-align:center;font-size:14px;line-height:1.6;padding-top:40px">
+  return `<div style="text-align:center;font-size:14pt;line-height:1.6;padding-top:40px">
     <p style="margin:0"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b></p>
     <p style="margin:6px 0 40px">________________________</p>
-    <p style="margin:0;font-size:22px"><b>BỘ HỒ SƠ</b></p>
-    <p style="margin:8px 0 0;font-size:19px"><b>KẾ HOẠCH BẢO DƯỠNG KỸ THUẬT</b></p>
-    <p style="margin:0;font-size:19px"><b>VÀ SỬA CHỮA PHƯƠNG TIỆN</b></p>
-    <p style="margin:8px 0 0;font-size:15px">XE Ô TÔ KINH DOANH VẬN TẢI HÀNH KHÁCH THEO TUYẾN CỐ ĐỊNH</p>
-    <p style="margin:16px 0 0;font-size:16px"><b>NĂM KẾ HOẠCH: ${year}</b></p>
+    <p style="margin:0;font-size:16pt"><b>BỘ HỒ SƠ</b></p>
+    <p style="margin:8px 0 0;font-size:14pt"><b>KẾ HOẠCH BẢO DƯỠNG KỸ THUẬT</b></p>
+    <p style="margin:0;font-size:14pt"><b>VÀ SỬA CHỮA PHƯƠNG TIỆN</b></p>
+    <p style="margin:8px 0 0;font-size:14pt">XE Ô TÔ KINH DOANH VẬN TẢI HÀNH KHÁCH THEO TUYẾN CỐ ĐỊNH</p>
+    <p style="margin:16px 0 0;font-size:14pt"><b>NĂM KẾ HOẠCH: ${year}</b></p>
     <p style="margin:6px 0 40px">Loại phương tiện: Ô tô chở người từ 16 đến 45 chỗ · Quy mô đội xe: dưới 20 xe</p>
     <p style="margin:0"><b>ĐƠN VỊ KINH DOANH VẬN TẢI:</b> ${esc(ctx.co.name)}</p>
     <p style="margin:4px 0">Địa chỉ trụ sở: ${esc(ctx.co.address)}</p>
@@ -179,7 +179,7 @@ export function hs03Blocks(ctx: FormCtx, year: number, fleet: Fleet[]): string[]
     v.odo_start != null ? n0(v.odo_start) : '', '', '']);
   return [hdr(ctx, 'HS-03', 'DANH MỤC PHƯƠNG TIỆN THUỘC KẾ HOẠCH', `Đơn vị: ${esc(ctx.co.name)} · Năm: ${year}`),
     ...tables(['STT', 'Biển số', 'Nhãn hiệu / model', 'Năm SX', 'Số chỗ', 'Số km đầu kỳ', 'Ngày hết hạn kiểm định', 'Ghi chú'], rows, ['5%', '11%', '20%', '8%', '8%', '12%', '20%', '16%'], 18),
-    `<p style="font-size:11.5px">Ghi chú: Đính kèm bản sao đăng ký xe, giấy chứng nhận kiểm định, sổ tay hướng dẫn bảo dưỡng của nhà sản xuất và các tài liệu kỹ thuật liên quan.</p>`];
+    `<p style="font-size:11pt">Ghi chú: Đính kèm bản sao đăng ký xe, giấy chứng nhận kiểm định, sổ tay hướng dẫn bảo dưỡng của nhà sản xuất và các tài liệu kỹ thuật liên quan.</p>`];
 }
 
 export interface Hs04Input { list: Maint[]; cfg: MaintCfg; plate: (id: string) => string; year: number }
@@ -201,11 +201,11 @@ export function hs04Blocks(ctx: FormCtx, d: Hs04Input): string[] {
     m.kmLeft != null && m.daysLeft != null ? `${n0(m.kmLeft)} km / ${m.daysLeft} ngày` : '—',
     m.state === 'qua_han' ? '<b>Quá hạn</b>' : m.state === 'sap_den' ? 'Sắp đến hạn' : m.state === 'chua_co' ? 'Chưa có mốc' : 'Còn hạn']);
   return [hdr(ctx, 'HS-04', `LỊCH BẢO DƯỠNG ĐỊNH KỲ NĂM ${year}`, `Chu kỳ kiểm soát: mỗi ${n0(cfg.km)} km hoặc ${cfg.months} tháng, cái nào đến trước.`),
-    `<p style="font-size:11.5px;margin:2px 0 6px">Lịch dưới đây là lịch dự kiến theo tháng. Ngày/km thực tế phải xác định riêng cho từng xe; lịch tháng không thay thế điều kiện đến trước về số km hoặc thời gian. Xe đến hạn giữa tháng phải được đưa vào bảo dưỡng ngay, không chờ đến cuối tháng.</p>`,
+    `<p style="font-size:11pt;margin:2px 0 6px">Lịch dưới đây là lịch dự kiến theo tháng. Ngày/km thực tế phải xác định riêng cho từng xe; lịch tháng không thay thế điều kiện đến trước về số km hoặc thời gian. Xe đến hạn giữa tháng phải được đưa vào bảo dưỡng ngay, không chờ đến cuối tháng.</p>`,
     sec('A. Lịch dự kiến theo tháng'),
     ...tables(['Tháng', 'Xe', 'Km dự kiến đến hạn', 'Ngày dự kiến', 'Cấp / nội dung', 'Cơ sở thực hiện', 'Kết quả / ghi chú'], monthRows, ['9%', '11%', '14%', '12%', '18%', '18%', '18%'], 16),
     sec('B. Bảng kiểm soát chu kỳ cho từng xe'),
-    `<p style="font-size:11px;margin:0 0 4px"><i>Hạn kế tiếp = mốc sớm hơn giữa (i) số km tại lần bảo dưỡng gần nhất + chu kỳ km và (ii) ngày bảo dưỡng gần nhất + chu kỳ tháng. Cần đối chiếu thêm hướng dẫn của nhà sản xuất và điều kiện khai thác.</i></p>`,
+    `<p style="font-size:11pt;margin:0 0 4px"><i>Hạn kế tiếp = mốc sớm hơn giữa (i) số km tại lần bảo dưỡng gần nhất + chu kỳ km và (ii) ngày bảo dưỡng gần nhất + chu kỳ tháng. Cần đối chiếu thêm hướng dẫn của nhà sản xuất và điều kiện khai thác.</i></p>`,
     ...tables(['Biển số', 'Km hiện tại (ước tính)', 'Ngày BD gần nhất', 'Km tại lần BD', 'Hạn kế tiếp theo km', 'Hạn kế tiếp theo thời gian', 'Còn lại (km / ngày)', 'Tình trạng'], cycleRows, ['10%', '13%', '11%', '10%', '13%', '14%', '15%', '14%'], 14),
   ];
 }
@@ -221,9 +221,9 @@ export function bm07Blocks(ctx: FormCtx, year: number, orders: YearOrder[], plat
   const total = orders.reduce((a, o) => a + o.items.reduce((s, x) => s + x.qty * x.unit_price, 0), 0);
   return [hdr(ctx, 'BM-07', 'SỔ THEO DÕI BẢO DƯỠNG, SỬA CHỮA TOÀN ĐỘI XE', `Đơn vị: ${esc(ctx.co.name)} · Năm: ${year}`),
     ...tables(['STT', 'Ngày', 'Biển số', 'Km', 'Loại việc', 'Nội dung / hạng mục', 'Cơ sở thực hiện', 'Chi phí (đ)', 'Số phiếu'], rows, ['4%', '8%', '9%', '8%', '10%', '29%', '12%', '10%', '10%'], 14),
-    `<p style="font-size:12px"><b>Tổng chi phí ${year}: ${n0(total)} đ</b> · ${orders.length} lượt</p>`,
-    `<p style="font-size:11px"><i>Định kỳ cuối tháng đối chiếu sổ này với hồ sơ lý lịch từng xe, phiếu công việc, hóa đơn và chứng từ liên quan.</i></p>`,
-    `<p style="font-size:12px">Người cập nhật: ${fill('', 180)} &nbsp; Người kiểm soát: ${fill('', 180)}</p>`];
+    `<p style="font-size:12pt"><b>Tổng chi phí ${year}: ${n0(total)} đ</b> · ${orders.length} lượt</p>`,
+    `<p style="font-size:11pt"><i>Định kỳ cuối tháng đối chiếu sổ này với hồ sơ lý lịch từng xe, phiếu công việc, hóa đơn và chứng từ liên quan.</i></p>`,
+    `<p style="font-size:12pt">Người cập nhật: ${fill('', 180)} &nbsp; Người kiểm soát: ${fill('', 180)}</p>`];
 }
 
 export interface Pl02Row { plate: string; kd: string; bh: string; bcc: string; bua: string }
@@ -243,7 +243,7 @@ export function pl02Blocks(ctx: FormCtx, year: number, fleet: Fleet[], docs: Veh
   });
   return [hdr(ctx, 'PL-02', 'BẢNG KIỂM SOÁT HẠN ĐĂNG KIỂM, BẢO HIỂM VÀ THIẾT BỊ AN TOÀN', `Năm ${year} · cập nhật đến ${dmy(now)}`),
     ...tables(['STT', 'Biển số', 'Hạn kiểm định', 'Hạn bảo hiểm TNDS', 'Bình chữa cháy / hạn', 'Búa thoát hiểm', 'Thiết bị bắt buộc khác', 'Người theo dõi'], rows, ['5%', '11%', '17%', '16%', '17%', '10%', '12%', '12%'], 18),
-    `<p style="font-size:11.5px"><i>Bảng này là công cụ quản trị nội bộ, không thay thế giấy chứng nhận kiểm định, bảo hiểm hoặc nghĩa vụ trang bị theo quy định áp dụng cho từng xe. Dữ liệu lấy từ mục Giấy tờ xe của app (bản hiện hành). Ô ghi \"(mặc định)\" là xe chưa có bản ghi bình chữa cháy / búa thoát hiểm trong app, nên mặc định ghi là có.</i></p>`];
+    `<p style="font-size:11pt"><i>Bảng này là công cụ quản trị nội bộ, không thay thế giấy chứng nhận kiểm định, bảo hiểm hoặc nghĩa vụ trang bị theo quy định áp dụng cho từng xe. Dữ liệu lấy từ mục Giấy tờ xe của app (bản hiện hành). Ô ghi \"(mặc định)\" là xe chưa có bản ghi bình chữa cháy / búa thoát hiểm trong app, nên mặc định ghi là có.</i></p>`];
 }
 
 export interface Pl03Row { vehicle_id: string; plate: string; planned: number; done: number; repairs: number; late: number; kmYear: number; odoEnd: number | null; stopped: boolean }
@@ -264,9 +264,9 @@ export function pl03Blocks(ctx: FormCtx, year: number, rows: Pl03Row[], lates: {
   const cases = lates.length ? lates.map((l) => `${esc(l.plate)} ngày ${dmy(l.on)}: ${esc(l.why)}`).join('; ') : 'Không có';
   return [hdr(ctx, 'PL-03', `BẢNG TỔNG HỢP THEO DÕI THỰC HIỆN KẾ HOẠCH NĂM ${year}`),
     ...tables(['STT', 'Biển số', 'Số lần BD kế hoạch', 'Số lần đã làm', 'Số lần sửa chữa', 'Lần trễ hạn', 'Km cuối năm', 'Đánh giá'], lines, ['5%', '11%', '12%', '11%', '12%', '10%', '14%', '25%'], 18),
-    `<p style="font-size:11px"><i>Số lần BD kế hoạch = lấy mốc dày hơn giữa chu kỳ tháng (12 / chu kỳ tháng) và chu kỳ km (km chạy trong năm / chu kỳ km). Đánh giá tự động từ số liệu app; cần kiểm tra lại trước khi ký.</i></p>`,
+    `<p style="font-size:11pt"><i>Số lần BD kế hoạch = lấy mốc dày hơn giữa chu kỳ tháng (12 / chu kỳ tháng) và chu kỳ km (km chạy trong năm / chu kỳ km). Đánh giá tự động từ số liệu app; cần kiểm tra lại trước khi ký.</i></p>`,
     sec('BÁO CÁO ĐÁNH GIÁ CUỐI NĂM'),
-    `<div style="font-size:12.5px;line-height:1.5">
+    `<div style="font-size:12pt;line-height:1.5">
       <p style="margin:3px 0">1. Tổng số phương tiện thuộc diện quản lý: <b>${rows.length}</b> xe.</p>
       <p style="margin:3px 0">2. Số lượt bảo dưỡng định kỳ theo kế hoạch: <b>${tot.planned}</b> lượt; đã thực hiện: <b>${tot.done}</b> lượt.</p>
       <p style="margin:3px 0">3. Số lượt sửa chữa phát sinh: <b>${tot.repairs}</b> lượt; số xe phải dừng khai thác: <b>${tot.stopped}</b> xe.</p>
@@ -305,7 +305,7 @@ export async function yearPages(tenantId: string, me: { id: string | null; name:
   const want = (k: string) => !only || only === k;
   const out: Page[] = [];
   if (!only) {
-    out.push(pg(coverHtml(ctx, year), false));
+    out.push(pg(officialFrame(coverHtml(ctx, year)), false));
     out.push(...pages([mucLucHtml(ctx, year)], false));
   }
   if (want('hs03')) out.push(...pages(hs03Blocks(ctx, year, data.fleet), true));

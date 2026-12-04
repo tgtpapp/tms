@@ -86,14 +86,14 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
       P(`4. Số máy: ${hv(one.engine_no)} &nbsp; Số khung: ${hv(one.chassis_no)}`), P(`5. Số chỗ ngồi / Trọng tải cho phép: ${hv(one.seats)}`),
       P(`6. Giấy chứng nhận đăng ký xe số: ${hv(one.reg_no)} do ${hv(one.reg_by)} cấp ngày ${one.reg_on ? dmy(one.reg_on) : '.....'} mang tên: ${hv(one.reg_owner || A.name)}`)].join('')
     : `<table style="width:100%;border-collapse:collapse;margin:4px 0">${['STT', 'Biển số', 'Loại / nhãn hiệu, số loại', 'Số máy / số khung', 'Số chỗ', 'Giấy đăng ký xe (số, nơi cấp, ngày cấp)', 'Giá thuê (VNĐ/tháng)']
-        .map((h) => `<th style="border:1px solid #000;padding:3px;font-size:11.5px">${h}</th>`).join('')}${V.map((r, n) => `<tr>${[String(n + 1), `<b>${esc(r.v!.plate)}</b>`, `${esc(r.v!.type)}<br>${hv(r.v!.brand, '.')} ${hv(r.v!.model, '')}`,
+        .map((h) => `<th style="border:1px solid #000;padding:3px;font-size:11pt">${h}</th>`).join('')}${V.map((r, n) => `<tr>${[String(n + 1), `<b>${esc(r.v!.plate)}</b>`, `${esc(r.v!.type)}<br>${hv(r.v!.brand, '.')} ${hv(r.v!.model, '')}`,
         `${hv(r.v!.engine_no, '.')}<br>${hv(r.v!.chassis_no, '.')}`, hv(r.v!.seats, '.'), `${hv(r.v!.reg_no, '.')}, ${hv(r.v!.reg_by, '.')}, ${r.v!.reg_on ? dmy(r.v!.reg_on) : '.'}`, r.i.price ? money(r.i.price) : '.']
-        .map((c) => `<td style="border:1px solid #000;padding:3px;font-size:11.5px;vertical-align:top">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+        .map((c) => `<td style="border:1px solid #000;padding:3px;font-size:11pt;vertical-align:top">${c}</td>`).join('')}</tr>`).join('')}</table>`;
   const blocks = [
     `<table style="width:100%;border-collapse:collapse"><tr><td style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập – Tự do – Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>
-     <div style="text-align:center;margin:8px 0"><b style="font-size:17px">HỢP ĐỒNG THUÊ XE Ô TÔ</b><br><i>(V/v: Thuê phương tiện phục vụ hoạt động kinh doanh vận tải)</i><br>Số: <b>${esc(k.number)}</b></div>`,
-    [P('- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015;'), P('- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;'),
-      P('- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18/12/2024 của Chính phủ quy định về hoạt động vận tải đường bộ;'), P('- Căn cứ nhu cầu và khả năng thực tế của hai bên.')].join(''),
+     <div style="text-align:center;margin:8px 0"><b style="font-size:14pt">HỢP ĐỒNG THUÊ XE Ô TÔ</b><br><i>(V/v: Thuê phương tiện phục vụ hoạt động kinh doanh vận tải)</i><br>Số: <b>${esc(k.number)}</b></div>`,
+    [P('- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;'), P('- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;'),
+      P('- Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;'), P('- Căn cứ nhu cầu và khả năng thực tế của hai bên.')].join(''),
     P(`Hôm nay, ngày ${sd ?? '..'} tháng ${sm ?? '..'} năm ${sy ?? '..'}, tại trụ sở ${esc(co.name)}, chúng tôi gồm có:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + person(A) + P(`Số điện thoại: ${hv(A.phone)}`)
       + (S?.name ? `<p style="margin:3px 0"><i>(Xe là tài sản chung vợ chồng, cả hai cùng ký tên)</i></p>${person(S)}` : ''),
@@ -105,7 +105,7 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
     P('Sau khi bàn bạc, thỏa thuận, hai bên thống nhất ký kết Hợp đồng thuê xe ô tô với các điều khoản cụ thể như sau:'),
     H('Điều 1. Đặc điểm tài sản cho thuê') + P(`Bên A đồng ý cho Bên B thuê và Bên B đồng ý thuê ${String(V.length).padStart(2, '0')} xe ô tô thuộc quyền sở hữu hợp pháp của Bên A với các thông số kỹ thuật sau:`) + dieu1
       + P(`${one ? '7' : ''}${one ? '. ' : ''}Tình trạng xe khi bàn giao: Xe hoạt động bình thường, đầy đủ giấy tờ pháp lý bản chính/bản sao theo quy định (Giấy đăng ký xe, Giấy chứng nhận kiểm định ATKT &amp; BVMT, Bảo hiểm TNDS bắt buộc còn hiệu lực).`),
-    H('Điều 2. Mục đích và thời hạn thuê') + P('1. Mục đích thuê: Bên B thuê xe để trực tiếp quản lý, điều hành và sử dụng vào mục đích kinh doanh vận tải hành khách / hàng hóa theo đúng quy định của Nghị định 158/2024/NĐ-CP và các văn bản hướng dẫn thi hành.')
+    H('Điều 2. Mục đích và thời hạn thuê') + P('1. Mục đích thuê: Bên B thuê xe để trực tiếp quản lý, điều hành và sử dụng vào mục đích kinh doanh vận tải hành khách / hàng hóa theo đúng quy định của Nghị định số 158/2024/NĐ-CP và các văn bản hướng dẫn thi hành.')
       + P(`2. Thời hạn thuê: ${months(k.start_on, k.end_on)} tháng, tính từ ngày ${dmy(k.start_on)} đến hết ngày ${dmy(k.end_on)}.`)
       + P('3. Khi hết thời hạn thuê, nếu hai bên có nhu cầu tiếp tục hợp tác sẽ ký phụ lục gia hạn hoặc ký hợp đồng mới trước ngày hết hạn ít nhất 15 ngày.'),
     H('Điều 3. Giá thuê, phương thức thanh toán và nghĩa vụ thuế') + P(`1. Giá thuê xe: ${one ? priceTxt(total) : `theo bảng tại Điều 1, tổng cộng ${priceTxt(total)}`}.`)
@@ -131,13 +131,13 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
       + P('3. Hợp đồng này có hiệu lực kể từ ngày ký và được lập thành 02 (hai) bản có giá trị pháp lý như nhau, mỗi bên giữ 01 (một) bản.'),
     `<table style="width:100%;border-collapse:collapse;margin-top:12px"><tr>
       ${S?.name
-        ? `<td style="width:50%;text-align:center;vertical-align:top"><b>ĐẠI DIỆN BÊN A</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i>
+        ? `<td style="width:50%;text-align:center;vertical-align:top"><b>ĐẠI DIỆN BÊN A</b><br><i style="font-size:12pt">(Ký, ghi rõ họ tên)</i>
             <table style="width:100%;border-collapse:collapse"><tr>${[[A.name, x.signA], [S.name, x.signB]].map(([n, sg]) => `<td style="width:50%;text-align:center;vertical-align:top">
             <div style="height:90px;display:flex;align-items:center;justify-content:center">${(sg as Sign | null)?.img ? `<img src="${(sg as Sign).img}" alt="" style="max-height:66px;max-width:140px">` : ''}</div><b>${showName(sg as Sign | null) ? esc(String(n ?? '').toUpperCase()) : ''}</b></td>`).join('')}</tr></table></td>`
         : signCol('ĐẠI DIỆN BÊN A', '(Ký, ghi rõ họ tên)', x.signA?.img ? `<img src="${x.signA.img}" alt="" style="max-height:66px;max-width:190px">` : '', (A.name ?? '').toUpperCase(), x.signA, 50)}
       ${bossCol(x.boss, 'ĐẠI DIỆN BÊN B', 50)}</tr></table>`,
   ];
-  return paginate(blocks.map((b) => `<div style="font-size:12.5px;line-height:1.42;text-align:justify">${b}</div>`));
+  return paginate(blocks.map((b) => `<div style="font-size:12pt;line-height:1.42;text-align:justify">${b}</div>`));
 }
 
 /** Lưu PDF: hồ sơ từng xe (giấy "Hợp đồng thuê xe", có hạn) + Lưu trữ hồ sơ. Gọi khi lập / sửa xong. */

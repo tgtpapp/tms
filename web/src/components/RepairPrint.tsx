@@ -1,10 +1,13 @@
-// In phiếu sửa chữa phương tiện khổ A4 (như app cũ): đầu trang công ty, số xe, lái xe, bảng hạng mục có ĐVT,
-// tổng tiền + bằng chữ, chữ ký Người lập phiếu (ảnh chữ ký nếu có) · Lái xe · Giám đốc.
-import { PrintHead } from './PrintHead';
-import { letterhead, loadBrand } from '../lib/brand';
+// Phiếu sửa chữa phương tiện khổ A4, trình bày theo khung văn bản NĐ 30/2020 (lề 30/15/20/20 mm, Times New Roman 13 pt).
+// Một nguồn HTML (repairSheetHtml) dùng cho cả bản in trên màn hình và bản PDF lưu vào Lưu trữ hồ sơ.
+// Nội dung: đầu trang công ty, tiêu đề, số phiếu và ngày, số xe và lái xe, bảng hạng mục có ĐVT, tổng tiền và bằng chữ,
+// chữ ký Người lập phiếu · Lái xe · Giám đốc.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { letterhead, loadBrand, useBrand, type Brand } from '../lib/brand';
 import { companyFileUrl } from '../lib/documents';
+import { officialFrame } from '../lib/pdfMaker';
+import { sanitizeHtml } from '../lib/sanitize';
 import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
 import { moneyWords } from '../lib/vnWords';
@@ -55,32 +58,42 @@ async function loadInfo(o: RepairPrintOrder, tenantId: string, me: { id: string 
   return { co: { name: t.legal_name || t.name || '', address: t.address ?? '', phone: t.phone ?? '', tax: t.tax_code ?? '' }, logo, driver, driverSign, maker, sign };
 }
 
-const esc = (t: unknown) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (t: unknown) => String(t ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]!);
+const TH = 'border:1px solid #000;padding:3px 4px;font-weight:bold;background:#e2e8f0;vertical-align:middle';
+const TD = 'border:1px solid #000;padding:3px 4px;vertical-align:top';
+
+/** Nội dung phiếu sửa chữa trong khung A4 NĐ 30/2020: dùng cho bản in và bản PDF (cùng một nguồn). */
+export function repairSheetHtml(o: RepairPrintOrder, info: Info, brand: Brand, now: Date): string {
+  const total = o.items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
+  const cols = ['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'];
+  const head = cols.map((h, i) => `<th style="${TH};width:${i === 0 ? '7%' : i === 2 ? '9%' : i === 3 ? '8%' : i === 4 || i === 5 ? '15%' : ''};text-align:${i > 2 ? 'right' : i === 0 ? 'center' : 'left'}">${h}</th>`).join('');
+  const rows = o.items.map((i, k) => `<tr><td style="${TD};text-align:center">${k + 1}</td><td style="${TD}">${esc(i.content)}</td><td style="${TD}">${esc(i.unit ?? '')}</td>`
+    + `<td style="${TD};text-align:right">${Number(i.qty).toLocaleString('vi-VN')}</td><td style="${TD};text-align:right">${money(Number(i.unit_price))}</td>`
+    + `<td style="${TD};text-align:right">${money(Number(i.qty) * Number(i.unit_price))}</td></tr>`).join('');
+  const sg: [string, string, Sign | null][] = [['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]];
+  return officialFrame(`${letterhead(brand)}
+    <h2 style="text-align:center;margin:6px 0 2px;font-size:14pt">PHIẾU SỬA CHỮA PHƯƠNG TIỆN</h2>
+    <div style="text-align:center;margin-bottom:6px">Số phiếu: <b>${esc(o.code)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>
+    <div style="margin:6px 0">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Cơ sở sửa chữa: <b>${esc(o.workshop)}</b>` : ''}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12pt"><tr>${head}</tr>${rows}
+      <tr><td colspan="5" style="${TD};text-align:right"><b>Tổng cộng</b></td><td style="${TD};text-align:right"><b>${money(total)}</b></td></tr></table>
+    <div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
+    <div style="text-align:right;margin-top:8px;font-style:italic">Ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}</div>
+    <table style="width:100%;margin-top:4px;border-collapse:collapse"><tr>${sg.map(([t, n, s]) =>
+      `<td style="width:33%;text-align:center;vertical-align:top"><b>${t.toUpperCase()}</b><br><i style="font-size:11pt">(Ký, ghi rõ họ tên)</i>`
+      + `<div style="height:68px;display:flex;align-items:center;justify-content:center">${s?.img ? `<img src="${s.img}" alt="" style="max-height:64px;max-width:170px">` : ''}</div><b>${showName(s) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`);
+}
+
 /** Phiếu sửa chữa dạng HTML (ảnh logo, chữ ký nhúng sẵn) để lưu PDF vào Lưu trữ hồ sơ – cùng nội dung bản in */
 export async function repairPaperHtml(o: RepairPrintOrder, tenantId: string, me: { id: string | null; name: string }): Promise<string> {
   const info = await loadInfo(o, tenantId, me, true);
-  const total = o.items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
-  const now = new Date();
-  const td = 'border:1px solid #333;padding:6px';
-  return `${letterhead(await loadBrand())}
-    <h2 style="text-align:center;margin:14px 0 2px;font-size:20px">PHIẾU SỬA CHỮA PHƯƠNG TIỆN</h2>
-    <div style="text-align:center">Số phiếu: <b>${esc(o.code)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>
-    <div style="margin:10px 0;font-size:14px">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Gara: <b>${esc(o.workshop)}</b>` : ''}</div>
-    <table style="width:100%;border-collapse:collapse;font-size:13.5px"><tr>${['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h, i) => `<th style="${td};text-align:${i > 2 ? 'right' : 'left'}">${h}</th>`).join('')}</tr>
-    ${o.items.map((i, k) => `<tr><td style="${td};width:36px">${k + 1}</td><td style="${td}">${esc(i.content)}</td><td style="${td}">${esc(i.unit ?? '')}</td><td style="${td};text-align:right">${Number(i.qty).toLocaleString('vi-VN')}</td><td style="${td};text-align:right">${money(Number(i.unit_price))}</td><td style="${td};text-align:right">${money(Number(i.qty) * Number(i.unit_price))}</td></tr>`).join('')}
-    <tr><td colspan="5" style="${td};text-align:right"><b>Tổng cộng</b></td><td style="${td};text-align:right"><b>${money(total)}</b></td></tr></table>
-    <div style="margin-top:8px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
-    <div style="text-align:right;margin-top:16px;font-style:italic">Ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}</div>
-    <table style="width:100%;margin-top:6px;border-collapse:collapse"><tr>${([['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]] as [string, string, Sign | null][]).map(([t, n, sg]) =>
-      `<td style="width:33%;text-align:center;vertical-align:top"><b>${t}</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i><div style="height:68px;display:flex;align-items:center;justify-content:center">${sg?.img ? `<img src="${sg.img}" alt="" style="max-height:64px;max-width:170px">` : ''}</div><b>${showName(sg) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`;
+  return repairSheetHtml(o, info, await loadBrand(), new Date());
 }
 
 export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPrintOrder; tenantId: string; me: { id: string | null; name: string }; onClose: () => void }) {
   const [info, setInfo] = useState<Info | null>(null);
+  const got = useBrand();
   useEffect(() => { let on = true; void loadInfo(order, tenantId, me).then((x) => { if (on) setInfo(x); }); return () => { on = false; }; }, [order, tenantId, me.id, me.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = order.items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
-  const now = new Date();
-  const td = { border: '1px solid #333', padding: '6px' } as const;
   return createPortal(
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
@@ -89,41 +102,8 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       {!info ? <p className="muted">Đang chuẩn bị phiếu…</p> : (
-        <div className="lenh rp-print">
-          <PrintHead fallback={{ name: info.co.name, logo: info.logo }} />
-          <h2 className="c" style={{ margin: '14px 0 2px', fontSize: 20 }}>PHIẾU SỬA CHỮA PHƯƠNG TIỆN</h2>
-          <div className="c">Số phiếu: <b>{order.code}</b> · Ngày: <b>{dmy(order.repaired_on)}</b></div>
-          <div style={{ margin: '10px 0', fontSize: 14 }}>
-            Số xe: <b>{order.plate}</b> &nbsp;·&nbsp; Lái xe: <b>{info.driver || '..............................'}</b>
-            {order.odo_km ? <> &nbsp;·&nbsp; Số km: <b>{money(order.odo_km)}</b></> : null}
-            {order.workshop ? <> &nbsp;·&nbsp; Gara: <b>{order.workshop}</b></> : null}
-          </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-            <thead><tr>{['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h, i) => <th key={h} style={{ ...td, textAlign: i > 2 ? 'right' : 'left' }}>{h}</th>)}</tr></thead>
-            <tbody>
-              {order.items.map((i, k) => (
-                <tr key={k}>
-                  <td style={{ ...td, width: 36 }}>{k + 1}</td><td style={td}>{i.content}</td><td style={td}>{i.unit ?? ''}</td>
-                  <td style={{ ...td, textAlign: 'right' }}>{Number(i.qty).toLocaleString('vi-VN')}</td>
-                  <td style={{ ...td, textAlign: 'right' }}>{money(Number(i.unit_price))}</td>
-                  <td style={{ ...td, textAlign: 'right' }}>{money(Number(i.qty) * Number(i.unit_price))}</td>
-                </tr>
-              ))}
-              <tr><td colSpan={5} style={{ ...td, textAlign: 'right' }}><b>Tổng cộng</b></td><td style={{ ...td, textAlign: 'right' }}><b>{money(total)}</b></td></tr>
-            </tbody>
-          </table>
-          <div style={{ marginTop: 8 }}>Bằng chữ: <b>{total > 0 ? moneyWords(total) : 'Không đồng'}</b>.{order.note ? ` Ghi chú: ${order.note}` : ''}</div>
-          <div style={{ textAlign: 'right', marginTop: 16, fontStyle: 'italic' }}>Ngày {now.getDate()} tháng {now.getMonth() + 1} năm {now.getFullYear()}</div>
-          <table style={{ width: '100%', marginTop: 6, borderCollapse: 'collapse' }}><tbody><tr>
-            {([['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]] as [string, string, Sign | null][]).map(([t, n, sg]) => (
-              <td key={t} style={{ width: '33%', textAlign: 'center', verticalAlign: 'top' }}>
-                <b>{t}</b><br /><i style={{ fontSize: 12 }}>(Ký, ghi rõ họ tên)</i>
-                <div style={{ height: 68, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{sg?.img && <img src={sg.img} alt="" style={{ maxHeight: 64, maxWidth: 170 }} />}</div>
-                <b>{showName(sg) ? n : ''}</b>
-              </td>
-            ))}
-          </tr></tbody></table>
-        </div>
+        <div className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(repairSheetHtml(order, info,
+          got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date())) }} />
       )}
     </div>,
     document.body,

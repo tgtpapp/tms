@@ -60,10 +60,10 @@ export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'Q
 
 /** HS-01 / HS-02: nội dung mặc định (sửa được trước khi ký). Chu kỳ theo Thông tư 53/2014 và nội bộ 4.000 km / 3 tháng: cần xác minh. */
 const BD_CAN_CU = [
-  'Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27/6/2024;',
-  'Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27/6/2024;',
-  'Căn cứ Thông tư số 53/2014/TT-BGTVT ngày 20/10/2014 của Bộ trưởng Bộ Giao thông vận tải quy định về bảo dưỡng kỹ thuật, sửa chữa phương tiện giao thông cơ giới đường bộ;',
-  'Căn cứ Thông tư số 36/2024/TT-BGTVT ngày 15/11/2024, được sửa đổi, bổ sung bởi các văn bản có liên quan và văn bản hợp nhất hiện hành, quy định về tổ chức, quản lý hoạt động vận tải bằng xe ô tô;',
+  'Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;',
+  'Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;',
+  'Căn cứ Thông tư số 53/2014/TT-BGTVT ngày 20 tháng 10 năm 2014 của Bộ trưởng Bộ Giao thông vận tải quy định về bảo dưỡng kỹ thuật, sửa chữa phương tiện giao thông cơ giới đường bộ;',
+  'Căn cứ Thông tư số 36/2024/TT-BGTVT ngày 15 tháng 11 năm 2024, được sửa đổi, bổ sung bởi các văn bản có liên quan và văn bản hợp nhất hiện hành, quy định về tổ chức, quản lý hoạt động vận tải bằng xe ô tô;',
   'Căn cứ tình hình quản lý, khai thác đội xe và yêu cầu bảo đảm an toàn kỹ thuật của đơn vị.',
 ].join('\n');
 const BD_DIEU = [
@@ -79,8 +79,8 @@ const BD_KE_HOACH = [
   'II. PHẠM VI, ĐỐI TƯỢNG',
   'Áp dụng cho toàn bộ xe khách từ 16 đến 45 chỗ thuộc sở hữu hoặc do đơn vị quản lý, sử dụng để kinh doanh vận tải hành khách theo tuyến cố định. Danh sách chi tiết theo HS-03 (mục Sửa chữa › Bộ hồ sơ năm).',
   'III. CĂN CỨ VÀ NGUYÊN TẮC CHU KỲ',
-  '1. Thông tư 36/2024/TT-BGTVT, Điều 4 khoản 2: đơn vị kinh doanh vận tải hành khách phải xây dựng và thực hiện kế hoạch bảo dưỡng kỹ thuật, sửa chữa; lập và cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.',
-  '2. Thông tư 53/2014/TT-BGTVT: kiểm tra trước khi bảo dưỡng/sửa chữa; bảo dưỡng thường xuyên hàng ngày hoặc trước, sau và trong chuyến; bảo dưỡng định kỳ theo quy định của nhà sản xuất; khi không có quy định của nhà sản xuất thì áp dụng chu kỳ Phụ lục II và nội dung phù hợp.',
+  '1. Thông tư số 36/2024/TT-BGTVT, Điều 4 khoản 2: đơn vị kinh doanh vận tải hành khách phải xây dựng và thực hiện kế hoạch bảo dưỡng kỹ thuật, sửa chữa; lập và cập nhật hồ sơ lý lịch phương tiện theo Phụ lục I.',
+  '2. Thông tư số 53/2014/TT-BGTVT: kiểm tra trước khi bảo dưỡng/sửa chữa; bảo dưỡng thường xuyên hàng ngày hoặc trước, sau và trong chuyến; bảo dưỡng định kỳ theo quy định của nhà sản xuất; khi không có quy định của nhà sản xuất thì áp dụng chu kỳ Phụ lục II và nội dung phù hợp.',
   '3. Chu kỳ tham chiếu cho xe chở người từ 10 chỗ trở lên: 4.000–8.000 km / 3–6 tháng; lấy điều kiện đến trước. Kế hoạch nội bộ kiểm soát tại 4.000 km hoặc 03 tháng, tùy điều kiện đến trước; nếu hướng dẫn của hãng ngắn hơn thì theo hãng.',
   'Lưu ý: các con số trên theo bộ hồ sơ tham khảo; cần đối chiếu văn bản gốc và tình trạng hiệu lực trước khi ký ban hành.',
   'IV. NỘI DUNG THỰC HIỆN',
@@ -197,8 +197,20 @@ export async function loadPerson(tenantId: string, id: string): Promise<Person |
 }
 
 const head = (x: DocCtx, number: string, signed: string, noi: string, vv?: string) => docHeader({ co: x.company.name, number, noi, date: dm(signed), vv });
+/** Căn cứ ban hành (NĐ 30/2020, Phụ lục I): chữ nghiêng, không gạch đầu dòng; mỗi căn cứ kết thúc bằng dấu chấm phẩy, căn cứ cuối cùng bằng dấu chấm. */
+const canCuHtml = (items: string[]) => {
+  const ls = items.map((s) => s.trim().replace(/^[-–]\s*/, '').replace(/[;.]\s*$/, '')).filter(Boolean);
+  return `<div style="font-style:italic;text-align:justify">${ls.map((s, i) => `<div>${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</div>`;
+};
+/** Ô “Kính gửi” (NĐ 30/2020, Phụ lục I, ô 9a): chữ đứng cỡ 13, không đậm. Một nơi nhận: cùng dòng, không dấu chấm.
+ *  Nhiều nơi nhận: mỗi nơi một dòng, gạch đầu dòng thẳng hàng sau dấu hai chấm, cuối dòng dấu chấm phẩy, dòng cuối dấu chấm. */
+const kinhGuiHtml = (kg: string[]) => {
+  const ls = kg.map((s) => s.trim().replace(/^[-–]\s*/, '').replace(/[;.]\s*$/, '')).filter(Boolean);
+  if (ls.length <= 1) return `<div style="margin:12px 0 8px">Kính gửi: ${esc(ls[0] ?? '........')}</div>`;
+  return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
+};
 const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
-  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}</td>
+  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div></td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
 /** Mỗi trang văn bản hành chính: khung lề NĐ 30/2020 (Phụ lục I), TNR 13 pt, căn đều hai lề. */
 const wrap = (s: string) => officialFrame(s);
@@ -252,7 +264,7 @@ export function blobDataUrl(b: Blob): Promise<string> {
   });
 }
 
-/** Khung giấy xác nhận / giới thiệu theo Phụ lục I Nghị định 30/2020/NĐ-CP:
+/** Khung giấy xác nhận / giới thiệu theo Phụ lục I Nghị định số 30/2020/NĐ-CP:
  *  lề trên/dưới 20 mm, trái 30 mm, phải 15 mm (trang in đã có sẵn 12 mm nên phần đệm thêm = phần còn thiếu);
  *  phông Times New Roman, cỡ 13 (nội dung), căn đều hai lề, đầu dòng lùi 1,27 cm, giãn dòng đơn đến 1,5. */
 const giayWrap = (s: string) => `<div style="font-family:'Times New Roman',serif;font-size:13pt;line-height:1.15;text-align:justify;color:#000;padding:8mm 3mm 8mm 18mm;box-sizing:border-box">${s}</div>`;
@@ -271,7 +283,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const CO = esc(x.company.name.toUpperCase());
   const doi = esc(c.doi_gui || 'Đội CSGT Nam Sài Gòn');
   const ongBa = p?.gender === 'Nữ' ? 'Bà' : p?.gender === 'Nam' ? 'Ông' : 'Ông/bà';
-  const xe = c.loai_xe === 'mo_to' ? 'Mô tô' : 'Ôtô';
+  const xe = c.loai_xe === 'mo_to' ? 'Mô tô' : 'Ô tô';
   const vao = dd(c.ngay_vp);
   const bien = dots(c.bien_so, 16);
   const loi = dots(c.loi_vp, 40);
@@ -283,7 +295,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   // Cột phải đủ rộng để quốc hiệu nằm trên một dòng (không xuống dòng)
   const hdr = docHeader({ co: x.company.name, number: number || '....../....../......', noi: diaTxt, date: dm(signed) });
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
-  const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
+  const kinhGui = `<div style="${GX_P}">Kính gửi: ${which === 'xn' ? `- Phòng CSGT - Công an TP. Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
   const { gdP, gdName, gdSig, bossX } = resolveSigner(c, x);
@@ -308,7 +320,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
       ${line('Điều khiển xe vi phạm lỗi', loi)}
       <p style="margin:12px 0 8px;${GX_IN}">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
       <p style="${GX_P};${GX_IN}">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
-      <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh.</p>
+      <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh.</p>
       ${sign}`);
   }
   return giayWrap(`${top}
@@ -409,7 +421,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px">${lines(c.can_cu).map((l) => `<div>- ${esc(l.replace(/^-\s*/, ''))}</div>`).join('')}</div>
+      ${canCuHtml(lines(c.can_cu))}
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Ban hành kèm theo Quyết định này “Kế hoạch bảo dưỡng kỹ thuật và sửa chữa phương tiện năm ${esc(nam)}” áp dụng đối với toàn bộ xe ô tô chở người từ 16 đến 45 chỗ thuộc quyền sở hữu hoặc quyền quản lý, sử dụng hợp pháp của ${esc(co)}.</p>
       ${lines(c.dieu).map((l) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${esc(l)}</p>`).join('')}
@@ -425,8 +437,8 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:10px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ ngày 27 tháng 6 năm 2024;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
-        <div>- Căn cứ Điều lệ tổ chức và hoạt động của Công ty;</div><div>- Căn cứ năng lực, trình độ chuyên môn và nhu cầu công tác thực tế của đơn vị.</div></div>
+      <div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
+        <div>Căn cứ Điều lệ tổ chức và hoạt động của Công ty;</div><div>Căn cứ năng lực, trình độ chuyên môn và nhu cầu công tác thực tế của đơn vị.</div></div>
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Bổ nhiệm ${ong} có tên dưới đây giữ chức vụ <b>${esc(cd)}</b> của ${esc(co)}, kể từ ${dm(hl)}:</p>
       <ul style="margin:4px 0 4px 18px;padding-left:18px">${li('Họ và tên (viết in hoa)', dots(e?.name.toUpperCase()))}${li('Ngày, tháng, năm sinh', `${dd(e?.birth)} &nbsp; <b>Giới tính:</b> ${dots(e?.gender, 10)}`)}
@@ -443,11 +455,11 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     const mem = lines(c.thanh_vien).map((l) => l.split(/\s*\|\s*/));
     const b = 'border:1px solid #000;padding:3px 6px';
     return wrap(`${head(x, number, signed, c.noi)}
-      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-style:italic;margin-bottom:8px">${esc(title)}</div>
+      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="margin-left:6px"><div>- Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;</div><div>- Căn cứ Nghị định số 158/2024/NĐ-CP của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
-        <div>- Căn cứ Điều lệ tổ chức và hoạt động của ${esc(co)};</div><div>- Xét yêu cầu ${esc(c.muc_dich)}.</div></div>
-      <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH</div>
+      <div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;</div><div>Căn cứ Nghị định số 158/2024/NĐ-CP của Chính phủ quy định về hoạt động vận tải đường bộ;</div>
+        <div>Căn cứ Điều lệ tổ chức và hoạt động của ${esc(co)};</div><div>Xét yêu cầu ${esc(c.muc_dich)}.</div></div>
+      <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       <p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Thành lập <b>${esc(c.ten_ban)}</b> của ${esc(co)} gồm các thành viên sau:</p>
       <table style="width:100%;border-collapse:collapse;margin:4px 0 6px"><tr><th style="${b};width:7%">STT</th><th style="${b}">Họ và tên</th><th style="${b}">Chức vụ tại công ty</th><th style="${b}">Chức danh trong Ban</th></tr>
         ${mem.map((m, i) => `<tr><td style="${b};text-align:center">${i + 1}</td><td style="${b}">${esc(m[0] ?? '')}</td><td style="${b}">${esc(m[1] ?? '')}</td><td style="${b}">${esc(m[2] ?? '')}</td></tr>`).join('')}</table>
@@ -460,7 +472,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
     return wrap(`${head(x, number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:8px">${esc(title)}</div>
       <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-      <div style="font-style:italic;margin-left:18px">${lines(c.can_cu).map((l) => `<div>- ${esc(l.replace(/^-\s*/, ''))}</div>`).join('')}</div>
+      ${canCuHtml(lines(c.can_cu))}
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       ${lines(c.dieu).map((l, i) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều ${i + 1}.</b> ${esc(l.replace(/^Điều\s*\d+\.?\s*/i, ''))}</p>`).join('')}
       ${foot(x, c.noi_nhan)}`);
@@ -468,7 +480,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
   if (t === 'cong_van') {
     const kg = lines(c.kinh_gui);
     return wrap(`${head(x, number, signed, c.noi, title)}
-      <div style="margin:16px 0 8px;text-align:center"><b>Kính gửi:</b> ${kg.length > 1 ? `<div style="display:inline-block;text-align:left;vertical-align:top">${kg.map((l) => `- ${esc(l.replace(/^-\s*/, ''))}`).join('<br>')}</div>` : esc(kg[0] ?? '........')}</div>
+            ${kinhGuiHtml(kg)}
       ${lines(c.noi_dung).map((l) => `<p style="margin:8px 0;text-indent:1.27cm">${esc(l)}</p>`).join('')}
       ${foot(x, c.noi_nhan)}`);
   }
@@ -578,9 +590,9 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
   const B: string[] = [];
   B.push(`${head(x, number, signed, c.noi)}<h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold">${esc(title)}</div>
     <div style="text-align:center;font-style:italic;margin-bottom:8px">(Áp dụng cho đơn vị kinh doanh vận tải bằng xe ô tô)</div><div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>`);
-  B.push(`<div style="font-style:italic;margin-left:18px"><div>- Căn cứ Luật Đường bộ năm 2024;</div><div>- Căn cứ Luật Trật tự, an toàn giao thông đường bộ năm 2024;</div>
-    <div>- Căn cứ Nghị định 158/2024/NĐ-CP ngày 18/12/2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất 58/VBHN-BXD ngày 02/7/2026;</div>
-    <div>- Căn cứ quy định pháp luật hiện hành, nhu cầu tổ chức quản lý và bảo đảm an toàn trong hoạt động vận tải của Công ty;</div></div>
+  B.push(`<div style="font-style:italic"><div>Căn cứ Luật Đường bộ số 35/2024/QH15 ngày 27 tháng 06 năm 2024;</div><div>Căn cứ Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15 ngày 27 tháng 06 năm 2024;</div>
+    <div>Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ, được sửa đổi, bổ sung và hợp nhất tại Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026;</div>
+    <div>Căn cứ quy định pháp luật hiện hành, nhu cầu tổ chức quản lý và bảo đảm an toàn trong hoạt động vận tải của Công ty.</div></div>
     <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>`);
   B.push(`<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1. Giao nhiệm vụ và thông tin người được giao</b></p>
     <p style="margin:8px 0 8px 18px">Giao ${ong}: ${dots(e?.name, 40)}</p><p style="margin:8px 0 8px 18px">Chức danh/chức vụ: ${dots(e?.job, 40)}</p>
@@ -599,7 +611,7 @@ export function giamSatBlocks(number: string, signed: string, title: string, c: 
     <p style="margin:8px 0;font-size:12pt"><i>Lưu ý: Văn bản hợp nhất 58/VBHN-BXD nêu thời gian lưu trữ tối thiểu 03 năm đối với các hồ sơ, sổ sách được dẫn chiếu tại khoản 9 Điều 11; cần xác định đúng loại hồ sơ thuộc phạm vi này. Không dùng bảng này để rút ngắn thời hạn lưu trữ khác do pháp luật quy định.</i></p>
     <p style="margin:8px 0;font-size:12pt">Hồ sơ lưu tự động trên phần mềm: <b>Lưu trữ hồ sơ › Năm › An toàn giao thông</b> (Quyết định giao nhiệm vụ, Checklist trước chuyến, Sổ giám sát hằng ngày, Biên bản xác minh, Sự cố khẩn cấp, Báo cáo tuần / tháng / năm).</p>`);
   B.push(`<h3 style="margin:14px 0 4px;font-size:13pt">PHỤ LỤC 9 – CĂN CỨ VÀ LƯU Ý KHI ÁP DỤNG</h3>
-    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất 58/VBHN-BXD ngày 02/7/2026 của Bộ Xây dựng, hợp nhất Nghị định 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định 218/2026/NĐ-CP.</p>
+    <p style="margin:8px 0">Căn cứ trọng tâm: Điều 11 Văn bản hợp nhất số 58/VBHN-BXD ngày 02 tháng 07 năm 2026 của Bộ Xây dựng, hợp nhất Nghị định số 158/2024/NĐ-CP và nội dung sửa đổi, bổ sung tại Nghị định số 218/2026/NĐ-CP.</p>
     <p style="margin:8px 0">Điều 11 tập trung yêu cầu đơn vị kinh doanh vận tải có bộ phận quản lý an toàn; nhân sự theo dõi, giám sát xe và lái xe; giao nhiệm vụ; rà soát dữ liệu trước chuyến; tiếp nhận phản ánh; phối hợp bố trí lái xe bảo đảm thời gian lái và nghỉ; giám sát trong hành trình; thống kê, báo cáo sau chuyến/ca; nhiệm vụ định kỳ tháng, quý, năm và lưu trữ.</p>
     <p style="margin:8px 0">Tài liệu này là mẫu quản trị nội bộ, không phải biểu mẫu bắt buộc của cơ quan nhà nước. Công ty cần điều chỉnh tên chức danh, phạm vi xe, loại hình vận tải, phân quyền, quy chế xử lý và quy trình ứng phó sự cố phù hợp thực tế; đối chiếu văn bản pháp luật chính thức khi ký ban hành.</p>`);
   return B;
@@ -625,8 +637,8 @@ function baiXeBlocks(number: string, signed: string, c: Content, x: DocCtx): str
   return [
     `${quocHieuBlock(c.noi || '', dm(signed))}
      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">HỢP ĐỒNG THUÊ BÃI ĐẬU XE</h2><div style="text-align:center;margin-bottom:8px">Số: ${esc(number)}</div>
-     <div style="font-style:italic;margin-left:18px"><div>- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 6 năm 2005;</div>
-       <div>- Căn cứ nhu cầu và khả năng của hai bên.</div></div>`,
+     <div style="font-style:italic"><div>Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</div><div>Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 06 năm 2005;</div>
+       <div>Căn cứ nhu cầu và khả năng của hai bên.</div></div>`,
     P(`Hôm nay, ${dm(signed)}, tại ${esc(c.noi || '.....')}, chúng tôi gồm:`),
     H('BÊN CHO THUÊ (Sau đây gọi tắt là Bên A):') + A,
     H('BÊN THUÊ (Sau đây gọi tắt là Bên B):') + B,

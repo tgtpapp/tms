@@ -93,8 +93,8 @@ export function tvQdHtml(o: TvOpt): string {
   const { c, p } = o, x = tvFacts(p, c, o.offSat), it = items(c), ly = lyDoOf(c), ong = ongOf(p), ten = esc(p.name || '........'), CO = (o.co || 'Công ty').toUpperCase();
   const li = (t: string, v: string) => `<li style="margin:2px 0">${t}: ${v}</li>`;
   const hdLine = p.hd ? `Hợp đồng lao động số ${esc(p.hd.number)} ký ngày ${dd(p.hd.start)}` : 'Hợp đồng lao động';
-  const can = ['Căn cứ Bộ luật Lao động ngày 20 tháng 11 năm 2019;',
-    'Căn cứ Nghị định số 145/2020/NĐ-CP ngày 14/12/2020 của Chính phủ quy định chi tiết và hướng dẫn thi hành một số điều của Bộ luật Lao động về điều kiện lao động và quan hệ lao động;',
+  const can = ['Căn cứ Bộ luật Lao động số 45/2019/QH14 ngày 20 tháng 11 năm 2019;',
+    'Căn cứ Nghị định số 145/2020/NĐ-CP ngày 14 tháng 12 năm 2020 của Chính phủ quy định chi tiết và hướng dẫn thi hành một số điều của Bộ luật Lao động về điều kiện lao động và quan hệ lao động;',
     `Căn cứ ${hdLine} giữa ${esc(o.co || 'Công ty')} và ${ong} ${ten};`];
   if (c.hinh_thuc !== 'hethan') can.push(`Căn cứ Đơn xin nghỉ việc ${dm(c.ngay_don)} của ${ong} ${ten};`);
   can.push('Xét đề nghị của Trưởng bộ phận và Phòng Nhân sự.');

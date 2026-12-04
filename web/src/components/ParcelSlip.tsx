@@ -29,7 +29,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
     <div className="ve gh8">
       <PrintHead k80 fallback={{ name: d.company.name, logo: d.company.logo }} />
       <div className="c ve-title">PHIẾU GỬI HÀNG{n > 1 ? ` (${i + 1}/${n})` : ''}</div>
-      <div className="c">Số phiếu <b>{d.code ?? '(cấp khi lưu)'}</b></div>
+      <div className="c">Số phiếu: <b>{d.code ?? '(cấp khi lưu)'}</b></div>
       <div className="ve-line" />
       <div className="gh8-big">
         <div><small>GIỜ CHẠY</small><b>{d.departAt ? fmt(d.departAt, { hour: '2-digit', minute: '2-digit', hour12: false }) : '--:--'}</b>
@@ -43,7 +43,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
       <div className="gh8-pt"><small>NHẬN</small><b>{d.to || '…………………'}</b><em>{[d.receiverName, d.receiverPhone && `SĐT: ${d.receiverPhone}`].filter(Boolean).join(' · ')}</em></div>
       <div className="ve-line" />
       <div className="gh8-it"><b>{d.description || '……………'}</b>
-        <div className="t8r"><span>{d.packages} kiện{d.weight ? ` · ${d.weight} kg` : ''}</span><span>{d.value ? `Khai giá ${m(d.value)} đ` : ''}</span></div></div>
+        <div className="t8r"><span>{d.packages} kiện{d.weight ? ` · ${d.weight} kg` : ''}</span><span>{d.value ? `Giá trị khai báo ${m(d.value)} đ` : ''}</span></div></div>
       <div className="t8r gh8-sum"><span>CƯỚC</span><b>{m(d.fee)} đ</b></div>
       {d.cod > 0 && <div className="t8r gh8-sum"><span>THU HỘ (COD)</span><b>{m(d.cod)} đ</b></div>}
       <div className={`gh8-pay${paid && !d.cod ? ' ok' : ''}`}>
@@ -52,7 +52,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
       </div>
       {d.note && <div className="small">Ghi chú: {d.note}</div>}
       <div className="ve-line" />
-      <div className="gh8-sg"><div><small>NGƯỜI GỬI</small><div className="gh8-sp" /><b>{d.senderName}</b></div><div><small>NV NHẬN HÀNG</small><div className="gh8-sp">{d.staffSign?.img && <img src={d.staffSign.img} alt="" />}</div><b>{showName(d.staffSign) ? d.staff : ''}</b></div></div>
+      <div className="gh8-sg"><div><small>NGƯỜI GỬI</small><div className="gh8-sp" /><b>{d.senderName}</b></div><div><small>NHÂN VIÊN NHẬN HÀNG</small><div className="gh8-sp">{d.staffSign?.img && <img src={d.staffSign.img} alt="" />}</div><b>{showName(d.staffSign) ? d.staff : ''}</b></div></div>
       <div className="ve-line" />
       <div className="c small">Quý khách kiểm tra hàng khi nhận.<br />Giữ phiếu để đối chiếu.</div>
       <div className="small">Lập phiếu: {d.staff} · {fmt(d.at, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false })}</div>

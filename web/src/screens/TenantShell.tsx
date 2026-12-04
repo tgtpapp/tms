@@ -44,6 +44,7 @@ import { VehiclesScreen } from './Vehicles';
 import { SupportScreen } from './Support';
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
+import { AiChatDock } from '../components/AiChatDock';
 import { LiveMapScreen } from './LiveMap';
 
 type Tab = 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
@@ -307,6 +308,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
         </main>
       </div>
       <MusicDock />
+      {config.aiChat && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
     </div>
   );
 }

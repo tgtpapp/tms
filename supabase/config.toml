@@ -48,3 +48,7 @@ verify_jwt = false
 [functions.fanpage]
 # Meta gọi webhook không có phiên đăng nhập; các thao tác của nhân viên tự kiểm tra token trong hàm
 verify_jwt = false
+
+# Trợ lý Hỏi AI (Gemini / ChatGPT): tự kiểm tra phiên đăng nhập bên trong
+[functions.ai-chat]
+verify_jwt = false

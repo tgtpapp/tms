@@ -1,0 +1,89 @@
+// Edge Function: proxy "Hỏi AI" an toàn cho giao diện TMS (trình duyệt & PWA).
+// - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
+// - Hỗ trợ chọn trực tiếp 2 mô hình: "gemini" (Google Gemini) và "gpt" (OpenAI ChatGPT).
+// - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY, OPENAI_API_KEY, hoặc AI_PROVIDERS có sẵn); KHÔNG gửi khóa về client.
+// - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
+import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
+import { ReaderError } from '../_shared/doc_reader.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+
+// Giới hạn tần suất đơn giản trong bộ nhớ mỗi worker (20 lượt / phút / người dùng)
+const WINDOW_MS = 60_000;
+const MAX_PER_MIN = 20;
+const hits = new Map<string, number[]>();
+function allowUser(uid: string): boolean {
+  const now = Date.now();
+  const prev = (hits.get(uid) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (prev.length >= MAX_PER_MIN) {
+    hits.set(uid, prev);
+    return false;
+  }
+  prev.push(now);
+  hits.set(uid, prev);
+  if (hits.size > 500) {
+    for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
+  }
+  return true;
+}
+
+function readEnv(): ChatEnv {
+  const rawTimeout = Number(Deno.env.get('AI_TIMEOUT_MS') ?? 0) || 30_000;
+  return {
+    aiProviders: Deno.env.get('AI_PROVIDERS'),
+    geminiApiKey: Deno.env.get('GEMINI_API_KEY'),
+    geminiModel: Deno.env.get('GEMINI_MODEL'),
+    geminiBaseUrl: Deno.env.get('GEMINI_BASE_URL'),
+    openaiApiKey: Deno.env.get('OPENAI_API_KEY'),
+    openaiModel: Deno.env.get('OPENAI_MODEL'),
+    openaiBaseUrl: Deno.env.get('OPENAI_BASE_URL'),
+    timeoutMs: Math.max(15_000, Math.min(45_000, rawTimeout)),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json(405, { error: 'Chỉ nhận phương thức POST' });
+  try {
+    const auth = req.headers.get('Authorization') ?? '';
+    if (!auth.startsWith('Bearer ')) throw new ReaderError(401, 'Vui lòng đăng nhập để sử dụng Hỏi AI');
+
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: auth } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: uData, error: uErr } = await userClient.auth.getUser();
+    if (uErr || !uData?.user) throw new ReaderError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
+
+    const { error: permErr } = await userClient.rpc('my_permissions');
+    if (permErr) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
+
+    const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+    const env = readEnv();
+
+    if (body && body.action === 'status') {
+      return json(200, { available: availableModels(env) });
+    }
+
+    if (!allowUser(uData.user.id)) {
+      throw new ReaderError(429, 'Bạn gửi hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
+    }
+
+    const input = validateChatBody(body);
+    const result = await runAiChat(input, env);
+    return json(200, result);
+  } catch (e) {
+    const status = e instanceof ReaderError ? e.status : 500;
+    const message = e instanceof Error ? e.message : 'Lỗi máy chủ khi gọi AI';
+    return json(status, { error: message });
+  }
+});

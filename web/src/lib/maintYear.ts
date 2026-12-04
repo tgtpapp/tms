@@ -113,7 +113,7 @@ const tables = (cols: string[], rows: string[][], widths: string[] = [], n = 14)
   (rows.length ? chunks(rows, n) : [[emptyRow(cols.length)]]).map((r) => grid(cols, r, widths));
 const hdr = (ctx: FormCtx, code: string, title: string, sub = '') =>
   `${head(ctx.co)}<div style="text-align:right;font-size:11pt;margin-top:4px">Mẫu ${esc(code)}</div><h2 style="text-align:center;margin:4px 0 2px;font-size:14pt">${esc(title)}</h2>${sub ? `<p style="text-align:center;margin:0 0 6px;font-size:12px"><i>${sub}</i></p>` : ''}`;
-const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land, !land).map((html) => ({ html, land }));
+const pages = (blocks: string[], land = false): Page[] => paginate(blocks, land, true).map((html) => ({ html, land }));
 const pg = (html: string, land = false): Page => ({ html, land });
 
 // ------------------------------------------------------------------ HS-01 · HS-02 · căn cứ · bìa · mục lục

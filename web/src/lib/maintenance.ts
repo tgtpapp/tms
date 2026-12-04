@@ -187,11 +187,11 @@ export function planOccurrences(list: Maint[], c: MaintCfg, pd: PlanData, year: 
 export async function maintPlanPages(tenantId: string, me: { id: string | null; name: string }, list: Maint[], plate: (id: string) => string, c: MaintCfg, year: number, pd: PlanData, now = todayIso()): Promise<string[]> {
   const [co, { b }] = await Promise.all([company(), boss(tenantId, me)]);
   const occ = planOccurrences(list, c, pd, year, now);
-  const TH = 'border:1px solid #333;padding:4px;font-size:12px;text-align:center;background:#e2e8f0';
-  const TD = 'border:1px solid #333;padding:4px;font-size:12px;vertical-align:top';
-  const top = `${head(co)}<h2 style="text-align:center;margin:12px 0 2px;font-size:18px">KẾ HOẠCH BẢO DƯỠNG PHƯƠNG TIỆN NĂM ${year}</h2>
-    <p style="text-align:center;margin:0 0 8px;font-size:13px">Chu kỳ bảo dưỡng: mỗi <b>${n0(c.km)} km</b> hoặc <b>${c.months} tháng</b>, tùy điều kiện nào đến trước.</p>
-    <p style="margin:0 0 8px;font-size:12px">Lịch dự kiến theo tháng; ngày thực tế xác định theo tình trạng từng xe. <b>Ngày gợi ý</b> là ngày trong tuần xe thường không chạy (theo km ghi nhận ${LOOKBACK} ngày gần nhất), trong khoảng báo trước trước hạn. Cần xác minh với lịch chạy xe.</p>`;
+  const TH = 'border:1px solid #333;padding:4px;font-size:12pt;text-align:center;background:#e2e8f0';
+  const TD = 'border:1px solid #333;padding:4px;font-size:12pt;vertical-align:top';
+  const top = `${head(co)}<h2 style="text-align:center;margin:12px 0 2px;font-size:14pt">KẾ HOẠCH BẢO DƯỠNG PHƯƠNG TIỆN NĂM ${year}</h2>
+    <p style="text-align:center;margin:0 0 8px;font-size:13pt">Chu kỳ bảo dưỡng: mỗi <b>${n0(c.km)} km</b> hoặc <b>${c.months} tháng</b>, tùy điều kiện nào đến trước.</p>
+    <p style="margin:0 0 8px;font-size:12pt">Lịch dự kiến theo tháng; ngày thực tế xác định theo tình trạng từng xe. <b>Ngày gợi ý</b> là ngày trong tuần xe thường không chạy (theo km ghi nhận ${LOOKBACK} ngày gần nhất), trong khoảng báo trước trước hạn. Cần xác minh với lịch chạy xe.</p>`;
   const yr = String(year);
   const monthRows = Array.from({ length: 12 }, (_, i) => i + 1).map((mo) => {
     const items = occ.filter((o) => bucket(o, now).slice(0, 7) === `${yr}-${String(mo).padStart(2, '0')}`);
@@ -225,7 +225,7 @@ export async function maintPlanPages(tenantId: string, me: { id: string | null; 
   if (!chunks.length) chunks.push({ ch: [], off: 0 });
   const blocks = [`<div>${top}<p style="font-weight:bold;margin:6px 0 4px">I. LỊCH BẢO DƯỠNG ĐỊNH KỲ NĂM ${year}</p>${t1}</div>`,
     ...chunks.map((c2, i) => `<div>${i === 0 ? '<p style="font-weight:bold;margin:10px 0 4px">II. BẢNG KIỂM SOÁT CHU KỲ TỪNG XE</p>' : ''}${t2(c2.ch, c2.off)}${i === chunks.length - 1 ? sign : ''}</div>`)];
-  return paginate(blocks.map((h) => `<div style="font-size:13px;line-height:1.4">${h}</div>`), true);
+  return paginate(blocks.map((h) => `<div style="font-size:13pt;line-height:1.15">${h}</div>`), true, true);
 }
 /** Lưu vào 06. Sửa chữa - Nhiên liệu; bản kế hoạch cũ của năm này (lưu ở thư mục khác) được ẩn, chỉ giữ bản mới nhất. */
 export async function saveMaintPlan(pages: string[], year: number): Promise<void> {

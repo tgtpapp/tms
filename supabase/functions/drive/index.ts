@@ -7,7 +7,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { parseProviders, readDocument, ReaderError } from '../_shared/doc_reader.ts';
 import { SCAN_DOC } from '../_shared/scan_defs.ts';
-import { docName, docPath, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
+import { docName, docPath, isCompleteLenhName, lenhDate, lenhWarnings, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -55,11 +55,13 @@ async function perms(user: SupabaseClient): Promise<Set<string>> {
 }
 
 interface Folder { id: string; parent_id: string | null; name: string; drive_id?: string | null; drive_path?: string | null }
-/** Lệnh vận chuyển (tên …/LVC-TGTP): mỗi mã chỉ còn 1 bản đang dùng, trên mọi thư mục. Bản vừa lưu là bản mới nhất; các bản cũ cùng tên ẩn thành bản cũ.
+/** Lệnh vận chuyển (tên đủ ngày + giờ, vd 26/11/10 11/LVC-<hậu tố>): trong cùng thư mục tuyến/tháng chỉ giữ 1 bản mới nhất, các bản cũ ẩn thành bản cũ.
  *  Dùng service role để làm được với mọi nhân viên có quyền lưu (RLS của archive_items chỉ cho sửa khi có archive.edit). */
-async function keepOnlyNewest(admin: SupabaseClient, tenant: string, name: string, newId: string): Promise<void> {
-  const { error } = await admin.from('archive_items').update({ is_old: true, replaced_by: newId })
+async function keepOnlyNewest(admin: SupabaseClient, tenant: string, folderId: string | null, name: string, newId: string): Promise<void> {
+  let q = admin.from('archive_items').update({ is_old: true, replaced_by: newId })
     .eq('tenant_id', tenant).eq('kind', 'file').eq('name', name).eq('is_old', false).neq('id', newId);
+  q = folderId ? q.eq('folder_id', folderId) : q.is('folder_id', null);
+  const { error } = await q;
   if (error) throw new HttpError(500, `Đã lưu nhưng chưa ẩn được bản cũ cùng mã: ${error.message}`);
 }
 /** Tên thư mục khớp như app: không phân biệt hoa thường, bỏ số thứ tự đầu ("01. Pháp lý" = "Pháp lý"), trừ năm 4 chữ số. */
@@ -196,21 +198,23 @@ Deno.serve(async (req) => {
         v = (await readDocument({ docType: 'scan_doc', def: SCAN_DOC, files: [{ mime: 'image/jpeg', data: page }], providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
           timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000 })).fields as unknown as DocRead;
       } catch (e) { throw new HttpError(e instanceof ReaderError ? e.status : 502, `AI chưa đọc được lệnh: ${e instanceof Error ? e.message : e}`); }
-      if (!/lệnh/i.test(v.loai ?? '') || !v.lenh_so) throw new HttpError(422, 'Trang đầu không phải Lệnh vận chuyển hoặc không đọc được số lệnh. Hãy chụp rõ trang đầu của lệnh');
+      if (!/lệnh/i.test(v.loai ?? '') || (!lenhDate(v) && !v.lenh_so)) throw new HttpError(422, 'Trang đầu không phải Lệnh vận chuyển hoặc không đọc được ngày hiệu lực / số lệnh. Hãy chụp rõ trang đầu của lệnh');
       const [st, rt] = await Promise.all([
         admin.from('tenant_settings').select('value').eq('tenant_id', t.data).eq('key', 'lenh.hau_to').maybeSingle(),
         admin.from('routes').select('name, registered_code').eq('tenant_id', t.data),
       ]);
       const suffix = typeof st.data?.value === 'string' ? st.data.value : '';
       const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-      const name = docName(v, suffix), path = docPath(v, (rt.data ?? []) as RouteRow[], today)!;
+      const name = docName(v, suffix), warnings = lenhWarnings(v), path = docPath(v, (rt.data ?? []) as RouteRow[], today)!;
       const ext = String(b.mime ?? '') === 'application/pdf' ? 'pdf' : 'jpg', fileName = `${safeName(name)}.${ext}`;
       const r = await gas(cfg, { action: 'hs_put', path, name: fileName, mime: String(b.mime ?? 'application/pdf'), data }, 180000);
       const sv = await admin.rpc('svc_save_order_scan', { p_tenant: t.data, p_user: uid, p_path: path, p_name: name, p_file_name: fileName, p_mime: String(b.mime ?? 'application/pdf'),
         p_drive_id: String(r.id), p_drive_url: String(r.url ?? ''), p_size: Number(r.size ?? 0) || null, p_trip: trip, p_order_no: name, p_route: path[3] ?? null });
       if (sv.error) { await gas(cfg, { action: 'hs_del', id: r.id }).catch(() => undefined); throw new HttpError(400, sv.error.message); }
-      await keepOnlyNewest(admin, String(t.data), name, String(sv.data));   // cả khi trùng nằm ở thư mục khác (RPC chỉ so trong cùng thư mục)
-      return json(200, { name, path: path.join(' / ') });
+      if (warnings.length) {
+        await admin.from('archive_items').update({ note: `Lái xe scan lệnh vận chuyển · ⚠ ${warnings.join('; ')}` }).eq('tenant_id', t.data).eq('id', sv.data);
+      }
+      return json(200, { name, path: path.join(' / '), warnings });
     }
 
     if (b.action === 'put') {
@@ -237,7 +241,7 @@ Deno.serve(async (req) => {
         const rep = await admin.from('archive_items').update({ is_old: true, replaced_by: ins.data.id }).eq('tenant_id', tenant).eq('id', String(b.replace_id));
         if (rep.error) throw new HttpError(500, `Đã lưu nhưng chưa ẩn được bản cũ: ${rep.error.message}`);
       }
-      if (/LVC-TGTP$/i.test(row.name)) await keepOnlyNewest(admin, String(t.data), row.name, String(ins.data.id));
+      if (isCompleteLenhName(row.name)) await keepOnlyNewest(admin, tenant, folderId, row.name, String(ins.data.id));
       return json(200, { id: ins.data.id });
     }
 

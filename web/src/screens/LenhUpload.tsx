@@ -50,7 +50,12 @@ export function LenhUpload({ token }: { token: string }) {
     try {
       const [ai, pdf] = await Promise.all([toBlob(render(page, 1600), 'image/jpeg', 0.85), buildPdf([page], 2400)]);
       const j = await call({ action: 'upload', token, page: await b64(ai), data: await b64(pdf), mime: 'application/pdf' });
-      setMsg({ ok: true, text: `Đã lưu lệnh vào hồ sơ (${String(j.stamps)}/${String(j.required)} dấu bến xe).` });
+      const warns = Array.isArray(j.warnings) ? j.warnings.map(String).filter(Boolean) : [];
+      const savedName = typeof j.name === 'string' && j.name ? ` “${j.name}”` : '';
+      setMsg({
+        ok: true,
+        text: `Đã lưu lệnh${savedName} vào hồ sơ (${String(j.stamps)}/${String(j.required)} dấu bến xe).${warns.length ? ` ⚠ ${warns.join('; ')}` : ''}`,
+      });
       setInfo((x) => (x ? { ...x, saved: true } : x));
       setPage(null); setPreview(null);
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }

@@ -5,7 +5,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { parseProviders, readDocument, ReaderError } from '../_shared/doc_reader.ts';
 import { LENH_DAU } from '../_shared/scan_defs.ts';
-import { docName, docPath, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
+import { docName, docPath, lenhWarnings, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -87,16 +87,19 @@ Deno.serve(async (req) => {
     ]);
     if (!c.data) throw new HttpError(409, 'Nhà xe chưa kết nối Google Drive, báo văn phòng');
     const suffix = typeof st.data?.value === 'string' ? st.data.value : '';
-    const read: DocRead = { ...v, lenh_so: o.order_no, ngay_xuat: v.ngay_xuat || o.valid_from };
+    const read: DocRead = { ...v, lenh_so: o.order_no, lenh_tu_ngay: v.lenh_tu_ngay || null, ngay_xuat: v.ngay_xuat || o.valid_from, gio_xuat: v.gio_xuat ?? null };
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-    const name = docName(read, suffix), path = docPath(read, (rt.data ?? []) as RouteRow[], today)!;
+    const name = docName(read, suffix), warnings = lenhWarnings(read), path = docPath(read, (rt.data ?? []) as RouteRow[], today)!;
     const mime = String(b.mime ?? '') === 'application/pdf' ? 'application/pdf' : 'image/jpeg';
     const fileName = `${safeName(name)}.${mime === 'application/pdf' ? 'pdf' : 'jpg'}`;
     const r = await gas(c.data as { url: string; key: string }, { action: 'hs_put', path, name: fileName, mime, data });
     const sv = await admin.rpc('svc_save_order_scan', { p_tenant: o.tenant_id, p_user: o.driver_user, p_path: path, p_name: name, p_file_name: fileName, p_mime: mime,
       p_drive_id: String(r.id), p_drive_url: String(r.url ?? ''), p_size: Number(r.size ?? 0) || null, p_trip: o.trip_id, p_order_no: o.order_no, p_route: path[3] ?? null });
     if (sv.error) { await gas(c.data as { url: string; key: string }, { action: 'hs_del', id: r.id }).catch(() => undefined); throw new HttpError(400, sv.error.message); }
-    return json(200, { ok: true, stamps, required: o.required, path: path.join(' / ') });
+    if (warnings.length) {
+      await admin.from('archive_items').update({ note: `Lái xe scan lệnh vận chuyển · ⚠ ${warnings.join('; ')}` }).eq('tenant_id', o.tenant_id).eq('id', sv.data);
+    }
+    return json(200, { ok: true, name, stamps, required: o.required, path: path.join(' / '), warnings });
   } catch (e) {
     const st = e instanceof HttpError ? e.status : 500;
     if (st === 500) console.error('lenh', e);

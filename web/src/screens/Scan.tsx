@@ -221,7 +221,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   }
   function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
   /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
-  /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc và lưu theo quy tắc yy/mm/dd hh (chạy nền, thử lại được nếu lỗi) */
+  /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc và lưu theo quy tắc yymmddhh (chạy nền, thử lại được nếu lỗi) */
   async function runLenh(job: SaveJob): Promise<void> {
     const pdf = (await buildFiles(job.pages, 'lenh', 'pdf', job.quality))[0]!;
     const r = await drive<{ name: string; path: string; warnings?: string[] }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
@@ -241,7 +241,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     const note = `Scan tài liệu · ${job.n} trang${warnings.length ? ` · ⚠ ${warnings.join('; ')}` : ''}`;
     for (const f of out) {
       const base = f.name.replace(/\.[^.]+$/, '');
-      // tên hồ sơ giữ dấu "/" (vd 26/11/10 11/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-" theo safeName
+      // tên hồ sơ giữ dấu "/" (vd 26120411/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-" theo safeName
       const hsName = nm !== safe && base.startsWith(safe) ? nm + base.slice(safe.length) : base;
       await drive<{ id: string }>({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
         expires_on: null, note, replace_id: null });

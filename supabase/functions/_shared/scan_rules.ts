@@ -29,11 +29,11 @@ const isoDate = (raw: string | null | undefined): string | null => {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) return null;
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
-/** Ngày hiệu lực / ngày chạy trên Lệnh vận chuyển theo dạng yy/mm/dd (vd 10-11-2026 → 26/11/10); không đọc được trả null. */
+/** Ngày hiệu lực / ngày chạy trên Lệnh vận chuyển theo dạng yymmdd viết liền (vd 04-12-2026 → 261204); không đọc được trả null. */
 export function lenhDate(v: DocRead): string | null {
   for (const x of [v.lenh_tu_ngay, v.ngay_xuat, v.ngay]) {
     const d = isoDate(x);
-    if (d) return `${d.slice(2, 4)}/${d.slice(5, 7)}/${d.slice(8, 10)}`;
+    if (d) return `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
   }
   return null;
 }
@@ -57,21 +57,21 @@ export function lenhWarnings(v: DocRead): string[] {
   if (!lenhHour(v.gio_xuat)) out.push('Chưa đọc được giờ xuất bến đầu tiên (đã để trống giờ, không tự đoán) — cần kiểm tra lại');
   return out;
 }
-/** Tên Lệnh vận chuyển đủ mã để gộp bản trùng (tránh ẩn nhầm các bản thiếu giờ chờ kiểm tra). */
+/** Tên Lệnh vận chuyển đủ 8 số yymmddhh để gộp bản trùng (tránh ẩn nhầm bản 6 số yymmdd thiếu giờ chờ kiểm tra). */
 export const isCompleteLenhName = (name: string) =>
-  /^\d{2}\/\d{2}\/\d{2} \d{2}(?:\/LVC-[^/]+)?$/i.test(name.trim()) || /^\d{4,}\/LVC-[^/]+$/i.test(name.trim());
+  /^\d{8}(?:\/LVC-[^/]+)?$/i.test(name.trim());
 /** phần số của số lệnh (vd "Số: 26040714/LVC-CT" → "26040714"); không có dãy số thì giữ chữ đọc được */
 export function soLenh(so: string): string {
   const t = so.trim(), m = t.match(/\d{4,}/);
   return m ? m[0] : safeName(t.replace(/^s[ốo]\s*[:.]?\s*/i, ''));
 }
-/** Tên tài liệu: Lệnh → yy/mm/dd hh/LVC-<hậu tố> (vd 26/11/10 11/LVC-TGTP; thiếu giờ để trống hh → 26/11/10/LVC-TGTP); khác → loại, số, biển số, ngày */
+/** Tên tài liệu: Lệnh → yymmddhh/LVC-<hậu tố> (vd 26120411/LVC-TGTP; thiếu giờ để trống hh → 261204/LVC-TGTP); khác → loại, số, biển số, ngày */
 export function docName(v: DocRead, suffix: string): string {
   if (isLenh(v)) {
     const dt = lenhDate(v);
     if (dt) {
       const hh = lenhHour(v.gio_xuat);
-      return `${dt}${hh ? ` ${hh}` : ''}${suffix ? `/LVC-${suffix}` : ''}`;
+      return `${dt}${hh ?? ''}${suffix ? `/LVC-${suffix}` : ''}`;
     }
     return safeName([v.loai || 'Lệnh vận chuyển', v.lenh_so ?? v.so_van_ban, v.bien_so].filter(Boolean).join(' '));
   }

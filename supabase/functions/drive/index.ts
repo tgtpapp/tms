@@ -55,7 +55,7 @@ async function perms(user: SupabaseClient): Promise<Set<string>> {
 }
 
 interface Folder { id: string; parent_id: string | null; name: string; drive_id?: string | null; drive_path?: string | null }
-/** Lệnh vận chuyển (tên đủ ngày + giờ, vd 26/11/10 11/LVC-<hậu tố>): trong cùng thư mục tuyến/tháng chỉ giữ 1 bản mới nhất, các bản cũ ẩn thành bản cũ.
+/** Lệnh vận chuyển (tên đủ 8 số yymmddhh, vd 26120411/LVC-<hậu tố>): trong cùng thư mục tuyến/tháng chỉ giữ 1 bản mới nhất, các bản cũ ẩn thành bản cũ.
  *  Dùng service role để làm được với mọi nhân viên có quyền lưu (RLS của archive_items chỉ cho sửa khi có archive.edit). */
 async function keepOnlyNewest(admin: SupabaseClient, tenant: string, folderId: string | null, name: string, newId: string): Promise<void> {
   let q = admin.from('archive_items').update({ is_old: true, replaced_by: newId })

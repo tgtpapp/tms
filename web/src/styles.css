@@ -190,9 +190,15 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
   .lenh-overlay { position: static; background: none; padding: 0; }
   .no-print { display: none !important; }
 }
+@media screen { .lenh.dp .nq-doc { min-height: 273mm; } }
 /* Logo chìm của văn bản: khi in, trang không padding, lề in 8 mm → tâm logo đúng giữa tờ giấy */
 @media print {
   .wm-sheet { min-height: 280mm !important; }
+  /* Ẩn khung xem trước bên cạnh trong form soạn khi in từ cửa sổ Xem / in */
+  body .doc-pv.no-print { display: none !important; }
+  /* Nội quy lao động (NĐ 30/2020 Phụ lục I): @page 8 mm + padding = trên/dưới 20 mm, trái 30 mm, phải 15 mm */
+  .nq-doc { padding: 12mm 7mm 12mm 22mm !important; }
+  .nq-doc > .nq-pg { top: 3mm !important; left: 22mm !important; right: 7mm !important; }
 }
 /* Logo chìm trang React (hợp đồng chuyến): nằm dưới chữ, căn giữa trang A4 */
 .wm-page { position: relative; isolation: isolate; min-height: 297mm; }

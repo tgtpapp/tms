@@ -10,7 +10,7 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
 import { putFile } from '../lib/fileStore';
 import {
-  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type OfficialDoc, type Template,
+  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type DocPart, type OfficialDoc, type Template,
 } from '../lib/officialDocs';
 import { TV_HT, TV_LY_DO, earliest, notice, tvFacts } from '../lib/resignation';
 import type { Permissions } from '../lib/permissions';
@@ -26,6 +26,7 @@ const MENU: [string, [Template, string][]][] = [
   ['Công văn, thông báo', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],
   ['Giấy xác nhận, giới thiệu', [['giay_xac_nhan', 'Người điều khiển xe vi phạm (xác nhận + giới thiệu)']]],
+  ['Nội quy, quy tắc', [['noi_quy_ld', 'Nội quy lao động (QĐ ban hành + Nội quy)']]],
   ['Tự soạn từ file Word / AI', [['word_qd', 'Quyết định'], ['word_cv', 'Công văn'], ['word_tb', 'Thông báo']]],
 ];
 function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
@@ -93,6 +94,22 @@ const FIELDS: Record<Template, Field[]> = {
     { key: 'bien_so', label: 'Biển số xe', ph: 'vd: 60F-004.05', hint: 'Để trống thì để trống trên giấy, điền tay sau' },
     { key: 'ngay_vp', label: 'Ngày vi phạm (trên thông báo)', type: 'date', hint: 'Để trống thì để trống trên giấy' },
     { key: 'loi_vp', label: 'Lỗi vi phạm (theo thông báo)', area: 2, ph: 'vd: điều khiển xe chạy quá tốc độ từ 10 đến 20 km/h' },
+  ],
+  noi_quy_ld: [
+    { key: 'so_qd', label: 'Số Quyết định ban hành (tùy chọn)', ph: 'Trống: tự đổi /NQ → /QĐ (vd 001/2026/QĐ-…)', hint: 'Số Nội quy tự cấp theo dãy NQ khi lưu. Nếu muốn Quyết định dùng số riêng (vd 01/2026/QĐ-TGTP) thì nhập tại đây.' },
+    { key: 'ngay_y_kien', label: 'Ngày lấy ý kiến đại diện người lao động', type: 'date', hint: 'Tự điền vào {Ngày lấy ý kiến} ở căn cứ Quyết định (để trống thì hiện …/…/……).' },
+    { key: 'co_quan_ld', label: 'Cơ quan lao động nhận đăng ký', ph: 'vd: Sở Nội vụ tỉnh …', hint: 'Tự điền vào {Cơ quan lao động} ở Nơi nhận. Cần xác minh đúng tên cơ quan hiện hành tại địa phương.' },
+    { key: 'kem_qd', label: 'Cách ghi số & dẫn chiếu trên Nội quy', options: [
+      ['ca_hai', 'Ghi cả số NQ riêng và dòng "Ban hành kèm theo QĐ…"'],
+      ['so_rieng', 'Chỉ ghi số NQ riêng (theo mẫu gốc)'],
+      ['kem_qd', 'Ban hành kèm theo QĐ (không số riêng, chuẩn NĐ 30/2020)'],
+    ] },
+    { key: 'qd_can_cu', label: 'Quyết định — Căn cứ (mỗi dòng một căn cứ)', area: 4, hint: 'Dùng {CÔNG TY} để tự điền tên công ty in hoa, {Ngày lấy ý kiến} cho ngày góp ý.' },
+    { key: 'qd_dieu', label: 'Quyết định — Các điều (mỗi dòng một Điều)', area: 4 },
+    { key: 'qd_noi_nhan', label: 'Quyết định — Nơi nhận (mỗi dòng một nơi)', area: 3 },
+    { key: 'nq_can_cu', label: 'Nội quy — Căn cứ (mỗi dòng một căn cứ)', area: 3 },
+    { key: 'nq_noi_dung', label: 'Nội quy — Nội dung chi tiết (8 Chương, 30 Điều)', area: 16, hint: 'Dòng "CHƯƠNG I: …" là tiêu đề chương; "Điều 1. …" là tiêu đề điều; dòng bắt đầu bằng "- " là ý gạch đầu dòng. Tự chia trang A4 không cắt rời tiêu đề Chương/Điều.' },
+    { key: 'nq_noi_nhan', label: 'Nội quy — Nơi nhận (mỗi dòng một nơi)', area: 3 },
   ],
   qd_bd_nam: [
     { key: 'nam', label: 'Năm kế hoạch', type: 'number', hint: 'Tiêu đề và Điều 1 lấy năm này' },
@@ -167,13 +184,13 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   function startNew(t: Template) {
     const content = defaults(t, noi, director);
     if (t === 'qd_thoi_viec') { content.ngay_don = today(); content.cap_nhat = perms.has('staff.edit') ? '1' : ''; }
-    setTv(null); setTvTouched(false); setBbNew(null); setPvTab(t === 'giay_xac_nhan' ? 'xn' : 'qd');
+    setTv(null); setTvTouched(false); setBbNew(null); setPvTab(t === 'giay_xac_nhan' ? 'xn' : t === 'noi_quy_ld' ? 'nq_qd' : 'qd');
     setF({ id: null, number: null, template: t, signed_on: today(), title: autoTitle(t, content), titleAuto: true, staff_id: '', content, req: crypto.randomUUID(), archive: canArchive });
   }
   function startEdit(d: OfficialDoc) {
     setF({ id: d.id, number: d.number, template: d.template, signed_on: d.signed_on, title: d.title, titleAuto: false, staff_id: d.staff_id ?? '',
       content: { ...defaults(d.template, noi, director), ...d.content }, req: crypto.randomUUID(), archive: canArchive });
-    setTv(null); setTvTouched(true); setBbNew(null); setPvTab(d.template === 'giay_xac_nhan' ? 'xn' : 'qd');
+    setTv(null); setTvTouched(true); setBbNew(null); setPvTab(d.template === 'giay_xac_nhan' ? 'xn' : d.template === 'noi_quy_ld' ? 'nq_qd' : 'qd');
   }
   // Nghỉ việc: đổi người → tải hồ sơ, gợi ý ngày nghỉ sớm nhất hợp lệ theo số ngày báo trước
   useEffect(() => {
@@ -222,13 +239,20 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     return { ...x, content, title: x.titleAuto && autoTitle(x.template, content) ? autoTitle(x.template, content) : x.title };
   });
 
-  async function preview(t: Template, number: string, signed: string, title: string, content: Content, staffId: string | null, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null) {
+  async function preview(t: Template, number: string, signed: string, title: string, content: Content, staffId: string | null, only?: DocPart, img?: string | null) {
     setBusy('Đang dựng văn bản…');
     try {
       const x = await loadDocCtx(tenantId, me, staffId, (content.gd_staff_id as string | undefined) || null);
       // img: ảnh biên bản (undefined = lấy theo biên bản đã đính kèm trong văn bản)
       const im = img !== undefined ? img : t === 'giay_xac_nhan' && content.bien_ban ? await bienBanDataUrl(content.bien_ban) : null;
-      const part = only === 'don' ? 'Đơn xin nghỉ việc' : only === 'qd' ? 'Quyết định thôi việc' : only === 'xn' ? 'Giấy xác nhận' : only === 'gt' ? 'Giấy giới thiệu' : only === 'bb' ? 'Biên bản đính kèm' : tplOf(t).name;
+      const part = only === 'don' ? 'Đơn xin nghỉ việc'
+        : only === 'qd' ? 'Quyết định thôi việc'
+        : only === 'xn' ? 'Giấy xác nhận'
+        : only === 'gt' ? 'Giấy giới thiệu'
+        : only === 'bb' ? 'Biên bản đính kèm'
+        : only === 'nq_qd' ? 'Quyết định ban hành Nội quy lao động'
+        : only === 'nq_nd' ? 'Nội quy lao động'
+        : tplOf(t).name;
       setView({ title: `${part} · ${number}`, pages: docPages(t, number, signed, title, content, x, only, im) });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
@@ -287,9 +311,9 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   }
 
   const pendingNo = (x: Form) => x.number ?? `……/${x.signed_on.slice(0, 4)}/${codeLabel(tplOf(x.template).code)}-…`;
-  // Xem trước bên cạnh khi soạn (như app cũ): văn bản 2 phần (đơn + quyết định) xem theo thẻ
+  // Xem trước bên cạnh khi soạn (như app cũ): văn bản 2 phần (đơn + quyết định, xác nhận + giới thiệu, QĐ + nội quy) xem theo thẻ
   const [pctx, setPctx] = useState<DocCtx | null>(null);
-  const [pvTab, setPvTab] = useState<'don' | 'qd' | 'xn' | 'gt' | 'bb'>('qd');
+  const [pvTab, setPvTab] = useState<DocPart>('qd');
   const fStaff = f?.staff_id ?? null, fOpen = !!f, fGd = (f?.content.gd_staff_id as string | undefined) || null;
   useEffect(() => {
     if (!fOpen) { setPctx(null); return; }
@@ -315,7 +339,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const livePages = useMemo(() => {
     if (!f || !pctx) return [];
     const tab = f.template === 'giay_xac_nhan' && pvTab === 'bb' && !bbImg ? 'xn' : pvTab;
-    try { return docPages(f.template, pendingNo(f), f.signed_on, f.title, f.content, pctx, f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' ? tab : undefined, bbImg); } catch { return []; }
+    const isTabbed = f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld';
+    try { return docPages(f.template, pendingNo(f), f.signed_on, f.title, f.content, pctx, isTabbed ? tab : undefined, bbImg); } catch { return []; }
   }, [f, pctx, pvTab, bbImg]);   // eslint-disable-line react-hooks/exhaustive-deps
   // đo lại khi trang xem trước đổi (nội dung/tab) hoặc khi đổi cỡ màn hình
   useLayoutEffect(() => {
@@ -432,14 +457,14 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               <label>Số văn bản<input value={f.number ?? 'Tự cấp khi lưu (001 trở đi)'} disabled /></label>
               <label>Ngày ký<input type="date" value={f.signed_on} onChange={(e) => setF({ ...f, signed_on: e.target.value })} /></label>
               {f.template !== 'giay_xac_nhan' && <label>Nơi ký<input value={f.content.noi ?? ''} onChange={(e) => setC('noi', e.target.value)} placeholder="vd: Đồng Nai" /></label>}
-              {f.template !== 'qd_atgt' && f.template !== 'hd_bai_xe' && (
+              {f.template !== 'qd_atgt' && f.template !== 'hd_bai_xe' && f.template !== 'noi_quy_ld' && (
                 <label>{f.template === 'qd_bo_nhiem' ? 'Người được bổ nhiệm' : f.template === 'qd_giam_sat' ? 'Người được giao nhiệm vụ' : f.template === 'qd_thoi_viec' ? 'Người nghỉ việc' : f.template === 'giay_xac_nhan' ? 'Người điều khiển xe vi phạm' : 'Người liên quan (nếu có)'}
                   <select value={f.staff_id} onChange={(e) => setF({ ...f, staff_id: e.target.value })}>
                     <option value="">— Chọn nhân viên —</option>
                     {staff.filter((s) => s.is_active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                   </select></label>
               )}
-              {f.template === 'giay_xac_nhan' && (
+              {(f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld') && (
                 <label>Giám đốc ký giấy (chọn nhân viên; để trống thì lấy từ Cài đặt)
                   <select value={f.content.gd_staff_id ?? ''} onChange={(e) => setC('gd_staff_id', e.target.value)}>
                     <option value="">— Lấy từ Cài đặt —</option>
@@ -460,6 +485,13 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 CCCD giám đốc: {pctx ? (() => { const d = pctx.gd ? { cccd: pctx.gd.cccd, on: pctx.gd.cccdOn, by: pctx.gd.cccdBy } : pctx.dir; return d?.cccd ? `${d.cccd}, cấp ${fmtDate(d.on ?? null)}, ${d.by || '…'}` : <span className="danger-text">{pctx.gd ? 'chưa có trong hồ sơ nhân viên' : 'chưa có, nhập ở Cài đặt › Công ty › Hồ sơ pháp lý'}</span>; })() : '…'}<br />
                 Chức danh ký: {pctx?.title || '…'}<br />
                 <small className="muted">Ngày sinh và địa chỉ thường trú của giám đốc không có trong app: để trống, điền tay trên giấy.</small>
+              </div>
+            )}
+            {f.template === 'noi_quy_ld' && (
+              <div className="tv-info" aria-label="Thông tin tự điền và lưu ý pháp lý">
+                <b>Tự điền từ Cài đặt (sửa ở Cài đặt › Công ty / Điều hành)</b><br />
+                Công ty: {pctx?.company.name || '…'} · Người ký: {pctx ? (pctx.gd?.name || pctx.boss.gdName || <span className="danger-text">chưa có tên</span>) : '…'} ({pctx?.title || '…'})<br />
+                <small className="muted">Thể thức theo NĐ 30/2020/NĐ-CP (A4; lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman 13 pt; đánh số từ trang 2). Cần xác minh trước khi ký đăng ký: tên cơ quan lao động địa phương và giới hạn làm thêm giờ ở Điều 11 (Điều 107 BLLĐ 2019: tối đa 40 giờ/tháng, 200 giờ/năm; trường hợp đặc biệt 300 giờ/năm).</small>
               </div>
             )}
             {fields.map((x) => (
@@ -489,22 +521,34 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, f.staff_id || null, 'gt')}>Xem giấy giới thiệu</button>
                 {bbImg && <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, f.staff_id || null, 'bb', bbImg)}>Xem biên bản</button>}
               </>}
-              {f.template !== 'giay_xac_nhan' && <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, f.staff_id || null, f.template === 'qd_thoi_viec' ? 'qd' : undefined)}>{f.template === 'qd_thoi_viec' ? 'Xem quyết định' : 'Xem trước'}</button>}
+              {f.template === 'noi_quy_ld' && <>
+                <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, null, 'nq_qd')}>Xem quyết định</button>
+                <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, null, 'nq_nd')}>Xem nội quy</button>
+                <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, null)}>Xem tất cả</button>
+              </>}
+              {f.template !== 'giay_xac_nhan' && f.template !== 'noi_quy_ld' && <button className="btn" disabled={!!busy} onClick={() => void preview(f.template, pendingNo(f), f.signed_on, f.title, f.content, f.staff_id || null, f.template === 'qd_thoi_viec' ? 'qd' : undefined)}>{f.template === 'qd_thoi_viec' ? 'Xem quyết định' : 'Xem trước'}</button>}
               <button className="btn primary" disabled={!!busy} onClick={() => void save()}>{f.id ? 'Lưu' : 'Lưu & cấp số'}</button>
             </div>
           </div>
-          <aside className="doc-pv" aria-label="Xem trước" ref={setPvBox}>
+          <aside className="doc-pv no-print" aria-label="Xem trước" ref={setPvBox}>
             <LogoDocCheck on={f.content.logo_chim !== '0'} onChange={(on) => setC('logo_chim', on ? '1' : '0')} />
-            {f.template === 'giay_xac_nhan' && (
+            {(f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld') && (
               <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
             )}
-            {(f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan') && (
+            {(f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld') && (
               <div className="vx-tabs" role="tablist" aria-label="Phần văn bản">
                 {(f.template === 'giay_xac_nhan'
                   ? [['xn', 'Giấy xác nhận'], ['gt', 'Giấy giới thiệu'], ...(bbImg ? [['bb', 'Biên bản']] : [])]
-                  : [['don', 'Đơn xin nghỉ việc'], ['qd', 'Quyết định thôi việc']]
-                ).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={pvTab === k} className={pvTab === k ? 'on' : ''} onClick={() => setPvTab(k as 'don' | 'qd' | 'xn' | 'gt' | 'bb')}>{l}</button>)}
+                  : f.template === 'noi_quy_ld'
+                    ? [['nq_qd', 'Quyết định ban hành'], ['nq_nd', 'Nội quy lao động']]
+                    : [['don', 'Đơn xin nghỉ việc'], ['qd', 'Quyết định thôi việc']]
+                ).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={pvTab === k} className={pvTab === k ? 'on' : ''} onClick={() => setPvTab(k as DocPart)}>{l}</button>)}
               </div>
+            )}
+            {f.template === 'noi_quy_ld' && livePages.length > 0 && (
+              <p className="small muted" style={{ margin: '0 0 8px' }}>
+                {pvTab === 'nq_qd' ? '1 trang A4 · không đánh số trang' : `${livePages.length} trang A4 · tự đánh số từ trang 2 (chuẩn NĐ 30/2020)`}
+              </p>
             )}
             {!livePages.length && <p className="small muted">Đang dựng bản xem trước…</p>}
             {livePages.map((html, i) => <div key={i} className="lenh dp" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />)}

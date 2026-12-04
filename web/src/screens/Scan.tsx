@@ -12,7 +12,7 @@ import { ensurePath, resetFolders } from '../lib/dispatchPapers';
 import { drive } from '../lib/drive';
 import { bytesToBase64 } from '../lib/pdfMaker';
 import {
-  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, gridFromQuad, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
+  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, gridFromQuad, lenhHour, lenhWarnings, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
   type DocRead, type Filter, type Fmt, type Page, type Pt, type Quad, type RouteRow,
 } from '../lib/scan';
 import { errMsg, fetchAll, supabase } from '../lib/supabase';
@@ -150,20 +150,21 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     return { v: r.fields as unknown as DocRead, by: r.provider };
   }
   /** Quy tắc Lệnh vận chuyển / Hợp đồng: tính tên + thư mục, không đụng màn hình (dùng được cho lượt lưu nền) */
-  async function ruleFor(nmIn: string, folderIn: string, v: DocRead): Promise<{ name: string; folder: string; label: string | null; placed: boolean } | null> {
+  async function ruleFor(nmIn: string, folderIn: string, v: DocRead): Promise<{ name: string; folder: string; label: string | null; placed: boolean; warnings: string[] } | null> {
     if (!ruleApplies(v)) return null;
     const nm = /lệnh/i.test(v.loai ?? '') ? docName(v, suffix) : nmIn;
+    const warnings = lenhWarnings(v);
     const path = docPath(v, routes, today());
     let fd = folderIn, placed = false;
     if (path && canSave) { resetFolders(); fd = await ensurePath(path); placed = true; setFolders((await fetchAll<Folder>(() => supabase.from('archive_folders').select('id, parent_id, name').order('id')))); }
-    return { name: nm, folder: fd, label: placed && path ? path.join(' / ') : null, placed };
+    return { name: nm, folder: fd, label: placed && path ? path.join(' / ') : null, placed, warnings };
   }
-  async function applyRule(v: DocRead): Promise<{ name: string; folder: string } | null> {
+  async function applyRule(v: DocRead): Promise<{ name: string; folder: string; warnings: string[] } | null> {
     const r = await ruleFor(name, folder, v);
     if (!r) return null;
     if (r.name) setName(r.name);
     if (r.placed) setFolder(r.folder);
-    return { name: r.name, folder: r.folder };
+    return { name: r.name, folder: r.folder, warnings: r.warnings };
   }
   async function aiRead() {
     if (!pg) return;
@@ -220,30 +221,34 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   }
   function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
   /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
-  /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc số lệnh và lưu đúng mã (chạy nền, thử lại được nếu lỗi) */
+  /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc và lưu theo quy tắc yymmddhh (chạy nền, thử lại được nếu lỗi) */
   async function runLenh(job: SaveJob): Promise<void> {
     const pdf = (await buildFiles(job.pages, 'lenh', 'pdf', job.quality))[0]!;
-    const r = await drive<{ name: string; path: string }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
+    const r = await drive<{ name: string; path: string; warnings?: string[] }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
       page: await b64(render(job.pages[0]!, 1800), 0.9), trip_id: forTrip?.id ?? null });
-    toast('ok', `Đã lưu lệnh ${r.name} vào ${r.path}`);
+    if (r.warnings?.length) toast('error', `Đã lưu lệnh “${r.name}” vào ${r.path} — ⚠ ${r.warnings.join('; ')}`);
+    else toast('ok', `Đã lưu lệnh ${r.name} vào ${r.path}`);
   }
 
   async function runSave(job: SaveJob): Promise<void> {
     if (job.lenh) return runLenh(job);
     let nm = job.name, fd = job.folder, label = job.label;
+    let warnings: string[] = [];
     if (!fd && canAI) {   // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục
-      try { const r = await ruleFor(nm, fd, (await readDoc(job.pages[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
+      try { const r = await ruleFor(nm, fd, (await readDoc(job.pages[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; warnings = r.warnings; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
     }
     const out = await buildFiles(job.pages, nm, job.fmt, job.quality), safe = safeName(nm);
+    const note = `Scan tài liệu · ${job.n} trang${warnings.length ? ` · ⚠ ${warnings.join('; ')}` : ''}`;
     for (const f of out) {
       const base = f.name.replace(/\.[^.]+$/, '');
-      // tên hồ sơ giữ dấu "/" như số lệnh in (26070706/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-"
+      // tên hồ sơ giữ dấu "/" (vd 26120411/LVC-TGTP); tên tệp trên Drive thay "/" bằng "-" theo safeName
       const hsName = nm !== safe && base.startsWith(safe) ? nm + base.slice(safe.length) : base;
       await drive<{ id: string }>({ action: 'put', folder_id: fd || null, name: hsName, file_name: f.name, mime: f.mime, data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())),
-        expires_on: null, note: `Scan tài liệu · ${job.n} trang`, replace_id: null });
-      // Lệnh vận chuyển (mã …/LVC-TGTP): chỉ giữ 1 bản mới nhất cho mỗi mã — máy chủ (Edge drive) xử lý
+        expires_on: null, note, replace_id: null });
+      // Lệnh vận chuyển đủ ngày + giờ: trong cùng thư mục chỉ giữ 1 bản mới nhất — máy chủ (Edge drive) xử lý
     }
-    if (!camOpenRef.current) toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
+    if (warnings.length) toast('error', `Đã lưu “${nm}” vào “${label}” — ⚠ ${warnings.join('; ')}`);
+    else if (!camOpenRef.current) toast('ok', `Đã lưu ${out.length} tệp vào “${label}”`);
   }
 
   /** Lái xe / nhân viên lưu lệnh vận chuyển: máy chủ cho AI đọc trang đầu, đúng là lệnh thì tự đặt tên + thư mục rồi lưu */
@@ -253,9 +258,10 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     try {
       const pdf = (await buildFiles(P.current, 'lenh', 'pdf', quality))[0]!;
       setBusy('AI đang đọc lệnh và lưu vào hệ thống…');
-      const r = await drive<{ name: string; path: string }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
+      const r = await drive<{ name: string; path: string; warnings?: string[] }>({ action: 'put_lenh', data: bytesToBase64(new Uint8Array(await pdf.blob.arrayBuffer())), mime: 'application/pdf',
         page: await b64(render(P.current[0]!, 1800), 0.9), trip_id: forTrip?.id ?? null });
-      toast('ok', `Đã lưu lệnh ${r.name} vào ${r.path}`);
+      if (r.warnings?.length) toast('error', `Đã lưu lệnh “${r.name}” vào ${r.path} — ⚠ ${r.warnings.join('; ')}`);
+      else toast('ok', `Đã lưu lệnh ${r.name} vào ${r.path}`);
       P.current = []; setCur(-1); setReview(-1); setName(''); save(); redraw();
       onDone?.();
     } catch (e) { toast('error', `Chưa lưu được lệnh: ${errMsg(e)}`); } finally { setBusy(null); }
@@ -370,8 +376,19 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
         <Modal title="🤖 AI đọc nội dung tài liệu" onClose={() => setDoc(null)}>
           {!doc.v ? <p className={doc.err ? 'error-text' : 'muted'}>{doc.err ? `AI chưa đọc được: ${doc.err}` : `⏳ AI đang đọc trang ${cur + 1}…`}</p>
             : <DocView v={doc.v} by={doc.by ?? ''} suffix={suffix} path={docPath(doc.v, routes, today())} canSave={canSave}
-              onName={(x) => { setName(x); toast('ok', 'Đã đặt tên tài liệu'); }}
-              onFolder={() => { void applyRule(doc.v!).then((r) => { if (r) toast('ok', 'Đã chọn thư mục theo quy tắc'); }, (e: unknown) => toast('error', errMsg(e))); }} />}
+              onName={(x) => {
+                setName(x);
+                const w = lenhWarnings(doc.v!);
+                if (w.length) toast('error', `Đã đặt tên “${x}” — ⚠ ${w.join('; ')}`);
+                else toast('ok', 'Đã đặt tên tài liệu');
+              }}
+              onFolder={() => {
+                void applyRule(doc.v!).then((r) => {
+                  if (!r) return;
+                  if (r.warnings.length) toast('error', `Đã xếp thư mục — ⚠ ${r.warnings.join('; ')}`);
+                  else toast('ok', 'Đã chọn thư mục theo quy tắc');
+                }, (e: unknown) => toast('error', errMsg(e)));
+              }} />}
         </Modal>
       )}
 
@@ -457,8 +474,14 @@ function DocView({ v, by, suffix, path, canSave, onName, onFolder }: { v: DocRea
   const toast = useToast();
   const dt = (x: string | null) => (x && /^\d{4}-\d{2}-\d{2}$/.test(x) ? fmtDate(x) : x ?? '');
   const lenh = /lệnh/i.test(v.loai ?? '');
+  const hour = lenh ? lenhHour(v.gio_xuat) : null;
+  const rawHour = (v.gio_xuat ?? '').trim();
+  const hourLabel = hour ? (rawHour && rawHour !== hour ? `${hour} (từ “${rawHour}”)` : hour) : (rawHour ? `Chưa rõ (“${rawHour}”)` : 'Chưa đọc được (để trống)');
+  const warns = lenhWarnings(v);
   const rows: [string, string | null][] = lenh
-    ? [['Số lệnh', v.lenh_so], ['Hiệu lực', [dt(v.lenh_tu_ngay), dt(v.lenh_den_ngay)].filter(Boolean).join(' → ')], ['Lái xe 1', v.lai_xe_1], ['Lái xe 2', v.lai_xe_2],
+    ? [['Số lệnh', v.lenh_so], ['Hiệu lực', [dt(v.lenh_tu_ngay), dt(v.lenh_den_ngay)].filter(Boolean).join(' → ')],
+       ['Giờ xe chạy đầu tiên', hourLabel],
+       ['Lái xe 1', v.lai_xe_1], ['Lái xe 2', v.lai_xe_2],
        ['Biển số', v.bien_so], ['Tuyến', [v.tuyen, v.ma_tuyen && `mã ${v.ma_tuyen}`].filter(Boolean).join(' · ')], ['Bến đi', v.ben_di], ['Bến về', v.ben_ve], ['Ngày xuất bến', dt(v.ngay_xuat)]]
     : [['Số', v.so_van_ban], ['Ngày', dt(v.ngay)], ['Biển số', v.bien_so]];
   const nm = docName(v, suffix);
@@ -466,6 +489,7 @@ function DocView({ v, by, suffix, path, canSave, onName, onFolder }: { v: DocRea
     <div className="form">
       <p><span className="badge">{v.loai || 'Tài liệu'}</span> <b>{v.tieu_de}</b> <span className="small muted">· đọc bởi {by}</span></p>
       {v.tom_tat && <p className="small">{v.tom_tat}</p>}
+      {warns.map((w) => <p key={w} className="small" style={{ color: '#b45309' }} role="alert">⚠ {w}</p>)}
       <dl className="info small">{rows.filter(([, x]) => x).map(([l, x]) => <Fragment key={l}><dt>{l}</dt><dd>{x}</dd></Fragment>)}</dl>
       {v.noi_dung && <label>Toàn bộ chữ đọc được<textarea readOnly rows={8} value={v.noi_dung} /></label>}
       <div className="actions">

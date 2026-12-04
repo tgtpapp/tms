@@ -27,8 +27,9 @@ export const SCAN_DOC: ReadDef = {
     t('lenh_so', 'Lệnh vận chuyển: số lệnh, chép đúng như in (vd 26040714/LVC-CT)'), t('lenh_tu_ngay', 'Lệnh: hiệu lực từ ngày', 'date'), t('lenh_den_ngay', 'Lệnh: hiệu lực đến ngày', 'date'),
     t('lai_xe_1', 'Lệnh: họ tên lái xe 1'), t('lai_xe_2', 'Lệnh: họ tên lái xe 2'), t('bien_so', 'Biển số xe'), t('tuyen', 'Lệnh: dòng Tuyến'), t('ma_tuyen', 'Lệnh: mã số tuyến'),
     t('ben_di', 'Lệnh: bến xuất phát lượt đi'), t('ben_ve', 'Lệnh: bến xuất phát lượt về'), t('ngay_xuat', 'Lệnh: ngày xuất bến lượt đi', 'date'),
+    t('gio_xuat', 'Lệnh: giờ xe chạy (giờ xuất bến) ĐẦU TIÊN ở phần "Lượt xe thực hiện" → "Giờ xe chạy" / dòng Xuất bến lượt 1 (chép đúng như trên giấy, vd "11 giờ 00" hoặc "08:30"; để null nếu trống/mờ/không đọc được, KHÔNG tự đoán)'),
   ],
-  hint: 'Các ô bắt đầu bằng "Lệnh" chỉ điền khi là Lệnh vận chuyển. Năm viết tắt (vd 26) là 2026.',
+  hint: 'Các ô bắt đầu bằng "Lệnh" chỉ điền khi là Lệnh vận chuyển. Năm viết tắt (vd 26) là 2026. Riêng gio_xuat: chỉ đọc giờ xuất bến đầu tiên ở phần "Lượt xe thực hiện" → "Giờ xe chạy"; không tự suy từ số lệnh hay giờ đến bến; nếu trống hoặc mờ không đọc chắc chắn thì trả null.',
 };
 
 // Lưu lệnh đã đóng dấu (quét mã QR trên lệnh): đọc số lệnh, các dòng lệnh để xếp thư mục, đếm dấu mộc bến xe
@@ -37,10 +38,12 @@ export const LENH_DAU: ReadDef = {
   fields: [
     t('loai', 'Loại: Lệnh vận chuyển | Khác'),
     t('lenh_so', 'Số lệnh, chép đúng như in (vd 0700-22112026-458/LVC-TGTP)'), t('tuyen', 'Dòng Tuyến'), t('ma_tuyen', 'Mã số tuyến'), t('bien_so', 'Biển số xe'),
+    t('lenh_tu_ngay', 'Hiệu lực từ ngày', 'date'),
     t('ngay_xuat', 'Ngày xuất bến lượt đi', 'date'),
+    t('gio_xuat', 'Giờ xe chạy (giờ xuất bến) ĐẦU TIÊN ở phần "Lượt xe thực hiện" → "Giờ xe chạy" / dòng Xuất bến lượt 1 (chép đúng như trên giấy, vd "11 giờ 00" hoặc "08:30"; để null nếu trống/mờ/không đọc được, KHÔNG tự đoán)'),
     t('so_dau_ben', 'Số con dấu (mộc tròn) của BẾN XE đóng trong cột "Bến xe (Ký tên và đóng dấu)" của bảng lượt xe', 'int'),
     t('dau_luot_di', 'Số dấu mộc tròn của bến xe ở dòng LƯỢT ĐI (lượt 1) của bảng lượt xe', 'int'),
     t('dau_luot_ve', 'Số dấu mộc tròn của bến xe ở dòng LƯỢT VỀ (lượt 2) của bảng lượt xe', 'int'),
   ],
-  hint: 'Chỉ đếm dấu mộc tròn của bến xe nằm trong cột "Bến xe" của bảng lượt xe (mỗi ô một dấu). KHÔNG đếm con dấu công ty ở ô Giám đốc, không đếm chữ ký không có dấu. Không chắc là dấu thì không đếm. Năm viết tắt (vd 26) là 2026.',
+  hint: 'Chỉ đếm dấu mộc tròn của bến xe nằm trong cột "Bến xe" của bảng lượt xe (mỗi ô một dấu). KHÔNG đếm con dấu công ty ở ô Giám đốc, không đếm chữ ký không có dấu. Không chắc là dấu thì không đếm. Năm viết tắt (vd 26) là 2026. Riêng gio_xuat: chỉ đọc giờ xuất bến đầu tiên ở bảng lượt xe; không tự suy từ số lệnh hay giờ đến bến; trống hoặc mờ thì trả null.',
 };

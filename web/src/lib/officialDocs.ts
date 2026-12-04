@@ -6,6 +6,7 @@ import { rpc, supabase } from './supabase';
 import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } from './profilePapers';
 import { loadSigns, type Sign } from './signatures';
 import { TV_LY_DO, tvBlank, tvDonHtml, tvQdHtml, type TvPerson } from './resignation';
+import { nqDefaults, nqPages, nqQdHtml } from './laborRules';
 import { savePdf } from './dispatchPapers';
 import { getBlob } from './fileStore';
 import { officialFrame, paginate } from './pdfMaker';
@@ -13,7 +14,8 @@ import { bankName } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
 import { moneyWords } from './vnWords';
 
-export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan';
+export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld';
+export type DocPart = 'don' | 'qd' | 'xn' | 'gt' | 'bb' | 'nq_qd' | 'nq_nd';
 export const isWord = (t: Template) => t.startsWith('word_');
 export type Content = Record<string, string>;
 export interface OfficialDoc {
@@ -21,7 +23,7 @@ export interface OfficialDoc {
   staff_id: string | null; content: Content; status: 'hieu_luc' | 'da_huy'; cancel_reason: string | null; created_at: string;
 }
 
-export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH' | 'GX';
+export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH' | 'GX' | 'NQ';
 export const TEMPLATES: { key: Template; name: string; folder: string; code: DocCode }[] = [
   { key: 'qd_bo_nhiem', name: 'Quyết định bổ nhiệm người điều hành vận tải', folder: 'Quyết định bổ nhiệm người điều hành', code: 'QD' },
   { key: 'qd_atgt', name: 'Quyết định thành lập Ban An toàn giao thông', folder: 'Quyết định thành lập Ban ATGT', code: 'QD' },
@@ -34,6 +36,7 @@ export const TEMPLATES: { key: Template; name: string; folder: string; code: Doc
   { key: 'cong_van', name: 'Công văn', folder: 'Công văn', code: 'CV' },
   { key: 'thong_bao', name: 'Thông báo', folder: 'Thông báo', code: 'TB' },
   { key: 'giay_xac_nhan', name: 'Giấy xác nhận + giấy giới thiệu người điều khiển xe vi phạm', folder: 'Giấy xác nhận, giới thiệu', code: 'GX' },
+  { key: 'noi_quy_ld', name: 'Nội quy lao động (QĐ ban hành + Nội quy)', folder: 'Nội quy lao động', code: 'NQ' },
   { key: 'word_qd', name: 'Quyết định tự soạn (từ file Word / AI)', folder: 'Quyết định', code: 'QD' },
   { key: 'word_cv', name: 'Công văn tự soạn (từ file Word / AI)', folder: 'Công văn', code: 'CV' },
   { key: 'word_tb', name: 'Thông báo tự soạn (từ file Word / AI)', folder: 'Thông báo', code: 'TB' },
@@ -49,7 +52,7 @@ export const FIELDS: [string, string][] = [
   ['{Chữ ký và dấu}', 'Chữ ký giám đốc + con dấu (đặt trong ô ký)'], ['{Chữ ký người làm đơn}', 'Chữ ký của người được chọn'],
 ];
 export const tplOf = (k: Template) => TEMPLATES.find((t) => t.key === k)!;
-export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch', GX: 'Giấy xác nhận, giới thiệu' };
+export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch', GX: 'Giấy xác nhận, giới thiệu', NQ: 'Nội quy lao động' };
 /** Ký hiệu in trong số văn bản */
 export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'QĐTV' : c === 'HDBX' ? 'HĐBX' : c);
 
@@ -116,6 +119,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều …;\n- Lưu: VT.' };
   if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
+  if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
@@ -127,6 +131,7 @@ export const autoTitle = (t: Template, c: Content) =>
     : t === 'qd_giam_sat' ? 'Về việc giao nhiệm vụ giám sát, quản lý an toàn giao thông và bộ hồ sơ theo dõi thực hiện'
     : t === 'qd_thoi_viec' ? 'Về việc chấm dứt hợp đồng lao động'
     : t === 'giay_xac_nhan' ? 'Về việc xác nhận và giới thiệu người điều khiển phương tiện vi phạm hành chính'
+    : t === 'noi_quy_ld' ? 'Về việc ban hành Nội quy lao động'
     : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}`
     : t === 'qd_bd_nam' ? `Về việc ban hành Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}`
     : t === 'ke_hoach_bd' ? `Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}` : '';
@@ -282,14 +287,8 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   const kinhGui = `<div style="${GX_P}"><b><i>Kính gửi:</i></b> ${which === 'xn' ? `- Phòng CSGT - Công an Tp.Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an Tp.Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
-  // Giám đốc: nhân viên được chọn (hồ sơ nhân viên) hoặc người trong Cài đặt
-  const gdP = x.gd ?? null;
-  const gdName = gdP?.name ?? x.boss.gdName;
+  const { gdP, gdName, gdSig, bossX } = resolveSigner(c, x);
   const dirI = gdP ? { cccd: gdP.cccd, on: gdP.cccdOn, by: gdP.cccdBy } : x.dir ?? null;
-  // Chữ ký: ưu tiên chữ ký trong hồ sơ của người ký (giám đốc chọn ở trên); không có thì dùng chữ ký Cài đặt khi đúng là giám đốc đó
-  const sameBoss = !gdP || normName(gdP.name) === normName(x.boss.gdName);
-  const gdSig = gdP?.sign?.img ? gdP.sign : sameBoss ? x.boss.gd : null;
-  const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdSig };
   const co = [
     line('Chúng tôi', `<b>${CO}</b>`),
     line('Do ông/bà', `${dots(gdName, 28)} &nbsp; Sinh ngày: ${gdP ? dd(gdP.birth) : '.'.repeat(14)}`),
@@ -324,15 +323,45 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     ${sign}`);
 }
 
+/** Giám đốc ký, chữ ký và con dấu (tùy chọn đóng dấu theo c.con_dau === '1', dùng chung cho giấy xác nhận & nội quy). */
+function resolveSigner(c: Content, x: DocCtx) {
+  const gdP = x.gd ?? null;
+  const gdName = gdP?.name ?? x.boss.gdName;
+  const sameBoss = !gdP || normName(gdP.name) === normName(x.boss.gdName);
+  const gdSig = gdP?.sign?.img ? gdP.sign : sameBoss ? x.boss.gd : null;
+  const bossX = { ...x.boss, seal: c.con_dau === '1' ? x.boss.seal : null, gd: gdSig };
+  return { gdP, gdName, gdSig, bossX };
+}
+
+function nqOptOf(number: string, signed: string, title: string, c: Content, x: DocCtx) {
+  const { gdName, gdSig, bossX } = resolveSigner(c, x);
+  return {
+    co: x.company.name,
+    noi: noiFromAddress(x.company.address),
+    number,
+    signed,
+    title,
+    roleTitle: x.title,
+    gdName,
+    gdSig,
+    signInner: bossInner(bossX),
+    c,
+  };
+}
+
 /** Logo chìm theo từng văn bản (ô Chèn logo chìm; chưa có khóa = bật) */
 const withLogo = (pages: string[], c: Content, x: DocCtx) => withLogoPages(pages, x.logo, c.logo_chim !== '0');
 
 /** Các trang in của văn bản: văn bản tự soạn tự chia trang A4; mẫu có sẵn 1 trang (dài thì thu nhỏ vừa trang). Có logo chìm nếu bật (xem trước, in, lưu PDF). */
-export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
+export function docPages(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: DocPart, img?: string | null): string[] {
   return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
 }
 /** Trang văn bản không có logo chìm */
-function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: 'don' | 'qd' | 'xn' | 'gt' | 'bb', img?: string | null): string[] {
+function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: DocPart, img?: string | null): string[] {
+  if (t === 'noi_quy_ld') {
+    const part = only === 'nq_qd' || only === 'nq_nd' ? only : undefined;
+    return nqPages(nqOptOf(number, signed, title, c, x), part);
+  }
   if (t === 'giay_xac_nhan') {
     // Tab 3 (biên bản đính kèm) chỉ có khi đã tải ảnh biên bản lên
     const ws: ('xn' | 'gt' | 'bb')[] = only === 'xn' || only === 'gt' || only === 'bb' ? [only] : img ? ['xn', 'gt', 'bb'] : ['xn', 'gt'];
@@ -369,6 +398,7 @@ export function keHoachBlocks(number: string, signed: string, title: string, c: 
 
 export function docHtml(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx): string {
   const co = x.company.name || 'Công ty', CO = co.toUpperCase();
+  if (t === 'noi_quy_ld') return nqQdHtml(nqOptOf(number, signed, title, c, x));
   if (t === 'ke_hoach_bd') return wrap(keHoachBlocks(number, signed, title, c, x).join(''));
   if (t === 'qd_bd_nam') {
     const nam = c.nam || String(new Date().getFullYear());

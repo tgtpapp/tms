@@ -134,9 +134,9 @@ export function bm04Html(ctx: FormCtx, d: Bm04Data): string {
     <p style="margin:6px 0 2px">Dầu/mỡ và vật tư sử dụng (chủng loại, cấp chất lượng, lượng dùng):</p>
     <div style="border-bottom:1px dotted #555;height:22px"></div><div style="border-bottom:1px dotted #555;height:22px"></div>
     <p style="margin:6px 0 2px">Phụ tùng thay thế (tên, mã, số lượng, tình trạng phụ tùng cũ):</p>
-    ${olds.length ? olds.map((o) => `<div style="font-size:12px">– ${o}</div>`).join('') : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
+    ${olds.length ? olds.map((o) => `<div style="font-size:12pt">– ${o}</div>`).join('') : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
     <p style="margin:6px 0 2px">Phát sinh ngoài yêu cầu ban đầu và phê duyệt bổ sung:</p>
-    ${d.extra?.work ? `<div style="font-size:12px">– ${esc(d.extra.work)}</div>` : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
+    ${d.extra?.work ? `<div style="font-size:12pt">– ${esc(d.extra.work)}</div>` : '<div style="border-bottom:1px dotted #555;height:22px"></div>'}
     <p style="margin:4px 0">Phê duyệt phát sinh: ${Object.entries(BM03_APPROVAL).map(([k, v]) => check(d.extra?.approval === k, v)).join('')}</p>
     ${signRow([['NGƯỜI GIAO XE / CỐ VẤN KỸ THUẬT', 'Ký, ghi rõ họ tên'], ['KỸ THUẬT XƯỞNG', 'Ký, ghi rõ họ tên'], ['NGƯỜI THỰC HIỆN', 'Ký, ghi rõ họ tên']])}`;
   return sheet(ctx, 'BM-04', 'PHIẾU GIAO VIỆC VÀ THEO DÕI BẢO DƯỠNG, SỬA CHỮA', '', body);

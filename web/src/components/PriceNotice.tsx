@@ -57,8 +57,8 @@ async function loadFares(routeId: string): Promise<Record<'di' | 've', Fare[]>> 
 
 function fareTable(title: string, list: Fare[]): string {
   if (!list.length) return '';
-  const b = 'border:1px solid #000;padding:4px 8px;font-size:15px';
-  return `<div style="flex:1;min-width:0"><div style="font-weight:bold;font-size:16px;margin:4px 0">${esc(title)}</div>
+  const b = 'border:1px solid #000;padding:4px 8px;font-size:14pt';
+  return `<div style="flex:1;min-width:0"><div style="font-weight:bold;font-size:14pt;margin:4px 0">${esc(title)}</div>
     <table style="width:100%;border-collapse:collapse">${list.map((f) => `<tr><td style="${b}">${f.from ? `${esc(f.from)} → ${esc(f.to)}` : 'Toàn tuyến'}</td>
     <td style="${b};text-align:right;white-space:nowrap"><b>${money(f.price)} đ</b></td></tr>`).join('')}</table></div>`;
 }
@@ -66,15 +66,15 @@ function fareTable(title: string, list: Fare[]): string {
 function noticePage(co: Co, r: Route, v: Veh, fares: Record<'di' | 've', Fare[]>): string {
   const goName = dirName(r, 'di'), backName = dirName(r, 've');
   const itVe = r.itinerary_ve || (r.itinerary ? reverseItinerary(r.itinerary) : '');
-  return `<div style="font-size:15px;line-height:1.45;border:3px double #000;padding:14px 18px">
-    <div style="text-align:center;font-size:22px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
-    <div style="text-align:center;font-size:15px">Điện thoại: <b>${esc(co.phone || '……………')}</b> &nbsp;·&nbsp; Đường dây nóng: <b>${esc(co.hotline || '……………')}</b></div>
-    <div style="display:flex;justify-content:space-between;margin:10px 0 4px;font-size:18px"><div>TUYẾN: <b>${esc(goName.toUpperCase())}</b></div><div>BIỂN SỐ XE: <b>${esc(v.plate)}</b></div></div>
+  return `<div style="font-size:14pt;line-height:1.45;border:3px double #000;padding:14px 18px">
+    <div style="text-align:center;font-size:16pt;font-weight:bold">${esc(co.name.toUpperCase())}</div>
+    <div style="text-align:center;font-size:14pt">Điện thoại: <b>${esc(co.phone || '……………')}</b> &nbsp;·&nbsp; Đường dây nóng: <b>${esc(co.hotline || '……………')}</b></div>
+    <div style="display:flex;justify-content:space-between;margin:10px 0 4px;font-size:14pt"><div>TUYẾN: <b>${esc(goName.toUpperCase())}</b></div><div>BIỂN SỐ XE: <b>${esc(v.plate)}</b></div></div>
     ${r.itinerary ? `<div><b>Hành trình chiều đi:</b> ${esc(r.itinerary)}</div>` : ''}${itVe ? `<div><b>Hành trình chiều về:</b> ${esc(itVe)}</div>` : ''}
-    <div style="text-align:center;font-size:18px;font-weight:bold;margin:10px 0 4px">GIÁ CƯỚC</div>
+    <div style="text-align:center;font-size:14pt;font-weight:bold;margin:10px 0 4px">GIÁ CƯỚC</div>
     <div style="display:flex;gap:16px">${fareTable(`Chiều đi: ${goName}`, fares.di)}${fareTable(`Chiều về: ${backName}`, fares.ve)}</div>
     ${!fares.di.length && !fares.ve.length ? '<div style="text-align:center">(Chưa có bảng giá đang áp dụng)</div>' : ''}
-    <div style="text-align:center;font-size:22px;font-weight:bold;margin-top:14px;color:#b91c1c">TÍNH MẠNG CON NGƯỜI LÀ TRÊN HẾT</div></div>`;
+    <div style="text-align:center;font-size:16pt;font-weight:bold;margin-top:14px;color:#b91c1c">TÍNH MẠNG CON NGƯỜI LÀ TRÊN HẾT</div></div>`;
 }
 /** Hướng dẫn sử dụng thiết bị giám sát hành trình (dán trên xe). */
 function gshtPage(co: Co, v: Veh): string {
@@ -86,12 +86,12 @@ function gshtPage(co: Co, v: Veh): string {
     'Không tự ý tháo, che chắn, ngắt nguồn thiết bị, anten; không can thiệp làm sai lệch dữ liệu của thiết bị.',
     'Khi thiết bị báo lỗi, mất tín hiệu hoặc không đăng nhập được: báo ngay cho bộ phận điều hành theo số điện thoại bên dưới.',
   ];
-  return `<div style="font-size:16px;line-height:1.55;border:3px double #000;padding:16px 20px">
-    <div style="text-align:center;font-size:20px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
-    <div style="text-align:center;font-size:22px;font-weight:bold;margin:10px 0 2px">HƯỚNG DẪN SỬ DỤNG<br>THIẾT BỊ GIÁM SÁT HÀNH TRÌNH</div>
+  return `<div style="font-size:14pt;line-height:1.55;border:3px double #000;padding:16px 20px">
+    <div style="text-align:center;font-size:16pt;font-weight:bold">${esc(co.name.toUpperCase())}</div>
+    <div style="text-align:center;font-size:16pt;font-weight:bold;margin:10px 0 2px">HƯỚNG DẪN SỬ DỤNG<br>THIẾT BỊ GIÁM SÁT HÀNH TRÌNH</div>
     <div style="text-align:center;margin-bottom:10px">Xe: <b>${esc(v.plate)}</b>${v.gsht_provider ? ` &nbsp;·&nbsp; Nhà cung cấp: <b>${esc(v.gsht_provider)}</b>` : ''}${v.gsht_device_no ? ` &nbsp;·&nbsp; Số thiết bị: <b>${esc(v.gsht_device_no)}</b>` : ''}</div>
     <ol style="margin:0;padding-left:26px">${steps.map((s) => `<li style="margin:6px 0">${s}</li>`).join('')}</ol>
-    <div style="margin-top:14px;text-align:center;font-size:17px">Điều hành: <b>${esc(co.phone || '……………')}</b> &nbsp;·&nbsp; Đường dây nóng: <b>${esc(co.hotline || '……………')}</b></div></div>`;
+    <div style="margin-top:14px;text-align:center;font-size:14pt">Điều hành: <b>${esc(co.phone || '……………')}</b> &nbsp;·&nbsp; Đường dây nóng: <b>${esc(co.hotline || '……………')}</b></div></div>`;
 }
 
 export function PriceNotice({ perms }: { perms: Permissions }) {

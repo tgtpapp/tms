@@ -2,6 +2,7 @@
 // Lọc theo phòng ban, nhóm tuyến, lái xe chạy chéo; công/chuyến theo từng tuyến; quy tắc trừ tiền khi không đủ;
 // in / tải Excel bảng chấm công và bảng lái xe theo nhóm tuyến.
 import { letterhead, loadBrand } from '../lib/brand';
+import { OFFICIAL_FRAME_STYLE } from '../lib/pdfMaker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { PaperView, type Me } from '../components/ProfilePapers';
@@ -202,21 +203,21 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
   };
   const tableHtml = (cs: string[], rows: (string | number)[][], first: number, totals: boolean, stt = false) => {
     const dayFrom = first, dayTo = first + T.n - 1;
-    const th = (v: string) => `<th style="border:1px solid #000;padding:3px 1px;font-size:8.5px;background:#e2e8f0">${esc(v).replace('\n', '<br>')}</th>`;
+    const th = (v: string) => `<th style="border:1px solid #000;padding:3px 1px;font-size:11pt;background:#e2e8f0">${esc(v).replace('\n', '<br>')}</th>`;
     const td = (v: string | number, i: number) => { const c = typeof v === 'string' ? CODES[v] : undefined, day = i >= dayFrom && i <= dayTo;
-      return `<td style="border:1px solid #000;padding:3px 1px;font-size:8.5px;${i === 0 ? 'text-align:left;white-space:nowrap;' : 'text-align:center;'}${i > dayTo ? 'white-space:nowrap;' : ''}${c && day ? `background:${c.bg};color:${c.c};font-weight:700` : ''}">${typeof v === 'number' ? (i > dayTo + 1 ? money(v) : numf(v)) : esc(v)}</td>`; };
+      return `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;${i === 0 ? 'text-align:left;white-space:nowrap;' : 'text-align:center;'}${i > dayTo ? 'white-space:nowrap;' : ''}${c && day ? `background:${c.bg};color:${c.c};font-weight:700` : ''}">${typeof v === 'number' ? (i > dayTo + 1 ? money(v) : numf(v)) : esc(v)}</td>`; };
     const tot = cs.map((_, i) => (i > dayTo ? rows.reduce((a, r) => a + (Number(r[i]) || 0), 0) : null));
     return `<table style="width:100%;border-collapse:collapse;table-layout:auto">${stt ? '' : ''}<tr>${(stt ? ['STT', ...cs] : cs).map(th).join('')}</tr>
-      ${rows.map((r, k) => `<tr>${stt ? `<td style="border:1px solid #000;padding:3px 1px;font-size:8.5px;text-align:center">${k + 1}</td>` : ''}${r.map(td).join('')}</tr>`).join('')}
-      ${totals ? `<tr style="font-weight:bold">${stt ? '<td style="border:1px solid #000"></td>' : ''}${tot.map((t, i) => `<td style="border:1px solid #000;padding:3px 1px;font-size:8.5px;text-align:center">${i === 0 ? 'Cộng' : t == null ? '' : (i > dayTo + 1 ? money(t) : numf(t))}</td>`).join('')}</tr>` : ''}</table>`;
+      ${rows.map((r, k) => `<tr>${stt ? `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;text-align:center">${k + 1}</td>` : ''}${r.map(td).join('')}</tr>`).join('')}
+      ${totals ? `<tr style="font-weight:bold">${stt ? '<td style="border:1px solid #000"></td>' : ''}${tot.map((t, i) => `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;text-align:center">${i === 0 ? 'Cộng' : t == null ? '' : (i > dayTo + 1 ? money(t) : numf(t))}</td>`).join('')}</tr>` : ''}</table>`;
   };
   async function printMain() {
     setBusy('Đang dựng bảng…');
     try {
       const b = await boss(ctx.tenant_id ?? '', me);
       const rows = found.map((x) => rowOf(x.e));
-      setView({ title: `Bảng chấm công ${monthTxt}`, html: `<div style="font-size:12px">${letterhead(await loadBrand())}<h2 style="text-align:center;margin:10px 0 6px;font-size:17px">BẢNG CHẤM CÔNG ${monthTxt.toUpperCase()}</h2>
-        ${tableHtml(cols, rows, 2, money_)}<p style="font-size:10px;margin:4px 0">${esc(legend)}</p>
+      setView({ title: `Bảng chấm công ${monthTxt}`, html: `<div style="font-size:12pt">${letterhead(await loadBrand())}<h2 style="text-align:center;margin:10px 0 6px;font-size:14pt">BẢNG CHẤM CÔNG ${monthTxt.toUpperCase()}</h2>
+        ${tableHtml(cols, rows, 2, money_)}<p style="font-size:11pt;margin:4px 0">${esc(legend)}</p>
         <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${signCol('NGƯỜI CHẤM CÔNG', '(Ký, họ tên)', '', '', null, 33)}${signCol('PHỤ TRÁCH BỘ PHẬN', '(Ký, họ tên)', '', '', null, 33)}${bossCol(b.b, 'GIÁM ĐỐC', 34)}</tr></table></div>` });
     } catch (x) { toast('error', errMsg(x)); } finally { setBusy(''); }
   }
@@ -246,11 +247,11 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
       const b = await boss(ctx.tenant_id ?? '', me);
       const L = rtpPick();
       const sec = (m: Group) => { const R = rtpRows(m);
-        return R.length ? `<h3 style="margin:14px 0 6px;font-size:14px">${esc(m.n)} <small style="font-weight:500">(${R.length} lái xe)</small></h3>${tableHtml(rtpCols, R, 1, true, true)}`
-          : `<h3 style="margin:14px 0 6px;font-size:14px">${esc(m.n)}</h3><p>Không có lái xe nào chạy tuyến này trong ${monthTxt}.</p>`; };
-      setView({ title: `Bảng chấm công lái xe theo tuyến ${monthTxt}`, html: `<div style="font-size:12px">${letterhead(await loadBrand())}<h2 style="text-align:center;margin:10px 0 2px;font-size:17px">BẢNG CHẤM CÔNG LÁI XE THEO TUYẾN ${monthTxt.toUpperCase()}</h2>
+        return R.length ? `<h3 style="margin:14px 0 6px;font-size:14pt">${esc(m.n)} <small style="font-weight:500">(${R.length} lái xe)</small></h3>${tableHtml(rtpCols, R, 1, true, true)}`
+          : `<h3 style="margin:14px 0 6px;font-size:14pt">${esc(m.n)}</h3><p>Không có lái xe nào chạy tuyến này trong ${monthTxt}.</p>`; };
+      setView({ title: `Bảng chấm công lái xe theo tuyến ${monthTxt}`, html: `<div style="font-size:12pt">${letterhead(await loadBrand())}<h2 style="text-align:center;margin:10px 0 2px;font-size:14pt">BẢNG CHẤM CÔNG LÁI XE THEO TUYẾN ${monthTxt.toUpperCase()}</h2>
         <div style="text-align:center">${L.map((m) => esc(m.n)).join(' · ')}</div>${L.map(sec).join('')}
-        <p style="font-size:10px;margin:6px 0">Ô ngày ghi số công của lái xe trong ngày. Mỗi nhóm tuyến gồm cả chiều đi và chiều về.</p>
+        <p style="font-size:11pt;margin:6px 0">Ô ngày ghi số công của lái xe trong ngày. Mỗi nhóm tuyến gồm cả chiều đi và chiều về.</p>
         <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${signCol('NGƯỜI CHẤM CÔNG', '(Ký, họ tên)', '', '', null, 33)}${signCol('ĐỘI TRƯỞNG ĐIỀU HÀNH', '(Ký, họ tên)', '', '', null, 33)}${bossCol(b.b, 'GIÁM ĐỐC', 34)}</tr></table></div>` });
     } catch (x) { toast('error', errMsg(x)); } finally { setBusy(''); }
   }
@@ -267,7 +268,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
     const own = b.m.get(who), es = own?.img ? own : (e.user_id && b.m.get(e.user_id)) || null;
     const B = 'border:1px solid #000;padding:5px 8px;font-size:12pt';
     const r = (n: string, l: string, g: string, v: number | string) => `<tr><td style="${B};text-align:center">${n}</td><td style="${B}">${l}</td><td style="${B}">${esc(g)}</td><td style="${B};text-align:right">${typeof v === 'number' ? money(v) : v}</td></tr>`;
-    setView({ title: `Phiếu lương ${e.full_name} ${monthTxt}`, land: false, html: `<div style="font-family:'Times New Roman',serif;font-size:13pt">${letterhead(await loadBrand())}
+    setView({ title: `Phiếu lương ${e.full_name} ${monthTxt}`, land: false, html: `<div style="${OFFICIAL_FRAME_STYLE}">${letterhead(await loadBrand())}
       <h2 style="text-align:center;margin:12px 0 2px;font-size:14pt">PHIẾU LƯƠNG</h2><div style="text-align:center;margin-bottom:10px">Kỳ lương ${esc(monthTxt)}</div>
       <p>Họ và tên: <b>${esc(e.full_name)}</b>${e.job_title ? ` · ${esc(e.job_title)}` : ''}${e.department ? ` · ${esc(e.department)}` : ''}</p>
       <table style="width:100%;border-collapse:collapse;margin:6px 0"><tr style="background:#e2e8f0"><th style="${B}">STT</th><th style="${B}">Khoản mục</th><th style="${B}">Diễn giải</th><th style="${B}">Số tiền (đ)</th></tr>

@@ -34,7 +34,7 @@ export const dmy = (d: string | null | undefined) => (d ? d.slice(0, 10).split('
 export const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const hash = (s: string) => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (Math.imul(a, 33) ^ c) >>> 0; b = (Math.imul(b, 31) + c) >>> 0; } return a.toString(36) + b.toString(36); };
-const B = 'border:1px solid #000;padding:3px 5px;font-size:11.5px;vertical-align:top';
+const B = 'border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:top';
 const table = (h: string[], rows: string[][], center: number[] = []) => `<table style="width:100%;border-collapse:collapse;margin:4px 0"><tr>${h.map((x) => `<th style="${B};background:#e2e8f0;text-align:center">${x}</th>`).join('')}</tr>
   ${rows.map((r) => `<tr>${r.map((c, i) => `<td style="${B}${center.includes(i) ? ';text-align:center' : ''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
 const dir = (r: { name: string; name_ve: string | null } | undefined, d: string) => (!r ? '' : d === 've' ? r.name_ve?.trim() || r.name.split(/\s+[-–—]\s+/).reverse().join(' - ') : r.name);
@@ -76,7 +76,7 @@ export async function loadBase(): Promise<Base> {
 const who = (b: Base, e: { vehicle_id: string | null; staff_id: string | null }) =>
   [e.vehicle_id ? b.vehicles.get(e.vehicle_id)?.plate : '', e.staff_id ? b.staff.get(e.staff_id) : ''].filter(Boolean).join(' / ') || '—';
 const signRow = (cols: [string, string][]) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${cols.map(([t, n]) => signCol(t, '(Ký, ghi rõ họ tên)', '', n, null, Math.floor(100 / cols.length))).join('')}</tr></table>`;
-const title = (t: string, sub = '') => `<h2 style="text-align:center;margin:10px 0 2px;font-size:16px">${t}</h2>${sub ? `<div style="text-align:center;margin-bottom:6px">${sub}</div>` : ''}`;
+const title = (t: string, sub = '') => `<h2 style="text-align:center;margin:10px 0 2px;font-size:14pt">${t}</h2>${sub ? `<div style="text-align:center;margin-bottom:6px">${sub}</div>` : ''}`;
 
 // ------------------------------------------------------------------ Phụ lục 1: Checklist trước khi giao chuyến (theo ngày)
 export const CHECK_ITEMS = [
@@ -118,10 +118,10 @@ export async function checklistDay(b: Base, day: string): Promise<{ pages: strin
   const per = 18, pages: string[] = [];
   for (let i = 0; i < body.length; i += per) {
     const first = i === 0, last = i + per >= body.length;
-    pages.push(`<div style="font-size:12px">${first ? `${letterhead(b.brand)}${title('CHECKLIST KIỂM TRA TRƯỚC KHI GIAO CHUYẾN', `Ngày ${dmy(day)} · ${body.length} chuyến · (Phụ lục 1 – QĐ giao nhiệm vụ giám sát ATGT)`)}` : ''}
+    pages.push(`<div style="font-size:12pt">${first ? `${letterhead(b.brand)}${title('CHECKLIST KIỂM TRA TRƯỚC KHI GIAO CHUYẾN', `Ngày ${dmy(day)} · ${body.length} chuyến · (Phụ lục 1 – QĐ giao nhiệm vụ giám sát ATGT)`)}` : ''}
       ${table(hdr, body.slice(i, i + per), [0, 1, ...CHECK_ITEMS.map((_, k) => 5 + k)])}
-      ${last ? `<div style="font-size:10.5px;margin-top:4px"><b>Nội dung kiểm tra:</b> ${CHECK_ITEMS.map((x, k) => `<b>${k + 1}</b>. ${esc(x)}`).join(' · ')}</div>
-      <div style="font-size:10.5px">Đ = Đạt · K = Không đạt · N.A. = Không áp dụng · BNT = theo Bảng kiểm tra an toàn, nghiệm thu xe trước khi khởi hành của lái xe. Mục 1–9, 11 do phần mềm tự đối chiếu hồ sơ xe, lái xe, lịch xếp xe và sổ giám sát.</div>
+      ${last ? `<div style="font-size:11pt;margin-top:4px"><b>Nội dung kiểm tra:</b> ${CHECK_ITEMS.map((x, k) => `<b>${k + 1}</b>. ${esc(x)}`).join(' · ')}</div>
+      <div style="font-size:11pt">Đ = Đạt · K = Không đạt · N.A. = Không áp dụng · BNT = theo Bảng kiểm tra an toàn, nghiệm thu xe trước khi khởi hành của lái xe. Mục 1–9, 11 do phần mềm tự đối chiếu hồ sơ xe, lái xe, lịch xếp xe và sổ giám sát.</div>
       ${signRow([['NGƯỜI KIỂM TRA / GIÁM SÁT', b.supervisor?.name ?? ''], ['XÁC NHẬN ĐIỀU HÀNH', '']])}` : ''}</div>`);
   }
   return { pages, n: body.length };
@@ -146,8 +146,8 @@ export async function soNgay(b: Base, day: string): Promise<string[] | null> {
   await loadTrips(L.map((e) => e.trip_id ?? ''));
   return paginate([`${letterhead(b.brand)}${title('SỔ THEO DÕI GIÁM SÁT AN TOÀN HẰNG NGÀY', `Ngày ${dmy(day)} · (Phụ lục 2)`)}`,
     table(['Ngày/giờ', 'Xe / lái xe', 'Chuyến / tuyến', 'Cảnh báo/vi phạm/sự cố', 'Thông báo/biện pháp', 'Kết quả/đóng'], L.map((e) => evRow2(b, e))),
-    '<p style="font-size:11px;margin:4px 0">Ghi rõ thời điểm, dữ liệu/căn cứ, nội dung cảnh báo, người được thông báo, thời hạn khắc phục và kết quả xác minh.</p>',
-    signRow([['NGƯỜI GIÁM SÁT', b.supervisor?.name ?? ''], ['XÁC NHẬN ĐIỀU HÀNH', '']])].map((x) => `<div style="font-size:12px">${x}</div>`), true);
+    '<p style="font-size:11pt;margin:4px 0">Ghi rõ thời điểm, dữ liệu/căn cứ, nội dung cảnh báo, người được thông báo, thời hạn khắc phục và kết quả xác minh.</p>',
+    signRow([['NGƯỜI GIÁM SÁT', b.supervisor?.name ?? ''], ['XÁC NHẬN ĐIỀU HÀNH', '']])].map((x) => `<div style="font-size:12pt">${x}</div>`), true);
 }
 
 // ------------------------------------------------------------------ Phụ lục 4: Biên bản ghi nhận / xác minh sự việc
@@ -165,7 +165,7 @@ export function bienBan(b: Base, e: SEvent): string[] {
     line('9', 'Đề xuất / xử lý / thời hạn khắc phục', esc([e.conclusion ? CONCL[e.conclusion] : '', e.due_on ? `Hạn: ${dmy(e.due_on)}` : ''].filter(Boolean).join(' · '))),
     line('10', 'Kết quả, theo dõi, hồ sơ đính kèm', esc(e.status === 'dong' ? e.result ?? 'Đã đóng' : 'Đang theo dõi')),
     signRow([['NGƯỜI LẬP', b.supervisor?.name ?? ''], ['LÁI XE / ĐẠI DIỆN', e.staff_id ? b.staff.get(e.staff_id) ?? '' : ''], ['NGƯỜI XỬ LÝ', '']]),
-  ].map((x) => `<div style="font-size:13.5px">${x}</div>`));
+  ].map((x) => `<div style="font-size:13pt">${x}</div>`));
 }
 
 // ------------------------------------------------------------------ Phụ lục 6: Báo cáo sự cố khẩn cấp
@@ -176,11 +176,11 @@ export function suCo(b: Base, e: SEvent): string[] {
     f('Loại sự cố', esc(`${KIND[e.kind] ?? e.kind} · ${LEVEL[e.level]}`)), f('Hành động ban đầu', esc(e.action ?? '')), f('Người tiếp nhận/đầu mối', esc(e.notified ?? '')),
     f('Thời điểm ghi nhận vào sổ', esc(`${vnTime(e.created_at)} ngày ${dmy(vnDay(e.created_at))}`)),
     f('Diễn biến, cập nhật và kết quả', esc([e.content, e.verify, e.result, e.status === 'dong' ? CONCL[e.conclusion ?? ''] : 'Đang theo dõi'].filter(Boolean).join(' · '))),
-    `<div style="font-size:12px;margin-top:8px"><b>Nguyên tắc xử lý:</b> ưu tiên bảo đảm an toàn, gọi cứu hộ/cơ quan chức năng khi cần; báo ngay lãnh đạo và điều hành, chỉ định đầu mối liên lạc;
+    `<div style="font-size:12pt;margin-top:8px"><b>Nguyên tắc xử lý:</b> ưu tiên bảo đảm an toàn, gọi cứu hộ/cơ quan chức năng khi cần; báo ngay lãnh đạo và điều hành, chỉ định đầu mối liên lạc;
       thu thập, bảo toàn dữ liệu, hình ảnh, thông tin nhân chứng, không tự ý sửa/xóa dữ liệu; phối hợp cứu hộ, xử lý hiện trường theo quy trình, pháp luật;
       sau sự cố phân tích nguyên nhân, bài học và hành động khắc phục, theo dõi thực hiện.</div>`,
     signRow([['NGƯỜI BÁO CÁO', b.supervisor?.name ?? ''], ['LÃNH ĐẠO TIẾP NHẬN', '']]),
-  ].map((x) => `<div style="font-size:13.5px">${x}</div>`));
+  ].map((x) => `<div style="font-size:13pt">${x}</div>`));
 }
 
 // ------------------------------------------------------------------ Phụ lục 5 + 3: Báo cáo tuần / tháng / năm
@@ -219,13 +219,13 @@ export async function baoCao(b: Base, label: string, from: string, to: string): 
     table(['Nội dung', 'Số liệu / ghi nhận', 'Đánh giá / đề xuất'], rows.map((r) => [esc(r[0]), esc(r[1]), r[2]!])),
     `<p style="margin:6px 0"><b>Nhận xét chung và đề xuất:</b> ${esc(general)} ${esc(advice.join('; '))}.</p>`];
   if (L.length) {
-    blocks.push(`<h3 style="margin:10px 0 4px;font-size:14px">BẢNG TỔNG HỢP VI PHẠM/CẢNH BÁO (Phụ lục 3)</h3>`);
+    blocks.push(`<h3 style="margin:10px 0 4px;font-size:14pt">BẢNG TỔNG HỢP VI PHẠM/CẢNH BÁO (Phụ lục 3)</h3>`);
     for (let i = 0; i < L.length; i += 25) blocks.push(table(['STT', 'Ngày, giờ', 'Xe / lái xe', 'Loại vi phạm/cảnh báo', 'Nguồn dữ liệu', 'Xác minh', 'Biện pháp', 'Theo dõi'],
       L.slice(i, i + 25).map((e, k) => [String(i + k + 1), `${dmy(vnDay(e.occurred_at))} ${vnTime(e.occurred_at)}`, esc(who(b, e)), esc(`${KIND[e.kind] ?? e.kind}: ${e.content}`),
         esc(e.source ?? ''), esc(e.verify ?? ''), esc(e.action ?? ''), esc(e.status === 'dong' ? CONCL[e.conclusion ?? ''] ?? '' : 'Đang theo dõi')]), [0]));
   }
   blocks.push(signRow([['NGƯỜI BÁO CÁO', b.supervisor?.name ?? ''], ['LÃNH ĐẠO / BỘ PHẬN NHẬN BÁO CÁO', '']]));
-  return { pages: paginate(blocks.map((x) => `<div style="font-size:12.5px">${x}</div>`)), empty: !st.trips && !L.length };
+  return { pages: paginate(blocks.map((x) => `<div style="font-size:12pt">${x}</div>`)), empty: !st.trips && !L.length };
 }
 
 // ------------------------------------------------------------------ Kỳ báo cáo

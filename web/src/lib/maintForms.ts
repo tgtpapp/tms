@@ -61,8 +61,8 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({
 export const box = (on: boolean) => (on ? '☑' : '☐');
 export const dmy = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '');
 export const n0 = (n: number) => Math.round(n).toLocaleString('vi-VN');
-const TH = 'border:1px solid #333;padding:3px 4px;font-size:11pt;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:3px 4px;font-size:11pt;vertical-align:top';
+const TH = 'border:1px solid #333;padding:2px 4px;font-size:11pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:2px 4px;font-size:11pt;vertical-align:top';
 /** Ô điền: có giá trị thì in ra, không có thì để đường kẻ trống. */
 export const fill = (v: string | number | null | undefined, min = 140) =>
   v != null && String(v).trim() !== '' ? `<b style="border-bottom:1px dotted #555;padding:0 3px">${esc(v)}</b>`

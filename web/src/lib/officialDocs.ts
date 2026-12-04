@@ -210,7 +210,7 @@ const kinhGuiHtml = (kg: string[]) => {
   return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
 };
 const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
-  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}</td>
+  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div></td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
 /** Mỗi trang văn bản hành chính: khung lề NĐ 30/2020 (Phụ lục I), TNR 13 pt, căn đều hai lề. */
 const wrap = (s: string) => officialFrame(s);

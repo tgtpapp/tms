@@ -983,6 +983,38 @@ table.cc { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .cc-x { margin-left: 6px; font-size: 10.5px; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 1px 5px; }
 .cc-pager { justify-content: center; margin-top: 6px; }
 @media (max-width: 700px) { .cc .nm { min-width: 120px; max-width: 140px; padding: 0 6px; } .cc-wrap { max-height: none; } }
+
+/* ---- Bảng chấm công: bố cục gọn, rõ tầng (chỉ đổi giao diện, không đổi dữ liệu/chức năng) ---- */
+/* 1) Tiêu đề + cụm nút góc phải: Kỳ lương · Xem / in · Tải Excel (CSV) · In bảng lái xe theo tuyến · Excel */
+.cc-screen > .item-head { align-items: center; margin-bottom: 8px; }
+.cc-screen > .item-head h2 { margin: 0; }
+.cc-acts { margin-left: auto; justify-content: flex-end; align-items: center; gap: 8px; }
+.cc-acts .mp-box { height: 36px; }
+.cc-acts .mp-lbl { white-space: nowrap; }
+/* Mọi nút thao tác ngang hàng: cùng chiều cao, cùng padding, chữ không xuống dòng */
+.btn.small.cc-btn { height: 36px; min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: .9rem; line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+
+/* 2) Bộ lọc Phòng ban / Nhóm tuyến: một khung, hai hàng nhãn thẳng cột */
+.cc-filters { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; padding: 8px 10px; background: var(--surface-2, #f8fafc); border: 1px solid var(--line, #e2e8f0); border-radius: 10px; }
+.cc-filters > .cc-pb { margin: 0; gap: 6px; align-items: center; }
+.cc-pb > .cc-pbl:first-child { min-width: 84px; font-size: 12.5px; }
+.cc-pb button.chip { height: 28px; padding: 0 10px; font-size: .84rem; line-height: 1; white-space: nowrap; }
+.cc-pb > .small.muted { white-space: nowrap; }
+
+/* 3) Khối cài đặt sổ: ba thanh accordion sát nhau, gọn */
+.cc-cfg { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+.cc-cfg:empty { display: none; }
+.cc-cfg > .cc-ct { margin: 0; padding: 4px 10px; border-radius: 8px; background: var(--surface-2, #f8fafc); }
+.cc-cfg > .cc-ct[open] { background: #fff; }
+.cc-cfg > .cc-ct > summary { font-size: .9rem; line-height: 1.7; }
+.cc-cfg .cc-ctb { padding: 4px 0 6px; gap: 8px; }
+.cc-cfg .po-r { padding: 2px 0; }
+
+@media (max-width: 700px) {
+  .cc-acts { margin-left: 0; justify-content: flex-start; width: 100%; }
+  .cc-pb > .cc-pbl:first-child { flex-basis: 100%; min-width: 0; }
+  .btn.small.cc-btn { padding: 0 10px; }
+}
 /* Giá dầu thị trường (như app cũ) */
 .nl-mk { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; background: #fff; border: 1px solid #e6e9f0; border-radius: 14px; padding: 12px 16px; margin: 10px 0; }
 .nl-mk-h b { display: block; font-size: 13.5px; } .nl-mk-h small { color: #667085; font-size: 12px; }

@@ -300,21 +300,26 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
     <section className="card cc-screen">
       <div className="item-head">
         <h2>Bảng chấm công {monthTxt}</h2>
-        <span className="actions">
+        <span className="actions cc-acts">
           <MonthPicker label="Kỳ lương" value={ym} onChange={(v) => { setYm(v); setPage(0); }} />
-          <button type="button" className="btn small" disabled={!!busy} onClick={() => void printMain()}>Xem / in</button>
-          <button type="button" className="btn small" onClick={() => csv(`Bang cham cong ${ym}`, [{ title: `BẢNG CHẤM CÔNG ${monthTxt.toUpperCase()}`, cols, rows: found.map((x) => rowOf(x.e)) }])}>Tải Excel (CSV)</button>
+          <button type="button" className="btn small cc-btn" disabled={!!busy} onClick={() => void printMain()}>Xem / in</button>
+          <button type="button" className="btn small cc-btn" onClick={() => csv(`Bang cham cong ${ym}`, [{ title: `BẢNG CHẤM CÔNG ${monthTxt.toUpperCase()}`, cols, rows: found.map((x) => rowOf(x.e)) }])}>Tải Excel (CSV)</button>
+          {viewAll && G.length > 0 && <>
+            <button type="button" className="btn small cc-btn" disabled={!!busy} title="In bảng lái xe theo nhóm tuyến đang chọn (chưa chọn = mọi nhóm)" onClick={() => void printRtp()}>In bảng lái xe theo tuyến</button>
+            <button type="button" className="btn small cc-btn" onClick={() => csv(`Cham cong lai xe theo tuyen ${ym}`, rtpPick().map((m) => ({ title: `BẢNG CHẤM CÔNG LÁI XE TUYẾN ${m.n} · ${monthTxt.toUpperCase()}`, cols: ['STT', ...rtpCols], rows: rtpRows(m).map((r, i) => [i + 1, ...r]) })))}>Excel</button>
+          </>}
           {busy && <span className="small muted">{busy}</span>}
         </span>
       </div>
 
-      {viewAll && <div className="cc-pb">
+      {viewAll && <div className="cc-filters">
+      <div className="cc-pb">
         <span className="cc-pbl">Phòng ban</span>
         <button type="button" className={!pbs.length ? 'chip on' : 'chip'} onClick={() => { setPbs([]); setPage(0); }}>Tất cả <b>{base.length}</b></button>
         {depts.map((p) => <button key={p} type="button" className={pbs.includes(p) ? 'chip on' : 'chip'} onClick={() => { setPbs(toggle(pbs, p)); setPage(0); }}>{p} <b>{base.filter((e) => e.department === p).length}</b></button>)}
         {pbs.length > 0 && <span className="small muted">Đang chọn {pbs.length} phòng ban · {all_.length} người</span>}
-      </div>}
-      {viewAll && G.length > 0 && <div className="cc-pb">
+      </div>
+      {G.length > 0 && <div className="cc-pb">
         <span className="cc-pbl">Nhóm tuyến</span>
         <button type="button" className={!grs.length ? 'chip on' : 'chip'} onClick={() => { setGrs([]); setPage(0); }}>Tất cả <b>{all_.length}</b></button>
         {G.map((g) => <button key={g} type="button" className={grs.includes(g) ? 'chip on' : 'chip'} onClick={() => { setGrs(toggle(grs, g)); setPage(0); }}>{g} <b>{gAll[g]}</b></button>)}
@@ -322,12 +327,11 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
         {XC.map((x) => <button key={x.v} type="button" className={grs.includes(x.v) ? 'chip on cc-xb' : 'chip cc-xb'} title={`Lái xe nhóm ${x.m.n} có chạy tuyến ${x.m.o.n} (cả chiều đi và về)`}
                                 onClick={() => { setGrs(toggle(grs, x.v)); setPage(0); }}>{x.m.s} chạy qua {x.m.o.s} <b>{x.n}</b></button>)}
         {grs.length > 0 && <span className="small muted">Đang chọn {grs.length} nhóm · {found.length} người</span>}
-        <span className="cc-sp" />
-        <button type="button" className="btn small" disabled={!!busy} title="In bảng lái xe theo nhóm tuyến đang chọn (chưa chọn = mọi nhóm)" onClick={() => void printRtp()}>In bảng lái xe theo tuyến</button>
-        <button type="button" className="btn small" onClick={() => csv(`Cham cong lai xe theo tuyen ${ym}`, rtpPick().map((m) => ({ title: `BẢNG CHẤM CÔNG LÁI XE TUYẾN ${m.n} · ${monthTxt.toUpperCase()}`, cols: ['STT', ...rtpCols], rows: rtpRows(m).map((r, i) => [i + 1, ...r]) })))}>Excel</button>
+      </div>}
       </div>}
 
-      {viewAll && rkeys.length > 0 && <details className="cc-ct" open={ctOpen} onToggle={(e) => setCtOpen((e.target as HTMLDetailsElement).open)}>
+      {viewAll && <div className="cc-cfg">
+        {rkeys.length > 0 && <details className="cc-ct" open={ctOpen} onToggle={(e) => setCtOpen((e.target as HTMLDetailsElement).open)}>
         <summary>Công lái xe theo tuyến <span className="muted small">{rkeys.length} tuyến · {rGroups.size} nhóm · bấm để chỉnh công/chuyến</span></summary>
         <div className="cc-ctb">
           {[...rGroups.entries()].map(([g, L]) => (
@@ -344,9 +348,9 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
         </div>
       </details>}
 
-      {viewAll && money_ && <TienTaiCfg cfg={d.tienTai} canEdit={canEdit} save={(v, msg) => saveSet({ tien_tai: v }, msg)} />}
+      {money_ && <TienTaiCfg cfg={d.tienTai} canEdit={canEdit} save={(v, msg) => saveSet({ tien_tai: v }, msg)} />}
 
-      {viewAll && money_ && <details className="cc-ct" open={poOpen} onToggle={(e) => setPoOpen((e.target as HTMLDetailsElement).open)}>
+      {money_ && <details className="cc-ct" open={poOpen} onToggle={(e) => setPoOpen((e.target as HTMLDetailsElement).open)}>
         <summary>Xử lý khi lái xe không đủ tiền trừ <span className="muted small">Phần thiếu không chuyển sang tháng sau</span></summary>
         <div className="cc-ctb po-rules">
           <div className="po-r"><b>1 · Không chuyển nợ</b><span>Thực nhận không bao giờ âm. Phần thiếu tiền bỏ qua, không chuyển sang tháng sau.</span></div>
@@ -359,6 +363,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
             onBlur={(e) => { const v = Math.max(1, Math.min(31, Math.round(Number(e.target.value) || 26))); if (v !== d.congChuan) void saveSet({ cong_chuan: v }, `Đã lưu: công chuẩn ${v} ngày/tháng`); }} /> ngày / tháng</label></span></div>
         </div>
       </details>}
+      </div>}
 
       <div className="cc-wrap">
         <table className="cc">

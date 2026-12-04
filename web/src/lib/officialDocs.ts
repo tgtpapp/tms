@@ -14,6 +14,7 @@ import { bankName } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
 import { moneyWords } from './vnWords';
 import { docHeader, quocHieuBlock } from './docHeader';
+import { WORD_LINE, WORD_P_MARGIN } from './docSheet';
 
 export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld';
 export type DocPart = 'don' | 'qd' | 'xn' | 'gt' | 'bb' | 'nq_qd' | 'nq_nd';
@@ -379,7 +380,12 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');
   box.innerHTML = sanitizeHtml(filled);
-  const blocks = Array.from(box.childNodes).map((n) => (n instanceof Element ? n.outerHTML : (n.textContent ?? '').trim() ? `<p>${esc(n.textContent ?? '')}</p>` : '')).filter(Boolean);
+  // Mỗi khối giữ giãn dòng và khoảng cách đoạn như trình soạn (mặc định 13 pt, giãn dòng 1,3)
+  const blocks = Array.from(box.childNodes).map((n) => {
+    if (!(n instanceof Element)) return (n.textContent ?? '').trim() ? `<div style="line-height:${WORD_LINE}"><p style="margin:${WORD_P_MARGIN}">${esc(n.textContent ?? '')}</p></div>` : '';
+    if (n instanceof HTMLElement && n.tagName === 'P' && !n.style.margin) n.style.margin = WORD_P_MARGIN;
+    return `<div style="line-height:${WORD_LINE}">${n.outerHTML}</div>`;
+  }).filter(Boolean);
   return paginate(blocks, false, true);
 }
 

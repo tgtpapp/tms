@@ -196,9 +196,6 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
   .wm-sheet { min-height: 280mm !important; }
   /* Ẩn khung xem trước bên cạnh trong form soạn khi in từ cửa sổ Xem / in */
   body .doc-pv.no-print { display: none !important; }
-  /* Nội quy lao động (NĐ 30/2020 Phụ lục I): @page 8 mm + padding = trên/dưới 20 mm, trái 30 mm, phải 15 mm */
-  .nq-doc { padding: 12mm 7mm 12mm 22mm !important; }
-  .nq-doc > .nq-pg { top: 3mm !important; left: 22mm !important; right: 7mm !important; }
 }
 /* Logo chìm trang React (hợp đồng chuyến): nằm dưới chữ, căn giữa trang A4 */
 .wm-page { position: relative; isolation: isolate; min-height: 297mm; }
@@ -706,6 +703,15 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 /* Bảng phân công (A4 ngang) + nghiệm thu an toàn (A4 dọc) */
 .lenh.dp { font-family: 'Times New Roman', Times, serif; font-size: 13px; margin-bottom: 12px; }
 .lenh.dp.land { width: 297mm; page: land; }
+/* Văn bản hành chính (NĐ 30/2020): tờ A4 210 × 297 mm; 12 mm bọc + lề khung = trên/dưới 20 mm, trái 30 mm, phải 15 mm.
+   Màn hình, bản in và PDF lưu trữ đều vẽ theo cùng số liệu này. */
+.lenh.dp.doc-sheet { width: 210mm; max-width: 100%; height: 297mm; box-sizing: border-box; padding: 12mm; margin: 0 auto 12px; overflow: hidden; page: docsheet; }
+@page docsheet { size: A4; margin: 0; }
+@media print {
+  .lenh.dp.doc-sheet { width: 210mm !important; height: 297mm !important; padding: 12mm !important; margin: 0 !important; zoom: 1 !important; box-shadow: none !important; overflow: hidden !important; }
+  .lenh.dp.doc-sheet { break-after: page; page-break-after: always; }
+  .lenh.dp.doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+}
 @page land { size: A4 landscape; margin: 8mm; }
 /* Thống kê km: bảng rộng, cột xe dính bên trái */
 .km-stats th, .km-stats td { white-space: nowrap; text-align: right; font-size: 0.85rem; padding: 4px 6px; }
@@ -946,10 +952,9 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .word-ed { display: flex; flex-direction: column; gap: 6px; }
 .word-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .word-bar .upload { margin: 0; }
-.word-page { min-height: 320px; max-height: 60vh; overflow: auto; background: #fff; color: #000; border: 1px solid var(--line); border-radius: 8px;
-  padding: 16px 20px; font-family: 'Times New Roman', serif; font-size: 14px; line-height: 1.5; outline: none; }
-.word-page:focus { border-color: var(--primary, #2563eb); }
-.word-page table td { border: 1px dashed #cbd5e1; }
+.word-stage { min-width: 0; }
+.word-stage .tox-tinymce { border-radius: 8px; }
+.sig-pad { display: block; width: 100%; height: 200px; background: #fff; border: 1px dashed #94a3b8; border-radius: 10px; touch-action: none; cursor: crosshair; }
 .word-ai { display: flex; gap: 6px; align-items: flex-end; }
 .word-ai textarea { flex: 1; }
 /* Bảng chấm công (như app cũ) */

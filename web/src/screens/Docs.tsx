@@ -1,10 +1,10 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
 // không trùng; số đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Xóa: bỏ hẳn, số trống lại (không còn trạng thái "đã hủy").
 import { LogoDocCheck } from '../components/LogoPrefCheck';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
-import { WordEditor } from '../components/WordEditor';
+const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // TinyMCE nạp khi mở văn bản tự soạn
 import { fmtDate, today } from '../components/Documents';
 import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
@@ -372,7 +372,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           </div>
           {on && <>
             <p className="small muted">Đang sửa tự do {name}: các ô nhập phía trên không còn tự thay vào {name} này. Sửa trực tiếp, mở file Word hoặc gõ yêu cầu cho AI soạn lại.</p>
-            <WordEditor html={c[key] ?? ''} onChange={(h) => setF((y) => (y ? { ...y, content: { ...y.content, [key]: h } } : y))} />
+            <Suspense fallback={<p className="upload">Đang mở trình soạn thảo…</p>}><WordEditor html={c[key] ?? ''} onChange={(h) => setF((y) => (y ? { ...y, content: { ...y.content, [key]: h } } : y))} /></Suspense>
           </>}
         </div>
       );
@@ -476,7 +476,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               <input value={f.title} maxLength={300} onChange={(e) => setF({ ...f, title: e.target.value, titleAuto: false })}
                 placeholder={f.template === 'cong_van' ? 'vd: đăng ký khai thác tuyến' : 'vd: Về việc khen thưởng'} /></label>
             {f.template === 'qd_thoi_viec' && tvForm()}
-            {isWord(f.template) && <WordEditor html={f.content.html ?? ''} onChange={(h) => setF((x) => (x ? { ...x, content: { ...x.content, html: h } } : x))} />}
+            {isWord(f.template) && <Suspense fallback={<p className="upload">Đang mở trình soạn thảo…</p>}><WordEditor html={f.content.html ?? ''} onChange={(h) => setF((x) => (x ? { ...x, content: { ...x.content, html: h } } : x))} /></Suspense>}
             {f.template === 'giay_xac_nhan' && (
               <div className="tv-info" aria-label="Thông tin công ty và giám đốc">
                 <b>Lấy từ Cài đặt (tự điền, sửa ở Cài đặt › Điều hành)</b><br />
@@ -551,12 +551,12 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               </p>
             )}
             {!livePages.length && <p className="small muted">Đang dựng bản xem trước…</p>}
-            {livePages.map((html, i) => <div key={i} className="lenh dp" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />)}
+            {livePages.map((html, i) => <div key={i} className="lenh dp doc-sheet" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />)}
           </aside>
           </div>
         </Modal>
       )}
-      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} />}
+      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet />}
     </section>
   );
 }

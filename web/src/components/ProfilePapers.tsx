@@ -17,7 +17,7 @@ export type Me = { id: string | null; name: string };
 type Kind = 'driver' | 'vehicle';
 
 /** Xem trước các trang A4, bấm In. */
-export function PaperView({ title, pages, onClose, onPrint, logoPref }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean }) {
+export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean; sheet?: boolean }) {
   const stack = useRef<HTMLDivElement>(null);
   // logoPref: bản in không có bản ghi (chấm công, bảng lương, lý lịch) theo tùy chọn chung trên máy; đổi ngay trên thanh xem
   const logoOn = useLogoPref(), logo = useBrand()?.logo;
@@ -58,7 +58,7 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref }: { title:
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       <div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (
-        <div key={i} className={`lenh dp${p.land ? ' land' : ''}`}><div className="dp-fit" dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.html) }} /></div>
+        <div key={i} className={`lenh dp${p.land ? ' land' : ''}${sheet ? ' doc-sheet' : ''}`}><div className="dp-fit" dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.html) }} /></div>
       ))}</div>
     </div>, document.body);
 }

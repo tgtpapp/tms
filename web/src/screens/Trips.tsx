@@ -441,7 +441,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <>
-          <GridView routes={routes} trips={shown} allTrips={trips} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => setOpen(t.id)} />
+          <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => setOpen(t.id)} />
           {open && shown.find((t) => t.id === open) && (
             <Modal wide title={`Xếp xe ${hhmm(shown.find((t) => t.id === open)!.depart_at)} ${dirName(routes.find((r) => r.id === shown.find((t) => t.id === open)!.route_id), shown.find((t) => t.id === open)!.direction)}`}
                    onClose={() => setOpen(null)}>

@@ -1,7 +1,6 @@
 // Điều hành: lọc theo tuyến đường / nhóm tuyến đường (như Vexere), dạng bảng (hàng = tuyến theo chiều, cột = giờ),
 // và danh sách xe chưa điều / đã điều trong ngày.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal } from './Modal';
 import { dirName, type Dir } from '../lib/routes';
 import { errMsg, supabase } from '../lib/supabase';
@@ -153,24 +152,13 @@ export function applyFilter<T extends BTrip>(trips: T[], f: Filter, groupRoutes:
 }
 
 /** Dạng bảng: hàng = tuyến theo chiều, cột = giờ; ô = biển số | lái xe | vé đã bán / số ghế */
-export function GridView(props: { routes: BRoute[]; trips: BTrip[]; allTrips?: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
+export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
   const { routes, trips, crew, vehicles, staff, onOpen } = props;
-  // allTrips: mọi chuyến trong ngày (kể cả đang lọc ẩn) — dùng cho khung xem nhanh lịch tài xế
-  const allTrips = props.allTrips ?? trips;
   const [sold, setSold] = useState<Record<string, number>>({});
   const [cap, setCap] = useState<Record<string, number>>({});
-  const [pop, setPop] = useState<{ staffId: string; x: number; y: number } | null>(null);
-  const ids = allTrips.map((t) => t.id).join(',');
+  const ids = trips.map((t) => t.id).join(',');
   // tải lại số ghế khi loại xe của chuyến đổi (đổi xe khác sơ đồ, vd 16 chỗ → 29 chỗ), không chỉ khi danh sách chuyến đổi
-  const typeKey = [...new Set(allTrips.map((t) => t.vehicle_type_id).filter(Boolean))].sort().join(',');
-  // Khung xem nhanh đóng khi cuộn / đổi cỡ màn hình (khung cố định theo con trỏ, không bám theo nội dung đã cuộn)
-  useEffect(() => {
-    if (!pop) return;
-    const off = () => setPop(null);
-    window.addEventListener('scroll', off, true);
-    window.addEventListener('resize', off);
-    return () => { window.removeEventListener('scroll', off, true); window.removeEventListener('resize', off); };
-  }, [pop]);
+  const typeKey = [...new Set(trips.map((t) => t.vehicle_type_id).filter(Boolean))].sort().join(',');
   useEffect(() => {
     const list = ids ? ids.split(',') : [];
     if (!list.length) return;
@@ -189,11 +177,6 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; allTrips?: B
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids, typeKey]);
-  // Lịch trong ngày của một tài xế: mọi chuyến mà người đó là lái xe 1 hoặc lái xe 2 (đang hiệu lực)
-  const driverRows = (staffId: string) => {
-    const tripIds = new Set(crew.filter((c) => c.staff_id === staffId && c.active && (c.role === 'lai_xe_1' || c.role === 'lai_xe_2')).map((c) => c.trip_id));
-    return allTrips.filter((t) => tripIds.has(t.id)).sort((a, b) => a.depart_at.localeCompare(b.depart_at));
-  };
   const rowsKeys = [...new Set(trips.map((t) => `${t.route_id}|${t.direction}`))]
     .map((k) => { const [id, d] = k.split('|'); const r = routes.find((x) => x.id === id); return { k, r, d: d as Dir }; })
     .sort((a, b) => byPair(a.r?.name ?? '', a.d, b.r?.name ?? '', b.d));
@@ -218,16 +201,11 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; allTrips?: B
                       const who = d1 ? staff.find((s) => s.id === d1.staff_id)?.full_name.split(' ').pop() ?? '' : '';
                       const ok = t.status === 'mo' && !!v && !!d1;
                       const c = t.vehicle_type_id ? cap[t.vehicle_type_id] : undefined;
-                      const off = !props.canEdit || t.status !== 'mo';
                       return (
                         <button key={t.id} type="button" className={['dh-cell', t.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu'].join(' ')}
-                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} aria-disabled={off || undefined} onClick={() => { if (!off) onOpen(t); }}>
+                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} disabled={!props.canEdit || t.status !== 'mo'} onClick={() => onOpen(t)}>
                           <span className="dh-t">{hhmm(t.depart_at)}</span>
-                          <span>{v ? v.plate.slice(-5) : '—'} | {d1 ? (
-                            <span className="dh-who" onMouseEnter={(e) => setPop({ staffId: d1.staff_id, x: e.clientX, y: e.clientY })}
-                                  onMouseMove={(e) => setPop((p) => (p && p.staffId === d1.staff_id ? { ...p, x: e.clientX, y: e.clientY } : p))}
-                                  onMouseLeave={() => setPop(null)}>{who || '—'}</span>
-                          ) : '—'} | <b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span>
+                          <span>{v ? v.plate.slice(-5) : '—'} | {who || '—'} | <b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span>
                         </button>
                       );
                     })}
@@ -238,47 +216,6 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; allTrips?: B
           ))}
         </tbody>
       </table>
-      {pop && (() => {
-        const drv = staff.find((x) => x.id === pop.staffId);
-        const rows = driverRows(pop.staffId);
-        return createPortal(
-          <DriverPop x={pop.x} y={pop.y} title={drv?.full_name ?? 'Tài xế'} rows={rows.map((t) => {
-            const r = routes.find((x) => x.id === t.route_id);
-            const v = vehicles.find((x) => x.id === t.vehicle_id);
-            const c = t.vehicle_type_id ? cap[t.vehicle_type_id] : undefined;
-            return { id: t.id, time: hhmm(t.depart_at), route: short(r, t.direction), plate: v?.plate ?? '—', seats: `${sold[t.id] ?? 0}/${c ?? '?'}`, huy: t.status === 'huy' };
-          })} />, document.body);
-      })()}
-    </div>
-  );
-}
-
-/** Khung nổi theo con trỏ: lịch trong ngày của tài xế. pointer-events: none để không chặn chuột; z-index trên modal, dưới thông báo */
-function DriverPop(props: { x: number; y: number; title: string; rows: { id: string; time: string; route: string; plate: string; seats: string; huy: boolean }[] }) {
-  const { x, y, title, rows } = props;
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x + 14, top: y + 14 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const w = el.offsetWidth, h = el.offsetHeight;
-    let left = x + 14, top = y + 14;
-    if (left + w > window.innerWidth - 8) left = Math.max(8, x - w - 14);
-    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
-    setPos({ left, top });
-  }, [x, y, rows.length]);
-  return (
-    <div ref={ref} className="dh-pop" role="tooltip" style={{ left: pos.left, top: pos.top }}>
-      <div className="dh-pop-h"><b>{title}</b> · {rows.length} chuyến trong ngày</div>
-      {rows.length === 0 ? <p className="muted small">Chưa có chuyến nào.</p> : (
-        <ul className="dh-pop-l">
-          {rows.map((r) => (
-            <li key={r.id} className={r.huy ? 'huy' : undefined}>
-              <span className="dh-pop-t">{r.time}</span> | {r.route} | {r.plate} | <b>{r.seats}</b>{r.huy ? ' (đã hủy)' : ''}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

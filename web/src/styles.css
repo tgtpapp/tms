@@ -1495,6 +1495,10 @@ html:not([data-mode='dark']) { --bg: color-mix(in srgb, var(--primary) 5%, #f6f7
 /* Soạn văn bản: xem trước bên cạnh (như app cũ) */
 .modal.xwide { max-width: min(1500px, 96vw); }
 .doc-edit { display: grid; gap: 16px; }
+/* Soạn văn bản: nhãn, khung ghi chú và ô nhập luôn tự xuống dòng, không bị cắt ở mép phải trên mọi kích thước màn hình */
+.doc-edit { grid-template-columns: minmax(0, 1fr); }
+.doc-edit label, .doc-edit .tv-info, .doc-edit .tv-info b, .doc-edit .tv-info small { white-space: normal; word-break: break-word; overflow-wrap: break-word; min-width: 0; max-width: 100%; }
+.doc-edit input, .doc-edit select, .doc-edit textarea { min-width: 0; max-width: 100%; white-space: normal; word-break: break-word; }
 @media (min-width: 1100px) {
   .doc-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .doc-pv { position: sticky; top: 0; max-height: calc(92vh - 90px); overflow: auto; }

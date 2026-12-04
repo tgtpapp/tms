@@ -8,7 +8,7 @@ import { dirName, type Dir } from './routes';
 import { loadSigns, showName, type Sign } from './signatures';
 import { supabase } from './supabase';
 import { logoPages } from './brand';
-import { bytesToBase64, makePdf, pageImg } from './pdfMaker';
+import { bytesToBase64, makePdf, officialFrame, pageImg } from './pdfMaker';
 import { drive } from './drive';
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -120,19 +120,19 @@ export const missing = (d: DayData) => d.rows.filter((r) => !r.veh || !r.d1)
 
 const head = (d: DayData, title: string, sub: string) => `
   <table style="width:100%;border-collapse:collapse"><tr>
-    <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(d.company.name.toUpperCase())}</b><br><span style="font-size:12px">${esc(d.company.address)}</span></td>
+    <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(d.company.name.toUpperCase())}</b><br><span style="font-size:12pt">${esc(d.company.address)}</span></td>
     <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td>
   </tr></table>
-  <h2 style="text-align:center;margin:12px 0 2px;font-size:19px">${title}</h2><div style="text-align:center;margin-bottom:10px">${sub}</div>`;
+  <h2 style="text-align:center;margin:12px 0 2px;font-size:14pt">${title}</h2><div style="text-align:center;margin-bottom:10px">${sub}</div>`;
 const longDay = (day: string) => { const [y, m, dd] = day.split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 const sigImg = (p: Person | null) => (p?.sign ? `<img src="${p.sign}" alt="" style="max-height:36px;max-width:110px">` : '');
 const signs = (cols: [string, string, Sign | null][]) => `<table style="width:100%;margin-top:16px;border-collapse:collapse"><tr>${cols.map(([t, n, sg]) =>
-  `<td style="width:${100 / cols.length}%;text-align:center;vertical-align:top"><b>${t}</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i><div style="height:64px;display:flex;align-items:center;justify-content:center">${sg?.img ? `<img src="${sg.img}" alt="" style="max-height:60px;max-width:180px">` : ''}</div><b>${showName(sg) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`;
+  `<td style="width:${100 / cols.length}%;text-align:center;vertical-align:top"><b>${t}</b><br><i style="font-size:12pt">(Ký, ghi rõ họ tên)</i><div style="height:64px;display:flex;align-items:center;justify-content:center">${sg?.img ? `<img src="${sg.img}" alt="" style="max-height:60px;max-width:180px">` : ''}</div><b>${showName(sg) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`;
 
 /** Bảng phân công: trả về các trang (ngang). */
 export function assignPages(d: DayData): string[] {
-  const td = 'border:1px solid #333;padding:5px 4px;font-size:12.5px;vertical-align:middle';
-  const th = 'border:1px solid #333;padding:5px 4px;font-size:12px;text-align:center;background:#e2e8f0;font-weight:bold';
+  const td = 'border:1px solid #333;padding:5px 4px;font-size:12pt;vertical-align:middle';
+  const th = 'border:1px solid #333;padding:5px 4px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
   const H = ['STT', 'Biển kiểm soát xe', 'Loại xe / Số chỗ', 'Họ và tên lái xe chính', 'Số GPLX &amp; Hạng', 'Họ và tên lái xe phụ (nếu có)', 'Số GPLX (lái xe phụ)',
     'Tuyến đường / Hợp đồng vận chuyển', 'Giờ xuất bến', 'Trạng thái kỹ thuật &amp; GPS', 'Chữ ký lái xe nhận xe'];
   const state = (r: Row) => {
@@ -143,14 +143,14 @@ export function assignPages(d: DayData): string[] {
     <td style="${td}">${esc(r.veh?.type ?? '')}${r.veh?.seats ? ` / ${r.veh.seats} chỗ` : ''}</td><td style="${td}">${esc(r.d1?.name ?? '')}</td><td style="${td}">${esc(r.d1?.gplx ?? '')}</td>
     <td style="${td}">${esc(r.d2?.name ?? '—')}</td><td style="${td}">${esc(r.d2?.gplx ?? '—')}</td><td style="${td}">${esc(r.route)}</td><td style="${td};text-align:center">${esc(r.time)}</td>
     <td style="${td};text-align:center">${state(r)}</td><td style="${td};text-align:center">${sigImg(r.d1)}${r.d2?.sign ? `<br>${sigImg(r.d2)}` : ''}</td></tr>`;
-  const foot = `<div style="margin-top:10px;font-size:13px"><b>XÁC NHẬN CỦA BỘ PHẬN QUẢN LÝ AN TOÀN GIAO THÔNG:</b><div>• Đã kiểm tra các điều kiện an toàn đối với phương tiện; đồng thời kiểm tra tính hợp lệ của Giấy phép lái xe, thời gian làm việc (không quá giờ quy định) của lái xe trước khi ký lệnh xuất bến.</div></div>
+  const foot = `<div style="margin-top:10px;font-size:13pt"><b>XÁC NHẬN CỦA BỘ PHẬN QUẢN LÝ AN TOÀN GIAO THÔNG:</b><div>• Đã kiểm tra các điều kiện an toàn đối với phương tiện; đồng thời kiểm tra tính hợp lệ của Giấy phép lái xe, thời gian làm việc (không quá giờ quy định) của lái xe trước khi ký lệnh xuất bến.</div></div>
     ${signs([['Người lập lịch tài', d.me.name, d.me.sign], ['Đội trưởng điều hành', '', null], ['Bộ phận quản lý ATGT', '', null]])}`;
   const table = (rs: Row[], start: number) => `<table style="width:100%;border-collapse:collapse"><tr>${H.map((h) => `<th style="${th}">${h}</th>`).join('')}</tr>${rs.map((r, i) => row(r, start + i)).join('')}</table>`;
   const top = `${head(d, 'BẢNG PHÂN CÔNG LỊCH TÀI &amp; XE HÀNG NGÀY', `<i>${longDay(d.day)[0].toUpperCase()}${longDay(d.day).slice(1)}</i>`).replace('<h2', '<div style="font-weight:bold;margin-top:4px">BỘ PHẬN ĐIỀU HÀNH VẬN TẢI</div><h2')}`;
   const pages: string[] = [];
   const first = 7, next = 11;
   let i = 0;
-  if (d.rows.length <= first - 2) return [`${top}${table(d.rows, 0)}${foot}`];
+  if (d.rows.length <= first - 2) return [officialFrame(`${top}${table(d.rows, 0)}${foot}`)];
   pages.push(`${top}${table(d.rows.slice(0, first), 0)}`);
   i = first;
   while (i < d.rows.length) {
@@ -159,7 +159,7 @@ export function assignPages(d: DayData): string[] {
     i += take;
   }
   if (!pages[pages.length - 1].includes('XÁC NHẬN')) pages.push(foot);
-  return pages;
+  return pages.map((h, k) => officialFrame(h, k ? k + 1 : undefined));
 }
 
 const CHECKS: [string, string[]][] = [
@@ -185,21 +185,21 @@ export function driversOf(d: DayData): DriverDay[] {
 
 /** Nghiệm thu an toàn của 1 lái xe trong ngày (1 trang dọc), mặc định đạt mọi mục như app cũ. */
 export function safetyPage(d: DayData, x: DriverDay): string {
-  const b = 'border:1px solid #000;padding:3px 6px;font-size:12.5px';
+  const b = 'border:1px solid #000;padding:3px 6px;font-size:12pt';
   const plates = [...new Set(x.rows.map((r) => r.veh?.plate).filter(Boolean))].join(', ');
   const trips = `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px"><tr style="background:#e2e8f0"><th style="${b}">Giờ xuất bến</th><th style="${b}">Xe</th><th style="${b}">Tuyến / Hợp đồng</th><th style="${b}">Vai trò</th></tr>
     ${x.rows.map((r) => `<tr><td style="${b};text-align:center"><b>${esc(r.time)}</b></td><td style="${b}">${esc(r.veh?.plate ?? '')}</td><td style="${b}">${esc(r.route)}</td><td style="${b}">${r.d1?.id === x.p.id ? 'Lái xe chính' : 'Lái xe phụ'}</td></tr>`).join('')}</table>`;
   let n = 0;
   const rows = CHECKS.map(([g, items]) => `<tr><td colspan="5" style="${b};background:#f1f5f9"><b>${g}</b></td></tr>${items.map((t) => { n++; return `<tr><td style="${b};text-align:center;width:6%">${n}</td><td style="${b}">${t}</td><td style="${b};text-align:center;width:9%">☒</td><td style="${b};text-align:center;width:9%">☐</td><td style="${b};text-align:center;width:11%">☐</td></tr>`; }).join('')}`).join('');
   const exp = [...x.rows.flatMap((r) => r.veh?.expired ?? []), ...x.p.expired];
-  return `<div style="font-size:13px;line-height:1.4">${head(d, 'BẢNG KIỂM TRA AN TOÀN, NGHIỆM THU XE TRƯỚC KHI KHỞI HÀNH', `Số: <b>${esc(x.no)}</b> · ${longDay(d.day)} · áp dụng cho tất cả các chuyến trong ngày của lái xe`)}
+  return `<div style="font-size:13pt;line-height:1.15">${head(d, 'BẢNG KIỂM TRA AN TOÀN, NGHIỆM THU XE TRƯỚC KHI KHỞI HÀNH', `Số: <b>${esc(x.no)}</b> · ${longDay(d.day)} · áp dụng cho tất cả các chuyến trong ngày của lái xe`)}
     <table style="width:100%;margin:2px 0"><tr><td style="width:55%">Lái xe: <b>${esc(x.p.name)}</b> · GPLX: ${esc(x.p.gplx)}</td><td>Biển số xe: <b>${esc(plates || '…………')}</b></td></tr>
     <tr><td>Số km đồng hồ: ……………………</td><td>Nhiên liệu: ……………</td></tr></table>
     ${trips}
     <table style="width:100%;border-collapse:collapse"><tr style="background:#e2e8f0"><th style="${b}">STT</th><th style="${b}">Nội dung kiểm tra</th><th style="${b}">Đạt</th><th style="${b}">Không đạt</th><th style="${b}">Không áp dụng</th></tr>${rows}</table>
     ${exp.length ? `<p style="margin:6px 0 0;color:#b91c1c"><b>Lưu ý giấy tờ hết hạn:</b> ${esc([...new Set(exp)].join(', '))}</p>` : ''}
     <p style="margin:6px 0 2px"><b>Ghi chú / khắc phục:</b> ………………………………………………………………………………………………</p>
-    <p style="margin:4px 0;font-size:14px"><b>KẾT LUẬN:</b> ☒ ĐẠT, cho phép xe khởi hành các chuyến trong ngày</p>
+    <p style="margin:4px 0;font-size:13pt"><b>KẾT LUẬN:</b> ☒ ĐẠT, cho phép xe khởi hành các chuyến trong ngày</p>
     ${signs([['LÁI XE', x.p.name, { img: x.p.sign, hasName: !x.p.signName }], ['NGƯỜI KIỂM TRA', '', null], ['ĐIỀU HÀNH', d.me.name, d.me.sign]])}</div>`;
 }
 

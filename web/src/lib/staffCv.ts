@@ -2,7 +2,7 @@
 // Lấy từ dữ liệu đang có của app; phần lương chỉ có khi người in được xem (database tự chặn theo quyền).
 import { supabase } from './supabase';
 import { boss, bossCol, company, head, signCol, signImg, type Page } from './profilePapers';
-import { toDataUrl } from './pdfMaker';
+import { officialFrame, toDataUrl } from './pdfMaker';
 import { KIND_NAME, type Kind } from './laborContract';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -12,12 +12,12 @@ const POSITION: Record<string, string> = { lai_xe: 'Lái xe', phu_xe: 'Phụ xe'
 const CONTRACT: Record<string, string> = {
   khong_xac_dinh: 'Không xác định thời hạn', xac_dinh: 'Xác định thời hạn', thu_viec: 'Thử việc', thoi_vu: 'Thời vụ', khoan_viec: 'Khoán việc', khac: 'Khác',
 };
-const TH = 'border:1px solid #333;padding:5px;font-size:12.5px;text-align:center;background:#e2e8f0;font-weight:bold';
-const TD = 'border:1px solid #333;padding:5px;font-size:12.5px;vertical-align:top';
+const TH = 'border:1px solid #333;padding:5px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
+const TD = 'border:1px solid #333;padding:5px;font-size:12pt;vertical-align:top';
 const table = (H: string[], rows: string[][]) => rows.length
   ? `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px"><tr>${H.map((h) => `<th style="${TH}">${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td style="${TD}">${c}</td>`).join('')}</tr>`).join('')}</table>`
-  : '<p style="margin:2px 0 10px;font-size:13px"><i>Không có</i></p>';
-const sec = (t: string) => `<div style="font-weight:bold;font-size:14px;margin:12px 0 4px">${t}</div>`;
+  : '<p style="margin:2px 0 10px;font-size:13pt"><i>Không có</i></p>';
+const sec = (t: string) => `<div style="font-weight:bold;font-size:13pt;margin:12px 0 4px">${t}</div>`;
 const kv = (rows: [string, string][]) => `<table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="${TD};width:34%">${k}</td><td style="${TD}"><b>${esc(v)}</b></td></tr>`).join('')}</table>`;
 const nowVn = () => { const [y, m, dd] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 
@@ -60,9 +60,9 @@ export async function staffCvPages(tenantId: string, staffId: string, me: { id: 
   const allow = now?.allowances ? Object.values(now.allowances).reduce((a, x) => a + (Number(x) || 0), 0) : 0;
 
   const html = `${head(co)}
-  <h2 style="text-align:center;margin:16px 0 2px;font-size:20px">SƠ YẾU LÝ LỊCH NHÂN VIÊN</h2>
+  <h2 style="text-align:center;margin:16px 0 2px;font-size:14pt">SƠ YẾU LÝ LỊCH NHÂN VIÊN</h2>
   <div style="display:flex;gap:16px;margin-top:12px;align-items:flex-start">
-    <div style="width:30mm;height:40mm;border:1px solid #000;flex:0 0 auto;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px">
+    <div style="width:30mm;height:40mm;border:1px solid #000;flex:0 0 auto;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12pt">
       ${photo ? `<img src="${photo}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 0">` : 'Ảnh 3x4'}</div>
     <div style="flex:1">${kv([
       ['Họ và tên', s.full_name.toUpperCase()], ['Giới tính', p?.gender === 'nam' ? 'Nam' : p?.gender === 'nu' ? 'Nữ' : ''], ['Ngày sinh', d(p?.birth_date)],
@@ -92,5 +92,5 @@ export async function staffCvPages(tenantId: string, staffId: string, me: { id: 
     ${signCol('NGƯỜI KHAI', '(Ký, ghi rõ họ tên)', signImg(own), s.full_name, own, 50)}
     ${bossCol(b, 'XÁC NHẬN CỦA ĐƠN VỊ', 50)}
   </tr></table>`;
-  return [{ html, land: false }];
+  return [{ html: officialFrame(html), land: false }];
 }

@@ -49,7 +49,7 @@ const EMPTY_VEHICLE = {
   plate: '', vehicle_type_id: '', chassis_no: '', engine_no: '', owner_name: '', color: '', country_of_origin: '',
   manufacture_year: '', condition: 'nguyen_chiec' as Vehicle['condition'], ownership: 'so_huu' as Vehicle['ownership'],
   acquired_on: '', business_type: 'tuyen_co_dinh' as Vehicle['business_type'], plate_color: 'vang' as Vehicle['plate_color'], gsht_provider: '', gsht_device_no: '',
-  camera_provider: '', camera_device_no: '', note: '', driver_pay: '',
+  camera_provider: '', camera_device_no: '', note: '',
 };
 type VehicleForm = typeof EMPTY_VEHICLE;
 
@@ -60,7 +60,7 @@ function vehicleFormOf(v: Vehicle): VehicleForm {
     owner_name: s(v.owner_name), color: s(v.color), country_of_origin: s(v.country_of_origin), manufacture_year: s(v.manufacture_year),
     condition: v.condition, ownership: v.ownership, acquired_on: s(v.acquired_on), business_type: v.business_type, plate_color: v.plate_color,
     gsht_provider: s(v.gsht_provider), gsht_device_no: s(v.gsht_device_no), camera_provider: s(v.camera_provider),
-    camera_device_no: s(v.camera_device_no), note: s(v.note), driver_pay: v.driver_pay ? String(v.driver_pay) : '',
+    camera_device_no: s(v.camera_device_no), note: s(v.note),
   };
 }
 function vehicleValues(f: VehicleForm) {
@@ -71,7 +71,6 @@ function vehicleValues(f: VehicleForm) {
     manufacture_year: f.manufacture_year ? Number(f.manufacture_year) : null, condition: f.condition, ownership: f.ownership,
     acquired_on: t(f.acquired_on), business_type: f.business_type, plate_color: f.plate_color, gsht_provider: t(f.gsht_provider), gsht_device_no: t(f.gsht_device_no),
     camera_provider: t(f.camera_provider), camera_device_no: t(f.camera_device_no), note: t(f.note),
-    driver_pay: Number(String(f.driver_pay).replace(/[^0-9]/g, '')) || 0,
   };
 }
 
@@ -193,8 +192,6 @@ function VehicleFields({ f, setF, types }: { f: VehicleForm; setF: (f: VehicleFo
         <label>Số khung<input value={f.chassis_no} onChange={set('chassis_no')} /></label>
         <label>Số máy<input value={f.engine_no} onChange={set('engine_no')} /></label>
         <label>Chủ sở hữu (theo đăng ký)<input value={f.owner_name} onChange={set('owner_name')} /></label>
-        <label>Tiền tài (đồng / công lái xe)<input inputMode="numeric" aria-label="Tiền tài" value={f.driver_pay ? Number(String(f.driver_pay).replace(/[^0-9]/g, '')).toLocaleString('vi-VN') : ''} placeholder="0"
-          onChange={(e) => setF({ ...f, driver_pay: e.target.value.replace(/[^0-9]/g, '') })} /></label>
         <label>Năm sản xuất<input type="number" min={1970} max={2100} inputMode="numeric" value={f.manufacture_year} onChange={set('manufacture_year')} /></label>
         <label>Nước sản xuất<input value={f.country_of_origin} onChange={set('country_of_origin')} /></label>
         <label>Màu sơn<input value={f.color} onChange={set('color')} /></label>

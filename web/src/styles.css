@@ -952,9 +952,20 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .word-ed { display: flex; flex-direction: column; gap: 6px; }
 .word-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .word-bar .upload { margin: 0; }
-.word-stage { min-width: 0; }
-.word-stage .tox-tinymce { border-radius: 8px; }
-.sig-pad { display: block; width: 100%; height: 200px; background: #fff; border: 1px dashed #94a3b8; border-radius: 10px; touch-action: none; cursor: crosshair; }
+.word-stage { min-width: 0; overflow-x: auto; background: #e5e7eb; border-radius: 8px; padding: 14px 0; }
+.word-page { border-radius: 2px; }
+.word-tools { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; }
+.word-tools .wt-btn { min-width: 30px; padding: 3px 7px; font: inherit; font-size: 13px; line-height: 1.3; color: #0f172a; background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.word-tools .wt-btn:hover:not(:disabled) { background: #eef2ff; }
+.word-tools .wt-btn[aria-pressed="true"] { background: #dbeafe; border-color: #60a5fa; }
+.word-tools .wt-btn:disabled { opacity: .45; cursor: default; }
+.word-tools select, .word-tools input[type="color"] { height: 30px; font-size: 13px; padding: 2px 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.word-tools input[type="color"] { width: 36px; padding: 2px; cursor: pointer; }
+.word-tools select { width: auto; min-width: 84px; max-width: 170px; }
+.word-tools select[aria-label="Cỡ chữ"] { min-width: 56px; }
+.word-tools select[aria-label="Ô tự điền"] { max-width: 220px; }
+.word-tools .wt-sep { width: 1px; align-self: stretch; margin: 0 2px; background: var(--line); }
+@media (max-width: 600px) { .word-tools { flex-wrap: nowrap; overflow-x: auto; } }
 .word-ai { display: flex; gap: 6px; align-items: flex-end; }
 .word-ai textarea { flex: 1; }
 /* Bảng chấm công (như app cũ) */

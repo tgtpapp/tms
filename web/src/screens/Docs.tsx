@@ -4,7 +4,7 @@ import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
-const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // TinyMCE nạp khi mở văn bản tự soạn
+const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // trình soạn tự soạn nạp khi mở văn bản tự soạn
 import { fmtDate, today } from '../components/Documents';
 import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
@@ -149,7 +149,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [code, setCode] = useState('');
   const [q, setQ] = useState('');
   const [f, setF] = useState<Form | null>(null);
-  const [view, setView] = useState<{ title: string; pages: string[] } | null>(null);
+  const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [noi, setNoi] = useState('');
   const [director, setDirector] = useState('');
@@ -253,7 +253,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         : only === 'nq_qd' ? 'Quyết định ban hành Nội quy lao động'
         : only === 'nq_nd' ? 'Nội quy lao động'
         : tplOf(t).name;
-      setView({ title: `${part} · ${number}`, pages: docPages(t, number, signed, title, content, x, only, im) });
+      setView({ title: `${part} · ${number}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t) });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function archive(d: OfficialDoc) {
@@ -551,12 +551,12 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               </p>
             )}
             {!livePages.length && <p className="small muted">Đang dựng bản xem trước…</p>}
-            {livePages.map((html, i) => <div key={i} className="lenh dp doc-sheet" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />)}
+            {livePages.map((html, i) => <div key={i} className={`lenh dp${isWord(f.template) ? ' doc-sheet' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />)}
           </aside>
           </div>
         </Modal>
       )}
-      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet />}
+      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet={view.sheet} />}
     </section>
   );
 }

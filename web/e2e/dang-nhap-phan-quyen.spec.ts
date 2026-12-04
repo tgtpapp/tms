@@ -421,7 +421,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Văn bản tự soạn: mở file Word, ô {…} tự điền theo người được chọn, cấp số chung dãy Quyết định
   await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="word_qd"]').click();
   await page.getByLabel('Mở file Word').setInputFiles('e2e/fixtures/van-ban-mau.docx');
-  await expect(page.frameLocator('.tox-edit-area iframe').locator('body')).toContainText('Về việc khen thưởng {Ông/Bà} {Họ tên}');
+  await expect(page.getByRole('textbox', { name: 'Nội dung văn bản' })).toContainText('Về việc khen thưởng {Ông/Bà} {Họ tên}');
   await page.getByLabel('Trích yếu (Về việc …)').fill('Về việc khen thưởng');
   await page.getByLabel('Người liên quan (nếu có)').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
@@ -448,8 +448,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByLabel(/^Xin nghỉ từ ngày/)).not.toHaveValue('');
   await page.getByLabel('Ghi rõ lý do (nếu cần)').fill('chuyển về quê');
   await page.getByRole('button', { name: '✏️ Sửa tự do đơn' }).click();
-  await expect(page.frameLocator('.tox-edit-area iframe').locator('body')).toContainText('ĐƠN XIN NGHỈ VIỆC');
-  await expect(page.frameLocator('.tox-edit-area iframe').locator('body')).toContainText('chuyển về quê');
+  await expect(page.getByRole('textbox', { name: 'Nội dung văn bản' })).toContainText('ĐƠN XIN NGHỈ VIỆC');
+  await expect(page.getByRole('textbox', { name: 'Nội dung văn bản' })).toContainText('chuyển về quê');
   await page.getByLabel(/chuyển hồ sơ nhân viên sang/).uncheck();
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();

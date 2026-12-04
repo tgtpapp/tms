@@ -1,4 +1,5 @@
 // Tờ giấy A4 dùng chung cho trình soạn thảo (màn hình), xem trước, in và PDF lưu trữ.
+// Trình soạn tự viết (không dùng thư viện bên thứ ba), chỉ dựa vào contenteditable và các hằng số dưới đây.
 // Thể thức NĐ 30/2020/NĐ-CP (Phụ lục I): lề trên 20 mm, dưới 20 mm, trái 30 mm, phải 15 mm.
 // Mọi nơi đều lấy các hằng số dưới đây, để bản soạn, bản in và bản PDF có cùng bố cục.
 
@@ -12,19 +13,11 @@ export const WORD_LINE = '1.3';
 /** Khoảng cách giữa các đoạn: 8 px (≈ 6 pt). */
 export const WORD_P_MARGIN = '0 0 8px';
 
-/** CSS nội dung bên trong trình soạn thảo: một tờ A4 trắng đặt giữa nền xám nhạt. */
-export const EDITOR_CONTENT_CSS = `
-html { background: #e5e7eb; }
-body {
-  box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 14px auto; padding: ${SHEET_MM.top}mm ${SHEET_MM.right}mm ${SHEET_MM.bottom}mm ${SHEET_MM.left}mm;
-  background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.18);
-  font-family: ${WORD_FONT}; font-size: ${WORD_SIZE}; line-height: ${WORD_LINE}; color: #000; text-align: justify;
-}
-p { margin: ${WORD_P_MARGIN}; }
-table { border-collapse: collapse; }
-td, th { vertical-align: top; }
-img { max-width: 100%; }
-`;
+/** CSS phụ cho trang soạn thảo (.word-page): khoảng cách đoạn, bảng, ảnh. Lề và font nằm ngay trên trang (inline style). */
+export const WORD_PAGE_CSS = `.word-page p { margin: ${WORD_P_MARGIN}; }
+.word-page table { border-collapse: collapse; }
+.word-page td, .word-page th { vertical-align: top; }
+.word-page img { max-width: 100%; height: auto; }`;
 
 /** Quốc hiệu và tiêu ngữ (bảng 2 cột không viền): cột trái tên cơ quan/công ty, cột phải quốc hiệu và tiêu ngữ. */
 export const QUOC_HIEU_HTML =
@@ -32,7 +25,7 @@ export const QUOC_HIEU_HTML =
   `<td style="width:45%;text-align:center;vertical-align:top;border:0;padding:0 6px"><b>{Công ty}</b></td>` +
   `<td style="width:55%;text-align:center;vertical-align:top;border:0;padding:0 6px"><b style="white-space:nowrap">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br>` +
   `<span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span></td>` +
-  `</tr></table><p></p>`;
+  `</tr></table>`;
 
 /** Ảnh chữ ký (PNG data URL) chèn vào văn bản, kích thước vừa dòng ký. */
 export const signatureImgHtml = (dataUrl: string) =>

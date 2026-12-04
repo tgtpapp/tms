@@ -71,17 +71,17 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 - **Số văn bản** có dạng `NNN/năm/MÃ-TGTP` (mã: QĐ, CV, TB, QDTV, HDBX, KH, GX, NQ…). Bộ đếm theo nhà xe × mã × năm.
 - **Lấy số nhỏ nhất còn trống** trong dãy, không tăng dần từ số lớn nhất. Ví dụ đang có 001, 003: văn bản mới lấy 002; nếu không có lỗ trống thì mới tăng lên 004.
-- **Số của văn bản đã hủy hoặc đã xóa được cấp lại.** Văn bản hiệu lực không bao giờ trùng số: ràng buộc duy nhất chỉ áp dụng cho trạng thái `hieu_luc`.
+- **Số của văn bản đã xóa được cấp lại.** Văn bản hiệu lực không bao giờ trùng số: ràng buộc duy nhất chỉ áp dụng cho trạng thái `hieu_luc`.
 - **Chỉ hàm `public.save_official_doc` cấp số**, qua `app.next_free_doc_seq` (khóa advisory theo nhà xe × mã × năm, trong cùng giao dịch, nên hai người cấp cùng lúc không bị trùng).
   - Không tính số ở trình duyệt, không dùng `max + 1` ở giao diện.
   - Không dùng `app.next_doc_no` cho văn bản (hàm này chỉ dành cho hợp đồng).
-- **Sửa văn bản không đổi số và mã.** Không đổi năm: ngày ký khác năm phải hủy hoặc xóa rồi soạn mới. Văn bản đã hủy không sửa được.
-- **Xóa** (`delete_official_doc`) xóa hẳn dòng, số trống ngay. **Hủy** (`cancel_official_doc`) giữ dòng để tra cứu, số trống và có thể được cấp lại; danh sách vẫn hiện số đó với trạng thái "Đã hủy".
+- **Sửa văn bản không đổi số và mã.** Không đổi năm: ngày ký khác năm phải xóa rồi soạn mới.
+- **Xóa hẳn** (`delete_official_doc`) là cách duy nhất bỏ văn bản. Dòng bị xóa, số trống ngay và được cấp lại. Không có trạng thái "đã hủy" (chủ đầu tư chọn xóa hẳn, 2026-12-04).
 - **Hợp đồng lao động (HDLD, HDTX)** dùng bộ đếm tăng dần `app.next_doc_no`, không tái sử dụng số. Đây là ngoại lệ đã ghi trong migration `20261203100000`; đổi cách này cần chủ đầu tư duyệt.
 - **Quy định khi thêm loại văn bản hoặc mẫu mới vào mod Văn bản:**
   1. Thêm mã vào `v_code` của `save_official_doc`, vào ràng buộc `official_docs_code_check`; thêm mẫu vào `official_docs_template_check`. Làm bằng migration mới trong `supabase/migrations/`.
   2. Mọi đường lưu đi qua `save_official_doc`. Không `INSERT` trực tiếp vào `official_docs`.
   3. Không tự chế cách đánh số riêng.
-  4. Có kiểm thử pgTAP cho: cấp số, xóa ở giữa rồi cấp lại, hủy rồi cấp lại (mẫu: `supabase/tests/database/63_xoa_van_ban.test.sql`).
+  4. Có kiểm thử pgTAP cho: cấp số, xóa ở giữa rồi cấp lại, xóa ở giữa rồi cấp lại (mẫu: `supabase/tests/database/63_xoa_van_ban.test.sql`).
 - **AI (`doc-writer`) không tự cấp số và không tự lưu.** Người soạn xem lại rồi mới lưu.
 - **Migration không đổi số đã cấp** của văn bản hiện có.

@@ -1,5 +1,5 @@
 -- Kiểm thử xóa văn bản: chỉ người có quyền xóa, chỉ trong nhà xe của mình,
--- số đã xóa / đã hủy được cấp lại (số nhỏ nhất còn trống), xóa được cả văn bản đã hủy.
+-- số đã xóa được cấp lại (số nhỏ nhất còn trống). Không còn trạng thái "đã hủy".
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
@@ -41,10 +41,9 @@ select lives_ok($$ select public.delete_official_doc((select id from public.offi
 select is((select count(*)::int from public.official_docs), 2, 'Sau xóa còn 2 văn bản');
 select throws_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 2 and status = 'hieu_luc')) $$, 'P0002', null, 'Xóa lại văn bản đã xóa: không tìm thấy');
 select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-13', 'Về việc xác nhận 4', null, '{}', null) ->> 'number', '002/2026/GX', 'Số 002 đã xóa được cấp lại');
-select lives_ok($$ select public.cancel_official_doc((select id from public.official_docs where seq = 1 and status = 'hieu_luc'), 'Nhập nhầm') $$, 'Hủy văn bản 001');
-select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-14', 'Về việc xác nhận 5', null, '{}', null) ->> 'number', '001/2026/GX', 'Số 001 đã hủy được cấp lại');
+select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1 and status = 'hieu_luc')) $$, 'Xóa hẳn văn bản 001');
+select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-14', 'Về việc xác nhận 5', null, '{}', null) ->> 'number', '001/2026/GX', 'Số 001 đã xóa được cấp lại');
 select is((select count(*)::int from (select seq from public.official_docs where status = 'hieu_luc' group by seq having count(*) > 1) d), 0, 'Không có số hiệu lực nào bị cấp trùng');
-select lives_ok($$ select public.delete_official_doc((select id from public.official_docs where seq = 1 and status = 'da_huy')) $$, 'Xóa được văn bản đã hủy');
 select is(public.save_official_doc(null, 'giay_xac_nhan', '2026-03-15', 'Về việc xác nhận 6', null, '{}', null) ->> 'number', '004/2026/GX', 'Hết số trống thì cấp số kế tiếp (004)');
 reset role;
 select is((select count(*)::int from public.official_docs), 4, 'Còn 4 văn bản (001, 002, 003, 004)');

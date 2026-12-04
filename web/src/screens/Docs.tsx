@@ -1,5 +1,5 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
-// không trùng; số đã hủy / đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Hủy: giữ dòng để tra cứu, số trống lại. Xóa: bỏ hẳn.
+// không trùng; số đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Xóa: bỏ hẳn, số trống lại (không còn trạng thái "đã hủy").
 import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';

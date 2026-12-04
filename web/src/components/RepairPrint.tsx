@@ -65,12 +65,12 @@ export async function repairPaperHtml(o: RepairPrintOrder, tenantId: string, me:
   return `${letterhead(await loadBrand())}
     <h2 style="text-align:center;margin:14px 0 2px;font-size:20px">PHIẾU SỬA CHỮA PHƯƠNG TIỆN</h2>
     <div style="text-align:center">Số phiếu: <b>${esc(o.code)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>
-    <div style="margin:10px 0;font-size:14px">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Gara: <b>${esc(o.workshop)}</b>` : ''}</div>
+    <div style="margin:10px 0;font-size:14px">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Cơ sở sửa chữa: <b>${esc(o.workshop)}</b>` : ''}</div>
     <table style="width:100%;border-collapse:collapse;font-size:13.5px"><tr>${['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h, i) => `<th style="${td};text-align:${i > 2 ? 'right' : 'left'}">${h}</th>`).join('')}</tr>
     ${o.items.map((i, k) => `<tr><td style="${td};width:36px">${k + 1}</td><td style="${td}">${esc(i.content)}</td><td style="${td}">${esc(i.unit ?? '')}</td><td style="${td};text-align:right">${Number(i.qty).toLocaleString('vi-VN')}</td><td style="${td};text-align:right">${money(Number(i.unit_price))}</td><td style="${td};text-align:right">${money(Number(i.qty) * Number(i.unit_price))}</td></tr>`).join('')}
     <tr><td colspan="5" style="${td};text-align:right"><b>Tổng cộng</b></td><td style="${td};text-align:right"><b>${money(total)}</b></td></tr></table>
     <div style="margin-top:8px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
-    <div style="text-align:right;margin-top:16px;font-style:italic">Ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}</div>
+    <div style="text-align:right;margin-top:16px;font-style:italic">Ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}</div>
     <table style="width:100%;margin-top:6px;border-collapse:collapse"><tr>${([['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]] as [string, string, Sign | null][]).map(([t, n, sg]) =>
       `<td style="width:33%;text-align:center;vertical-align:top"><b>${t}</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i><div style="height:68px;display:flex;align-items:center;justify-content:center">${sg?.img ? `<img src="${sg.img}" alt="" style="max-height:64px;max-width:170px">` : ''}</div><b>${showName(sg) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`;
 }
@@ -96,7 +96,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
           <div style={{ margin: '10px 0', fontSize: 14 }}>
             Số xe: <b>{order.plate}</b> &nbsp;·&nbsp; Lái xe: <b>{info.driver || '..............................'}</b>
             {order.odo_km ? <> &nbsp;·&nbsp; Số km: <b>{money(order.odo_km)}</b></> : null}
-            {order.workshop ? <> &nbsp;·&nbsp; Gara: <b>{order.workshop}</b></> : null}
+            {order.workshop ? <> &nbsp;·&nbsp; Cơ sở sửa chữa: <b>{order.workshop}</b></> : null}
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
             <thead><tr>{['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h, i) => <th key={h} style={{ ...td, textAlign: i > 2 ? 'right' : 'left' }}>{h}</th>)}</tr></thead>
@@ -113,7 +113,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
             </tbody>
           </table>
           <div style={{ marginTop: 8 }}>Bằng chữ: <b>{total > 0 ? moneyWords(total) : 'Không đồng'}</b>.{order.note ? ` Ghi chú: ${order.note}` : ''}</div>
-          <div style={{ textAlign: 'right', marginTop: 16, fontStyle: 'italic' }}>Ngày {now.getDate()} tháng {now.getMonth() + 1} năm {now.getFullYear()}</div>
+          <div style={{ textAlign: 'right', marginTop: 16, fontStyle: 'italic' }}>Ngày {String(now.getDate()).padStart(2, '0')} tháng {String(now.getMonth() + 1).padStart(2, '0')} năm {now.getFullYear()}</div>
           <table style={{ width: '100%', marginTop: 6, borderCollapse: 'collapse' }}><tbody><tr>
             {([['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]] as [string, string, Sign | null][]).map(([t, n, sg]) => (
               <td key={t} style={{ width: '33%', textAlign: 'center', verticalAlign: 'top' }}>

@@ -36,7 +36,7 @@ export function FuelSlip({ list, onClose }: { list: FuelSlipData[]; onClose: () 
             <div key={r.code} className="ve nl80">
               <PrintHead k80 fallback={{ name: r.company }} />
               <div className="c ve-title">{TITLE[r.kind]}</div>
-              <div className="c">Số: <b>{r.code}</b></div>
+              <div className="c">Số phiếu: <b>{r.code}</b></div>
               <div className="c small">{r.date.split('-').reverse().join('/')}{r.time ? ` · ${r.time}` : ''}</div>
               <div className="ve-line" />
               {r.kind === 'nhap' ? <>{kv('Nhà cung cấp', r.supplier)}{kv('Số hóa đơn', r.invoice)}{kv('Nhập vào', r.tank)}</> : <>

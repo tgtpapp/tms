@@ -43,7 +43,7 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
       <div className="gh8-pt"><small>NHẬN</small><b>{d.to || '…………………'}</b><em>{[d.receiverName, d.receiverPhone && `SĐT: ${d.receiverPhone}`].filter(Boolean).join(' · ')}</em></div>
       <div className="ve-line" />
       <div className="gh8-it"><b>{d.description || '……………'}</b>
-        <div className="t8r"><span>{d.packages} kiện{d.weight ? ` · ${d.weight} kg` : ''}</span><span>{d.value ? `Khai giá ${m(d.value)} đ` : ''}</span></div></div>
+        <div className="t8r"><span>{d.packages} kiện{d.weight ? ` · ${d.weight} kg` : ''}</span><span>{d.value ? `Giá trị khai báo ${m(d.value)} đ` : ''}</span></div></div>
       <div className="t8r gh8-sum"><span>CƯỚC</span><b>{m(d.fee)} đ</b></div>
       {d.cod > 0 && <div className="t8r gh8-sum"><span>THU HỘ (COD)</span><b>{m(d.cod)} đ</b></div>}
       <div className={`gh8-pay${paid && !d.cod ? ' ok' : ''}`}>

@@ -24,6 +24,7 @@ globalThis.chrome = {
   scripting: { async executeScript({ target, files, func }) {
     if (files) return [{}];
     if (target?.tabId === 6) return [{ result: { text: MENU_ONLY, tables: 0, title: 'x', url: 'y' } }];
+    if (target?.tabId === 7) throw new Error('Cannot access contents of the page');   // trang không cho chèn mã
     return [{ result: { text: SAMPLE, tables: 1, title: 'x', url: 'y' } }];
   } },
 };
@@ -103,6 +104,19 @@ const fin2 = patches.find((p) => p.body.status === 'xong');
 assert.ok(fin2, 'tab có lịch phải được dùng khi tab mới hơn chỉ có menu');
 assert.equal(fin2.body.result.moi, 1);
 ok('nhiều tab Vexere: bỏ tab chỉ có menu, nhập từ tab có lịch');
+tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
+// 4c. Tab mới nhất là trang tìm kiếm có chữ "vexere" nhưng không cho chèn mã: bỏ qua, vẫn đọc tab Vexere có lịch
+tabs = [
+  { id: 7, url: 'https://nhaxe.vexere.com/bao-cao-trang-pdf', title: 'Báo cáo Vexere', lastAccessed: 99 },
+  { id: 5, url: 'https://nhaxe.vexere.com/bus-management-ver2', title: 'Điều hành xe', lastAccessed: 1 },
+];
+claimWins = true; store.__pending = true; patches.length = 0; rpcs.length = 0;
+await q.tick();
+const fin3 = patches.find((p) => p.body.status === 'xong');
+assert.ok(fin3, 'tab bị chặn phải được bỏ qua, tab Vexere có lịch phải được dùng');
+assert.equal(fin3.body.result.moi, 1);
+ok('tab không cho đọc (denied): bỏ qua, thử tab Vexere khác');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
 // 5. Máy khác đã giành lệnh: không đọc, không nhập

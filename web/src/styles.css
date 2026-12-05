@@ -2628,3 +2628,5 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .ai-ticket .ai-textarea { min-height: 66px; }
 .ai-ticket .ai-compose { justify-content: flex-end; }
 .ai-msg-acts { display: flex; align-items: center; gap: 8px; }
+.seat-dot.giu_cho, .vx-body .seat-dot.giu_cho { background: #fde68a; }
+.vxs.giu_cho { border-color: #f59e0b; background: #fffbeb; }

@@ -255,6 +255,37 @@ begin
 end;
 $$;
 
+/** Thu tiền trên xe: vé đặt chỗ và vé cọc đều thu được; vé cọc chỉ thu phần còn lại (giá - đã cọc) */
+create or replace function public.crew_collect(p_ticket_id uuid, p_method text)
+returns int
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_s public.seat_inventory;
+  v_code text;
+  v_due int;
+  v_m text := case when p_method = 'chuyen_khoan' then 'chuyen_khoan' else 'tien_mat' end;
+begin
+  select * into v_s from public.seat_inventory where id = p_ticket_id and tenant_id = v_tid for update;
+  if v_tid is null or not found or not app.is_my_trip(v_s.trip_id) then
+    raise exception 'Không tìm thấy vé' using errcode = 'P0002';
+  end if;
+  if v_s.status = 'da_tt' then return 0; end if;   -- đã thu (bấm 2 lần)
+  if v_s.status not in ('dat', 'coc') then raise exception 'Vé không còn hiệu lực' using errcode = '22023'; end if;
+  v_due := greatest(v_s.price - coalesce(v_s.deposit, 0), 0);
+  update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = v_m,
+         boarded = true, no_show = false
+  where id = p_ticket_id;
+  select code into v_code from public.bookings where tenant_id = v_tid and id = v_s.booking_id;
+  if v_due > 0 then
+    perform app.post_sale(v_tid, v_s.booking_id, v_due,
+      'Thu trên xe vé ' || coalesce(v_code, '') || ' ghế ' || v_s.seat_label || case when v_m = 'chuyen_khoan' then ' (chuyển khoản)' else '' end, v_m);
+  end if;
+  return v_due;
+end;
+$$;
+
 /** Báo Zalo cho khách: vé cọc / giữ chỗ cũng gửi (trước đây chỉ vé đặt chỗ / đã trả) */
 create or replace function app.zalo_on_ticket()
 returns trigger
@@ -816,10 +847,14 @@ begin
   end if;
   if v_a.id is null then raise exception 'Không có lần ghi nào để hoàn tác' using errcode = 'P0002'; end if;
   if v_a.reverted_at is not null then raise exception 'Lần ghi này đã hoàn tác' using errcode = '22023'; end if;
-  -- vé: chỉ hoàn tác vé chưa thu tiền, chưa lên xe, chưa in; còn thì báo lại
+  -- vé: vé do AI ghi chưa vào sổ tiền nên hoàn tác được; chỉ chặn khi đã thu tiền thật (có bút toán),
+  -- đã lên xe / đã in / lái xe đã báo khách — những việc xảy ra sau khi ghi
   foreach v_id in array coalesce(v_a.ticket_ids, '{}') loop
-    if exists (select 1 from public.seat_inventory s where s.tenant_id = v_tid and s.id = v_id
-                 and (s.status in ('da_tt', 'cho_xep') or s.boarded or s.printed_at is not null or s.crew_call is not null)) then
+    if exists (select 1 from public.seat_inventory s
+               where s.tenant_id = v_tid and s.id = v_id
+                 and (s.status = 'cho_xep' or s.boarded or s.printed_at is not null or s.crew_call is not null
+                      or exists (select 1 from public.ledger_transactions x
+                                 where x.tenant_id = v_tid and x.booking_id = s.booking_id))) then
       raise exception 'Vé đã thu tiền / đã lên xe / đã in: không hoàn tác được, hủy vé ở màn Bán vé' using errcode = '22023';
     end if;
   end loop;

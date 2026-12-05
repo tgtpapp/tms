@@ -162,7 +162,7 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
   useEffect(() => {
     const list = ids ? ids.split(',') : [];
     if (!list.length) return;
-    void supabase.from('seat_inventory').select('trip_id').in('trip_id', list).in('status', ['dat', 'da_tt', 'cho_xep']).then(({ data }) => {
+    void supabase.from('seat_inventory').select('trip_id').in('trip_id', list).in('status', ['dat', 'coc', 'giu_cho', 'da_tt', 'cho_xep']).then(({ data }) => {
       const m: Record<string, number> = {};
       for (const r of (data ?? []) as { trip_id: string }[]) m[r.trip_id] = (m[r.trip_id] ?? 0) + 1;
       setSold(m);

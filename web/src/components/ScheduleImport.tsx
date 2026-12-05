@@ -85,7 +85,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const ids = list.map((x) => x.id);
         const [c, si, sh] = await Promise.all([
           supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true),
-          supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt']),
+          supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'coc', 'giu_cho', 'da_tt']),
           supabase.from('shipments').select('trip_id').in('trip_id', ids),
         ]);
         setCrew((c.data ?? []) as Crew[]);

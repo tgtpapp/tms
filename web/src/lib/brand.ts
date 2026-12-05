@@ -57,8 +57,8 @@ export function letterhead(b: Brand): string {
   const c = contacts(b);
   return `<table style="width:100%;border-collapse:collapse;margin:0"><tr>
   ${b.logo ? `<td style="width:32mm;padding:0 4mm 0 0;vertical-align:middle"><img src="${b.logo}" alt="" style="display:block;max-width:28mm;max-height:22mm;object-fit:contain"></td>` : ''}
-  <td style="vertical-align:middle;line-height:1.4"><div style="font-weight:bold;font-size:14pt">${esc(b.name.toUpperCase())}</div>
-  ${b.address ? `<div style="font-size:12pt">Địa chỉ: ${esc(b.address)}</div>` : ''}${c.length ? `<div style="font-size:12pt">${esc(c.join(' · '))}</div>` : ''}</td></tr></table>
+  <td style="vertical-align:middle;line-height:1.4"><div style="font-weight:bold;font-size:9pt">${esc(b.name.toUpperCase())}</div>
+  ${b.address ? `<div style="font-size:9pt">Địa chỉ: ${esc(b.address)}</div>` : ''}${c.length ? `<div style="font-size:9pt">${esc(c.join(' · '))}</div>` : ''}</td></tr></table>
   <div style="border-top:1.5px solid #000;margin:5px 0 8px"></div>`;
 }
 

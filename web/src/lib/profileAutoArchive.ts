@@ -16,7 +16,7 @@ import { OFFICIAL_FRAME_STYLE } from './pdfMaker';
 import { drive } from './drive';
 import { avatarUrls } from './documents';
 import { staffCvPages } from './staffCv';
-import { repairPaperHtml } from '../components/RepairPrint';
+import { repairPaperPages } from '../components/RepairPrint';
 import { loadDocCtx, saveDocPdf, type OfficialDoc } from './officialDocs';
 import { syncVehicleDocs } from './vehicleDocArchive';
 import { resetFolders, savePdf } from './dispatchPapers';
@@ -149,10 +149,10 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
           await step(async () => {
             const { data: its } = await supabase.from('repair_items').select('content, unit, qty, unit_price').eq('order_id', o.id).order('seq');
             const plate = plates.get(o.vehicle_id) ?? '';
-            const html = await repairPaperHtml({ ...o, plate, items: ((its ?? []) as { content: string; unit: string | null; qty: number; unit_price: number }[]) }, tenantId, me);
+            const pages = await repairPaperPages({ ...o, plate, items: ((its ?? []) as { content: string; unit: string | null; qty: number; unit_price: number }[]) }, tenantId, me);
             const [y, m, d] = o.repaired_on.split('-');
             await savePdf([y!, '03. Phương tiện', 'Sửa chữa', `Tháng ${m}-${y}`], `Phiếu sửa chữa ${o.code} · ${plate} · ${d}/${m}/${y}`, `${slug(o.code)}_${slug(plate)}.pdf`,
-              [{ html, land: false }], 'Phiếu sửa chữa phương tiện', `psc:${o.id}`);
+              pages.map((html) => ({ html, land: false })), 'Phiếu sửa chữa phương tiện', `psc:${o.id}`);
             return true;
           }, `phiếu sửa chữa ${o.code}`);
         }

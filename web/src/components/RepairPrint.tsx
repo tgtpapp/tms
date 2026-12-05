@@ -1,5 +1,5 @@
 // Phiếu sửa chữa phương tiện khổ A4, trình bày theo khung văn bản NĐ 30/2020 (lề 30/15/20/20 mm, Times New Roman 13 pt).
-// Một nguồn HTML (repairSheetHtml) dùng cho cả bản in trên màn hình và bản PDF lưu vào Lưu trữ hồ sơ.
+// Một nguồn HTML (repairSheetPages) dùng cho cả bản in trên màn hình và bản PDF lưu vào Lưu trữ hồ sơ; tối đa 12 hạng mục mỗi trang.
 // Nội dung: đầu trang công ty, tiêu đề, số phiếu và ngày, số xe và lái xe, bảng hạng mục có ĐVT, tổng tiền và bằng chữ,
 // chữ ký Người lập phiếu · Lái xe · Giám đốc.
 import { useEffect, useState } from 'react';
@@ -62,32 +62,48 @@ const esc = (t: unknown) => String(t ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '
 const TH = 'border:1px solid #000;padding:3px 4px;font-weight:bold;background:#e2e8f0;vertical-align:middle';
 const TD = 'border:1px solid #000;padding:3px 4px;vertical-align:top';
 
-/** Nội dung phiếu sửa chữa trong khung A4 NĐ 30/2020: dùng cho bản in và bản PDF (cùng một nguồn). */
-export function repairSheetHtml(o: RepairPrintOrder, info: Info, brand: Brand, now: Date): string {
+const PER_PAGE = 12;
+
+/** Phiếu sửa chữa khổ A4 trong khung NĐ 30/2020, tối đa 12 hạng mục mỗi trang. Từ trang 2 lặp tiêu đề bảng và số phiếu;
+ *  tổng tiền, bằng chữ, ghi chú và chữ ký chỉ có ở trang cuối. Một nguồn HTML cho bản in trên màn hình và bản PDF. */
+export function repairSheetPages(o: RepairPrintOrder, info: Info, brand: Brand, now: Date): string[] {
   const total = o.items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
   const cols = ['STT', 'Nội dung sửa chữa', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'];
   const head = cols.map((h, i) => `<th style="${TH};width:${i === 0 ? '7%' : i === 2 ? '9%' : i === 3 ? '8%' : i === 4 || i === 5 ? '15%' : ''};text-align:${i > 2 ? 'right' : i === 0 ? 'center' : 'left'}">${h}</th>`).join('');
-  const rows = o.items.map((i, k) => `<tr><td style="${TD};text-align:center">${k + 1}</td><td style="${TD}">${esc(i.content)}</td><td style="${TD}">${esc(i.unit ?? '')}</td>`
-    + `<td style="${TD};text-align:right">${Number(i.qty).toLocaleString('vi-VN')}</td><td style="${TD};text-align:right">${money(Number(i.unit_price))}</td>`
-    + `<td style="${TD};text-align:right">${money(Number(i.qty) * Number(i.unit_price))}</td></tr>`).join('');
   const sg: [string, string, Sign | null][] = [['Người lập phiếu', info.maker, info.sign], ['Lái xe', info.driver, info.driverSign], ['Giám đốc', '', null]];
-  return officialFrame(`${letterhead(brand)}
+  const chunks: RepairPrintOrder['items'][] = [];
+  for (let i = 0; i < o.items.length; i += PER_PAGE) chunks.push(o.items.slice(i, i + PER_PAGE));
+  if (!chunks.length) chunks.push([]);
+  return chunks.map((list, p) => {
+    const last = p === chunks.length - 1;
+    const from = p * PER_PAGE;
+    const rows = list.map((i, k) => `<tr><td style="${TD};text-align:center">${from + k + 1}</td><td style="${TD}">${esc(i.content)}</td><td style="${TD}">${esc(i.unit ?? '')}</td>`
+      + `<td style="${TD};text-align:right">${Number(i.qty).toLocaleString('vi-VN')}</td><td style="${TD};text-align:right">${money(Number(i.unit_price))}</td>`
+      + `<td style="${TD};text-align:right">${money(Number(i.qty) * Number(i.unit_price))}</td></tr>`).join('');
+    const totalRow = `<tr><td colspan="5" style="${TD};text-align:right"><b>Tổng cộng</b></td><td style="${TD};text-align:right"><b>${money(total)}</b></td></tr>`;
+    const top = p === 0
+      ? `${letterhead(brand)}
     <h2 style="text-align:center;margin:6px 0 2px;font-size:14pt">PHIẾU SỬA CHỮA PHƯƠNG TIỆN</h2>
     <div style="text-align:center;margin-bottom:6px">Số phiếu: <b>${esc(o.code)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>
-    <div style="margin:6px 0">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Cơ sở sửa chữa: <b>${esc(o.workshop)}</b>` : ''}</div>
-    <table style="width:100%;border-collapse:collapse;font-size:12pt"><tr>${head}</tr>${rows}
-      <tr><td colspan="5" style="${TD};text-align:right"><b>Tổng cộng</b></td><td style="${TD};text-align:right"><b>${money(total)}</b></td></tr></table>
-    <div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
+    <div style="margin:6px 0">Số xe: <b>${esc(o.plate)}</b> &nbsp;·&nbsp; Lái xe: <b>${esc(info.driver) || '..............................'}</b>${o.odo_km ? ` &nbsp;·&nbsp; Số km: <b>${money(o.odo_km)}</b>` : ''}${o.workshop ? ` &nbsp;·&nbsp; Cơ sở sửa chữa: <b>${esc(o.workshop)}</b>` : ''}</div>`
+      : `<div style="text-align:center;margin-bottom:6px"><b>PHIẾU SỬA CHỮA PHƯƠNG TIỆN (tiếp)</b></div>
+    <div style="text-align:center;margin-bottom:6px">Số phiếu: <b>${esc(o.code)}</b> · Số xe: <b>${esc(o.plate)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>`;
+    const table = `<table style="width:100%;border-collapse:collapse;font-size:12pt"><tr>${head}</tr>${rows}${last ? totalRow : ''}</table>`;
+    const tail = last
+      ? `<div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
     <div style="text-align:right;margin-top:8px;font-style:italic">Ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}</div>
     <table style="width:100%;margin-top:4px;border-collapse:collapse"><tr>${sg.map(([t, n, s]) =>
       `<td style="width:33%;text-align:center;vertical-align:top"><b>${t.toUpperCase()}</b><br><i style="font-size:11pt">(Ký, ghi rõ họ tên)</i>`
-      + `<div style="height:68px;display:flex;align-items:center;justify-content:center">${s?.img ? `<img src="${s.img}" alt="" style="max-height:64px;max-width:170px">` : ''}</div><b>${showName(s) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`);
+      + `<div style="height:68px;display:flex;align-items:center;justify-content:center">${s?.img ? `<img src="${s.img}" alt="" style="max-height:64px;max-width:170px">` : ''}</div><b>${showName(s) ? esc(n) : ''}</b></td>`).join('')}</tr></table>`
+      : '';
+    return officialFrame(`${top}${table}${tail}`, p ? p + 1 : undefined);
+  });
 }
 
-/** Phiếu sửa chữa dạng HTML (ảnh logo, chữ ký nhúng sẵn) để lưu PDF vào Lưu trữ hồ sơ – cùng nội dung bản in */
-export async function repairPaperHtml(o: RepairPrintOrder, tenantId: string, me: { id: string | null; name: string }): Promise<string> {
+/** Các trang phiếu sửa chữa (HTML, ảnh logo, chữ ký nhúng sẵn) để lưu PDF vào Lưu trữ hồ sơ – cùng nội dung bản in */
+export async function repairPaperPages(o: RepairPrintOrder, tenantId: string, me: { id: string | null; name: string }): Promise<string[]> {
   const info = await loadInfo(o, tenantId, me, true);
-  return repairSheetHtml(o, info, await loadBrand(), new Date());
+  return repairSheetPages(o, info, await loadBrand(), new Date());
 }
 
 export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPrintOrder; tenantId: string; me: { id: string | null; name: string }; onClose: () => void }) {
@@ -101,10 +117,10 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
         <button className="btn small primary" disabled={!info} onClick={() => window.print()}>In</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
-      {!info ? <p className="muted">Đang chuẩn bị phiếu…</p> : (
-        <div className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(repairSheetHtml(order, info,
-          got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date())) }} />
-      )}
+      {!info ? <p className="muted">Đang chuẩn bị phiếu…</p> : repairSheetPages(order, info,
+        got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date()).map((h, k) => (
+        <div key={k} className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(h) }} />
+      ))}
     </div>,
     document.body,
   );

@@ -108,7 +108,7 @@ export function tvQdHtml(o: TvOpt): string {
   return `${docHeader({ co: o.co || 'Công ty', number: o.number, noi: c.noi || '', date: dm(o.signed) })}
     <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">QUYẾT ĐỊNH</h2><div style="text-align:center;font-weight:bold;margin-bottom:12px">${esc(o.title)}${o.title.includes(p.name) || !p.name ? '' : ` đối với ${ong} ${ten}`}</div>
     <div style="text-align:center;font-weight:bold;margin-bottom:8px">GIÁM ĐỐC ${esc(CO)}</div>
-    <div style="font-style:italic;margin-left:18px">${can.map((t) => `<div>- ${t}</div>`).join('')}</div>
+    <div style="font-style:italic">${can.map((t) => `<div>${t}</div>`).join('')}</div>
     <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
     <p style="margin:4px 0;text-indent:1.27cm;text-align:justify"><b>Điều 1.</b> Chấm dứt hợp đồng lao động và giải quyết cho nghỉ việc đối với:</p>
     <ul style="margin:2px 0 2px 18px;padding-left:18px">${li('Ông/Bà', dots(p.name.toUpperCase()))}${li('Ngày sinh', `${dd(p.birth)} &nbsp; Số CCCD: ${dots(p.cccd, 14)}`)}
@@ -119,5 +119,5 @@ export function tvQdHtml(o: TvOpt): string {
     <ol style="margin:2px 0;padding-left:34px"><li>${ong} ${ten} có trách nhiệm bàn giao toàn bộ công việc, hồ sơ, tài liệu, tài sản và công cụ làm việc cho ${nhan}${x.bg ? ` trước ngày <b>${dd(x.bg)}</b>` : ''}${it.length ? ` (${it.map(esc).join('; ')})` : ''}; thanh toán các khoản tạm ứng, công nợ với Công ty (nếu có).</li>
       <li>Phòng Kế toán và Phòng Nhân sự có trách nhiệm thanh toán đầy đủ tiền lương, tiền phép năm chưa nghỉ, trợ cấp thôi việc (nếu đủ điều kiện theo Điều 46 Bộ luật Lao động) và các khoản liên quan đến quyền lợi của người lao động trong thời hạn 14 ngày làm việc${x.han ? `, chậm nhất ngày <b>${dd(x.han)}</b>` : ''}; hoàn thành thủ tục xác nhận thời gian đóng bảo hiểm xã hội và trả lại giấy tờ gốc cho người lao động (nếu Công ty đang giữ).</li></ol>
     <p style="margin:6px 0 2px;text-indent:1.27cm;text-align:justify"><b>Điều 4.</b> Quyết định này có hiệu lực kể từ ngày ký. Phòng Nhân sự, Phòng Kế toán, Trưởng bộ phận ${esc(p.dept ?? '')}, các bộ phận có liên quan và ${ong} ${ten} chịu trách nhiệm thi hành Quyết định này.</p>
-    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;vertical-align:top;font-size:13pt"><b><i>Nơi nhận:</i></b>${nn.map((l) => `<br>${esc(l)}`).join('')}</td>${o.sgBoss}</tr></table>`;
+    <table style="width:100%;border-collapse:collapse;margin-top:14px"><tr><td style="width:50%;vertical-align:top;font-size:11pt"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${nn.map((l) => `<br>${esc(l)}`).join('')}</td>${o.sgBoss}</tr></table>`;
 }

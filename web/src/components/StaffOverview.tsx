@@ -616,15 +616,15 @@ export function StaffReport({ staff, avas }: Common) {
   const cells = (r: (typeof rows)[number]) => [r.d, r.beg, r.hire, r.left, r.end, r.lx, r.px, r.nv];
   async function print() {
     try {
-      const TH = 'border:1px solid #333;padding:5px;font-size:12.5px;background:#e2e8f0';
-      const TD = 'border:1px solid #333;padding:5px;font-size:12.5px';
+      const TH = 'border:1px solid #333;padding:5px;font-size:9.5pt;background:#e2e8f0';
+      const TD = 'border:1px solid #333;padding:5px;font-size:9.5pt';
       const tbl = (h: string[], rs: (string | number)[][]) => `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px"><tr>${h.map((x) => `<th style="${TH}">${x}</th>`).join('')}</tr>${rs.map((r) => `<tr>${r.map((c, i) => `<td style="${TD};text-align:${i ? 'center' : 'left'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
       const html = `${letterhead(await loadBrand())}<h2 style="text-align:center;margin:14px 0 2px">BÁO CÁO TÌNH HÌNH NHÂN SỰ ${mName(k).toUpperCase()}</h2>
-        <p style="text-align:center;margin:0 0 10px;font-size:13px">Đầu kỳ ${sum('beg')} người · vào làm ${sum('hire')} · nghỉ việc ${sum('left')} · cuối kỳ ${sum('end')} · tỷ lệ nghỉ việc ${rate.toFixed(1).replace('.', ',')}%</p>
+        <p style="text-align:center;margin:0 0 10px;font-size:10pt">Đầu kỳ ${sum('beg')} người · vào làm ${sum('hire')} · nghỉ việc ${sum('left')} · cuối kỳ ${sum('end')} · tỷ lệ nghỉ việc ${rate.toFixed(1).replace('.', ',')}%</p>
         <b>1. Nhân sự theo bộ phận</b>${tbl(H, [...rows.map(cells), ['TỔNG CỘNG', sum('beg'), sum('hire'), sum('left'), sum('end'), sum('lx'), sum('px'), sum('nv')]])}
         <b>2. Người vào làm trong tháng</b>${hires.length ? tbl(['Họ tên', 'Chức vụ', 'Bộ phận', 'Ngày vào'], hires.map((s) => [s.full_name, job(s), dept(s), fmtDate(s.joined_on)])) : '<p><i>Không có</i></p>'}
         <b>3. Người nghỉ việc trong tháng</b>${lefts.length ? tbl(['Họ tên', 'Chức vụ', 'Bộ phận', 'Ngày nghỉ'], lefts.map((s) => [s.full_name, job(s), dept(s), fmtDate(s.left_on)])) : '<p><i>Không có</i></p>'}
-        <table style="width:100%;margin-top:18px;text-align:center"><tr><td><b>NGƯỜI LẬP</b><br><i style="font-size:12px">(Ký, ghi rõ họ tên)</i></td><td><b>GIÁM ĐỐC</b><br><i style="font-size:12px">(Ký, đóng dấu)</i></td></tr></table>`;
+        <table style="width:100%;margin-top:18px;text-align:center"><tr><td><b>NGƯỜI LẬP</b><br><i style="font-size:9pt">(Ký, ghi rõ họ tên)</i></td><td><b>GIÁM ĐỐC</b><br><i style="font-size:12px">(Ký, đóng dấu)</i></td></tr></table>`;
       setView([{ html, land: false }]);
     } catch (e) { toast('error', errMsg(e)); }
   }

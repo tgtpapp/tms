@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { stopMusic } from '../lib/music';
+import { TouchLock } from '../components/TouchLock';
 
 interface Vid { id: string; title: string; channel?: string; thumb?: string }
 const KEY = 'giai_tri.ds';
@@ -58,6 +59,7 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
   const [hist, setHist] = useState<Seen[]>(readHist);
   const [histAll, setHistAll] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const [locked, setLocked] = useState(false);   // khóa chống chạm (vuốt qua phải để mở)
 
   // Đang phát thì giữ màn hình luôn sáng (máy hỗ trợ Wake Lock); quay lại app thì xin lại, dừng phát thì trả.
   const playing = !!play || show;
@@ -186,9 +188,12 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
     <section className="card gt">
       <div className="gt-bar">
         <h2>Giải trí</h2>
-        <div className="seg" role="group" aria-label="Chế độ">
-          <button type="button" className={mode === 'xem' ? 'on' : ''} aria-pressed={mode === 'xem'} onClick={() => setMode('xem')}>Tìm & xem</button>
-          <button type="button" className={mode === 'xe' ? 'on' : ''} aria-pressed={mode === 'xe'} onClick={() => setMode('xe')}>Phát trên xe ({list.length})</button>
+        <div className="gt-bar-r">
+          <div className="seg" role="group" aria-label="Chế độ">
+            <button type="button" className={mode === 'xem' ? 'on' : ''} aria-pressed={mode === 'xem'} onClick={() => setMode('xem')}>Tìm & xem</button>
+            <button type="button" className={mode === 'xe' ? 'on' : ''} aria-pressed={mode === 'xe'} onClick={() => setMode('xe')}>Phát trên xe ({list.length})</button>
+          </div>
+          <button type="button" className="btn small gt-lock-btn" onClick={() => setLocked(true)} aria-label="Khóa chạm">🔒 Khóa chạm</button>
         </div>
       </div>
 
@@ -277,8 +282,10 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
           <iframe src={embed(list[0]!.id, { autoplay: '1', loop: '1', playlist: list.map((x) => x.id).join(','), controls: '1' })} title="Phát trên xe"
                   allow="autoplay; encrypted-media; fullscreen" allowFullScreen />
           <button type="button" className="gt-x" onClick={() => { setShow(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }}>✕ Thoát</button>
+          {locked && <TouchLock onUnlock={() => setLocked(false)} />}
         </div>
       )}
+      {locked && !(show && list.length > 0) && <TouchLock onUnlock={() => setLocked(false)} />}
     </section>
   );
 }

@@ -2469,6 +2469,8 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .ai-hello b { color: var(--text); }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-chips-fixed { margin: 0 0 6px; }
+.ai-date-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.ai-date-row input[type="date"] { font: inherit; font-size: .81rem; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
 .ai-chip {
   text-align: left;
   padding: 7px 10px;

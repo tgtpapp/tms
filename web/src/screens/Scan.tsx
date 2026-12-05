@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from '../components/Modal';
 import { fmtDate, today } from '../components/Documents';
 import { readByAI } from '../lib/documents';
+import { limiter } from '../lib/limit';
 import { ensurePath, resetFolders } from '../lib/dispatchPapers';
 import { drive } from '../lib/drive';
 import { bytesToBase64 } from '../lib/pdfMaker';
@@ -25,7 +26,9 @@ const defaultName = () => { const n = new Date(), p = (x: number) => String(x).p
 const b64 = async (c: HTMLCanvasElement, q = 0.85) => bytesToBase64(new Uint8Array(await (await toBlob(c, 'image/jpeg', q)).arrayBuffer()));
 
 /** Một lượt lưu hồ sơ chạy ngầm: trang đã chụp lại sẵn, không phụ thuộc màn hình đang scan */
-type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string; lenh?: boolean };
+type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string; lenh?: boolean; doc?: Promise<{ v: DocRead; by: string }> };
+/** Tối đa 3 lần gọi AI đọc trang cùng lúc cho các lượt lưu nền (chạy sớm ngay khi xếp hàng, không chờ lượt trước lưu xong) */
+const aiSlot = limiter(3);
 
 export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }: {
   canSave: boolean; canAI: boolean; canLenh?: boolean; forTrip?: { id: string; label: string }; onDone?: () => void;
@@ -212,6 +215,8 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     setCamOn(true);
   }
   function queueSave(job: SaveJob) {
+    // Chưa chọn thư mục: AI đọc trang đầu ngay lúc xếp hàng, song song với việc chụp và các lượt trước
+    if (canAI && !job.folder && !job.lenh && !job.doc) { job.doc = aiSlot(() => readDoc(job.pages[0]!)); job.doc.catch(() => { /* lỗi được báo khi lưu */ }); }
     setBgRunning((x) => x + 1);
     bgChain.current = bgChain.current.then(async () => {
       try { await runSave(job); }
@@ -219,7 +224,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       finally { setBgRunning((x) => x - 1); }
     });
   }
-  function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave(job); }
+  function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave({ ...job, doc: undefined }); }
   /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
   /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc và lưu theo quy tắc yymmddhh (chạy nền, thử lại được nếu lỗi) */
   async function runLenh(job: SaveJob): Promise<void> {
@@ -235,7 +240,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     let nm = job.name, fd = job.folder, label = job.label;
     let warnings: string[] = [];
     if (!fd && canAI) {   // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục
-      try { const r = await ruleFor(nm, fd, (await readDoc(job.pages[0]!)).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; warnings = r.warnings; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
+      try { const r = await ruleFor(nm, fd, (await (job.doc ?? readDoc(job.pages[0]!))).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; warnings = r.warnings; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
     }
     const out = await buildFiles(job.pages, nm, job.fmt, job.quality), safe = safeName(nm);
     const note = `Scan tài liệu · ${job.n} trang${warnings.length ? ` · ⚠ ${warnings.join('; ')}` : ''}`;

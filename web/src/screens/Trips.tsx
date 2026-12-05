@@ -15,6 +15,7 @@ import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { isHuyTuVexere } from '../lib/tabImport';
 import { Transfers } from './Transfers';
+import { LICH_DOI_EVENT } from '../lib/tabCommand';
 
 type Dir = 'di' | 've';
 /** Từ số chỗ này trở lên mới hiện ô lái xe 2 và phụ xe khi xếp xe */
@@ -110,6 +111,19 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // Tự cập nhật: chuyến, xe, lái đổi (máy khác, lệnh Vexere) hiện ngay, không cần đổi ngày rồi quay lại
+  useEffect(() => {
+    const vis = () => { if (!document.hidden) void load(); };
+    const t = setInterval(vis, 15000);
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener(LICH_DOI_EVENT, vis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener(LICH_DOI_EVENT, vis);
+    };
   }, [load]);
 
   /** "BX Hố Nai → BX Vũng Tàu" theo chiều */

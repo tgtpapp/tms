@@ -208,6 +208,20 @@
   }
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
+  // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
+  const ALL_CHIP = /^tat ca tuyen( duong)?\s*[x×]?$/;
+  function allRoutesShown() {
+    const bang = document.querySelector('table');
+    const mep = bang ? bang.getBoundingClientRect().top : Infinity;
+    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
+      if (!visible(el) || el.closest('table') || el.querySelectorAll('*').length > 3) continue;
+      if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
+      const t = norm(el.textContent);
+      if (t.length < 40 && ALL_CHIP.test(t)) return true;
+    }
+    return false;
+  }
+
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
       if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
@@ -362,6 +376,7 @@
       }
       return null;
     }
+    if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);

@@ -178,7 +178,7 @@ function MyMonthTrips({ routes, onPick, tripsFn }: { routes: Record<string, { na
       setList(t);
       const ids = t.map((x) => x.trip_id), c: Record<string, number> = {};
       for (let i = 0; i < ids.length; i += 100) {
-        const r = await supabase.from('seat_inventory').select('trip_id').in('trip_id', ids.slice(i, i + 100)).in('status', ['dat', 'coc', 'giu_cho', 'da_tt']);
+        const r = await supabase.from('seat_inventory').select('trip_id').in('trip_id', ids.slice(i, i + 100)).in('status', ['dat', 'da_tt']);
         for (const x of (r.data ?? []) as { trip_id: string }[]) c[x.trip_id] = (c[x.trip_id] ?? 0) + 1;
       }
       if (on) setPax(c);
@@ -235,7 +235,7 @@ function TripRun({ trip, stopName, reload, scanned, onScan, routeName, geo }: { 
   const sigRef = useRef<string | null>(null);
   const tripSig = useCallback(async (): Promise<string | null> => {
     const [a, b] = await Promise.all([
-      supabase.from('seat_inventory').select('updated_at', { count: 'exact' }).eq('trip_id', trip.trip_id).in('status', ['dat', 'coc', 'giu_cho', 'da_tt'])
+      supabase.from('seat_inventory').select('updated_at', { count: 'exact' }).eq('trip_id', trip.trip_id).in('status', ['dat', 'da_tt'])
         .order('updated_at', { ascending: false }).limit(1),
       supabase.from('shipments').select('updated_at', { count: 'exact' }).eq('trip_id', trip.trip_id).neq('status', 'huy')
         .order('updated_at', { ascending: false }).limit(1),
@@ -250,7 +250,7 @@ function TripRun({ trip, stopName, reload, scanned, onScan, routeName, geo }: { 
     sigRef.current = null;
     const [ps, t] = await Promise.all([
       supabase.from('shipments').select(SHIP_COLS).eq('trip_id', trip.trip_id).neq('status', 'huy').order('created_at'),
-      supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.trip_id).in('status', ['dat', 'coc', 'giu_cho', 'da_tt']),
+      supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.trip_id).in('status', ['dat', 'da_tt']),
     ]);
     meter('Lái xe: tải cả chuyến', [...(ps.data ?? []), ...(t.data ?? [])]);
     setParcels((ps.data ?? []) as Shipment[]);

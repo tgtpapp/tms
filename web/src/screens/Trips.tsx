@@ -4,7 +4,6 @@ import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
 import { applyFilter, GridView, RouteFilterBar, useBoardFilter, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
 import { ScheduleImport } from '../components/ScheduleImport';
-import { AiTicketChat } from '../components/AiTicketChat';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
 import { lunarText } from '../lib/lunar';
@@ -348,7 +347,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, ends, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
   const tcCfg = useTripColorCfg();   // màu thẻ giờ chạy (Giao diện của tôi)
   const [imp, setImp] = useState(false);
-  const [aiChat, setAiChat] = useState(false);
   const [papers, setPapers] = useState(false);
   const { f, setF, view, setView } = useBoardFilter();
   const [groups, setGroups] = useState<Group[]>([]);
@@ -398,8 +396,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     <section className="card">
       <div className="item-head">
         <h2>Chuyến ngày {fmtDate(day)} <span className="muted small">· Âm lịch {lunarText(day)}</span></h2>
-        {(canEdit || canImport) && <span className="actions">{canImport && <><button className="btn small" onClick={() => setAiChat(true)}>Nhắn tin cho AI để lưu vé</button>
-          <button className="btn small" onClick={() => setImp(true)}>⇪ Nhập lịch Vexere / Excel</button></>}
+        {(canEdit || canImport) && <span className="actions">{canImport && <button className="btn small" onClick={() => setImp(true)}>⇪ Nhập lịch Vexere / Excel</button>}
           {canEdit && <><button className="btn small" title="Tạo chuyến theo các giờ trong lịch chạy (đến hết năm; từ 01/12 tạo cả năm sau). Không tạo trùng." onClick={() => void generate()}>Tạo chuyến theo lịch</button>
           <button className="btn small" onClick={() => setPapers(true)}>Phân công &amp; nghiệm thu</button></>}</span>}
       </div>
@@ -411,7 +408,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       </div>
       <details className="cal-box"><summary>Lịch tháng (có âm lịch)</summary><MiniCal day={day} onPick={setDay} /></details>
       {imp && <ScheduleImport day={day} onClose={() => setImp(false)} onDone={reload} />}
-      {aiChat && <AiTicketChat onClose={() => setAiChat(false)} onChanged={reload} />}
       {papers && <DispatchPapers day={day} tenantId={tenantId} me={me} canSave={canArchive} onClose={() => setPapers(false)} />}
       <p className="muted small">{open_.length} chuyến · {ready} đủ xe + lái · {open_.length - ready} chưa xếp · {trips.length - open_.length} đã hủy</p>
 

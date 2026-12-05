@@ -5,7 +5,6 @@ import { TripColorPicker } from '../components/TripColorPicker';
 import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
-import { AiTicketChat } from '../components/AiTicketChat';
 import { ParcelsScreen } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
@@ -27,7 +26,7 @@ import { meter } from '../lib/egress';
 import { cachedRows } from '../lib/rowCache';
 
 type Dir = 'di' | 've';
-type SeatStatus = 'giu' | 'dat' | 'coc' | 'giu_cho' | 'da_tt' | 'cho_xep' | 'het_han' | 'huy';
+type SeatStatus = 'giu' | 'dat' | 'da_tt' | 'cho_xep' | 'het_han' | 'huy';
 interface Trip {
   id: string; route_id: string; direction: Dir; depart_at: string; arrive_at: string; status: 'mo' | 'huy';
   vehicle_id: string | null; vehicle_type_id: string | null; service_date: string;
@@ -68,7 +67,7 @@ const TZ = 'Asia/Ho_Chi_Minh';
 const KHACH_LE = 'Khách Lẻ';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
-const active = (t: Ticket) => (t.status === 'giu' || t.status === 'dat' || t.status === 'coc' || t.status === 'giu_cho' || t.status === 'da_tt')
+const active = (t: Ticket) => (t.status === 'giu' || t.status === 'dat' || t.status === 'da_tt')
   && !(t.hold_until && t.status !== 'da_tt' && Date.parse(t.hold_until) < Date.now());
 const TICKET_COLS = 'id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, keep_reason, passenger_name, passenger_phone, pickup_note, dropoff_note, boarded, created_by, paid_by, pay_method, tc_don, tc_tra, printed_at, print_count, crew_call, no_show, dropped, deposit';
 /** Đã thu tiền (kể cả vé chờ xếp ghế). */
@@ -163,7 +162,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     const m: Record<string, number> = {};
     if (list.length) {
       const c = await supabase.from('seat_inventory').select('trip_id, status, hold_until').in('trip_id', list.map((x) => x.id))
-        .in('status', ['giu', 'dat', 'coc', 'giu_cho', 'da_tt']);
+        .in('status', ['giu', 'dat', 'da_tt']);
       for (const x of (c.data ?? []) as Ticket[]) if (active(x)) m[x.trip_id] = (m[x.trip_id] ?? 0) + 1;
     }
     const d: BaseData = {
@@ -246,7 +245,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     if (key && next) pickTrip(next.id); else setTripId(null);
   };
   const [calOpen, setCalOpen] = useState(true);
-  const [aiChat, setAiChat] = useState(false);
   const [extra, setExtra] = useState<{ key: string; time: string; note: string } | null>(null);
   const [finding, setFinding] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -302,10 +300,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         </label>
 
       <div className="sell-routes">
-        {(perms.has('ticket.sell') || canTrip) && <div className="actions mode-bar">
-          <button type="button" className="btn" onClick={() => setAiChat(true)}>Nhắn tin cho AI để lưu vé</button>
-        </div>}
-        {aiChat && <AiTicketChat onClose={() => setAiChat(false)} onChanged={loadBase} />}
         {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
         {seeVe && canGui && (
           <div className="actions mode-bar">
@@ -593,7 +587,7 @@ function TripSell(props: TripSellProps) {
   const tripSig = useCallback(async (): Promise<string | null> => {
     const bids = bidsRef.current;
     const [a, b] = await Promise.all([
-      supabase.from('seat_inventory').select('updated_at', { count: 'exact' }).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'coc', 'giu_cho', 'da_tt', 'cho_xep'])
+      supabase.from('seat_inventory').select('updated_at', { count: 'exact' }).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'da_tt', 'cho_xep'])
         .order('updated_at', { ascending: false }).limit(1),
       bids.length ? supabase.from('bookings').select('updated_at').in('id', bids).order('updated_at', { ascending: false }).limit(1) : null,
     ]);
@@ -606,7 +600,7 @@ function TripSell(props: TripSellProps) {
   const load = useCallback(async () => {
     await rpc('refresh_trip_seats', { p_trip_id: trip.id }).catch(() => undefined);
     sigRef.current = null;
-    const t = await supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'coc', 'giu_cho', 'da_tt', 'cho_xep']);
+    const t = await supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'da_tt', 'cho_xep']);
     meter('Bán vé: tải cả chuyến', t.data);
     if (t.error) {
       const c = isNetworkError(t.error.message) ? cacheGet<{ tickets: Ticket[]; bookings: Booking[]; fares: Fare[] }>(cacheKey) : null;
@@ -637,7 +631,7 @@ function TripSell(props: TripSellProps) {
         bookingRef.current = b2;
         setBookingIdState(b2);
         if (mineHeld.some((x) => x.booking_id !== b2)) {
-          const again = await supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'coc', 'giu_cho', 'da_tt', 'cho_xep']);
+          const again = await supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.id).in('status', ['giu', 'dat', 'da_tt', 'cho_xep']);
           if (!again.error) setTickets((again.data ?? []) as Ticket[]);
         }
       }
@@ -685,8 +679,8 @@ function TripSell(props: TripSellProps) {
   }, [load, check]);
 
   /** Tiền cọc của cả đơn (cọc tính theo đơn, không theo từng ghế) */
-  const bookingDep = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && (x.status === 'dat' || x.status === 'coc') ? x.deposit ?? 0 : 0), 0);
-  const bookingDue = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && (x.status === 'dat' || x.status === 'coc') ? x.price : 0), 0) - bookingDep(bid);
+  const bookingDep = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && x.status === 'dat' ? x.deposit ?? 0 : 0), 0);
+  const bookingDue = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && x.status === 'dat' ? x.price : 0), 0) - bookingDep(bid);
   const all = useMemo(() => [...tickets.filter((t) => !t.id.startsWith('q:')), ...queuedTickets(queue, trip.id, stopIds)], [tickets, queue, trip.id, stopIds]);
   const waiting = tickets.filter((t) => t.status === 'cho_xep');
   const fareOf = (a: string, b: string) => fares.find((x) => x.from_stop_id === a && x.to_stop_id === b)?.price ?? null;
@@ -748,10 +742,10 @@ function TripSell(props: TripSellProps) {
     tickets: list.map((t) => ({
       seat: sn(t.seat_label), from: stopName(t.from_stop_id), to: stopName(t.to_stop_id), price: t.price,
       name: t.passenger_name, phone: t.passenger_phone, pickup: t.pickup_note, dropoff: t.dropoff_note,
-      paid: t.status === 'da_tt', holdUntil: t.status === 'dat' || t.status === 'coc' ? t.hold_until : null,
+      paid: t.status === 'da_tt', holdUntil: t.status === 'dat' ? t.hold_until : null,
     })),
     deposit: (() => {
-      const dat = list.filter((t) => t.status === 'dat' || t.status === 'coc'), paidDep = dat.reduce((a, t) => a + (t.deposit ?? 0), 0);
+      const dat = list.filter((t) => t.status === 'dat'), paidDep = dat.reduce((a, t) => a + (t.deposit ?? 0), 0);
       return paidDep > 0 ? { paid: paidDep, due: dat.reduce((a, t) => a + t.price, 0) - paidDep, n: dat.length } : null;
     })(),
   });
@@ -785,7 +779,7 @@ function TripSell(props: TripSellProps) {
         </div>
         {showStops && <div className="small muted">{stopIds.map((id) => stopName(id)).join(' → ')}</div>}
         {!fold && (() => {
-          const sold = all.filter((t) => t.status === 'dat' || t.status === 'coc' || t.status === 'giu_cho' || t.status === 'da_tt');
+          const sold = all.filter((t) => t.status === 'dat' || t.status === 'da_tt');
           const sum = (l: Ticket[]) => l.reduce((a, t) => a + t.price, 0);
           const d1 = crew.find((c) => c.role === 'lai_xe_1'), d2 = crew.find((c) => c.role === 'lai_xe_2'), px = crew.find((c) => c.role === 'phu_xe');
           return (
@@ -800,9 +794,9 @@ function TripSell(props: TripSellProps) {
                   <span>TC đón <b>{sold.filter((t) => t.tc_don).length}</b></span><span>TC trả <b>{sold.filter((t) => t.tc_tra).length}</b></span></div>
               </div>
               <div>
-                <div className="vx-line small"><span>Tổng tiền <b>{money(sum(sold))}</b></span><span>Đã thu <b>{money(sum(sold.filter((t) => t.status === 'da_tt')) + sold.reduce((a, t) => a + (t.status === 'coc' ? t.deposit ?? 0 : 0), 0))}</b></span></div>
+                <div className="vx-line small"><span>Tổng tiền <b>{money(sum(sold))}</b></span><span>Đã thu <b>{money(sum(sold.filter((t) => t.status === 'da_tt')) + sold.reduce((a, t) => a + (t.status === 'dat' ? t.deposit ?? 0 : 0), 0))}</b></span></div>
                 <div className="vx-line small"><span>Thanh toán <b>{sold.filter((t) => t.status === 'da_tt').length}</b></span></div>
-                <div className="vx-line small"><span>Đặt chỗ <b>{sold.filter((t) => t.status === 'dat' || t.status === 'coc' || t.status === 'giu_cho').length}</b></span>
+                <div className="vx-line small"><span>Đặt chỗ <b>{sold.filter((t) => t.status === 'dat').length}</b></span>
                   {trip.manifest_printed_at && <span className="badge phoi-badge">Đã in phơi {hhmm(trip.manifest_printed_at)}</span>}</div>
               </div>
               {trip.departed_at && (
@@ -844,7 +838,7 @@ function TripSell(props: TripSellProps) {
         {phoi && (
           <PhoiPrint company={ctx.tenant_name ?? ''} route={props.routeName} time={hhmm(trip.depart_at)} day={fmtDate(props.day)} plate={props.plate} type={type}
                      seats={seats} crew={crew} me={ctx.full_name ?? ''} stopName={stopName}
-                     tickets={all.filter((t) => t.status === 'dat' || t.status === 'coc' || t.status === 'giu_cho' || t.status === 'da_tt')} />
+                     tickets={all.filter((t) => t.status === 'dat' || t.status === 'da_tt')} />
         )}
         {view === 'so_do' && (
           <>
@@ -854,12 +848,11 @@ function TripSell(props: TripSellProps) {
               if (!hit) return { cls: 'free' };
               if (hit.id.startsWith('q:')) return { cls: 'cho_gui', t: hit };
               const mine = isMine(hit);
-              return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded'
-                : (hit.status === 'dat' || hit.status === 'coc') && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
+              return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded' : hit.status === 'dat' && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
             }} onClick={(l) => void clickSeat(l)} />
             <p className="muted small legend">
               <span className="seat-dot free" /> trống <span className="seat-dot mine" /> đang chọn <span className="seat-dot held" /> quầy khác giữ
-              <span className="seat-dot dat" /> đặt chưa trả <span className="seat-dot coc" /> đã cọc <span className="seat-dot giu_cho" /> giữ chỗ <span className="seat-dot da_tt" /> đã thanh toán <span className="seat-dot boarded" /> đã lên xe
+              <span className="seat-dot dat" /> đặt chưa trả <span className="seat-dot coc" /> đã cọc <span className="seat-dot da_tt" /> đã thanh toán <span className="seat-dot boarded" /> đã lên xe
               {queue.some((x) => x.trip_id === trip.id) && <><span className="seat-dot cho_gui" /> chờ gửi</>}
             </p>
           </>
@@ -940,7 +933,7 @@ function TripSell(props: TripSellProps) {
 
 /* ------------------------------------------------------------------ Sơ đồ ghế */
 
-const ST_LABEL: Record<string, string> = { dat: 'Đặt chỗ', coc: 'Đã cọc', giu_cho: 'Giữ chỗ', da_tt: 'Đã thanh toán', boarded: 'Đã lên xe', held: 'Quầy khác giữ', mine: 'Đang chọn', cho_gui: 'Chờ gửi', cho_xep: 'Chờ xếp ghế' };
+const ST_LABEL: Record<string, string> = { dat: 'Đặt chỗ', coc: 'Đã cọc', da_tt: 'Đã thanh toán', boarded: 'Đã lên xe', held: 'Quầy khác giữ', mine: 'Đang chọn', cho_gui: 'Chờ gửi', cho_xep: 'Chờ xếp ghế' };
 const shortStop = (n: string) => n.replace(/^(bến xe|bx|văn phòng|vp)\s+/i, '');
 
 /** Sơ đồ ghế kiểu Vexere: mỗi ghế là 1 thẻ lớn ghi chặng, tiền, tên, SĐT, ghi chú đón; ô tài xế / cửa ghi chữ lớn. */
@@ -998,7 +991,7 @@ function PhoiPrint(p: { company: string; route: string; time: string; day: strin
   const { type, seats, tickets } = p;
   const rows = type.layout_rows, cols = type.layout_cols;
   const fs = rows <= 5 ? 13 : rows <= 7 ? 11.5 : rows <= 9 ? 10 : 8.5;   // chữ nhỏ dần khi nhiều hàng ghế
-  const paid = tickets.filter((t) => t.status === 'da_tt'), unpaid = tickets.filter((t) => t.status === 'dat' || t.status === 'coc' || t.status === 'giu_cho');
+  const paid = tickets.filter((t) => t.status === 'da_tt'), unpaid = tickets.filter((t) => t.status === 'dat');
   const sum = (l: Ticket[]) => l.reduce((a, t) => a + t.price, 0);
   const d1 = p.crew.find((c) => c.role === 'lai_xe_1'), d2 = p.crew.find((c) => c.role === 'lai_xe_2'), px = p.crew.find((c) => c.role === 'phu_xe');
   return (
@@ -1159,7 +1152,7 @@ function Checkout(props: {
       if (f.tcDon || f.tcTra) {
         for (const h of holds) await rpc('set_ticket_transfer', { p_ticket_id: h.id, p_don: f.tcDon, p_tra: f.tcTra });
       }
-      const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'coc', 'giu_cho', 'da_tt']);
+      const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'da_tt']);
       const list = (data ?? []) as Ticket[];
       if (f.mode === 'chuyen_khoan') {
         // Hiện QR, chờ nhân viên xác nhận tiền đã về

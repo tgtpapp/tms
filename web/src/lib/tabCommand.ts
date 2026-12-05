@@ -12,6 +12,7 @@ export type TabCmdStatus = 'cho' | 'dang_xu_ly' | 'xong' | 'loi';
 export interface TabCmdResult {
   ngay: string;
   khong_huy?: boolean;
+  chua_co_lich?: boolean;   // ngày sau hôm nay mà Vexere chưa xếp lịch: bỏ qua
   moi: number;
   da_co: number;
   bo_sung?: number;
@@ -79,6 +80,7 @@ export function tabCmdStatusText(s: TabCmdStatus): string {
 
 export function tabCmdResultText(r: TabCmdResult): string {
   const d = r.ngay.split('-');
+  if (r.chua_co_lich) return `Vexere chưa xếp lịch ngày ${d[2]}/${d[1]}/${d[0]}, bỏ qua.`;
   const lines = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
   if (r.khong_huy) lines.push('Đọc ngày khác hôm nay nên không tự hủy chuyến nào; chỉ thêm và điền xe / lái. Chuyến không còn trên Vexere, nếu có, cần xử lý tay.');
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);

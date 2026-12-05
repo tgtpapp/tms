@@ -2,6 +2,7 @@
 // Lưu: <năm ký> / Pháp lý công ty / <loại văn bản> (khớp cả thư mục "01. Pháp lý công ty"); lưu lại thì thay bản cũ.
 // Căn cứ pháp lý ghi trong mẫu: theo app cũ, cần xác minh.
 import { sanitizeHtml } from './sanitize';
+import { TINH_MAC_DINH, congAnOf, phongCsgtOf } from './csgtUnits';
 import { rpc, supabase } from './supabase';
 import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } from './profilePapers';
 import { loadSigns, type Sign } from './signatures';
@@ -120,7 +121,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
   if (t === 'quyet_dinh') return { ...base, can_cu: 'Căn cứ Điều lệ tổ chức và hoạt động của Công ty;', dieu: '', noi_nhan: '- Như Điều .....;\n- Lưu: VT.' };
-  if (t === 'giay_xac_nhan') return { ...base, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
+  if (t === 'giay_xac_nhan') return { ...base, tinh_gui: TINH_MAC_DINH, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
@@ -287,7 +288,12 @@ export function giayNumLabel(number: string, which: 'xn' | 'gt'): string {
 export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocCtx, number = ''): string {
   const p = x.person;
   const CO = esc(x.company.name.toUpperCase());
-  const doi = esc(c.doi_gui || 'Đội CSGT Nam Sài Gòn');
+  // Tỉnh/thành nhận giấy (Công an nơi vi phạm); giấy cũ chưa có trường này thì dùng mặc định
+  const congAn = congAnOf(c.tinh_gui || TINH_MAC_DINH);
+  const doiRaw = c.doi_gui || 'Đội CSGT Nam Sài Gòn';
+  const doi = esc(doiRaw);
+  // Đơn vị nhận là Phòng CSGT thì không lặp dòng Phòng
+  const isPhong = doiRaw.startsWith('Phòng');
   const ongBa = p?.gender === 'Nữ' ? 'Bà' : p?.gender === 'Nam' ? 'Ông' : 'Ông/bà';
   const xe = c.loai_xe === 'mo_to' ? 'Mô tô' : 'Ô tô';
   const vao = dd(c.ngay_vp);
@@ -301,7 +307,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   // Cột phải đủ rộng để quốc hiệu nằm trên một dòng (không xuống dòng)
   const hdr = docHeader({ co: x.company.name, number: giayNumLabel(number, which) || '....../....../......', noi: diaTxt, date: dm(signed) });
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
-  const kinhGui = `<div style="${GX_P}">Kính gửi: ${which === 'xn' ? `- Phòng CSGT - Công an TP. Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh'}</div>`;
+  const kinhGui = `<div style="${GX_P}">Kính gửi: ${which === 'xn' ? (isPhong ? `- ${esc(phongCsgtOf(c.tinh_gui || TINH_MAC_DINH))}.` : `- ${esc(phongCsgtOf(c.tinh_gui || TINH_MAC_DINH))};<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.`) : `Phòng Cảnh sát giao thông - ${esc(congAn)}`}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống
   // Con dấu công ty: mặc định không in (người soạn chọn trong xem trước); chữ ký giám đốc vẫn in
   const { gdP, gdName, gdSig, bossX } = resolveSigner(c, x);
@@ -326,7 +332,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
       ${line('Điều khiển xe vi phạm lỗi', loi)}
       <p style="margin:12px 0 8px;${GX_IN}">Nay Công ty xác nhận ${ongBa}: ${dots(p?.name, 30)} là người điều khiển phương tiện vi phạm đến liên hệ ${doi} để làm thủ tục nộp phạt vi phạm hành chính.</p>
       <p style="${GX_P};${GX_IN}">Công ty cam kết người được xác nhận đến để xử lý phương tiện vi phạm theo giấy xác nhận trên là đúng, nếu sai phía Công ty hoàn toàn chịu trách nhiệm trước pháp luật.</p>
-      <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của ${doi} - Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh.</p>
+      <p style="${GX_P};${GX_IN}">Rất mong được sự giúp đỡ của ${isPhong ? '' : `${doi} - `}Phòng Cảnh sát giao thông - ${esc(congAn)}.</p>
       ${sign}`);
   }
   return giayWrap(`${top}

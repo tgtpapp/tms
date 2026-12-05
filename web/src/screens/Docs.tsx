@@ -1,12 +1,13 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
 // không trùng; số đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Xóa: bỏ hẳn, số trống lại (không còn trạng thái "đã hủy").
 import { LogoDocCheck } from '../components/LogoPrefCheck';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
 const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // trình soạn tự soạn nạp khi mở văn bản tự soạn
 import { fmtDate, today } from '../components/Documents';
 import { resetFolders } from '../lib/dispatchPapers';
+import { DON_VI_KEY, TINH_MAC_DINH, TINH_OPTIONS, donViOf } from '../lib/csgtUnits';
 import { shrinkPhoto } from '../lib/documents';
 import { putFile } from '../lib/fileStore';
 import {
@@ -61,7 +62,7 @@ function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
 const addDay = (s: string) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
 interface Staff { id: string; full_name: string; is_active: boolean; department: string | null }
 interface Form { id: string | null; number: string | null; template: Template; signed_on: string; title: string; titleAuto: boolean; staff_id: string; content: Content; req: string; archive: boolean }
-type Field = { key: string; label: string; area?: number; type?: string; ph?: string; hint?: string; options?: [string, string][] };
+type Field = { key: string; label: string; area?: number; type?: string; ph?: string; hint?: string; options?: [string, string][]; list?: boolean };
 
 const FIELDS: Record<Template, Field[]> = {
   qd_bo_nhiem: [
@@ -89,7 +90,8 @@ const FIELDS: Record<Template, Field[]> = {
   ],
   word_qd: [], word_cv: [], word_tb: [], qd_thoi_viec: [],
   giay_xac_nhan: [
-    { key: 'doi_gui', label: 'Đội CSGT nhận giấy', ph: 'Đội CSGT Nam Sài Gòn' },
+    { key: 'tinh_gui', label: 'Tỉnh / thành nơi vi phạm (Công an nhận giấy)', options: TINH_OPTIONS, hint: 'Sắp xếp theo địa giới sau 2025; Phòng CSGT của tỉnh/thành này được tự điền' },
+    { key: 'doi_gui', label: 'Đơn vị CSGT nhận giấy (Phòng, Đội hoặc Trạm)', ph: 'Đội CSGT Nam Sài Gòn', list: true, hint: 'Chọn trong gợi ý hoặc gõ tên khác. Bấm "Lưu cho nhà xe" để lần sau hiện sẵn.' },
     { key: 'loai_xe', label: 'Loại xe trên giấy', options: [['oto', 'Ô tô'], ['mo_to', 'Mô tô']] },
     { key: 'bien_so', label: 'Biển số xe', ph: 'vd: 60F-004.05', hint: 'Để trống thì để trống trên giấy, điền tay sau' },
     { key: 'ngay_vp', label: 'Ngày vi phạm (trên thông báo)', type: 'date', hint: 'Để trống thì để trống trên giấy' },
@@ -350,6 +352,24 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     return () => window.removeEventListener('resize', fitPv);
   }, [fitPv, livePages]);
   const fields = f ? FIELDS[f.template] : [];
+  // Đơn vị CSGT tự thêm của nhà xe (theo tỉnh/thành), lưu trong cấu hình nhà xe
+  const [dvSaved, setDvSaved] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    void supabase.from('tenant_settings').select('value').eq('key', DON_VI_KEY).maybeSingle().then(({ data }) => {
+      if (data?.value && typeof data.value === 'object' && !Array.isArray(data.value)) setDvSaved(data.value as Record<string, string[]>);
+    });
+  }, []);
+  async function saveDonVi() {
+    if (!f) return;
+    const tinh = (f.content.tinh_gui as string | undefined) || TINH_MAC_DINH;
+    const dv = ((f.content.doi_gui as string | undefined) ?? '').trim().replace(/\s+/g, ' ');
+    if (!dv || donViOf(tinh, dvSaved).includes(dv)) return;
+    const next = { ...dvSaved, [tinh]: [...(dvSaved[tinh] ?? []), dv] };
+    const { error } = await supabase.from('tenant_settings').upsert([{ key: DON_VI_KEY, value: next }], { onConflict: 'tenant_id,key' });
+    if (error) return toast('error', /row-level|42501|permission/i.test(error.message) ? 'Chỉ người có quyền Cấu hình mới lưu được đơn vị cho nhà xe' : errMsg(error));
+    setDvSaved(next);
+    toast('ok', `Đã lưu "${dv}" vào danh sách ${tinh}`);
+  }
   /** Form Nghỉ việc (như app cũ) + sửa tự do từng mẫu */
   function tvForm() {
     if (!f) return null;
@@ -496,12 +516,22 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               </div>
             )}
             {fields.map((x) => (
-              <label key={x.key}>{x.label}
+              <Fragment key={x.key}>
+              <label>{x.label}
                 {x.options ? <select value={f.content[x.key] ?? ''} onChange={(e) => setC(x.key, e.target.value)}>{x.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                   : x.area ? <textarea rows={x.area} value={f.content[x.key] ?? ''} onChange={(e) => setC(x.key, e.target.value)} />
+                  : x.list ? <input list="dv-csgt" value={f.content[x.key] ?? ''} onChange={(e) => setC(x.key, e.target.value)} placeholder={x.ph} autoComplete="off" />
                   : <input type={x.type ?? 'text'} value={f.content[x.key] ?? ''} onChange={(e) => setC(x.key, e.target.value)} placeholder={x.ph} />}
+                {x.list && <datalist id="dv-csgt">{donViOf((f.content.tinh_gui as string | undefined) || TINH_MAC_DINH, dvSaved).map((v) => <option key={v} value={v} />)}</datalist>}
                 {x.hint && <small className="muted">{x.hint}</small>}
               </label>
+              {x.list && (() => {
+                const tinh = (f.content.tinh_gui as string | undefined) || TINH_MAC_DINH;
+                const dv = ((f.content.doi_gui as string | undefined) ?? '').trim();
+                const co = !dv || donViOf(tinh, dvSaved).includes(dv);
+                return <button type="button" className="btn small" disabled={co || !!busy} onClick={() => void saveDonVi()}>Lưu cho nhà xe</button>;
+              })()}
+              </Fragment>
             ))}
             {f.template === 'giay_xac_nhan' && (
               <div className="bb-upload">

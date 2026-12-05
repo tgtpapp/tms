@@ -43,7 +43,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return json({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 });
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'GET') {
-    return json(store.__pending ? [{ id: 'c1', hint: 'vexere', created_at: 'x' }] : []);
+    return json(store.__pending ? [{ id: 'c1', hint: store.__hint || 'vexere', created_at: 'x' }] : []);
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'PATCH') {
     patches.push({ q: u.search, body });
@@ -114,9 +114,9 @@ tabs = [
 ];
 claimWins = true; store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
-const fin3 = patches.find((p) => p.body.status === 'xong');
-assert.ok(fin3, 'tab bị chặn phải được bỏ qua, tab Vexere có lịch phải được dùng');
-assert.equal(fin3.body.result.moi, 1);
+const finNgay = patches.find((p) => p.body.status === 'xong');
+assert.ok(finNgay, 'tab bị chặn phải được bỏ qua, tab Vexere có lịch phải được dùng');
+assert.equal(finNgay.body.result.moi, 1);
 ok('tab không cho đọc (denied): bỏ qua, thử tab Vexere khác');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
@@ -177,5 +177,19 @@ ok('đăng xuất xóa phiên');
 // 10. Không có phiên: tick không gọi mạng
 const before = patches.length; await q.tick(); assert.equal(patches.length, before);
 ok('không phiên: không làm gì');
+
+// 11. Ngày sau hôm nay mà Vexere chưa xếp lịch (trang chỉ có menu): bỏ qua, ghi xong với chua_co_lich, không báo lỗi
+tabs = [{ id: 6, url: 'https://nhaxe.vexere.com/bus-management-ver2', title: 'Điều hành xe', lastAccessed: 1 }];
+s = await q.signIn('thinh-phat', '0901234567', 'dung');
+store.__pending = true; store.__hint = 'vexere ngay:2099-01-01'; patches.length = 0; rpcs.length = 0;
+await q.tick();
+const finTuongLai = patches.find((p) => p.body.status === 'xong');
+assert.ok(finTuongLai, 'ngày tương lai chưa có lịch phải ghi xong, không lỗi');
+assert.equal(finTuongLai.body.result.chua_co_lich, true); assert.equal(finTuongLai.body.result.moi, 0);
+assert.equal(patches.some((p) => p.q === '?id=eq.c1' && p.body.status === 'loi'), false);
+assert.equal(rpcs.length, 0, 'không ghi chuyến nào');
+store.__hint = null;
+ok('ngày tương lai chưa có lịch: bỏ qua, không lỗi');
+tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
 console.log(`\nTổng: ${pass} ca đạt`);

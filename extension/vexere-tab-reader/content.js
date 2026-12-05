@@ -128,9 +128,9 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đổi về hôm nay: bấm nút "Hôm nay" nếu có, không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
+  // Đặt ngày hiển thị thành iso: với hôm nay thì bấm nút "Hôm nay" nếu có (nút này chỉ đưa về hôm nay), không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
   function setToday(iso) {
-    const btn = findExact(/^hom nay$/);
+    const btn = iso === todayIso() ? findExact(/^hom nay$/) : null;
     if (btn) { btn.click(); return true; }
     const inp = dateInputs()[0];
     if (inp) {
@@ -142,6 +142,20 @@
   }
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
+  // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
+  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
+  function allRoutesShown() {
+    const bang = document.querySelector('table');
+    const mep = bang ? bang.getBoundingClientRect().top : Infinity;
+    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
+      if (!visible(el) || el.closest('table')) continue;
+      if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
+      const t = norm(el.textContent);
+      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
+    }
+    return false;
+  }
+
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
       if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
@@ -223,23 +237,25 @@
   }
 
   // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
-  async function prepareVexere() {
+  async function prepareVexere(ngayDich) {
     if (onLoginPage()) return problem('login', LOGIN_MSG);
 
-    const today = todayIso();
-    if (pageDate() !== today) {
-      if (!setToday(today)) {
-        return problem('date_failed', 'Không tìm thấy ô chọn ngày hoặc nút "Hôm nay" trên trang Vexere. Mở đúng trang Điều hành xe rồi thử lại.');
+    // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
+    const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
+    if (pageDate() !== dich) {
+      if (!setToday(dich)) {
+        return problem('date_failed', `Không tìm thấy ô chọn ngày trên trang Vexere để đổi sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại.`);
       }
-      await waitReady(() => pageDate() === today);
+      await waitReady(() => pageDate() === dich);
       if (onLoginPage()) return problem('login', LOGIN_MSG);
       const sau = pageDate();
-      if (sau !== today) {
+      if (sau !== dich) {
         const dang = sau ? vnDate(sau) : 'không xác định';
-        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.`);
+        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang ${vnDate(dich)}. Chọn ngày ${vnDate(dich)} trên trang rồi thử lại.`);
       }
     }
 
+    if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);
@@ -273,9 +289,9 @@
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
   }
 
-  window.__tmsTabRead = async () => {
+  window.__tmsTabRead = async (ngay) => {
     if (onVexere()) {
-      const loi = await prepareVexere();
+      const loi = await prepareVexere(ngay);
       if (loi) return loi;
     }
     return readPage();

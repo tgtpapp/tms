@@ -23,7 +23,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
   - Tuyến: nếu đang lọc một tuyến thì chọn **Tất cả tuyến**. Trang không có bộ lọc tuyến thì bỏ qua.
   - Chờ bảng tải xong (tối đa 6 giây cho mỗi bước) rồi mới bóc chữ.
   - Nếu không đổi được, tiện ích dừng và báo lý do thay vì đọc sai ngày: hết phiên đăng nhập, không tìm thấy ô ngày, không đổi được ngày, không tìm thấy mục "Tất cả tuyến".
-- **Xử lý**: đọc tab Vexere (ưu tiên tab có chữ "vexere", rồi tab dùng gần nhất), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
+- **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
 - **Chỉ thêm mới**: chuyến chưa có được tạo qua `add_extra_trip` và xếp xe / lái xe qua `import_schedule`. Chuyến đã có, khác xe hoặc lái, hoặc đã hủy chỉ được báo lại; không sửa, không xóa.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
 

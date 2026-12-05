@@ -100,7 +100,10 @@ var msg = (e) => e instanceof Error ? e.message : String(e);
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today) {
   const P = parseVexere(text);
-  if (!P.items.length) throw new Error("Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i.");
+  if (!P.items.length) {
+    const mau = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+    throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
+  }
   const ngay = P.ngay || today;
   const out = { ngay, moi: 0, da_co: 0, can_sua: [], khong_khop: [], loi: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);

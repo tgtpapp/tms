@@ -25,6 +25,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
   - Nếu không đổi được, tiện ích dừng và báo lý do thay vì đọc sai ngày: hết phiên đăng nhập, không tìm thấy ô ngày, không đổi được ngày, không tìm thấy mục "Tất cả tuyến".
 - **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
 - **Chỉ thêm mới**: chuyến chưa có được tạo qua `add_extra_trip` và xếp xe / lái xe qua `import_schedule`. Chuyến đã có, khác xe hoặc lái, hoặc đã hủy chỉ được báo lại; không sửa, không xóa.
+- **Vé (tab Hành khách)**: sau khi đọc lịch, tiện ích mở từng chuyến trong ngày chưa xuất bến, đọc bảng **Hành khách** (ghế, tên, SĐT, tiền, trạng thái) rồi đồng bộ qua `sync_vexere_tickets`. Chuyến khớp theo giờ + tuyến + chiều; khớp không đúng một chuyến thì bỏ qua và báo. Đọc thiếu dòng hoặc gặp trạng thái lạ thì **không đồng bộ chuyến đó**, để không hủy nhầm vé. Chuyến đã xuất bến không đồng bộ vé nữa. Vé được nhận diện theo chuyến + ghế + SĐT (không dùng mã vé). Điểm đón / trả không được đồng bộ. Tài khoản đăng nhập cần quyền bán vé (`sell.add`), nếu thiếu sẽ báo lỗi trong kết quả.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
 
 ## Giới hạn cần biết

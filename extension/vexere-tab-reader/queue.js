@@ -5,7 +5,8 @@
 // - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
-import { candidateTabs, readTab, fail, hintNgays, hintTab } from './reader.js';
+import { candidateTabs, readTab, readTickets, fail, hintNgays, hintTab } from './reader.js';
+import { syncVeDoc } from './lib/ticketSync.js';
 
 const SESSION = 'session';
 const LAST = 'lastLog';
@@ -142,6 +143,15 @@ function chuaCoLich(ngay) {
     can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
 }
 
+/** Cộng kết quả vé của nhiều ngày */
+function sumVe(parts) {
+  const ves = parts.map((p) => p.ve).filter(Boolean);
+  if (!ves.length) return undefined;
+  const tong = (k) => ves.reduce((a, v) => a + (Number(v[k]) || 0), 0);
+  return { moi: tong('moi'), cap_nhat: tong('cap_nhat'), huy: tong('huy'), giu_nguyen: tong('giu_nguyen'), bo_qua_xuat_ben: tong('bo_qua_xuat_ben'),
+    khong_khop: ves.flatMap((v) => v.khong_khop ?? []), loi: ves.flatMap((v) => v.loi ?? []) };
+}
+
 /** Gộp kết quả nhiều ngày thành một kết quả để báo về khung chat */
 function gopNgay(parts) {
   const ngays = parts.map((p) => p.ngay).sort();
@@ -153,6 +163,7 @@ function gopNgay(parts) {
     chua_co_lich: chua.length === parts.length, ngay_chua: chua,
     khong_huy: false, moi: tong('moi'), mo_lai: tong('mo_lai'), da_co: tong('da_co'), bo_sung: tong('bo_sung'), cap_nhat: tong('cap_nhat'),
     can_sua: gom('can_sua'), khong_khop: gom('khong_khop'), loi: gom('loi'), huy: gom('huy'), giu_ve: gom('giu_ve'),
+    ve: sumVe(parts),
   };
 }
 
@@ -173,6 +184,12 @@ async function readAndImport(s, hint) {
   return gopNgay(parts);
 }
 
+/** Đồng bộ vé của các chuyến trong ngày từ tab Hành khách (đọc tab rồi đối chiếu với TMS). */
+async function syncVeNgay(s, tab, ngay) {
+  const doc = await readTickets(tab, ngay);
+  return syncVeDoc(makeDb(s), doc, ngay);
+}
+
 async function readOneDay(s, hint, ngay) {
   const homNay = todayVn();
   const tuongLai = !!ngay && ngay !== homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
@@ -185,7 +202,11 @@ async function readOneDay(s, hint, ngay) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
       // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé) được hủy; chuyến đã xuất bến thì khóa
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      const ket = await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      // Vé của từng chuyến trong ngày (tab Hành khách). Lỗi đọc vé không làm hỏng kết quả lịch.
+      ket.ve = await syncVeNgay(s, tab, ngay ?? homNay)
+        .catch((e) => ({ moi: 0, cap_nhat: 0, huy: 0, giu_nguyen: 0, bo_qua_xuat_ben: 0, khong_khop: [], loi: [`Vé: ${String(e?.message ?? e).split(' [')[0]}`] }));
+      return ket;
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }
@@ -205,7 +226,8 @@ async function handle(s, cmd) {
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
     await log(result.chua_co_lich
       ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
-      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`
+        + (result.ve ? ` Vé: thêm ${result.ve.moi}, cập nhật ${result.ve.cap_nhat}, hủy ${result.ve.huy}, lỗi ${result.ve.loi.length}.` : ''));
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
     await patchCmd(s, cmd.id, '', { status: 'loi', error: text });

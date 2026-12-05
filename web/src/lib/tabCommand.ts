@@ -26,6 +26,10 @@ export interface TabCmdResult {
   can_sua: string[];
   khong_khop: string[];
   loi: string[];
+  ve?: {                    // vé của các chuyến trong ngày (tab Hành khách)
+    moi: number; cap_nhat: number; huy: number; giu_nguyen: number; bo_qua_xuat_ben: number;
+    khong_khop: string[]; loi: string[];
+  };
 }
 
 interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null; error: string | null }
@@ -118,6 +122,12 @@ function chiTietKetQua(r: TabCmdResult): string[] {
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
   if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);
   if (r.loi.length) lines.push(`Lỗi: ${r.loi.join('; ')}.`);
+  if (r.ve) {
+    const v = r.ve;
+    lines.push(`Vé: thêm ${v.moi}, cập nhật ${v.cap_nhat}, hủy ${v.huy}, giữ nguyên ${v.giu_nguyen}, bỏ qua ${v.bo_qua_xuat_ben} chuyến đã xuất bến.`);
+    if (v.khong_khop.length) lines.push(`Vé chưa đồng bộ vì không khớp chuyến: ${v.khong_khop.join('; ')}.`);
+    if (v.loi.length) lines.push(`Lỗi vé: ${v.loi.join('; ')}.`);
+  }
   return lines;
 }
 

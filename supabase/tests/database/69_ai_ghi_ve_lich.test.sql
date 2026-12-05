@@ -134,10 +134,10 @@ select is((select count(*)::int from public.ai_actions where reverted_at is not 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b1c1","role":"authenticated"}';
 create temp table res3 as select public.ai_apply(jsonb_build_array(
-  jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'ghe', 'B1',
+  jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'ghe', 'B2',
                      'trang_thai', 'giu_cho', 'sdt', '0901234567')), '[]') as r;
 select is((select r -> 've' ->> 'saved' from res3), '1', 'Ghi vé giữ chỗ cho khách mới');
-select is((select count(*)::int from public.seat_inventory where status = 'giu_cho'), 2, 'Ghế B01 giữ chỗ cho khách mới');
+select is((select count(*)::int from public.seat_inventory where status = 'giu_cho'), 2, 'Ghế B02 giữ chỗ cho khách mới');
 select lives_ok(format($$ select public.ai_undo(%L) $$, (select r ->> 'action_id' from res3)), 'Hoàn tác lần ghi vé vừa rồi');
 reset role;
 select is((select count(*)::int from public.seat_inventory where status = 'giu_cho'), 1, 'Hoàn tác: xóa vé vừa ghi, vé cũ giữ nguyên');
@@ -150,7 +150,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b1c1","r
 create temp table res2 as select public.ai_apply(jsonb_build_array(
   jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'ghe', 'B2',
                      'trang_thai', 'giu_cho', 'sdt', '0901234568')), '[]') as r;
-select is((select r -> 've' ->> 'saved' from res2), '1', 'Ghi vé giữ chỗ thứ hai');
+select is((select r -> 've' ->> 'saved' from res2), '1', 'Ghi vé giữ chỗ thứ hai vào ghế vừa hoàn tác');
 select is(public.pay_booking((select booking_id from public.seat_inventory where seat_label = 'B02' and status = 'giu_cho'), null, 'tien_mat'), 150000::bigint,
   'Thu tiền vé giữ chỗ: ghi đủ tiền vé');
 select throws_ok(format($$ select public.ai_undo(%L) $$, (select r ->> 'action_id' from res2)), '22023', null,

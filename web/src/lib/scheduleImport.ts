@@ -105,7 +105,7 @@ function splitCsv(line: string): string[] {
 /** Trang "Điều hành xe" của Vexere (bôi đen toàn trang, sao chép, dán vào) */
 export function parseVexere(txt: string): Parsed {
   // Tên tuyến và dòng "N Chuyến (...)" có thể bị dính liền khi sao chép từ các thẻ nằm cạnh nhau: tách lại thành hai dòng
-  const T = String(txt ?? '').replace(/\r/g, '').replace(/([^\s\n])(\d+\s+Chuyến\s*\()/g, '$1\n$2');
+  const T = String(txt ?? '').replace(/\r/g, '').replace(/([^\s\d])(\d+\s+Chuyến\s*\()/g, '$1\n$2');
   const L = T.split('\n').map((x) => x.trim());
   const warn: string[] = [];
   const hdr: Record<string, { n: number; h: number }> = {};
@@ -115,20 +115,32 @@ export function parseVexere(txt: string): Parsed {
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number };
   const out: Cur[] = [];
   let route = '';
+  let cand = '';   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
   let cur: Cur | null = null;
+  const isRouteName = (x: string) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
   const nextNon = (i: number) => { let k = i + 1; while (k < L.length && !L[k]) k++; return k < L.length ? L[k] : ''; };
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
     if (!s) continue;
     if (chon.test(s)) { cur = null; continue; }
     // dòng ngay trước "Chọn loại xe" (giao diện cũ) hoặc ngay trước dòng "N Chuyến (...)" (giao diện mới, ô chọn không có chữ) là tên tuyến
-    if (chon.test(nextNon(i)) || /^\d+\s+Chuyến\s*\(/i.test(nextNon(i))) { route = s; cur = null; continue; }
+    if (chon.test(nextNon(i))) { route = s; cand = s; cur = null; continue; }
+    if (isRouteName(s)) cand = s;
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
-    if (h && route) { hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) }; continue; }
+    if (h) {
+      // Tên tuyến: dòng "X - Y" gần nhất; nếu không có thì dòng không trống ngay trước (giao diện cũ)
+      const prev = L.slice(0, i).reverse().find((x) => x) ?? '';
+      if (cand) route = cand;
+      else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      cand = '';
+      if (route) hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
+      cur = null;
+      continue;
+    }
     const t = s.match(tmRe);
     if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0 }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
     if (!cur || cur.fin) continue;

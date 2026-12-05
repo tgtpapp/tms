@@ -6,7 +6,7 @@ var norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
 var routeKey = (s) => norm(s).replace(/\b(bx|ben xe)\b/g, " ").replace(/[⇄→⇒>–—-]+/g, "|").replace(/\s*\|\s*/g, "|").replace(/\s+/g, " ").trim();
 var plateKey = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 function parseVexere(txt) {
-  const T = String(txt ?? "").replace(/\r/g, "");
+  const T = String(txt ?? "").replace(/\r/g, "").replace(/([^\s\n])(\d+\s+Chuyến\s*\()/g, "$1\n$2");
   const L = T.split("\n").map((x) => x.trim());
   const warn = [];
   const hdr = {};

@@ -259,9 +259,15 @@
   // ---------- Bóc chữ ----------
   function readPage() {
     const tables = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).length;
-    const parts = [];
-    walk(document.body || document.documentElement, parts);
-    const lines = parts.join('').split('\n').map((l) => l.split('\t').map((s) => s.replace(/\s+/g, ' ').trim()).join('\t').trim());
+    // Giống bôi đen toàn trang rồi Ctrl+C: trình duyệt tự xuống dòng theo bố cục hiển thị (innerText).
+    // Nếu không lấy được chữ thì dùng cách bóc chữ dự phòng (walk).
+    let raw = String(document.body?.innerText ?? '');
+    if (!raw.trim()) {
+      const parts = [];
+      walk(document.body || document.documentElement, parts);
+      raw = parts.join('');
+    }
+    const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };

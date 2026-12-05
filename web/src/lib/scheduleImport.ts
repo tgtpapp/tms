@@ -104,7 +104,8 @@ function splitCsv(line: string): string[] {
 
 /** Trang "Điều hành xe" của Vexere (bôi đen toàn trang, sao chép, dán vào) */
 export function parseVexere(txt: string): Parsed {
-  const T = String(txt ?? '').replace(/\r/g, '');
+  // Tên tuyến và dòng "N Chuyến (...)" có thể bị dính liền khi sao chép từ các thẻ nằm cạnh nhau: tách lại thành hai dòng
+  const T = String(txt ?? '').replace(/\r/g, '').replace(/([^\s\n])(\d+\s+Chuyến\s*\()/g, '$1\n$2');
   const L = T.split('\n').map((x) => x.trim());
   const warn: string[] = [];
   const hdr: Record<string, { n: number; h: number }> = {};

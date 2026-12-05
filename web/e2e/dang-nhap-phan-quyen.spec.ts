@@ -628,6 +628,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 5k. Điều hành: thêm nốt 07:00 → tự tạo chuyến; xếp xe + lái xe (có cảnh báo → ghi lý do)
   await page.getByRole('button', { name: 'Điều hành', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Nhắn tin cho AI để lưu vé' })).toBeVisible();
   // Nhập lịch dán từ Vexere: đọc tuyến / giờ / xe / lái xe, xem trước (chưa có chuyến → tạo chuyến mới), không áp dụng
   await page.getByRole('button', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
   const vxDay = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -731,6 +732,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // sơ đồ ghế trải gần hết bề ngang màn hình (không co về một nửa)
   const grid = (await page.locator('.vx-seats').first().boundingBox())!;
   expect(grid.width).toBeGreaterThan(300);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // 5m2. Nhắn tin cho AI để lưu vé: mở khung chat trong cửa sổ nổi; CI không có khóa AI → báo rõ, không treo
+  await page.getByRole('button', { name: 'Nhắn tin cho AI để lưu vé' }).click();
+  const aiDlg = page.getByRole('dialog', { name: 'Nhắn tin cho AI để lưu vé' });
+  await expect(aiDlg).toBeVisible();
+  await expect(aiDlg.getByText(/Dán nội dung vé hoặc tin khách gửi vào ô dưới rồi gửi/)).toBeVisible();
+  await aiDlg.getByLabel('Nội dung vé hoặc lịch chạy gửi cho AI')
+    .fill('Khách chị Lan 0912345678 ghế A02 ngày mai chuyến 07:00 Hố Nai - Vũng Tàu, đã thanh toán');
+  await aiDlg.getByRole('button', { name: 'Gửi', exact: true }).click();
+  await expect(aiDlg.getByText(/Chưa cấu hình khóa AI trên máy chủ/)).toBeVisible({ timeout: 30_000 });
+  // Điện thoại 390px: khung chat vừa màn hình, không tràn ngang
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const aiFoot = (await aiDlg.locator('.ai-textarea').boundingBox())!;
+  expect(aiFoot.x + aiFoot.width).toBeLessThanOrEqual(390);
+  await aiDlg.getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(aiDlg).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('tab', { name: /^Hành khách/ }).click();
   await expect(page.getByText('Chị Lan')).toBeVisible();

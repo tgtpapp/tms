@@ -1288,7 +1288,7 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-table thead { display: none; }
   .rep-table tbody { display: flex; flex-direction: column; gap: 10px; }
   .rep-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 12px;
-    grid-template-areas: "code code tien" "date xe km" "nd nd nd" "gara gara act";
+    grid-template-areas: "code code tien" "date xe km" "nd nd nd" "gara gara gara" "act act act";
     border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
   .rep-table tbody tr:nth-child(even) td, .rep-table tbody tr:hover td { background: none; }
   .rep-table td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -1297,7 +1297,8 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-table .c-date { grid-area: date; } .rep-table .c-xe { grid-area: xe; } .rep-table .c-km { grid-area: km; }
   .rep-table .c-nd { grid-area: nd; font-size: .95rem; padding-top: 6px; border-top: 1px dashed var(--line); }
   .rep-table .c-gara { grid-area: gara; } .rep-table .c-gara:empty::before, .rep-table .c-km:empty::before { content: none; }
-  .rep-table .c-act { grid-area: act; display: flex; justify-content: flex-end; align-items: end; gap: 6px; }
+  .rep-table .c-act { grid-area: act; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+  .rep-table .c-act .btn { white-space: nowrap; }
 }
 /* Phiếu sửa chữa A4 */
 .rp-print .rp-head { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #000; padding-bottom: 8px; }

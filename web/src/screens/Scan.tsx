@@ -13,7 +13,7 @@ import { ensurePath, resetFolders } from '../lib/dispatchPapers';
 import { drive } from '../lib/drive';
 import { bytesToBase64 } from '../lib/pdfMaker';
 import {
-  FILTERS, MAX, buildFiles, cv, detectEx, docName, docPath, fit, fullQuad, gridFromQuad, lenhHour, lenhWarnings, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
+  FILTERS, MAX, buildBlobs, buildFiles, cv, nameBlobs, detectEx, docName, docPath, fit, fullQuad, gridFromQuad, lenhHour, lenhWarnings, loadImage, persist, quadOk, refine, render, restore, rotate, ruleApplies, safeName, thumbOf, toBlob,
   type DocRead, type Filter, type Fmt, type Page, type Pt, type Quad, type RouteRow,
 } from '../lib/scan';
 import { errMsg, fetchAll, supabase } from '../lib/supabase';
@@ -26,9 +26,11 @@ const defaultName = () => { const n = new Date(), p = (x: number) => String(x).p
 const b64 = async (c: HTMLCanvasElement, q = 0.85) => bytesToBase64(new Uint8Array(await (await toBlob(c, 'image/jpeg', q)).arrayBuffer()));
 
 /** Một lượt lưu hồ sơ chạy ngầm: trang đã chụp lại sẵn, không phụ thuộc màn hình đang scan */
-type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string; lenh?: boolean; doc?: Promise<{ v: DocRead; by: string }> };
+type SaveJob = { id: number; pages: Page[]; name: string; folder: string; fmt: Fmt; quality: number; n: number; label: string; lenh?: boolean; doc?: Promise<{ v: DocRead; by: string }>; prep?: Promise<{ blob: Blob; mime: string }[]> };
 /** Tối đa 3 lần gọi AI đọc trang cùng lúc cho các lượt lưu nền (chạy sớm ngay khi xếp hàng, không chờ lượt trước lưu xong) */
 const aiSlot = limiter(3);
+/** Tối đa 2 lượt dựng PDF/ảnh sẵn cùng lúc, chồng với việc tải lên của lượt trước */
+const prepSlot = limiter(2);
 
 export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }: {
   canSave: boolean; canAI: boolean; canLenh?: boolean; forTrip?: { id: string; label: string }; onDone?: () => void;
@@ -217,6 +219,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   function queueSave(job: SaveJob) {
     // Chưa chọn thư mục: AI đọc trang đầu ngay lúc xếp hàng, song song với việc chụp và các lượt trước
     if (canAI && !job.folder && !job.lenh && !job.doc) { job.doc = aiSlot(() => readDoc(job.pages[0]!)); job.doc.catch(() => { /* lỗi được báo khi lưu */ }); }
+    if (!job.lenh && !job.prep) { job.prep = prepSlot(() => buildBlobs(job.pages, job.fmt, job.quality)); job.prep.catch(() => { /* lỗi được báo khi lưu */ }); }
     setBgRunning((x) => x + 1);
     bgChain.current = bgChain.current.then(async () => {
       try { await runSave(job); }
@@ -224,7 +227,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       finally { setBgRunning((x) => x - 1); }
     });
   }
-  function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave({ ...job, doc: undefined }); }
+  function retrySave(job: SaveJob) { setBgFailed((l) => l.filter((x) => x.id !== job.id)); queueSave({ ...job, doc: undefined, prep: undefined }); }
   /** Một lượt lưu (chạy nền): AI xếp thư mục nếu chưa chọn, tạo tệp, tải lên Drive. Không đụng màn hình đang scan. */
   /** Lái xe: gửi trang lệnh vận chuyển để máy chủ đọc và lưu theo quy tắc yymmddhh (chạy nền, thử lại được nếu lỗi) */
   async function runLenh(job: SaveJob): Promise<void> {
@@ -242,7 +245,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
     if (!fd && canAI) {   // chưa chọn thư mục: AI đọc trang đầu, là Lệnh vận chuyển / Hợp đồng thì tự đặt tên + thư mục
       try { const r = await ruleFor(nm, fd, (await (job.doc ?? readDoc(job.pages[0]!))).v); if (r) { nm = r.name || nm; fd = r.folder; if (r.label) label = r.label; warnings = r.warnings; } } catch { /* AI lỗi: lưu vào thư mục gốc */ }
     }
-    const out = await buildFiles(job.pages, nm, job.fmt, job.quality), safe = safeName(nm);
+    const out = nameBlobs(await (job.prep ?? buildBlobs(job.pages, job.fmt, job.quality)), nm, job.fmt), safe = safeName(nm);
     const note = `Scan tài liệu · ${job.n} trang${warnings.length ? ` · ⚠ ${warnings.join('; ')}` : ''}`;
     for (const f of out) {
       const base = f.name.replace(/\.[^.]+$/, '');

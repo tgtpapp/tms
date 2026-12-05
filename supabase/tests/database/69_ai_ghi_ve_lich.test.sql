@@ -121,5 +121,13 @@ select is((select count(*)::int from public.trips), 1, 'Hoàn tác không xóa c
 select is((select count(*)::int from public.seat_inventory), 3, 'Hoàn tác không xóa vé của lần ghi khác');
 select is((select count(*)::int from public.ai_actions where reverted_at is not null), 1, 'Nhật ký AI ghi nhận đã hoàn tác');
 
+-- nhật ký thao tác AI giữ 90 ngày: dọn theo cấu hình nhật ký, không đụng sổ tiền / vé
+reset role;
+insert into public.ai_actions (tenant_id, kind, summary, created_at)
+values ((select id from public.tenants where code = 'nha-xe-c'), 've', 'cũ', now() - interval '200 days');
+select ok(app.svc_purge_audit() >= 1, 'Dọn nhật ký: xóa thao tác AI cũ hơn 90 ngày');
+select is((select count(*)::int from public.ai_actions where tenant_id = (select id from public.tenants where code = 'nha-xe-c')), 2,
+  'Nhật ký 90 ngày: giữ lần ghi hôm nay, xóa bản ghi 200 ngày');
+
 select * from finish();
 rollback;

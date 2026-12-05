@@ -44,7 +44,7 @@ create index ai_actions_ticket_idx on public.ai_actions using gin (ticket_ids);
 alter table public.ai_actions enable row level security;
 create policy ai_actions_read on public.ai_actions for select to authenticated
   using (tenant_id = app.current_tenant_id()
-         and (app.has_permission('ticket.sell') or app.has_permission('trip.manage')));
+         and (app.has_permission('sell.view') or app.has_permission('trip.view')));
 revoke all on public.ai_actions from public, anon, authenticated;
 grant select on public.ai_actions to authenticated;
 grant all on public.ai_actions to service_role;
@@ -116,7 +116,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_tid uuid := app.current_tenant_id();
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.edit') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   if not exists (select 1 from public.vehicle_types where id = p_vehicle_type_id and tenant_id = v_tid) then
@@ -313,7 +313,7 @@ declare
   v_sid uuid;
   v_n int;
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.edit') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   if not exists (select 1 from public.routes where id = p_route_id and tenant_id = v_tid and is_active) then
@@ -492,7 +492,7 @@ declare
   v_t public.trips;
   v_type uuid;
 begin
-  if v_tid is null or not (app.has_permission('ticket.sell') or app.can_issue_order() or app.has_permission('trip.manage')) then
+  if v_tid is null or not (app.has_permission('sell.view') or app.can_issue_order() or app.has_permission('trip.view')) then
     raise exception 'Không có quyền' using errcode = '42501';
   end if;
   if jsonb_typeof(coalesce(p_items, '[]')) <> 'array' then
@@ -577,7 +577,7 @@ declare
   v_price int; v_status text; v_dep bigint; v_phone text; v_name text; v_don text; v_tra text; v_note text;
   v_b uuid; v_sid uuid; v_ve_loi jsonb := '[]'::jsonb; v_ve_saved int := 0;
 begin
-  if v_tid is null or not (app.has_permission('ticket.sell') or app.has_permission('trip.manage') or app.can_issue_order()) then
+  if v_tid is null or not (app.has_permission('sell.add') or app.has_permission('trip.edit') or app.can_issue_order()) then
     raise exception 'Không có quyền' using errcode = '42501';
   end if;
   if jsonb_typeof(v_ve) <> 'array' or jsonb_typeof(v_lich) <> 'array' then
@@ -589,10 +589,10 @@ begin
   if jsonb_array_length(v_ve) + jsonb_array_length(v_lich) = 0 then
     raise exception 'Không có dòng nào để ghi' using errcode = '22023';
   end if;
-  if jsonb_array_length(v_lich) > 0 and not (app.has_permission('trip.manage') or app.can_issue_order()) then
+  if jsonb_array_length(v_lich) > 0 and not (app.has_permission('trip.edit') or app.can_issue_order()) then
     raise exception 'Không có quyền ghi lịch chạy' using errcode = '42501';
   end if;
-  if jsonb_array_length(v_ve) > 0 and not app.has_permission('ticket.sell') then
+  if jsonb_array_length(v_ve) > 0 and not app.has_permission('sell.add') then
     raise exception 'Không có quyền bán vé' using errcode = '42501';
   end if;
 
@@ -617,7 +617,7 @@ begin
       and to_char(t.depart_at at time zone app.tenant_tz(v_tid), 'HH24:MI') = to_char(v_time, 'HH24:MI')
       and t.status = 'mo' limit 1;
     if v_trip is null then
-      if not app.has_permission('trip.manage') then
+      if not app.has_permission('trip.edit') then
         v_lich_loi := v_lich_loi || jsonb_build_array(jsonb_build_object('dong', format('%s %s %s', v_date, to_char(v_time, 'HH24:MI'), e ->> 'tuyen'),
           'loi', 'Không có quyền thêm chuyến vào lịch'));
         continue;
@@ -800,7 +800,7 @@ declare
   v_id uuid;
   v_n int;
 begin
-  if v_tid is null or not (app.has_permission('ticket.sell') or app.has_permission('trip.manage')) then
+  if v_tid is null or not (app.has_permission('sell.edit') or app.has_permission('trip.edit')) then
     raise exception 'Không có quyền' using errcode = '42501';
   end if;
   if p_action_id is null then
@@ -811,10 +811,6 @@ begin
   end if;
   if v_a.id is null then raise exception 'Không có lần ghi nào để hoàn tác' using errcode = 'P0002'; end if;
   if v_a.reverted_at is not null then raise exception 'Lần ghi này đã hoàn tác' using errcode = '22023'; end if;
-  if not (app.has_permission('ticket.sell') or app.has_permission('trip.manage')) then
-    raise exception 'Không có quyền' using errcode = '42501';
-  end if;
-
   -- vé: chỉ hoàn tác vé chưa thu tiền, chưa lên xe, chưa in; còn thì báo lại
   foreach v_id in array coalesce(v_a.ticket_ids, '{}') loop
     if exists (select 1 from public.seat_inventory s where s.tenant_id = v_tid and s.id = v_id

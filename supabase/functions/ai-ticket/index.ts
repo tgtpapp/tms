@@ -62,9 +62,9 @@ async function readPerms(client: { rpc: (fn: string) => PromiseLike<{ data: unkn
   if (error) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
   const list = new Set((Array.isArray(data) ? data : []).map((x: unknown) => String(x)));
   return {
-    ticketSell: list.has('ticket.sell'),
-    tripManage: list.has('trip.manage'),
-    orderAdd: list.has('order.add'),
+    ticketSell: list.has('sell.add'),
+    tripManage: list.has('trip.edit'),
+    orderAdd: list.has('order.add') || list.has('trip.edit'),
     tripEdit: list.has('trip.edit'),
   };
 }

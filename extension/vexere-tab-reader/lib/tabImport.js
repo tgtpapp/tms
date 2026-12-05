@@ -1,0 +1,182 @@
+// Sinh tự động từ web/src/lib/tabImport.ts bằng "npm run build:ext". Không sửa tay.
+
+// src/lib/scheduleImport.ts
+var pad = (n) => String(n).padStart(2, "0");
+var norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+var routeKey = (s) => norm(s).replace(/\b(bx|ben xe)\b/g, " ").replace(/[⇄→⇒>–—-]+/g, "|").replace(/\s*\|\s*/g, "|").replace(/\s+/g, " ").trim();
+var plateKey = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+function parseVexere(txt) {
+  const T = String(txt ?? "").replace(/\r/g, "");
+  const L = T.split("\n").map((x) => x.trim());
+  const warn = [];
+  const hdr = {};
+  const cnt = {};
+  const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
+  const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : "";
+  const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
+  const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
+  const chon = /^Chọn loại xe$/i;
+  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const out = [];
+  let route = "";
+  let cur = null;
+  const nextNon = (i) => {
+    let k = i + 1;
+    while (k < L.length && !L[k]) k++;
+    return k < L.length ? L[k] : "";
+  };
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i];
+    if (!s) continue;
+    if (chon.test(s)) {
+      cur = null;
+      continue;
+    }
+    if (chon.test(nextNon(i))) {
+      route = s;
+      cur = null;
+      continue;
+    }
+    const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
+    if (h && route) {
+      hdr[route] = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
+      continue;
+    }
+    const t = s.match(tmRe);
+    if (t && route) {
+      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: "", lai: "", fin: false, huy: false, cho: 0 };
+      out.push(cur);
+      cnt[route] = (cnt[route] ?? 0) + 1;
+      continue;
+    }
+    if (!cur || cur.fin) continue;
+    if (/^(đã\s*)?hủy\b/i.test(s)) {
+      cur.huy = true;
+      continue;
+    }
+    if (plateRe.test(s)) {
+      cur.bks = s;
+      continue;
+    }
+    const gh = s.match(/^(?:Ghế ngồi|Giường nằm|Limousine)\s+(\d+)\s*(chỗ|giường)/i);
+    if (gh) {
+      cur.cho = +gh[1];
+      continue;
+    }
+    if (/^\d+%\s*\(\s*\d+\s*vé/i.test(s)) {
+      if (/hủy/i.test(s.slice(s.indexOf(")") + 1))) cur.huy = true;
+      cur.fin = true;
+      continue;
+    }
+    if (NOISE.test(s)) continue;
+    if (!cur.lai) cur.lai = s;
+  }
+  for (const r of Object.keys(hdr)) {
+    const p = cnt[r] ?? 0, H = hdr[r];
+    if (p !== H.n && p !== H.n - H.h) warn.push(`Tuy\u1EBFn ${r}: \u0111\u1ECDc \u0111\u01B0\u1EE3c ${p} chuy\u1EBFn nh\u01B0ng Vexere ghi ${H.n} chuy\u1EBFn${H.h ? ` (${H.h} h\u1EE7y)` : ""}. C\xF3 th\u1EC3 d\xE1n thi\u1EBFu ho\u1EB7c \u0111ang \u1EA9n chuy\u1EBFn.`);
+  }
+  const routes = Object.keys(cnt).length;
+  if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
+  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
+  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy: out.length - items.length };
+}
+
+// src/lib/routes.ts
+var SEP = /\s+([-–—])\s+/;
+function reverseName(s) {
+  const sep = SEP.exec(s)?.[1];
+  if (!sep) return s;
+  return s.split(SEP).filter((_x, i) => i % 2 === 0).reverse().join(` ${sep} `);
+}
+function dirName(r, d) {
+  if (!r) return "";
+  return d === "ve" ? r.name_ve?.trim() || reverseName(r.name) : r.name;
+}
+
+// src/lib/tabImport.ts
+var TZ = "Asia/Ho_Chi_Minh";
+var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+var msg = (e) => e instanceof Error ? e.message : String(e);
+var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
+async function importNewTrips(text, db, today) {
+  const P = parseVexere(text);
+  if (!P.items.length) throw new Error("Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i.");
+  const ngay = P.ngay || today;
+  const out = { ngay, moi: 0, da_co: 0, can_sua: [], khong_khop: [], loi: [] };
+  const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
+  if (!items.length) return out;
+  const [routes, trips, vehicles, staff, crew] = await Promise.all([
+    db.select("routes", "id, name, name_ve", { is_active: true }),
+    db.select("trips", "id, route_id, direction, depart_at, vehicle_id, status", { service_date: ngay }),
+    db.select("vehicles", "id, plate", { is_active: true }),
+    db.select("staff_members", "id, full_name, position", { is_active: true }),
+    db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
+  ]);
+  const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
+  const findRoute = (t) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const findVeh = (bks) => bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null;
+  const findEmp = (n) => {
+    if (!n) return null;
+    const c = staff.filter((s) => norm(s.full_name) === norm(n));
+    const drivers = c.filter((s) => s.position === "lai_xe");
+    return drivers.length === 1 ? drivers[0] : c.length === 1 ? c[0] : null;
+  };
+  const plan = [];
+  for (const it of items) {
+    const label = `${it.gio} ${it.tuyen}`;
+    const route = findRoute(it.tuyen);
+    if (!route) {
+      out.khong_khop.push(label);
+      continue;
+    }
+    const hit = trips.find((t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+    const v = findVeh(it.bks);
+    const e = findEmp(it.lai);
+    if (hit) {
+      if (hit.status !== "mo") {
+        out.can_sua.push(`${label} (chuy\u1EBFn \u0111\xE3 h\u1EE7y)`);
+        continue;
+      }
+      const sameVeh = !v || hit.vehicle_id === v.id;
+      const sameDrv = !e || crew.find((c) => c.trip_id === hit.id)?.staff_id === e.id;
+      if (sameVeh && sameDrv) out.da_co++;
+      else out.can_sua.push(`${label} (${[!sameVeh && "kh\xE1c xe", !sameDrv && "kh\xE1c l\xE1i xe"].filter(Boolean).join(", ")})`);
+      continue;
+    }
+    try {
+      const tripId = await db.rpc("add_extra_trip", { p_route_id: route.id, p_direction: route.dir, p_date: ngay, p_time: it.gio, p_note: null });
+      out.moi++;
+      plan.push({ trip_id: tripId, vehicle_id: v?.id ?? null, driver1: e?.id ?? null, label });
+    } catch (err) {
+      out.loi.push(`${label}: ${msg(err)}`);
+    }
+  }
+  const assign = plan.filter((p) => p.vehicle_id || p.driver1);
+  if (assign.length) {
+    try {
+      const res = await db.rpc("import_schedule", {
+        p_rows: assign.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+        p_src: "Tab Vexere"
+      });
+      for (const x of res) {
+        if (!x.ok) out.loi.push(`${assign.find((p) => p.trip_id === x.trip_id)?.label ?? "chuy\u1EBFn"}: ${x.error ?? "l\u1ED7i"}`);
+      }
+    } catch (err) {
+      out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
+    }
+  }
+  return out;
+}
+function summarizeImport(r) {
+  const d = r.ngay.split("-");
+  const parts = [`L\u1ECBch ng\xE0y ${d[2]}/${d[1]}/${d[0]}: th\xEAm m\u1EDBi ${r.moi} chuy\u1EBFn, b\u1ECF qua ${r.da_co} chuy\u1EBFn \u0111\xE3 c\xF3`];
+  if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
+  if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp tuy\u1EBFn trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);
+  if (r.loi.length) parts.push(`${r.loi.length} l\u1ED7i: ${r.loi.slice(0, 3).join("; ")}`);
+  return parts.join(". ") + ".";
+}
+export {
+  importNewTrips,
+  summarizeImport,
+  todayVn
+};

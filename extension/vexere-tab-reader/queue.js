@@ -1,0 +1,167 @@
+// TMS - Đọc lịch từ tab khác: nghe hàng đợi extension_commands và tự thực thi trên máy văn phòng.
+// - Đăng nhập bằng tài khoản TMS (popup). Chỉ giữ refresh token trong chrome.storage.local, không có khóa bí mật.
+// - Lấy lệnh 'cho' (cũ nhất trước), giành quyền bằng cập nhật có điều kiện (status = 'cho'), đọc tab Vexere,
+//   nhập chuyến mới bằng lib/tabImport.js (cùng logic với web), rồi ghi 'xong' hoặc 'loi' kèm kết quả.
+// - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
+import { CONFIG } from './config.js';
+import { importNewTrips, todayVn } from './lib/tabImport.js';
+import { readByHint } from './reader.js';
+
+const SESSION = 'session';
+const LAST = 'lastLog';
+const STALE_MS = 2 * 60_000;
+
+const KEY_HDR = { apikey: CONFIG.key, 'Content-Type': 'application/json' };
+
+export async function getSession() {
+  return (await chrome.storage.local.get(SESSION))[SESSION] ?? null;
+}
+async function setSession(s) {
+  if (s) await chrome.storage.local.set({ [SESSION]: s });
+  else await chrome.storage.local.remove(SESSION);
+}
+export async function getLastLog() {
+  return (await chrome.storage.local.get(LAST))[LAST] ?? null;
+}
+async function log(text) {
+  await chrome.storage.local.set({ [LAST]: { at: new Date().toISOString(), text } });
+}
+
+/** Đăng nhập bằng cùng cách với màn đăng nhập của web: mã nhà xe + SĐT (hoặc email) + mật khẩu. */
+export async function signIn(tenantCode, account, password) {
+  const id = account.trim();
+  const code = (tenantCode || CONFIG.tenantCode).trim().toLowerCase();
+  if (!id) throw new Error('Nhập số điện thoại hoặc email.');
+  if (!id.includes('@') && !code) throw new Error('Nhập mã nhà xe.');
+  const email = id.includes('@') ? id : `${id.replace(/\s+/g, '')}.${code}@${CONFIG.loginEmailDomain}`.toLowerCase();
+  const res = await fetch(`${CONFIG.url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: KEY_HDR,
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const sai = id.includes('@') ? 'Sai email hoặc mật khẩu.' : 'Sai mã nhà xe, số điện thoại hoặc mật khẩu.';
+    throw new Error(sai);
+  }
+  const j = await res.json();
+  const s = {
+    access_token: j.access_token,
+    refresh_token: j.refresh_token,
+    expires_at: Date.now() + j.expires_in * 1000,
+    user_id: j.user.id,
+    account: id,
+  };
+  await setSession(s);
+  await log('Đã đăng nhập. Tiện ích sẵn sàng nhận lệnh khi Chrome đang mở.');
+  return s;
+}
+
+export async function signOut() {
+  await setSession(null);
+  await log('Đã đăng xuất. Tiện ích không nhận lệnh cho đến khi đăng nhập lại.');
+}
+
+/** Phiên còn hạn thì dùng luôn; sắp hết thì làm mới. Không đăng nhập được lại thì xóa phiên. */
+async function validSession() {
+  const s = await getSession();
+  if (!s) return null;
+  if (s.expires_at - 60_000 > Date.now()) return s;
+  const res = await fetch(`${CONFIG.url}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: KEY_HDR,
+    body: JSON.stringify({ refresh_token: s.refresh_token }),
+  });
+  if (res.status === 400 || res.status === 401) {
+    await setSession(null);
+    await log('Phiên đăng nhập đã hết. Mở biểu tượng tiện ích để đăng nhập lại.');
+    return null;
+  }
+  if (!res.ok) throw new Error(`Không làm mới được phiên (mã ${res.status}).`);
+  const j = await res.json();
+  const n = { ...s, access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000 };
+  await setSession(n);
+  return n;
+}
+
+async function parse(res) {
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message || body?.hint || `Lỗi máy chủ (mã ${res.status}).`);
+  return body;
+}
+
+/** Cầu nối đọc / ghi dữ liệu cho lib/tabImport.js: đi qua REST với token của người đăng nhập (RLS áp dụng) */
+function makeDb(s) {
+  const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
+  return {
+    async select(table, cols, eq) {
+      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
+      return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
+    },
+    async rpc(fn, args) {
+      return parse(await fetch(`${CONFIG.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: hdr(), body: JSON.stringify(args) }));
+    },
+  };
+}
+
+async function patchCmd(s, id, cond, fields) {
+  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?id=eq.${id}${cond}`, {
+    method: 'PATCH',
+    headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}`, Prefer: 'return=representation' },
+    body: JSON.stringify({ ...fields, updated_at: new Date().toISOString() }),
+  });
+  return parse(res);
+}
+
+async function expireStale(s) {
+  const before = new Date(Date.now() - STALE_MS).toISOString();
+  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?status=eq.dang_xu_ly&updated_at=lt.${encodeURIComponent(before)}`, {
+    method: 'PATCH',
+    headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}`, Prefer: 'return=minimal' },
+    body: JSON.stringify({ status: 'loi', error: 'Máy văn phòng dừng giữa chừng. Gửi lại yêu cầu.', updated_at: new Date().toISOString() }),
+  });
+  if (!res.ok) throw new Error(`Không dọn được lệnh treo (mã ${res.status}).`);
+}
+
+async function nextCommand(s) {
+  const rows = await parse(await fetch(
+    `${CONFIG.url}/rest/v1/extension_commands?select=id,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
+    { headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}` } },
+  ));
+  const cmd = rows?.[0];
+  if (!cmd) return null;
+  // Giành quyền: chỉ một máy nhận được (điều kiện status = 'cho')
+  const won = await patchCmd(s, cmd.id, '&status=eq.cho', { status: 'dang_xu_ly', claimed_by: s.user_id });
+  return won?.length ? cmd : null;
+}
+
+async function handle(s, cmd) {
+  try {
+    const read = await readByHint(cmd.hint || 'vexere');
+    const result = await importNewTrips(read.text, makeDb(s), todayVn());
+    await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
+    await log(`Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    await patchCmd(s, cmd.id, '', { status: 'loi', error: text });
+    await log(`Lệnh lỗi: ${text}`);
+  }
+}
+
+let busy = false;
+
+/** Một vòng kiểm tra hàng đợi. Gọi định kỳ từ background.js. */
+export async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    const s = await validSession();
+    if (!s) return;
+    await expireStale(s);
+    const cmd = await nextCommand(s);
+    if (cmd) await handle(s, cmd);
+  } catch (e) {
+    await log(`Không kiểm tra được hàng đợi: ${e instanceof Error ? e.message : String(e)}`).catch(() => {});
+  } finally {
+    busy = false;
+  }
+}

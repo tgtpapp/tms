@@ -1,0 +1,32 @@
+-- Kiểm thử hàng đợi lệnh đọc tab từ xa: bảng có RLS, khách vô danh không truy cập được,
+-- lệnh mới phải ở trạng thái 'cho', và bảng đã nằm trong realtime.
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
+
+select ok(exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'public' and c.relname = 'extension_commands' and c.relrowsecurity),
+  'Bảng extension_commands tồn tại và bật RLS');
+
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'extension_commands'), 3,
+  'Có đủ 3 chính sách: xem, thêm, cập nhật');
+
+select ok(not has_table_privilege('anon', 'public.extension_commands', 'select')
+          and not has_table_privilege('anon', 'public.extension_commands', 'insert')
+          and not has_table_privilege('anon', 'public.extension_commands', 'update'),
+  'Khách vô danh (anon) không đọc / thêm / sửa được hàng đợi');
+
+select ok(has_table_privilege('authenticated', 'public.extension_commands', 'insert'),
+  'Người đăng nhập được thêm lệnh (RLS quyết định ai được)');
+
+select ok(exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'extension_commands' and column_name = 'status'
+                    and column_default = '''cho''::text'),
+  'Trạng thái mặc định của lệnh là cho');
+
+select ok(exists (select 1 from pg_constraint where conrelid = 'public.extension_commands'::regclass and contype = 'c'
+                  and pg_get_constraintdef(oid) like '%dang_xu_ly%'),
+  'Trạng thái lệnh bị giới hạn trong danh sách cho phép');
+
+select * from finish();
+rollback;

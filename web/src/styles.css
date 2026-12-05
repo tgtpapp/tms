@@ -2614,3 +2614,19 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 @media print {
   body .ai-dock { display: none !important; }
 }
+
+/* Khung nhắn tin cho AI để lưu vé (Điều hành / Bán vé) */
+.ai-ticket { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.ai-ticket-msgs { max-height: 56vh; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 10px 12px; }
+.ai-ticket .ai-msg { max-width: 100%; }
+.ai-ticket-body { padding: 6px 8px; max-width: 100%; }
+.ai-ticket-res { display: flex; flex-direction: column; gap: 4px; font-size: .84rem; line-height: 1.45; }
+.ai-ticket-loi { margin: 0; padding-left: 18px; color: var(--danger); font-size: .8rem; }
+.ai-ticket-warn { color: #92400e; font-size: .8rem; }
+.ai-ticket-tbl { max-height: 32vh; overflow: auto; }
+.ai-ticket-tbl table { font-size: .8rem; }
+.ai-ticket .ai-textarea { min-height: 66px; }
+.ai-ticket .ai-compose { justify-content: flex-end; }
+.ai-msg-acts { display: flex; align-items: center; gap: 8px; }
+.seat-dot.giu_cho, .vx-body .seat-dot.giu_cho { background: #fde68a; }
+.vxs.giu_cho { border-color: #f59e0b; background: #fffbeb; }

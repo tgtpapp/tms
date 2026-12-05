@@ -13,5 +13,14 @@ select is(
   'Không hàm nào còn mã quyền cũ'
 );
 
+-- hàm mới của khung nhắn tin AI phải dùng ô quyền mới (sell.* / trip.*)
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app') and p.proname in ('ai_apply', 'ai_undo', 'ai_schedule_preview')
+      and p.prosrc ~ '(sell\.add|sell\.edit|sell\.view|trip\.edit|trip\.view)'),
+  3,
+  'Hàm ghi vé / lịch chạy / hoàn tác dùng ô quyền mới'
+);
+
 select * from finish();
 rollback;

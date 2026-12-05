@@ -663,6 +663,11 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .dh-cell.thieu { background: #fffbeb; border-color: #fcd34d; }
 .dh-cell.huy { opacity: .5; text-decoration: line-through; }
 .dh-cell b { color: var(--primary); }
+.dh-cell .dh-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; width: 100%; }
+.dh-cell .dh-pl { font-weight: 700; white-space: nowrap; }
+.dh-cell .dh-who { display: block; max-width: 100%; word-break: break-word; border-radius: 4px; padding: 0 2px; margin: 0 -2px; }
+.dh-cell .dh-who:hover { background: var(--primary); color: #fff; }
+.dh-cell.dh-cung { outline: 2px solid var(--primary); outline-offset: -1px; box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); }
 .dh-usage { display: grid; gap: 4px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .dh-veh { display: inline-block; margin: 2px 6px 2px 0; }
 .dh-veh::before { content: '●'; margin-right: 3px; color: #16a34a; }

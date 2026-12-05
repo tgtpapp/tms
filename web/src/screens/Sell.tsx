@@ -5,6 +5,7 @@ import { TripColorPicker } from '../components/TripColorPicker';
 import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
+import { AiTicketChat } from '../components/AiTicketChat';
 import { ParcelsScreen } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
@@ -245,6 +246,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     if (key && next) pickTrip(next.id); else setTripId(null);
   };
   const [calOpen, setCalOpen] = useState(true);
+  const [aiChat, setAiChat] = useState(false);
   const [extra, setExtra] = useState<{ key: string; time: string; note: string } | null>(null);
   const [finding, setFinding] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -300,6 +302,10 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         </label>
 
       <div className="sell-routes">
+        {(perms.has('ticket.sell') || canTrip) && <div className="actions mode-bar">
+          <button type="button" className="btn" onClick={() => setAiChat(true)}>Nhắn tin cho AI để lưu vé</button>
+        </div>}
+        {aiChat && <AiTicketChat onClose={() => setAiChat(false)} onChanged={loadBase} />}
         {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
         {seeVe && canGui && (
           <div className="actions mode-bar">

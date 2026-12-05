@@ -77,6 +77,29 @@ export async function readTab(tab, ngay) {
   }
 }
 
+/** Đọc vé của từng chuyến trong ngày (tab Hành khách): bơm content.js, trả { trips: [...] }. ngay (yyyy-mm-dd, tuỳ chọn). */
+export async function readTickets(tab, ngay) {
+  if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [ngay ?? null],
+      func: (n) => (typeof window.__tmsTabTickets === 'function' ? window.__tmsTabTickets(n) : null),
+    });
+    const res = r?.result;
+    if (!res) throw fail('failed', 'Không đọc được vé trên tab kia (trang chưa tải xong hoặc bị chặn).');
+    if (res.error) throw fail(res.error, res.message);
+    return res;
+  } catch (e) {
+    if (e.code) throw e;
+    const raw = String(e?.message ?? e ?? '');
+    if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
+      throw fail('denied', 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).');
+    }
+    throw fail('failed', `Đọc vé trên tab Vexere lỗi: ${raw.slice(0, 200)}`);
+  }
+}
 /** Mọi tab có thể đọc khớp gợi ý (mặc định "vexere"), mới dùng gần nhất trước. Lệnh từ xa thử lần lượt tới khi có lịch. */
 export function candidateTabs(tabs, hint = 'vexere') {
   const h = String(hint || 'vexere').trim().toLowerCase();

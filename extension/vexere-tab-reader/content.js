@@ -274,6 +274,94 @@
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
   }
 
+  // ---------- Đọc vé từng chuyến (tab Hành khách) ----------
+  // Lưới chuyến nằm ở cột trái: mỗi thẻ có giờ "HH:MM". Bấm thẻ → khung chuyến bên phải hiện đầu chuyến và các tab.
+  const GIO = /^\d{2}:\d{2}$/;
+  const HANH_KHACH = /^hanh khach \(\d+\)$/;
+
+  function tripCards() {
+    const out = [];
+    for (const el of document.querySelectorAll('div, span, p, b, strong')) {
+      if (!visible(el) || el.children.length > 2) continue;
+      const gio = el.textContent.trim();
+      if (!GIO.test(gio)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.left > window.innerWidth * 0.3 || r.width > 220) continue;   // chỉ lưới bên trái
+      let card = el;
+      while (card.parentElement && card.parentElement.textContent.trim().startsWith(gio) && card.parentElement.textContent.trim().length < 60) {
+        card = card.parentElement;
+      }
+      if (!out.some((c) => c.card === card)) out.push({ gio, card });
+    }
+    return out;
+  }
+
+  // Đầu chuyến đang mở (giờ + ngày + tuyến), hoặc null
+  function openHeader() {
+    for (const el of document.querySelectorAll('div, span, p, h1, h2, h3')) {
+      if (!visible(el)) continue;
+      const t = el.textContent.replace(/\s+/g, ' ').trim();
+      if (t.length > 200 || !/\(\d{2}:\d{2}\)/.test(t) || !/\d{2}\/\d{2}\/\d{4}/.test(t)) continue;
+      if (el.querySelectorAll('div, span').length > 12) continue;
+      return t;
+    }
+    return null;
+  }
+
+  function passengerTable() {
+    for (const t of document.querySelectorAll('table')) {
+      if (!shown(t)) continue;
+      const head = [...(t.rows[0]?.cells ?? [])].map((c) => norm(c.textContent));
+      if (head.includes('so ghe') && head.some((h) => h.startsWith('so dien thoai'))) return t;
+    }
+    return null;
+  }
+
+  function passengerRows(t) {
+    const head = [...t.rows[0].cells].map((c) => norm(c.textContent));
+    const idx = (re) => head.findIndex((h) => re.test(h));
+    const col = { ghe: idx(/^so ghe/), ten: idx(/^ten hk/), sdt: idx(/^so dien thoai/), tien: idx(/^tong tien/), tt: idx(/^trang thai/) };
+    const rows = [];
+    for (const tr of [...t.rows].slice(1)) {
+      if (tr.closest('table') !== t || hidden(tr)) continue;
+      const cells = [...tr.cells].map(cellText);
+      if (!cells.some(Boolean)) continue;
+      const pick = (k) => (col[k] >= 0 ? cells[col[k]] ?? '' : '');
+      rows.push({ ghe: pick('ghe'), ten: pick('ten'), sdt: pick('sdt'), tien: pick('tien'), tt: pick('tt') });
+    }
+    return rows;
+  }
+
+  window.__tmsTabTickets = async (ngay) => {
+    if (onVexere()) {
+      const loi = await prepareVexere(ngay);
+      if (loi) return loi;
+    }
+    const trips = [];
+    let truoc = openHeader();
+    for (const c of tripCards()) {
+      c.card.click();
+      await waitReady(() => { const h = openHeader(); return !!h && h !== truoc && h.startsWith(c.gio); }, 6000);
+      const dau = openHeader();
+      if (!dau || dau === truoc || !dau.startsWith(c.gio)) {
+        trips.push({ gio: c.gio, loi: 'Không mở được chuyến này trên Vexere' });
+        continue;
+      }
+      truoc = dau;
+      const tab = findExact(HANH_KHACH);
+      if (!tab) { trips.push({ gio: c.gio, dau, loi: 'Không thấy tab Hành khách' }); continue; }
+      const soKhach = Number((norm(tab.textContent).match(/\((\d+)\)/) || [])[1]);
+      tab.click();
+      await waitReady(() => !!passengerTable(), 5000);
+      const t = passengerTable();
+      trips.push({
+        gio: c.gio, dau, so_khach: Number.isFinite(soKhach) ? soKhach : null,
+        rows: t ? passengerRows(t) : null, loi: t ? undefined : 'Không thấy bảng khách',
+      });
+    }
+    return { trips, title: document.title, url: location.href };
+  };
+
   window.__tmsTabRead = async (ngay) => {
     if (onVexere()) {
       const loi = await prepareVexere(ngay);

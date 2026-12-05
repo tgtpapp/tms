@@ -63,4 +63,38 @@ const r3 = await importNewTrips(TEXT, db3, '2026-12-05');
 assert.equal(db3.calls.find((c) => c.fn === 'import_schedule')?.args.p_rows.find((x) => x.trip_id === 't6'), undefined);
 assert.equal(r3.bo_sung, 0);
 assert.ok(r3.can_sua.some((x) => /06:00.*khác lái xe/.test(x)));
-console.log('Đạt 3/3 ca (import)');
+// Hủy chuyến không có trong lịch Vexere: chỉ chuyến không xe, không lái, không có vé; tuyến phải có trong lịch vừa đọc
+const trips4 = [
+  { id: 't6', route_id: 'r1', direction: 'di', depart_at: '2026-12-05T06:00:00+07:00', vehicle_id: null, status: 'mo' },   // có trong Vexere
+  { id: 't9', route_id: 'r1', direction: 'di', depart_at: '2026-12-05T09:30:00+07:00', vehicle_id: null, status: 'mo' },   // không có trong Vexere, trống: HỦY
+  { id: 't10', route_id: 'r1', direction: 'di', depart_at: '2026-12-05T11:00:00+07:00', vehicle_id: null, status: 'mo' },  // trống nhưng đã có vé: GIỮ
+  { id: 't11', route_id: 'r1', direction: 'di', depart_at: '2026-12-05T12:00:00+07:00', vehicle_id: 'v1', status: 'mo' },   // có xe: GIỮ
+  { id: 't12', route_id: 'r2', direction: 'di', depart_at: '2026-12-05T09:30:00+07:00', vehicle_id: null, status: 'mo' },   // tuyến không có trong lịch đọc: GIỮ
+];
+const db4 = {
+  calls: [],
+  async select(table, cols, eq) {
+    if (table === 'routes') return [{ id: 'r1', name: 'Biên Hòa - Vũng Tàu', name_ve: null }, { id: 'r2', name: 'Vũng Tàu - Hố Nai', name_ve: null }];
+    if (table === 'trips') return trips4;
+    if (table === 'vehicles') return [{ id: 'v1', plate: '60H-194.06' }];
+    if (table === 'staff_members') return [{ id: 's1', full_name: 'Ngô Huỳnh Anh', position: 'lai_xe' }];
+    if (table === 'trip_crew') return [];
+    if (table === 'seat_inventory') return eq.trip_id === 't10' ? [{ status: 'dat' }] : [{ status: 'huy' }];
+    return [];
+  },
+  async rpc(fn, args) {
+    this.calls.push({ fn, args });
+    if (fn === 'import_schedule') return args.p_rows.map((r) => ({ trip_id: r.trip_id, ok: true }));
+    if (fn === 'cancel_trip') return null;
+    if (fn === 'add_extra_trip') return 'new-' + args.p_time;
+    throw new Error('không mong đợi: ' + fn);
+  },
+};
+const r4 = await importNewTrips(TEXT, db4, '2026-12-05');
+const huyCalls = db4.calls.filter((c) => c.fn === 'cancel_trip').map((c) => c.args.p_trip_id);
+assert.deepEqual(huyCalls, ['t9']);
+assert.match(db4.calls.find((c) => c.fn === 'cancel_trip').args.p_reason, /^Không có trong lịch Vexere/);
+assert.equal(r4.huy.length, 1);
+assert.equal(r4.giu_ve.length, 1);
+assert.equal(r4.loi.length, 0, r4.loi.join(' | '));
+console.log('Đạt 4/4 ca (import)');

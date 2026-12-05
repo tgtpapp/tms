@@ -293,7 +293,9 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
   // Địa danh: tỉnh/thành theo địa chỉ công ty (Cài đặt), không lấy ô "Nơi ký" cũ
   const diaTxt = noiFromAddress(x.company.address);
   // Cột phải đủ rộng để quốc hiệu nằm trên một dòng (không xuống dòng)
-  const hdr = docHeader({ co: x.company.name, number: number || '....../....../......', noi: diaTxt, date: dm(signed) });
+  // Cùng một số (dãy GX), mỗi giấy mang mã riêng: giấy xác nhận GXN-<hậu tố>, giấy giới thiệu GGT-<hậu tố>
+  const numTxt = number ? number.replace(/\/GX(?=-|$)/, which === 'xn' ? '/GXN' : '/GGT') : '';
+  const hdr = docHeader({ co: x.company.name, number: numTxt || '....../....../......', noi: diaTxt, date: dm(signed) });
   const title = `<p style="text-align:center;font-size:14pt;font-weight:bold;margin:14px 0 6px">${which === 'xn' ? 'GIẤY XÁC NHẬN' : 'GIẤY GIỚI THIỆU'}</p>`;
   const kinhGui = `<div style="${GX_P}">Kính gửi: ${which === 'xn' ? `- Phòng CSGT - Công an TP. Hồ Chí Minh;<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- ${doi}.` : 'Phòng Cảnh sát giao thông - Công an TP. Hồ Chí Minh'}</div>`;
   // Phần của công ty và giám đốc (ký giấy): tên, chức vụ lấy từ app; ngày sinh, CCCD, địa chỉ để trống

@@ -1,4 +1,5 @@
-// Khóa chống chạm (dùng ở Giải trí / Phát trên xe): lớp phủ toàn màn hình chặn chạm, cuộn và kéo làm mới.
+// Khóa chống chạm (dùng ở Giải trí / Phát trên xe): lớp phủ trong suốt toàn màn hình chặn chạm, cuộn và kéo làm mới;
+// thanh trượt nằm sát đáy màn hình cho dễ vuốt bằng ngón tay cái.
 // Mở khóa: vuốt núm qua phải đủ 75% thanh trượt rồi thả tay. Chưa đủ thì núm trở về vị trí đầu và hiện nhắc nhẹ.
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react';
 
@@ -73,9 +74,7 @@ export function TouchLock({ onUnlock }: { onUnlock: () => void }) {
 
   return (
     <div ref={root} className="touch-lock" role="dialog" aria-modal="true" aria-label="Khóa chống chạm">
-      <div className="tl-box">
-        <div className="tl-ico" aria-hidden="true">🔒</div>
-        <b className="tl-h">Màn hình đang khóa chống chạm</b>
+      <div className="tl-bottom">
         <div ref={track} className="tl-track">
           <span className="tl-label">Vuốt qua phải để mở khóa &gt;&gt;&gt;</span>
           <div

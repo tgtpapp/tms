@@ -996,6 +996,28 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('button', { name: 'Lưu lịch chạy' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Xếp xe/ })).toHaveCount(0);
 
+  // 6b. Khóa chạm ở Giải trí: lớp phủ trong suốt (không che tối màn hình), thanh vuốt nằm sát đáy cho dễ vuốt
+  await page.getByRole('button', { name: 'Giải trí', exact: true }).click();
+  await page.getByRole('button', { name: 'Khóa chạm' }).click();
+  const khoa = page.getByRole('dialog', { name: 'Khóa chống chạm' });
+  await expect(khoa).toBeVisible();
+  const overlay = khoa;
+  expect(await overlay.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  const vh = page.viewportSize()!.height;
+  const vw = page.viewportSize()!.width;
+  const track = (await khoa.locator('.tl-track').boundingBox())!;
+  const thumb = (await khoa.locator('.tl-thumb').boundingBox())!;
+  // thanh trượt ở nửa dưới màn hình, cách đáy một khoảng nhỏ
+  expect(track.y).toBeGreaterThan(vh * 0.6);
+  expect(vh - (track.y + track.height)).toBeLessThan(120);
+  expect(track.x + track.width).toBeLessThanOrEqual(vw);
+  // vuốt núm sang phải hết thanh → mở khóa
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width - 8, thumb.y + thumb.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(khoa).toHaveCount(0);
+
   // 7. Sai mật khẩu
   await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();

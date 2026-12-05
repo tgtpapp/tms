@@ -2148,15 +2148,13 @@ table.cc { width: 100%; }
 .gt-bar-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gt-lock-btn { white-space: nowrap; }
 /* Khóa chống chạm (Giải trí): lớp phủ toàn màn hình, vuốt núm qua phải đủ 75% thanh để mở */
-.touch-lock { position: fixed; inset: 0; z-index: 2147483000; background: rgba(15, 23, 42, .72); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-.tl-box { width: min(420px, 100%); box-sizing: border-box; background: #fff; color: #111827; border-radius: 18px; padding: 22px 18px 14px; text-align: center; box-shadow: 0 10px 36px rgba(0, 0, 0, .35); }
-.tl-ico { font-size: 34px; line-height: 1; }
-.tl-h { display: block; margin: 8px 0 14px; font-size: 16px; }
-.tl-track { position: relative; height: 64px; border-radius: 999px; background: #e5e7eb; overflow: hidden; touch-action: none; }
+.touch-lock { position: fixed; inset: 0; z-index: 2147483000; background: transparent; display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); box-sizing: border-box; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.tl-bottom { width: min(460px, 100%); box-sizing: border-box; text-align: center; touch-action: none; }
+.tl-track { position: relative; height: 64px; border-radius: 999px; background: rgba(255, 255, 255, .78); box-shadow: 0 2px 12px rgba(0, 0, 0, .22); overflow: hidden; touch-action: none; }
 .tl-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px 0 64px; box-sizing: border-box; font-size: 15px; font-weight: 700; color: #475467; text-align: center; line-height: 1.2; pointer-events: none; }
 .tl-thumb { position: absolute; top: 4px; left: 4px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 50%; background: #1d4ed8; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); cursor: grab; touch-action: none; transition: transform .25s ease; }
 .tl-thumb.on { transition: none; cursor: grabbing; }
-.tl-nhac { min-height: 22px; margin: 10px 0 0; font-size: 14px; color: #b45309; opacity: 0; transition: opacity .2s ease; }
+.tl-nhac { min-height: 22px; margin: 8px 0 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); opacity: 0; transition: opacity .2s ease; }
 .tl-nhac.on { opacity: 1; }
 .gt-search { display: flex; gap: 8px; margin-bottom: 10px; }
 .gt-search input { flex: 1 1 auto; }

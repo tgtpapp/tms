@@ -45,6 +45,14 @@ export function tabCmdResultText(r: TabCmdResult): string {
   return lines.join('\n');
 }
 
+/** Lỗi khi đưa lệnh vào hàng đợi: thiếu quyền Điều hành thì nói rõ quyền cần có */
+export function lenhLoi(raw?: string): string {
+  if (/row-level security|42501/i.test(raw ?? '')) {
+    return 'Tài khoản đang dùng chưa có quyền Điều hành. Nhờ quản trị cấp quyền nhóm "Điều hành" (Sửa chuyến) trong Phân quyền rồi thử lại.';
+  }
+  return raw || 'Không đưa được lệnh vào hàng đợi.';
+}
+
 export const TAB_TIMEOUT_TEXT =
   'Chưa nhận được phản hồi sau 30 giây. Hãy kiểm tra máy tính văn phòng: Chrome đã mở chưa, tiện ích "TMS - Đọc lịch từ tab khác" đã bật và đã đăng nhập chưa, và tab Vexere đang mở đúng trang Điều hành xe chưa.';
 
@@ -89,7 +97,7 @@ export function runTabCommand(
         .single();
       if (error || !data) {
         done = true;
-        resolve({ ok: false, error: error?.message ?? 'Không đưa được lệnh vào hàng đợi.' });
+        resolve({ ok: false, error: lenhLoi(error?.message) });
         return;
       }
       const id = (data as CmdRow).id;

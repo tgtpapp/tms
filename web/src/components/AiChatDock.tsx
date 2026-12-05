@@ -25,13 +25,16 @@ interface Msg {
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hour12: false });
 
-function quickPrompts(screenKey: string, screenLabel: string): { label: string; prompt: string }[] {
+// Nút gửi thẳng lệnh đọc lịch Vexere (không phụ thuộc cách nhận diện câu)
+const VEXERE_CHIP = { label: 'Cập nhật lịch vé xe rẻ', prompt: 'Cập nhật lịch vé xe rẻ hôm nay điền vào app', tab: true };
+
+function quickPrompts(screenKey: string, screenLabel: string): { label: string; prompt: string; tab?: boolean }[] {
   const base = [
     { label: 'Tóm tắt màn hình này', prompt: `Hãy tóm tắt ngắn gọn nội dung và các thông tin chính đang có trên màn hình "${screenLabel}".` },
     { label: 'Hướng dẫn thao tác', prompt: `Hướng dẫn ngắn gọn từng bước các thao tác thường dùng ở mục "${screenLabel}".` },
     { label: 'Kiểm tra lỗi / lưu ý', prompt: `Kiểm tra giúp trên màn hình "${screenLabel}" hiện có lỗi, cảnh báo hay điểm nào cần lưu ý không.` },
   ];
-  const extra: Record<string, { label: string; prompt: string }> = {
+  const extra: Record<string, { label: string; prompt: string; tab?: boolean }> = {
     docs: { label: 'Rà soát thể thức văn bản', prompt: 'Kiểm tra các điểm thể thức bắt buộc theo NĐ 30/2020/NĐ-CP khi ban hành văn bản (quốc hiệu, số ký hiệu, lề, nơi nhận, chữ ký).' },
     sell: { label: 'Xử lý đổi / hủy vé', prompt: 'Gợi ý quy trình và lưu ý nhanh khi nhân viên quầy đổi, hủy hoặc giữ ghế cho khách.' },
     trips: { label: 'Kiểm tra điều kiện chuyến', prompt: 'Nhắc nhanh các điều kiện bắt buộc để một chuyến xe hợp lệ trước khi xuất bến (giờ chạy, xe, lái xe, giấy tờ).' },
@@ -116,6 +119,8 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
 
   const label = screenLabel || 'TMS';
   const suggestions = useMemo(() => quickPrompts(screenKey, label), [screenKey, label]);
+  // Mục Điều hành: nút cập nhật lịch vé luôn sẵn trên khung chat
+  const vexereChip = screenKey === 'trips' ? VEXERE_CHIP : null;
   const selected = inbox.find((x) => x.id === selectedId) ?? null;
   const customerMessage = (selected?.message ?? manualMsg).trim();
   const messengerBusy = drafting || sending;
@@ -191,7 +196,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setBusy(false);
   }
 
-  async function send(rawText?: string) {
+  async function send(rawText?: string, viaTab = false) {
     const text = (rawText ?? draft).trim();
     if (!text || busy) return;
     const history: AiTurn[] = msgs
@@ -203,7 +208,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setMsgs((prev) => [...prev, { id: uid(), role: 'user', text }]);
     setBusy(true);
 
-    if (isVexereTabRequest(text)) {
+    if (viaTab || isVexereTabRequest(text)) {
       // Đọc tab Vexere trên máy văn phòng qua hàng đợi, không đi qua AI
       const slot = uid();
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
@@ -388,7 +393,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                       Đang dùng <b>Gemini</b> cho mục <b>{label}</b>. Chọn nhanh hoặc nhập câu hỏi bên dưới:
                     </p>
                     <div className="ai-chips">
-                      {suggestions.map((s) => (
+                      {suggestions.filter((s) => !s.tab).map((s) => (
                         <button key={s.label} type="button" className="ai-chip" disabled={busy} onClick={() => void send(s.prompt)}>
                           {s.label}
                         </button>
@@ -433,6 +438,13 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                   <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
                   <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
                 </label>
+                {vexereChip && (
+                  <div className="ai-chips ai-chips-fixed">
+                    <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
+                      {vexereChip.label}
+                    </button>
+                  </div>
+                )}
                 <div className="ai-compose">
                   <textarea
                     ref={inputRef}

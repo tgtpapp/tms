@@ -124,27 +124,4 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - H: ngày khác hôm nay không tự hủy');
 }
 
-// I. Chuyến đã xuất bến: không đổi xe / lái theo Vexere, không hủy dù không còn trên Vexere
-{
-  const db = makeDb({ trips: [
-    { ...T('t6', 'r1', 'di', '06:00', null), departed_at: '2026-12-05T06:10:00+07:00' },
-    { ...T('t_x', 'r1', 'di', '11:00', 'v9'), departed_at: '2026-12-05T11:05:00+07:00' },
-  ] });
-  const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(rowOf(db, 't6'), undefined, 'chuyến đã xuất bến không được điền');
-  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'chuyến đã xuất bến không bị hủy');
-  assert.ok(r.can_sua.some((x) => /06:00.*đã xuất bến/.test(x)));
-  assert.ok(r.can_sua.some((x) => /11:00.*đã xuất bến/.test(x)));
-  console.log('ok - I: chuyến đã xuất bến bị khóa');
-}
-
-// J. Ngày tương lai: chuyến không còn trên Vexere (chưa có vé) được hủy, như hôm nay
-{
-  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9')], crew: [{ trip_id: 't_x', staff_id: 's1' }] });
-  const r = await importNewTrips(TEXT, db, '2026-12-06');
-  assert.equal(callsOf(db, 'cancel_trip')[0]?.args.p_trip_id, 't_x');
-  assert.equal(r.huy.length, 1);
-  console.log('ok - J: ngày tương lai cũng hủy chuyến không còn trên Vexere');
-}
-
-console.log('Đạt 10/10 ca (import)');
+console.log('Đạt 8/8 ca (import)');

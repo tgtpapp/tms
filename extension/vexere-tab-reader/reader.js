@@ -33,30 +33,14 @@ export function pickTab(tabs, hint, appTabId) {
   throw fail('no_tab', NO_VEXERE_MSG);
 }
 
-/** Gợi ý lệnh có thể kèm nhiều ngày cần đọc: "vexere ngay:2026-12-06,2026-12-07". Trả về mảng yyyy-mm-dd (rỗng = hôm nay). */
-export function hintNgays(hint) {
-  const m = /ngay:([\d-,]+)/.exec(String(hint ?? ''));
-  if (!m) return [];
-  return [...new Set(m[1].split(',').filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort();
-}
-/** Ngày đầu tiên trong gợi ý, hoặc null nếu không có ngày */
-export function hintNgay(hint) {
-  return hintNgays(hint)[0] ?? null;
-}
-/** Phần chữ dùng để chọn tab (bỏ phần ngày) */
-export function hintTab(hint) {
-  return String(hint ?? '').replace(/\s*ngay:\S+/, '').trim() || 'vexere';
-}
-
-/** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
-export async function readTab(tab, ngay, tuyen) {
+/** Bơm content.js vào tab rồi lấy chữ đã bóc tách */
+export async function readTab(tab) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [ngay ?? null, tuyen ?? null],
-      func: (n, t) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n, t) : null),
+      func: () => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead() : null),
     });
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
@@ -71,54 +55,12 @@ export async function readTab(tab, ngay, tuyen) {
     // Chrome từ chối chèn mã: đúng là trang không cho đọc. Lỗi khác: giữ nguyên nội dung lỗi để biết nguyên nhân.
     const raw = String(e?.message ?? e ?? '');
     if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
-      throw fail('denied', `Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…). Chrome báo: ${raw.slice(0, 160)}`);
+      throw fail('denied', 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).');
     }
     throw fail('failed', `Đọc tab Vexere lỗi: ${raw.slice(0, 200)}`);
   }
 }
 
-/** Tên các tuyến trong ô tuyến của trang Vexere (rỗng nếu trang không có ô tuyến dạng danh sách). */
-export async function readRouteNames(tab) {
-  if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
-  try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-    const [r] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => (typeof window.__tmsTabRouteNames === 'function' ? window.__tmsTabRouteNames() : null),
-    });
-    const res = r?.result;
-    if (!res) return [];
-    if (res.error) throw fail(res.error, res.message);
-    return Array.isArray(res.names) ? res.names : [];
-  } catch (e) {
-    if (e.code) throw e;
-    return [];   // không đọc được danh sách tuyến: để readTab báo lỗi đúng nguyên nhân
-  }
-}
-
-/** Đọc vé của từng chuyến trong ngày (tab Hành khách): bơm content.js, trả { trips: [...] }. ngay (yyyy-mm-dd, tuỳ chọn). */
-export async function readTickets(tab, ngay, tuyen) {
-  if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
-  try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-    const [r] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      args: [ngay ?? null, tuyen ?? null],
-      func: (n, t) => (typeof window.__tmsTabTickets === 'function' ? window.__tmsTabTickets(n, t) : null),
-    });
-    const res = r?.result;
-    if (!res) throw fail('failed', 'Không đọc được vé trên tab kia (trang chưa tải xong hoặc bị chặn).');
-    if (res.error) throw fail(res.error, res.message);
-    return res;
-  } catch (e) {
-    if (e.code) throw e;
-    const raw = String(e?.message ?? e ?? '');
-    if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
-      throw fail('denied', `Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…). Chrome báo: ${raw.slice(0, 160)}`);
-    }
-    throw fail('failed', `Đọc vé trên tab Vexere lỗi: ${raw.slice(0, 200)}`);
-  }
-}
 /** Mọi tab có thể đọc khớp gợi ý (mặc định "vexere"), mới dùng gần nhất trước. Lệnh từ xa thử lần lượt tới khi có lịch. */
 export function candidateTabs(tabs, hint = 'vexere') {
   const h = String(hint || 'vexere').trim().toLowerCase();

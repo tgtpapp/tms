@@ -128,9 +128,9 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đặt ngày hiển thị thành iso: với hôm nay thì bấm nút "Hôm nay" nếu có (nút này chỉ đưa về hôm nay), không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
+  // Đổi về hôm nay: bấm nút "Hôm nay" nếu có, không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
   function setToday(iso) {
-    const btn = iso === todayIso() ? findExact(/^hom nay$/) : null;
+    const btn = findExact(/^hom nay$/);
     if (btn) { btn.click(); return true; }
     const inp = dateInputs()[0];
     if (inp) {
@@ -138,102 +138,10 @@
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       return true;
     }
-    return pickCalendarDay(iso);
-  }
-
-  // ---------- Lịch ô ngày (bảng Tháng … với T2…CN): bấm đúng ô ngày ----------
-  // Tiêu đề "Tháng 12 2026" và hai nút mũi tên trước / sau cùng một hàng
-  function calendarHeader() {
-    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4')) {
-      if (!visible(el) || el.children.length > 3) continue;
-      const m = norm(el.textContent).match(/^thang\s*(\d{1,2})\s*(\d{4})$/);
-      if (m) return { el, m: Number(m[1]), y: Number(m[2]) };
-    }
-    return null;
-  }
-
-  function calendarArrows(el) {
-    const row = el.parentElement;
-    if (!row) return null;
-    const btns = [...row.querySelectorAll('button, [role="button"], a, span, i, div')]
-      .filter((b) => visible(b) && b !== el && b.children.length <= 1 && (/^[<>‹›❮❯]$/.test(b.textContent.trim()) || (!b.textContent.trim() && b.querySelector('svg'))));
-    if (btns.length < 2) return null;
-    return { prev: btns[0], next: btns[btns.length - 1] };
-  }
-
-  // Các ô ngày của lưới: phần tử có số ở dòng đầu, đủ cả ngày 1 và 28, số ô là bội của 7
-  function calendarCells() {
-    const groups = new Map();
-    for (const el of document.querySelectorAll('div, span, td, button, a, li')) {
-      if (!visible(el) || el.children.length > 4) continue;
-      const first = (el.innerText || '').split('\n')[0].trim();
-      if (!/^\d{1,2}$/.test(first) || !el.parentElement) continue;
-      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
-      groups.get(el.parentElement).push({ el, day: Number(first) });
-    }
-    let best = null;
-    for (const cells of groups.values()) {
-      const days = cells.map((c) => c.day);
-      if (cells.length >= 28 && cells.length <= 42 && cells.length % 7 === 0 && days.includes(1) && days.includes(28)) {
-        if (!best || cells.length > best.length) best = cells;
-      }
-    }
-    return best;
-  }
-
-  // Bấm đúng ngày iso trên lịch: chuyển đúng tháng trước, rồi bấm ô ngày
-  async function pickCalendarDay(iso) {
-    const [y, m, d] = iso.split('-').map(Number);
-    for (let i = 0; i < 24; i++) {
-      const h = calendarHeader();
-      if (!h) return false;
-      if (h.m === m && h.y === y) break;
-      const arrows = calendarArrows(h.el);
-      if (!arrows) return false;
-      const dangThang = h.y * 12 + h.m;
-      arrows[(y * 12 + m) > dangThang ? 'next' : 'prev'].click();
-      await waitReady(() => { const x = calendarHeader(); return !!x && (x.m !== h.m || x.y !== h.y); }, 3000);
-    }
-    const h = calendarHeader();
-    if (!h || h.m !== m || h.y !== y) return false;
-    const cells = calendarCells();
-    if (!cells) return false;
-    // Ô ngày 1 của tháng là số 1 đứng ngay trước số 2 (các ô của tháng trước / sau không có cặp này)
-    const idx = cells.findIndex((c, i) => c.day === 1 && cells[i + 1]?.day === 2);
-    if (idx < 0) return false;
-    const cell = cells[idx + d - 1];
-    if (!cell || cell.day !== d) return false;
-    cell.el.click();
-    return true;
-  }
-
-  // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
-  // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
-  function allRoutesShown() {
-    const bang = document.querySelector('table');
-    const mep = bang ? bang.getBoundingClientRect().top : Infinity;
-    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
-      if (!visible(el) || el.closest('table')) continue;
-      if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
-      const t = norm(el.textContent);
-      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
-    }
     return false;
   }
 
-  // Các chữ có chữ "tuyến" đang hiện trên trang: để báo lỗi kèm bằng chứng khi không tìm thấy bộ lọc
-  function routeHints() {
-    const out = [];
-    for (const el of document.querySelectorAll('div, span, button, label, li')) {
-      if (!visible(el) || el.closest('table')) continue;
-      const t = el.textContent.replace(/\s+/g, ' ').trim();
-      if (t && t.length < 50 && /tuyen/i.test(norm(t)) && !out.includes(t)) out.push(t);
-      if (out.length >= 4) break;
-    }
-    return out.length ? ` (Trang đang có: ${out.join(' | ')})` : '';
-  }
-
+  // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
       if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
@@ -252,54 +160,6 @@
   const isAll = (ctrl) => (ctrl.kind === 'select'
     ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
     : ALL.test(norm(ctrl.el.textContent)));
-
-  // Ô tuyến dạng tìm kiếm: ô nhập có tên tuyến (value), mở ra thì hiện danh sách tuyến
-  function routeInput() {
-    for (const el of document.querySelectorAll('input')) {
-      if (visible(el) && !el.disabled && ROUTE.test(norm(el.value))) return el;
-    }
-    return null;
-  }
-
-  function routeOptions() {
-    const out = [];
-    for (const el of document.querySelectorAll('li, [role="option"], div, span, a, button')) {
-      if (!visible(el) || el.children.length > 1 || el.tagName === 'INPUT') continue;
-      const t = el.textContent.replace(/\s+/g, ' ').trim();
-      if (!t || t.length > 60 || !ROUTE.test(norm(t))) continue;
-      if (!out.some((o) => norm(o.text) === norm(t))) out.push({ el, text: t });
-    }
-    return out;
-  }
-
-  // Mở danh sách tuyến rồi trả về tên các tuyến (không chọn gì)
-  async function listRoutes() {
-    const inp = routeInput();
-    if (!inp) return [];
-    inp.click();
-    await sleep(400);
-    const names = routeOptions().map((o) => o.text);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await sleep(200);
-    return names;
-  }
-
-  // Chọn đúng một tuyến trong danh sách; trả true nếu ô tuyến đã hiện đúng tuyến đó
-  async function chooseRoute(name) {
-    const inp = routeInput();
-    if (inp && norm(inp.value) === norm(name)) return true;
-    if (inp) inp.click();
-    await sleep(400);
-    const opt = routeOptions().find((o) => norm(o.text) === norm(name));
-    if (!opt) {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      return false;
-    }
-    opt.el.click();
-    await waitReady(() => { const x = routeInput(); return !!x && norm(x.value) === norm(name); }, 4000);
-    const sau = routeInput();
-    return !!sau && norm(sau.value) === norm(name);
-  }
 
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
@@ -363,37 +223,28 @@
   }
 
   // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
-  async function prepareVexere(ngayDich, tuyen) {
+  async function prepareVexere() {
     if (onLoginPage()) return problem('login', LOGIN_MSG);
 
-    // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
-    const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
-    if (pageDate() !== dich) {
-      if (!setToday(dich)) {
-        return problem('date_failed', `Không tìm thấy ô chọn ngày trên trang Vexere để đổi sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại.`);
+    const today = todayIso();
+    if (pageDate() !== today) {
+      if (!setToday(today)) {
+        return problem('date_failed', 'Không tìm thấy ô chọn ngày hoặc nút "Hôm nay" trên trang Vexere. Mở đúng trang Điều hành xe rồi thử lại.');
       }
-      await waitReady(() => pageDate() === dich);
+      await waitReady(() => pageDate() === today);
       if (onLoginPage()) return problem('login', LOGIN_MSG);
       const sau = pageDate();
-      if (sau !== dich) {
+      if (sau !== today) {
         const dang = sau ? vnDate(sau) : 'không xác định';
-        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang ${vnDate(dich)}. Chọn ngày ${vnDate(dich)} trên trang rồi thử lại.`);
+        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.`);
       }
     }
 
-    // Đọc đúng một tuyến trong danh sách (nhiều tuyến do bên gọi lặp lại)
-    if (tuyen) {
-      if (!(await chooseRoute(tuyen))) {
-        return problem('route_failed', `Không chọn được tuyến "${tuyen}" trên Vexere. Mở trang Vexere rồi thử lại.`);
-      }
-      return null;
-    }
-    if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);
       if (kq === 'khong_co') {
-        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.' + routeHints());
+        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
       }
       await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
       if (onLoginPage()) return problem('login', LOGIN_MSG);
@@ -422,104 +273,9 @@
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
   }
 
-  // ---------- Đọc vé từng chuyến (tab Hành khách) ----------
-  // Lưới chuyến nằm ở cột trái: mỗi thẻ có giờ "HH:MM". Bấm thẻ → khung chuyến bên phải hiện đầu chuyến và các tab.
-  const GIO = /^\d{2}:\d{2}$/;
-  const HANH_KHACH = /^hanh khach \(\d+\)$/;
-
-  function tripCards() {
-    const out = [];
-    for (const el of document.querySelectorAll('div, span, p, b, strong')) {
-      if (!visible(el) || el.children.length > 2) continue;
-      const gio = el.textContent.trim();
-      if (!GIO.test(gio)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.left > window.innerWidth * 0.3 || r.width > 220) continue;   // chỉ lưới bên trái
-      let card = el;
-      while (card.parentElement && card.parentElement.textContent.trim().startsWith(gio) && card.parentElement.textContent.trim().length < 60) {
-        card = card.parentElement;
-      }
-      if (!out.some((c) => c.card === card)) out.push({ gio, card });
-    }
-    return out;
-  }
-
-  // Đầu chuyến đang mở (giờ + ngày + tuyến), hoặc null
-  function openHeader() {
-    for (const el of document.querySelectorAll('div, span, p, h1, h2, h3')) {
-      if (!visible(el)) continue;
-      const t = el.textContent.replace(/\s+/g, ' ').trim();
-      if (t.length > 200 || !/\(\d{2}:\d{2}\)/.test(t) || !/\d{2}\/\d{2}\/\d{4}/.test(t)) continue;
-      if (el.querySelectorAll('div, span').length > 12) continue;
-      return t;
-    }
-    return null;
-  }
-
-  function passengerTable() {
-    for (const t of document.querySelectorAll('table')) {
-      if (!shown(t)) continue;
-      const head = [...(t.rows[0]?.cells ?? [])].map((c) => norm(c.textContent));
-      if (head.includes('so ghe') && head.some((h) => h.startsWith('so dien thoai'))) return t;
-    }
-    return null;
-  }
-
-  function passengerRows(t) {
-    const head = [...t.rows[0].cells].map((c) => norm(c.textContent));
-    const idx = (re) => head.findIndex((h) => re.test(h));
-    const col = { ghe: idx(/^so ghe/), ten: idx(/^ten hk/), sdt: idx(/^so dien thoai/), tien: idx(/^tong tien/), tt: idx(/^trang thai/) };
-    const rows = [];
-    for (const tr of [...t.rows].slice(1)) {
-      if (tr.closest('table') !== t || hidden(tr)) continue;
-      const cells = [...tr.cells].map(cellText);
-      if (!cells.some(Boolean)) continue;
-      const pick = (k) => (col[k] >= 0 ? cells[col[k]] ?? '' : '');
-      rows.push({ ghe: pick('ghe'), ten: pick('ten'), sdt: pick('sdt'), tien: pick('tien'), tt: pick('tt') });
-    }
-    return rows;
-  }
-
-  window.__tmsTabTickets = async (ngay, tuyen) => {
+  window.__tmsTabRead = async () => {
     if (onVexere()) {
-      const loi = await prepareVexere(ngay, tuyen);
-      if (loi) return loi;
-    }
-    const trips = [];
-    let truoc = openHeader();
-    for (const c of tripCards()) {
-      c.card.click();
-      await waitReady(() => { const h = openHeader(); return !!h && h !== truoc && h.startsWith(c.gio); }, 6000);
-      const dau = openHeader();
-      if (!dau || dau === truoc || !dau.startsWith(c.gio)) {
-        trips.push({ gio: c.gio, loi: 'Không mở được chuyến này trên Vexere' });
-        continue;
-      }
-      truoc = dau;
-      const tab = findExact(HANH_KHACH);
-      if (!tab) { trips.push({ gio: c.gio, dau, loi: 'Không thấy tab Hành khách' }); continue; }
-      const soKhach = Number((norm(tab.textContent).match(/\((\d+)\)/) || [])[1]);
-      tab.click();
-      await waitReady(() => !!passengerTable(), 5000);
-      const t = passengerTable();
-      trips.push({
-        gio: c.gio, dau, so_khach: Number.isFinite(soKhach) ? soKhach : null,
-        rows: t ? passengerRows(t) : null, loi: t ? undefined : 'Không thấy bảng khách',
-      });
-    }
-    return { trips, title: document.title, url: location.href };
-  };
-
-  // Danh sách tuyến trong ô tuyến dạng tìm kiếm (rỗng nếu trang không có ô như vậy)
-  window.__tmsTabRouteNames = async () => {
-    if (!onVexere()) return { names: [] };
-    if (onLoginPage()) return problem('login', LOGIN_MSG);
-    return { names: await listRoutes() };
-  };
-
-  window.__tmsTabRead = async (ngay, tuyen) => {
-    if (onVexere()) {
-      const loi = await prepareVexere(ngay, tuyen);
+      const loi = await prepareVexere();
       if (loi) return loi;
     }
     return readPage();

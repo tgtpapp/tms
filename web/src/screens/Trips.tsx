@@ -113,6 +113,17 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     void load();
   }, [load]);
 
+  // Realtime: chuyến và lái xe đổi (máy khác, đồng bộ Vexere) được nạp lại ngay (gộp các thay đổi liền nhau)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void load(), 300); };
+    const ch = supabase.channel('dieu-hanh-chuyen')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, soon)
+      .subscribe();
+    return () => { clearTimeout(timer); void supabase.removeChannel(ch); };
+  }, [load]);
+
   // Tự cập nhật: chuyến, xe, lái đổi (máy khác, lệnh Vexere) hiện ngay, không cần đổi ngày rồi quay lại
   useEffect(() => {
     const vis = () => { if (!document.hidden) void load(); };

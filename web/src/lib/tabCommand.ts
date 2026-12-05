@@ -38,10 +38,11 @@ const bo_dau = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-
 const TZ = 'Asia/Ho_Chi_Minh';
 const homNayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 
-/** Ngày được nhắc trong câu lệnh: "mai" hoặc dd/mm (có thể kèm /yyyy). Trả về yyyy-mm-dd, hoặc null nếu không nhắc ngày. */
+/** Ngày được nhắc trong câu lệnh: "hôm nay", "mai" hoặc dd/mm (có thể kèm /yyyy). Trả về yyyy-mm-dd, hoặc null nếu không nhắc ngày. */
 export function ngayTrongCau(text: string): string | null {
   const t = bo_dau(text);
   const hom = homNayIso();
+  if (/\bhom nay\b/.test(t)) return hom;
   if (/\bmai\b/.test(t)) {
     const [y, m, d] = hom.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);

@@ -484,12 +484,21 @@ export async function buildPdf(pages: Page[], max: number): Promise<Blob> {
 
 export type Fmt = 'pdf' | 'jpg' | 'png' | 'webp';
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
-export async function buildFiles(pages: Page[], name: string, fmt: Fmt, max: number): Promise<{ blob: Blob; name: string; mime: string }[]> {
-  const base = safeName(name) || 'Scan';
-  if (fmt === 'pdf') return [{ blob: await buildPdf(pages, max), name: `${base}.pdf`, mime: 'application/pdf' }];
+/** Dựng nội dung các tệp (chưa đặt tên): PDF một tệp, hoặc ảnh mỗi trang một tệp. Tách riêng để dựng sẵn trước khi biết tên. */
+export async function buildBlobs(pages: Page[], fmt: Fmt, max: number): Promise<{ blob: Blob; mime: string }[]> {
+  if (fmt === 'pdf') return [{ blob: await buildPdf(pages, max), mime: 'application/pdf' }];
   const type = ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const)[fmt], out = [];
-  for (let i = 0; i < pages.length; i++) out.push({ blob: await toBlob(render(pages[i]!, max), type, 0.88), name: `${base}${pages.length > 1 ? ` - trang ${i + 1}` : ''}.${fmt}`, mime: type });
+  for (let i = 0; i < pages.length; i++) out.push({ blob: await toBlob(render(pages[i]!, max), type, 0.88), mime: type });
   return out;
+}
+/** Đặt tên cho các tệp đã dựng (cùng quy tắc với buildFiles). */
+export function nameBlobs(items: { blob: Blob; mime: string }[], name: string, fmt: Fmt): { blob: Blob; name: string; mime: string }[] {
+  const base = safeName(name) || 'Scan';
+  if (fmt === 'pdf') return items.map((f) => ({ ...f, name: `${base}.pdf` }));
+  return items.map((f, i) => ({ ...f, name: `${base}${items.length > 1 ? ` - trang ${i + 1}` : ''}.${fmt}` }));
+}
+export async function buildFiles(pages: Page[], name: string, fmt: Fmt, max: number): Promise<{ blob: Blob; name: string; mime: string }[]> {
+  return nameBlobs(await buildBlobs(pages, fmt, max), name, fmt);
 }
 
 /* ---------- quy tắc lưu hồ sơ ---------- */

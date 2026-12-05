@@ -48,7 +48,7 @@ export function tabCmdResultText(r: TabCmdResult): string {
 /** Lỗi khi đưa lệnh vào hàng đợi: thiếu quyền Điều hành thì nói rõ quyền cần có */
 export function lenhLoi(raw?: string): string {
   if (/row-level security|42501/i.test(raw ?? '')) {
-    return 'Tài khoản đang dùng chưa có quyền Điều hành. Nhờ quản trị cấp quyền nhóm "Điều hành" (Sửa chuyến) trong Phân quyền rồi thử lại.';
+    return 'Tài khoản đang dùng chưa có quyền Điều hành. Nhờ quản trị kiểm tra quyền "Điều hành" (Thêm chuyến) trong Phân quyền rồi thử lại.';
   }
   return raw || 'Không đưa được lệnh vào hàng đợi.';
 }

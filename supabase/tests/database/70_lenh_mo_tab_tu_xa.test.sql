@@ -28,5 +28,13 @@ select ok(exists (select 1 from pg_constraint where conrelid = 'public.extension
                   and pg_get_constraintdef(oid) like '%dang_xu_ly%'),
   'Trạng thái lệnh bị giới hạn trong danh sách cho phép');
 
+select ok(not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
+                      and (coalesce(qual, '') like '%trip.manage%' or coalesce(with_check, '') like '%trip.manage%')),
+  'Chính sách không dùng mã quyền đã bỏ trip.manage (dùng trip.view / trip.add)');
+
+select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
+                  and policyname = 'extension_commands_insert' and with_check like '%trip.add%'),
+  'Thêm lệnh cần quyền trip.add (giống thêm chuyến mới)');
+
 select * from finish();
 rollback;

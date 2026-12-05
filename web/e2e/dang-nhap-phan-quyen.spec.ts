@@ -741,7 +741,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await aiDlg.getByLabel('Nội dung vé hoặc lịch chạy gửi cho AI')
     .fill('Khách chị Lan 0912345678 ghế A02 ngày mai chuyến 07:00 Hố Nai - Vũng Tàu, đã thanh toán');
   await aiDlg.getByRole('button', { name: 'Gửi', exact: true }).click();
-  await expect(aiDlg.getByText(/Chưa cấu hình khóa AI trên máy chủ/)).toBeVisible({ timeout: 30_000 });
+  const aiErr = aiDlg.locator('.ai-msg.error .ai-bubble');
+  await expect(aiErr).toBeVisible({ timeout: 30_000 });
+  expect(await aiErr.innerText(), 'CI không có khóa AI: khung chat phải báo rõ').toContain('Chưa cấu hình khóa AI trên máy chủ');
   // Điện thoại 390px: khung chat vừa màn hình, không tràn ngang
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

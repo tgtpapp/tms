@@ -38,7 +38,7 @@ export interface TabImportResult {
 }
 
 interface Route { id: string; name: string; name_ve: string | null }
-interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null; status: string }
+interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null; status: string; departed_at?: string | null }
 interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
@@ -54,7 +54,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 
 /**
  * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
- * huyChuyenCon: chỉ true khi đọc đúng ngày hôm nay. Ngày khác (vd. ngày mai) không tự hủy chuyến vì Vexere có thể chưa đăng đủ lịch.
+ * huyChuyenCon: mặc định true (Vexere là chuẩn cho mọi ngày). Chuyến đã xuất bến không bị đổi hay hủy.
  */
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean } = {}): Promise<TabImportResult> {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
@@ -71,7 +71,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select<Route>('routes', 'id, name, name_ve', { is_active: true }),
-    db.select<Trip>('trips', 'id, route_id, direction, depart_at, vehicle_id, status', { service_date: ngay }),
+    db.select<Trip>('trips', 'id, route_id, direction, depart_at, vehicle_id, status, departed_at', { service_date: ngay }),
     db.select<Veh>('vehicles', 'id, plate', { is_active: true }),
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
     db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
@@ -125,6 +125,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const khongCon = huyChuyenCon ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
   for (const t of khongCon) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+    if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến: khóa, không hủy)`); continue; }
     try {
       if (await coVe(t.id)) { out.giu_ve.push(label); continue; }
       await db.rpc('cancel_trip', { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
@@ -138,6 +139,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   // Bước 3: chuyến đang mở khớp Vexere: cập nhật xe / lái theo Vexere (giữ giá trị hiện có nếu Vexere để trống / không có trong app)
   for (const h of hits) {
+    // Đã xuất bến: khóa, không đổi xe / lái theo Vexere nữa
+    if (h.trip.departed_at) { out.can_sua.push(`${h.label} (đã xuất bến: khóa, không đổi)`); continue; }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;

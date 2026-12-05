@@ -33,10 +33,15 @@ export function pickTab(tabs, hint, appTabId) {
   throw fail('no_tab', NO_VEXERE_MSG);
 }
 
-/** Gợi ý lệnh có thể kèm ngày cần đọc: "vexere ngay:2026-12-06". Trả về yyyy-mm-dd hoặc null. */
+/** Gợi ý lệnh có thể kèm nhiều ngày cần đọc: "vexere ngay:2026-12-06,2026-12-07". Trả về mảng yyyy-mm-dd (rỗng = hôm nay). */
+export function hintNgays(hint) {
+  const m = /ngay:([\d-,]+)/.exec(String(hint ?? ''));
+  if (!m) return [];
+  return [...new Set(m[1].split(',').filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort();
+}
+/** Ngày đầu tiên trong gợi ý, hoặc null nếu không có ngày */
 export function hintNgay(hint) {
-  const m = /ngay:(\d{4}-\d{2}-\d{2})/.exec(String(hint ?? ''));
-  return m ? m[1] : null;
+  return hintNgays(hint)[0] ?? null;
 }
 /** Phần chữ dùng để chọn tab (bỏ phần ngày) */
 export function hintTab(hint) {

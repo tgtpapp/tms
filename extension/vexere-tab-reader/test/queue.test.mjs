@@ -192,4 +192,19 @@ store.__hint = null;
 ok('ngày tương lai chưa có lịch: bỏ qua, không lỗi');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
+// 12. Nhiều ngày tương lai, Vexere chưa xếp lịch cả hai ngày: một kết quả gộp, không lỗi, không ghi chuyến
+tabs = [{ id: 6, url: 'https://nhaxe.vexere.com/bus-management-ver2', title: 'Điều hành xe', lastAccessed: 1 }];
+s = await q.signIn('thinh-phat', '0901234567', 'dung');
+store.__pending = true; store.__hint = 'vexere ngay:2099-01-01,2099-01-02'; patches.length = 0; rpcs.length = 0;
+await q.tick();
+const finNhieu = patches.find((p) => p.body.status === 'xong');
+assert.ok(finNhieu, 'nhiều ngày chưa có lịch phải ghi xong');
+assert.equal(finNhieu.body.result.chua_co_lich, true);
+assert.equal(finNhieu.body.result.so_ngay, 2);
+assert.deepEqual(finNhieu.body.result.ngay_chua, ['2099-01-01', '2099-01-02']);
+assert.equal(rpcs.length, 0);
+store.__hint = null;
+ok('nhiều ngày chưa có lịch: một kết quả gộp, bỏ qua');
+tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
 console.log(`\nTổng: ${pass} ca đạt`);

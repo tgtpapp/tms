@@ -5,7 +5,7 @@
 // - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
-import { candidateTabs, readTab, fail, hintNgay, hintTab } from './reader.js';
+import { candidateTabs, readTab, fail, hintNgays, hintTab } from './reader.js';
 
 const SESSION = 'session';
 const LAST = 'lastLog';
@@ -142,9 +142,38 @@ function chuaCoLich(ngay) {
     can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
 }
 
-/** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
+/** Gộp kết quả nhiều ngày thành một kết quả để báo về khung chat */
+function gopNgay(parts) {
+  const ngays = parts.map((p) => p.ngay).sort();
+  const tong = (k) => parts.reduce((a, p) => a + (Number(p[k]) || 0), 0);
+  const gom = (k) => parts.flatMap((p) => p[k] ?? []);
+  const chua = parts.filter((p) => p.chua_co_lich).map((p) => p.ngay).sort();
+  return {
+    ngay: ngays[0], ngay_den: ngays[ngays.length - 1], so_ngay: parts.length,
+    chua_co_lich: chua.length === parts.length, ngay_chua: chua,
+    khong_huy: false, moi: tong('moi'), mo_lai: tong('mo_lai'), da_co: tong('da_co'), bo_sung: tong('bo_sung'), cap_nhat: tong('cap_nhat'),
+    can_sua: gom('can_sua'), khong_khop: gom('khong_khop'), loi: gom('loi'), huy: gom('huy'), giu_ve: gom('giu_ve'),
+  };
+}
+
+/** Thử lần lượt các tab Vexere (mới dùng gần nhất trước) cho một ngày (null = hôm nay). */
 async function readAndImport(s, hint) {
-  const ngay = hintNgay(hint);             // null = hôm nay
+  const ngays = hintNgays(hint);
+  if (ngays.length <= 1) return readOneDay(s, hint, ngays[0] ?? null);
+  // Nhiều ngày: đọc lần lượt; lỗi của một ngày không dừng các ngày còn lại (trừ lỗi phiên / không có tab)
+  const parts = [];
+  for (const n of ngays) {
+    try {
+      parts.push(await readOneDay(s, hint, n));
+    } catch (e) {
+      if (e?.code === 'login' || e?.code === 'no_tab' || e?.code === 'internal_page') throw e;
+      parts.push({ ngay: n, loi: [`${n}: ${String(e?.message ?? e).split(' [')[0]}`] });
+    }
+  }
+  return gopNgay(parts);
+}
+
+async function readOneDay(s, hint, ngay) {
   const homNay = todayVn();
   const tuongLai = !!ngay && ngay !== homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
@@ -155,8 +184,8 @@ async function readAndImport(s, hint) {
   for (const tab of cands) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
-      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !ngay || ngay === homNay });
+      // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé) được hủy; chuyến đã xuất bến thì khóa
+      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }

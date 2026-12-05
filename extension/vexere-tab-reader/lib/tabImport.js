@@ -122,7 +122,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   if (!items.length) return out;
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
-    db.select("trips", "id, route_id, direction, depart_at, vehicle_id, status", { service_date: ngay }),
+    db.select("trips", "id, route_id, direction, depart_at, vehicle_id, status, departed_at", { service_date: ngay }),
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true }),
     db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
@@ -180,6 +180,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const khongCon = huyChuyenCon ? trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
   for (const t of khongCon) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+    if (t.departed_at) {
+      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
+      continue;
+    }
     try {
       if (await coVe(t.id)) {
         out.giu_ve.push(label);
@@ -193,6 +197,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const plan = [];
   for (const h of hits) {
+    if (h.trip.departed_at) {
+      out.can_sua.push(`${h.label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng \u0111\u1ED5i)`);
+      continue;
+    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;

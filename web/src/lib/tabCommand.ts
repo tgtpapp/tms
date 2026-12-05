@@ -11,6 +11,9 @@ export type TabCmdStatus = 'cho' | 'dang_xu_ly' | 'xong' | 'loi';
 
 export interface TabCmdResult {
   ngay: string;
+  ngay_den?: string;        // khi đọc nhiều ngày: ngày cuối
+  so_ngay?: number;         // số ngày đã đọc
+  ngay_chua?: string[];     // các ngày Vexere chưa xếp lịch (đã bỏ qua)
   khong_huy?: boolean;
   chua_co_lich?: boolean;   // ngày sau hôm nay mà Vexere chưa xếp lịch: bỏ qua
   moi: number;
@@ -55,9 +58,19 @@ export function ngayTrongCau(text: string): string | null {
 }
 
 /** Gợi ý gửi cho tiện ích: "vexere" (hôm nay) hoặc "vexere ngay:yyyy-mm-dd" khi câu lệnh có ngày */
+/** Số ngày đọc khi câu lệnh không ghi ngày cụ thể: hôm nay và các ngày tiếp theo */
+export const SO_NGAY_TIEP_THEO = 14;
+
+export function ngayTiepTheo(n: number = SO_NGAY_TIEP_THEO): string[] {
+  const [y, m, d] = homNayIso().split('-').map(Number);
+  return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10));
+}
+
+/** Không ghi ngày: đọc hôm nay và các ngày tiếp theo. Có ngày (mai, dd/mm): chỉ ngày đó. */
 export function hintTuCau(text: string): string {
   const ngay = ngayTrongCau(text);
-  return ngay && ngay !== homNayIso() ? `vexere ngay:${ngay}` : 'vexere';
+  if (ngay) return `vexere ngay:${ngay}`;
+  return `vexere ngay:${ngayTiepTheo().join(',')}`;
 }
 
 /** Nhận diện câu nhắn yêu cầu đọc lịch / vé trên tab Vexere (không phân biệt dấu) */
@@ -78,10 +91,24 @@ export function tabCmdStatusText(s: TabCmdStatus): string {
   return 'Đã đưa lệnh vào hàng đợi, đang chờ máy văn phòng…';
 }
 
+const ngayNgan = (iso: string) => { const d = iso.split('-'); return `${d[2]}/${d[1]}`; };
+
 export function tabCmdResultText(r: TabCmdResult): string {
+  if (r.so_ngay && r.so_ngay > 1) {
+    const khoang = `${ngayNgan(r.ngay)} đến ${ngayNgan(r.ngay_den ?? r.ngay)}`;
+    if (r.chua_co_lich) return `Vexere chưa xếp lịch các ngày từ ${khoang}, bỏ qua.`;
+    const dong = [`Lịch ${r.so_ngay} ngày từ ${khoang}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+    if (r.ngay_chua?.length) dong.push(`Chưa có lịch, bỏ qua: ${r.ngay_chua.map(ngayNgan).join(', ')}.`);
+    return [...dong, ...chiTietKetQua(r)].join('\n');
+  }
   const d = r.ngay.split('-');
   if (r.chua_co_lich) return `Vexere chưa xếp lịch ngày ${d[2]}/${d[1]}/${d[0]}, bỏ qua.`;
-  const lines = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+  const dong = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+  return [...dong, ...chiTietKetQua(r)].join('\n');
+}
+
+function chiTietKetQua(r: TabCmdResult): string[] {
+  const lines: string[] = [];
   if (r.khong_huy) lines.push('Đọc ngày khác hôm nay nên không tự hủy chuyến nào; chỉ thêm và điền xe / lái. Chuyến không còn trên Vexere, nếu có, cần xử lý tay.');
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
@@ -91,7 +118,7 @@ export function tabCmdResultText(r: TabCmdResult): string {
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
   if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);
   if (r.loi.length) lines.push(`Lỗi: ${r.loi.join('; ')}.`);
-  return lines.join('\n');
+  return lines;
 }
 
 /** Lỗi khi đưa lệnh vào hàng đợi: thiếu quyền Điều hành thì nói rõ quyền cần có */

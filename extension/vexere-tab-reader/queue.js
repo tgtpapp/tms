@@ -136,10 +136,17 @@ async function nextCommand(s) {
 
 const NOT_FOUND = 'Không nhận ra lịch Vexere';
 
+/** Kết quả khi Vexere chưa xếp lịch cho ngày tương lai: bỏ qua, không phải lỗi */
+function chuaCoLich(ngay) {
+  return { ngay, chua_co_lich: true, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0,
+    can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+}
+
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
 async function readAndImport(s, hint) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
+  const tuongLai = !!ngay && ngay !== homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
@@ -151,6 +158,7 @@ async function readAndImport(s, hint) {
       // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
       return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !ngay || ngay === homNay });
     } catch (e) {
+      if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }
       if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
@@ -166,7 +174,9 @@ async function handle(s, cmd) {
   try {
     const result = await readAndImport(s, cmd.hint || 'vexere');
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
-    await log(`Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+    await log(result.chua_co_lich
+      ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
+      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
     await patchCmd(s, cmd.id, '', { status: 'loi', error: text });

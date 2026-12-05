@@ -255,7 +255,7 @@ begin
 end;
 $$;
 
-/** Thu tiền vé: thu được cả vé đặt chỗ và vé cọc; vé cọc chỉ thu phần còn lại (giá - đã cọc) */
+/** Thu tiền vé: thu được vé đặt chỗ, vé cọc và vé giữ chỗ; vé cọc / giữ chỗ có cọc chỉ thu phần còn lại (giá - đã cọc) */
 create or replace function public.pay_booking(p_booking_id uuid, p_ticket_ids uuid[], p_method text default 'tien_mat')
 returns bigint
 language plpgsql security definer set search_path = ''
@@ -279,7 +279,7 @@ begin
   perform app.release_expired(v_tid, null);
   with paid as (
     update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = p_method
-    where tenant_id = v_tid and booking_id = p_booking_id and status in ('dat', 'coc') and (p_ticket_ids is null or id = any (p_ticket_ids))
+    where tenant_id = v_tid and booking_id = p_booking_id and status in ('dat', 'coc', 'giu_cho') and (p_ticket_ids is null or id = any (p_ticket_ids))
     returning price - coalesce(deposit, 0) as price
   )
   select coalesce(sum(price), 0), count(*) into v_total, v_n from paid;
@@ -295,7 +295,7 @@ begin
 end;
 $$;
 
-/** Thu tiền trên xe: vé đặt chỗ và vé cọc đều thu được; vé cọc chỉ thu phần còn lại (giá - đã cọc) */
+/** Thu tiền trên xe: vé đặt chỗ, vé cọc và vé giữ chỗ đều thu được; vé đã cọc chỉ thu phần còn lại (giá - đã cọc) */
 create or replace function public.crew_collect(p_ticket_id uuid, p_method text)
 returns int
 language plpgsql security definer set search_path = ''
@@ -312,7 +312,7 @@ begin
     raise exception 'Không tìm thấy vé' using errcode = 'P0002';
   end if;
   if v_s.status = 'da_tt' then return 0; end if;   -- đã thu (bấm 2 lần)
-  if v_s.status not in ('dat', 'coc') then raise exception 'Vé không còn hiệu lực' using errcode = '22023'; end if;
+  if v_s.status not in ('dat', 'coc', 'giu_cho') then raise exception 'Vé không còn hiệu lực' using errcode = '22023'; end if;
   v_due := greatest(v_s.price - coalesce(v_s.deposit, 0), 0);
   update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = v_m,
          boarded = true, no_show = false

@@ -91,12 +91,15 @@
 
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
-    return [...document.querySelectorAll('input')].filter((i) => {
-      if (!visible(i) || i.disabled || i.readOnly || i.type === 'password') return false;
+    const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && !i.readOnly && i.type !== 'password');
+    const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
       return !!toIso(i.value) && /ngay|date/.test(hint);
     });
+    if (hinted.length) return hinted;
+    // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ (dd/mm/yyyy hoặc yyyy-mm-dd)
+    return cand.filter((i) => i.type === 'date' || /^\s*\d{2}[./-]\d{2}[./-]\d{4}\s*$|^\d{4}-\d{2}-\d{2}$/.test(i.value));
   }
 
   // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được

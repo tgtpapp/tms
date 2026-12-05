@@ -10,7 +10,7 @@ import { resetFolders } from '../lib/dispatchPapers';
 import { shrinkPhoto } from '../lib/documents';
 import { putFile } from '../lib/fileStore';
 import {
-  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type DocPart, type OfficialDoc, type Template,
+  CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, giayNumLabel, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type DocPart, type OfficialDoc, type Template,
 } from '../lib/officialDocs';
 import { TV_HT, TV_LY_DO, earliest, notice, tvFacts } from '../lib/resignation';
 import type { Permissions } from '../lib/permissions';
@@ -253,7 +253,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         : only === 'nq_qd' ? 'Quyết định ban hành Nội quy lao động'
         : only === 'nq_nd' ? 'Nội quy lao động'
         : tplOf(t).name;
-      setView({ title: `${part} · ${number}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t) });
+      const shownNo = t === 'giay_xac_nhan' && (only === 'xn' || only === 'gt') ? giayNumLabel(number, only) : number;
+      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t) });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function archive(d: OfficialDoc) {
@@ -430,7 +431,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
             <thead><tr><th>Số</th><th>Ngày ký</th><th>Loại</th><th>Trích yếu</th><th /></tr></thead>
             <tbody>{shown.map((d) => (
               <tr key={d.id} className={d.status === 'da_huy' ? 'muted' : ''}>
-                <td><b>{d.number}</b></td>
+                <td>{d.template === 'giay_xac_nhan' ? <><b>{giayNumLabel(d.number, 'xn')}</b><div className="small muted">{giayNumLabel(d.number, 'gt')}</div></> : <b>{d.number}</b>}</td>
                 <td>{fmtDate(d.signed_on)}</td>
                 <td>{tplOf(d.template).name}</td>
                 <td>{d.title}{nameOf(d.staff_id) && <div className="small muted">{nameOf(d.staff_id)}</div>}
@@ -450,7 +451,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       )}
 
       {f && (
-        <Modal xwide title={f.id ? `Sửa văn bản số ${f.number}` : `Soạn: ${tplOf(f.template).name}`} onClose={() => { if (!busy) setF(null); }}>
+        <Modal xwide title={f.id ? `Sửa văn bản số ${f.template === 'giay_xac_nhan' && f.number ? `${giayNumLabel(f.number, 'xn')} · ${giayNumLabel(f.number, 'gt')}` : f.number}` : `Soạn: ${tplOf(f.template).name}`} onClose={() => { if (!busy) setF(null); }}>
           <div className="doc-edit">
           <div className="form">
             <div className="grid2">

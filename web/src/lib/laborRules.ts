@@ -236,10 +236,10 @@ function nqFoot(o: NqOpt, rawNoiNhan: string): string {
   </tr></table>`;
 }
 
-/** Định dạng dòng căn cứ: in nghiêng, thụt đầu dòng 1,27 cm, căn đều (chuẩn NĐ 30/2020 không dùng gạch đầu dòng). */
+/** Định dạng dòng căn cứ: in nghiêng, sát lề trái, căn đều, không gạch đầu dòng và không thụt đầu dòng (cùng quy tắc với officialDocs). */
 function canCuHtml(raw: string, o: NqOpt): string {
   return lines(sub(raw, o))
-    .map((l) => `<p style="${BODY_FONT};font-style:italic;text-indent:1.27cm;text-align:justify;margin:4px 0">${esc(l.replace(/^[-•+]\s*/, ''))}</p>`)
+    .map((l) => `<p style="${BODY_FONT};font-style:italic;text-align:justify;margin:4px 0">${esc(l.replace(/^[-•+]\s*/, ''))}</p>`)
     .join('');
 }
 

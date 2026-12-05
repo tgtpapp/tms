@@ -13,6 +13,7 @@ import {
   getFanpageStatus, listPendingInbox, queueAndSendInboxReply, sendDirectMessage,
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
+import { isVexereTabRequest, runTabCommand, tabCmdResultText, tabCmdStatusText } from '../lib/tabCommand';
 
 interface Msg {
   id: string;
@@ -201,6 +202,22 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setDraft('');
     setMsgs((prev) => [...prev, { id: uid(), role: 'user', text }]);
     setBusy(true);
+
+    if (isVexereTabRequest(text)) {
+      // Đọc tab Vexere trên máy văn phòng qua hàng đợi, không đi qua AI
+      const slot = uid();
+      const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
+      setMsgs((prev) => [...prev, { id: slot, role: 'assistant', text: tabCmdStatusText('cho') }]);
+      const r = await runTabCommand(
+        'vexere',
+        (st) => patch(slot, (m) => ({ ...m, text: tabCmdStatusText(st) })),
+        (late) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]),
+      );
+      if (r.ok) patch(slot, (m) => ({ ...m, text: tabCmdResultText(r.result) }));
+      else patch(slot, (m) => ({ ...m, role: 'error', text: r.error, retryPrompt: text }));
+      setBusy(false);
+      return;
+    }
 
     const ac = new AbortController();
     ctrlRef.current = ac;

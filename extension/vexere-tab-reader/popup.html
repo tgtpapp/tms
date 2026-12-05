@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TMS - Đọc lịch từ tab khác</title>
+  <style>
+    body { font: 14px/1.45 system-ui, sans-serif; width: 320px; margin: 0; padding: 14px; color: #1f2937; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    p.note { color: #4b5563; margin: 0 0 12px; }
+    label { display: block; margin: 8px 0 3px; font-weight: 600; }
+    input { box-sizing: border-box; width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+    button { margin-top: 12px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button.ghost { background: #e5e7eb; color: #111827; }
+    button:disabled { opacity: .6; cursor: default; }
+    #msg { min-height: 20px; margin-top: 10px; white-space: normal; word-break: break-word; }
+    .err { color: #b91c1c; }
+    .ok { color: #047857; }
+    #log { margin-top: 12px; padding: 8px; background: #f3f4f6; border-radius: 6px; white-space: normal; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <h1>TMS - Đọc lịch từ tab khác</h1>
+  <p class="note">Đăng nhập bằng tài khoản TMS có quyền xếp xe và quản lý chuyến. Chrome phải đang mở và tab Vexere ở trang Điều hành xe.</p>
+
+  <div id="login">
+    <label for="tenant">Mã nhà xe</label>
+    <input id="tenant" autocomplete="organization" autocapitalize="none">
+    <label for="account">Số điện thoại hoặc email</label>
+    <input id="account" autocomplete="username" inputmode="tel" autocapitalize="none">
+    <label for="pw">Mật khẩu</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button id="go" type="button">Đăng nhập</button>
+  </div>
+
+  <div id="in" hidden>
+    <p class="ok" id="who"></p>
+    <button id="out" class="ghost" type="button">Đăng xuất</button>
+  </div>
+
+  <div id="msg" role="status"></div>
+  <div id="log" hidden></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ import readXlsxFile from 'read-excel-file';
 import { Modal } from './Modal';
 import { fmtDate } from './Documents';
 import { errMsg, rpc, supabase } from '../lib/supabase';
+import { readOtherTab } from '../lib/tabBridge';
 import { useToast } from '../lib/toast';
 import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
@@ -49,6 +50,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [busyTrips, setBusyTrips] = useState<Set<string>>(new Set());   // chuyến đã có vé / hàng: không xóa
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const [tabBusy, setTabBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -179,6 +181,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   // mặc định chọn các dòng cần áp dụng (bỏ dòng đã khớp)
   useEffect(() => { setPick(new Set(rows.map((r, i) => (r.ok && !r.same ? i : -1)).filter((i) => i >= 0))); }, [rows]);
+
+  /** Đọc bảng lịch / vé từ tab Vexere đang mở (Chrome Extension): chữ đưa vào ô dán rồi đọc như dán tay */
+  async function readFromTab() {
+    setTabBusy(true);
+    setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
+    try {
+      const r = await readOtherTab();
+      setTxt(r.text);
+    } catch (e) {
+      setMsg({ ok: '', warn: [e instanceof Error ? e.message : errMsg(e)] });
+    } finally { setTabBusy(false); }
+  }
 
   function readText(raw: string) {
     const lay = parseVxLayoutPayload(raw);
@@ -341,6 +355,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Mở trang Điều hành xe của Vexere, chọn ngày, bôi đen toàn trang (Ctrl+A), Sao chép (Ctrl+C), rồi dán vào ô dưới (Ctrl+V). Cũng dán được bảng chép từ Excel.</p>
           <textarea rows={8} className="paste-box" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label="Nội dung dán từ Vexere"
                     placeholder="Dán nội dung trang Vexere vào đây: dán xong tự đọc và so sánh với lịch ngày đang xem. Dán lại bao nhiêu lần cũng được." />
+          <div className="actions"><button type="button" className="btn small" disabled={tabBusy} onClick={() => void readFromTab()}>{tabBusy ? 'Đang đọc tab kia…' : '⇩ Lấy từ tab Vexere đang mở'}</button></div>
           {msg && <div className="small">{msg.ok && <span className="state-con_han">{msg.ok}</span>}{msg.warn.map((w) => <div key={w} className="state-het_han">{w}</div>)}</div>}
         </div>
         <div className="chips small">

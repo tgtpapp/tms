@@ -93,6 +93,14 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - E: mở lại chuyến đã hủy tự động khi Vexere có lại');
 }
 
+// E2. Chuyến hủy tự động bằng lý do của bản cũ ("Không có tài xế trên lịch Vexere") cũng được mở lại khi Vexere có lại
+{
+  const db = makeDb({ trips: [T('t_c', 'r1', 'di', '07:00', null, 'huy', 'Không có tài xế trên lịch Vexere')] });
+  await importNewTrips(TEXT, db, '2026-12-05');
+  assert.equal(callsOf(db, 'reopen_trip')[0]?.args.p_trip_id, 't_c');
+  console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
+}
+
 // F. Chuyến không còn trên Vexere trong tuyến đã đọc: hủy (kể cả có xe, lái). Tuyến không có trong lịch: giữ
 {
   const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null)], crew: [{ trip_id: 't_x', staff_id: 's1' }] });

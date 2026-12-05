@@ -33,7 +33,7 @@ alter table public.seat_inventory add constraint seat_inventory_cho_xep_paid che
 drop table if exists public.ai_actions;
 
 -- (bản trước tính năng, lấy từ 20261119430000_don_nhat_ky.sql)
-create function app.svc_purge_audit()
+create or replace function app.svc_purge_audit()
 returns int
 language plpgsql security definer set search_path = ''
 as $$
@@ -48,7 +48,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119090000_ban_ve_quay.sql)
-create function app.release_expired(p_tenant uuid, p_trip uuid default null)
+create or replace function app.release_expired(p_tenant uuid, p_trip uuid default null)
 returns int
 language plpgsql security definer set search_path = ''
 as $$
@@ -63,7 +63,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119090000_ban_ve_quay.sql)
-create function app.check_trip_type_change()
+create or replace function app.check_trip_type_change()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 declare v_type uuid;
@@ -87,7 +87,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119090000_ban_ve_quay.sql)
-create function public.set_trip_vehicle_type(p_trip_id uuid, p_vehicle_type_id uuid)
+create or replace function public.set_trip_vehicle_type(p_trip_id uuid, p_vehicle_type_id uuid)
 returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -147,7 +147,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261121040000_thong_bao_day.sql)
-create function app.notify_seats_insert()
+create or replace function app.notify_seats_insert()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -167,7 +167,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261121040000_thong_bao_day.sql)
-create function app.notify_seats_update()
+create or replace function app.notify_seats_update()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -228,7 +228,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119110000_qr_chuyen_khoan.sql)
-create function public.pay_booking(p_booking_id uuid, p_ticket_ids uuid[], p_method text default 'tien_mat')
+create or replace function public.pay_booking(p_booking_id uuid, p_ticket_ids uuid[], p_method text default 'tien_mat')
 returns bigint
 language plpgsql security definer set search_path = ''
 as $$
@@ -268,7 +268,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261120280000_app_lai_xe_trang_thai_khach.sql)
-create function public.crew_collect(p_ticket_id uuid, p_method text)
+create or replace function public.crew_collect(p_ticket_id uuid, p_method text)
 returns int
 language plpgsql security definer set search_path = ''
 as $$
@@ -295,7 +295,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119200000_zalo.sql)
-create function app.zalo_on_ticket()
+create or replace function app.zalo_on_ticket()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -309,7 +309,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261122140000_bang_gia_ve.sql)
-create function app.reindex_route_seats(p_tenant uuid, p_route uuid)
+create or replace function app.reindex_route_seats(p_tenant uuid, p_route uuid)
 returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -336,7 +336,7 @@ end;
 $$;
 
 -- (bản trước tính năng, lấy từ 20261119150000_lich_chay_theo_tuyen.sql)
-create function public.save_timetable(p_route_id uuid, p_direction text, p_valid_from date, p_valid_to date, p_note text,
+create or replace function public.save_timetable(p_route_id uuid, p_direction text, p_valid_from date, p_valid_to date, p_note text,
                                       p_items jsonb, p_stop_ids uuid[])
 returns jsonb
 language plpgsql security definer set search_path = ''

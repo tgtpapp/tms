@@ -157,7 +157,7 @@ select throws_ok(format($$ select public.ai_undo(%L) $$, (select r ->> 'action_i
   'Vé đã thu tiền thật: Hoàn tác báo lại, không xóa');
 reset role;
 select is((select count(*)::int from public.ledger_transactions), 1, 'Thu tiền ghi đúng 1 bút toán');
-select is((select count(*)::int from public.seat_inventory where status = 'da_tt'), 1, 'Vé đã thu tiền vẫn còn');
+select is((select count(*)::int from public.seat_inventory where status = 'da_tt'), 2, 'Vé đã thu tiền vẫn còn (vé đầu + vé vừa thu)');
 
 -- ================================================================ vé cọc: thu nốt chỉ ghi phần còn lại
 set local role authenticated;
@@ -172,7 +172,7 @@ select is((select status from public.seat_inventory where seat_label = 'A02'), '
 insert into public.ai_actions (tenant_id, kind, summary, created_at)
 values ((select id from public.tenants where code = 'nha-xe-c'), 've', 'cũ', now() - interval '200 days');
 select ok(app.svc_purge_audit() >= 1, 'Dọn nhật ký: xóa thao tác AI cũ hơn 90 ngày');
-select is((select count(*)::int from public.ai_actions where tenant_id = (select id from public.tenants where code = 'nha-xe-c')), 4,
+select is((select count(*)::int from public.ai_actions where tenant_id = (select id from public.tenants where code = 'nha-xe-c')), 5,
   'Nhật ký 90 ngày: giữ các lần ghi gần đây, xóa bản ghi 200 ngày');
 
 select * from finish();

@@ -128,9 +128,9 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đổi về hôm nay: bấm nút "Hôm nay" nếu có, không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
+  // Đặt ngày hiển thị thành iso: với hôm nay thì bấm nút "Hôm nay" nếu có (nút này chỉ đưa về hôm nay), không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
   function setToday(iso) {
-    const btn = findExact(/^hom nay$/);
+    const btn = iso === todayIso() ? findExact(/^hom nay$/) : null;
     if (btn) { btn.click(); return true; }
     const inp = dateInputs()[0];
     if (inp) {

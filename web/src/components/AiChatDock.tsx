@@ -27,6 +27,8 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZon
 
 // Nút gửi thẳng lệnh đọc lịch Vexere (không phụ thuộc cách nhận diện câu)
 const VEXERE_CHIP = { label: 'Cập nhật lịch vé xe rẻ', prompt: 'Cập nhật lịch vé xe rẻ hôm nay điền vào app', tab: true };
+// Nút chọn ngày cho lệnh đọc lịch (cùng cách gửi thẳng vào hàng đợi)
+const VEXERE_MAI_CHIP = { label: 'Lịch vé xe rẻ ngày mai', prompt: 'Cập nhật lịch vé xe rẻ ngày mai điền vào app', tab: true };
 
 function quickPrompts(screenKey: string, screenLabel: string): { label: string; prompt: string; tab?: boolean }[] {
   const base = [
@@ -121,6 +123,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   const suggestions = useMemo(() => quickPrompts(screenKey, label), [screenKey, label]);
   // Mục Điều hành: nút cập nhật lịch vé luôn sẵn trên khung chat
   const vexereChip = screenKey === 'trips' ? VEXERE_CHIP : null;
+  const [ngayChon, setNgayChon] = useState('');
   const selected = inbox.find((x) => x.id === selectedId) ?? null;
   const customerMessage = (selected?.message ?? manualMsg).trim();
   const messengerBusy = drafting || sending;
@@ -443,6 +446,29 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                     <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
                       {vexereChip.label}
                     </button>
+                    <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(VEXERE_MAI_CHIP.prompt, true)}>
+                      {VEXERE_MAI_CHIP.label}
+                    </button>
+                    <div className="ai-date-row">
+                      <input
+                        type="date"
+                        aria-label="Chọn ngày lấy lịch vé xe rẻ"
+                        value={ngayChon}
+                        disabled={busy}
+                        onChange={(e) => setNgayChon(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        disabled={busy || !ngayChon}
+                        onClick={() => {
+                          const [y, mo, d] = ngayChon.split('-');
+                          void send(`Cập nhật lịch vé xe rẻ ngày ${d}/${mo}/${y} điền vào app`, true);
+                        }}
+                      >
+                        Lấy lịch ngày đã chọn
+                      </button>
+                    </div>
                   </div>
                 )}
                 <div className="ai-compose">

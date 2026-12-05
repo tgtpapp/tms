@@ -118,9 +118,13 @@ select is(public.ai_apply('[]', jsonb_build_array(
   jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'loai_xe', 'Xe 4 ghế'))) -> 'lich' ->> 'cap_nhat',
   '0', 'Chuyến đã có sơ đồ ghế: giữ nguyên');
 
--- Hoàn tác đúng lần ghi đầu (vé + chuyến): chuyến đã có vé / đã xếp sơ đồ ghế → báo lại, không xóa gì
+-- Hoàn tác đúng lần ghi đầu: khách đã lên xe (việc xảy ra sau khi ghi) → báo lại, không xóa gì
+select lives_ok($$ select public.set_boarded((select id from public.seat_inventory where seat_label = 'A01'), true) $$,
+  'Đánh dấu khách đã lên xe');
 select throws_ok(format($$ select public.ai_undo(%L) $$, (select v from t.ids where k = 'A1')), '22023', null,
-  'Hoàn tác: vé đã thu tiền thì báo lại, không xóa');
+  'Hoàn tác: khách đã lên xe thì báo lại, không xóa');
+select lives_ok($$ select public.set_boarded((select id from public.seat_inventory where seat_label = 'A01'), false) $$,
+  'Bỏ đánh dấu đã lên xe');
 reset role;
 select is((select count(*)::int from public.trips), 1, 'Hoàn tác bị chặn: chuyến giữ nguyên');
 select is((select count(*)::int from public.seat_inventory), 3, 'Hoàn tác bị chặn: vé giữ nguyên');

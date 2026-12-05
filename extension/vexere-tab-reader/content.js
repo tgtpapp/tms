@@ -91,7 +91,8 @@
 
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
-    const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && !i.readOnly && i.type !== 'password');
+    // Ô chỉ đọc (readonly) vẫn tính: Vexere mới hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
+    const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);

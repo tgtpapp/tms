@@ -22,8 +22,9 @@ select ok((select pg_get_constraintdef(oid) from pg_constraint where conname = '
   'Trạng thái ghế trở lại như trước tính năng');
 select ok((select pg_get_constraintdef(oid) from pg_constraint where conname = 'seat_no_double_sale') not like '%coc%',
   'Chống bán trùng ghế trở lại như trước tính năng');
-select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname in ('pay_booking', 'crew_collect', 'save_timetable')), 3,
+select ok(to_regprocedure('public.pay_booking(uuid, uuid[], text)') is not null
+          and to_regprocedure('public.crew_collect(uuid, text)') is not null
+          and to_regprocedure('public.save_timetable(uuid, text, date, date, text, jsonb, uuid[])') is not null,
   'Hàm thu tiền / lịch chạy sẵn có vẫn còn');
 
 select * from finish();

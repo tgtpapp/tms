@@ -71,7 +71,7 @@ export async function readTab(tab, ngay) {
     // Chrome từ chối chèn mã: đúng là trang không cho đọc. Lỗi khác: giữ nguyên nội dung lỗi để biết nguyên nhân.
     const raw = String(e?.message ?? e ?? '');
     if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
-      throw fail('denied', 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).');
+      throw fail('denied', `Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…). Chrome báo: ${raw.slice(0, 160)}`);
     }
     throw fail('failed', `Đọc tab Vexere lỗi: ${raw.slice(0, 200)}`);
   }
@@ -95,7 +95,7 @@ export async function readTickets(tab, ngay) {
     if (e.code) throw e;
     const raw = String(e?.message ?? e ?? '');
     if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
-      throw fail('denied', 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).');
+      throw fail('denied', `Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…). Chrome báo: ${raw.slice(0, 160)}`);
     }
     throw fail('failed', `Đọc vé trên tab Vexere lỗi: ${raw.slice(0, 200)}`);
   }

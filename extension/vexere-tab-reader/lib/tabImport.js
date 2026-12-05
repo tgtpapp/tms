@@ -32,7 +32,7 @@ function parseVexere(txt) {
       cur = null;
       continue;
     }
-    if (chon.test(nextNon(i))) {
+    if (chon.test(nextNon(i)) || /^\d+\s+Chuyến\s*\(/i.test(nextNon(i))) {
       route = s;
       cur = null;
       continue;

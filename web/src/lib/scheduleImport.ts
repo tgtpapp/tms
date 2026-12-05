@@ -124,7 +124,8 @@ export function parseVexere(txt: string): Parsed {
     const s = L[i];
     if (!s) continue;
     if (chon.test(s)) { cur = null; continue; }
-    if (chon.test(nextNon(i))) { route = s; cur = null; continue; }   // dòng ngay trước "Chọn loại xe" là tên tuyến
+    // dòng ngay trước "Chọn loại xe" (giao diện cũ) hoặc ngay trước dòng "N Chuyến (...)" (giao diện mới, ô chọn không có chữ) là tên tuyến
+    if (chon.test(nextNon(i)) || /^\d+\s+Chuyến\s*\(/i.test(nextNon(i))) { route = s; cur = null; continue; }
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
     if (h && route) { hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) }; continue; }
     const t = s.match(tmRe);

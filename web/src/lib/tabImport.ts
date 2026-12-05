@@ -36,7 +36,11 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 
 export async function importNewTrips(text: string, db: TabImportDb, today: string): Promise<TabImportResult> {
   const P = parseVexere(text);
-  if (!P.items.length) throw new Error('Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại.');
+  if (!P.items.length) {
+    // Tạm thời (chẩn đoán): kèm đoạn đầu chữ đã đọc để biết tiện ích thấy gì trên trang
+    const mau = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
+  }
   const ngay = P.ngay || today;
   const out: TabImportResult = { ngay, moi: 0, da_co: 0, can_sua: [], khong_khop: [], loi: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);

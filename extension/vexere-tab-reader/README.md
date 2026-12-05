@@ -18,6 +18,8 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 ## Cách hoạt động
 - **Đăng nhập**: dùng đúng cách đăng nhập của màn hình TMS (mã nhà xe + SĐT ghép thành email). Tiện ích chỉ giữ token phiên trong trình duyệt đó, tự làm mới, và xóa khi bấm **Đăng xuất** hoặc khi phiên không còn hiệu lực. Không có khóa bí mật trong tiện ích; `config.js` chỉ chứa địa chỉ máy chủ và khóa công khai (như bản web).
 - **Nhận lệnh**: tiện ích hỏi hàng đợi `extension_commands` mỗi vài giây khi đang thức, và được đánh thức lại mỗi 30 giây khi Chrome đã cho service worker ngủ. Lệnh cũ nhất được xử lý trước. Hai máy cùng nghe thì chỉ một máy giành được lệnh.
+- **Nhiều tuyến**: nếu trang Vexere có ô tuyến dạng danh sách (không có mục "Tất cả tuyến"), tiện ích mở danh sách, đọc **lần lượt từng tuyến** rồi gộp kết quả. Tuyến không có lịch trong ngày thì bỏ qua.
+- **Chọn ngày trên lịch**: nếu trang không có ô nhập ngày thì tiện ích bấm đúng ô ngày trên lịch tháng (chuyển tháng khi cần).
 - **Chuẩn bị trang Vexere** (chỉ với tab Vexere, trước khi bóc chữ, cả khi bấm nút lẫn khi nhận lệnh từ xa):
   - Ngày: nếu trang không hiện hôm nay thì bấm nút **Hôm nay** (hoặc đặt ngày vào ô ngày). Ngày hiện tại được đọc từ ô ngày hoặc từ tham số `d=` trên địa chỉ trang.
   - Tuyến: nếu đang lọc một tuyến thì chọn **Tất cả tuyến**. Trang không có bộ lọc tuyến thì bỏ qua.

@@ -49,14 +49,14 @@ export function hintTab(hint) {
 }
 
 /** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
-export async function readTab(tab, ngay) {
+export async function readTab(tab, ngay, tuyen) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [ngay ?? null],
-      func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
+      args: [ngay ?? null, tuyen ?? null],
+      func: (n, t) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n, t) : null),
     });
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
@@ -77,15 +77,34 @@ export async function readTab(tab, ngay) {
   }
 }
 
-/** Đọc vé của từng chuyến trong ngày (tab Hành khách): bơm content.js, trả { trips: [...] }. ngay (yyyy-mm-dd, tuỳ chọn). */
-export async function readTickets(tab, ngay) {
+/** Tên các tuyến trong ô tuyến của trang Vexere (rỗng nếu trang không có ô tuyến dạng danh sách). */
+export async function readRouteNames(tab) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [ngay ?? null],
-      func: (n) => (typeof window.__tmsTabTickets === 'function' ? window.__tmsTabTickets(n) : null),
+      func: () => (typeof window.__tmsTabRouteNames === 'function' ? window.__tmsTabRouteNames() : null),
+    });
+    const res = r?.result;
+    if (!res) return [];
+    if (res.error) throw fail(res.error, res.message);
+    return Array.isArray(res.names) ? res.names : [];
+  } catch (e) {
+    if (e.code) throw e;
+    return [];   // không đọc được danh sách tuyến: để readTab báo lỗi đúng nguyên nhân
+  }
+}
+
+/** Đọc vé của từng chuyến trong ngày (tab Hành khách): bơm content.js, trả { trips: [...] }. ngay (yyyy-mm-dd, tuỳ chọn). */
+export async function readTickets(tab, ngay, tuyen) {
+  if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [ngay ?? null, tuyen ?? null],
+      func: (n, t) => (typeof window.__tmsTabTickets === 'function' ? window.__tmsTabTickets(n, t) : null),
     });
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được vé trên tab kia (trang chưa tải xong hoặc bị chặn).');

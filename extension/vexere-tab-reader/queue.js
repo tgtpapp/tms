@@ -5,7 +5,7 @@
 // - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
-import { candidateTabs, readTab, readTickets, fail, hintNgays, hintTab } from './reader.js';
+import { candidateTabs, readTab, readTickets, readRouteNames, fail, hintNgays, hintTab } from './reader.js';
 import { syncVeDoc } from './lib/ticketSync.js';
 
 const SESSION = 'session';
@@ -184,9 +184,51 @@ async function readAndImport(s, hint) {
   return gopNgay(parts);
 }
 
+const DUNG_CA = new Set(['login', 'date_failed', 'no_tab', 'internal_page']);
+
+/** Đọc lịch của mọi tuyến trong ô tuyến Vexere rồi gộp chữ (một tuyến lỗi thì bỏ qua tuyến đó, trừ lỗi dừng cả ngày). */
+async function readAllRoutes(tab, ngay) {
+  const names = await readRouteNames(tab);
+  if (!names.length) return readTab(tab, ngay);     // trang không có ô tuyến dạng danh sách: đọc một lần
+  const texts = [];
+  let tables = 0;
+  let loi = null;
+  for (const ten of names) {
+    try {
+      const r = await readTab(tab, ngay, ten);
+      texts.push(r.text);
+      tables += r.tables ?? 0;
+    } catch (e) {
+      if (DUNG_CA.has(e?.code)) throw e;
+      loi ??= e;                              // tuyến này không có lịch / lỗi khác: tiếp tục tuyến sau
+    }
+  }
+  if (!texts.length) throw loi ?? fail('no_table', 'Không tuyến nào có bảng lịch.');
+  return { text: texts.join('\n'), tables, title: tab.title ?? '', url: tab.url ?? '' };
+}
+
+/** Đọc vé của mọi tuyến trong ô tuyến Vexere, gộp các chuyến. */
+async function readAllTickets(tab, ngay) {
+  const names = await readRouteNames(tab);
+  if (!names.length) return readTickets(tab, ngay);
+  const trips = [];
+  let loi = null;
+  for (const ten of names) {
+    try {
+      const doc = await readTickets(tab, ngay, ten);
+      trips.push(...(doc.trips ?? []));
+    } catch (e) {
+      if (DUNG_CA.has(e?.code)) throw e;
+      loi ??= e;
+    }
+  }
+  if (!trips.length && loi) throw loi;
+  return { trips };
+}
+
 /** Đồng bộ vé của các chuyến trong ngày từ tab Hành khách (đọc tab rồi đối chiếu với TMS). */
 async function syncVeNgay(s, tab, ngay) {
-  const doc = await readTickets(tab, ngay);
+  const doc = await readAllTickets(tab, ngay);
   return syncVeDoc(makeDb(s), doc, ngay);
 }
 
@@ -200,7 +242,7 @@ async function readOneDay(s, hint, ngay) {
   let failed = null;     // tab lỗi khi đọc: bỏ qua, thử tab khác, báo lỗi gốc nếu không tab nào được
   for (const tab of cands) {
     try {
-      const read = await readTab(tab, ngay ?? undefined);
+      const read = await readAllRoutes(tab, ngay ?? undefined);
       // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé) được hủy; chuyến đã xuất bến thì khóa
       const ket = await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
       // Vé của từng chuyến trong ngày (tab Hành khách). Lỗi đọc vé không làm hỏng kết quả lịch.

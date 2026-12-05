@@ -255,6 +255,46 @@ begin
 end;
 $$;
 
+/** Thu tiền vé: thu được cả vé đặt chỗ và vé cọc; vé cọc chỉ thu phần còn lại (giá - đã cọc) */
+create or replace function public.pay_booking(p_booking_id uuid, p_ticket_ids uuid[], p_method text default 'tien_mat')
+returns bigint
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_b public.bookings;
+  v_total bigint;
+  v_n int;
+begin
+  if v_tid is null or not app.has_permission('sell.add') then
+    raise exception 'Không có quyền bán vé' using errcode = '42501';
+  end if;
+  if coalesce(p_method, '') not in ('tien_mat', 'chuyen_khoan') then
+    raise exception 'Chọn tiền mặt hoặc chuyển khoản' using errcode = '22023';
+  end if;
+  select * into v_b from public.bookings where id = p_booking_id and tenant_id = v_tid for update;
+  if not found then
+    raise exception 'Không tìm thấy đơn vé' using errcode = 'P0002';
+  end if;
+  perform app.release_expired(v_tid, null);
+  with paid as (
+    update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = p_method
+    where tenant_id = v_tid and booking_id = p_booking_id and status in ('dat', 'coc') and (p_ticket_ids is null or id = any (p_ticket_ids))
+    returning price - coalesce(deposit, 0) as price
+  )
+  select coalesce(sum(price), 0), count(*) into v_total, v_n from paid;
+  if v_n = 0 then
+    if exists (select 1 from public.seat_inventory where tenant_id = v_tid and booking_id = p_booking_id and status = 'da_tt') then
+      return 0;   -- đã thu rồi (bấm 2 lần)
+    end if;
+    raise exception 'Chỗ đặt đã hết hạn hoặc đã hủy' using errcode = '22023';
+  end if;
+  perform app.post_sale(v_tid, p_booking_id, v_total,
+                        case p_method when 'chuyen_khoan' then 'Nhận chuyển khoản vé ' else 'Thu tiền vé ' end || v_b.code, p_method);
+  return v_total;
+end;
+$$;
+
 /** Thu tiền trên xe: vé đặt chỗ và vé cọc đều thu được; vé cọc chỉ thu phần còn lại (giá - đã cọc) */
 create or replace function public.crew_collect(p_ticket_id uuid, p_method text)
 returns int

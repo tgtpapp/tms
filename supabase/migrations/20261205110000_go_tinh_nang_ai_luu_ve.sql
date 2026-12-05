@@ -93,7 +93,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_tid uuid := app.current_tenant_id();
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.edit') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   if not exists (select 1 from public.vehicle_types where id = p_vehicle_type_id and tenant_id = v_tid) then
@@ -238,7 +238,7 @@ declare
   v_total bigint;
   v_n int;
 begin
-  if v_tid is null or not app.has_permission('ticket.sell') then
+  if v_tid is null or not app.has_permission('sell.add') then
     raise exception 'Không có quyền bán vé' using errcode = '42501';
   end if;
   if coalesce(p_method, '') not in ('tien_mat', 'chuyen_khoan') then
@@ -356,7 +356,7 @@ declare
   v_sid uuid;
   v_n int;
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.edit') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   if not exists (select 1 from public.routes where id = p_route_id and tenant_id = v_tid and is_active) then

@@ -107,7 +107,7 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
     `<table style="width:100%;border-collapse:collapse"><tr><td style="width:40%;text-align:center;vertical-align:top;padding:8px"><b>${coName}</b><br><b><i>Số: ${esc(k.number)}</i></b></td>
       <td style="text-align:center;vertical-align:top;padding:8px"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><br>-----***-----</td></tr></table>`,
     `<p style="text-align:center;margin:10px 0 4px;font-size:14pt"><b>HỢP ĐỒNG LAO ĐỘNG</b></p>`,
-    `<div style="margin-top:4px">${HD_CANCU.map((t) => `<p style="margin:3px 0">- ${t}</p>`).join('')}</div>`,
+    `<div style="margin-top:4px">${HD_CANCU.map((t) => `<p style="margin:3px 0;font-style:italic">${t}</p>`).join('')}</div>`,
     `<p style="margin:3px 0">Chúng tôi, một bên là:</p><p style="margin:3px 0"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG (BÊN A):</b></p><p style="margin:3px 0"><b>${esc(co.name)}</b></p>
      <p style="margin:3px 0">Người đại diện: Ông ${hv(x.director)} &nbsp; Chức vụ: ${hv(x.title)}</p><p style="margin:3px 0">Địa chỉ: ${hv(co.address)}</p><p style="margin:3px 0">MST: ${hv(co.tax)}</p>
      <p style="margin:3px 0">Số điện thoại: ${hv(co.phone)} &nbsp; Email: ${hv(co.email)}</p><p style="margin:3px 0">Số tài khoản: ${hv(co.bankNo)} &nbsp; Tại: ${hv(co.bank)}</p><p style="margin:3px 0">ĐKKD số: ${hv(co.dkkd)}</p>`,

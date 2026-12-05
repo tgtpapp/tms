@@ -9,7 +9,7 @@
 // - Khóa AI đọc từ Supabase Secrets (GEMINI_API_KEY / AI_PROVIDERS); KHÔNG bao giờ gửi khóa về trình duyệt.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { readTicketMessage, oneQuestion, type ParsedMessage, type ReadEnv } from '../_shared/ai_ticket.ts';
+import { aiTicketPerms, readTicketMessage, oneQuestion, type ParsedMessage, type ReadEnv } from '../_shared/ai_ticket.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -60,13 +60,7 @@ interface Perms {
 async function readPerms(client: { rpc: (fn: string) => PromiseLike<{ data: unknown; error: { message: string } | null }> }): Promise<Perms> {
   const { data, error } = await client.rpc('my_permissions');
   if (error) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
-  const list = new Set((Array.isArray(data) ? data : []).map((x: unknown) => String(x)));
-  return {
-    ticketSell: list.has('sell.add'),
-    tripManage: list.has('trip.edit'),
-    orderAdd: list.has('order.add') || list.has('trip.edit'),
-    tripEdit: list.has('trip.edit'),
-  };
+  return aiTicketPerms(data);
 }
 
 const rowsOf = (v: unknown, max: number): Record<string, unknown>[] =>

@@ -4,7 +4,8 @@
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
   AI_TURN_TIMEOUT_MS, extractObject, normDate, normMoney, normPhone, normSeat, normStatus, normTime, normTickets,
-  normSchedules, oneQuestion, parseAiResult, readTicketMessage, resolveProviders, routeKey, seatKey, type ReadEnv,
+  normSchedules, oneQuestion, parseAiResult, readTicketMessage, resolveProviders, routeKey, seatKey,
+  aiTicketPerms, permissionCodes, type ReadEnv,
 } from '../../functions/_shared/ai_ticket.ts';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
 
@@ -247,4 +248,25 @@ Deno.test('Thiếu khóa AI → 503 dễ hiểu; không lộ khóa khi AI báo l
 Deno.test('Nội dung rỗng / quá dài bị chặn', async () => {
   await assertRejects(() => readTicketMessage('   ', ENV, () => Promise.resolve(new Response('{}'))), ReaderError, 'Vui lòng dán nội dung');
   await assertRejects(() => readTicketMessage('x'.repeat(20_001), ENV, () => Promise.resolve(new Response('{}'))), ReaderError, 'quá dài');
+});
+
+Deno.test('Quyền của khung nhắn tin AI: đọc đúng permission_code từ my_permissions', () => {
+  // my_permissions trả về các dòng có cột permission_code (không phải mảng chuỗi)
+  const rows = [
+    { permission_code: 'sell.add', scope_type: 'tenant', scope_id: null },
+    { permission_code: 'trip.edit', scope_type: 'tenant', scope_id: null },
+  ];
+  assertEquals([...permissionCodes(rows)].sort(), ['sell.add', 'trip.edit']);
+  const perms = aiTicketPerms(rows);
+  assertEquals(perms.ticketSell, true);
+  assertEquals(perms.tripManage, true);
+  assertEquals(perms.tripEdit, true);
+  // Nhân viên chỉ có quyền đọc vé: không được dùng khung nhắn tin để ghi
+  const only = aiTicketPerms([{ permission_code: 'sell.view' }]);
+  assertEquals(only.ticketSell, false);
+  assertEquals(only.tripManage, false);
+  assertEquals(only.orderAdd, false);
+  // Dữ liệu lạ (null, chuỗi, thiếu cột) không làm hỏng việc đọc quyền
+  assertEquals([...permissionCodes(null)], []);
+  assertEquals([...permissionCodes(['sell.add', { other: 1 }])], ['sell.add']);
 });

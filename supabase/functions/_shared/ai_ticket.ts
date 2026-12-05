@@ -424,6 +424,25 @@ async function callJson(
   }
 }
 
+/** Mã quyền từ kết quả public.my_permissions() (mỗi dòng có permission_code) */
+export function permissionCodes(data: unknown): Set<string> {
+  const rows = Array.isArray(data) ? data : [];
+  return new Set(rows
+    .map((x: unknown) => (x && typeof x === 'object' ? (x as { permission_code?: unknown }).permission_code : x))
+    .filter((x): x is string => typeof x === 'string' && x !== ''));
+}
+
+/** Quyền cần cho khung nhắn tin AI: bán vé, điều hành, ghi lịch chạy */
+export function aiTicketPerms(data: unknown) {
+  const codes = permissionCodes(data);
+  return {
+    ticketSell: codes.has('sell.add'),
+    tripManage: codes.has('trip.edit'),
+    orderAdd: codes.has('order.add') || codes.has('trip.edit'),
+    tripEdit: codes.has('trip.edit'),
+  };
+}
+
 /** Danh sách AI dùng lần lượt: GEMINI_API_KEY trước, rồi các mục trong AI_PROVIDERS (gemini / openai / claude). */
 export function resolveProviders(env: ChatEnv): Provider[] {
   const out: Provider[] = [];

@@ -98,9 +98,16 @@ jobs:
           supabase test db 2>&1 | tee /tmp/pgtap.log
           code=${PIPESTATUS[0]}
           if [ "$code" != 0 ]; then
-            grep -E "^(not ok|# )" /tmp/pgtap.log | head -n 10 | while IFS= read -r line; do
-              echo "::error::$(echo "$line" | head -c 900)"
-            done
+            hits=$(grep -cE "^(not ok|# )" /tmp/pgtap.log || true)
+            if [ "$hits" != "0" ]; then
+              grep -E "^(not ok|# )" /tmp/pgtap.log | head -n 10 | while IFS= read -r line; do
+                echo "::error::$(echo "$line" | head -c 900)"
+              done
+            else
+              tail -n 15 /tmp/pgtap.log | while IFS= read -r line; do
+                echo "::error::$(echo "$line" | head -c 900)"
+              done
+            fi
           fi
           exit "$code"
       - name: Mô phỏng project thật (không tự cấp quyền service_role)

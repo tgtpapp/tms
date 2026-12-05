@@ -105,7 +105,7 @@ select is((select count(*)::int from public.ai_actions where kind = 'ca_hai' and
   'Nhật ký thao tác AI ghi lần ghi vé + lịch');
 
 -- ================================================================ ghế đã có người không ghi đè
-insert into t.ids select 'A1', (select r -> 'action_id' from res);
+insert into t.ids select 'A1', (select (r ->> 'action_id')::uuid from res);
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b1c1","role":"authenticated"}';
 select is(jsonb_array_length(public.ai_apply(jsonb_build_array(

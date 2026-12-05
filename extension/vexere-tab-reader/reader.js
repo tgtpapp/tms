@@ -3,6 +3,8 @@
 
 const INTERNAL = /^(chrome|edge|brave|about|devtools|chrome-extension|view-source|chrome-search|chrome-untrusted):/i;
 const NO_TAB_MSG = 'Không tìm thấy tab khác đang mở. Mở trang Vexere ở tab bên cạnh rồi thử lại.';
+const NO_VEXERE_MSG = 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.';
+const EMPTY_MSG = 'Tab Vexere chưa hiện nội dung (có thể đang tải hoặc chưa đăng nhập). Tải lại trang Vexere, đợi bảng lịch hiện rồi thử lại.';
 const INTERNAL_MSG = 'Tab kia là trang nội bộ của trình duyệt (chrome://…) nên không đọc được. Chuyển sang tab trang Vexere rồi thử lại.';
 
 export function fail(code, message) {
@@ -25,12 +27,10 @@ export function pickTab(tabs, hint, appTabId) {
     if (!w) throw fail('internal_page', INTERNAL_MSG);
     return w;
   }
+  // Không có gợi ý: chỉ đọc tab Vexere, không đọc nhầm tab web khác
   const vex = others.filter((t) => webTab(t) && /vexere/i.test(`${t.title ?? ''} ${t.url}`)).sort(byRecent);
   if (vex.length) return vex[0];
-  const webs = others.filter(webTab).sort(byRecent);
-  if (webs.length) return webs[0];
-  if (others.length) throw fail('internal_page', INTERNAL_MSG);
-  throw fail('no_tab', NO_TAB_MSG);
+  throw fail('no_tab', NO_VEXERE_MSG);
 }
 
 /** Bơm content.js vào tab rồi lấy chữ đã bóc tách */
@@ -45,7 +45,7 @@ export async function readTab(tab) {
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
     if (res.error) throw fail(res.error, res.message);   // trang Vexere không sẵn sàng (hết phiên, không đổi được ngày / tuyến)
-    if (!res.text || !res.text.trim()) throw fail('no_table', 'Trang kia không có nội dung để đọc.');
+    if (!res.text || !res.text.trim()) throw fail('no_table', EMPTY_MSG);
     if (res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');
     }

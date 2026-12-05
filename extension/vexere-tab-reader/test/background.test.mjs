@@ -43,14 +43,23 @@ const cases = [
   ['hint chrome', [{ id: 2, url: 'chrome://extensions', title: 'Tiện ích vexere', lastAccessed: 5 }], { type: 'read', hint: 'vexere' }, { ...APP, tab: { id: 1 } }],
   ['read ok', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
   ['no table', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: 'Trang trống', tables: 0, title: '', url: '' } }])],
+  ['no vexere tab: không đọc tab khác', [{ id: 3, url: 'https://news.example/', title: 'Tin', lastAccessed: 50 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
+  ['vexere trống', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: '', tables: 0, title: '', url: '' } }])],
   ['pdf denied', [{ id: 3, url: 'https://x.example/a.pdf', title: 'pdf', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async () => { throw new Error('Cannot access contents'); }],
 ];
 
 let pass = 0;
+const seen = {};
 for (const [name, tabs, msg, sender, exec] of cases) {
   const r = await send(tabs, msg, sender, exec);
+  seen[name] = r;
   console.log(name.padEnd(24), JSON.stringify(r).slice(0, 150));
   pass++;
 }
+// Kiểm tra hành vi mới: không đọc nhầm tab khác; tab Vexere trống báo rõ cách xử lý
+assert.equal(seen['no vexere tab: không đọc tab khác'].error, 'no_tab');
+assert.match(seen['no vexere tab: không đọc tab khác'].message, /Không thấy tab Vexere/);
+assert.equal(seen['vexere trống'].error, 'no_table');
+assert.match(seen['vexere trống'].message, /chưa hiện nội dung/);
 console.log('ca đã chạy:', pass);
 process.exit(0);

@@ -6,7 +6,7 @@ var norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
 var routeKey = (s) => norm(s).replace(/\b(bx|ben xe)\b/g, " ").replace(/[⇄→⇒>–—-]+/g, "|").replace(/\s*\|\s*/g, "|").replace(/\s+/g, " ").trim();
 var plateKey = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 function parseVexere(txt) {
-  const T = String(txt ?? "").replace(/\r/g, "").replace(/([^\s\n])(\d+\s+Chuyến\s*\()/g, "$1\n$2");
+  const T = String(txt ?? "").replace(/\r/g, "").replace(/([^\s\d])(\d+\s+Chuyến\s*\()/g, "$1\n$2");
   const L = T.split("\n").map((x) => x.trim());
   const warn = [];
   const hdr = {};
@@ -16,10 +16,12 @@ function parseVexere(txt) {
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
   const out = [];
   let route = "";
+  let cand = "";
   let cur = null;
+  const isRouteName = (x) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(" - ").length === 2;
   const nextNon = (i) => {
     let k = i + 1;
     while (k < L.length && !L[k]) k++;
@@ -32,14 +34,21 @@ function parseVexere(txt) {
       cur = null;
       continue;
     }
-    if (chon.test(nextNon(i)) || /^\d+\s+Chuyến\s*\(/i.test(nextNon(i))) {
+    if (chon.test(nextNon(i))) {
       route = s;
+      cand = s;
       cur = null;
       continue;
     }
+    if (isRouteName(s)) cand = s;
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
-    if (h && route) {
-      hdr[route] = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
+    if (h) {
+      const prev = L.slice(0, i).reverse().find((x) => x) ?? "";
+      if (cand) route = cand;
+      else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      cand = "";
+      if (route) hdr[route] = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
+      cur = null;
       continue;
     }
     const t = s.match(tmRe);

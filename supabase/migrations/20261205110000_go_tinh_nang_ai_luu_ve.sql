@@ -365,7 +365,7 @@ begin
   with paid as (
     update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = p_method
     where tenant_id = v_tid and booking_id = p_booking_id and status = 'dat' and (p_ticket_ids is null or id = any (p_ticket_ids))
-    returning price
+    returning price - coalesce(deposit, 0) as price
   )
   select coalesce(sum(price), 0), count(*) into v_total, v_n from paid;
   if v_n = 0 then
@@ -389,6 +389,7 @@ declare
   v_tid uuid := app.current_tenant_id();
   v_s public.seat_inventory;
   v_code text;
+  v_due int;
   v_m text := case when p_method = 'chuyen_khoan' then 'chuyen_khoan' else 'tien_mat' end;
 begin
   select * into v_s from public.seat_inventory where id = p_ticket_id and tenant_id = v_tid for update;
@@ -397,13 +398,16 @@ begin
   end if;
   if v_s.status = 'da_tt' then return 0; end if;   -- đã thu (bấm 2 lần)
   if v_s.status <> 'dat' then raise exception 'Vé không còn hiệu lực' using errcode = '22023'; end if;
+  v_due := greatest(v_s.price - coalesce(v_s.deposit, 0), 0);
   update public.seat_inventory set status = 'da_tt', paid_at = now(), paid_by = auth.uid(), hold_until = null, pay_method = v_m,
          boarded = true, no_show = false
   where id = p_ticket_id;
   select code into v_code from public.bookings where tenant_id = v_tid and id = v_s.booking_id;
-  perform app.post_sale(v_tid, v_s.booking_id, v_s.price,
-    'Thu trên xe vé ' || coalesce(v_code, '') || ' ghế ' || v_s.seat_label || case when v_m = 'chuyen_khoan' then ' (chuyển khoản)' else '' end, v_m);
-  return v_s.price;
+  if v_due > 0 then
+    perform app.post_sale(v_tid, v_s.booking_id, v_due,
+      'Thu trên xe vé ' || coalesce(v_code, '') || ' ghế ' || v_s.seat_label || case when v_m = 'chuyen_khoan' then ' (chuyển khoản)' else '' end, v_m);
+  end if;
+  return v_due;
 end;
 $$;
 

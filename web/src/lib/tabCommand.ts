@@ -24,8 +24,10 @@ interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null
 export function isVexereTabRequest(text: string): boolean {
   const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   const nguon = /(vexere|ve xe|tab|dieu hanh|lich ve|lich chay)/.test(t);
+  // "lịch xe … điền/nhập vào app" (ví dụ: lấy lịch xe hôm nay điền vào app)
+  const lich_xe = /lich/.test(t) && /(xe|chuyen)/.test(t) && /(dien|nhap)/.test(t) && /app/.test(t);
   const hanh_dong = /(lay|doc|nhap|dien|luu|cap nhat|dong bo|keo)/.test(t);
-  return nguon && hanh_dong;
+  return hanh_dong && (nguon || lich_xe);
 }
 
 /** Câu trạng thái ngắn cho khung chat */

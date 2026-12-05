@@ -2465,6 +2465,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .ai-hello { margin: 0; font-size: .86rem; line-height: 1.45; color: var(--muted); }
 .ai-hello b { color: var(--text); }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chips-fixed { margin: 0 0 6px; }
 .ai-chip {
   text-align: left;
   padding: 7px 10px;

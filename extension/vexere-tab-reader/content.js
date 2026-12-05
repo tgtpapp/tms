@@ -1,4 +1,6 @@
 // TMS - Đọc lịch từ tab khác: bóc chữ của trang như khi bôi đen và sao chép.
+// - Trên trang Vexere: trước khi đọc, kiểm tra ngày và bộ lọc tuyến; nếu chưa đúng thì đổi về hôm nay và "Tất cả tuyến",
+//   rồi chờ bảng tải xong mới bóc chữ. Trang đã hết phiên đăng nhập hoặc không đổi được bộ lọc thì trả lỗi rõ ràng.
 // - Bảng (table): mỗi dòng một hàng, các ô cách nhau bằng tab (cột rõ ràng).
 // - Khối khác (div, p, li, tiêu đề…): xuống dòng theo cấu trúc trang.
 // - Bỏ mã rác: script, style, svg, nút bấm, ô nhập; bỏ phần đang ẩn.
@@ -54,7 +56,204 @@
     if (blk) out.push('\n');
   }
 
-  window.__tmsTabRead = () => {
+  // ---------- Chuẩn bị bộ lọc trên trang Vexere ----------
+  const TZ = 'Asia/Ho_Chi_Minh';
+  const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
+  const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
+  const ALL = /^tat ca( tuyen)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  const SETTLE_MAX_MS = 6000;
+
+  const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const onVexere = () => /vexere/i.test(location.hostname);
+  const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0 && shown(el);
+  const problem = (error, message) => ({ error, message });
+
+  // Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd
+  const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+  // Nhận ngày từ chữ: yyyy-mm-dd hoặc dd/mm/yyyy (dấu /, . hoặc -)
+  function toIso(s) {
+    const t = String(s ?? '');
+    let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = t.match(/(\d{2})[./-](\d{2})[./-](\d{4})/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+  }
+  // Ghi ngày theo đúng kiểu ô đang dùng
+  function fmtLike(sample, iso) {
+    const [y, m, d] = iso.split('-');
+    if (/^\d{4}-/.test(sample)) return iso;
+    const sep = (sample.match(/\d{2}([./-])\d{2}/) || [])[1] ?? '/';
+    return `${d}${sep}${m}${sep}${y}`;
+  }
+  const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+
+  // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
+  function dateInputs() {
+    return [...document.querySelectorAll('input')].filter((i) => {
+      if (!visible(i) || i.disabled || i.readOnly || i.type === 'password') return false;
+      if (i.type === 'date') return true;
+      const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
+      return !!toIso(i.value) && /ngay|date/.test(hint);
+    });
+  }
+
+  // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được
+  function pageDate() {
+    const inp = dateInputs()[0];
+    if (inp) return toIso(inp.value);
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+    return toIso(h.get('d') ?? q.get('d') ?? q.get('date') ?? '');
+  }
+
+  function findExact(re) {
+    for (const el of document.querySelectorAll('button, a, [role="button"], [role="tab"], span, div, p, li')) {
+      if (!visible(el) || !re.test(norm(el.textContent))) continue;
+      return el.closest('button, a, [role="button"]') || el;
+    }
+    return null;
+  }
+
+  // Gán giá trị cho ô điều khiển của React (phải dùng setter gốc) rồi báo thay đổi
+  function setNative(el, value) {
+    const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // Đổi về hôm nay: bấm nút "Hôm nay" nếu có, không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
+  function setToday(iso) {
+    const btn = findExact(/^hom nay$/);
+    if (btn) { btn.click(); return true; }
+    const inp = dateInputs()[0];
+    if (inp) {
+      setNative(inp, inp.type === 'date' ? iso : fmtLike(inp.value, iso));
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return true;
+    }
+    return false;
+  }
+
+  // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
+  function routeControl() {
+    for (const sel of document.querySelectorAll('select')) {
+      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
+    }
+    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
+      if (!visible(el) || el.closest('table')) continue;
+      const t = el.textContent.trim();
+      if (t.length < 60 && ROUTE.test(norm(t)) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
+    }
+    return null;
+  }
+
+  // Sau khi đổi, chữ trên ô không còn là tên tuyến nên đọc lại trạng thái từ chính phần tử đã tìm thấy
+  const routeNow = (ctrl) => (ctrl.el.isConnected ? ctrl : routeControl());
+
+  const isAll = (ctrl) => (ctrl.kind === 'select'
+    ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
+    : ALL.test(norm(ctrl.el.textContent)));
+
+  // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
+  async function setAllRoutes(ctrl) {
+    if (ctrl.kind === 'select') {
+      const opt = [...ctrl.el.options].find((o) => ALL.test(norm(o.textContent)));
+      if (!opt) return 'khong_co';
+      setNative(ctrl.el, opt.value);
+      return 'da_chon';
+    }
+    ctrl.el.click();
+    await sleep(350);
+    const opt = [...document.querySelectorAll('[role="option"], li, div, span, a, button')]
+      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && ALL.test(norm(el.textContent)));
+    if (!opt) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return 'khong_co';
+    }
+    opt.click();
+    return 'da_chon';
+  }
+
+  function onLoginPage() {
+    if (/login|dang-nhap|signin/i.test(location.pathname)) return true;
+    return [...document.querySelectorAll('input[type="password"]')].some(visible);
+  }
+
+  function busy() {
+    return [...document.querySelectorAll('[aria-busy="true"], [class*="loading" i], [class*="spinner" i], [class*="skeleton" i]')].some(visible);
+  }
+
+  // Chờ trang ổn định: DOM không đổi trong 800 ms, không còn biểu tượng tải; tối đa maxMs
+  function settle(maxMs) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      let last = Date.now();
+      const obs = new MutationObserver(() => { last = Date.now(); });
+      obs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      const timer = setInterval(() => {
+        const elapsed = Date.now() - start;
+        const quiet = elapsed >= 600 && Date.now() - last >= 800 && !busy();
+        if (quiet || elapsed >= maxMs) {
+          clearInterval(timer);
+          obs.disconnect();
+          resolve(quiet);
+        }
+      }, 150);
+    });
+  }
+
+  // Chờ điều kiện đúng (ngày / tuyến đã đổi) tối đa maxMs, rồi chờ bảng tải xong trong phần thời gian còn lại
+  function waitReady(cond, maxMs = SETTLE_MAX_MS) {
+    const end = Date.now() + maxMs;
+    return new Promise((resolve) => {
+      const timer = setInterval(() => {
+        if (cond() || Date.now() >= end) {
+          clearInterval(timer);
+          settle(Math.max(0, end - Date.now())).then(() => resolve(cond()));
+        }
+      }, 150);
+    });
+  }
+
+  // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
+  async function prepareVexere() {
+    if (onLoginPage()) return problem('login', LOGIN_MSG);
+
+    const today = todayIso();
+    if (pageDate() !== today) {
+      if (!setToday(today)) {
+        return problem('date_failed', 'Không tìm thấy ô chọn ngày hoặc nút "Hôm nay" trên trang Vexere. Mở đúng trang Điều hành xe rồi thử lại.');
+      }
+      await waitReady(() => pageDate() === today);
+      if (onLoginPage()) return problem('login', LOGIN_MSG);
+      const sau = pageDate();
+      if (sau !== today) {
+        const dang = sau ? vnDate(sau) : 'không xác định';
+        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.`);
+      }
+    }
+
+    const ctrl = routeControl();
+    if (ctrl && !isAll(ctrl)) {
+      const kq = await setAllRoutes(ctrl);
+      if (kq === 'khong_co') {
+        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
+      }
+      await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
+      if (onLoginPage()) return problem('login', LOGIN_MSG);
+      const sau = routeNow(ctrl);
+      if (!sau || !isAll(sau)) {
+        return problem('route_failed', 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.');
+      }
+    }
+    return null;
+  }
+
+  // ---------- Bóc chữ ----------
+  function readPage() {
     const tables = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).length;
     const parts = [];
     walk(document.body || document.documentElement, parts);
@@ -62,5 +261,13 @@
     // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
+  }
+
+  window.__tmsTabRead = async () => {
+    if (onVexere()) {
+      const loi = await prepareVexere();
+      if (loi) return loi;
+    }
+    return readPage();
   };
 })();

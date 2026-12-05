@@ -115,11 +115,11 @@ select is(public.ai_schedule_preview(jsonb_build_array(
 select is(public.ai_apply('[]', jsonb_build_array(
   jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'loai_xe', 'Xe 4 ghế'))) -> 'lich' ->> 'cap_nhat',
   '0', 'Chuyến đã có sơ đồ ghế: giữ nguyên');
-select lives_ok($$ select public.ai_undo() $$, 'Hoàn tác lần ghi gần nhất');
+select throws_ok($$ select public.ai_undo() $$, '22023', null, 'Hoàn tác: vé đã thu tiền thì báo lại, không xóa');
 reset role;
-select is((select count(*)::int from public.trips), 1, 'Hoàn tác không xóa chuyến đã có vé');
-select is((select count(*)::int from public.seat_inventory), 3, 'Hoàn tác không xóa vé của lần ghi khác');
-select is((select count(*)::int from public.ai_actions where reverted_at is not null), 1, 'Nhật ký AI ghi nhận đã hoàn tác');
+select is((select count(*)::int from public.trips), 1, 'Hoàn tác bị chặn: chuyến giữ nguyên');
+select is((select count(*)::int from public.seat_inventory), 3, 'Hoàn tác bị chặn: vé giữ nguyên');
+select is((select count(*)::int from public.ai_actions where reverted_at is not null), 0, 'Hoàn tác bị chặn: không đánh dấu đã hoàn tác');
 
 -- Hoàn tác: vé đã thu tiền thật (có bút toán) thì báo lại, không xóa
 -- (ghế B01 còn trống; giờ chạy 06:00 dùng cho lần ghi này)
@@ -132,16 +132,35 @@ select is((select r -> 've' ->> 'saved' from res2), '1', 'Ghi vé giữ chỗ ch
 select is((select count(*)::int from public.seat_inventory where status = 'giu_cho'), 2, 'Ghế B01 giữ chỗ cho khách mới');
 select is(public.pay_booking((select booking_id from public.seat_inventory where seat_label = 'B01' and status = 'giu_cho'), null, 'tien_mat'), 150000::bigint,
   'Thu tiền vé giữ chỗ: ghi đủ tiền vé');
-select throws_ok($$ select public.ai_undo() $$, '22023', null, 'Vé đã thu tiền thật: Hoàn tác báo lại, không xóa');
 reset role;
 select is((select count(*)::int from public.ledger_transactions), 1, 'Thu tiền ghi đúng 1 bút toán');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b1c1","role":"authenticated"}';
+select throws_ok($$ select public.ai_undo() $$, '22023', null, 'Vé đã thu tiền thật: Hoàn tác báo lại, không xóa');
+reset role;
+select is((select count(*)::int from public.ai_actions where reverted_at is not null), 0, 'Chưa lần ghi nào được hoàn tác');
+
+-- Hoàn tác lần ghi vé chưa thu tiền: xóa đúng vé của lần đó, trả ghế về trống, ghi nhật ký
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b1c1","role":"authenticated"}';
+create temp table res3 as select public.ai_apply(jsonb_build_array(
+  jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'ghe', 'A2',
+                     'trang_thai', 'giu_cho', 'sdt', '0907654321'),
+  jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '08:00', 'ghe', 'A1',
+                     'trang_thai', 'giu_cho', 'sdt', '0907654322')), '[]') as r;
+select is((select r -> 've' ->> 'saved' from res3), '1', 'Hoàn tác: ghi 1 vé giữ chỗ mới (giờ khác chưa có chuyến)');
+select lives_ok($$ select public.ai_undo() $$, 'Hoàn tác lần ghi gần nhất');
+reset role;
+select is((select count(*)::int from public.seat_inventory where status = 'giu_cho'), 1, 'Hoàn tác: xóa vé vừa ghi, vé cũ giữ nguyên');
+select is((select count(*)::int from public.bookings where customer_phone = '0907654321'), 0, 'Hoàn tác: xóa cả đơn vé không còn ghế');
+select is((select count(*)::int from public.ai_actions where reverted_at is not null), 1, 'Hoàn tác: nhật ký AI ghi nhận');
 
 -- nhật ký thao tác AI giữ 90 ngày: dọn theo cấu hình nhật ký, không đụng sổ tiền / vé
 reset role;
 insert into public.ai_actions (tenant_id, kind, summary, created_at)
 values ((select id from public.tenants where code = 'nha-xe-c'), 've', 'cũ', now() - interval '200 days');
 select ok(app.svc_purge_audit() >= 1, 'Dọn nhật ký: xóa thao tác AI cũ hơn 90 ngày');
-select is((select count(*)::int from public.ai_actions where tenant_id = (select id from public.tenants where code = 'nha-xe-c')), 3,
+select is((select count(*)::int from public.ai_actions where tenant_id = (select id from public.tenants where code = 'nha-xe-c')), 4,
   'Nhật ký 90 ngày: giữ lần ghi hôm nay, xóa bản ghi 200 ngày');
 
 -- vé cọc: tiền cọc đã ghi sổ, phần còn lại mới thu khi Thu tiền / Thu trên xe

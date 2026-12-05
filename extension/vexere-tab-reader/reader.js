@@ -59,8 +59,14 @@ export async function readTab(tab) {
 /** Mọi tab có thể đọc khớp gợi ý (mặc định "vexere"), mới dùng gần nhất trước. Lệnh từ xa thử lần lượt tới khi có lịch. */
 export function candidateTabs(tabs, hint = 'vexere') {
   const h = String(hint || 'vexere').trim().toLowerCase();
-  return tabs.filter((t) => t.url && webTab(t) && `${t.title ?? ''} ${t.url}`.toLowerCase().includes(h)).sort(byRecent);
+  // Bỏ trang Chrome Web Store và tệp PDF: Chrome không cho tiện ích chèn mã vào các trang này
+  const khongDoc = /chromewebstore\.google\.com|chrome\.google\.com\/webstore|\.pdf([?#]|$)/i;
+  return tabs
+    .filter((t) => t.url && webTab(t) && !khongDoc.test(t.url) && `${t.title ?? ''} ${t.url}`.toLowerCase().includes(h))
+    // Tab có địa chỉ Vexere (tên miền) đứng trước tab chỉ có chữ \"vexere\" trong tiêu đề; rồi mới tới tab dùng gần nhất
+    .sort((a, b) => (vexereHost(b) - vexereHost(a)) || byRecent(a, b));
 }
+const vexereHost = (t) => { try { return /(^|\.)vexere\.com$/i.test(new URL(t.url).hostname) ? 1 : 0; } catch { return 0; } };
 
 /** Đọc tab theo gợi ý (dùng cho hàng đợi). excludeTabId: tab TMS đang mở (nếu có) để không đọc nhầm. */
 export async function readByHint(hint, excludeTabId) {

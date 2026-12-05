@@ -140,18 +140,21 @@ const NOT_FOUND = 'Không nhận ra lịch Vexere';
 async function readAndImport(s, hint) {
   const cands = candidateTabs(await chrome.tabs.query({}), hint);
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
-  let firstErr = null;
+  let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
+  let denied = null;     // tab không cho đọc (trang PDF, cửa hàng...): bỏ qua, thử tab khác
   for (const tab of cands) {
     try {
       const read = await readTab(tab);
       return await importNewTrips(read.text, makeDb(s), todayVn());
     } catch (e) {
+      if (e?.code === 'denied') { denied ??= e; continue; }
       if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
-      firstErr ??= e;
+      notFound ??= e;
     }
   }
-  const goc = String(firstErr.message).split(' [')[0];
-  throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(firstErr.message).split(' [')[1] ?? ''}`);
+  if (!notFound) throw denied ?? fail('no_tab', 'Không đọc được tab Vexere nào đang mở.');
+  const goc = String(notFound.message).split(' [')[0];
+  throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(notFound.message).split(' [')[1] ?? ''}`);
 }
 
 async function handle(s, cmd) {

@@ -223,20 +223,21 @@
   }
 
   // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
-  async function prepareVexere() {
+  async function prepareVexere(ngayDich) {
     if (onLoginPage()) return problem('login', LOGIN_MSG);
 
-    const today = todayIso();
-    if (pageDate() !== today) {
-      if (!setToday(today)) {
-        return problem('date_failed', 'Không tìm thấy ô chọn ngày hoặc nút "Hôm nay" trên trang Vexere. Mở đúng trang Điều hành xe rồi thử lại.');
+    // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
+    const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
+    if (pageDate() !== dich) {
+      if (!setToday(dich)) {
+        return problem('date_failed', `Không tìm thấy ô chọn ngày trên trang Vexere để đổi sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại.`);
       }
-      await waitReady(() => pageDate() === today);
+      await waitReady(() => pageDate() === dich);
       if (onLoginPage()) return problem('login', LOGIN_MSG);
       const sau = pageDate();
-      if (sau !== today) {
+      if (sau !== dich) {
         const dang = sau ? vnDate(sau) : 'không xác định';
-        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.`);
+        return problem('date_failed', `Vexere vẫn hiện ngày ${dang}, chưa đổi sang ${vnDate(dich)}. Chọn ngày ${vnDate(dich)} trên trang rồi thử lại.`);
       }
     }
 
@@ -273,9 +274,9 @@
     return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
   }
 
-  window.__tmsTabRead = async () => {
+  window.__tmsTabRead = async (ngay) => {
     if (onVexere()) {
-      const loi = await prepareVexere();
+      const loi = await prepareVexere(ngay);
       if (loi) return loi;
     }
     return readPage();

@@ -11,6 +11,7 @@ export type TabCmdStatus = 'cho' | 'dang_xu_ly' | 'xong' | 'loi';
 
 export interface TabCmdResult {
   ngay: string;
+  khong_huy?: boolean;
   moi: number;
   da_co: number;
   bo_sung?: number;
@@ -25,14 +26,49 @@ export interface TabCmdResult {
 
 interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null; error: string | null }
 
+const bo_dau = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const TZ = 'Asia/Ho_Chi_Minh';
+const homNayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
+
+/** Ngày được nhắc trong câu lệnh: "mai" hoặc dd/mm (có thể kèm /yyyy). Trả về yyyy-mm-dd, hoặc null nếu không nhắc ngày. */
+export function ngayTrongCau(text: string): string | null {
+  const t = bo_dau(text);
+  const hom = homNayIso();
+  if (/\bmai\b/.test(t)) {
+    const [y, m, d] = hom.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  }
+  const x = /\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{4}))?\b/.exec(t);
+  if (!x) return null;
+  const d = Number(x[1]), mo = Number(x[2]);
+  let y = x[3] ? Number(x[3]) : Number(hom.slice(0, 4));
+  const kiemTra = (yy: number) => {
+    const iso = `${yy}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const dt = new Date(Date.UTC(yy, mo - 1, d));
+    return dt.getUTCDate() === d && dt.getUTCMonth() === mo - 1 ? iso : null;
+  };
+  let iso = kiemTra(y);
+  // Không ghi năm: ngày đã qua của năm nay thì hiểu là năm sau
+  if (iso && !x[3] && iso < hom) { y += 1; iso = kiemTra(y); }
+  return iso;
+}
+
+/** Gợi ý gửi cho tiện ích: "vexere" (hôm nay) hoặc "vexere ngay:yyyy-mm-dd" khi câu lệnh có ngày */
+export function hintTuCau(text: string): string {
+  const ngay = ngayTrongCau(text);
+  return ngay && ngay !== homNayIso() ? `vexere ngay:${ngay}` : 'vexere';
+}
+
 /** Nhận diện câu nhắn yêu cầu đọc lịch / vé trên tab Vexere (không phân biệt dấu) */
 export function isVexereTabRequest(text: string): boolean {
-  const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const t = bo_dau(text);
   const nguon = /(vexere|ve xe|tab|dieu hanh|lich ve|lich chay)/.test(t);
   // "lịch xe … điền/nhập vào app" (ví dụ: lấy lịch xe hôm nay điền vào app)
   const lich_xe = /lich/.test(t) && /(xe|chuyen)/.test(t) && /(dien|nhap)/.test(t) && /app/.test(t);
+  // "cập nhật lịch ngày 06/12", "lấy lịch ngày mai"
+  const lich_ngay = /lich/.test(t) && ngayTrongCau(text) !== null;
   const hanh_dong = /(lay|doc|nhap|dien|luu|cap nhat|dong bo|keo)/.test(t);
-  return hanh_dong && (nguon || lich_xe);
+  return hanh_dong && (nguon || lich_xe || lich_ngay);
 }
 
 /** Câu trạng thái ngắn cho khung chat */
@@ -44,6 +80,7 @@ export function tabCmdStatusText(s: TabCmdStatus): string {
 export function tabCmdResultText(r: TabCmdResult): string {
   const d = r.ngay.split('-');
   const lines = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+  if (r.khong_huy) lines.push('Đọc ngày khác hôm nay nên không tự hủy chuyến nào; chỉ thêm và điền xe / lái. Chuyến không còn trên Vexere, nếu có, cần xử lý tay.');
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
   if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);

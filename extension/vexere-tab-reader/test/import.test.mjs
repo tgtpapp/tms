@@ -113,4 +113,15 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - G: biển số lạ giữ xe hiện có');
 }
 
-console.log('Đạt 7/7 ca (import)');
+// H. Đọc ngày khác hôm nay (huyChuyenCon: false): không hủy chuyến nào dù không còn trên Vexere
+{
+  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9')], crew: [{ trip_id: 't_x', staff_id: 's1' }] });
+  const r = await importNewTrips(TEXT, db, '2026-12-06', { huyChuyenCon: false });
+  assert.equal(callsOf(db, 'cancel_trip').length, 0);
+  assert.equal(r.huy.length, 0);
+  assert.equal(r.khong_huy, true);
+  assert.equal(r.moi, 3, 'vẫn thêm chuyến mới của ngày được đọc');
+  console.log('ok - H: ngày khác hôm nay không tự hủy');
+}
+
+console.log('Đạt 8/8 ca (import)');

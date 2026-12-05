@@ -271,36 +271,45 @@ export async function runAiChat(
   const t0 = Date.now();
 
   for (const p0 of providers) {
+    // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
     const candidates = p0.type === 'gemini'
       ? (p0.model === 'auto'
-        ? (await geminiModels(p0, fetchFn)).slice(0, 4).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
+        ? (await geminiModels(p0, fetchFn)).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
         : [p0])
       : [p0];
     for (const p of candidates) {
       if (Date.now() - t0 > 55_000) break;
-      try {
-        const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
-        const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
-        if (!reply) throw new Error('AI trả về nội dung trống');
-        return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}` };
-      } catch (e) {
-        const reason = e instanceof Error ? e.message : String(e);
-        errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
-        // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
-        if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
-          const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
-          for (const m of alts) {
-            if (Date.now() - t0 > 55_000) break;
-            try {
-              const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
-              const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
-              if (!reply) throw new Error('AI trả về nội dung trống');
-              return { reply, model: 'gemini', provider: `gemini:${m}` };
-            } catch (e2) {
-              const r2 = e2 instanceof Error ? e2.message : String(e2);
-              errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
+      // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model
+      const soLan = p.type === 'gemini' ? Math.max(1, p.keys.length) : 1;
+      for (let lan = 0; lan < soLan; lan++) {
+        if (Date.now() - t0 > 55_000) break;
+        try {
+          const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
+          const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+          if (!reply) throw new Error('AI trả về nội dung trống');
+          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}` };
+        } catch (e) {
+          const reason = e instanceof Error ? e.message : String(e);
+          errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
+          // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
+          if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
+            const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
+            for (const m of alts) {
+              if (Date.now() - t0 > 55_000) break;
+              try {
+                const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
+                const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+                if (!reply) throw new Error('AI trả về nội dung trống');
+                return { reply, model: 'gemini', provider: `gemini:${m}` };
+              } catch (e2) {
+                const r2 = e2 instanceof Error ? e2.message : String(e2);
+                errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
+              }
             }
+            break;
           }
+          // Chỉ hết hạn mức (429) mới thử khóa kế tiếp; lỗi khác thì chuyển sang model khác
+          if (!reason.includes('(429)')) break;
         }
       }
     }

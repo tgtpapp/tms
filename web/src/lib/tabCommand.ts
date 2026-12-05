@@ -6,6 +6,8 @@ import { supabase } from './supabase';
 export const TAB_WAIT_MS = 30_000;
 const POLL_MS = 3_000;
 const LATE_WATCH_MS = 10 * 60_000;
+/** Bắn khi lệnh Vexere xong: màn Điều hành nạp lại chuyến, xe, lái ngay (không cần đổi ngày) */
+export const LICH_DOI_EVENT = 'tms-lich-doi';
 
 export type TabCmdStatus = 'cho' | 'dang_xu_ly' | 'xong' | 'loi';
 
@@ -165,6 +167,7 @@ export function runTabCommand(
     const finish = (row: CmdRow) => {
       if (row.status === 'xong' && row.result) {
         const ok = { ok: true as const, result: row.result };
+        window.dispatchEvent(new Event(LICH_DOI_EVENT));
         if (!done) { done = true; stop(); resolve(ok); } else { onLate(tabCmdResultText(row.result)); stop(); }
         return true;
       }

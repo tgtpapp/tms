@@ -1,7 +1,7 @@
 import { Avatar, useAvatars } from '../components/StaffAvatar';
 import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
 import { companyFileUrl } from '../lib/documents';
@@ -10,42 +10,42 @@ import { moveOldFiles } from '../lib/fileStore';
 import { setBusName } from '../lib/theme';
 import { errMsg, supabase, type AccountContext } from '../lib/supabase';
 import { autoArchiveProfiles } from '../lib/profileAutoArchive';
-import { AccountScreen } from './Account';
-import { AuditScreen } from './Audit';
-import { BranchesScreen } from './Branches';
-import { DriverScreen } from './Driver';
-import { ParcelsScreen } from './Parcels';
-import { ChartersScreen } from './Charters';
-import { ScanScreen } from './Scan';
-import { ArchiveScreen } from './Archive';
-import { DocsScreen } from './Docs';
-import { LaborScreen } from './Labor';
-import { TimesheetScreen } from './Timesheet';
-import { SafetyScreen } from './Safety';
+const AccountScreen = lazy(() => import('./Account').then((m) => ({ default: m.AccountScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const AuditScreen = lazy(() => import('./Audit').then((m) => ({ default: m.AuditScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const BranchesScreen = lazy(() => import('./Branches').then((m) => ({ default: m.BranchesScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const DriverScreen = lazy(() => import('./Driver').then((m) => ({ default: m.DriverScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const ParcelsScreen = lazy(() => import('./Parcels').then((m) => ({ default: m.ParcelsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const ChartersScreen = lazy(() => import('./Charters').then((m) => ({ default: m.ChartersScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const ScanScreen = lazy(() => import('./Scan').then((m) => ({ default: m.ScanScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const ArchiveScreen = lazy(() => import('./Archive').then((m) => ({ default: m.ArchiveScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const DocsScreen = lazy(() => import('./Docs').then((m) => ({ default: m.DocsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const LaborScreen = lazy(() => import('./Labor').then((m) => ({ default: m.LaborScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const TimesheetScreen = lazy(() => import('./Timesheet').then((m) => ({ default: m.TimesheetScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const SafetyScreen = lazy(() => import('./Safety').then((m) => ({ default: m.SafetyScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, iosIconFrom } from '../lib/pwa';
 import { applyIconPack, getIconPack, GROUP_COLORS, NEUTRAL_ICON } from '../lib/iconPack';
-import { EntertainmentScreen } from './Entertainment';
+const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
-import { RepairsScreen } from './Repairs';
-import { FuelScreen } from './Fuel';
-import { VehicleKmScreen } from './VehicleKm';
-import { ReportsScreen } from './Reports';
-import { RolesScreen } from './Roles';
-import { RoutesScreen } from './Routes';
-import { SettingsScreen } from './Settings';
-import { SellScreen } from './Sell';
-import { StaffScreen } from './Staff';
-import { TripsScreen } from './Trips';
-import { UsersScreen } from './Users';
-import { VehiclesScreen } from './Vehicles';
-import { SupportScreen } from './Support';
+const RepairsScreen = lazy(() => import('./Repairs').then((m) => ({ default: m.RepairsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const FuelScreen = lazy(() => import('./Fuel').then((m) => ({ default: m.FuelScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const VehicleKmScreen = lazy(() => import('./VehicleKm').then((m) => ({ default: m.VehicleKmScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const ReportsScreen = lazy(() => import('./Reports').then((m) => ({ default: m.ReportsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const RolesScreen = lazy(() => import('./Roles').then((m) => ({ default: m.RolesScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const RoutesScreen = lazy(() => import('./Routes').then((m) => ({ default: m.RoutesScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const SettingsScreen = lazy(() => import('./Settings').then((m) => ({ default: m.SettingsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const SellScreen = lazy(() => import('./Sell').then((m) => ({ default: m.SellScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const StaffScreen = lazy(() => import('./Staff').then((m) => ({ default: m.StaffScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const TripsScreen = lazy(() => import('./Trips').then((m) => ({ default: m.TripsScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const UsersScreen = lazy(() => import('./Users').then((m) => ({ default: m.UsersScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const VehiclesScreen = lazy(() => import('./Vehicles').then((m) => ({ default: m.VehiclesScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const SupportScreen = lazy(() => import('./Support').then((m) => ({ default: m.SupportScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
-import { LiveMapScreen } from './LiveMap';
+const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
 type Tab = 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
@@ -273,6 +273,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
         <main className="content">
           <ScreenGuard key={tab} name={tabs.find((x) => x.key === tab)?.label ?? ''}
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
+          <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>
           {shareMsg && <p className="card error-text" role="alert">{shareMsg} <button type="button" className="btn small link" onClick={() => setShareMsg('')}>Đóng</button></p>}
           {tab === 'driver' && <DriverScreen admin={isAdmin} tenantId={ctx.tenant_id} staffId={myStaff} shareFiles={share?.to === 'driver' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'vitri' && <LiveMapScreen />}
@@ -304,6 +305,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'account' && <AccountScreen ctx={ctx} canManage={perms.has('staff.edit')} />}
           {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} lastKey={lastScreen || undefined}
                                                prefill={report || undefined} onPrefillUsed={clearReport} />}
+          </Suspense>
           </ScreenGuard>
         </main>
       </div>

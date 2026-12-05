@@ -8,6 +8,7 @@ let claimWins = true;
 let refreshStatus = 200;
 let tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 let extra = 0;
+const MENU_ONLY = 'Đặt vé Vé online QL XB QL Bán vé Báo cáo Kh.Hàng Nhân sự QL Xe Công nợ Cài đặt Mới Vexere Camp Thúc đẩy vé bán Hỗ trợ Góp ý Giới thiệu Vexere. '.repeat(3);
 const SAMPLE = [
   '05/12/2026', '1 Chuyến (0 Hủy)', 'BX Miền Đông - Đà Lạt', 'Chọn loại xe', '06:00', '60F-004.05', 'Nguyễn Văn A',
   'Ghế ngồi 16 chỗ', '100% (16 vé)',
@@ -20,8 +21,9 @@ globalThis.chrome = {
     async remove(k) { delete store[k]; },
   } },
   tabs: { async query() { return tabs; } },
-  scripting: { async executeScript({ files, func }) {
+  scripting: { async executeScript({ target, files, func }) {
     if (files) return [{}];
+    if (target?.tabId === 6) return [{ result: { text: MENU_ONLY, tables: 0, title: 'x', url: 'y' } }];
     return [{ result: { text: SAMPLE, tables: 1, title: 'x', url: 'y' } }];
   } },
 };
@@ -90,6 +92,19 @@ assert.ok(fin, 'phải ghi xong'); assert.equal(fin.body.result.moi, 1); assert.
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
 ok('nhận lệnh → đang xử lý → xong với kết quả');
 
+// 4b. Nhiều tab Vexere: tab mới nhất chỉ có menu, tab cũ có lịch → vẫn nhập được
+tabs = [
+  { id: 5, url: 'https://nhaxe.vexere.com/bus-management-ver2', title: 'Điều hành xe', lastAccessed: 1 },
+  { id: 6, url: 'https://nhaxe.vexere.com/ve-online', title: 'Vé online', lastAccessed: 9 },
+];
+claimWins = true; store.__pending = true; patches.length = 0; rpcs.length = 0;
+await q.tick();
+const fin2 = patches.find((p) => p.body.status === 'xong');
+assert.ok(fin2, 'tab có lịch phải được dùng khi tab mới hơn chỉ có menu');
+assert.equal(fin2.body.result.moi, 1);
+ok('nhiều tab Vexere: bỏ tab chỉ có menu, nhập từ tab có lịch');
+tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
 // 5. Máy khác đã giành lệnh: không đọc, không nhập
 claimWins = false; patches.length = 0; rpcs.length = 0;
 await q.tick();
@@ -101,7 +116,7 @@ ok('lệnh đã bị máy khác giành: bỏ qua');
 tabs = []; patches.length = 0;
 await q.tick();
 const err = patches.find((p) => p.body.status === 'loi' && p.q === '?id=eq.c1');
-assert.ok(err && /Không có tab nào đang mở khớp/.test(err.body.error));
+assert.ok(err && /Không thấy tab Vexere đang mở/.test(err.body.error));
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere', lastAccessed: 1 }];
 ok('không có tab: ghi lỗi tiếng Việt');
 

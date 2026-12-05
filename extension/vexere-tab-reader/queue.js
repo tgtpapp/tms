@@ -5,7 +5,7 @@
 // - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
-import { readByHint } from './reader.js';
+import { candidateTabs, readTab, fail } from './reader.js';
 
 const SESSION = 'session';
 const LAST = 'lastLog';
@@ -134,10 +134,29 @@ async function nextCommand(s) {
   return won?.length ? cmd : null;
 }
 
+const NOT_FOUND = 'Không nhận ra lịch Vexere';
+
+/** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
+async function readAndImport(s, hint) {
+  const cands = candidateTabs(await chrome.tabs.query({}), hint);
+  if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
+  let firstErr = null;
+  for (const tab of cands) {
+    try {
+      const read = await readTab(tab);
+      return await importNewTrips(read.text, makeDb(s), todayVn());
+    } catch (e) {
+      if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
+      firstErr ??= e;
+    }
+  }
+  const goc = String(firstErr.message).split(' [')[0];
+  throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(firstErr.message).split(' [')[1] ?? ''}`);
+}
+
 async function handle(s, cmd) {
   try {
-    const read = await readByHint(cmd.hint || 'vexere');
-    const result = await importNewTrips(read.text, makeDb(s), todayVn());
+    const result = await readAndImport(s, cmd.hint || 'vexere');
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
     await log(`Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {

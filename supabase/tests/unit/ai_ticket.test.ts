@@ -202,6 +202,37 @@ Deno.test('AI đầu lỗi → chuyển AI sau (lần lượt, không song song)
   assertEquals(res.attempts[1].ok, true);
 });
 
+Deno.test('Model cấu hình đã bị Google khóa (404) → tự chuyển model Flash còn hoạt động', async () => {
+  const tried: string[] = [];
+  const res = await readTicketMessage(
+    'vé A1 đã thanh toán ngày 7/12/2026 6h tuyến A - B sđt 0901111111',
+    ENV,
+    (u) => {
+      if (u.includes('/models?pageSize')) {
+        return Promise.resolve(new Response(JSON.stringify({ models: [
+          { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3.5-flash', supportedGenerationMethods: ['generateContent'] },
+        ] }), { status: 200 }));
+      }
+      const m = decodeURIComponent(u.match(/models\/([^:]+):generateContent/)?.[1] ?? '');
+      tried.push(m);
+      if (m === 'gemini-test') {
+        return Promise.resolve(new Response('{"error":{"code":404,"message":"models/gemini-test is not found"}}', { status: 404 }));
+      }
+      return Promise.resolve(geminiReply({
+        kind: 've',
+        tickets: [{ ngay: '2026-12-07', tuyen: 'A - B', gio: '06:00', ghe: 'A1', trang_thai: 'da_tt', sdt: '0901111111' }],
+      }));
+    },
+  );
+  assertEquals(tried[0], 'gemini-test');
+  assertStringIncludes(tried[1], 'flash');
+  assertEquals(res.provider, `gemini:${tried[1]}`);
+  assertEquals(res.kind, 've');
+  assertEquals(res.attempts[0].ok, false);
+  assertStringIncludes(res.attempts[0].error ?? '', '404');
+});
+
 Deno.test(`AI chậm quá ${AI_TURN_TIMEOUT_MS / 1000} giây → chuyển AI sau`, async () => {
   const env: ReadEnv = {
     ...ENV,

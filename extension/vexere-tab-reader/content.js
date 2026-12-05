@@ -128,17 +128,107 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đặt ngày hiển thị thành iso: với hôm nay thì bấm nút "Hôm nay" nếu có (nút này chỉ đưa về hôm nay), không thì đặt giá trị ô ngày. Trả false nếu không tìm thấy cách nào.
-  function setToday(iso) {
-    const btn = iso === todayIso() ? findExact(/^hom nay$/) : null;
-    if (btn) { btn.click(); return true; }
+  // Đặt ngày hiển thị thành iso. Thứ tự: nút "Hôm nay" (chỉ với hôm nay) → gõ ngày vào ô → nếu ô không đổi (ô chỉ đọc) thì mở lịch và bấm đúng ô ngày.
+  async function setToday(iso) {
+    if (iso === todayIso()) {
+      const btn = findExact(/^hom nay$/);
+      if (btn) { btn.click(); return true; }
+    }
     const inp = dateInputs()[0];
-    if (inp) {
-      setNative(inp, inp.type === 'date' ? iso : fmtLike(inp.value, iso));
+    if (inp && inp.type === 'date') {
+      setNative(inp, iso);
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       return true;
     }
-    return false;
+    if (inp) {
+      setNative(inp, fmtLike(inp.value, iso));
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await sleep(300);
+      if (pageDate() === iso) return true;
+    }
+    return openCalendarAndPick(inp, iso);
+  }
+
+  // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso
+  async function openCalendarAndPick(inp, iso) {
+    if (!inp) return false;
+    inp.click();
+    await sleep(400);
+    if (!calendarHeader()) {
+      const bieuTuong = inp.parentElement?.querySelector('button, [role="button"], svg, i');
+      if (bieuTuong) bieuTuong.click();
+      await sleep(400);
+    }
+    const ok = await pickCalendarDay(iso);
+    await sleep(300);
+    if (!ok) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return ok;
+  }
+
+  // ---------- Lịch ô ngày (bảng Tháng … với T2…CN): bấm đúng ô ngày ----------
+  // Tiêu đề "Tháng 12 2026" và hai nút mũi tên trước / sau cùng một hàng
+  function calendarHeader() {
+    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4')) {
+      if (!visible(el) || el.children.length > 3) continue;
+      const m = norm(el.textContent).match(/^thang\s*(\d{1,2})\D{0,3}(\d{4})$/);
+      if (m) return { el, m: Number(m[1]), y: Number(m[2]) };
+    }
+    return null;
+  }
+
+  function calendarArrows(el) {
+    const row = el.parentElement;
+    if (!row) return null;
+    const btns = [...row.querySelectorAll('button, [role="button"], a, span, i, div')]
+      .filter((b) => visible(b) && b !== el && b.children.length <= 1 && (/^[<>‹›❮❯]$/.test(b.textContent.trim()) || (!b.textContent.trim() && b.querySelector('svg'))));
+    if (btns.length < 2) return null;
+    return { prev: btns[0], next: btns[btns.length - 1] };
+  }
+
+  // Các ô ngày của lưới: phần tử có số ở dòng đầu, đủ cả ngày 1 và 28, số ô là bội của 7
+  function calendarCells() {
+    const groups = new Map();
+    for (const el of document.querySelectorAll('div, span, td, button, a, li')) {
+      if (!visible(el) || el.children.length > 4) continue;
+      const first = (el.innerText || '').split('\n')[0].trim();
+      if (!/^\d{1,2}$/.test(first) || !el.parentElement) continue;
+      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
+      groups.get(el.parentElement).push({ el, day: Number(first) });
+    }
+    let best = null;
+    for (const cells of groups.values()) {
+      const days = cells.map((c) => c.day);
+      if (cells.length >= 28 && cells.length <= 42 && cells.length % 7 === 0 && days.includes(1) && days.includes(28)) {
+        if (!best || cells.length > best.length) best = cells;
+      }
+    }
+    return best;
+  }
+
+  // Bấm đúng ngày iso trên lịch: chuyển đúng tháng trước, rồi bấm ô ngày
+  async function pickCalendarDay(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    for (let i = 0; i < 24; i++) {
+      const h = calendarHeader();
+      if (!h) return false;
+      if (h.m === m && h.y === y) break;
+      const arrows = calendarArrows(h.el);
+      if (!arrows) return false;
+      const dangThang = h.y * 12 + h.m;
+      arrows[(y * 12 + m) > dangThang ? 'next' : 'prev'].click();
+      await waitReady(() => { const x = calendarHeader(); return !!x && (x.m !== h.m || x.y !== h.y); }, 3000);
+    }
+    const h = calendarHeader();
+    if (!h || h.m !== m || h.y !== y) return false;
+    const cells = calendarCells();
+    if (!cells) return false;
+    // Ô ngày 1 của tháng là số 1 đứng ngay trước số 2 (các ô của tháng trước / sau không có cặp này)
+    const idx = cells.findIndex((c, i) => c.day === 1 && cells[i + 1]?.day === 2);
+    if (idx < 0) return false;
+    const cell = cells[idx + d - 1];
+    if (!cell || cell.day !== d) return false;
+    cell.el.click();
+    return true;
   }
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
@@ -243,7 +333,7 @@
     // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
     const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
     if (pageDate() !== dich) {
-      if (!setToday(dich)) {
+      if (!(await setToday(dich))) {
         return problem('date_failed', `Không tìm thấy ô chọn ngày trên trang Vexere để đổi sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại.`);
       }
       await waitReady(() => pageDate() === dich);

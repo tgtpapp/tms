@@ -71,11 +71,11 @@ export function ngayTiepTheo(n: number = SO_NGAY_TIEP_THEO): string[] {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10));
 }
 
-/** Không ghi ngày: đọc hôm nay và ngày mai. Có ngày (mai, dd/mm): chỉ ngày đó. */
+/** Mỗi lệnh đọc đúng một ngày: có ngày (hôm nay, mai, dd/mm) thì đọc ngày đó; không ghi ngày thì đọc hôm nay. */
 export function hintTuCau(text: string): string {
   const ngay = ngayTrongCau(text);
   if (ngay) return `vexere ngay:${ngay}`;
-  return `vexere ngay:${ngayTiepTheo().join(',')}`;
+  return 'vexere';
 }
 
 /** Nhận diện câu nhắn yêu cầu đọc lịch / vé trên tab Vexere (không phân biệt dấu) */

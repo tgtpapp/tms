@@ -56,6 +56,12 @@ export async function readTab(tab) {
   }
 }
 
+/** Mọi tab có thể đọc khớp gợi ý (mặc định "vexere"), mới dùng gần nhất trước. Lệnh từ xa thử lần lượt tới khi có lịch. */
+export function candidateTabs(tabs, hint = 'vexere') {
+  const h = String(hint || 'vexere').trim().toLowerCase();
+  return tabs.filter((t) => t.url && webTab(t) && `${t.title ?? ''} ${t.url}`.toLowerCase().includes(h)).sort(byRecent);
+}
+
 /** Đọc tab theo gợi ý (dùng cho hàng đợi). excludeTabId: tab TMS đang mở (nếu có) để không đọc nhầm. */
 export async function readByHint(hint, excludeTabId) {
   const tabs = await chrome.tabs.query({});

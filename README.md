@@ -31,6 +31,8 @@ Menu **Quản trị › Cài đặt › Công ty › Fanpage Facebook** (cần q
 
 Việc nền chạy mỗi 5 phút (gửi trả lời đã duyệt, đăng bài đến giờ, soạn bài tuần) qua pg_cron gọi Edge Function `fanpage`.
 
+Popup **Hỏi AI** (nút nổi góc phải) có hai tab: **Gemini** (hỏi đáp dữ liệu màn hình, chỉ đọc, không tự sửa dữ liệu TMS) và **Messenger Fanpage** (xem tin khách chưa trả lời từ hộp thư, AI soạn nháp từ giá vé / giờ chạy thật của nhà xe, nhân viên sửa rồi bấm **Gửi tới Messenger** qua Edge Function `fanpage` / Meta Graph API; tin nhập tay gửi trực tiếp bằng PSID khách).
+
 Cấu hình Meta có hai cách, nhà xe chọn trong **Cài đặt › Công ty › Fanpage Facebook › Ứng dụng Meta**:
 
 - **Dùng ứng dụng của nền tảng** (mặc định): người quản trị nền tảng tạo một app Meta, đặt `FANPAGE_APP_ID`, `FANPAGE_APP_SECRET`, `FANPAGE_VERIFY_TOKEN` trong secret GitHub (CI chép sang Supabase). Nhà xe không phải làm gì trên Meta, nhưng quyền đăng bài và đọc tin cần App Review và xác minh doanh nghiệp của Meta.

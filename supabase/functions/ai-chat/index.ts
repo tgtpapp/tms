@@ -1,14 +1,17 @@
 // Edge Function: proxy "Hỏi AI" an toàn cho giao diện TMS (trình duyệt & PWA).
 // - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
-// - Hỗ trợ chọn trực tiếp 2 mô hình: "gemini" (Google Gemini) và "gpt" (OpenAI ChatGPT).
-// - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY, OPENAI_API_KEY, hoặc AI_PROVIDERS có sẵn); KHÔNG gửi khóa về client.
+// - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
+//   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
+// - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY hoặc AI_PROVIDERS mục type "gemini"); KHÔNG gửi khóa về client.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
+import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -43,9 +46,6 @@ function readEnv(): ChatEnv {
     geminiApiKey: Deno.env.get('GEMINI_API_KEY'),
     geminiModel: Deno.env.get('GEMINI_MODEL'),
     geminiBaseUrl: Deno.env.get('GEMINI_BASE_URL'),
-    openaiApiKey: Deno.env.get('OPENAI_API_KEY'),
-    openaiModel: Deno.env.get('OPENAI_MODEL'),
-    openaiBaseUrl: Deno.env.get('OPENAI_BASE_URL'),
     timeoutMs: Math.max(15_000, Math.min(45_000, rawTimeout)),
   };
 }
@@ -79,6 +79,14 @@ Deno.serve(async (req) => {
     }
 
     const input = validateChatBody(body);
+    // Chế độ Messenger: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
+    if (input.mode === 'messenger' && SERVICE_KEY) {
+      const { data: tenantId } = await userClient.rpc('my_tenant_id');
+      if (typeof tenantId === 'string' && tenantId) {
+        const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+        input.facts = await loadMessengerFacts(svc, tenantId);
+      }
+    }
     const result = await runAiChat(input, env);
     return json(200, result);
   } catch (e) {

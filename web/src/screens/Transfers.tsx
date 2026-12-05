@@ -37,7 +37,7 @@ export function Transfers({ day, trips, staff, ends, canEdit }: {
   const load = useCallback(async () => {
     const ids = tripIds ? tripIds.split(',') : [];
     const [tk, rn] = await Promise.all([
-      ids.length ? supabase.from('seat_inventory').select(TC_COLS).in('trip_id', ids).in('status', ['dat', 'coc', 'giu_cho', 'da_tt', 'cho_xep'])
+      ids.length ? supabase.from('seat_inventory').select(TC_COLS).in('trip_id', ids).in('status', ['dat', 'da_tt', 'cho_xep'])
         .or('tc_don.eq.true,tc_tra.eq.true') : Promise.resolve({ data: [], error: null }),
       supabase.from('transfer_runs').select('id, service_date, kind, staff_id, vehicle_note, start_time, note').eq('service_date', day).order('start_time'),
     ]);

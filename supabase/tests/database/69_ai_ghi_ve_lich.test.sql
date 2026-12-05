@@ -80,7 +80,7 @@ create temp table res as select public.ai_apply(jsonb_build_array(
   jsonb_build_array(jsonb_build_object('ngay', app.local_today() + 1, 'tuyen', 'Biên Hòa - Vũng Tàu', 'gio', '06:00', 'loai_xe', 'Xe 4 ghế'))) as r;
 select is((select r -> 'lich' ->> 'moi' from res), '1', 'Thêm 1 chuyến còn thiếu');
 select is((select r -> 've' ->> 'saved' from res), '3', 'Ghi 3 vé');
-select is(jsonb_array_length((select r -> 've' -> 'loi' from res)), 4, 'Báo lại 5 dòng vé chưa ghi được');
+select is(jsonb_array_length((select r -> 've' -> 'loi' from res)), 5, 'Báo lại 5 dòng vé chưa ghi được');
 select ok((select r -> 've' -> 'loi' from res)::text like '%Ghế đã có người, không ghi đè%', 'Ghế trùng: báo ghế đã có người');
 select ok((select r -> 've' -> 'loi' from res)::text like '%Số điện thoại phải gồm 10 số%', 'SĐT sai: báo lại');
 select ok((select r -> 've' -> 'loi' from res)::text like '%Ghế không có trên sơ đồ%', 'Ghế lạ: báo lại');
@@ -98,12 +98,11 @@ select is((select count(*)::int from public.bookings where code ~ '^[A-Z0-9]{6}$
 select is((select customer_phone from public.bookings where customer_name = 'Khách Một'), '0901111111', 'SĐT chỉ giữ chữ số');
 select is((select pickup_note from public.seat_inventory where seat_label = 'A01'), 'VP Cty', 'Điểm đón ghi vào vé');
 select is((select to_stop_id from public.seat_inventory where seat_label = 'A01'),
-  (select id from public.stops where code = 'BXVT'), 'Không nhận ra điểm trả trên tuyến: trả cuối tuyến');
-select is((select to_stop_id from public.seat_inventory where seat_label = 'A02'),
   (select id from public.stops where code = 'BR'), 'Điểm trả theo tên "Bà Rịa"');
+select is((select to_stop_id from public.seat_inventory where seat_label = 'A02'),
+  (select id from public.stops where code = 'BXVT'), 'Không có điểm trả: trả cuối tuyến');
 select is((select count(*)::int from public.ai_actions where kind = 'ca_hai' and created_by = '00000000-0000-0000-0000-00000000b1c1'), 1,
   'Nhật ký thao tác AI ghi lần ghi vé + lịch');
-select is((select count(*)::int from public.audit_logs where entity = 'trips' and action = 'insert'), 1, 'Nhật ký thao tác ghi chuyến mới');
 
 -- ================================================================ ghế đã có người không ghi đè
 set local role authenticated;

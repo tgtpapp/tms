@@ -39,6 +39,8 @@ create table public.ai_actions (
   unique (tenant_id, id)
 );
 create index ai_actions_recent_idx on public.ai_actions (tenant_id, created_at desc);
+-- đọc nhanh nhật ký theo mã vé trong lần ghi
+create index ai_actions_ticket_idx on public.ai_actions using gin (ticket_ids);
 alter table public.ai_actions enable row level security;
 create policy ai_actions_read on public.ai_actions for select to authenticated
   using (tenant_id = app.current_tenant_id()
@@ -545,6 +547,8 @@ begin
   return v_out;
 end;
 $$;
+revoke execute on function public.ai_schedule_preview(jsonb) from public, anon, authenticated;
+grant execute on function public.ai_schedule_preview(jsonb) to authenticated;
 
 -- ---------------------------------------------------------------- 6. Ghi lịch chạy + vé trong 1 lần
 /** p_ve: [{ngay, tuyen, gio, direction, ten, sdt, ghe, trang_thai (da_tt|coc|giu_cho), don, tra, coc, ghi_chu}]

@@ -1,10 +1,13 @@
-// Lõi trợ lý "Hỏi AI" cho TMS: hỗ trợ chuyển đổi trực tiếp giữa Gemini và ChatGPT (GPT).
-// - Đọc khóa từ biến môi trường máy chủ (GEMINI_API_KEY / OPENAI_API_KEY) và/hoặc cấu hình AI_PROVIDERS có sẵn.
+// Lõi trợ lý "Hỏi AI" cho TMS: chỉ dùng Gemini (tab ChatGPT/GPT đã gỡ bỏ).
+// - Đọc khóa từ biến môi trường máy chủ (GEMINI_API_KEY) và/hoặc cấu hình AI_PROVIDERS có sẵn (mục type "gemini").
+// - Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời tin Messenger Fanpage
+//   từ dữ liệu thật của nhà xe do máy chủ nạp vào `facts`; người dùng sửa trước khi gửi).
 // - Không phụ thuộc Deno.env trực tiếp để kiểm thử được bằng fetch giả.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu TMS, không bao giờ lộ khóa API trong thông báo lỗi.
 import { geminiModels, markDeadModel, nextKey, parseProviders, ReaderError, type Provider } from './doc_reader.ts';
 
-export type AiModelChoice = 'gemini' | 'gpt';
+export type AiModelChoice = 'gemini';
+export type ChatMode = 'chat' | 'messenger';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -13,11 +16,14 @@ export interface ChatTurn {
 
 export interface ChatInput {
   model: AiModelChoice;
+  mode?: ChatMode;
   message: string;
   history?: ChatTurn[];
   screen?: string;
   context?: string;
   tenant?: string;
+  /** Chế độ messenger: dữ liệu thật của nhà xe (giá vé, giờ chạy, hotline, địa chỉ) do MÁY CHỦ nạp, không nhận từ trình duyệt. */
+  facts?: string;
 }
 
 export interface ChatResult {
@@ -31,20 +37,16 @@ export interface ChatEnv {
   geminiApiKey?: string | null;
   geminiModel?: string | null;
   geminiBaseUrl?: string | null;
-  openaiApiKey?: string | null;
-  openaiModel?: string | null;
-  openaiBaseUrl?: string | null;
   timeoutMs?: number;
 }
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
-const OPENAI_URL = 'https://api.openai.com/v1';
-const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 export const MAX_MESSAGE = 4_000;
 export const MAX_CONTEXT = 4_000;
+export const MAX_FACTS = 4_000;
 export const MAX_SCREEN = 120;
 export const MAX_HISTORY = 8;
 export const MAX_TURN_TEXT = 2_000;
@@ -69,9 +71,8 @@ function dedupeProviders(list: Provider[]): Provider[] {
   return out;
 }
 
-/** Lấy danh sách provider theo đúng mô hình người dùng chọn ('gemini' hoặc 'gpt').
- *  Ưu tiên khóa riêng (GEMINI_API_KEY / OPENAI_API_KEY), sau đó gộp thêm từ AI_PROVIDERS của dự án nếu có. */
-export function resolveChatProviders(env: ChatEnv, choice: AiModelChoice): Provider[] {
+/** Lấy danh sách provider Gemini. Ưu tiên khóa riêng (GEMINI_API_KEY), sau đó gộp thêm mục type "gemini" từ AI_PROVIDERS. */
+export function resolveChatProviders(env: ChatEnv): Provider[] {
   const fromJson = (() => {
     try {
       return parseProviders(env.aiProviders);
@@ -81,55 +82,41 @@ export function resolveChatProviders(env: ChatEnv, choice: AiModelChoice): Provi
   })();
 
   const out: Provider[] = [];
-  if (choice === 'gemini') {
-    const keys = splitKeys(env.geminiApiKey);
-    if (keys.length) {
-      const model = (env.geminiModel ?? '').trim() || 'auto';
-      out.push({
-        type: 'gemini',
-        name: `gemini:${model}`,
-        model,
-        base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
-        keys,
-      });
-    }
-    for (const p of fromJson) {
-      if (p.type === 'gemini') out.push(p);
-    }
-  } else {
-    const keys = splitKeys(env.openaiApiKey);
-    if (keys.length) {
-      const model = (env.openaiModel ?? '').trim() || DEFAULT_OPENAI_MODEL;
-      out.push({
-        type: 'openai',
-        name: `openai:${model}`,
-        model,
-        base_url: (env.openaiBaseUrl ?? '').trim() || undefined,
-        keys,
-      });
-    }
-    for (const p of fromJson) {
-      if (p.type === 'openai') out.push(p);
-    }
+  const keys = splitKeys(env.geminiApiKey);
+  if (keys.length) {
+    const model = (env.geminiModel ?? '').trim() || 'auto';
+    out.push({
+      type: 'gemini',
+      name: `gemini:${model}`,
+      model,
+      base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
+      keys,
+    });
+  }
+  for (const p of fromJson) {
+    if (p.type === 'gemini') out.push(p);
   }
   return dedupeProviders(out);
 }
 
-/** Kiểm tra nhanh mô hình nào đã có khóa cấu hình trên máy chủ (chỉ trả boolean, không lộ khóa). */
-export function availableModels(env: ChatEnv): { gemini: boolean; gpt: boolean } {
+/** Kiểm tra nhanh Gemini đã có khóa cấu hình trên máy chủ chưa (chỉ trả boolean, không lộ khóa). */
+export function availableModels(env: ChatEnv): { gemini: boolean } {
   return {
-    gemini: resolveChatProviders(env, 'gemini').length > 0,
-    gpt: resolveChatProviders(env, 'gpt').length > 0,
+    gemini: resolveChatProviders(env).length > 0,
   };
 }
 
-/** Chuẩn hóa & kiểm tra dữ liệu đầu vào từ client. */
+/** Chuẩn hóa & kiểm tra dữ liệu đầu vào từ client. `facts` KHÔNG nhận từ client (chống bịa giá vé). */
 export function validateChatBody(raw: unknown): ChatInput {
   if (!raw || typeof raw !== 'object') throw new ReaderError(400, 'Dữ liệu gửi lên không hợp lệ');
   const b = raw as Record<string, unknown>;
   const model = b.model;
-  if (model !== 'gemini' && model !== 'gpt') {
-    throw new ReaderError(400, 'Mô hình không hợp lệ (chỉ hỗ trợ "gemini" hoặc "gpt")');
+  if (model !== undefined && model !== 'gemini') {
+    throw new ReaderError(400, 'Mô hình không hợp lệ (chỉ hỗ trợ "gemini")');
+  }
+  const mode = b.mode;
+  if (mode !== undefined && mode !== 'chat' && mode !== 'messenger') {
+    throw new ReaderError(400, 'Chế độ không hợp lệ (chỉ hỗ trợ "chat" hoặc "messenger")');
   }
   const message = typeof b.message === 'string' ? b.message.trim() : '';
   if (!message) throw new ReaderError(400, 'Vui lòng nhập câu hỏi cho AI');
@@ -150,10 +137,11 @@ export function validateChatBody(raw: unknown): ChatInput {
       }
     }
   }
-  return { model, message, history, screen, context, tenant };
+  return { model: 'gemini', mode: (mode as ChatMode | undefined) ?? 'chat', message, history, screen, context, tenant };
 }
 
 export function buildSystemPrompt(input: ChatInput): string {
+  if (input.mode === 'messenger') return buildMessengerSystemPrompt(input);
   const lines = [
     'Bạn là trợ lý hỗ trợ sử dụng phần mềm quản lý vận tải (TMS) bằng tiếng Việt.',
     'Quy tắc trả lời:',
@@ -168,6 +156,26 @@ export function buildSystemPrompt(input: ChatInput): string {
   if (input.context) {
     lines.push('', '--- NGỮ CẢNH MÀN HÌNH (chỉ đọc) ---', input.context, '--- HẾT NGỮ CẢNH ---');
   }
+  return lines.join('\n');
+}
+
+/** Soạn nháp tin nhắn Messenger: chỉ dùng dữ liệu thật của nhà xe, trả về đúng nội dung tin để nhân viên sửa rồi gửi. */
+export function buildMessengerSystemPrompt(input: ChatInput): string {
+  const facts = (input.facts ?? '').trim();
+  const lines = [
+    'Bạn là nhân viên chăm sóc khách của nhà xe, soạn tin nhắn trả lời khách trên Messenger Fanpage bằng tiếng Việt.',
+    'Quy tắc soạn tin:',
+    '- Chỉ trả về NỘI DUNG TIN NHẮN sẽ gửi cho khách, không giải thích, không markdown, không dấu **, không đường link, không hashtag.',
+    '- Ngắn gọn (tối đa 600 ký tự), xưng "nhà xe" / "quý khách", lịch sự, thân thiện.',
+    '- Chỉ dùng THÔNG TIN NHÀ XE bên dưới. Không bịa giá vé, giờ chạy, số điện thoại, địa chỉ, khuyến mãi hay cam kết nào khác.',
+    '- Nếu khách hỏi điều không có trong thông tin, trả lời lịch sự, mời khách gọi hotline hoặc nhắn thêm thông tin, không đoán số.',
+    '- Không hứa đặt vé / giữ ghế thay khách; mời khách gọi hotline để đặt vé.',
+    '',
+    '--- THÔNG TIN NHÀ XE (chỉ dùng những gì có ở đây) ---',
+    facts || '(chưa có dữ liệu giá vé / giờ chạy trong hệ thống)',
+    '--- HẾT THÔNG TIN ---',
+  ];
+  if (input.tenant) lines.push(`Nhà xe: ${input.tenant}.`);
   return lines.join('\n');
 }
 
@@ -198,49 +206,31 @@ async function callProvider(
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const model = p.type === 'gemini' && p.model === 'auto' ? 'gemini-flash-latest' : p.model;
   try {
-    let res: Response;
-    if (p.type === 'gemini') {
-      const base = (p.base_url ?? GEMINI_URL).replace(/\/$/, '');
-      const contents = [
-        ...history.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] })),
-        { role: 'user', parts: [{ text: message }] },
-      ];
-      res = await fetchFn(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
-        }),
-      });
-    } else {
-      const base = (p.base_url ?? OPENAI_URL).replace(/\/$/, '');
-      const messages = [
-        { role: 'system', content: system },
-        ...history.map((t) => ({ role: t.role, content: t.text })),
-        { role: 'user', content: message },
-      ];
-      res = await fetchFn(`${base}/chat/completions`, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, temperature: 0.4, max_tokens: 1600, messages }),
-      });
-    }
+    const base = (p.base_url ?? GEMINI_URL).replace(/\/$/, '');
+    const contents = [
+      ...history.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] })),
+      { role: 'user', parts: [{ text: message }] },
+    ];
+    const res = await fetchFn(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents,
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+      }),
+    });
     const body = await res.text();
     if (!res.ok) {
       if (res.status === 404 && p.type === 'gemini') markDeadModel(model);
       throw new Error(statusReason(res.status, body));
     }
     const j = JSON.parse(body);
-    const text: string = p.type === 'gemini'
-      ? (j?.candidates?.[0]?.content?.parts ?? [])
-        .filter((x: { thought?: boolean }) => !x.thought)
-        .map((x: { text?: string }) => x.text ?? '')
-        .join('')
-      : String(j?.choices?.[0]?.message?.content ?? '');
+    const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
+      .filter((x: { thought?: boolean }) => !x.thought)
+      .map((x: { text?: string }) => x.text ?? '')
+      .join('');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
     return reply;
@@ -252,18 +242,25 @@ async function callProvider(
   }
 }
 
-/** Gửi câu hỏi tới đúng mô hình người dùng chọn (Gemini hoặc ChatGPT/GPT). */
+/** Dọn nháp tin Messenger: bỏ markdown / khối code, giới hạn 2000 ký tự (đúng giới hạn tin nhắn Fanpage). */
+export function cleanMessengerDraft(text: string): string {
+  return text
+    .replace(/```[a-z]*/gi, '')
+    .replace(/\*\*/g, '')
+    .replace(/^\s*["“]|["”]\s*$/g, '')
+    .trim()
+    .slice(0, 2000);
+}
+
+/** Gửi câu hỏi tới Gemini. Chế độ messenger: soạn nháp trả lời tin khách từ dữ liệu thật. */
 export async function runAiChat(
   input: ChatInput,
   env: ChatEnv,
   fetchFn: FetchFn = (u, i) => fetch(u, i),
 ): Promise<ChatResult> {
-  const providers = resolveChatProviders(env, input.model);
+  const providers = resolveChatProviders(env);
   if (!providers.length) {
-    const msg = input.model === 'gemini'
-      ? 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).'
-      : 'Chưa cấu hình khóa ChatGPT (OpenAI) trên máy chủ (đặt secret OPENAI_API_KEY hoặc thêm mục type "openai" vào AI_PROVIDERS trên Supabase).';
-    throw new ReaderError(503, msg);
+    throw new ReaderError(503, 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).');
   }
 
   const rawTimeout = Number(env.timeoutMs ?? 0) || 30_000;
@@ -282,8 +279,10 @@ export async function runAiChat(
     for (const p of candidates) {
       if (Date.now() - t0 > 55_000) break;
       try {
-        const reply = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
-        return { reply, model: input.model, provider: p.name ?? `${p.type}:${p.model}` };
+        const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
+        const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+        if (!reply) throw new Error('AI trả về nội dung trống');
+        return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}` };
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
         errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
@@ -293,8 +292,10 @@ export async function runAiChat(
           for (const m of alts) {
             if (Date.now() - t0 > 55_000) break;
             try {
-              const reply = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
-              return { reply, model: input.model, provider: `gemini:${m}` };
+              const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
+              const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+              if (!reply) throw new Error('AI trả về nội dung trống');
+              return { reply, model: 'gemini', provider: `gemini:${m}` };
             } catch (e2) {
               const r2 = e2 instanceof Error ? e2.message : String(e2);
               errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
@@ -304,6 +305,5 @@ export async function runAiChat(
       }
     }
   }
-  const label = input.model === 'gemini' ? 'Gemini' : 'ChatGPT (GPT)';
-  throw new ReaderError(502, `${label} chưa trả lời được (${errs.join(' · ')})`);
+  throw new ReaderError(502, `Gemini chưa trả lời được (${errs.join(' · ')})`);
 }

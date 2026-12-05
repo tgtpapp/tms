@@ -2,7 +2,7 @@
 //   GET  ?hub.mode=subscribe&hub.verify_token=…   → Meta xác minh địa chỉ webhook (mã của nền tảng hoặc của một nhà xe)
 //   GET  ?code=&state=                             → Meta chuyển về sau khi nhà xe cấp quyền → lưu danh sách Fanpage, quay lại app
 //   POST (có X-Hub-Signature-256)                  → Meta gửi tin nhắn / bình luận mới (kiểm chữ ký bằng khóa của ứng dụng đã kết nối Fanpage)
-//   POST {action: connect | pages | pick | disconnect | send_now | draft_week} → nhân viên nhà xe (có phiên đăng nhập)
+//   POST {action: connect | pages | pick | disconnect | send_now | draft_week | send_direct} → nhân viên nhà xe (có phiên đăng nhập)
 //   POST {action: app_status | app_save | app_clear}  → ứng dụng Meta riêng của nhà xe (cần quyền sửa cài đặt)
 //   POST {action: cron, secret}                    → việc nền 5 phút/lần (gửi trả lời đã duyệt, đăng bài đến giờ, soạn bài tuần)
 // Mã truy cập Fanpage chỉ đọc / ghi bằng service_role, không bao giờ trả về trình duyệt.
@@ -307,6 +307,20 @@ async function sendPending(tenant: string): Promise<{ sent: number; failed: numb
   return { sent, failed };
 }
 
+/** Gửi trực tiếp một tin nhắn Messenger tới khách (PSID) — dùng cho tab Messenger Fanpage khi tin không nằm trong hộp thư. */
+async function sendDirect(me: Me, recipientId: string, text: string) {
+  const c = await connOf(me.tenant!);
+  if (!c) throw new FanError(400, 'Fanpage chưa kết nối');
+  const rid = String(recipientId ?? '').trim();
+  const msg = String(text ?? '').trim();
+  if (!rid || rid.length > 200) throw new FanError(400, 'Thiếu mã khách (PSID)');
+  if (!msg || msg.length > 2000) throw new FanError(400, 'Nội dung trả lời phải từ 1 đến 2000 ký tự');
+  await graph('/me/messages', { method: 'POST', token: c.page_token,
+    json: { recipient: { id: rid }, messaging_type: 'RESPONSE', message: { text: msg } } });
+  await audit(me.tenant!, me.userId, 'fanpage_send_direct', c.page_name);
+  return { ok: true };
+}
+
 /** Nhận tin mới: lưu (chống nhận trùng), trả tự động nếu đủ điều kiện, còn lại vào hàng chờ. */
 async function ingest(tenant: string, events: InEvent[]) {
   const info = await tenantInfo(tenant);
@@ -571,6 +585,7 @@ Deno.serve(async (req) => {
         const p = await publishDue(me.tenant);
         return json(200, { ok: true, ...s, ...p });
       }
+      case 'send_direct': return json(200, await sendDirect(me, String(body.recipient_id ?? ''), String(body.text ?? '')));
       case 'draft_week': return json(200, await draftWeek(me.tenant));
       case 'app_status': return json(200, await appStatus(me));
       case 'app_save': return json(200, await appSave(me, body));

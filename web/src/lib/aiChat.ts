@@ -1,10 +1,12 @@
 // Kết nối phía giao diện tới Edge Function `ai-chat` (KHÔNG chứa bất kỳ khóa API nào ở trình duyệt).
 // - Hoạt động giống nhau trên trình duyệt và PWA độc lập (đọc URL từ config.ts).
-// - Hỗ trợ hủy yêu cầu đang chạy (AbortSignal) và lưu mô hình đã chọn vào localStorage.
+// - Chỉ dùng Gemini. Hai tab: "Gemini" (hỏi đáp màn hình) và "Messenger Fanpage" (soạn nháp trả lời tin khách).
+// - Hỗ trợ hủy yêu cầu đang chạy (AbortSignal) và lưu tab đã chọn vào localStorage.
 import { config } from '../config';
 import { supabase } from './supabase';
 
-export type AiModel = 'gemini' | 'gpt';
+export type AiModel = 'gemini';
+export type AiTab = 'gemini' | 'messenger';
 
 export interface AiTurn {
   role: 'user' | 'assistant';
@@ -13,7 +15,6 @@ export interface AiTurn {
 
 export interface AiStatus {
   gemini: boolean;
-  gpt: boolean;
 }
 
 export interface AiReply {
@@ -22,25 +23,28 @@ export interface AiReply {
   provider: string;
 }
 
-export const AI_MODELS: { id: AiModel; label: string; short: string }[] = [
+export const AI_TABS: { id: AiTab; label: string; short: string }[] = [
   { id: 'gemini', label: 'Gemini', short: 'Gemini' },
-  { id: 'gpt', label: 'ChatGPT (GPT)', short: 'ChatGPT' },
+  { id: 'messenger', label: 'Messenger Fanpage', short: 'Messenger' },
 ];
 
-const MODEL_KEY = 'tms.ai.model';
+const TAB_KEY = 'tms.ai.tab';
 const CTX_KEY = 'tms.ai.ctx';
 
-export function getSavedAiModel(): AiModel {
+/** Tab đã lưu. Giá trị cũ "gpt" (tab ChatGPT đã gỡ) tự chuyển sang "messenger". */
+export function getSavedAiTab(): AiTab {
   try {
-    return localStorage.getItem(MODEL_KEY) === 'gpt' ? 'gpt' : 'gemini';
+    const v = localStorage.getItem(TAB_KEY);
+    if (v === 'messenger' || v === 'gpt') return 'messenger';
+    return 'gemini';
   } catch {
     return 'gemini';
   }
 }
 
-export function setSavedAiModel(model: AiModel): void {
+export function setSavedAiTab(tab: AiTab): void {
   try {
-    localStorage.setItem(MODEL_KEY, model);
+    localStorage.setItem(TAB_KEY, tab);
   } catch { /* bỏ qua trên trình duyệt chặn bộ nhớ */ }
 }
 
@@ -104,7 +108,7 @@ async function authHeaders(): Promise<Record<string, string>> {
   };
 }
 
-/** Kiểm tra mô hình nào đã có khóa trên server (chỉ trả boolean). Lỗi mạng trả null để không làm phiền người dùng. */
+/** Kiểm tra Gemini đã có khóa trên server chưa (chỉ trả boolean). Lỗi mạng trả null để không làm phiền người dùng. */
 export async function checkAiStatus(signal?: AbortSignal): Promise<AiStatus | null> {
   if (!navigator.onLine) return null;
   try {
@@ -116,8 +120,8 @@ export async function checkAiStatus(signal?: AbortSignal): Promise<AiStatus | nu
     });
     if (!res.ok) return null;
     const j = await res.json().catch(() => null) as { available?: AiStatus } | null;
-    if (j?.available && typeof j.available.gemini === 'boolean' && typeof j.available.gpt === 'boolean') {
-      return j.available;
+    if (j?.available && typeof j.available.gemini === 'boolean') {
+      return { gemini: j.available.gemini };
     }
     return null;
   } catch {
@@ -125,16 +129,7 @@ export async function checkAiStatus(signal?: AbortSignal): Promise<AiStatus | nu
   }
 }
 
-/** Gửi câu hỏi tới Edge Function `ai-chat`. */
-export async function askAi(params: {
-  model: AiModel;
-  message: string;
-  history: AiTurn[];
-  screen: string;
-  context?: string;
-  tenant?: string;
-  signal?: AbortSignal;
-}): Promise<AiReply> {
+async function postAiChat(body: Record<string, unknown>, signal?: AbortSignal): Promise<AiReply> {
   if (!navigator.onLine) {
     throw new Error('Thiết bị đang mất mạng. Vui lòng kết nối Internet để hỏi AI.');
   }
@@ -142,19 +137,12 @@ export async function askAi(params: {
   try {
     res = await fetch(endpoint(), {
       method: 'POST',
-      signal: params.signal,
+      signal,
       headers: await authHeaders(),
-      body: JSON.stringify({
-        model: params.model,
-        message: params.message,
-        history: params.history.slice(-8),
-        screen: params.screen,
-        context: params.context || undefined,
-        tenant: params.tenant || undefined,
-      }),
+      body: JSON.stringify(body),
     });
   } catch (e) {
-    if (params.signal?.aborted) throw new DOMException('Đã dừng yêu cầu', 'AbortError');
+    if (signal?.aborted) throw new DOMException('Đã dừng yêu cầu', 'AbortError');
     throw new Error('Không kết nối được máy chủ AI. Kiểm tra mạng hoặc thử lại sau.');
   }
 
@@ -170,7 +158,41 @@ export async function askAi(params: {
   }
   return {
     reply: data.reply,
-    model: data.model === 'gpt' ? 'gpt' : 'gemini',
-    provider: data.provider || params.model,
+    model: 'gemini',
+    provider: data.provider || 'gemini',
   };
+}
+
+/** Gửi câu hỏi tới Edge Function `ai-chat` (tab Gemini). */
+export async function askAi(params: {
+  message: string;
+  history: AiTurn[];
+  screen: string;
+  context?: string;
+  tenant?: string;
+  signal?: AbortSignal;
+}): Promise<AiReply> {
+  return postAiChat({
+    model: 'gemini',
+    mode: 'chat',
+    message: params.message,
+    history: params.history.slice(-8),
+    screen: params.screen,
+    context: params.context || undefined,
+    tenant: params.tenant || undefined,
+  }, params.signal);
+}
+
+/** Soạn nháp trả lời tin Messenger từ tin khách (máy chủ tự nạp giá vé / giờ chạy thật của nhà xe). */
+export async function draftMessengerReply(params: {
+  customerMessage: string;
+  tenant?: string;
+  signal?: AbortSignal;
+}): Promise<AiReply> {
+  return postAiChat({
+    model: 'gemini',
+    mode: 'messenger',
+    message: params.customerMessage,
+    tenant: params.tenant || undefined,
+  }, params.signal);
 }

@@ -243,11 +243,9 @@ jobs:
       - name: Khóa trợ lý Hỏi AI (nếu khai báo ở GitHub thì chép sang Supabase)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
-          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
         run: |
-          for k in GEMINI_API_KEY OPENAI_API_KEY GEMINI_MODEL OPENAI_MODEL; do
+          for k in GEMINI_API_KEY GEMINI_MODEL; do
             v="${!k}"
             if [ -n "$v" ]; then
               if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then echo "Đã chép $k sang Supabase"

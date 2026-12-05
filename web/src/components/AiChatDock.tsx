@@ -1,24 +1,28 @@
 // Nút nổi "Hỏi AI" và khung hỗ trợ AI gọn nhẹ (dùng chung cho trình duyệt và PWA độc lập).
-// - Bộ chọn chuyển đổi giữa 2 mô hình: Gemini và ChatGPT (GPT), lưu lựa chọn vào localStorage.
+// - Hai tab: "Gemini" (hỏi đáp dữ liệu màn hình, chỉ đọc) và "Messenger Fanpage" (soạn nháp trả lời tin khách
+//   từ giá vé / giờ chạy thật, nhân viên sửa rồi gửi qua backend Fanpage / Meta Graph API). Lưu tab vào localStorage.
 // - Gọi qua Edge Function `ai-chat` (không chứa API key ở client). Chỉ đọc & tư vấn, không sửa dữ liệu TMS.
 // - Tắt nhanh bằng VITE_AI_CHAT=0 hoặc gỡ component này nếu cần rollback.
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  AI_MODELS, askAi, captureScreenContext, checkAiStatus,
-  getSavedAiModel, getSavedSendCtx, setSavedAiModel, setSavedSendCtx,
-  type AiModel, type AiStatus, type AiTurn,
+  AI_TABS, askAi, captureScreenContext, checkAiStatus, draftMessengerReply,
+  getSavedAiTab, getSavedSendCtx, setSavedAiTab, setSavedSendCtx,
+  type AiStatus, type AiTab, type AiTurn,
 } from '../lib/aiChat';
+import {
+  getFanpageStatus, listPendingInbox, queueAndSendInboxReply, sendDirectMessage,
+  type FanpageStatus, type PendingInbox,
+} from '../lib/messenger';
 
 interface Msg {
   id: string;
   role: 'user' | 'assistant' | 'error';
   text: string;
-  model?: AiModel;
-  provider?: string;
   retryPrompt?: string;
 }
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hour12: false });
 
 function quickPrompts(screenKey: string, screenLabel: string): { label: string; prompt: string }[] {
   const base = [
@@ -82,7 +86,7 @@ function SparkIcon({ size = 17 }: { size?: number }) {
 
 export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: string; screenLabel: string; tenantName: string }) {
   const [open, setOpen] = useState(false);
-  const [model, setModelState] = useState<AiModel>(() => getSavedAiModel());
+  const [tab, setTabState] = useState<AiTab>(() => getSavedAiTab());
   const [sendCtx, setSendCtxState] = useState<boolean>(() => getSavedSendCtx());
   const [draft, setDraft] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -94,13 +98,30 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const checkedRef = useRef(false);
 
+  // Tab Messenger Fanpage
+  const [inbox, setInbox] = useState<PendingInbox[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [fanpage, setFanpage] = useState<FanpageStatus | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [manualMsg, setManualMsg] = useState('');
+  const [recipientId, setRecipientId] = useState('');
+  const [replyDraft, setReplyDraft] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [msgInfo, setMsgInfo] = useState<string | null>(null);
+  const [msgError, setMsgError] = useState<string | null>(null);
+  const msgCtrlRef = useRef<AbortController | null>(null);
+  const messengerLoadedRef = useRef(false);
+
   const label = screenLabel || 'TMS';
   const suggestions = useMemo(() => quickPrompts(screenKey, label), [screenKey, label]);
-  const modelMeta = AI_MODELS.find((x) => x.id === model)!;
+  const selected = inbox.find((x) => x.id === selectedId) ?? null;
+  const customerMessage = (selected?.message ?? manualMsg).trim();
+  const messengerBusy = drafting || sending;
 
-  const pickModel = (m: AiModel) => {
-    setModelState(m);
-    setSavedAiModel(m);
+  const pickTab = (t: AiTab) => {
+    setTabState(t);
+    setSavedAiTab(t);
   };
   const toggleCtx = (on: boolean) => {
     setSendCtxState(on);
@@ -127,7 +148,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     if (!open) return;
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [open, msgs, busy]);
+  }, [open, tab, msgs, busy]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +161,28 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   }, [open]);
 
   // Hủy request nếu component bị gỡ (ví dụ đăng xuất)
-  useEffect(() => () => { ctrlRef.current?.abort(); }, []);
+  useEffect(() => () => { ctrlRef.current?.abort(); msgCtrlRef.current?.abort(); }, []);
+
+  async function loadMessenger() {
+    setInboxLoading(true);
+    try {
+      const [list, st] = await Promise.all([
+        listPendingInbox().catch(() => [] as PendingInbox[]),
+        getFanpageStatus().catch(() => null),
+      ]);
+      setInbox(list);
+      setFanpage(st);
+    } finally {
+      setInboxLoading(false);
+    }
+  }
+
+  // Tải tin chờ trả lời + trạng thái Fanpage khi mở tab Messenger lần đầu
+  useEffect(() => {
+    if (!open || tab !== 'messenger' || messengerLoadedRef.current) return;
+    messengerLoadedRef.current = true;
+    void loadMessenger();
+  }, [open, tab]);
 
   function stop() {
     ctrlRef.current?.abort();
@@ -151,7 +193,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   async function send(rawText?: string) {
     const text = (rawText ?? draft).trim();
     if (!text || busy) return;
-    const chosen = model;
     const history: AiTurn[] = msgs
       .filter((m): m is Msg & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
       .slice(-8)
@@ -166,7 +207,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     try {
       const ctxText = sendCtx ? captureScreenContext() : undefined;
       const res = await askAi({
-        model: chosen,
         message: text,
         history,
         screen: label,
@@ -174,16 +214,16 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
         tenant: tenantName || undefined,
         signal: ac.signal,
       });
-      setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: res.reply, model: res.model, provider: res.provider }]);
-      setStatus((prev) => (prev ? { ...prev, [chosen]: true } : prev));
+      setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: res.reply }]);
+      setStatus((prev) => (prev ? { ...prev, gemini: true } : prev));
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
-        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: 'Đã dừng câu trả lời.', model: chosen, retryPrompt: text }]);
+        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: 'Đã dừng câu trả lời.', retryPrompt: text }]);
       } else {
         const message = e instanceof Error ? e.message : 'Không gọi được AI, vui lòng thử lại.';
-        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: message, model: chosen, retryPrompt: text }]);
+        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: message, retryPrompt: text }]);
         if (/chưa cấu hình khóa/i.test(message)) {
-          setStatus((prev) => ({ gemini: prev?.gemini ?? true, gpt: prev?.gpt ?? true, [chosen]: false }));
+          setStatus({ gemini: false });
         }
       }
     } finally {
@@ -207,9 +247,68 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     } catch { /* trình duyệt không cho copy */ }
   }
 
-  const missingSelected = status !== null && !status[model];
-  const otherModel: AiModel = model === 'gemini' ? 'gpt' : 'gemini';
-  const otherReady = status !== null && status[otherModel];
+  function pickInbox(id: string | null) {
+    setSelectedId(id);
+    setReplyDraft('');
+    setMsgInfo(null);
+    setMsgError(null);
+  }
+
+  async function draftReply() {
+    if (!customerMessage || messengerBusy) return;
+    setMsgInfo(null);
+    setMsgError(null);
+    setDrafting(true);
+    const ac = new AbortController();
+    msgCtrlRef.current = ac;
+    try {
+      const res = await draftMessengerReply({
+        customerMessage,
+        tenant: tenantName || undefined,
+        signal: ac.signal,
+      });
+      setReplyDraft(res.reply);
+      setStatus((prev) => (prev ? { ...prev, gemini: true } : prev));
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        setMsgError('Đã dừng soạn nháp.');
+      } else {
+        setMsgError(e instanceof Error ? e.message : 'Không soạn được nháp, vui lòng thử lại.');
+        if (e instanceof Error && /chưa cấu hình khóa/i.test(e.message)) setStatus({ gemini: false });
+      }
+    } finally {
+      if (msgCtrlRef.current === ac) msgCtrlRef.current = null;
+      setDrafting(false);
+    }
+  }
+
+  async function sendToMessenger() {
+    const text = replyDraft.trim();
+    if (!text || messengerBusy) return;
+    setMsgInfo(null);
+    setMsgError(null);
+    setSending(true);
+    try {
+      if (selected) {
+        await queueAndSendInboxReply(selected.id, text);
+        setInbox((prev) => prev.filter((x) => x.id !== selected.id));
+        pickInbox(null);
+        setMsgInfo('Đã gửi tới Messenger.');
+      } else if (recipientId.trim()) {
+        await sendDirectMessage(recipientId.trim(), text);
+        setReplyDraft('');
+        setMsgInfo('Đã gửi tới Messenger.');
+      } else {
+        setMsgError('Chọn tin trong danh sách hoặc nhập PSID khách để gửi.');
+      }
+    } catch (e) {
+      setMsgError(e instanceof Error ? e.message : 'Gửi không thành công, vui lòng thử lại.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const missingGemini = status !== null && !status.gemini;
 
   return (
     <div className="ai-dock no-print" data-open={open ? '1' : '0'}>
@@ -222,7 +321,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
               <span className="ai-screen-tag" title={`Màn hình đang xem: ${label}`}>{label}</span>
             </div>
             <div className="ai-head-acts">
-              {msgs.length > 0 && !busy && (
+              {tab === 'gemini' && msgs.length > 0 && !busy && (
                 <button type="button" className="ai-icon-btn" title="Xóa cuộc trò chuyện" aria-label="Xóa cuộc trò chuyện" onClick={() => setMsgs([])}>
                   Xóa
                 </button>
@@ -233,111 +332,215 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
             </div>
           </header>
 
-          <div className="ai-model-bar" role="radiogroup" aria-label="Chọn mô hình AI">
-            {AI_MODELS.map((m) => {
-              const on = model === m.id;
-              const avail = status ? status[m.id] : null;
+          <div className="ai-model-bar" role="radiogroup" aria-label="Chọn tab">
+            {AI_TABS.map((t) => {
+              const on = tab === t.id;
+              const avail = t.id === 'gemini' ? (status ? status.gemini : null) : (fanpage ? fanpage.connected : null);
+              const title = t.id === 'gemini'
+                ? (avail === false ? 'Gemini: chưa cấu hình khóa trên server' : avail === true ? 'Gemini: sẵn sàng' : 'Gemini')
+                : (avail === false ? 'Messenger Fanpage: chưa kết nối Fanpage' : avail === true ? `Messenger Fanpage: đã kết nối ${fanpage?.page_name ?? ''}` : 'Messenger Fanpage');
               return (
                 <button
-                  key={m.id}
+                  key={t.id}
                   type="button"
                   role="radio"
                   aria-checked={on}
                   className={on ? 'ai-seg on' : 'ai-seg'}
-                  onClick={() => pickModel(m.id)}
-                  title={avail === false ? `${m.label}: chưa cấu hình khóa trên server` : avail === true ? `${m.label}: sẵn sàng` : m.label}
+                  onClick={() => pickTab(t.id)}
+                  title={title}
                 >
                   {avail !== null && <span className={`ai-dot ${avail ? 'ok' : 'off'}`} aria-hidden="true" />}
-                  <span>{m.label}</span>
+                  <span>{t.label}</span>
                 </button>
               );
             })}
           </div>
 
-          {missingSelected && (
-            <div className="ai-warn" role="status">
-              Máy chủ chưa cấu hình khóa <b>{modelMeta.label}</b> (<code>{model === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'}</code> hoặc <code>AI_PROVIDERS</code>).
-              {otherReady && (
-                <>
-                  {' '}
-                  <button type="button" className="ai-link-btn" onClick={() => pickModel(otherModel)}>
-                    Chuyển sang {otherModel === 'gemini' ? 'Gemini' : 'ChatGPT (GPT)'}
-                  </button>
-                </>
+          {tab === 'gemini' ? (
+            <>
+              {missingGemini && (
+                <div className="ai-warn" role="status">
+                  Máy chủ chưa cấu hình khóa <b>Gemini</b> (<code>GEMINI_API_KEY</code> hoặc <code>AI_PROVIDERS</code>).
+                </div>
               )}
+
+              <div className="ai-msgs" ref={listRef}>
+                {msgs.length === 0 ? (
+                  <div className="ai-empty">
+                    <p className="ai-hello">
+                      Đang dùng <b>Gemini</b> cho mục <b>{label}</b>. Chọn nhanh hoặc nhập câu hỏi bên dưới:
+                    </p>
+                    <div className="ai-chips">
+                      {suggestions.map((s) => (
+                        <button key={s.label} type="button" className="ai-chip" disabled={busy} onClick={() => void send(s.prompt)}>
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  msgs.map((m) => (
+                    <div key={m.id} className={`ai-msg ${m.role}`}>
+                      {m.role === 'assistant' && (
+                        <div className="ai-msg-meta">
+                          <span>Gemini</span>
+                          <button type="button" className="ai-copy" onClick={() => void copy(m.id, m.text)}>
+                            {copiedId === m.id ? 'Đã chép' : 'Sao chép'}
+                          </button>
+                        </div>
+                      )}
+                      <div className="ai-bubble">
+                        <RichText text={m.text} />
+                      </div>
+                      {m.role === 'error' && m.retryPrompt && !busy && (
+                        <button type="button" className="ai-retry" onClick={() => void send(m.retryPrompt)}>
+                          Thử lại với Gemini
+                        </button>
+                      )}
+                    </div>
+                  ))
+                )}
+                {busy && (
+                  <div className="ai-msg assistant">
+                    <div className="ai-bubble ai-typing" aria-live="polite">
+                      <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>
+                      <span>Gemini đang trả lời…</span>
+                      <button type="button" className="ai-stop" onClick={stop}>Dừng</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+                <label className="ai-ctx-opt">
+                  <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
+                  <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
+                </label>
+                <div className="ai-compose">
+                  <textarea
+                    ref={inputRef}
+                    rows={2}
+                    value={draft}
+                    maxLength={4000}
+                    disabled={busy}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={onInputKey}
+                    placeholder="Hỏi Gemini… (Enter để gửi, Shift+Enter xuống dòng)"
+                    aria-label="Nhập câu hỏi cho AI"
+                  />
+                  <button type="submit" className="btn primary small ai-send" disabled={busy || !draft.trim()}>
+                    Gửi
+                  </button>
+                </div>
+                <div className="ai-note">Chỉ đọc & tư vấn, không tự thay đổi dữ liệu TMS.</div>
+              </form>
+            </>
+          ) : (
+            <div className="ai-msgs" ref={listRef}>
+              <div className="ai-messenger">
+                {fanpage && !fanpage.connected && (
+                  <div className="ai-warn" role="status">
+                    Fanpage chưa kết nối. Kết nối ở <b>Cài đặt › Công ty › Fanpage Facebook</b> để gửi tin.
+                  </div>
+                )}
+                {missingGemini && (
+                  <div className="ai-warn" role="status">
+                    Máy chủ chưa cấu hình khóa <b>Gemini</b> (<code>GEMINI_API_KEY</code> hoặc <code>AI_PROVIDERS</code>), chưa soạn nháp bằng AI được.
+                  </div>
+                )}
+
+                <div className="ai-label-row">
+                  <p className="ai-label">Tin khách chưa trả lời</p>
+                  <button type="button" className="ai-link-btn" disabled={inboxLoading} onClick={() => void loadMessenger()}>
+                    {inboxLoading ? 'Đang tải…' : 'Tải lại'}
+                  </button>
+                </div>
+                {inbox.length === 0 ? (
+                  <p className="ai-hello">Chưa có tin chờ trả lời. Bạn có thể dán nội dung tin khách bên dưới.</p>
+                ) : (
+                  <div className="ai-inbox-list">
+                    {inbox.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={m.id === selectedId ? 'ai-inbox-item on' : 'ai-inbox-item'}
+                        onClick={() => pickInbox(m.id === selectedId ? null : m.id)}
+                      >
+                        <span className="ai-inbox-meta">
+                          <span>{m.channel === 'tin_nhan' ? 'Tin nhắn' : 'Bình luận'} · {m.sender_name || 'Khách'}</span>
+                          <span>{fmtTime(m.received_at)}</span>
+                        </span>
+                        <span className="ai-inbox-text">{m.message}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="ai-label-row">
+                  <p className="ai-label">Tin khách</p>
+                  {selected && (
+                    <button type="button" className="ai-link-btn" onClick={() => pickInbox(null)}>Bỏ chọn</button>
+                  )}
+                </div>
+                {selected ? (
+                  <div className="ai-customer-box">{selected.message}</div>
+                ) : (
+                  <textarea
+                    className="ai-textarea"
+                    rows={3}
+                    value={manualMsg}
+                    maxLength={2000}
+                    disabled={messengerBusy}
+                    onChange={(e) => setManualMsg(e.target.value)}
+                    placeholder="Hoặc dán nội dung tin khách gửi từ Fanpage…"
+                    aria-label="Nội dung tin khách"
+                  />
+                )}
+                {!selected && (
+                  <input
+                    className="ai-input"
+                    value={recipientId}
+                    maxLength={200}
+                    disabled={messengerBusy}
+                    onChange={(e) => setRecipientId(e.target.value)}
+                    placeholder="PSID khách (để gửi trực tiếp, tùy chọn)"
+                    aria-label="PSID khách"
+                  />
+                )}
+
+                <p className="ai-label">Câu trả lời (sửa trước khi gửi)</p>
+                <textarea
+                  className="ai-textarea"
+                  rows={4}
+                  value={replyDraft}
+                  maxLength={2000}
+                  disabled={messengerBusy}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                  placeholder="Nháp trả lời của AI hiện ở đây, sửa lại rồi bấm Gửi tới Messenger…"
+                  aria-label="Câu trả lời"
+                />
+                <div className="ai-actions">
+                  <button type="button" className="btn small" disabled={messengerBusy || !customerMessage} onClick={() => void draftReply()}>
+                    {drafting ? 'Đang soạn…' : 'Soạn bằng AI'}
+                  </button>
+                  <button type="button" className="btn small" disabled={!replyDraft.trim()} onClick={() => void copy('messenger-reply', replyDraft)}>
+                    {copiedId === 'messenger-reply' ? 'Đã chép' : 'Sao chép'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary small"
+                    disabled={messengerBusy || !replyDraft.trim() || fanpage?.connected === false}
+                    onClick={() => void sendToMessenger()}
+                  >
+                    {sending ? 'Đang gửi…' : 'Gửi tới Messenger'}
+                  </button>
+                </div>
+                {msgError && <p className="ai-error" role="alert">{msgError}</p>}
+                {msgInfo && <p className="ai-info" role="status">{msgInfo}</p>}
+                <p className="ai-note">AI soạn nháp từ giá vé / giờ chạy thật của nhà xe. Kiểm tra và sửa trước khi gửi; không tự sửa dữ liệu TMS.</p>
+              </div>
             </div>
           )}
-
-          <div className="ai-msgs" ref={listRef}>
-            {msgs.length === 0 ? (
-              <div className="ai-empty">
-                <p className="ai-hello">
-                  Đang dùng <b>{modelMeta.label}</b> cho mục <b>{label}</b>. Chọn nhanh hoặc nhập câu hỏi bên dưới:
-                </p>
-                <div className="ai-chips">
-                  {suggestions.map((s) => (
-                    <button key={s.label} type="button" className="ai-chip" disabled={busy} onClick={() => void send(s.prompt)}>
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              msgs.map((m) => (
-                <div key={m.id} className={`ai-msg ${m.role}`}>
-                  {m.role === 'assistant' && (
-                    <div className="ai-msg-meta">
-                      <span>{m.model === 'gpt' ? 'ChatGPT' : 'Gemini'}</span>
-                      <button type="button" className="ai-copy" onClick={() => void copy(m.id, m.text)}>
-                        {copiedId === m.id ? 'Đã chép' : 'Sao chép'}
-                      </button>
-                    </div>
-                  )}
-                  <div className="ai-bubble">
-                    <RichText text={m.text} />
-                  </div>
-                  {m.role === 'error' && m.retryPrompt && !busy && (
-                    <button type="button" className="ai-retry" onClick={() => void send(m.retryPrompt)}>
-                      Thử lại với {modelMeta.short}
-                    </button>
-                  )}
-                </div>
-              ))
-            )}
-            {busy && (
-              <div className="ai-msg assistant">
-                <div className="ai-bubble ai-typing" aria-live="polite">
-                  <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>
-                  <span>{modelMeta.short} đang trả lời…</span>
-                  <button type="button" className="ai-stop" onClick={stop}>Dừng</button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <label className="ai-ctx-opt">
-              <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
-              <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
-            </label>
-            <div className="ai-compose">
-              <textarea
-                ref={inputRef}
-                rows={2}
-                value={draft}
-                maxLength={4000}
-                disabled={busy}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={onInputKey}
-                placeholder={`Hỏi ${modelMeta.short}… (Enter để gửi, Shift+Enter xuống dòng)`}
-                aria-label="Nhập câu hỏi cho AI"
-              />
-              <button type="submit" className="btn primary small ai-send" disabled={busy || !draft.trim()}>
-                Gửi
-              </button>
-            </div>
-            <div className="ai-note">Chỉ đọc & tư vấn, không tự thay đổi dữ liệu TMS.</div>
-          </form>
         </section>
       )}
 

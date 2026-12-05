@@ -144,6 +144,8 @@ declare
   n jsonb;
   k text;
 begin
+  -- đang phục hồi dữ liệu cũ từ Drive: không chặn
+  if current_setting('app.chuyen_du_lieu', true) = 'on' then return coalesce(new, old); end if;
   if tg_op = 'INSERT' then
     if app.trip_locked(new.tenant_id, new.trip_id) then
       raise exception 'Chuyến đã xuất bến: không bán thêm. Cần quản trị mở khóa' using errcode = '42501';
@@ -156,7 +158,8 @@ begin
   o := to_jsonb(old);
   n := to_jsonb(new);
   for k in select jsonb_object_keys(n) loop
-    continue when k in ('boarded', 'paid_at', 'paid_by', 'pay_method', 'hold_until', 'updated_at', 'status', 'printed_at', 'print_count');
+    continue when k in ('boarded', 'paid_at', 'paid_by', 'pay_method', 'hold_until', 'updated_at', 'status', 'printed_at', 'print_count',
+                        'crew_call', 'crew_call_at', 'no_show', 'dropped', 'crew_by');
     if o -> k is distinct from n -> k then
       raise exception 'Chuyến đã xuất bến: không sửa vé. Cần quản trị mở khóa' using errcode = '42501';
     end if;
@@ -177,6 +180,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare r record;
 begin
+  if current_setting('app.chuyen_du_lieu', true) = 'on' then return null; end if;
   for r in select n.tenant_id, n.trip_id, coalesce(nullif(n.passenger_phone, ''), b.customer_phone, '') phone, count(*) k
            from new_rows n left join public.bookings b on b.tenant_id = n.tenant_id and b.id = n.booking_id
            where n.status in ('dat', 'coc', 'giu_cho', 'da_tt')
@@ -257,6 +261,7 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
+  if current_setting('app.chuyen_du_lieu', true) = 'on' then return null; end if;
   if new.status in ('dat', 'coc', 'giu_cho', 'da_tt') and (tg_op = 'INSERT' or old.status not in ('dat', 'coc', 'giu_cho', 'da_tt')) then
     perform app.zalo_enqueue(new.tenant_id, 've', new.booking_id,
       coalesce((select b.customer_phone from public.bookings b where b.tenant_id = new.tenant_id and b.id = new.booking_id), new.passenger_phone));
@@ -408,7 +413,7 @@ begin
     v_saved := v_saved + 1;
   end loop;
 
-  v_n := app.generate_trips_for(v_tid, app.local_today() + app.setting_int(v_tid, 'chuyen.tao_truoc_ngay', 7), null);
+  v_n := app.generate_trips_for(v_tid, case when app.auto_trips(v_tid) then app.trip_until(v_tid) else app.local_today() - 1 end, null);
   return jsonb_build_object('saved', v_saved, 'stopped', v_stopped, 'created_trips', v_n, 'cancelled_trips', v_cancel);
 end;
 $$;

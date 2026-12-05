@@ -62,15 +62,15 @@ export function ngayTrongCau(text: string): string | null {
 }
 
 /** Gợi ý gửi cho tiện ích: "vexere" (hôm nay) hoặc "vexere ngay:yyyy-mm-dd" khi câu lệnh có ngày */
-/** Số ngày đọc khi câu lệnh không ghi ngày cụ thể: hôm nay và các ngày tiếp theo */
-export const SO_NGAY_TIEP_THEO = 14;
+/** Số ngày đọc khi câu lệnh không ghi ngày cụ thể: hôm nay và ngày mai */
+export const SO_NGAY_TIEP_THEO = 2;
 
 export function ngayTiepTheo(n: number = SO_NGAY_TIEP_THEO): string[] {
   const [y, m, d] = homNayIso().split('-').map(Number);
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10));
 }
 
-/** Không ghi ngày: đọc hôm nay và các ngày tiếp theo. Có ngày (mai, dd/mm): chỉ ngày đó. */
+/** Không ghi ngày: đọc hôm nay và ngày mai. Có ngày (mai, dd/mm): chỉ ngày đó. */
 export function hintTuCau(text: string): string {
   const ngay = ngayTrongCau(text);
   if (ngay) return `vexere ngay:${ngay}`;

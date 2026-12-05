@@ -2,7 +2,8 @@
 // - Đăng nhập bằng tài khoản TMS (popup). Chỉ giữ refresh token trong chrome.storage.local, không có khóa bí mật.
 // - Lấy lệnh 'cho' (cũ nhất trước), giành quyền bằng cập nhật có điều kiện (status = 'cho'), đọc tab Vexere,
 //   nhập chuyến mới bằng lib/tabImport.js (cùng logic với web), rồi ghi 'xong' hoặc 'loi' kèm kết quả.
-// - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
+// - Lệnh 'dang_xu_ly' quá 10 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'
+//   (10 phút để một lượt đọc nhiều ngày, nhiều tuyến không bị đánh dấu lỗi khi vẫn đang chạy).
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
 import { candidateTabs, readTab, readTickets, readRouteNames, fail, hintNgays, hintTab } from './reader.js';
@@ -10,7 +11,7 @@ import { syncVeDoc } from './lib/ticketSync.js';
 
 const SESSION = 'session';
 const LAST = 'lastLog';
-const STALE_MS = 2 * 60_000;
+const STALE_MS = 10 * 60_000;
 
 const KEY_HDR = { apikey: CONFIG.key, 'Content-Type': 'application/json' };
 

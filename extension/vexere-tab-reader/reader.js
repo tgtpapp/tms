@@ -33,14 +33,25 @@ export function pickTab(tabs, hint, appTabId) {
   throw fail('no_tab', NO_VEXERE_MSG);
 }
 
-/** Bơm content.js vào tab rồi lấy chữ đã bóc tách */
-export async function readTab(tab) {
+/** Gợi ý lệnh có thể kèm ngày cần đọc: "vexere ngay:2026-12-06". Trả về yyyy-mm-dd hoặc null. */
+export function hintNgay(hint) {
+  const m = /ngay:(\d{4}-\d{2}-\d{2})/.exec(String(hint ?? ''));
+  return m ? m[1] : null;
+}
+/** Phần chữ dùng để chọn tab (bỏ phần ngày) */
+export function hintTab(hint) {
+  return String(hint ?? '').replace(/\s*ngay:\S+/, '').trim() || 'vexere';
+}
+
+/** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
+export async function readTab(tab, ngay) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: () => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead() : null),
+      args: [ngay ?? null],
+      func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
     });
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');

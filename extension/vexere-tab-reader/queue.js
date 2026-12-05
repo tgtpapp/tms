@@ -5,7 +5,7 @@
 // - Lệnh 'dang_xu_ly' quá 2 phút không có kết quả coi như máy đã dừng giữa chừng: đánh dấu 'loi'.
 import { CONFIG } from './config.js';
 import { importNewTrips, todayVn } from './lib/tabImport.js';
-import { candidateTabs, readTab, fail } from './reader.js';
+import { candidateTabs, readTab, fail, hintNgay, hintTab } from './reader.js';
 
 const SESSION = 'session';
 const LAST = 'lastLog';
@@ -138,15 +138,18 @@ const NOT_FOUND = 'Không nhận ra lịch Vexere';
 
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
 async function readAndImport(s, hint) {
-  const cands = candidateTabs(await chrome.tabs.query({}), hint);
+  const ngay = hintNgay(hint);             // null = hôm nay
+  const homNay = todayVn();
+  const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
   let denied = null;     // tab không cho đọc (trang PDF, cửa hàng...): bỏ qua, thử tab khác
   let failed = null;     // tab lỗi khi đọc: bỏ qua, thử tab khác, báo lỗi gốc nếu không tab nào được
   for (const tab of cands) {
     try {
-      const read = await readTab(tab);
-      return await importNewTrips(read.text, makeDb(s), todayVn());
+      const read = await readTab(tab, ngay ?? undefined);
+      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
+      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !ngay || ngay === homNay });
     } catch (e) {
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }

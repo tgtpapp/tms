@@ -13,7 +13,7 @@ import {
   getFanpageStatus, listPendingInbox, queueAndSendInboxReply, sendDirectMessage,
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
-import { isVexereTabRequest, runTabCommand, tabCmdResultText, tabCmdStatusText } from '../lib/tabCommand';
+import { hintTuCau, isVexereTabRequest, runTabCommand, tabCmdResultText, tabCmdStatusText } from '../lib/tabCommand';
 
 interface Msg {
   id: string;
@@ -214,7 +214,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
       setMsgs((prev) => [...prev, { id: slot, role: 'assistant', text: tabCmdStatusText('cho') }]);
       const r = await runTabCommand(
-        'vexere',
+        hintTuCau(text),
         (st) => patch(slot, (m) => ({ ...m, text: tabCmdStatusText(st) })),
         (late) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]),
       );

@@ -24,6 +24,7 @@ export const isHuyTuVexere = (t: { status: string; cancel_reason?: string | null
 
 export interface TabImportResult {
   ngay: string;
+  khong_huy?: boolean;  // đọc ngày khác hôm nay: không tự hủy chuyến nào
   moi: number;          // chuyến mới đã tạo
   mo_lai: number;       // chuyến đã hủy tự động nhưng Vexere lại có: đã mở lại
   da_co: number;        // chuyến đã có, khớp hoàn toàn: bỏ qua
@@ -51,7 +52,12 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd */
 export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 
-export async function importNewTrips(text: string, db: TabImportDb, today: string): Promise<TabImportResult> {
+/**
+ * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
+ * huyChuyenCon: chỉ true khi đọc đúng ngày hôm nay. Ngày khác (vd. ngày mai) không tự hủy chuyến vì Vexere có thể chưa đăng đủ lịch.
+ */
+export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean } = {}): Promise<TabImportResult> {
+  const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
   if (!P.items.length) {
     // Tạm thời (chẩn đoán): kèm đoạn đầu chữ đã đọc để biết tiện ích thấy gì trên trang
@@ -59,7 +65,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
   }
   const ngay = P.ngay || today;
-  const out: TabImportResult = { ngay, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   if (!items.length) return out;
 
@@ -116,7 +122,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
 
   // Bước 2: hủy chuyến không còn trên Vexere (trước, để giải phóng xe và lái)
-  const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
+  const khongCon = huyChuyenCon ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
   for (const t of khongCon) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
     try {

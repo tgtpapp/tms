@@ -1,5 +1,6 @@
 // Nhập chuyến mới từ bảng lịch Vexere đọc được trên tab (dùng chung cho chat trên web và tiện ích trên máy văn phòng).
-// Chỉ THÊM chuyến mới. Chuyến đã có (khớp tuyến, giờ, xe, lái) thì bỏ qua; chuyến khác xe / lái, đã hủy thì chỉ báo lại, không sửa, không xóa.
+// Chỉ THÊM chuyến mới. Chuyến đã có (khớp tuyến, giờ) mà còn TRỐNG xe hoặc lái thì điền xe / lái đọc được;
+// xe / lái đã có mà khác thì chỉ báo lại. Không đổi giá trị đã có, không xóa, chuyến đã hủy chỉ báo lại.
 // Không tạo tuyến / xe / lái mới: dòng không khớp thì báo để nhập tay. Ghi dữ liệu qua đúng các hàm đã có: add_extra_trip, import_schedule.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
 
@@ -16,7 +17,8 @@ export interface TabImportResult {
   ngay: string;
   moi: number;          // chuyến mới đã tạo
   da_co: number;        // chuyến đã có, khớp: bỏ qua
-  can_sua: string[];    // chuyến đã có nhưng khác xe / lái / đã hủy: chỉ báo
+  bo_sung: number;      // chuyến đã có nhưng chưa xếp xe / lái: đã điền xe / lái đọc được
+  can_sua: string[];    // chuyến đã có nhưng xe / lái khác app, hoặc đã hủy: chỉ báo
   khong_khop: string[]; // dòng không khớp tuyến trong app: nhập tay
   loi: string[];        // lỗi khi tạo chuyến / xếp xe
 }
@@ -42,7 +44,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
   }
   const ngay = P.ngay || today;
-  const out: TabImportResult = { ngay, moi: 0, da_co: 0, can_sua: [], khong_khop: [], loi: [] };
+  const out: TabImportResult = { ngay, moi: 0, da_co: 0, bo_sung: 0, can_sua: [], khong_khop: [], loi: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   if (!items.length) return out;
 
@@ -64,6 +66,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   };
 
   const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
+  // Chuyến đã có, còn trống xe hoặc lái: điền thêm. Giá trị đã có được truyền lại nguyên vẹn (import_schedule xóa rồi ghi lại cả lô)
+  const fill: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
   for (const it of items) {
     const label = `${it.gio} ${it.tuyen}`;
     const route = findRoute(it.tuyen);
@@ -73,10 +77,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const e = findEmp(it.lai);
     if (hit) {
       if (hit.status !== 'mo') { out.can_sua.push(`${label} (chuyến đã hủy)`); continue; }
-      const sameVeh = !v || hit.vehicle_id === v.id;
-      const sameDrv = !e || crew.find((c) => c.trip_id === hit.id)?.staff_id === e.id;
-      if (sameVeh && sameDrv) out.da_co++;
-      else out.can_sua.push(`${label} (${[!sameVeh && 'khác xe', !sameDrv && 'khác lái xe'].filter(Boolean).join(', ')})`);
+      const curDrv = crew.find((c) => c.trip_id === hit.id)?.staff_id ?? null;
+      const khacXe = !!v && !!hit.vehicle_id && hit.vehicle_id !== v.id;
+      const khacLai = !!e && !!curDrv && curDrv !== e.id;
+      if (khacXe || khacLai) { out.can_sua.push(`${label} (${[khacXe && 'khác xe', khacLai && 'khác lái xe'].filter(Boolean).join(', ')})`); continue; }
+      const themXe = !hit.vehicle_id && !!v;
+      const themLai = !curDrv && !!e;
+      if (!themXe && !themLai) { out.da_co++; continue; }
+      fill.push({ trip_id: hit.id, vehicle_id: hit.vehicle_id ?? (themXe ? v!.id : null), driver1: curDrv ?? (themLai ? e!.id : null), label });
       continue;
     }
     try {
@@ -88,8 +96,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
 
-  // Xếp xe / lái cho chuyến vừa tạo (chỉ khi khớp đúng xe hoặc lái trong app)
-  const assign = plan.filter((p) => p.vehicle_id || p.driver1);
+  // Xếp xe / lái cho chuyến vừa tạo và chuyến đã có còn trống (chỉ khi khớp đúng xe hoặc lái trong app)
+  const assign = [...plan, ...fill].filter((p) => p.vehicle_id || p.driver1);
   if (assign.length) {
     try {
       const res = await db.rpc<{ trip_id: string; ok: boolean; error?: string }[]>('import_schedule', {
@@ -97,7 +105,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         p_src: 'Tab Vexere',
       });
       for (const x of res) {
-        if (!x.ok) out.loi.push(`${assign.find((p) => p.trip_id === x.trip_id)?.label ?? 'chuyến'}: ${x.error ?? 'lỗi'}`);
+        const p = assign.find((a) => a.trip_id === x.trip_id);
+        if (!x.ok) out.loi.push(`${p?.label ?? 'chuyến'}: ${x.error ?? 'lỗi'}`);
+        else if (fill.some((f) => f.trip_id === x.trip_id)) out.bo_sung++;
       }
     } catch (err) {
       out.loi.push(`Xếp xe / lái: ${msg(err)}`);
@@ -110,6 +120,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 export function summarizeImport(r: TabImportResult): string {
   const d = r.ngay.split('-');
   const parts = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có`];
+  if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuyến cần sửa tay (chưa thay đổi): ${r.can_sua.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} dòng không khớp tuyến trong app: ${r.khong_khop.slice(0, 5).join('; ')}`);
   if (r.loi.length) parts.push(`${r.loi.length} lỗi: ${r.loi.slice(0, 3).join('; ')}`);

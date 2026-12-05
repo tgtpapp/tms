@@ -488,17 +488,21 @@ export async function readTicketMessage(
   const today = vnToday();
   const queue: Provider[] = [];
   for (const p of providers) {
-    if (p.type === 'gemini' && p.model === 'auto') {
-      const list = await geminiModels(p, fetchFn);
-      queue.push(...(list.length ? list : ['gemini-flash-latest']).slice(0, 3).map((m) => ({ ...p, model: m, name: `gemini:${m}` })));
+    if (p.type === 'gemini') {
+      // Model "auto" (tên chung) → hỏi Google các model Flash còn hoạt động.
+      // Model đã cấu hình → dùng đúng model đó; nếu Google báo đã khóa (404) thì chuyển model Flash khác ngay sau đó.
+      if (p.model === 'auto') {
+        const list = await geminiModels(p, fetchFn);
+        queue.push(...(list.length ? list : ['gemini-flash-latest']).slice(0, 3).map((m) => ({ ...p, model: m, name: `gemini:${m}` })));
+      } else queue.push({ ...p, name: `gemini:${p.model}` });
     } else queue.push({ ...p, name: p.name ?? `${p.type}:${p.model}` });
   }
 
   const errs: string[] = [];
   let turns = 0;
-  for (const p of queue) {
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
     if (turns >= MAX_TURNS) break;
-    if (p.type === 'gemini' && /(^|:)auto$/.test(p.model)) continue;
     turns++;
     const t0 = Date.now();
     try {
@@ -515,6 +519,11 @@ export async function readTicketMessage(
       const msg = (e instanceof Error ? e.message : String(e)).replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***');
       attempts.push({ provider: p.name!, ok: false, ms: Date.now() - t0, error: msg });
       errs.push(`${p.name}: ${msg}`);
+      // Model Gemini đã bị Google khóa (404): thử ngay các model Flash còn hoạt động (không chạy song song)
+      if (p.type === 'gemini' && p.model !== 'auto' && msg.includes('(404)')) {
+        const alts = (await geminiModels(p, fetchFn)).filter((m) => m !== p.model && !queue.some((q) => q.type === 'gemini' && q.model === m));
+        queue.splice(i + 1, 0, ...alts.slice(0, 3).map((m) => ({ ...p, model: m, name: `gemini:${m}` })));
+      }
     }
   }
   throw new ReaderError(502, `Các AI đều chưa đọc được nội dung này (${errs.slice(0, 3).join(' · ')})`, attempts);

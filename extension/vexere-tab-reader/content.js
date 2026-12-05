@@ -138,7 +138,73 @@
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       return true;
     }
-    return false;
+    return pickCalendarDay(iso);
+  }
+
+  // ---------- Lịch ô ngày (bảng Tháng … với T2…CN): bấm đúng ô ngày ----------
+  // Tiêu đề "Tháng 12 2026" và hai nút mũi tên trước / sau cùng một hàng
+  function calendarHeader() {
+    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4')) {
+      if (!visible(el) || el.children.length > 3) continue;
+      const m = norm(el.textContent).match(/^thang\s*(\d{1,2})\s*(\d{4})$/);
+      if (m) return { el, m: Number(m[1]), y: Number(m[2]) };
+    }
+    return null;
+  }
+
+  function calendarArrows(el) {
+    const row = el.parentElement;
+    if (!row) return null;
+    const btns = [...row.querySelectorAll('button, [role="button"], a, span, i, div')]
+      .filter((b) => visible(b) && b !== el && b.children.length <= 1 && (/^[<>‹›❮❯]$/.test(b.textContent.trim()) || (!b.textContent.trim() && b.querySelector('svg'))));
+    if (btns.length < 2) return null;
+    return { prev: btns[0], next: btns[btns.length - 1] };
+  }
+
+  // Các ô ngày của lưới: phần tử có số ở dòng đầu, đủ cả ngày 1 và 28, số ô là bội của 7
+  function calendarCells() {
+    const groups = new Map();
+    for (const el of document.querySelectorAll('div, span, td, button, a, li')) {
+      if (!visible(el) || el.children.length > 4) continue;
+      const first = (el.innerText || '').split('\n')[0].trim();
+      if (!/^\d{1,2}$/.test(first) || !el.parentElement) continue;
+      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
+      groups.get(el.parentElement).push({ el, day: Number(first) });
+    }
+    let best = null;
+    for (const cells of groups.values()) {
+      const days = cells.map((c) => c.day);
+      if (cells.length >= 28 && cells.length <= 42 && cells.length % 7 === 0 && days.includes(1) && days.includes(28)) {
+        if (!best || cells.length > best.length) best = cells;
+      }
+    }
+    return best;
+  }
+
+  // Bấm đúng ngày iso trên lịch: chuyển đúng tháng trước, rồi bấm ô ngày
+  async function pickCalendarDay(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    for (let i = 0; i < 24; i++) {
+      const h = calendarHeader();
+      if (!h) return false;
+      if (h.m === m && h.y === y) break;
+      const arrows = calendarArrows(h.el);
+      if (!arrows) return false;
+      const dangThang = h.y * 12 + h.m;
+      arrows[(y * 12 + m) > dangThang ? 'next' : 'prev'].click();
+      await waitReady(() => { const x = calendarHeader(); return !!x && (x.m !== h.m || x.y !== h.y); }, 3000);
+    }
+    const h = calendarHeader();
+    if (!h || h.m !== m || h.y !== y) return false;
+    const cells = calendarCells();
+    if (!cells) return false;
+    // Ô ngày 1 của tháng là số 1 đứng ngay trước số 2 (các ô của tháng trước / sau không có cặp này)
+    const idx = cells.findIndex((c, i) => c.day === 1 && cells[i + 1]?.day === 2);
+    if (idx < 0) return false;
+    const cell = cells[idx + d - 1];
+    if (!cell || cell.day !== d) return false;
+    cell.el.click();
+    return true;
   }
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
@@ -160,6 +226,54 @@
   const isAll = (ctrl) => (ctrl.kind === 'select'
     ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
     : ALL.test(norm(ctrl.el.textContent)));
+
+  // Ô tuyến dạng tìm kiếm: ô nhập có tên tuyến (value), mở ra thì hiện danh sách tuyến
+  function routeInput() {
+    for (const el of document.querySelectorAll('input')) {
+      if (visible(el) && !el.disabled && ROUTE.test(norm(el.value))) return el;
+    }
+    return null;
+  }
+
+  function routeOptions() {
+    const out = [];
+    for (const el of document.querySelectorAll('li, [role="option"], div, span, a, button')) {
+      if (!visible(el) || el.children.length > 1 || el.tagName === 'INPUT') continue;
+      const t = el.textContent.replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 60 || !ROUTE.test(norm(t))) continue;
+      if (!out.some((o) => norm(o.text) === norm(t))) out.push({ el, text: t });
+    }
+    return out;
+  }
+
+  // Mở danh sách tuyến rồi trả về tên các tuyến (không chọn gì)
+  async function listRoutes() {
+    const inp = routeInput();
+    if (!inp) return [];
+    inp.click();
+    await sleep(400);
+    const names = routeOptions().map((o) => o.text);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(200);
+    return names;
+  }
+
+  // Chọn đúng một tuyến trong danh sách; trả true nếu ô tuyến đã hiện đúng tuyến đó
+  async function chooseRoute(name) {
+    const inp = routeInput();
+    if (inp && norm(inp.value) === norm(name)) return true;
+    if (inp) inp.click();
+    await sleep(400);
+    const opt = routeOptions().find((o) => norm(o.text) === norm(name));
+    if (!opt) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return false;
+    }
+    opt.el.click();
+    await waitReady(() => { const x = routeInput(); return !!x && norm(x.value) === norm(name); }, 4000);
+    const sau = routeInput();
+    return !!sau && norm(sau.value) === norm(name);
+  }
 
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
@@ -223,7 +337,7 @@
   }
 
   // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
-  async function prepareVexere(ngayDich) {
+  async function prepareVexere(ngayDich, tuyen) {
     if (onLoginPage()) return problem('login', LOGIN_MSG);
 
     // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
@@ -241,6 +355,13 @@
       }
     }
 
+    // Đọc đúng một tuyến trong danh sách (nhiều tuyến do bên gọi lặp lại)
+    if (tuyen) {
+      if (!(await chooseRoute(tuyen))) {
+        return problem('route_failed', `Không chọn được tuyến "${tuyen}" trên Vexere. Mở trang Vexere rồi thử lại.`);
+      }
+      return null;
+    }
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);
@@ -332,9 +453,9 @@
     return rows;
   }
 
-  window.__tmsTabTickets = async (ngay) => {
+  window.__tmsTabTickets = async (ngay, tuyen) => {
     if (onVexere()) {
-      const loi = await prepareVexere(ngay);
+      const loi = await prepareVexere(ngay, tuyen);
       if (loi) return loi;
     }
     const trips = [];
@@ -362,9 +483,16 @@
     return { trips, title: document.title, url: location.href };
   };
 
-  window.__tmsTabRead = async (ngay) => {
+  // Danh sách tuyến trong ô tuyến dạng tìm kiếm (rỗng nếu trang không có ô như vậy)
+  window.__tmsTabRouteNames = async () => {
+    if (!onVexere()) return { names: [] };
+    if (onLoginPage()) return problem('login', LOGIN_MSG);
+    return { names: await listRoutes() };
+  };
+
+  window.__tmsTabRead = async (ngay, tuyen) => {
     if (onVexere()) {
-      const loi = await prepareVexere(ngay);
+      const loi = await prepareVexere(ngay, tuyen);
       if (loi) return loi;
     }
     return readPage();

@@ -104,7 +104,11 @@ function dirName(r, d) {
 
 // src/lib/tabImport.ts
 var HUY_TU_VEXERE = "Kh\xF4ng c\xF3 trong l\u1ECBch Vexere (t\u1EF1 h\u1EE7y khi \u0111\u1ECDc l\u1ECBch: kh\xF4ng c\xF3 xe, l\xE1i, ch\u01B0a b\xE1n v\xE9)";
-var isHuyTuVexere = (t) => t.status === "huy" && (t.cancel_reason ?? "").startsWith("Kh\xF4ng c\xF3 trong l\u1ECBch Vexere");
+var HUY_TU_VEXERE_CU = "Kh\xF4ng c\xF3 t\xE0i x\u1EBF tr\xEAn l\u1ECBch Vexere";
+var isHuyTuVexere = (t) => {
+  const lyDo = t.cancel_reason ?? "";
+  return t.status === "huy" && (lyDo.startsWith("Kh\xF4ng c\xF3 trong l\u1ECBch Vexere") || lyDo.startsWith(HUY_TU_VEXERE_CU));
+};
 var TZ = "Asia/Ho_Chi_Minh";
 var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 var msg = (e) => e instanceof Error ? e.message : String(e);
@@ -277,6 +281,7 @@ function summarizeImport(r) {
 }
 export {
   HUY_TU_VEXERE,
+  HUY_TU_VEXERE_CU,
   importNewTrips,
   isHuyTuVexere,
   summarizeImport,

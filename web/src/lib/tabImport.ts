@@ -18,9 +18,13 @@ export interface TabImportDb {
 
 /** Lý do ghi khi hủy tự động chuyến không có trong lịch Vexere (để nhận diện và ẩn khỏi Điều hành) */
 export const HUY_TU_VEXERE = 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)';
-/** Chuyến đã hủy tự động theo lịch Vexere: Điều hành không hiện */
-export const isHuyTuVexere = (t: { status: string; cancel_reason?: string | null }) =>
-  t.status === 'huy' && (t.cancel_reason ?? '').startsWith('Không có trong lịch Vexere');
+/** Lý do của bản tiện ích cũ (trước khi đổi chữ): vẫn nhận diện để ẩn các chuyến đã hủy tự động từ trước */
+export const HUY_TU_VEXERE_CU = 'Không có tài xế trên lịch Vexere';
+/** Chuyến đã hủy tự động theo lịch Vexere (kể cả lý do của bản cũ): Điều hành không hiện */
+export const isHuyTuVexere = (t: { status: string; cancel_reason?: string | null }) => {
+  const lyDo = t.cancel_reason ?? '';
+  return t.status === 'huy' && (lyDo.startsWith('Không có trong lịch Vexere') || lyDo.startsWith(HUY_TU_VEXERE_CU));
+};
 
 export interface TabImportResult {
   ngay: string;

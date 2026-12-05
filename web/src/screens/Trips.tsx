@@ -7,7 +7,7 @@ import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
 import { lunarText } from '../lib/lunar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, today } from '../components/Documents';
 import { OrderIssue } from '../components/OrderIssue';
 import type { Permissions } from '../lib/permissions';
@@ -67,21 +67,35 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const [vtypes, setVtypes] = useState<VType[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
 
-  const load = useCallback(async () => {
-    const [r, rs, st, sc, tr, v, sf, lm, vt] = await Promise.all([
+  // Dữ liệu ít đổi (tuyến, lịch chạy, xe, lái, loại xe): nạp một lần khi mở màn, không nạp lại khi chuyến đổi
+  const loadTinh = useCallback(async () => {
+    const [r, rs, st, sc, v, sf, lm, vt] = await Promise.all([
       supabase.from('routes').select('id, code, name, name_ve, registered_code, distance_km, itinerary, itinerary_ve, is_active').order('code'),
       supabase.from('route_stops').select('route_id, seq, stop_id, minutes_from_start').order('seq'),
       supabase.from('stops').select('id, name'),
       supabase.from('schedules').select('id, route_id, direction, depart_time, days_of_week, valid_from, valid_to, is_active, note, vehicle_type_id, registered_time, trip_no, day_rule, business_type').order('depart_time'),
-      supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id')
-        .eq('service_date', day).order('depart_at'),
       supabase.from('vehicles').select('id, plate, vehicle_type_id, is_active').order('plate'),
       supabase.from('staff_members').select('id, full_name, position, is_active, user_id').order('full_name'),
       supabase.rpc('license_matrix'),
       supabase.from('vehicle_types').select('id, name, reg_seats, reg_berths, is_active').order('name'),
     ]);
-    const err = r.error ?? rs.error ?? st.error ?? sc.error ?? tr.error ?? v.error ?? sf.error ?? lm.error ?? vt.error;
+    const err = r.error ?? rs.error ?? st.error ?? sc.error ?? v.error ?? sf.error ?? lm.error ?? vt.error;
     if (err) return toast('error', err.message);
+    setVtypes((vt.data ?? []) as VType[]);
+    setRoutes((r.data ?? []) as Route[]);
+    setRstops((rs.data ?? []) as RouteStop[]);
+    setStops((st.data ?? []) as Stop[]);
+    setSchedules((sc.data ?? []) as Schedule[]);
+    setVehicles((v.data ?? []) as Vehicle[]);
+    setStaff((sf.data ?? []) as Staff[]);
+    setLicenses((lm.data ?? []) as License[]);
+  }, [toast]);
+
+  // Chuyến của ngày đang xem, lái xe và đơn vận chuyển của các chuyến đó: nạp lại khi chuyến đổi
+  const loadChuyen = useCallback(async () => {
+    const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id')
+      .eq('service_date', day).order('depart_at');
+    if (tr.error) return toast('error', tr.error.message);
     // Chuyến đã hủy tự động vì không có trong lịch Vexere: ẩn khỏi Điều hành
     const tripList = ((tr.data ?? []) as Trip[]).filter((t) => !isHuyTuVexere(t));
     const ids = tripList.map((t) => t.id);
@@ -97,37 +111,44 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       : [{ data: [], error: null }, { data: [], error: null }];
     if (c.error || o.error) return toast('error', (c.error ?? o.error)!.message);
     setOrders((o.data ?? []) as Order[]);
-    setVtypes((vt.data ?? []) as VType[]);
-    setRoutes((r.data ?? []) as Route[]);
-    setRstops((rs.data ?? []) as RouteStop[]);
-    setStops((st.data ?? []) as Stop[]);
-    setSchedules((sc.data ?? []) as Schedule[]);
     setTrips(tripList);
     setCrew((c.data ?? []) as Crew[]);
-    setVehicles((v.data ?? []) as Vehicle[]);
-    setStaff((sf.data ?? []) as Staff[]);
-    setLicenses((lm.data ?? []) as License[]);
   }, [day, toast]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Sau thao tác (xếp xe, thêm, hủy, mở lại, tạo chuyến): nạp lại đầy đủ
+  const load = useCallback(async () => {
+    await Promise.all([loadTinh(), loadChuyen()]);
+  }, [loadTinh, loadChuyen]);
 
-  // Realtime: chuyến và lái xe đổi (máy khác, đồng bộ Vexere) được nạp lại ngay (gộp các thay đổi liền nhau)
+  useEffect(() => {
+    void loadTinh();
+  }, [loadTinh]);
+
+  useEffect(() => {
+    void loadChuyen();
+  }, [loadChuyen]);
+
+  // Realtime: chuyến của ngày này và lái xe đổi (máy khác, đồng bộ Vexere) → nạp lại chuyến ngay, gộp các thay đổi trong 1 giây
+  const liveRef = useRef(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void load(), 300); };
-    const ch = supabase.channel('dieu-hanh-chuyen')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, soon)
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void loadChuyen(), 1000); };
+    const ch = supabase.channel(`dieu-hanh-${day}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, soon)
-      .subscribe();
-    return () => { clearTimeout(timer); void supabase.removeChannel(ch); };
-  }, [load]);
+      .subscribe((status) => { liveRef.current = status === 'SUBSCRIBED'; });
+    return () => {
+      clearTimeout(timer);
+      liveRef.current = false;
+      void supabase.removeChannel(ch);
+    };
+  }, [day, loadChuyen]);
 
-  // Tự cập nhật: chuyến, xe, lái đổi (máy khác, lệnh Vexere) hiện ngay, không cần đổi ngày rồi quay lại
+  // Dự phòng khi realtime chưa kết nối: nạp lại chuyến mỗi 15 giây (tab đang mở). Quay lại tab hoặc sau lệnh Vexere thì nạp ngay
   useEffect(() => {
-    const vis = () => { if (!document.hidden) void load(); };
-    const t = setInterval(vis, 15000);
+    const tick = () => { if (!document.hidden && !liveRef.current) void loadChuyen(); };
+    const t = setInterval(tick, 15000);
+    const vis = () => { if (!document.hidden) void loadChuyen(); };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener(LICH_DOI_EVENT, vis);
     return () => {
@@ -135,7 +156,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       document.removeEventListener('visibilitychange', vis);
       window.removeEventListener(LICH_DOI_EVENT, vis);
     };
-  }, [load]);
+  }, [loadChuyen]);
 
   /** "BX Hố Nai → BX Vũng Tàu" theo chiều */
   const ends = useCallback((routeId: string, dir: Dir) => {

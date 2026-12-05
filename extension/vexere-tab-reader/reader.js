@@ -44,6 +44,7 @@ export async function readTab(tab) {
     });
     const res = r?.result;
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
+    if (res.error) throw fail(res.error, res.message);   // trang Vexere không sẵn sàng (hết phiên, không đổi được ngày / tuyến)
     if (!res.text || !res.text.trim()) throw fail('no_table', 'Trang kia không có nội dung để đọc.');
     if (res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');

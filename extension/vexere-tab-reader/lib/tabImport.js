@@ -103,6 +103,8 @@ function dirName(r, d) {
 }
 
 // src/lib/tabImport.ts
+var HUY_TU_VEXERE = "Kh\xF4ng c\xF3 trong l\u1ECBch Vexere (t\u1EF1 h\u1EE7y khi \u0111\u1ECDc l\u1ECBch: kh\xF4ng c\xF3 xe, l\xE1i, ch\u01B0a b\xE1n v\xE9)";
+var isHuyTuVexere = (t) => t.status === "huy" && (t.cancel_reason ?? "").startsWith("Kh\xF4ng c\xF3 trong l\u1ECBch Vexere");
 var TZ = "Asia/Ho_Chi_Minh";
 var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 var msg = (e) => e instanceof Error ? e.message : String(e);
@@ -114,7 +116,7 @@ async function importNewTrips(text, db, today) {
     throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
   }
   const ngay = P.ngay || today;
-  const out = { ngay, moi: 0, da_co: 0, bo_sung: 0, can_sua: [], khong_khop: [], loi: [] };
+  const out = { ngay, moi: 0, da_co: 0, bo_sung: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   if (!items.length) return out;
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
@@ -134,6 +136,8 @@ async function importNewTrips(text, db, today) {
     return drivers.length === 1 ? drivers[0] : c.length === 1 ? c[0] : null;
   };
   const plan = [];
+  const seenRoutes = /* @__PURE__ */ new Set();
+  const matched = /* @__PURE__ */ new Set();
   const fill = [];
   for (const it of items) {
     const label = `${it.gio} ${it.tuyen}`;
@@ -142,7 +146,9 @@ async function importNewTrips(text, db, today) {
       out.khong_khop.push(label);
       continue;
     }
+    seenRoutes.add(route.id);
     const hit = trips.find((t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+    if (hit) matched.add(hit.id);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (hit) {
@@ -190,19 +196,39 @@ async function importNewTrips(text, db, today) {
       out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
     }
   }
+  const huyDuoc = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id) && !t.vehicle_id && !crew.some((c) => c.trip_id === t.id));
+  for (const t of huyDuoc) {
+    const r = routes.find((x) => x.id === t.route_id);
+    const label = `${hhmm(t.depart_at)} ${dirName(r, t.direction)}`;
+    try {
+      const ve = await db.select("seat_inventory", "status", { trip_id: t.id });
+      if (ve.some((x) => ["giu", "dat", "da_tt"].includes(x.status))) {
+        out.giu_ve.push(label);
+        continue;
+      }
+      await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
+      out.huy.push(label);
+    } catch (err) {
+      out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
+    }
+  }
   return out;
 }
 function summarizeImport(r) {
   const d = r.ngay.split("-");
   const parts = [`L\u1ECBch ng\xE0y ${d[2]}/${d[1]}/${d[0]}: th\xEAm m\u1EDBi ${r.moi} chuy\u1EBFn, b\u1ECF qua ${r.da_co} chuy\u1EBFn \u0111\xE3 c\xF3`];
   if (r.bo_sung) parts.push(`\u0111i\u1EC1n xe / l\xE1i cho ${r.bo_sung} chuy\u1EBFn ch\u01B0a x\u1EBFp`);
+  if (r.huy.length) parts.push(`h\u1EE7y ${r.huy.length} chuy\u1EBFn kh\xF4ng c\xF3 trong Vexere (kh\xF4ng xe, l\xE1i, ch\u01B0a b\xE1n v\xE9): ${r.huy.slice(0, 5).join("; ")}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuy\u1EBFn kh\xF4ng c\xF3 trong Vexere nh\u01B0ng \u0111\xE3 c\xF3 v\xE9, gi\u1EEF nguy\xEAn: ${r.giu_ve.slice(0, 5).join("; ")}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp tuy\u1EBFn trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);
   if (r.loi.length) parts.push(`${r.loi.length} l\u1ED7i: ${r.loi.slice(0, 3).join("; ")}`);
   return parts.join(". ") + ".";
 }
 export {
+  HUY_TU_VEXERE,
   importNewTrips,
+  isHuyTuVexere,
   summarizeImport,
   todayVn
 };

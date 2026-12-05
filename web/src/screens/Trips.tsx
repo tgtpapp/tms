@@ -13,6 +13,7 @@ import { OrderIssue } from '../components/OrderIssue';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
+import { isHuyTuVexere } from '../lib/tabImport';
 import { Transfers } from './Transfers';
 
 type Dir = 'di' | 've';
@@ -80,7 +81,8 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     ]);
     const err = r.error ?? rs.error ?? st.error ?? sc.error ?? tr.error ?? v.error ?? sf.error ?? lm.error ?? vt.error;
     if (err) return toast('error', err.message);
-    const tripList = (tr.data ?? []) as Trip[];
+    // Chuyến đã hủy tự động vì không có trong lịch Vexere: ẩn khỏi Điều hành
+    const tripList = ((tr.data ?? []) as Trip[]).filter((t) => !isHuyTuVexere(t));
     const ids = tripList.map((t) => t.id);
     const [c, o] = ids.length
       ? await Promise.all([

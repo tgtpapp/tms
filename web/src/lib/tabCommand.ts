@@ -14,6 +14,8 @@ export interface TabCmdResult {
   moi: number;
   da_co: number;
   bo_sung?: number;
+  cap_nhat?: number;
+  mo_lai?: number;
   huy?: string[];
   giu_ve?: string[];
   can_sua: string[];
@@ -42,9 +44,11 @@ export function tabCmdStatusText(s: TabCmdStatus): string {
 export function tabCmdResultText(r: TabCmdResult): string {
   const d = r.ngay.split('-');
   const lines = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+  if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
-  if (r.huy?.length) lines.push(`Đã hủy ${r.huy.length} chuyến không có trong lịch Vexere (không xe, lái, chưa bán vé): ${r.huy.join('; ')}.`);
-  if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không có trong Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
+  if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
+  if (r.huy?.length) lines.push(`Đã hủy ${r.huy.length} chuyến không còn trên Vexere (chưa có vé): ${r.huy.join('; ')}.`);
+  if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
   if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);
   if (r.loi.length) lines.push(`Lỗi: ${r.loi.join('; ')}.`);

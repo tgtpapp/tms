@@ -1,7 +1,10 @@
 // TMS - Đọc lịch từ tab khác: nhận lệnh từ app TMS, chọn tab cần đọc, bơm content.js, trả chữ về app.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh.
 
+// Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];
+// Máy phát triển: localhost ở mọi cổng (chỉ dùng khi thử nghiệm; bỏ dòng này khi đưa vào dùng thật)
+const DEV_LOCALHOST = true;
 // Trang nội bộ của trình duyệt và trang không đọc được
 const INTERNAL = /^(chrome|edge|brave|about|devtools|chrome-extension|view-source|chrome-search|chrome-untrusted):/i;
 const NO_TAB_MSG = 'Không tìm thấy tab khác đang mở. Mở trang Vexere ở tab bên cạnh rồi thử lại.';
@@ -14,8 +17,10 @@ function fail(code, message) {
 }
 
 function fromApp(sender) {
-  const u = sender?.url ?? sender?.origin ?? '';
-  return APP_ORIGINS.some((o) => u === o || u.startsWith(o + '/'));
+  let x;
+  try { x = new URL(sender?.url ?? sender?.origin ?? ''); } catch { return false; }
+  if (APP_ORIGINS.includes(x.origin)) return true;
+  return DEV_LOCALHOST && x.protocol === 'http:' && x.hostname === 'localhost';
 }
 
 const webTab = (t) => !INTERNAL.test(t.url ?? '');

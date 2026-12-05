@@ -9,6 +9,6 @@
   "host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js" },
   "externally_connectable": {
-    "matches": ["https://thinhphat.pages.dev/*"]
+    "matches": ["https://thinhphat.pages.dev/*", "http://localhost/*"]
   }
 }

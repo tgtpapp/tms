@@ -5,7 +5,7 @@
 ## Cài đặt (dùng nội bộ)
 1. Mở `chrome://extensions`, bật **Chế độ nhà phát triển**.
 2. Bấm **Tải tiện ích đã giải nén**, chọn thư mục `extension/vexere-tab-reader`.
-3. Mở TMS (https://thinhphat.pages.dev), tải lại trang.
+3. Mở TMS (https://thinhphat.pages.dev), tải lại trang. Sau khi sửa `manifest.json` hoặc `background.js`, bấm nút làm mới tiện ích trong `chrome://extensions` rồi tải lại TMS.
 
 Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằng `key` trong `manifest.json`, trùng với `TAB_EXT_ID` trong `web/src/lib/tabBridge.ts`).
 
@@ -26,5 +26,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 - Không có bảng lịch: mở đúng trang Điều hành xe.
 - Trang không cho đọc (PDF, cửa hàng tiện ích): báo không đọc được.
 
-## Thử nghiệm
-- Thêm địa chỉ dev (ví dụ `https://<dev-host>/*`) vào `externally_connectable.matches` và `APP_ORIGINS` trong `background.js` khi thử trên môi trường khác.
+## Tên miền được phép
+- `https://thinhphat.pages.dev` (bản chính thức).
+- `http://localhost` ở mọi cổng, chỉ để thử trên máy phát triển. Đặt `DEV_LOCALHOST = false` trong `background.js` và xóa `http://localhost/*` trong `manifest.json` trước khi đưa vào dùng thật, vì mọi trang localhost đều có thể gửi lệnh tới tiện ích.
+- Thêm tên miền khác: sửa đồng thời `externally_connectable.matches` trong `manifest.json` và `APP_ORIGINS` trong `background.js`. Hai nơi phải khớp nhau.

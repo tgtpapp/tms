@@ -209,17 +209,29 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca tuyen( duong)?\s*[x×]?$/;
+  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
   function allRoutesShown() {
     const bang = document.querySelector('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;
-    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
-      if (!visible(el) || el.closest('table') || el.querySelectorAll('*').length > 3) continue;
+    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
+      if (!visible(el) || el.closest('table')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
       const t = norm(el.textContent);
-      if (t.length < 40 && ALL_CHIP.test(t)) return true;
+      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
     }
     return false;
+  }
+
+  // Các chữ có chữ "tuyến" đang hiện trên trang: để báo lỗi kèm bằng chứng khi không tìm thấy bộ lọc
+  function routeHints() {
+    const out = [];
+    for (const el of document.querySelectorAll('div, span, button, label, li')) {
+      if (!visible(el) || el.closest('table')) continue;
+      const t = el.textContent.replace(/\s+/g, ' ').trim();
+      if (t && t.length < 50 && /tuyen/i.test(norm(t)) && !out.includes(t)) out.push(t);
+      if (out.length >= 4) break;
+    }
+    return out.length ? ` (Trang đang có: ${out.join(' | ')})` : '';
   }
 
   function routeControl() {
@@ -381,7 +393,7 @@
     if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);
       if (kq === 'khong_co') {
-        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
+        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.' + routeHints());
       }
       await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
       if (onLoginPage()) return problem('login', LOGIN_MSG);

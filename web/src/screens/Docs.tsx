@@ -9,6 +9,7 @@ import { fmtDate, today } from '../components/Documents';
 import { resetFolders } from '../lib/dispatchPapers';
 import { DON_VI_KEY, TINH_MAC_DINH, TINH_OPTIONS, donViOf } from '../lib/csgtUnits';
 import { shrinkPhoto } from '../lib/documents';
+import { conDauBat } from '../lib/signatures';
 import { putFile } from '../lib/fileStore';
 import {
   CODE_NAME, autoTitle, bienBanDataUrl, blobDataUrl, codeLabel, defaults, docPages, giayNumLabel, isWord, loadDocCtx, saveDocPdf, tplOf, tvPage, type Content, type DocCtx, type DocPart, type OfficialDoc, type Template,
@@ -151,6 +152,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [code, setCode] = useState('');
   const [q, setQ] = useState('');
   const [f, setF] = useState<Form | null>(null);
+  const [conDau, setConDau] = useState(true);   // công tắc chung "In con dấu" (Cấu hình)
+  useEffect(() => { void conDauBat().then(setConDau); }, []);
   const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [noi, setNoi] = useState('');
@@ -564,7 +567,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           <aside className="doc-pv no-print" aria-label="Xem trước" ref={setPvBox}>
             <LogoDocCheck on={f.content.logo_chim !== '0'} onChange={(on) => setC('logo_chim', on ? '1' : '0')} />
             {(f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld') && (
-              <label className="check"><input type="checkbox" checked={f.content.con_dau === '1'} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng)</label>
+              <label className="check"><input type="checkbox" checked={f.content.con_dau === '1' && conDau} disabled={!conDau} onChange={(e) => setC('con_dau', e.target.checked ? '1' : '')} /> Đóng dấu công ty trên giấy (mặc định không đóng){!conDau && ' — đang tắt chung trong Cấu hình'}</label>
             )}
             {(f.template === 'qd_thoi_viec' || f.template === 'giay_xac_nhan' || f.template === 'noi_quy_ld') && (
               <div className="vx-tabs" role="tablist" aria-label="Phần văn bản">

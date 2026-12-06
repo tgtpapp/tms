@@ -225,13 +225,13 @@ export function CompanyInfo({ tenantId }: { tenantId: string }) {
         <input type="checkbox" checked={flags.sign} onChange={(e) => setFlags({ ...flags, sign: e.target.checked })} />
         In chữ ký giám đốc vào toàn bộ văn bản
       </label>
-      <label className="check">
-        <input type="checkbox" checked={flags.seal} onChange={(e) => setFlags({ ...flags, seal: e.target.checked })} />
-        In con dấu công ty vào toàn bộ văn bản (dấu nằm trên chữ ký)
-      </label>
       {slot('chu_ky', 'Chữ ký giám đốc', 'Chụp trên giấy trắng, app tự tách nền')}
       {urls.chu_ky && <SignNameToggle who="giam_doc" />}
       {slot('con_dau', 'Con dấu công ty', 'Chụp hoặc quét con dấu, app tự tách nền trắng')}
+      <label className="check">
+        <input type="checkbox" checked={flags.seal} onChange={(e) => setFlags({ ...flags, seal: e.target.checked })} />
+        In con dấu công ty vào mọi văn bản có con dấu (bỏ chọn thì không đóng dấu ở văn bản nào, kể cả lệnh vận chuyển và giấy hành chính)
+      </label>
       {cropping && <Cropper file={cropping.file} title={cropping.slot === 'chu_ky' ? 'Cắt ảnh chữ ký giám đốc' : 'Cắt ảnh con dấu'}
                             onCancel={() => setCropping(null)}
                             onDone={(f) => { const sl = cropping.slot; setCropping(null); void pickImage(sl, f, true); }} />}

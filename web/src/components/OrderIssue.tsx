@@ -8,7 +8,7 @@ import { fmtDate } from './Documents';
 import { TransportOrderPrint, type OrderPrintData } from './TransportOrder';
 import { signatureUrl } from '../lib/documents';
 import { dirName, reverseItinerary, type Dir } from '../lib/routes';
-import { loadSigns, showName } from '../lib/signatures';
+import { conDauBat, loadSigns, showName } from '../lib/signatures';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -39,9 +39,10 @@ export async function loadOrderPrint(orderId: string, tenantId: string, me: { id
   const c = (r: string) => p.crew.find((x) => x.role === r);
   const nv = (r: string) => (c(r) ? `nv_${c(r)!.staff_id}` : null);
   const keys = ['giam_doc', p.issued_by, p.issuer && `nv_${p.issuer.staff_id}`, c('lai_xe_1')?.user_id, c('lai_xe_2')?.user_id, nv('lai_xe_1'), nv('lai_xe_2')];
+  const conDau = p.seal && await conDauBat();   // lệnh chọn in dấu VÀ công tắc chung đang bật
   const [sg, seal, qr] = await Promise.all([
     loadSigns(tenantId, keys),
-    p.seal ? signatureUrl(tenantId, 'con_dau') : Promise.resolve(null),
+    conDau ? signatureUrl(tenantId, 'con_dau') : Promise.resolve(null),
     // mã QR = đường dẫn lưu lệnh đã đóng dấu (quét bằng Zalo / camera điện thoại)
     QRCode.toDataURL(`${window.location.origin}/?l=${p.scan_token}`, { margin: 2, width: 360, errorCorrectionLevel: 'M' }),   // có viền trắng: Zalo / camera mới nhận
   ]);
@@ -83,6 +84,10 @@ export function OrderIssue({ tripId, tenantId, me, onClose, onDone }: { tripId: 
   const [info, setInfo] = useState<Info>({});
   const [lists, setLists] = useState<{ vehicles: { plate: string; seats: number | null }[]; drivers: { name: string; hang: string | null }[] }>({ vehicles: [], drivers: [] });
   const [editLegs, setEditLegs] = useState(false);
+  const [conDau, setConDau] = useState(true);   // công tắc chung trong Cấu hình
+  useEffect(() => {
+    void conDauBat().then(setConDau);
+  }, []);
   useEffect(() => {
     let on = true;
     void (async () => {
@@ -183,7 +188,7 @@ export function OrderIssue({ tripId, tenantId, me, onClose, onDone }: { tripId: 
           ))}
           <div className="ord-opt">
             <label className="check"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> In chữ ký Giám đốc</label>
-            <label className="check"><input type="checkbox" checked={seal} onChange={(e) => setSeal(e.target.checked)} /> In con dấu</label>
+            <label className="check"><input type="checkbox" checked={seal && conDau} disabled={!conDau} onChange={(e) => setSeal(e.target.checked)} /> In con dấu{!conDau && ' (đang tắt trong Cấu hình → Cấu hình công ty)'}</label>
           </div>
           {err && <p className="error-text" role="alert">{err}</p>}
           <div className="actions">

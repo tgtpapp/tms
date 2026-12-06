@@ -43,7 +43,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return json({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 });
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'GET') {
-    return json(store.__pending ? [{ id: 'c1', hint: store.__hint || 'vexere', created_at: 'x' }] : []);
+    return json(store.__pending ? [{ id: 'c1', hint: store.__hint || 'vexere', created_at: store.__created ?? 'x' }] : []);
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'PATCH') {
     patches.push({ q: u.search, body });
@@ -190,6 +190,22 @@ assert.equal(patches.some((p) => p.q === '?id=eq.c1' && p.body.status === 'loi')
 assert.equal(rpcs.length, 0, 'không ghi chuyến nào');
 store.__hint = null;
 ok('ngày tương lai chưa có lịch: bỏ qua, không lỗi');
+tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
+// 5. Nhiều máy cùng cài tiện ích: máy KHÔNG có tab Vexere không giành lệnh (để máy có tab nhận)
+tabs = [{ id: 9, url: 'https://example.com/tin-tuc', title: 'Tin tức', lastAccessed: 1 }];
+store.__pending = true; store.__created = new Date().toISOString(); patches.length = 0; rpcs.length = 0;
+await q.tick();
+assert.ok(!patches.some((p) => p.q.includes('status=eq.cho')), 'không được giành lệnh khi không có tab Vexere');
+assert.equal(rpcs.length, 0);
+ok('máy không có tab Vexere: nhường lệnh trong 15 giây đầu');
+// 5b. Lệnh đã quá 15 giây mà vẫn không có tab: máy này giành và báo lỗi rõ ràng
+store.__created = new Date(Date.now() - 60_000).toISOString(); patches.length = 0;
+await q.tick();
+const err5b = patches.find((p) => p.body.status === 'loi' && p.q === '?id=eq.c1');
+assert.ok(err5b && /Không thấy tab Vexere đang mở/.test(err5b.body.error), 'phải báo lỗi rõ ràng sau thời gian nhường');
+store.__created = null;
+ok('quá thời gian nhường: nhận và báo lỗi rõ ràng');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
 console.log(`\nTổng: ${pass} ca đạt`);

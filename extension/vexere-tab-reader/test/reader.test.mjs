@@ -1,0 +1,49 @@
+// Kiểm thử đọc tab (reader.js): tab bị Chrome tạm ngừng (discarded) được tải lại trước khi đọc; báo lỗi nêu rõ tab.
+// Chạy: node --experimental-default-type=module test/reader.test.mjs
+import assert from 'node:assert/strict';
+const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
+
+let reloads = 0;
+let execMode = 'ok';
+globalThis.chrome = {
+  tabs: {
+    reload: async () => { reloads++; },
+    get: async (id) => ({ id, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }),
+  },
+  scripting: {
+    executeScript: async (o) => {
+      if (o.files) {
+        if (execMode === 'denied') throw new Error('Cannot access contents of url "https://nhaxe.vexere.com/x". Extension manifest must request permission');
+        return [];
+      }
+      return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u' } }];
+    },
+  },
+};
+
+// 1. Tab bị tạm ngừng: tải lại rồi đọc được
+const text = await readTab({ id: 7, discarded: true, status: 'unloaded', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
+assert.equal(reloads, 1, 'phải tải lại đúng 1 lần');
+assert.match(text.text, /A\t06:00/);
+
+// 2. Tab bình thường: không tải lại
+reloads = 0;
+await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
+assert.equal(reloads, 0);
+
+// 3. Chrome từ chối: báo lỗi denied kèm tên tab
+execMode = 'denied';
+await assert.rejects(
+  () => readTab({ id: 9, discarded: false, status: 'complete', title: 'Điều hành xe', url: 'https://nhaxe.vexere.com/x' }),
+  (e) => e.code === 'denied' && /Điều hành xe/.test(e.message) && /Chi tiết/.test(e.message),
+);
+
+// 4. Chọn tab: bỏ PDF và cửa hàng tiện ích, giữ tab bị tạm ngừng
+const cands = candidateTabs([
+  { id: 1, title: 'vexere.pdf', url: 'https://vexere.com/ve.pdf' },
+  { id: 2, title: 'Vexere tiện ích', url: 'https://chromewebstore.google.com/detail/x?q=vexere' },
+  { id: 3, title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh', discarded: true, status: 'unloaded' },
+], 'vexere');
+assert.deepEqual(cands.map((t) => t.id), [3]);
+
+console.log('Đạt 4/4 ca (đọc tab)');

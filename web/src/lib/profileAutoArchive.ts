@@ -19,6 +19,7 @@ import { staffCvPages } from './staffCv';
 import { repairPaperPages } from '../components/RepairPrint';
 import { loadDocCtx, saveDocPdf, type OfficialDoc } from './officialDocs';
 import { syncVehicleDocs } from './vehicleDocArchive';
+import { syncLegalDocs } from './legalDocArchive';
 import { resetFolders, savePdf } from './dispatchPapers';
 import { boss, bossCol, company, driverPages, loadDriverPaper, loadVehiclePaper, paperSig, saveDriverPaper, saveVehiclePaper, sharedBase, signCol, signImg, vehiclePages } from './profilePapers';
 import { loadLaborCtx, saveContractPdf, type Contract } from './laborContract';
@@ -26,7 +27,7 @@ import { CONTRACT_COLS } from '../components/ContractEditor';
 import { fetchAll, supabase } from './supabase';
 import { archiveLeavePdf, LEAVE_PAPER_COLS, type LeaveRow } from './leavePaper';
 
-export interface AutoCan { drivers: boolean; vehicles: boolean; contracts: boolean; cv: boolean; docs: boolean; leases: boolean; pay: boolean; repairs: boolean; leaves?: boolean; vehDocs?: boolean }
+export interface AutoCan { drivers: boolean; vehicles: boolean; contracts: boolean; cv: boolean; docs: boolean; leases: boolean; pay: boolean; repairs: boolean; leaves?: boolean; vehDocs?: boolean; staffDocs?: boolean; companyDocs?: boolean }
 /** Kết quả một lượt đồng bộ: lưu mới / bỏ qua vì đã có sẵn đúng nội dung / lỗi */
 export interface ArchiveStats { saved: number; kept: number; failed: number }
 let running = false, again = false;
@@ -41,7 +42,7 @@ export function archiveCan(perms: { has(p: string): boolean } | null | undefined
   return {
     drivers: drv, vehicles: veh, contracts: arch && !!perms?.has('labor.view_all'), cv: drv,
     docs: arch && !!perms?.has('doc.view'), leases: veh, pay: arch && !!perms?.has('salary.view'),
-    repairs: arch && !!perms?.has('repair.view'), leaves: arch && !!perms?.has('leave.view_all'), vehDocs: arch,
+    repairs: arch && !!perms?.has('repair.view'), leaves: arch && !!perms?.has('leave.view_all'), vehDocs: arch, staffDocs: drv, companyDocs: arch,
   };
 }
 
@@ -70,6 +71,12 @@ export async function autoArchiveProfiles(tenantId: string, me: { id: string | n
     if (can.vehDocs) {
       const v = await syncVehicleDocs().catch((e) => { console.warn('Tự lưu giấy tờ xe', e); vdFail++; return null; });
       if (v) { n += v.saved; kept += v.kept; vdFail += v.failed; }
+    }
+    if (can.staffDocs || can.companyDocs) {
+      // Bằng lái, giấy khám sức khỏe lái xe; giấy phép kinh doanh vận tải và con dấu của công ty
+      const l = await syncLegalDocs(tenantId, { staff: !!can.staffDocs, company: !!can.companyDocs })
+        .catch((e) => { console.warn('Tự lưu giấy lái xe / công ty', e); vdFail++; return null; });
+      if (l) { n += l.saved; kept += l.kept; vdFail += l.failed; }
     }
     if (can.drivers) {
       const { data } = await supabase.from('staff_members').select('id, full_name').eq('is_active', true).eq('position', 'lai_xe');

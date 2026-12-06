@@ -23,6 +23,12 @@ export async function loadSigns(tenantId: string, whos: (string | null | undefin
 /** In họ tên dưới chữ ký? Không in khi đã có ảnh chữ ký và chữ ký đã có họ tên. */
 export const showName = (s: Sign | null | undefined) => !(s?.img && s.hasName);
 
+/** Công tắc chung "In con dấu công ty vào mọi văn bản" (Cấu hình). Tắt thì không đóng dấu ở văn bản nào. */
+export async function conDauBat(): Promise<boolean> {
+  const { data } = await supabase.from('tenant_settings').select('value').eq('key', 'in.con_dau').maybeSingle();
+  return data?.value !== false;
+}
+
 export async function getHasName(who: string): Promise<boolean> {
   const { data } = await supabase.from('signature_settings').select('has_name').eq('who', who).maybeSingle();
   return !!(data as { has_name: boolean } | null)?.has_name;

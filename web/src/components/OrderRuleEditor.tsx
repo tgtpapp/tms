@@ -1,24 +1,26 @@
 // Cấu hình: quy tắc số lệnh vận chuyển theo từng nhà xe.
 // Cách 1: tick các thành phần (giờ, ngày, số cuối biển xe, số thứ tự) → mẫu được ghép tự động.
-// Cách 2: gõ mẫu trực tiếp với các biến {gio} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}.
+// Cách 2: gõ mẫu trực tiếp với các biến {gio} {hh} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}.
 // Máy chủ kiểm tra lại khi lưu (save_order_rule); lệnh đã cấp giữ nguyên số.
 import { useEffect, useState } from 'react';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
 type Che = 'chon' | 'mau';
-interface Chon { gio: boolean; ngay: '8' | '6' | ''; bien: number; stt: boolean }
+type Gio = '' | 'hhmm' | 'hh';
+interface Chon { gio: Gio; ngay: '8' | '6' | ''; bien: number; stt: boolean }
 
-const MAC_DINH: Chon = { gio: true, ngay: '8', bien: 3, stt: false };
+const MAC_DINH: Chon = { gio: 'hhmm', ngay: '8', bien: 3, stt: false };
 const MAU_MAC_DINH = '{gio}-{ngay}-{bien3}/LVC-{hau_to}';
 const BIEN_OK = /^[A-Za-z0-9 _./{}-]+$/;
-const TOKEN = /\{(gio|ngay|ngay6|stt|hau_to|bien[1-9])\}/g;
-const DOI_TUONG = /\{(gio|ngay|ngay6|stt|bien[1-9])\}/;
+const TOKEN = /\{(gio|hh|ngay|ngay6|stt|hau_to|bien[1-9])\}/g;
+const DOI_TUONG = /\{(gio|hh|ngay|ngay6|stt|bien[1-9])\}/;
 
 /** Ghép mẫu từ các ô tick (cách 1). Luôn kết thúc bằng /LVC-{hau_to}. Trả null nếu không tick gì. */
 export function mauTuTick(c: Chon): string | null {
   const parts: string[] = [];
-  if (c.gio) parts.push('{gio}');
+  if (c.gio === 'hhmm') parts.push('{gio}');
+  if (c.gio === 'hh') parts.push('{hh}');
   if (c.ngay === '8') parts.push('{ngay}');
   if (c.ngay === '6') parts.push('{ngay6}');
   if (c.bien > 0) parts.push(`{bien${c.bien}}`);
@@ -31,14 +33,14 @@ export function loiMau(tpl: string | null): string | null {
   if (!tpl || tpl.trim() === '') return 'Mẫu trống';
   if (tpl.length > 80) return 'Mẫu quá dài (tối đa 80 ký tự)';
   if (!BIEN_OK.test(tpl)) return 'Chỉ dùng chữ, số, khoảng trắng và - _ / .';
-  if (/[{}]/.test(tpl.replace(TOKEN, ''))) return 'Biến không đúng: dùng {gio} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}';
+  if (/[{}]/.test(tpl.replace(TOKEN, ''))) return 'Biến không đúng: dùng {gio} {hh} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}';
   if (!DOI_TUONG.test(tpl)) return 'Mẫu phải có ít nhất một biến đổi theo chuyến, ví dụ {gio} hoặc {stt}';
   return null;
 }
 
 /** Xem trước số lệnh với giá trị mẫu: giờ 07:00, ngày 21/11/2026, biển 0123456789, số thứ tự 001. */
 export function xemTruoc(tpl: string, suffix: string): string {
-  const thay: [string, string][] = [['{gio}', '0700'], ['{ngay}', '21112026'], ['{ngay6}', '211126'],
+  const thay: [string, string][] = [['{gio}', '0700'], ['{hh}', '07'], ['{ngay}', '21112026'], ['{ngay6}', '211126'],
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`{bien${n}}`, '0123456789'.slice(-n)]),
     ['{stt}', '001'], ['{hau_to}', suffix || 'TGTP']];
   return thay.reduce((v, [tok, val]) => v.split(tok).join(val), tpl).replace(/-+(\/|$)/g, '$1');
@@ -59,8 +61,12 @@ export function OrderRuleEditor() {
         const m = new Map(((data ?? []) as { key: string; value: unknown }[]).map((x) => [x.key, x.value]));
         const cd = m.get('lenh.che_do');
         if (cd === 'mau' || cd === 'chon') setChe(cd);
-        const c = m.get('lenh.chon') as Partial<Chon> | undefined;
-        if (c && typeof c === 'object') setChon({ gio: !!c.gio, ngay: c.ngay === '8' || c.ngay === '6' ? c.ngay : '', bien: Number(c.bien) || 0, stt: !!c.stt });
+        const c = m.get('lenh.chon') as { gio?: unknown; ngay?: unknown; bien?: unknown; stt?: unknown } | undefined;
+        if (c && typeof c === 'object') {
+          // gio cũ là true/false → hhmm/''
+          const g = c.gio === true || c.gio === 'hhmm' ? 'hhmm' : c.gio === 'hh' ? 'hh' : '';
+          setChon({ gio: g, ngay: c.ngay === '8' || c.ngay === '6' ? c.ngay : '', bien: Number(c.bien) || 0, stt: !!c.stt });
+        }
         if (typeof m.get('lenh.mau') === 'string') setMau(m.get('lenh.mau') as string);
         if (typeof m.get('lenh.hau_to') === 'string') setSuffix(m.get('lenh.hau_to') as string);
         setLoaded(true);
@@ -95,7 +101,13 @@ export function OrderRuleEditor() {
       </div>
       {che === 'chon' ? (
         <>
-          <label className="check"><input type="checkbox" checked={chon.gio} onChange={(e) => setChon({ ...chon, gio: e.target.checked })} /> Giờ xuất bến (HHMM)</label>
+          <label>Giờ xuất bến
+            <select value={chon.gio} onChange={(e) => setChon({ ...chon, gio: e.target.value as Gio })}>
+              <option value="hhmm">Giờ HHMM (vd 0700)</option>
+              <option value="hh">Giờ HH (vd 07)</option>
+              <option value="">Không lấy giờ</option>
+            </select>
+          </label>
           <label>Ngày chạy
             <select value={chon.ngay} onChange={(e) => setChon({ ...chon, ngay: e.target.value as Chon['ngay'] })}>
               <option value="8">Ngày 8 số (DDMMYYYY)</option>
@@ -118,7 +130,7 @@ export function OrderRuleEditor() {
             <input value={mau} disabled={!loaded} onChange={(e) => setMau(e.target.value)} placeholder={MAU_MAC_DINH}
                    autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
-          <p className="small muted">Biến: {'{gio}'} giờ HHMM · {'{ngay}'} ngày 8 số · {'{ngay6}'} ngày 6 số · {'{bien1}'}…{'{bien9}'} số cuối biển xe · {'{stt}'} số thứ tự trong ngày · {'{hau_to}'} hậu tố công ty. Chữ và số khác giữ nguyên.</p>
+          <p className="small muted">Biến: {'{gio}'} giờ HHMM · {'{hh}'} giờ HH · {'{ngay}'} ngày 8 số · {'{ngay6}'} ngày 6 số · {'{bien1}'}…{'{bien9}'} số cuối biển xe · {'{stt}'} số thứ tự trong ngày · {'{hau_to}'} hậu tố công ty. Chữ và số khác giữ nguyên.</p>
         </>
       )}
       <p className="small">Xem trước: <b>{preview}</b></p>

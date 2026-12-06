@@ -455,6 +455,7 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
                   <>
                     <p className="muted small nsx-scanline">{pd.scanned.aiNote} · {pd.scanned.files.length} tệp
                       <button type="button" className="nsx-x" aria-label={`Chọn lại ảnh ${SHORT[def.code] ?? def.name}`} title="Bỏ ảnh này, chọn ảnh khác" onClick={() => setPending(pending.filter((x) => x !== pd))}>✕</button></p>
+                    <FilePreviews blobs={pd.scanned.files.map((f) => f.blob)} />
                     <DocFields ai def={def} values={pd.scanned.values}
                                onChange={(v) => setPending(pending.map((x) => (x === pd ? { ...x, scanned: { ...x.scanned, values: v } } : x)))} />
                   </>

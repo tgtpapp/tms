@@ -21,8 +21,7 @@
   },
   "externally_connectable": {
     "matches": [
-      "https://thinhphat.pages.dev/*",
-      "http://localhost/*"
+      "https://thinhphat.pages.dev/*"
     ]
   },
   "action": {

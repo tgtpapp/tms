@@ -43,7 +43,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 
 ## Tên miền được phép
 - `https://thinhphat.pages.dev` (bản chính thức).
-- `http://localhost` ở mọi cổng, chỉ để thử trên máy phát triển. Đặt `DEV_LOCALHOST = false` trong `background.js` và xóa `http://localhost/*` trong `manifest.json` trước khi đưa vào dùng thật, vì mọi trang localhost đều có thể gửi lệnh đọc tới tiện ích.
+- `http://localhost` đã tắt trong bản dùng thật (`DEV_LOCALHOST = false` trong `background.js`, không còn `http://localhost/*` trong `manifest.json`), vì mọi trang localhost đều có thể gửi lệnh đọc tới tiện ích. Muốn thử trên máy phát triển: bật tạm `DEV_LOCALHOST` và thêm lại `http://localhost/*`, rồi tắt lại trước khi commit.
 - Thêm tên miền khác: sửa đồng thời `externally_connectable.matches` trong `manifest.json` và `APP_ORIGINS` trong `background.js`. Hai nơi phải khớp nhau.
 
 ## Cho người phát triển

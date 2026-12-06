@@ -22,6 +22,7 @@ export interface TabCmdResult {
   da_co: number;
   bo_sung?: number;
   cap_nhat?: number;
+  doi_gio?: number;
   mo_lai?: number;
   huy?: string[];
   giu_ve?: string[];
@@ -120,6 +121,7 @@ function chiTietKetQua(r: TabCmdResult): string[] {
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
   if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
+  if (r.doi_gio) lines.push(`Đã đổi giờ ${r.doi_gio} chuyến theo Vexere (giữ vé).`);
   if (r.huy?.length) lines.push(`Đã hủy ${r.huy.length} chuyến không còn trên Vexere (chưa có vé): ${r.huy.join('; ')}.`);
   if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);

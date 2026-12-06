@@ -112,6 +112,7 @@ var isHuyTuVexere = (t) => {
 var TZ = "Asia/Ho_Chi_Minh";
 var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 var msg = (e) => e instanceof Error ? e.message : String(e);
+var vnIso = (ngay, gio) => `${ngay}T${gio}:00+07:00`;
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today, tuyChon = {}) {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
@@ -121,12 +122,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
   }
   const ngay = P.ngay || today;
-  const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   if (!items.length) return out;
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
-    db.select("trips", "id, route_id, direction, depart_at, vehicle_id, status, departed_at", { service_date: ngay }),
+    db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true }),
     db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
@@ -181,6 +182,28 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
+  const nhom = /* @__PURE__ */ new Map();
+  for (const t of trips) {
+    if (t.status !== "mo" || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
+    const k = `${t.route_id}|${t.direction}`;
+    const g = nhom.get(k) ?? { trips: [], adds: [] };
+    g.trips.push(t);
+    nhom.set(k, g);
+  }
+  for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
+  const ghep = /* @__PURE__ */ new Set();
+  for (const g of nhom.values()) {
+    if (g.trips.length !== g.adds.length) continue;
+    g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
+    g.adds.sort((x, y) => x.time.localeCompare(y.time));
+    g.trips.forEach((t, i) => {
+      const a = g.adds[i];
+      matched.add(t.id);
+      hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
+      ghep.add(a);
+    });
+  }
+  for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i])) adds.splice(i, 1);
   const khongCon = huyChuyenCon ? trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
   for (const t of khongCon) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
@@ -201,24 +224,22 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const plan = [];
   for (const h of hits) {
-    if (h.trip.departed_at) {
-      out.can_sua.push(`${h.label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng \u0111\u1ED5i)`);
-      continue;
-    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
     const newD = h.drv ?? curD;
-    if (newV === curV && newD === curD) {
+    const doi = !!h.gio && hhmm(h.trip.depart_at) !== h.gio;
+    if (!doi && newV === curV && newD === curD) {
       out.da_co++;
       continue;
     }
-    if (await coVe(h.trip.id)) {
-      out.can_sua.push(`${h.label} (\u0111\xE3 c\xF3 v\xE9: gi\u1EEF xe / l\xE1i hi\u1EC7n c\xF3, Vexere kh\xE1c)`);
-      continue;
-    }
     const overwrite = !!curV && newV !== curV || !!curD && newD !== curD;
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: "hit", overwrite });
+    const row = { trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: doi ? "doi_gio" : "hit", overwrite };
+    if (doi) {
+      row.depart_at = vnIso(ngay, h.gio);
+      row.arrive_at = new Date(Date.parse(row.depart_at) + (Date.parse(h.trip.arrive_at) - Date.parse(h.trip.depart_at))).toISOString();
+    }
+    plan.push(row);
   }
   for (const r of reopens) {
     try {
@@ -242,12 +263,13 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.loi.push(`${a.label}: ${msg(err)}`);
     }
   }
-  const rows = plan.filter((p) => p.vehicle_id || p.driver1);
+  const rows = plan.filter((p) => p.vehicle_id || p.driver1 || p.depart_at);
   if (rows.length) {
     try {
       const res = await db.rpc("import_schedule", {
-        p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
-        p_src: "Tab Vexere"
+        p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...depart_at ? { depart_at, arrive_at } : {} })),
+        p_src: "Tab Vexere",
+        p_scope: [...seenRoutes]
       });
       for (const x of res) {
         const p = rows.find((a) => a.trip_id === x.trip_id);
@@ -255,9 +277,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
           out.loi.push(`${p?.label ?? "chuy\u1EBFn"}: ${x.error ?? "l\u1ED7i"}`);
           continue;
         }
-        if (p?.kind === "hit") {
+        if (p?.kind === "doi_gio") out.doi_gio++;
+        if (p?.kind === "hit" || p?.kind === "doi_gio") {
           if (p.overwrite) out.cap_nhat++;
-          else out.bo_sung++;
+          else if (p.kind === "hit") out.bo_sung++;
         }
       }
     } catch (err) {

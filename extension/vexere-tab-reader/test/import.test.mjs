@@ -13,7 +13,7 @@ const ROUTES = [{ id: 'r1', name: 'Biên Hòa - Vũng Tàu', name_ve: null }, { 
 const VEHS = [{ id: 'v1', plate: '60H-194.06' }, { id: 'v2', plate: '60F-004.39' }, { id: 'v8', plate: '60F-008.56' }, { id: 'v9', plate: '60B-000.00' }];
 const STAFF = [{ id: 's1', full_name: 'Ngô Huỳnh Anh', position: 'lai_xe' }, { id: 's2', full_name: 'VŨ TIẾN HÙNG', position: 'lai_xe' }, { id: 's8', full_name: 'Khổng Minh Ninh', position: 'lai_xe' }];
 const T = (id, route_id, direction, hm, vehicle_id, status = 'mo', cancel_reason = null) =>
-  ({ id, route_id, direction, depart_at: `2026-12-05T${hm}:00+07:00`, vehicle_id, status, cancel_reason });
+  ({ id, route_id, direction, depart_at: `2026-12-05T${hm}:00+07:00`, arrive_at: new Date(Date.parse(`2026-12-05T${hm}:00+07:00`) + 7200000).toISOString(), vehicle_id, status, cancel_reason });
 
 function makeDb({ trips, crew = [], tickets = {} }) {
   const calls = [];
@@ -60,14 +60,59 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - B: cập nhật xe / lái theo Vexere khi chưa có vé');
 }
 
-// C. Đã có vé: không đổi, chỉ báo
+// C. Đã có vé: vẫn cập nhật xe / lái theo Vexere (Vexere là chuẩn), vé không bị động tới
 {
   const db = makeDb({ trips: [T('t8', 'r1', 'di', '08:00', 'v9')], crew: [{ trip_id: 't8', staff_id: 's2' }], tickets: { t8: ['dat'] } });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(rowOf(db, 't8'), undefined);
-  assert.ok(r.can_sua.some((x) => /08:00/.test(x)));
-  assert.equal(r.cap_nhat, 0);
-  console.log('ok - C: chuyến đã có vé giữ nguyên, chỉ báo');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.cap_nhat, 1);
+  assert.equal(r.can_sua.length, 0);
+  console.log('ok - C: chuyến đã có vé cập nhật theo Vexere');
+}
+
+// C2. Đã xuất bến: vẫn cập nhật xe / lái theo Vexere
+{
+  const db = makeDb({ trips: [{ ...T('t8', 'r1', 'di', '08:00', 'v9'), departed_at: '2026-12-05T08:05:00+07:00' }], crew: [{ trip_id: 't8', staff_id: 's2' }] });
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.can_sua.length, 0);
+  console.log('ok - C2: chuyến đã xuất bến cập nhật theo Vexere');
+}
+
+// M. Đổi giờ 1-1 trong cùng tuyến / chiều: dời chuyến cũ sang giờ Vexere (giữ thời lượng, giữ vé, không hủy-thêm)
+{
+  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('06:00', '06:30');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], crew: [{ trip_id: 't6', staff_id: 's2' }], tickets: { t6: ['da_tt'] } });
+  const r = await importNewTrips(ONE, db, '2026-12-05');
+  assert.equal(callsOf(db, 'cancel_trip').length, 0);
+  assert.equal(callsOf(db, 'add_extra_trip').length, 0);
+  const row = rowOf(db, 't6');
+  assert.deepEqual({ ...row, depart_at: undefined, arrive_at: undefined }, { trip_id: 't6', vehicle_id: 'v1', driver1: 's1', depart_at: undefined, arrive_at: undefined });
+  assert.equal(row.depart_at, '2026-12-05T06:30:00+07:00');
+  assert.equal(row.arrive_at, new Date(Date.parse('2026-12-05T06:30:00+07:00') + 7200000).toISOString());
+  assert.equal(r.doi_gio, 1);
+  assert.deepEqual(callsOf(db, 'import_schedule')[0].args.p_scope, ['r1']);
+  console.log('ok - M: đổi giờ 1-1 → dời chuyến, giữ vé');
+}
+
+// N. Đổi giờ chuyến đã xuất bến: vẫn dời theo Vexere (lô nhập được phép)
+{
+  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('06:00', '06:30');
+  const db = makeDb({ trips: [{ ...T('t6', 'r1', 'di', '06:00', 'v9'), departed_at: '2026-12-05T06:05:00+07:00' }] });
+  const r = await importNewTrips(ONE, db, '2026-12-05');
+  assert.equal(rowOf(db, 't6').depart_at, '2026-12-05T06:30:00+07:00');
+  assert.equal(r.doi_gio, 1);
+  assert.equal(r.can_sua.length, 0);
+  console.log('ok - N: chuyến đã xuất bến vẫn dời giờ theo Vexere');
+}
+
+// P. Xe / lái Vexere đang chồng giờ ở chuyến khác: gửi phạm vi tuyến để DB gỡ ra (không tự gỡ ở tiện ích)
+{
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  await importNewTrips(TEXT, db, '2026-12-05');
+  const args = callsOf(db, 'import_schedule')[0].args;
+  assert.deepEqual(args.p_scope, ['r1'], 'phạm vi là danh sách tuyến đã đọc');
+  console.log('ok - P: gửi phạm vi tuyến đã đọc');
 }
 
 // D. Đổi giờ trên Vexere (06:00 → 06:30): chuyến giờ cũ không còn trên Vexere bị hủy trước, chuyến mới thêm sau
@@ -132,4 +177,4 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - H: ngày khác hôm nay không tự hủy');
 }
 
-console.log('Đạt 8/8 ca (import)');
+console.log('Đạt 13/13 ca (import)');

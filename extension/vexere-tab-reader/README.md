@@ -24,7 +24,8 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
   - Chờ bảng tải xong (tối đa 6 giây cho mỗi bước) rồi mới bóc chữ.
   - Nếu không đổi được, tiện ích dừng và báo lý do thay vì đọc sai ngày: hết phiên đăng nhập, không tìm thấy ô ngày, không đổi được ngày, không tìm thấy mục "Tất cả tuyến".
 - **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
-- **Chỉ thêm mới**: chuyến chưa có được tạo qua `add_extra_trip` và xếp xe / lái xe qua `import_schedule`. Chuyến đã có, khác xe hoặc lái, hoặc đã hủy chỉ được báo lại; không sửa, không xóa.
+- **Vé xe rẻ (Vexere) là chuẩn**: bấm cập nhật thì TMS đổi theo đúng Vexere. Chuyến mới được thêm (`add_extra_trip`); chuyến đã hủy tự động mà Vexere có lại được mở lại; chuyến khớp giờ được cập nhật xe / lái; chuyến cùng tuyến / chiều bị đổi giờ (số chuyến còn lại hai bên bằng nhau) được dời sang giờ mới, giữ vé; xe / lái đang chồng giờ ở chuyến khác cùng tuyến được gỡ ra. Áp dụng cả chuyến đã xuất bến và chuyến đã có vé. Xếp xe / lái và đổi giờ qua `import_schedule`.
+- **Không tự hủy đơn lẻ**: chuyến không còn trên Vexere, chưa xuất bến và chưa có vé, được hủy; chuyến đã có vé được giữ nguyên và báo lại.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
 
 ## Giới hạn cần biết

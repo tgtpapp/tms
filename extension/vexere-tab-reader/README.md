@@ -54,3 +54,8 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 - `content.js` đổi bộ lọc trên trang thật. Khi sửa, kiểm thử trên trang mô phỏng hoặc trang thật trước khi đưa vào dùng.
 - Kiểm thử không cần trình duyệt (chạy từ `extension/vexere-tab-reader`): `node --experimental-default-type=module test/queue.test.mjs` (hàng đợi: đăng nhập, claim, đọc, nhập, lỗi, làm mới phiên) và `node --experimental-default-type=module test/background.test.mjs` (12 ca lệnh đọc từ app).
 - Các lỗi đọc tại chỗ: chưa bật tiện ích (báo cách cài); không có tab khác; tab là `chrome://…`; không có bảng lịch; trang không cho đọc (PDF, cửa hàng tiện ích).
+
+## Máy văn phòng khi tắt màn hình (1.2.33)
+- Khi tiện ích đang đăng nhập TMS, máy được giữ không ngủ hệ thống (quyền `power`, `requestKeepAwake("system")`), nên màn hình tắt vẫn nghe lệnh Hỏi AI. Màn hình vẫn tắt bình thường.
+- Sau khi cập nhật: vào `chrome://extensions`, bấm làm mới tiện ích, rồi tải lại TMS. Chrome có thể yêu cầu xác nhận quyền mới.
+- Chrome vẫn có thể làm chậm tab Vexere khi tab bị ẩn. Nếu lệnh đọc khi màn hình tắt vẫn lỗi, ghi rõ thông báo lỗi và thời điểm để kiểm tra.

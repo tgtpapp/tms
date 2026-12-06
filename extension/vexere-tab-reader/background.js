@@ -2,7 +2,8 @@
 // (2) nghe hàng đợi điều khiển từ xa (extension_commands) và tự thực thi khi đã đăng nhập.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
-import { tick } from './queue.js';
+import { tick, signedInNow } from './queue.js';
+import { setKeepAwake } from './awake.js';
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];
@@ -42,6 +43,8 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
 
 // Hàng đợi từ xa: nhịp 5 giây khi service worker đang thức; báo thức 30 giây đánh thức lại khi đã ngủ.
 chrome.alarms.create('tms-hang-doi', { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tms-hang-doi') void tick(); });
-setInterval(() => { void tick(); }, 5_000);
-void tick();
+// Sau mỗi nhịp: giữ máy thức khi đang đăng nhập TMS, nhả khi đăng xuất/hết phiên
+const nhip = () => tick().finally(() => setKeepAwake(signedInNow()));
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tms-hang-doi') void nhip(); });
+setInterval(() => { void nhip(); }, 5_000);
+void nhip();

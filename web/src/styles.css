@@ -588,7 +588,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .hs-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 .hs-q { flex: 1 1 220px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--input-line); border-radius: 8px; font: inherit; }
 .hs { display: grid; gap: 12px; align-items: start; }
-@media (min-width: 900px) { .hs { grid-template-columns: 300px minmax(0, 1fr); } .hs-side { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; } }
+@media (min-width: 900px) { .hs { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); } .hs-side { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; } }
+/* Cây thư mục: đủ rộng để đọc tên và số hồ sơ, không bị cắt; thanh cuộn không đè lên chữ */
+@media (min-width: 1280px) { .hs { grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); } }
+.hs-side { min-width: 0; scrollbar-gutter: stable; }
+.hs-n em { flex: none; white-space: nowrap; }
+.hs-n { min-width: 0; padding-right: 4px; }
 .hs-side h3 { margin-top: 0; }
 .hs-n { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
 .hs-n.on { background: var(--primary-ring); }

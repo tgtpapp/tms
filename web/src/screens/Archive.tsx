@@ -275,10 +275,10 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
           const op = open.has(f.id) || path(sel).some((x) => x.id === f.id);
           return (
             <div key={f.id}>
-              <div className={sel === f.id ? 'hs-n on' : 'hs-n'} style={{ paddingLeft: 8 + lv * 16 }}>
+              <div className={sel === f.id ? 'hs-n on' : 'hs-n'} style={{ paddingLeft: 4 + lv * 12 }}>
                 <button type="button" className="hs-t" aria-label={op ? 'Thu gọn' : 'Mở rộng'}
                         onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>{k.length ? (op ? '▾' : '▸') : '·'}</button>
-                <button type="button" className="hs-name" onClick={() => pick(f.id)}>📁 {f.name}</button>
+                <button type="button" className="hs-name" title={f.name} onClick={() => pick(f.id)}>📁 {f.name}</button>
                 <em>{count(f.id) || ''}</em>
               </div>
               {op && k.length > 0 && <Tree id={f.id} lv={lv + 1} />}

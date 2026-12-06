@@ -13,7 +13,6 @@ import { OrderIssue } from '../components/OrderIssue';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
-import { isHuyTuVexere } from '../lib/tabImport';
 import { Transfers } from './Transfers';
 import { LICH_DOI_EVENT } from '../lib/tabCommand';
 
@@ -96,8 +95,8 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id')
       .eq('service_date', day).order('depart_at');
     if (tr.error) return toast('error', tr.error.message);
-    // Chuyến đã hủy tự động vì không có trong lịch Vexere: ẩn khỏi Điều hành
-    const tripList = ((tr.data ?? []) as Trip[]).filter((t) => !isHuyTuVexere(t));
+    // Gồm cả chuyến đã hủy: màn hình ẩn / hiện theo nút "Hiện chuyến đã hủy"
+    const tripList = (tr.data ?? []) as Trip[];
     const ids = tripList.map((t) => t.id);
     const [c, o] = ids.length
       ? await Promise.all([
@@ -396,9 +395,10 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const tcCfg = useTripColorCfg();   // màu thẻ giờ chạy (Giao diện của tôi)
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
-  const { f, setF, view, setView } = useBoardFilter();
+  const { f, setF, view, setView, showHuy, setShowHuy } = useBoardFilter();
   const [groups, setGroups] = useState<Group[]>([]);
-  const shown = applyFilter(trips, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
+  const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
+  const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
   async function setTripType(id: string, type: string) {
     if (!type) return;
     try {
@@ -411,6 +411,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   }
   const toast = useToast();
   const [open, setOpen] = useState<string | null>(null);
+  const openTrip = open ? shown.find((t) => t.id === open) : undefined;
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const seatsOf = (typeId: string) => { const v = vtypes.find((x) => x.id === typeId); return v ? v.reg_seats + v.reg_berths : 0; };
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
@@ -484,16 +485,26 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         </div>
       )}
 
-      <RouteFilterBar routes={routes} trips={trips} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} onGroups={setGroups} />
+      <RouteFilterBar routes={routes} trips={visible} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} showHuy={showHuy} setShowHuy={setShowHuy} onGroups={setGroups} />
       {view === 'ds' && <TripColorPicker />}
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <>
           <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => setOpen(t.id)} />
-          {open && shown.find((t) => t.id === open) && (
-            <Modal wide title={`Xếp xe ${hhmm(shown.find((t) => t.id === open)!.depart_at)} ${dirName(routes.find((r) => r.id === shown.find((t) => t.id === open)!.route_id), shown.find((t) => t.id === open)!.direction)}`}
+          {openTrip && openTrip.status === 'huy' && (
+            <Modal title={`Chuyến đã hủy ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
                    onClose={() => setOpen(null)}>
-              <Assign {...props} trip={shown.find((t) => t.id === open)!} onClose={() => setOpen(null)} />
+              <p className="small">{openTrip.cancel_reason ? `Lý do: ${openTrip.cancel_reason}` : 'Chuyến này đã bị hủy.'}</p>
+              <div className="actions">
+                {day >= today() && canEdit && <Reopen tripId={openTrip.id} reload={reload} onDone={() => setOpen(null)} />}
+                <button className="btn small" onClick={() => setOpen(null)}>Đóng</button>
+              </div>
+            </Modal>
+          )}
+          {openTrip && openTrip.status !== 'huy' && (
+            <Modal wide title={`Xếp xe ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
+                   onClose={() => setOpen(null)}>
+              <Assign {...props} trip={openTrip} onClose={() => setOpen(null)} />
             </Modal>
           )}
         </>
@@ -557,18 +568,19 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   );
 }
 
-function Reopen({ tripId, reload }: { tripId: string; reload: () => Promise<void> }) {
+function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Promise<void>; onDone?: () => void }) {
   const toast = useToast();
   return (
     <button className="btn small" onClick={async () => {
       try {
         await rpc('reopen_trip', { p_trip_id: tripId });
-        toast('ok', 'Đã mở lại chuyến, hãy xếp lại xe và lái xe');
+        toast('ok', 'Đã khôi phục chuyến, hãy xếp lại xe và lái xe');
+        onDone?.();
         await reload();
       } catch (e) {
         toast('error', errMsg(e));
       }
-    }}>Mở lại</button>
+    }}>Khôi phục</button>
   );
 }
 

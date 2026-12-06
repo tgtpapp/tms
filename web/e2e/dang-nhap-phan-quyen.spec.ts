@@ -326,6 +326,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: '+ Thêm đơn nghỉ' }).click();
   await page.getByLabel('Nhân viên nghỉ').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Lý do nghỉ').fill('Về quê');
+  // Ngày nghỉ phải là ngày làm việc (Chủ nhật không tính ngày công): nếu hôm nay (giờ Việt Nam) là Chủ nhật thì nghỉ từ ngày mai
+  const ngayNghi = ngay(new Date(Date.now() + 7 * 3600000).getUTCDay() === 0 ? 1 : 0);
+  await page.getByRole('dialog').getByLabel('Từ ngày', { exact: true }).fill(ngayNghi);
+  await page.getByRole('dialog').getByLabel('Đến ngày', { exact: true }).fill(ngayNghi);
   await page.getByRole('button', { name: 'Gửi đơn nghỉ' }).click();
   await expect(page.getByText('Đã gửi đơn nghỉ')).toBeVisible();
   await page.locator('.lvx-tbl').getByRole('button', { name: 'Duyệt', exact: true }).click();

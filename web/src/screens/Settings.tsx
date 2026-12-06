@@ -14,6 +14,7 @@ import { BANKS } from '../lib/vietqr';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { VoicePhrases } from '../components/VoicePhrases';
+import { OrderRuleEditor } from '../components/OrderRuleEditor';
 
 /** Cấu hình nghiệp vụ hiển thị trên màn hình. Giá trị mặc định nằm trong database. */
 const SALE_SETTINGS = [
@@ -303,7 +304,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
       {tab === 'dh' && <>
       <form className="card form" onSubmit={(e) => void saveOrder(e)}>
         <h2>Lệnh vận chuyển</h2>
-        <p className="muted small">Số lệnh: giờ chạy – ngày tháng năm / LVC – hậu tố, vd 0700-191126/LVC-TGTP. Tên công ty in trên lệnh lấy theo "Tên pháp lý" ở thẻ Công ty.</p>
+        <p className="muted small">Quy tắc số lệnh: xem mục "Quy tắc số lệnh" bên dưới. Tên công ty in trên lệnh lấy theo "Tên pháp lý" ở thẻ Công ty.</p>
         <label>Hậu tố số lệnh (viết tắt công ty)
           <input value={sale['lenh.hau_to'] ?? ''} maxLength={10} onChange={(e) => setSale({ ...sale, 'lenh.hau_to': e.target.value.toUpperCase() })} placeholder="vd: TGTP" required />
         </label>
@@ -318,6 +319,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         </label>
         <button className="btn primary" disabled={busy}>Lưu cấu hình lệnh vận chuyển</button>
       </form>
+      <OrderRuleEditor />
       <form className="card form" onSubmit={(e) => void saveDispatch(e)}>
         <h2>Điều hành</h2>
         {DISPATCH_SETTINGS.map((d) => (

@@ -3,8 +3,21 @@
 // ID cố định theo `key` trong manifest.json của extension. Đổi ID thì phải đổi ở đây.
 
 export const TAB_EXT_ID = 'ellhlfoiegcfiacmjpdnhjkacpnplinc';
+/** Bản tiện ích tối thiểu được dùng. Bản cũ hơn không báo lỗi chi tiết và có thể còn lỗi đã sửa: báo cài lại. Đổi cùng lúc với manifest.json. */
+export const TAB_EXT_MIN_VERSION = '1.2.32';
 
-export type TabReadErr = 'no_extension' | 'no_tab' | 'internal_page' | 'no_table' | 'denied' | 'timeout' | 'failed' | 'login' | 'date_failed' | 'route_failed';
+/** So sánh số phiên bản dạng a.b.c; không có số thì coi là cũ */
+export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_MIN_VERSION): boolean {
+  if (!version) return true;
+  const a = version.split('.').map((x) => parseInt(x, 10) || 0);
+  const b = min.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  }
+  return false;
+}
+
+export type TabReadErr = 'no_extension' | 'no_tab' | 'internal_page' | 'no_table' | 'denied' | 'timeout' | 'failed' | 'login' | 'date_failed' | 'route_failed' | 'outdated';
 
 const MSG: Record<TabReadErr, string> = {
   no_extension: 'Chưa bật extension đọc tab. Cài "TMS - Đọc lịch từ tab khác" (chrome://extensions → Chế độ nhà phát triển → Tải tiện ích đã giải nén), rồi tải lại trang.',
@@ -14,6 +27,7 @@ const MSG: Record<TabReadErr, string> = {
   denied: 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).',
   timeout: 'Hết thời gian chờ extension đọc tab. Thử lại sau.',
   failed: 'Không đọc được tab kia.',
+  outdated: `Tiện ích đọc tab trên máy này là bản cũ. Cài lại bản ${TAB_EXT_MIN_VERSION}: tải lại thư mục tiện ích, vào chrome://extensions, bấm làm mới tiện ích (hoặc gỡ và Tải tiện ích đã giải nén), rồi tải lại TMS.`,
   login: 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.',
   date_failed: 'Không đổi được ngày trên Vexere sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.',
   route_failed: 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.',
@@ -50,7 +64,9 @@ export function readOtherTab(hint = ''): Promise<{ text: string; title: string; 
           reject(new TabReadError(code));
           return;
         }
-        const res = r as { ok?: boolean; error?: string; message?: string; text?: string; title?: string; url?: string } | undefined;
+        const res = r as { ok?: boolean; version?: string; error?: string; message?: string; text?: string; title?: string; url?: string } | undefined;
+        // Bản cũ (không có số phiên bản hoặc thấp hơn bản tối thiểu): báo cài lại, không tin kết quả của bản cũ
+        if (tabExtTooOld(res?.version)) { reject(new TabReadError('outdated')); return; }
         if (!res?.ok || !res.text) {
           const code: TabReadErr = res?.error && res.error in MSG ? (res.error as TabReadErr) : 'failed';
           reject(new TabReadError(code, res?.message || undefined));

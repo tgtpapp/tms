@@ -186,7 +186,8 @@ async function handle(s, cmd) {
       ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
       : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {
-    const text = e instanceof Error ? e.message : String(e);
+    const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';
+    const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;
     await patchCmd(s, cmd.id, '', { status: 'loi', error: text });
     await log(`Lệnh lỗi: ${text}`);
   }

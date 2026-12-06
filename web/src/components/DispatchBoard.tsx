@@ -36,12 +36,15 @@ export function useBoardFilter() {
   useEffect(() => store.set('dh.loc', JSON.stringify(f)), [f]);
   const [view, setView] = useState<'ds' | 'bang'>(() => (store.get('dh.dang', 'ds') === 'bang' ? 'bang' : 'ds'));
   useEffect(() => store.set('dh.dang', view), [view]);
-  return { f, setF, view, setView };
+  // Ẩn/hiện chuyến đã hủy (mặc định ẩn)
+  const [showHuy, setShowHuy] = useState<boolean>(() => store.get('dh.huy', '') === '1');
+  useEffect(() => store.set('dh.huy', showHuy ? '1' : ''), [showHuy]);
+  return { f, setF, view, setView, showHuy, setShowHuy };
 }
 
 /** Thanh lọc: Tuyến đường (chọn nhiều tuyến theo chiều) / Nhóm tuyến đường (thẻ nhóm) */
 export function RouteFilterBar(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; f: Filter; setF: (f: Filter) => void; canEditGroups: boolean;
-  view: 'ds' | 'bang'; setView: (v: 'ds' | 'bang') => void; onGroups: (g: Group[]) => void }) {
+  view: 'ds' | 'bang'; setView: (v: 'ds' | 'bang') => void; showHuy: boolean; setShowHuy: (v: boolean) => void; onGroups: (g: Group[]) => void }) {
   const { routes, trips, crew, f, setF } = props;
   const toast = useToast();
   const [groups, setGroups] = useState<Group[]>([]);
@@ -79,6 +82,7 @@ export function RouteFilterBar(props: { routes: BRoute[]; trips: BTrip[]; crew: 
         <label className="check"><input type="radio" checked={f.mode === 'nhom'} onChange={() => setF({ ...f, mode: 'nhom' })} /> Nhóm tuyến đường</label>
         <span className="dh-sp" />
         <div className="chips" role="group" aria-label="Kiểu xem">
+          <button type="button" className={props.showHuy ? 'btn small primary' : 'btn small'} aria-pressed={props.showHuy} onClick={() => props.setShowHuy(!props.showHuy)}>{props.showHuy ? 'Ẩn chuyến đã hủy' : 'Hiện chuyến đã hủy'}</button>
           <button type="button" className={props.view === 'ds' ? 'btn small primary' : 'btn small'} onClick={() => props.setView('ds')}>Dạng thẻ</button>
           <button type="button" className={props.view === 'bang' ? 'btn small primary' : 'btn small'} onClick={() => props.setView('bang')}>Dạng bảng</button>
         </div>
@@ -207,7 +211,7 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
                       const cung = !!hoverStaff && sid === hoverStaff;
                       return (
                         <button key={t.id} type="button" className={['dh-cell', t.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu', cung ? 'dh-cung' : ''].join(' ')}
-                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} disabled={!props.canEdit || t.status !== 'mo'} onClick={() => onOpen(t)}>
+                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} disabled={!props.canEdit || (t.status !== 'mo' && t.status !== 'huy')} onClick={() => onOpen(t)}>
                           <span className="dh-top"><span className="dh-t">{hhmm(t.depart_at)}</span><span className="dh-ve"><b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span></span>
                           <span className="dh-pl">{v ? v.plate : '—'}</span>
                           <span className="dh-who" onMouseEnter={() => setHoverStaff(sid)} onMouseLeave={() => setHoverStaff(null)}>{who || '—'}</span>

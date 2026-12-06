@@ -70,8 +70,9 @@ end;
 $$;
 
 -- Trigger: đặt số lệnh mới theo mẫu của nhà xe (chỉ khi thêm lệnh mới)
--- Chỉ lệnh được tạo qua save_transport_order (duy nhất chỗ chèn transport_orders) đi qua trigger này;
--- trigger luôn ghi đè order_no do hàm gọi truyền vào.
+-- Chỉ khi nhà xe đã lưu quy tắc riêng, trigger mới ghi đè order_no do save_transport_order truyền vào.
+-- Hạn chế: biển số gõ tay (p_info.plate) chỉ có trong tham số của RPC nên trigger không thấy;
+-- với quy tắc riêng có {bienN}, chuyến chưa xếp xe sẽ không có biển trong số.
 create function app.transport_order_number()
 returns trigger
 language plpgsql security definer set search_path = ''
@@ -86,6 +87,10 @@ declare
   v_no text;
   v_n int := 1;
 begin
+  -- Nhà xe chưa lưu quy tắc riêng: giữ nguyên cách đặt số của save_transport_order (kể cả biển gõ tay).
+  if not exists (select 1 from public.tenant_settings where tenant_id = new.tenant_id and key = 'lenh.che_do') then
+    return new;
+  end if;
   select value #>> '{}' into v_tpl from public.tenant_settings where tenant_id = new.tenant_id and key = 'lenh.mau';
   v_tpl := coalesce(nullif(trim(v_tpl), ''), '{gio}-{ngay}-{bien3}/LVC-{hau_to}');
   select value #>> '{}' into v_suf from public.tenant_settings where tenant_id = new.tenant_id and key = 'lenh.hau_to';

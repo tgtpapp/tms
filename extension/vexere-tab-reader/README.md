@@ -26,6 +26,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 - **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
 - **Vé xe rẻ (Vexere) là chuẩn**: bấm cập nhật thì TMS đổi theo đúng Vexere. Chuyến mới được thêm (`add_extra_trip`); chuyến đã hủy tự động mà Vexere có lại được mở lại; chuyến khớp giờ được cập nhật xe / lái; chuyến cùng tuyến / chiều bị đổi giờ (số chuyến còn lại hai bên bằng nhau) được dời sang giờ mới, giữ vé; xe / lái đang chồng giờ ở chuyến khác cùng tuyến được gỡ ra. Áp dụng cả chuyến đã xuất bến và chuyến đã có vé. Xếp xe / lái và đổi giờ qua `import_schedule`.
 - **Không tự hủy đơn lẻ**: chuyến không còn trên Vexere, chưa xuất bến và chưa có vé, được hủy; chuyến đã có vé được giữ nguyên và báo lại.
+- **Phiên bản**: mọi phản hồi đọc tab và mọi lỗi trong hàng đợi đều ghi số phiên bản đang chạy. TMS yêu cầu bản tối thiểu `TAB_EXT_MIN_VERSION` (web/src/lib/tabBridge.ts); máy còn bản cũ sẽ được báo cài lại thay vì báo lỗi chung chung.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
 
 ## Giới hạn cần biết

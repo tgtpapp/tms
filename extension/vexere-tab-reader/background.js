@@ -8,6 +8,8 @@ import { tick } from './queue.js';
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];
 // Máy phát triển: localhost ở mọi cổng. Đã tắt cho bản dùng thật; chỉ bật tạm khi thử nghiệm trên máy phát triển
 const DEV_LOCALHOST = false;
+// Số phiên bản đang chạy: web dùng để báo khi máy còn bản cũ (bản cũ không báo lỗi chi tiết)
+const VERSION = chrome.runtime.getManifest().version;
 
 function fromApp(sender) {
   let x;
@@ -30,11 +32,11 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     (async () => {
       const tabs = await chrome.tabs.query({});
       const tab = pickTab(tabs, hint, sender.tab?.id);
-      sendResponse({ ok: true, ...(await readTab(tab)) });
-    })().catch((e) => sendResponse({ ok: false, error: e.code || 'failed', message: e.message || 'Không đọc được tab kia.' }));
+      sendResponse({ ok: true, version: VERSION, ...(await readTab(tab)) });
+    })().catch((e) => sendResponse({ ok: false, version: VERSION, error: e.code || 'failed', message: e.message || 'Không đọc được tab kia.' }));
     return true;   // trả lời bất đồng bộ
   }
-  sendResponse({ ok: false, error: 'bad_request', message: 'Lệnh không hợp lệ.' });
+  sendResponse({ ok: false, version: VERSION, error: 'bad_request', message: 'Lệnh không hợp lệ.' });
   return false;
 });
 

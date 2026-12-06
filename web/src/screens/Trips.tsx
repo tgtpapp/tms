@@ -30,7 +30,7 @@ interface Schedule {
 interface Trip {
   id: string; route_id: string; direction: Dir; schedule_id: string | null; service_date: string; depart_at: string; arrive_at: string;
   status: 'mo' | 'huy'; vehicle_id: string | null; cancel_reason: string | null; assign_note: string | null; note: string | null;
-  vehicle_type_id: string | null;
+  vehicle_type_id: string | null; departed_at: string | null; edit_unlocked_at: string | null;
 }
 interface Crew { trip_id: string; role: 'lai_xe_1' | 'lai_xe_2' | 'phu_xe'; staff_id: string; active: boolean }
 interface Vehicle { id: string; plate: string; vehicle_type_id: string; is_active: boolean }
@@ -92,7 +92,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
 
   // Chuyến của ngày đang xem, lái xe và đơn vận chuyển của các chuyến đó: nạp lại khi chuyến đổi
   const loadChuyen = useCallback(async () => {
-    const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id')
+    const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id, departed_at, edit_unlocked_at')
       .eq('service_date', day).order('depart_at');
     if (tr.error) return toast('error', tr.error.message);
     // Gồm cả chuyến đã hủy: màn hình ẩn / hiện theo nút "Hiện chuyến đã hủy"
@@ -591,8 +591,9 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
-  const [cancel, setCancel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Chuyến đã xuất bến và chưa mở khóa: không sửa xe / lái / vé (DB chặn), chỉ mở khóa
+  const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   const vType = vehicles.find((v) => v.id === f.vehicle)?.vehicle_type_id;
   // Xe từ 30 chỗ trở lên mới cần lái xe 2 / phụ xe; xe 16, 29 chỗ chỉ 1 tài xế (quy định tổ lái theo số chỗ: cần xác minh)
   const vt = vtypes.find((t) => t.id === vType);
@@ -629,10 +630,21 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   }
 
   async function doCancel() {
+    if (!window.confirm('Hủy chuyến này?')) return;
     try {
-      await rpc('cancel_trip', { p_trip_id: trip.id, p_reason: cancel ?? '' });
+      await rpc('cancel_trip', { p_trip_id: trip.id, p_reason: 'Điều hành hủy chuyến' });
       toast('ok', 'Đã hủy chuyến');
       onClose();
+      await reload();
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
+  }
+
+  async function setLock(unlock: boolean) {
+    try {
+      await rpc('set_trip_edit_lock', { p_trip_id: trip.id, p_unlock: unlock });
+      toast('ok', unlock ? 'Đã mở khóa, có thể sửa hoặc hủy chuyến' : 'Đã khóa lại chuyến');
       await reload();
     } catch (e) {
       toast('error', errMsg(e));
@@ -676,19 +688,15 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
           <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
         </div>
       )}
+      {locked && <p className="small state-sap_het">Chuyến đã xuất bến nên đang khóa sửa xe, lái xe, vé. Bấm Mở khóa để sửa hoặc hủy chuyến.</p>}
       <div className="actions">
-        {!warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
-        {warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
+        {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
+        {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
         <button type="button" className="btn small link" onClick={onClose}>Đóng</button>
-        {cancel === null && <button type="button" className="btn small" onClick={() => setCancel('')}>Hủy chuyến</button>}
+        {locked && <button type="button" className="btn small" onClick={() => void setLock(true)}>Mở khóa sửa</button>}
+        {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
+        {trip.status === 'mo' && !locked && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}
       </div>
-      {cancel !== null && (
-        <div className="inline-form">
-          <label>Lý do hủy chuyến<input value={cancel} onChange={(e) => setCancel(e.target.value)} /></label>
-          <button type="button" className="btn small primary" disabled={!cancel.trim()} onClick={() => void doCancel()}>Xác nhận hủy</button>
-          <button type="button" className="btn small link" onClick={() => setCancel(null)}>Thôi</button>
-        </div>
-      )}
     </div>
   );
 }

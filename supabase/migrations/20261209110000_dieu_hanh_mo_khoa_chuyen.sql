@@ -10,7 +10,8 @@ as $$
 declare
   v_tid uuid := app.current_tenant_id();
 begin
-  if v_tid is null or not (app.has_permission('trip.manage') or app.has_permission('settings.manage')) then
+  -- Quyền mới sau 20261120110000: điều hành = trip.edit, quản trị = settings.edit
+  if v_tid is null or not (app.has_permission('trip.edit') or app.has_permission('settings.edit')) then
     raise exception 'Chỉ điều hành hoặc quản trị nhà xe mới mở khóa được' using errcode = '42501';
   end if;
   update public.trips

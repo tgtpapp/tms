@@ -147,6 +147,12 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'T1'), false) $$, 'Khóa lại');
 reset role;
+-- Điều hành (trip.edit) cũng mở / khóa được
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'T1'), true) $$, 'Điều hành mở khóa');
+select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'T1'), false) $$, 'Điều hành khóa lại');
+reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
 select throws_ok($$ select public.update_ticket_info('77777777-7777-7777-7777-777777777772', 'Tên khác', null, null, null) $$, '42501', null, 'Khóa lại thì không sửa được');

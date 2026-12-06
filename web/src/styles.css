@@ -252,6 +252,8 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .plist tr.boarded { background: var(--ok-soft); }
 label.check { flex-direction: row; align-items: center; gap: 6px; }
 label.check input { min-height: auto; width: auto; }
+/* Ô đánh dấu không bị co khi nhãn dài nhiều dòng */
+label.check input[type='checkbox'] { flex: 0 0 auto; width: 18px; height: 18px; }
 .small-select { min-height: 32px; padding: 4px 8px; font-size: 0.85rem; margin-left: 6px; }
 
 /* Ô ảnh (logo, giấy tờ công ty, chữ ký, con dấu) */

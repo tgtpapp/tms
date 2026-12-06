@@ -43,13 +43,30 @@ export function hintTab(hint) {
   return String(hint ?? '').replace(/\s*ngay:\S+/, '').trim() || 'vexere';
 }
 
+/** Tab bị Chrome tạm ngừng để tiết kiệm bộ nhớ (discarded): nội dung đã bỏ khỏi bộ nhớ nên không bơm mã được.
+ *  Tải lại tab (đăng nhập Vexere còn nguyên trong trình duyệt), đợi xong rồi mới đọc. */
+async function ensureLoaded(tab) {
+  if (!tab.discarded && tab.status !== 'unloaded') return tab;
+  try { await chrome.tabs.reload(tab.id); }
+  catch (e) { throw fail('failed', `Không tải lại được tab Vexere: ${String(e?.message ?? e).slice(0, 160)}`); }
+  const end = Date.now() + 30_000;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    const t = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!t) throw fail('failed', 'Tab Vexere đã bị đóng. Mở lại trang Vexere rồi thử lại.');
+    if (!t.discarded && t.status === 'complete') return t;
+  }
+  throw fail('failed', 'Tab Vexere tải lại quá 30 giây. Bấm vào tab Vexere để trình duyệt tải xong rồi thử lại.');
+}
+
 /** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
 export async function readTab(tab, ngay) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
+  const t = await ensureLoaded(tab);
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
     const [r] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId: t.id },
       args: [ngay ?? null],
       func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
     });
@@ -60,13 +77,13 @@ export async function readTab(tab, ngay) {
     if (res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');
     }
-    return { text: res.text, title: tab.title ?? '', url: tab.url ?? '', tables: res.tables };
+    return { text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables };
   } catch (e) {
     if (e.code) throw e;
     // Chrome từ chối chèn mã: đúng là trang không cho đọc. Lỗi khác: giữ nguyên nội dung lỗi để biết nguyên nhân.
     const raw = String(e?.message ?? e ?? '');
     if (/cannot access|missing host|permission|extensions gallery|chrome:\/\//i.test(raw)) {
-      throw fail('denied', 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).');
+      throw fail('denied', `Trình duyệt không cho đọc trang “${(t.title ?? '').slice(0, 60)}” (trang PDF, cửa hàng tiện ích…). Chi tiết: ${raw.slice(0, 160)}`);
     }
     throw fail('failed', `Đọc tab Vexere lỗi: ${raw.slice(0, 200)}`);
   }

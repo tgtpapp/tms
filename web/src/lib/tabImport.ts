@@ -1,9 +1,10 @@
 // Đồng bộ lịch từ bảng Vexere đọc được trên tab (dùng chung cho chat trên web và tiện ích trên máy văn phòng).
-// Lịch Vexere là chuẩn cho các chuyến KHÔNG có vé:
+// Vé xe rẻ (Vexere) là CHUẨN: khi bấm cập nhật, TMS đổi theo đúng Vexere, kể cả chuyến đã xuất bến hoặc đã có vé:
 //  - chuyến mới trên Vexere: thêm; nếu chuyến đã hủy tự động khớp lại thì mở lại;
-//  - chuyến đang mở khớp Vexere: cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống hoặc không có trong app);
-//  - chuyến trong tuyến đã đọc mà Vexere không còn (đổi giờ, bị hủy): hủy;
-//  - chuyến đã có vé giữ / đặt / đã thanh toán: không đổi, chỉ báo lại.
+//  - chuyến đang mở khớp Vexere đúng giờ: cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống hoặc không có trong app);
+//  - chuyến của cùng tuyến / chiều bị đổi giờ trên Vexere (số chuyến còn lại hai bên bằng nhau): dời giờ chuyến, giữ nguyên vé;
+//  - xe / lái Vexere đang gán cho chuyến này mà chuyến khác cùng tuyến đang giữ chồng giờ: gỡ khỏi chuyến kia;
+//  - chuyến trong tuyến đã đọc mà Vexere không còn: hủy (chuyến đã xuất bến không hủy; chuyến có vé giữ nguyên, chỉ báo).
 // Không tạo tuyến / xe / lái mới. Ghi dữ liệu qua đúng các hàm đã có: add_extra_trip, reopen_trip, cancel_trip, import_schedule.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
 
@@ -33,8 +34,9 @@ export interface TabImportResult {
   mo_lai: number;       // chuyến đã hủy tự động nhưng Vexere lại có: đã mở lại
   da_co: number;        // chuyến đã có, khớp hoàn toàn: bỏ qua
   bo_sung: number;      // chuyến đã có, còn trống xe / lái: đã điền theo Vexere
-  cap_nhat: number;     // chuyến đã có, xe / lái khác Vexere: đã cập nhật theo Vexere (chưa có vé)
-  can_sua: string[];    // chuyến đã có vé mà Vexere khác, hoặc đã hủy có vé: chỉ báo, không đổi
+  cap_nhat: number;     // chuyến đã có, xe / lái khác Vexere: đã cập nhật theo Vexere
+  doi_gio: number;      // chuyến đổi giờ theo Vexere (giữ vé, giữ lịch sử)
+  can_sua: string[];    // chuyến đã hủy có vé mà Vexere có lại, hoặc chuyến không đổi được: chỉ báo
   khong_khop: string[]; // dòng không khớp tuyến / xe / lái trong app: nhập tay
   loi: string[];        // lỗi khi ghi dữ liệu
   huy: string[];        // chuyến không còn trên Vexere, chưa có vé: đã hủy
@@ -42,16 +44,18 @@ export interface TabImportResult {
 }
 
 interface Route { id: string; name: string; name_ve: string | null }
-interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null; status: string; departed_at?: string | null }
+interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string; departed_at?: string | null }
 interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
 interface Opt { id: string; dir: Dir; k: string }
-interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean }
+interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'doi_gio' | 'mo_lai' | 'them'; overwrite: boolean; depart_at?: string; arrive_at?: string }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Giờ Vexere (HH:MM) của ngày ngay → thời điểm ISO giờ Việt Nam (không có giờ mùa hè) */
+const vnIso = (ngay: string, gio: string) => `${ngay}T${gio}:00+07:00`;
 
 /** Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd */
 export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -69,13 +73,13 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
   }
   const ngay = P.ngay || today;
-  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   if (!items.length) return out;
 
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select<Route>('routes', 'id, name, name_ve', { is_active: true }),
-    db.select<Trip>('trips', 'id, route_id, direction, depart_at, vehicle_id, status, departed_at', { service_date: ngay }),
+    db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay }),
     db.select<Veh>('vehicles', 'id, plate', { is_active: true }),
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
     db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
@@ -105,7 +109,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Bước 1: đối chiếu từng dòng Vexere với app (chưa ghi gì)
   const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
   const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere
-  const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
+  const hits: { trip: Trip; veh: string | null; drv: string | null; label: string; gio?: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
   for (const it of items) {
@@ -125,6 +129,31 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
 
+  // Bước 1b: đổi giờ trên Vexere. Trong cùng tuyến / chiều, nếu số chuyến còn lại chưa khớp ở hai bên bằng nhau
+  // thì ghép theo thứ tự giờ: chuyến cũ được dời sang giờ mới (giữ vé). Lệch số lượng thì không đoán: hủy / thêm như cũ.
+  const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
+  for (const t of trips) {
+    if (t.status !== 'mo' || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
+    const k = `${t.route_id}|${t.direction}`;
+    const g = nhom.get(k) ?? { trips: [], adds: [] };
+    g.trips.push(t);
+    nhom.set(k, g);
+  }
+  for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
+  const ghep = new Set<(typeof adds)[number]>();
+  for (const g of nhom.values()) {
+    if (g.trips.length !== g.adds.length) continue;
+    g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
+    g.adds.sort((x, y) => x.time.localeCompare(y.time));
+    g.trips.forEach((t, i) => {
+      const a = g.adds[i]!;
+      matched.add(t.id);
+      hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
+      ghep.add(a);
+    });
+  }
+  for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i]!)) adds.splice(i, 1);
+
   // Bước 2: hủy chuyến không còn trên Vexere (trước, để giải phóng xe và lái)
   const khongCon = huyChuyenCon ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
   for (const t of khongCon) {
@@ -142,17 +171,21 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const plan: PlanRow[] = [];
 
   // Bước 3: chuyến đang mở khớp Vexere: cập nhật xe / lái theo Vexere (giữ giá trị hiện có nếu Vexere để trống / không có trong app)
+  // Vé xe rẻ là chuẩn: đã xuất bến hoặc đã có vé vẫn cập nhật theo Vexere (giờ, xe, lái)
   for (const h of hits) {
-    // Đã xuất bến: khóa, không đổi xe / lái theo Vexere nữa
-    if (h.trip.departed_at) { out.can_sua.push(`${h.label} (đã xuất bến: khóa, không đổi)`); continue; }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
     const newD = h.drv ?? curD;
-    if (newV === curV && newD === curD) { out.da_co++; continue; }
-    if (await coVe(h.trip.id)) { out.can_sua.push(`${h.label} (đã có vé: giữ xe / lái hiện có, Vexere khác)`); continue; }
+    const doi = !!h.gio && hhmm(h.trip.depart_at) !== h.gio;
+    if (!doi && newV === curV && newD === curD) { out.da_co++; continue; }
     const overwrite = (!!curV && newV !== curV) || (!!curD && newD !== curD);
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite });
+    const row: PlanRow = { trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: doi ? 'doi_gio' : 'hit', overwrite };
+    if (doi) {
+      row.depart_at = vnIso(ngay, h.gio!);
+      row.arrive_at = new Date(Date.parse(row.depart_at) + (Date.parse(h.trip.arrive_at) - Date.parse(h.trip.depart_at))).toISOString();
+    }
+    plan.push(row);
   }
 
   // Bước 4: chuyến đã hủy tự động mà Vexere lại có: mở lại (không có vé mới được mở lại)
@@ -179,17 +212,20 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
 
   // Bước 6: xếp xe / lái cả lô trong một lần (import_schedule xóa rồi ghi lại xe / lái của các chuyến trong lô)
-  const rows = plan.filter((p) => p.vehicle_id || p.driver1);
+  const rows = plan.filter((p) => p.vehicle_id || p.driver1 || p.depart_at);
   if (rows.length) {
     try {
+      // p_scope: tuyến đã đọc trên Vexere. Xe / lái đang giữ chồng giờ ở chuyến khác cùng tuyến thì gỡ ra (Vexere là chuẩn)
       const res = await db.rpc<{ trip_id: string; ok: boolean; error?: string }[]>('import_schedule', {
-        p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+        p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...(depart_at ? { depart_at, arrive_at } : {}) })),
         p_src: 'Tab Vexere',
+        p_scope: [...seenRoutes],
       });
       for (const x of res) {
         const p = rows.find((a) => a.trip_id === x.trip_id);
         if (!x.ok) { out.loi.push(`${p?.label ?? 'chuyến'}: ${x.error ?? 'lỗi'}`); continue; }
-        if (p?.kind === 'hit') { if (p.overwrite) out.cap_nhat++; else out.bo_sung++; }
+        if (p?.kind === 'doi_gio') out.doi_gio++;
+        if (p?.kind === 'hit' || p?.kind === 'doi_gio') { if (p.overwrite) out.cap_nhat++; else if (p.kind === 'hit') out.bo_sung++; }
       }
     } catch (err) {
       out.loi.push(`Xếp xe / lái: ${msg(err)}`);

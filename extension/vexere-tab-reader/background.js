@@ -6,8 +6,8 @@ import { tick } from './queue.js';
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];
-// Máy phát triển: localhost ở mọi cổng (chỉ dùng khi thử nghiệm; bỏ dòng này khi đưa vào dùng thật)
-const DEV_LOCALHOST = true;
+// Máy phát triển: localhost ở mọi cổng. Đã tắt cho bản dùng thật; chỉ bật tạm khi thử nghiệm trên máy phát triển
+const DEV_LOCALHOST = false;
 
 function fromApp(sender) {
   let x;

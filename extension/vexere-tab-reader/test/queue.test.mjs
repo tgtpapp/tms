@@ -8,9 +8,12 @@ let claimWins = true;
 let refreshStatus = 200;
 let tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 let extra = 0;
+let tripRows = [];   // chuyến đang mở trong app (để kiểm tra việc hủy)
 const MENU_ONLY = 'Đặt vé Vé online QL XB QL Bán vé Báo cáo Kh.Hàng Nhân sự QL Xe Công nợ Cài đặt Mới Vexere Camp Thúc đẩy vé bán Hỗ trợ Góp ý Giới thiệu Vexere. '.repeat(3);
+// Ngày trên trang mẫu = hôm nay theo giờ Việt Nam (để lần đọc "hôm nay" thật sự là hôm nay)
+const HOM_VN_DMY = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/');
 const SAMPLE = [
-  '05/12/2026', '1 Chuyến (0 Hủy)', 'BX Miền Đông - Đà Lạt', 'Chọn loại xe', '06:00', '60F-004.05', 'Nguyễn Văn A',
+  HOM_VN_DMY, '1 Chuyến (0 Hủy)', 'BX Miền Đông - Đà Lạt', 'Chọn loại xe', '06:00', '60F-004.05', 'Nguyễn Văn A',
   'Ghế ngồi 16 chỗ', '100% (16 vé)',
 ].join('\n');
 
@@ -55,15 +58,17 @@ globalThis.fetch = async (url, opt = {}) => {
     const fn = u.pathname.split('/').pop(); rpcs.push(fn);
     if (fn === 'add_extra_trip') return json(`new-${++extra}`);
     if (fn === 'import_schedule') return json(body.p_rows.map((r) => ({ trip_id: r.trip_id, ok: true })));
+    if (fn === 'cancel_trip') return json(null);
     return json({ message: 'lạ' }, 404);
   }
   if (u.pathname.startsWith('/rest/v1/')) {
     const t = u.pathname.split('/').pop();
     if (t === 'routes') return json([{ id: 'r1', name: 'Miền Đông - Đà Lạt', name_ve: null }]);
-    if (t === 'trips') return json([]);
+    if (t === 'trips') return json(m === 'GET' ? tripRows : []);
     if (t === 'vehicles') return json([{ id: 'v1', plate: '60F-004.05' }]);
     if (t === 'staff_members') return json([{ id: 's1', full_name: 'Nguyễn Văn A', position: 'lai_xe' }]);
     if (t === 'trip_crew') return json([]);
+    if (t === 'seat_inventory') return json([]);
   }
   throw new Error('không mock: ' + m + ' ' + url);
 };
@@ -207,5 +212,23 @@ assert.ok(err5b && /Không thấy tab Vexere đang mở/.test(err5b.body.error),
 store.__created = null;
 ok('quá thời gian nhường: nhận và báo lỗi rõ ràng');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
+// 6. Đọc ngày khác hôm nay (ngày mai): không hủy chuyến nào. Đọc hôm nay vẫn hủy chuyến không còn trên Vexere.
+// Chuyến "hôm nay" theo giờ Việt Nam (10:00 sáng)
+const homVn = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+// Hai chuyến cũ cùng tuyến, không có trên Vexere (lệch số lượng nên không tự ghép đổi giờ → sẽ bị hủy nếu được phép)
+const chuyenCu = (id, gioUtc) => ({ id, route_id: 'r1', depart_at: `${homVn}T${gioUtc}:00+00:00`, arrive_at: `${homVn}T${gioUtc}:50+00:00`,
+  direction: 'di', status: 'mo', vehicle_id: null, cancel_reason: null, note: null });
+tripRows = [chuyenCu('t-cu', '03'), chuyenCu('t-cu2', '07')];
+claimWins = true; store.__pending = true; store.__hint = 'vexere ngay:2099-01-01';
+rpcs.length = 0; patches.length = 0;
+await q.tick();
+assert.ok(patches.some((p) => p.body.status === 'xong'), 'lệnh đọc ngày khác phải xong');
+assert.ok(!rpcs.includes('cancel_trip'), 'ngày khác hôm nay không được hủy chuyến nào: ' + rpcs.join(','));
+store.__hint = 'vexere'; rpcs.length = 0; patches.length = 0;
+await q.tick();
+assert.ok(rpcs.includes('cancel_trip'), 'đọc hôm nay vẫn phải hủy chuyến không còn trên Vexere');
+store.__hint = null; store.__pending = false; tripRows = [];
+ok('ngày khác hôm nay: không hủy chuyến; hôm nay vẫn hủy');
 
 console.log(`\nTổng: ${pass} ca đạt`);

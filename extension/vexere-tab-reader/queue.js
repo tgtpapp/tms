@@ -154,6 +154,7 @@ async function readAndImport(s, hint) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
   const tuongLai = !!ngay && ngay !== homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
+  const ngayKhac = tuongLai || (!!ngay && ngay < homNay);   // ngày khác hôm nay (mai, dd/mm...): không tự hủy chuyến nào
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
@@ -162,9 +163,9 @@ async function readAndImport(s, hint) {
   for (const tab of cands) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
-      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
-      // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé, không xe/lái) được hủy và ẩn
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay (thiết kế từ 1.2.14). Ngày khác hôm nay: Vexere có thể chưa
+      // đăng đủ lịch, nên chỉ thêm / cập nhật, không hủy chuyến nào. Lỗi cũ: 1.2.27 bỏ điều kiện này.
+      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !ngayKhac });
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }

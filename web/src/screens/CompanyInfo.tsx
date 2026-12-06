@@ -89,6 +89,7 @@ export function CompanyInfo({ tenantId }: { tenantId: string }) {
       ], { onConflict: 'tenant_id,key' });
       if (error) throw new Error(error.message);
       toast('ok', 'Đã lưu thông tin công ty');
+      window.dispatchEvent(new Event('tms-hs-doi'));   // giấy phép vận tải / con dấu đổi: Lưu trữ hồ sơ tự cập nhật
       brandChanged();
       await load();
     } catch (err) {
@@ -163,6 +164,7 @@ export function CompanyInfo({ tenantId }: { tenantId: string }) {
       if (slot === 'logo') await uploadLogo(tenantId, file);
       else await uploadSignature(tenantId, slot === 'chu_ky' ? 'giam_doc' : 'con_dau', file);
       toast('ok', 'Đã lưu ảnh');
+      window.dispatchEvent(new Event('tms-hs-doi'));
       brandChanged();
       await loadUrls();
     } catch (err) {
@@ -174,6 +176,7 @@ export function CompanyInfo({ tenantId }: { tenantId: string }) {
     try {
       await removeFile(PATH[slot](tenantId));
       toast('ok', 'Đã bỏ ảnh');
+      window.dispatchEvent(new Event('tms-hs-doi'));
       brandChanged();
       await loadUrls();
     } catch (err) {

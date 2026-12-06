@@ -122,6 +122,8 @@ async function expireStale(s) {
   if (!res.ok) throw new Error(`Không dọn được lệnh treo (mã ${res.status}).`);
 }
 
+const NHUONG_MS = 15_000;
+
 async function nextCommand(s) {
   const rows = await parse(await fetch(
     `${CONFIG.url}/rest/v1/extension_commands?select=id,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
@@ -129,6 +131,11 @@ async function nextCommand(s) {
   ));
   const cmd = rows?.[0];
   if (!cmd) return null;
+  // Nhiều máy cùng cài tiện ích: máy không có tab Vexere nhường lệnh trong NHUONG_MS đầu để máy có tab nhận.
+  // Quá thời gian đó mà vẫn không máy nào có tab thì máy nào nhận trước cũng báo lỗi rõ ràng.
+  const tuoi = Date.now() - Date.parse(cmd.created_at);
+  const nhuong = Number.isFinite(tuoi) && tuoi < NHUONG_MS;
+  if (nhuong && !candidateTabs(await chrome.tabs.query({}), hintTab(cmd.hint || 'vexere')).length) return null;
   // Giành quyền: chỉ một máy nhận được (điều kiện status = 'cho')
   const won = await patchCmd(s, cmd.id, '&status=eq.cho', { status: 'dang_xu_ly', claimed_by: s.user_id });
   return won?.length ? cmd : null;

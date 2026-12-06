@@ -35,5 +35,13 @@ select throws_ok($$ select app.check_order_rule('{gio}*{ngay}') $$, '22023', nul
 select throws_ok($$ select app.check_order_rule('') $$, '22023', null, 'Mẫu rỗng: bị từ chối');
 select throws_ok($$ select app.check_order_rule(repeat('a', 81) || '{gio}') $$, '22023', null, 'Mẫu quá dài: bị từ chối');
 
+-- Biến {hh}: giờ 2 số (07), dùng khi nhà xe chọn giờ HH
+select is(app.render_order_no('{hh}-{stt}/LVC-{hau_to}', '2026-11-21 07:45:00+07', date '2026-11-21', '', 1, 'TGTP', 'Asia/Ho_Chi_Minh'),
+  '07-001/LVC-TGTP', 'Biến {hh} lấy giờ 2 số');
+select is(app.check_order_rule('{hh}-{ngay}'), '07-21112026', 'Mẫu có {hh} hợp lệ');
+select is(app.render_order_no('{gio}', '2026-11-21 07:45:00+07', date '2026-11-21', '', 1, '', 'Asia/Ho_Chi_Minh'),
+  '0745', '{gio} vẫn là HHMM');
+select throws_ok($$ select app.check_order_rule('{hhh}-{stt}') $$, '22023', null, 'Biến {hhh} sai: bị từ chối');
+
 select * from finish();
 rollback;

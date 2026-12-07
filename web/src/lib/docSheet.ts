@@ -21,9 +21,9 @@ export const WORD_PAGE_CSS = `.word-page p { margin: ${WORD_P_MARGIN}; }
 
 /** Quốc hiệu và tiêu ngữ (bảng 2 cột không viền): cột trái tên cơ quan/công ty, cột phải quốc hiệu và tiêu ngữ. */
 export const QUOC_HIEU_HTML =
-  `<table class="quoc-hieu-tbl" style="width:100%;border-collapse:collapse;border:0;table-layout:fixed"><tr>` +
+  `<table style="width:100%;border-collapse:collapse;border:0;table-layout:fixed"><tr>` +
   `<td style="width:45%;text-align:center;vertical-align:top;border:0;padding:0 6px"><b>{Công ty}</b></td>` +
-  `<td style="width:55%;text-align:center;vertical-align:top;border:0;padding:0 6px"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br>` +
+  `<td style="width:55%;text-align:center;vertical-align:top;border:0;padding:0 6px"><b style="white-space:nowrap">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br>` +
   `<span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span></td>` +
   `</tr></table>`;
 

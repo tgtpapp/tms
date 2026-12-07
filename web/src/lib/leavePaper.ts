@@ -63,7 +63,7 @@ export function leaveHtml(l: LeaveRow, x: LeaveCtx): string {
   const col = (title: string, s: Sign | null | undefined, name: string, w = 50) => `<td style="width:${w}%;text-align:center;vertical-align:top"><b>${title}</b><br><i style="font-size:13px">(Ký và ghi rõ họ tên)</i>
     <div style="height:84px;display:flex;align-items:center;justify-content:center">${img(s)}</div><b>${showName(s) ? esc(name) : ''}</b></td>`;
   return `<div style="font-family:'Times New Roman',Tinos,serif;font-size:14.5px;line-height:1.55;text-align:justify">
-    <div style="text-align:center"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto 0"></div></div>
+    <div style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto 0"></div></div>
     <h2 style="text-align:center;margin:22px 0 16px;font-size:19px">ĐƠN XIN NGHỈ PHÉP</h2>
     <table style="border-collapse:collapse;margin-left:60px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:8px"><b>Kính gửi:</b></td>
       <td>- Ban Giám đốc ${co ? `Công ty ${esc(co.replace(/^công ty\s+/i, ''))}` : dots(null, 30)}<br>- Trưởng phòng ${dots(p.dept, 30)}</td></tr></table>

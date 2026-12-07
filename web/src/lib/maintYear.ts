@@ -140,7 +140,7 @@ export function canCuBlocks(ctx: FormCtx, year: number): string[] {
 
 export function coverHtml(ctx: FormCtx, year: number): string {
   return `<div style="text-align:center;font-size:14pt;line-height:1.6;padding-top:40px">
-    <p style="margin:0"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b></p>
+    <p style="margin:0"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b></p>
     <p style="margin:6px 0 40px">________________________</p>
     <p style="margin:0;font-size:16pt"><b>BỘ HỒ SƠ</b></p>
     <p style="margin:8px 0 0;font-size:14pt"><b>KẾ HOẠCH BẢO DƯỠNG KỸ THUẬT</b></p>

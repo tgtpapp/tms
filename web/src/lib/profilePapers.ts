@@ -40,9 +40,9 @@ export async function boss(tenantId: string, me: { id: string | null; name: stri
   return { m, b: { gd: raw('in.chu_ky_giam_doc') === false ? null : m.get('giam_doc') ?? null, gdName: String(raw('cong_ty.giam_doc') ?? ''), seal,
     me: meSign, meName: me.name } };
 }
-export const head = (c: Company) => `<table class="quoc-hieu-tbl" style="width:100%;border-collapse:collapse"><tr>
+export const head = (c: Company) => `<table style="width:100%;border-collapse:collapse"><tr>
   <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(c.name.toUpperCase())}</b><br><span style="font-size:12pt">${esc(c.address)}</span></td>
-  <td style="text-align:center;vertical-align:top"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>`;
+  <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>`;
 const today = () => { const [y, m, dd] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 export const signImg = (s: Sign | null | undefined) => (s?.img ? `<img src="${s.img}" alt="" style="max-height:66px;max-width:190px">` : '');
 export const signCol = (title: string, hint: string, inner: string, name: string, s: Sign | null | undefined, w: number) =>

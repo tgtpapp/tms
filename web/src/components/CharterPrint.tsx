@@ -84,7 +84,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
 
   const signA = (c: Company) => <div className="sign-box sign-stack">{stamp && c.seal && <img src={c.seal} alt="" />}{c.sign && <img src={c.sign} alt="" />}</div>;
   const nameA = (c: Company) => (c.signName ? <b>{c.director}</b> : null);
-  const quocHieu = <div className="c"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><div><b><u>Độc lập - Tự do - Hạnh phúc</u></b></div></div>;
+  const quocHieu = <div className="c"><b className="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><div><b><u>Độc lập - Tự do - Hạnh phúc</u></b></div></div>;
 
   return (
     <div className="lenh-overlay">

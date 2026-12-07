@@ -119,9 +119,9 @@ export const missing = (d: DayData) => d.rows.filter((r) => !r.veh || !r.d1)
   .map((r) => `${r.time} ${r.route.replace(/^Tuyến cố định: /, '')}${r.veh ? ` (${r.veh.plate})` : ''}: thiếu ${[!r.veh && 'xe', !r.d1 && 'lái xe'].filter(Boolean).join(' và ')}`);
 
 const head = (d: DayData, title: string, sub: string) => `
-  <table style="width:100%;border-collapse:collapse"><tr>
+  <table class="quoc-hieu-tbl" style="width:100%;border-collapse:collapse"><tr>
     <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(d.company.name.toUpperCase())}</b><br><span style="font-size:12pt">${esc(d.company.address)}</span></td>
-    <td style="text-align:center;vertical-align:top"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td>
+    <td style="text-align:center;vertical-align:top"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td>
   </tr></table>
   <h2 style="text-align:center;margin:12px 0 2px;font-size:14pt">${title}</h2><div style="text-align:center;margin-bottom:10px">${sub}</div>`;
 const longDay = (day: string) => { const [y, m, dd] = day.split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };

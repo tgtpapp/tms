@@ -29,17 +29,23 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// Báo có bản mới: so tệp chạy chính của trang đang mở với bản đang đăng (mỗi 2 phút và khi quay lại tab)
+// Báo có bản mới: hiện thanh "Tải lại" (một lần mỗi phiên trang)
+let updateShown = false;
+const showUpdateBar = () => {
+  if (updateShown) return;
+  updateShown = true;
+  const bar = document.createElement('div');
+  bar.className = 'update-bar';
+  bar.innerHTML = 'Đã có bản cập nhật mới. <button type="button">Tải lại</button>';
+  bar.querySelector('button')?.addEventListener('click', () => window.location.reload());
+  document.body.appendChild(bar);
+};
+
+// So tệp chạy chính của trang đang mở với bản đang đăng (mỗi 2 phút và khi quay lại tab)
 if (import.meta.env.PROD) {
-  let shown = false;
   const check = async () => {
-    if (shown || !(await newVersionAvailable())) return;
-    shown = true;
-    const bar = document.createElement('div');
-    bar.className = 'update-bar';
-    bar.innerHTML = 'Đã có bản cập nhật mới. <button type="button">Tải lại</button>';
-    bar.querySelector('button')?.addEventListener('click', () => window.location.reload());
-    document.body.appendChild(bar);
+    if (updateShown || !(await newVersionAvailable())) return;
+    showUpdateBar();
   };
   setInterval(() => void check(), 120000);
   // App cài trên điện thoại (nhất là iPhone) mở lại từ nền KHÔNG tải lại trang → vẫn chạy bản cũ dù đã có bản sửa.
@@ -55,7 +61,16 @@ if (import.meta.env.PROD) {
   });
 }
 
-// Khung ứng dụng dùng được khi mất mạng (chỉ bản đăng thật)
+// Khung ứng dụng dùng được khi mất mạng (chỉ bản đăng thật). Sw.js đổi theo bản build → trình duyệt cài bản mới;
+// khi bản mới cài xong mà trang đang có service worker cũ, báo "Tải lại" để tệp JS mới được nạp.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(); });
+      });
+      setInterval(() => void reg.update().catch(() => undefined), 120000);
+    }).catch(() => undefined);
+  });
 }

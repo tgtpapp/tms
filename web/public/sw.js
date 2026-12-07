@@ -1,10 +1,14 @@
 // Lưu khung ứng dụng để mở được khi mất mạng (bán vé ngoại tuyến).
 // Trang: lấy mạng trước, mất mạng thì dùng bản đã lưu. Tệp /assets/* có mã băm: lưu một lần.
 // Không lưu dữ liệu API (Supabase ở tên miền khác).
-const CACHE = 'tms-khung-v3';
+// BUILD_ID được thay bằng mã bản build khi đóng gói (vite.config.ts): mỗi lần đăng bản mới, tệp này đổi nội dung
+// nên trình duyệt cài lại service worker; bản cũ nhường ngay (skipWaiting), tab đang mở nhận bản mới (clients.claim).
+const BUILD_ID = '__BUILD_ID__';
+const CACHE = `tms-khung-${BUILD_ID}`;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).then(() => self.skipWaiting()));
+  // Mất mạng lúc cài thì vẫn nhường quyền ngay; khung app sẽ lưu ở lần mở sau
+  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(() => undefined).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

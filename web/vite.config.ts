@@ -1,5 +1,31 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Mã bản build: mã commit (CI có GITHUB_SHA) hoặc thời điểm build. Mỗi bản đăng khác mã → tệp và sw.js đổi, trình duyệt không dùng bản cũ. */
+const BUILD_ID = (process.env.GITHUB_SHA ?? '').slice(0, 10) || Date.now().toString(36);
+
+/** Phiên bản cho tệp nhúng trong index.html (?v=…), đóng dấu sw.js sau khi build, và meta chống cache. */
+function cacheVersion(build: string): Plugin {
+  return {
+    name: 'tms-cache-version', apply: 'build',
+    transformIndexHtml(html) {
+      return html
+        .replace('src="/tai-lai.js"', `src="/tai-lai.js?v=${build}"`)
+        .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta name="tms-build" content="${build}" />`);
+    },
+    writeBundle(opts) {
+      // public/sw.js được chép vào thư mục build trước bước này: đóng dấu mã bản build vào đó
+      const dir = opts.dir ?? 'dist';
+      const file = join(dir, 'sw.js');
+      if (!existsSync(file)) return;
+      const src = readFileSync(file, 'utf-8');
+      if (!src.includes('__BUILD_ID__')) throw new Error('sw.js thiếu chỗ đóng dấu __BUILD_ID__');
+      writeFileSync(file, src.replaceAll('__BUILD_ID__', build));
+    },
+  };
+}
 
 /** Tệp cài app (PWA): tên app lấy từ cấu hình VITE_APP_NAME; nhận ảnh chia sẻ từ Zalo / thư viện ảnh (share_target). */
 function manifest(name: string): Plugin {
@@ -49,9 +75,13 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
 /
   Cache-Control: no-cache
 /index.html
-  Cache-Control: no-cache
+  Cache-Control: no-cache, no-store, must-revalidate
 /tai-lai.js
   Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
 `;
   return {
     name: 'tms-security', apply: 'build',
@@ -63,7 +93,7 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '')],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID)],
     build: {
       outDir: 'dist',
       sourcemap: true,

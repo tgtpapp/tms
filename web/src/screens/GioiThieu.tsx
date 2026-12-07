@@ -1,5 +1,5 @@
 // Giới thiệu nhà xe (trong app): hồ sơ "Về chúng tôi" dựng từ số liệu thật trong app, khâu trước khi đón khách, liên hệ. Chưa công khai ra ngoài.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { type Dir } from '../lib/routes';
@@ -107,8 +107,83 @@ function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; 
   return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
 }
 
-export function GioiThieuScreen() {
+const VIDEO_BUCKET = 'gioi-thieu';
+const VIDEO_MAX_MB = 100;
+
+/** Video giới thiệu: tải lên, xem, xóa. Tệp nằm trong bucket riêng của nhà xe; quyền ghi do RLS kiểm tra. */
+function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
+  const path = `${tenantId}/gioi-thieu-60s.mp4`;
+  const [url, setUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const r = await supabase.storage.from(VIDEO_BUCKET).createSignedUrl(path, 3600);
+    setUrl(r.error || !r.data ? null : r.data.signedUrl);
+    setLoading(false);
+  }, [path]);
+
+  useEffect(() => { if (tenantId) void load(); }, [tenantId, load]);
+
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.type !== 'video/mp4') { setMsg('Chỉ nhận tệp MP4.'); return; }
+    if (f.size > VIDEO_MAX_MB * 1024 * 1024) { setMsg(`Tệp quá ${VIDEO_MAX_MB} MB.`); return; }
+    setBusy('Đang tải lên…'); setMsg('');
+    try {
+      const up = await supabase.storage.from(VIDEO_BUCKET).upload(path, f, { upsert: true, contentType: 'video/mp4' });
+      if (up.error) throw up.error;
+      await load();
+      setMsg('Đã lưu video.');
+    } catch (e) {
+      setMsg(errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Xóa video giới thiệu? Không thể hoàn tác.')) return;
+    setBusy('Đang xóa…'); setMsg('');
+    try {
+      const r = await supabase.storage.from(VIDEO_BUCKET).remove([path]);
+      if (r.error) throw r.error;
+      setUrl(null);
+      setMsg('Đã xóa video.');
+    } catch (e) {
+      setMsg(errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <section className="gt-card">
+      <h3>Video giới thiệu</h3>
+      {loading ? <p className="muted small">Đang tải…</p>
+        : url ? <video className="gt-video" controls preload="metadata" src={url} />
+        : <p className="muted small">Chưa có video.</p>}
+      {canManage ? (
+        <div className="gt-video-act">
+          <label className="btn small">
+            Tải video lên (MP4, tối đa {VIDEO_MAX_MB} MB)
+            <input type="file" accept="video/mp4" hidden disabled={!!busy}
+                   onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {url ? <button type="button" className="btn small" disabled={!!busy} onClick={() => void remove()}>Xóa video</button> : null}
+        </div>
+      ) : null}
+      {busy ? <p className="muted small">{busy}</p> : null}
+      {msg ? <p className="muted small">{msg}</p> : null}
+    </section>
+  );
+}
+
+export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
   const brand = useBrand();
+  const [view, setView] = useState<'gt' | 'video'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
   const [err, setErr] = useState('');
 
@@ -139,6 +214,12 @@ export function GioiThieuScreen() {
         </div>
       </section>
 
+      <div className="gt-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={view === 'gt'} className={view === 'gt' ? 'on' : ''} onClick={() => setView('gt')}>Giới thiệu</button>
+        <button type="button" role="tab" aria-selected={view === 'video'} className={view === 'video' ? 'on' : ''} onClick={() => setView('video')}>Video</button>
+      </div>
+
+      {view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} /> : <>
       {err ? <p className="nsx-expired">{err}</p> : null}
 
       <section className="gt-card gt-about">
@@ -173,6 +254,7 @@ export function GioiThieuScreen() {
           ))}
         </section>
       ) : null}
+      </>}
     </div>
   );
 }

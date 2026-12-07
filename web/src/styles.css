@@ -2687,6 +2687,11 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-step-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent); }
 .gt-step p { margin: 4px 0 0; }
 .gt-about p { margin: 0 0 10px; line-height: 1.7; }
+.gt-tabs { display: flex; gap: 6px; }
+.gt-tabs button { border: 1px solid var(--line, #e3e7e5); background: var(--surface, #fff); border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; }
+.gt-tabs button.on { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
+.gt-video { display: block; width: 100%; border-radius: 12px; background: #000; }
+.gt-video-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .gt-about p:last-child { margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   .gt-hero, .gt-card, .gt-step { animation: none; }

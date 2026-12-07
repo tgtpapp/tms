@@ -1,6 +1,5 @@
 import { dirName } from '../lib/routes';
-import { TripColorPicker } from '../components/TripColorPicker';
-import { tripColorVars, useTripColorCfg } from '../lib/tripColor';
+import { TRIP_COLOR_VARS } from '../lib/tripColor';
 import { applyFilter, GridView, RouteFilterBar, useBoardFilter, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
 import { ScheduleImport } from '../components/ScheduleImport';
@@ -392,7 +391,6 @@ function Schedules(props: Ctx) {
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, ends, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
-  const tcCfg = useTripColorCfg();   // màu thẻ giờ chạy (Giao diện của tôi)
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
   const { f, setF, view, setView, showHuy, setShowHuy } = useBoardFilter();
@@ -486,7 +484,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       )}
 
       <RouteFilterBar routes={routes} trips={visible} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} showHuy={showHuy} setShowHuy={setShowHuy} onGroups={setGroups} />
-      {view === 'ds' && <TripColorPicker />}
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <>
@@ -517,7 +514,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           const ok = t.status === 'mo' && !!veh && !!d1;
           const label = `${hhmm(t.depart_at)} ${dirName(routes.find((r) => r.id === t.route_id), t.direction)}`;
           return (
-            <li key={t.id} className={`item tcard${t.status === 'huy' ? ' off' : ''}`} style={tripColorVars(tcCfg, t.route_id, t.direction, hhmm(t.depart_at))}>
+            <li key={t.id} className={`item tcard${t.status === 'huy' ? ' off' : ''}`} style={TRIP_COLOR_VARS}>
               <div className="tcard-l"><b>{hhmm(t.depart_at)}</b><small>– {hhmm(t.arrive_at)}</small></div>
               <div className="tcard-r">
               <div className="item-head">

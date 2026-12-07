@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
 async function pickDay(page: Page, iso: string) {
@@ -7,6 +7,33 @@ async function pickDay(page: Page, iso: string) {
   const btn = page.getByRole('button', { name: `Ngày ${d}/${m}/${y}` });
   if (await btn.count() === 0) await page.getByRole('button', { name: 'Tháng sau' }).click();
   await btn.click();
+}
+
+/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+async function moMenu(page: Page) {
+  const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
+  await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
+    const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
+    const dom = await page.evaluate(() => {
+      const nav = document.querySelector<HTMLElement>('.mtab-bar');
+      const side = document.querySelector<HTMLElement>('.sidebar');
+      const an = nav ? nav.closest('[aria-hidden="true"],[inert]') : null;
+      return {
+        w: window.innerWidth, navCo: !!nav, navDisplay: nav ? getComputedStyle(nav).display : '-',
+        navVis: nav ? getComputedStyle(nav).visibility : '-', navAnCha: !!an,
+        sideDisplay: side ? getComputedStyle(side).display : '-', bodyClass: document.body.className,
+      };
+    }).catch((e: unknown) => ({ loi: String(e) }));
+    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề: ${tieu.slice(0, 8).join(' | ') || '(không có)'}. DOM: ${JSON.stringify(dom)}`);
+  });
+  await menu.click();
+}
+
+/** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
+async function mo(page: Page, name: string) {
+  await moMenu(page);
+  // Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
+  await page.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
 }
 
 async function login(page: Page, phone: string, password: string) {
@@ -54,18 +81,18 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
-  await page.getByRole('button', { name: 'Người dùng', exact: true }).click();
+  await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Thêm người dùng' })).toBeVisible();
 
   // 4. Tạo chi nhánh
-  await page.getByRole('button', { name: 'Chi nhánh & phòng vé' }).click();
+  await mo(page, 'Chi nhánh & phòng vé');
   await page.getByLabel('Mã', { exact: true }).fill('HN');
   await page.getByLabel('Tên', { exact: true }).fill('Hố Nai');
   await page.getByRole('button', { name: 'Thêm chi nhánh' }).click();
   await expect(page.getByRole('heading', { name: 'Chi nhánh (1)' })).toBeVisible();
 
   // 5. Tạo nhân viên bán vé
-  await page.getByRole('button', { name: 'Người dùng' }).click();
+  await mo(page, 'Người dùng');
   await page.getByLabel('Họ tên', { exact: true }).fill('Nhân viên bán vé');
   await page.getByLabel('Số điện thoại', { exact: true }).fill('0902000002');
   await page.getByLabel('Mật khẩu ban đầu').fill('nv1234');
@@ -86,7 +113,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng cửa sổ' }).click();
 
   // 5b. Cấu hình bán vé: mặc định 5 phút → đổi 7 phút
-  await page.getByRole('button', { name: 'Cấu hình', exact: true }).click();
+  await mo(page, 'Cấu hình');
   await page.getByRole('tab', { name: 'Bán vé', exact: true }).click();
   await expect(page.getByLabel('Giữ ghế tại quầy (phút)')).toHaveValue('5');
   await page.getByLabel('Giữ ghế tại quầy (phút)').fill('7');
@@ -94,7 +121,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã lưu cấu hình bán vé')).toBeVisible();
 
   // 5c. Tạo vai trò tùy chỉnh
-  await page.getByRole('button', { name: 'Vai trò', exact: true }).click();
+  await mo(page, 'Vai trò');
   await page.getByLabel('Nhóm mới').fill('Thu ngân');
   await page.getByRole('button', { name: '+ Tạo nhóm' }).click();
   await expect(page.getByText('Đã tạo nhóm Thu ngân')).toBeVisible();
@@ -107,7 +134,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã lưu quyền nhóm Thu ngân')).toBeVisible();
 
   // 5e. Tuyến: 3 điểm dừng, tuyến Hố Nai – Vũng Tàu, giá toàn tuyến + giá chặng
-  await page.getByRole('button', { name: 'Tuyến', exact: true }).click();
+  await mo(page, 'Tuyến');
   for (const [code, name, kind] of [['HN', 'BX Hố Nai', 'Bến xe'], ['BR', 'Bà Rịa', 'Điểm đón trả']]) {
     await page.getByLabel('Mã điểm').fill(code);
     await page.getByLabel('Tên điểm').fill(name);
@@ -154,7 +181,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Giá toàn tuyến: 150.000 đ')).toBeVisible();
 
   // 5f. Loại xe giường nằm + vẽ sơ đồ ghế bằng "Tạo nhanh", đánh dấu chỗ ưu tiên
-  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await mo(page, 'Xe');
   await page.getByLabel('Mã loại xe').fill('GN6');
   await page.getByLabel('Tên loại xe').fill('Giường nằm 6 chỗ');
   await page.getByLabel('Kiểu xe').selectOption({ label: 'Giường nằm' });
@@ -277,7 +304,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // 5i. Lái xe: tải CCCD mặt trước + mặt sau, nhập tay (CI không có AI), có ngày vào công ty
-  await page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true }).click();
+  await mo(page, 'Lái xe & nhân viên');
   await page.getByLabel('Tải ảnh CCCD – Mặt trước').setInputFiles(pngCccd);
   await page.getByLabel('Tải ảnh CCCD – Mặt sau').setInputFiles(pngCccd);
   await expect(page.getByText('Chưa cấu hình AI đọc giấy tờ, vui lòng nhập tay')).toBeVisible();
@@ -404,7 +431,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.nsx-emp').getByRole('img', { name: 'Ảnh Nguyễn Văn Tài' })).toBeVisible();
 
   // 5j4. Văn bản: cấp số tự động 001 trở đi, mỗi loại 1 dãy; xem trước bản in
-  await page.getByRole('button', { name: 'Văn bản', exact: true }).click();
+  await mo(page, 'Văn bản');
   await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="cong_van"]').click();
   await page.getByLabel('Trích yếu (V/v …)').fill('đăng ký khai thác tuyến');
   await page.getByLabel('Kính gửi (mỗi dòng một nơi)').fill('Sở Xây dựng Đồng Nai');
@@ -471,14 +498,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(vb.getByText(/Chấm dứt hợp đồng lao động và giải quyết cho nghỉ việc/)).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // 5j5. Cấu hình › Đóng BHXH & lương chuyển khoản theo tháng: nhập xong tự lưu, mở lại vẫn còn
-  await page.getByRole('button', { name: 'Cấu hình', exact: true }).click();
+  await mo(page, 'Cấu hình');
   await page.getByRole('tab', { name: 'Lương', exact: true }).click();
   await page.getByLabel('Đóng BHXH Nguyễn Văn Tài').check();
   await page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài').fill('7000000');
   await expect(page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài')).toHaveValue('7.000.000');
   await expect(page.locator('.pay-bar').getByText('Đã lưu', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Văn bản', exact: true }).click();
-  await page.getByRole('button', { name: 'Cấu hình', exact: true }).click();
+  await mo(page, 'Văn bản');
+  await mo(page, 'Cấu hình');
   await page.getByRole('tab', { name: 'Lương', exact: true }).click();
   await expect(page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài')).toHaveValue('7.000.000');
   await expect(page.getByLabel('Đóng BHXH Nguyễn Văn Tài')).toBeChecked();
@@ -492,13 +519,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('dialog').getByRole('button', { name: 'Khôi phục', exact: true }).click();
   await expect(page.getByText('Dữ liệu đang đủ, không có dòng nào cần khôi phục')).toBeVisible({ timeout: 60000 });
   // 5j5b. Bảng chấm công (như app cũ): lái xe chưa có chuyến nằm ở nhóm "Lái xe chưa có lịch chạy", Lương CK lấy từ bảng tháng
-  await page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true }).click();
+  await mo(page, 'Lái xe & nhân viên');
   await page.getByRole('tab', { name: 'Bảng chấm công', exact: true }).click();
   await expect(page.getByRole('heading', { name: /^Bảng chấm công tháng/ })).toBeVisible();
   await expect(page.locator('table.cc').getByText('Lái xe chưa có lịch chạy')).toBeVisible();
   await expect(page.locator('table.cc tr', { hasText: 'Nguyễn Văn Tài' }).getByText('7.000.000')).toBeVisible();
   // 5j5c. Giám sát ATGT: ghi sự việc, đóng là vi phạm (tự ghi lý lịch lái xe), báo cáo tháng tự tổng hợp
-  await page.getByRole('button', { name: 'Giám sát ATGT', exact: true }).click();
+  await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();
   await page.getByLabel('Lái xe liên quan').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Nội dung sự việc').fill('Vượt tốc độ 92/80 km/h trên QL51');
@@ -514,7 +541,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(bc.getByText(/BẢNG TỔNG HỢP VI PHẠM\/CẢNH BÁO/)).toBeVisible();
   await bc.getByRole('button', { name: 'Đóng', exact: true }).click();
   // 5j5c2. Sửa chữa: hạng mục có ĐVT; ô nhập cân đối trên điện thoại và máy tính (không tràn, đủ rộng)
-  await page.getByRole('button', { name: 'Sửa chữa', exact: true }).click();
+  await mo(page, 'Sửa chữa');
   await page.getByRole('button', { name: '+ Phiếu sửa chữa' }).click();
   const rl = page.locator('.rep-line:not(.rep-head)').first();
   await page.getByLabel('Nội dung 1').fill('THAY NHỚT');
@@ -565,7 +592,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByLabel('ĐVT 1')).toHaveValue('LÍT');
   await page.getByRole('button', { name: 'Thôi' }).click();
   // 5j5c3. Scan tài liệu: ảnh tờ giấy trắng chụp nghiêng trên nền tối → tự nhận khung, nắn phẳng, xoay, xuất PDF A4 1 trang, in, AI đọc chữ
-  await page.getByRole('button', { name: 'Scan tài liệu', exact: true }).click();
+  await mo(page, 'Scan tài liệu');
   const giay = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
     const g = c.getContext('2d')!; g.fillStyle = '#3b3027'; g.fillRect(0, 0, 1200, 900);
@@ -600,7 +627,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('dialog').getByRole('button', { name: /Đóng/ }).first().click();
   await page.screenshot({ path: 'test-results/scan-dien-thoai.png', fullPage: true });
   // 5j5d. Nhiên liệu: giá Petrolimex, nhập bồn tự lưu + in phiếu 80mm, in sổ
-  await page.getByRole('button', { name: 'Nhiên liệu', exact: true }).click();
+  await mo(page, 'Nhiên liệu');
   await expect(page.getByText('Giá bán lẻ Petrolimex vùng 1')).toBeVisible();
   await page.getByRole('button', { name: '+ Nhập bồn' }).click();
   await page.getByLabel('Số lít').fill('1000');
@@ -613,7 +640,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.locator('.paper-top').getByRole('button', { name: 'Đóng', exact: true }).click();
   // 5j6. Hợp đồng lao động: lập HĐ, số 001 tự cấp, lương lấy từ lương chuyển khoản của tháng bắt đầu (sửa được), xem bản in
   const thang = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
-  await page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true }).click();
+  await mo(page, 'Lái xe & nhân viên');
   await page.getByRole('tab', { name: 'Hợp đồng lao động', exact: true }).click();
   await page.getByRole('button', { name: 'Lập HĐ Nguyễn Văn Tài' }).click();
   await page.getByLabel('Từ ngày', { exact: true }).fill(`${thang}-01`);
@@ -638,7 +665,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
 
   // 5k. Điều hành: thêm nốt 07:00 → tự tạo chuyến; xếp xe + lái xe (có cảnh báo → ghi lý do)
-  await page.getByRole('button', { name: 'Điều hành', exact: true }).click();
+  await mo(page, 'Điều hành');
   // Nhập lịch dán từ Vexere: đọc tuyến / giờ / xe / lái xe, xem trước (chưa có chuyến → tạo chuyến mới), không áp dụng
   await page.getByRole('button', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
   const vxDay = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -674,7 +701,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
 
   // 5l. In lệnh vận chuyển: cấu hình hậu tố TGTP, bấm "In lệnh" → bản in đúng mẫu, số lệnh theo quy ước
-  await page.getByRole('button', { name: 'Cấu hình', exact: true }).click();
+  await mo(page, 'Cấu hình');
   await page.getByLabel('Tên pháp lý (theo đăng ký kinh doanh)').fill('Công ty TNHH MTV Tường Gia Thịnh Phát');
   await page.getByLabel('Số CCCD giám đốc').fill('031073026942');
   await page.getByLabel('Số GPKD vận tải').fill('1265/GPKDVT');
@@ -689,7 +716,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Họ tên người ký lệnh').fill('Hà Văn Thịnh');
   await page.getByRole('button', { name: 'Lưu cấu hình lệnh vận chuyển' }).click();
   await expect(page.getByText('Đã lưu cấu hình lệnh vận chuyển')).toBeVisible();
-  await page.getByRole('button', { name: 'Điều hành', exact: true }).click();
+  await mo(page, 'Điều hành');
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'In lệnh 07:00 Hố Nai – Vũng Tàu' }).click();
   // lệnh 4 lượt: lượt đi 1 là chuyến đang chọn (lấy theo lịch xếp), chỉnh tay giờ lượt về 1 rồi cấp
@@ -711,12 +738,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText(/Lệnh số 0700-\d{8}-345\/LVC-TGTP/).first()).toBeVisible();
 
   // 5m. Bán vé: gắn loại xe cho nốt → bán vé ngày mai ghế A01, thu tiền mặt, in vé, danh sách khách
-  await page.getByRole('button', { name: 'Điều hành', exact: true }).click();
+  await mo(page, 'Điều hành');
   await page.getByLabel('Tuyến lịch chạy').selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await page.getByLabel('Loại xe nốt 07:00').selectOption({ label: 'Giường nằm 6 chỗ' });
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 0 chuyến')).toBeVisible();
-  await page.getByRole('button', { name: 'Bán vé', exact: true }).click();
+  await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await page.getByRole('button', { name: 'Chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
@@ -786,16 +813,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   const len = Number(pg![1]);
   expect(len).toBeGreaterThan(40);
   expect(len).toBeLessThan(250);                                  // không kéo giấy dài cố định
+  // page.pdf() và nút "In lại" (window.print) có thể đưa viewport về 1280px (CI đo: sau đó sidebar hiện, thanh tab dưới đáy ẩn).
+  // Lưu viewport điện thoại và khôi phục bằng hai bước (Playwright cache kích thước đã đặt, đặt lại đúng số cũ là no-op).
+  const vp = devices['Pixel 7'].viewport!;
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  await page.setViewportSize({ width: vp.width, height: vp.height + 1 });
+  await page.setViewportSize(vp);
+  expect(await page.evaluate(() => window.innerWidth)).toBe(vp.width);
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
   expect(boxes.length).toBe(1);                                   // 1 phiếu = 1 trang, không trang trắng
   expect(Math.abs(boxes[0]![0] - 226.77)).toBeLessThan(2);        // rộng 80mm
-  expect(Math.abs(boxes[0]![1] - (len * 72) / 25.4)).toBeLessThan(2);   // dài đúng chiều dài đã tính
+  // dài đúng chiều dài đã tính (thông báo ghi số liệu để chẩn đoán khi lệch)
+  expect(Math.abs(boxes[0]![1] - (len * 72) / 25.4), `PDF cao ${boxes[0]![1]}pt, len ${len}mm = ${((len * 72) / 25.4).toFixed(1)}pt, boxes ${JSON.stringify(boxes)}`).toBeLessThan(2);
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(page.getByRole('button', { name: /^In phiếu / })).toHaveCount(1);
 
   // 5n. Chuyển khoản QR, nhân viên xác nhận thủ công
-  await page.getByRole('button', { name: 'Cấu hình', exact: true }).click();
+  await mo(page, 'Cấu hình');
   await expect(page.getByRole('button', { name: 'Đọc lại Giấy phép kinh doanh vận tải' })).toBeDisabled();   // chưa có ảnh
 
   // 5m2. Nhập dữ liệu từ app cũ (file sao lưu .json): xem trước → nhập → nhập lại không trùng; khóa trong file bị bỏ qua
@@ -822,7 +856,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Tên chủ tài khoản').fill('CONG TY TNHH TUONG GIA THINH PHAT');
   await page.getByRole('button', { name: 'Lưu tài khoản nhận' }).click();
   await expect(page.getByText('Đã lưu tài khoản nhận chuyển khoản')).toBeVisible();
-  await page.getByRole('button', { name: 'Bán vé', exact: true }).click();
+  await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await page.getByRole('button', { name: 'Chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
@@ -888,7 +922,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: /Vé chờ gửi/ })).toHaveCount(0);
 
   // 5r2. Lưu trữ hồ sơ: thêm năm, tạo cây thư mục mẫu, thêm liên kết có hạn (chưa kết nối Drive → không tải tệp được)
-  await page.getByRole('button', { name: 'Lưu trữ hồ sơ', exact: true }).click();
+  await mo(page, 'Lưu trữ hồ sơ');
   await expect(page.getByText(/Chưa kết nối Google Drive nên chưa tải tệp lên được/)).toBeVisible();
   await page.getByRole('button', { name: '+ Năm' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Thêm năm' }).click();
@@ -906,12 +940,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText(/Còn (19|20) ngày/)).toBeVisible();
 
   // 5s. Không còn thẻ "Chữ ký của tôi" (chữ ký, ảnh đại diện do quản lý nhân sự cập nhật trong hồ sơ)
-  await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
+  await mo(page, 'Tài khoản của tôi');
   await expect(page.getByRole('heading', { name: 'Chữ ký của tôi' })).toHaveCount(0);
 
   // 5m. Lái xe báo đổ dầu từ app (như app cũ). Thử bằng cách gắn tài khoản chủ vào hồ sơ lái xe Nguyễn Văn Tài:
   // chọn ảnh → (CI không có AI) nhập tay → gửi → Nhiên liệu thấy phiếu chờ duyệt → duyệt thành phiếu đổ ngoài
-  await page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true }).click();
+  await mo(page, 'Lái xe & nhân viên');
   // Bấm "Sửa" là vào sửa luôn toàn bộ hồ sơ
   await page.getByRole('button', { name: 'Xem hồ sơ Nguyễn Văn Tài', exact: true }).click();
   await page.getByRole('dialog', { name: 'Hồ sơ Nguyễn Văn Tài' }).getByRole('button', { name: 'Sửa hồ sơ' }).click();
@@ -921,7 +955,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await hsTai.getByRole('button', { name: 'Lưu hồ sơ' }).click();
   await expect(page.getByText(/Đã lưu/).first()).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Việc của tôi', exact: true }).click();
+  await mo(page, 'Việc của tôi');
   // App cài được (đã đổi tên + biểu tượng theo ảnh người đăng nhập), Chrome không báo lỗi cài đặt
   const mf = await page.evaluate(async () => { const r = await fetch('/manifest.webmanifest'); return { ct: r.headers.get('content-type'), j: await r.json() }; });
   expect(mf.j.display).toBe('standalone');
@@ -966,7 +1000,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('tab', { name: 'Trả & hàng' }).click();
   await expect(page.getByText('Không có hàng gửi.')).toBeVisible();
-  await page.getByRole('button', { name: 'Nhiên liệu', exact: true }).click();
+  await mo(page, 'Nhiên liệu');
   const cho = page.getByRole('region', { name: 'Phiếu đổ dầu lái xe gửi chờ duyệt' });
   await expect(cho.getByText('⛽ 1 phiếu đổ dầu lái xe gửi qua app đang chờ duyệt')).toBeVisible();
   await cho.getByRole('button', { name: 'Xem, duyệt' }).click();
@@ -975,40 +1009,41 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(cho).toHaveCount(0);
 
   // 5d. Nhật ký thao tác ghi lại việc sửa cấu hình
-  await page.getByRole('button', { name: 'Nhật ký', exact: true }).click();
+  await mo(page, 'Nhật ký');
   await page.getByLabel('Lọc theo loại').selectOption({ label: 'Cấu hình' });
   await expect(page.getByText('Sửa Cấu hình').first()).toBeVisible();
   await page.getByLabel('Lọc theo loại').selectOption({ label: 'Sơ đồ ghế' });
   await expect(page.getByText('Sửa Sơ đồ ghế').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
+  await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
 
   // 6. Nhân viên đăng nhập: thấy chi nhánh, không có mục Người dùng, không thêm được chi nhánh
   await login(page, '0902000002', 'nv1234');
-  await page.getByRole('button', { name: 'Chi nhánh & phòng vé', exact: true }).click();
+  await mo(page, 'Chi nhánh & phòng vé');
   await expect(page.getByRole('heading', { name: 'Chi nhánh (1)' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Người dùng' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Thêm chi nhánh' })).toHaveCount(0);
+  // Các mục quản trị kiểm trong màn Menu (trên điện thoại mục không nằm trên thanh tab)
+  await moMenu(page);
+  await expect(page.getByRole('button', { name: 'Người dùng' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cấu hình', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nhật ký', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Tuyến', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true })).toHaveCount(0);
+  await mo(page, 'Tuyến');
   await expect(page.getByText('Hố Nai – Vũng Tàu', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm tuyến' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await mo(page, 'Xe');
   await expect(page.getByText('Giường nằm 6 chỗ', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm loại xe' })).toHaveCount(0);
   await expect(page.getByText('51B-123.45').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm xe' })).toHaveCount(0);
-  // Nhóm Bán vé không có ô "Lái xe & nhân viên: Xem" → không có mục này; có "Báo cáo: Xem" riêng → có mục Báo cáo
-  await expect(page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Điều hành', exact: true }).click();
+  await mo(page, 'Điều hành');
   await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lưu lịch chạy' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Xếp xe/ })).toHaveCount(0);
 
   // 6b. Khóa chạm ở Giải trí: lớp phủ trong suốt (không che tối màn hình), thanh vuốt nằm sát đáy cho dễ vuốt
-  await page.getByRole('button', { name: 'Giải trí', exact: true }).click();
+  await mo(page, 'Giải trí');
   await page.getByRole('button', { name: 'Khóa chạm' }).click();
   const khoa = page.getByRole('dialog', { name: 'Khóa chống chạm' });
   await expect(khoa).toBeVisible();
@@ -1030,7 +1065,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(khoa).toHaveCount(0);
 
   // 7. Sai mật khẩu
-  await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
+  await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await login(page, '0902000002', 'sai-mat-khau');
   await expect(page.getByText('Sai mã nhà xe, số điện thoại hoặc mật khẩu')).toBeVisible();
@@ -1041,15 +1076,15 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Số điện thoại', { exact: true }).fill('0903000003');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('chub123');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await page.getByRole('button', { name: 'Người dùng', exact: true }).click();
+  await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Người dùng (1)' })).toBeVisible();
-  await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
+  await mo(page, 'Tài khoản của tôi');
   await expect(page.getByText(/^Nhà xe B · Chủ nhà xe B$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Chi nhánh & phòng vé' }).click();
+  await mo(page, 'Chi nhánh & phòng vé');
   await expect(page.getByRole('heading', { name: 'Chi nhánh (0)' })).toBeVisible();
 
   // 9. Máy nhớ mã nhà xe: đăng xuất ra vẫn hiện sẵn mã nha-xe-b
-  await page.getByRole('button', { name: 'Tài khoản của tôi' }).click();
+  await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await expect(page.getByLabel('Mã nhà xe', { exact: true })).toHaveValue('nha-xe-b');
   // 10. Cài app vào máy (như app cũ): trình duyệt chưa mời cài thì hiện hướng dẫn theo loại máy

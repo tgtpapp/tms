@@ -14,7 +14,17 @@ async function moMenu(page: Page) {
   const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
   await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
     const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
-    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề đang hiện: ${tieu.slice(0, 8).join(' | ') || '(không có)'}`);
+    const dom = await page.evaluate(() => {
+      const nav = document.querySelector<HTMLElement>('.mtab-bar');
+      const side = document.querySelector<HTMLElement>('.sidebar');
+      const an = nav ? nav.closest('[aria-hidden="true"],[inert]') : null;
+      return {
+        w: window.innerWidth, navCo: !!nav, navDisplay: nav ? getComputedStyle(nav).display : '-',
+        navVis: nav ? getComputedStyle(nav).visibility : '-', navAnCha: !!an,
+        sideDisplay: side ? getComputedStyle(side).display : '-', bodyClass: document.body.className,
+      };
+    }).catch((e: unknown) => ({ loi: String(e) }));
+    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề: ${tieu.slice(0, 8).join(' | ') || '(không có)'}. DOM: ${JSON.stringify(dom)}`);
   });
   await menu.click();
 }

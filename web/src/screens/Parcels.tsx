@@ -11,6 +11,7 @@ import { fmtDate, today } from '../components/Documents';
 import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { zaloKick } from '../lib/zalo';
+import { sumBy } from '../lib/figures';
 
 type Status = 'nhan' | 'tren_xe' | 'den' | 'giao' | 'huy';
 export interface Shipment {
@@ -421,7 +422,7 @@ function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: strin
       <p className="muted small qs-sum">
         {short ? 'Nhập ít nhất 3 số điện thoại hoặc 2 chữ của tên.'
           : hits === null ? 'Đang tìm…'
-          : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> phiếu · tổng cước {money(shown.filter((x) => x.status !== 'huy').reduce((a, x) => a + x.fee, 0))} (không tính phiếu hủy)</>
+          : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> phiếu · tổng cước {money(sumBy(shown.filter((x) => x.status !== 'huy'), (x) => x.fee).total)} (không tính phiếu hủy)</>
           : 'Không có'}
       </p>
       <div className="qs-list">

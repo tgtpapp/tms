@@ -1,6 +1,6 @@
 // Giới thiệu nhà xe (trong app): logo, tên, số liệu lấy từ app (đếm lên khi hiện), tuyến đang chạy, liên hệ.
 // Chuyển động bằng CSS và IntersectionObserver; tắt khi máy bật "giảm chuyển động". Chưa công khai ra ngoài.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { dirName, type Dir } from '../lib/routes';
@@ -90,11 +90,40 @@ function Truck() {
   );
 }
 
+interface Branch { id: string; code: string; name: string; address: string | null; phone: string | null }
+interface Office { id: string; branch_id: string; code: string; name: string; address: string | null; phone: string | null }
+
+/** Các khâu của lái xe trước khi đón và trả khách. Bốn khâu đầu theo checklist trước chuyến. */
+const STEPS: { title: string; text: string }[] = [
+  { title: 'Nhận lệnh điều hành', text: 'Nhận chuyến, tuyến, giờ chạy và nhiệm vụ rõ ràng trước khi rời bến.' },
+  { title: 'Kiểm tra giấy tờ', text: 'Giấy phép lái xe, khám sức khỏe và tập huấn còn hiệu lực; xe đủ đăng ký, kiểm định, bảo hiểm, phù hiệu.' },
+  { title: 'Kiểm tra xe', text: 'Phanh, lốp, lái, đèn, còi; thiết bị giám sát hành trình và camera hoạt động.' },
+  { title: 'Rà soát giờ lái và cảnh báo', text: 'Giờ lái, nghỉ đủ theo quy định; các cảnh báo còn tồn đọng đã được xử lý.' },
+  { title: 'Đón khách', text: 'Đến điểm đón đúng giờ, xếp khách và hàng hóa lên xe gọn gàng.' },
+  { title: 'Trả khách', text: 'Trả khách đúng điểm, bàn giao hàng hóa và kiểm tra xe lần cuối trước khi rời.' },
+];
+
+/** Hiện dần khi cuộn tới; máy bật giảm chuyển động thì hiện luôn */
+function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const el = ref.current;
+    if (shown || !el || typeof IntersectionObserver === 'undefined') { setShown(true); return; }
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { setShown(true); io.disconnect(); } }, { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown]);
+  return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
+}
+
 export function GioiThieuScreen() {
   const brand = useBrand();
   const [stats, setStats] = useState<Stats | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [scheds, setScheds] = useState<Sched[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [offices, setOffices] = useState<Office[]>([]);
   const [err, setErr] = useState('');
   const today = todayVN();
 
@@ -116,7 +145,13 @@ export function GioiThieuScreen() {
           if (q.error) throw q.error;
           sc = (q.data ?? []) as Sched[];
         }
-        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); }
+        const [bq, oq] = await Promise.all([
+          supabase.from('branches').select('id, code, name, address, phone').eq('is_active', true).order('code'),
+          supabase.from('ticket_offices').select('id, branch_id, code, name, address, phone').eq('is_active', true).order('code'),
+        ]);
+        if (bq.error) throw bq.error;
+        if (oq.error) throw oq.error;
+        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); setBranches((bq.data ?? []) as Branch[]); setOffices((oq.data ?? []) as Office[]); }
       } catch (e) {
         if (alive) setErr(errMsg(e));
       }
@@ -199,6 +234,47 @@ export function GioiThieuScreen() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="gt-card">
+        <h3>Phòng vé</h3>
+        <p className="muted small gt-note">Khách đến mua vé và gửi hàng tại các phòng vé dưới đây.</p>
+        {branches.filter((b) => offices.some((o) => o.branch_id === b.id)).map((b) => (
+          <div key={b.id} className="gt-branch">
+            <div className="gt-branch-h"><b>{b.name}</b>{b.address ? <small className="muted">{b.address}</small> : null}</div>
+            <div className="gt-signs">
+              {offices.filter((o) => o.branch_id === b.id).map((o, i) => (
+                <Reveal key={o.id} delay={i * 80} className="gt-sign-wrap">
+                  <div className="gt-sign">
+                    <span className="gt-sign-t">Phòng vé {o.name}</span>
+                    {o.address ? <span className="gt-sign-a">{o.address}</span> : null}
+                    {o.phone ? <span className="gt-sign-p">ĐT {o.phone}</span> : null}
+                    <span className="gt-tags"><i>Bán vé</i><i>Gửi hàng</i></span>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        ))}
+        {branches.length === 0 && !err ? <p className="muted small">Chưa có phòng vé.</p> : null}
+      </section>
+
+      <section className="gt-card">
+        <h3>Trước khi đón khách</h3>
+        <p className="muted small gt-note">Lái xe hoàn tất các khâu này trước mỗi chuyến.</p>
+        <ol className="gt-steps">
+          {STEPS.map((st, i) => (
+            <li key={st.title}>
+              <Reveal delay={i * 90} className="gt-step">
+                <span className="gt-step-n">{i + 1}</span>
+                <div>
+                  <b>{st.title}</b>
+                  <p className="muted small">{st.text}</p>
+                </div>
+              </Reveal>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {brand ? (

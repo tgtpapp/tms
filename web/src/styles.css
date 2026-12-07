@@ -2700,6 +2700,26 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-line { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) {
   .gt-hero, .gt-stat, .gt-routes li, .gt-tt, .gt-road::before, .gt-truck { animation: none !important; }
+  .gt-rv { opacity: 1; transform: none; transition: none; }
   .gt-truck { display: none; }
 .gt-glass { fill: var(--primary); opacity: .55; }
+.gt-rv { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
+.gt-rv.in { opacity: 1; transform: none; }
+.gt-branch { margin-top: 12px; }
+.gt-branch-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.gt-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.gt-sign-wrap { height: 100%; }
+.gt-sign { position: relative; height: 100%; box-sizing: border-box; display: grid; gap: 4px; padding: 14px 14px 12px; border-radius: 10px; background: linear-gradient(180deg, #ffd23f, #f5b400); color: #1b1b1b; box-shadow: 0 4px 0 #b07f00, 0 8px 18px rgba(0, 0, 0, .15); }
+.gt-sign::before { content: ""; position: absolute; left: 50%; top: 100%; width: 6px; height: 14px; margin-left: -3px; background: #555; }
+.gt-sign-t { font-weight: 900; text-transform: uppercase; letter-spacing: .02em; font-size: 1.02rem; line-height: 1.2; }
+.gt-sign-a, .gt-sign-p { font-size: .86rem; opacity: .85; }
+.gt-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.gt-tags i { font-style: normal; font-size: .75rem; font-weight: 700; background: #1b1b1b; color: #ffd23f; border-radius: 999px; padding: 2px 9px; }
+.gt-steps { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 14px; }
+.gt-steps::before { content: ""; position: absolute; left: 17px; top: 18px; bottom: 18px; width: 3px; border-radius: 2px; background: repeating-linear-gradient(180deg, var(--primary) 0 8px, transparent 8px 14px); }
+.gt-steps > li { position: relative; }
+.gt-step { position: relative; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+.gt-step > div { background: var(--surface-2, #f4f6f5); border-radius: 10px; padding: 10px 12px; }
+.gt-step-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent); }
+.gt-step p { margin: 4px 0 0; }
 }

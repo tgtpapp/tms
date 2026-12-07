@@ -2702,7 +2702,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   .gt-hero, .gt-stat, .gt-routes li, .gt-tt, .gt-road::before, .gt-truck { animation: none !important; }
   .gt-rv { opacity: 1; transform: none; transition: none; }
   .gt-bus, .gt-scene-pass, .gt-scene-sign, .gt-ticket, .gt-parcel { animation: none !important; }
-  .gt-bus { left: 8%; }
+  .gt-bus { animation: none !important; transform: none; left: calc(8px + var(--i) * 150px); }
   .gt-scene-pass { left: 6%; }
   .gt-truck { display: none; }
 }
@@ -2713,7 +2713,8 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-road2 { position: relative; height: 92px; margin: 6px 0 4px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #5b6268, #3a3f44); }
 .gt-road2::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 0; border-top: 3px dashed rgba(255, 210, 63, .85); }
 .gt-road-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #e5e7eb; font-size: .85rem; }
-.gt-bus { position: absolute; bottom: 8px; left: -150px; width: 120px; animation: gt-drive 16s linear infinite; will-change: left; }
+.gt-bus { position: absolute; bottom: 8px; left: -150px; width: 120px; animation-name: gt-convoy; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+@keyframes gt-convoy { from { transform: translateX(0); } to { transform: translateX(var(--loop)); } }
 .gt-bus .gt-bus-svg { width: 120px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .35)); }
 .gt-bus.gone { opacity: .55; }
 .gt-bus-tag { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: -4px; white-space: nowrap; display: grid; justify-items: center; background: #ffd23f; color: #1b1b1b; border-radius: 8px; padding: 3px 8px; font-size: .72rem; line-height: 1.25; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }

@@ -23,6 +23,7 @@ import { zaloKick } from '../lib/zalo';
 import { loadUi } from '../lib/theme';
 import { meter } from '../lib/egress';
 import { cachedRows } from '../lib/rowCache';
+import { formatVnd, sumBy, toNumber } from '../lib/figures';
 
 type Dir = 'di' | 've';
 type SeatStatus = 'giu' | 'dat' | 'da_tt' | 'cho_xep' | 'het_han' | 'huy';
@@ -65,7 +66,7 @@ const TZ = 'Asia/Ho_Chi_Minh';
 /** Tên mặc định khi không điền tên khách */
 const KHACH_LE = 'Khách Lẻ';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
-const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+const money = formatVnd;
 const active = (t: Ticket) => (t.status === 'giu' || t.status === 'dat' || t.status === 'da_tt')
   && !(t.hold_until && t.status !== 'da_tt' && Date.parse(t.hold_until) < Date.now());
 const TICKET_COLS = 'id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, keep_reason, passenger_name, passenger_phone, pickup_note, dropoff_note, boarded, created_by, paid_by, pay_method, tc_don, tc_tra, printed_at, print_count, crew_call, no_show, dropped, deposit';
@@ -424,7 +425,7 @@ function TicketSearch({ q, routes, stopName, onPick }: { q: string; routes: Rout
       <p className="muted small qs-sum">
         {short ? 'Nhập ít nhất 3 số điện thoại hoặc 2 chữ của tên.'
           : hits === null ? 'Đang tìm…'
-          : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> vé · {new Set(shown.map((x) => x.trip_id)).size} chuyến · tổng {money(act.reduce((a, x) => a + x.price, 0))} (không tính vé hủy)</>
+          : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> vé · {new Set(shown.map((x) => x.trip_id)).size} chuyến · tổng {money(sumBy(act, (x) => x.price).total)} (không tính vé hủy)</>
           : 'Không có'}
       </p>
       <div className="qs-list">
@@ -484,7 +485,7 @@ function CancelledTicket({ t, admin, stopName, routeName, onClose }: { t: Hit; a
 /* ------------------------------------------------------------------ Tiền mặt hôm nay của tôi */
 
 function CashToday({ userId, version }: { userId: string | null; version: number }) {
-  const [sum, setSum] = useState<{ cash: number; bank: number } | null>(null);
+  const [sum, setSum] = useState<{ cash: number; bank: number; invalid: number } | null>(null);
   // Sổ cái chỉ thêm dòng: đếm số dòng hôm nay (không tải nội dung), số dòng đổi mới tải lại để cộng tiền
   const seen = useRef<{ day: string; n: number } | null>(null);
   const load = useCallback(async (force: boolean) => {
@@ -499,10 +500,13 @@ function CashToday({ userId, version }: { userId: string | null; version: number
     const { data } = await supabase.from('ledger_lines').select('account, debit, credit, ledger_transactions!inner(created_at)')
       .in('account', ['tien_mat', 'ngan_hang']).eq('holder_id', userId).gte('ledger_transactions.created_at', start);
     meter('Bán vé: tải tiền thu hôm nay', data);
-    const rows = (data ?? []) as { account: string; debit: number; credit: number }[];
-    const total = (acc: string) => rows.filter((x) => x.account === acc).reduce((a, x) => a + Number(x.debit) - Number(x.credit), 0);
+    const rows = (data ?? []) as { account: string; debit: unknown; credit: unknown }[];
+    // Tiền thu = nợ − có của từng dòng sổ (dòng lỗi số được đếm riêng, không cộng)
+    const net = (x: { debit: unknown; credit: unknown }) => { const d = toNumber(x.debit), c2 = toNumber(x.credit); return d === null || c2 === null ? NaN : d - c2; };
+    const cashOf = (acc: string) => sumBy(rows.filter((x) => x.account === acc), net);
+    const cash = cashOf('tien_mat'), bank = cashOf('ngan_hang');
     seen.current = c.error || c.count === null ? null : { day, n: c.count };
-    setSum({ cash: total('tien_mat'), bank: total('ngan_hang') });
+    setSum({ cash: cash.total, bank: bank.total, invalid: cash.invalid + bank.invalid });
   }, [userId]);
   useEffect(() => {
     void load(true);
@@ -512,7 +516,7 @@ function CashToday({ userId, version }: { userId: string | null; version: number
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [load, version]);
   if (sum === null) return null;
-  return <p className="cash-today">Tôi thu hôm nay: tiền mặt <b>{money(sum.cash)}</b> · chuyển khoản đã xác nhận <b>{money(sum.bank)}</b></p>;
+  return <p className="cash-today">Tôi thu hôm nay: tiền mặt <b>{money(sum.cash)}</b> · chuyển khoản đã xác nhận <b>{money(sum.bank)}</b>{sum.invalid > 0 && <> · <b>{sum.invalid}</b> dòng sổ lỗi số, chưa tính</>}</p>;
 }
 
 /* ------------------------------------------------------------------ Bán vé 1 chuyến */
@@ -676,8 +680,8 @@ function TripSell(props: TripSellProps) {
   }, [load, check]);
 
   /** Tiền cọc của cả đơn (cọc tính theo đơn, không theo từng ghế) */
-  const bookingDep = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && x.status === 'dat' ? x.deposit ?? 0 : 0), 0);
-  const bookingDue = (bid: string) => tickets.reduce((a, x) => a + (x.booking_id === bid && x.status === 'dat' ? x.price : 0), 0) - bookingDep(bid);
+  const bookingDep = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.deposit).total;
+  const bookingDue = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.price).total - bookingDep(bid);
   const all = useMemo(() => [...tickets.filter((t) => !t.id.startsWith('q:')), ...queuedTickets(queue, trip.id, stopIds)], [tickets, queue, trip.id, stopIds]);
   const waiting = tickets.filter((t) => t.status === 'cho_xep');
   const fareOf = (a: string, b: string) => fares.find((x) => x.from_stop_id === a && x.to_stop_id === b)?.price ?? null;
@@ -742,8 +746,8 @@ function TripSell(props: TripSellProps) {
       paid: t.status === 'da_tt', holdUntil: t.status === 'dat' ? t.hold_until : null,
     })),
     deposit: (() => {
-      const dat = list.filter((t) => t.status === 'dat'), paidDep = dat.reduce((a, t) => a + (t.deposit ?? 0), 0);
-      return paidDep > 0 ? { paid: paidDep, due: dat.reduce((a, t) => a + t.price, 0) - paidDep, n: dat.length } : null;
+      const dat = list.filter((t) => t.status === 'dat'), paidDep = sumBy(dat, (t) => t.deposit).total;
+      return paidDep > 0 ? { paid: paidDep, due: sumBy(dat, (t) => t.price).total - paidDep, n: dat.length } : null;
     })(),
   });
 
@@ -777,7 +781,7 @@ function TripSell(props: TripSellProps) {
         {showStops && <div className="small muted">{stopIds.map((id) => stopName(id)).join(' → ')}</div>}
         {!fold && (() => {
           const sold = all.filter((t) => t.status === 'dat' || t.status === 'da_tt');
-          const sum = (l: Ticket[]) => l.reduce((a, t) => a + t.price, 0);
+          const sum = (l: Ticket[]) => sumBy(l, (t) => t.price).total;
           const d1 = crew.find((c) => c.role === 'lai_xe_1'), d2 = crew.find((c) => c.role === 'lai_xe_2'), px = crew.find((c) => c.role === 'phu_xe');
           return (
             <div className="vx-h2">
@@ -791,7 +795,7 @@ function TripSell(props: TripSellProps) {
                   <span>TC đón <b>{sold.filter((t) => t.tc_don).length}</b></span><span>TC trả <b>{sold.filter((t) => t.tc_tra).length}</b></span></div>
               </div>
               <div>
-                <div className="vx-line small"><span>Tổng tiền <b>{money(sum(sold))}</b></span><span>Đã thu <b>{money(sum(sold.filter((t) => t.status === 'da_tt')) + sold.reduce((a, t) => a + (t.status === 'dat' ? t.deposit ?? 0 : 0), 0))}</b></span></div>
+                <div className="vx-line small"><span>Tổng tiền <b>{money(sum(sold))}</b></span><span>Đã thu <b>{money(sum(sold.filter((t) => t.status === 'da_tt')) + sumBy(sold.filter((t) => t.status === 'dat'), (t) => t.deposit).total)}</b></span></div>
                 <div className="vx-line small"><span>Thanh toán <b>{sold.filter((t) => t.status === 'da_tt').length}</b></span></div>
                 <div className="vx-line small"><span>Đặt chỗ <b>{sold.filter((t) => t.status === 'dat').length}</b></span>
                   {trip.manifest_printed_at && <span className="badge phoi-badge">Đã in phơi {hhmm(trip.manifest_printed_at)}</span>}</div>
@@ -989,7 +993,7 @@ function PhoiPrint(p: { company: string; route: string; time: string; day: strin
   const rows = type.layout_rows, cols = type.layout_cols;
   const fs = rows <= 5 ? 13 : rows <= 7 ? 11.5 : rows <= 9 ? 10 : 8.5;   // chữ nhỏ dần khi nhiều hàng ghế
   const paid = tickets.filter((t) => t.status === 'da_tt'), unpaid = tickets.filter((t) => t.status === 'dat');
-  const sum = (l: Ticket[]) => l.reduce((a, t) => a + t.price, 0);
+  const sum = (l: Ticket[]) => sumBy(l, (t) => t.price).total;
   const d1 = p.crew.find((c) => c.role === 'lai_xe_1'), d2 = p.crew.find((c) => c.role === 'lai_xe_2'), px = p.crew.find((c) => c.role === 'phu_xe');
   return (
     <div className="print-area phoi-a4" style={{ fontSize: fs }}>
@@ -1030,7 +1034,7 @@ function PhoiPrint(p: { company: string; route: string; time: string; day: strin
         ))}
       </div>
       <div className="phoi-foot">
-        <div>Tổng <b>{tickets.length}</b> vé · Đã thu <b>{sum(paid).toLocaleString('vi-VN')} đ</b> ({paid.length} vé ✓) · Chưa thu <b>{sum(unpaid).toLocaleString('vi-VN')} đ</b> ({unpaid.length} vé)</div>
+        <div>Tổng <b>{tickets.length}</b> vé · Đã thu <b>{formatVnd(sum(paid))}</b> ({paid.length} vé ✓) · Chưa thu <b>{formatVnd(sum(unpaid))}</b> ({unpaid.length} vé)</div>
         <div className="phoi-sign"><div><b>Người lập phơi</b><div className="phoi-sb" />{p.me}</div><div><b>Lái xe</b><div className="phoi-sb" />{d1?.name ?? ''}</div></div>
       </div>
     </div>
@@ -1066,8 +1070,8 @@ function PickDrop({ tickets, onOpen, tc }: { tickets: Ticket[]; onOpen: (t: Tick
 /** Thống kê chuyến: theo chặng và theo trạng thái. */
 function TripStats({ tickets, stopName }: { tickets: Ticket[]; stopName: (id: string | null) => string }) {
   const by = new Map<string, { n: number; sum: number }>();
-  for (const t of tickets) { const k = `${stopName(t.from_stop_id)} → ${stopName(t.to_stop_id)}`; const o = by.get(k) ?? { n: 0, sum: 0 }; by.set(k, { n: o.n + 1, sum: o.sum + t.price }); }
-  const st = (f: (t: Ticket) => boolean) => { const l = tickets.filter(f); return `${l.length} vé · ${money(l.reduce((a, t) => a + t.price, 0))}`; };
+  for (const t of tickets) { const k = `${stopName(t.from_stop_id)} → ${stopName(t.to_stop_id)}`; const o = by.get(k) ?? { n: 0, sum: 0 }; by.set(k, { n: o.n + 1, sum: o.sum + (toNumber(t.price) ?? 0) }); }
+  const st = (f: (t: Ticket) => boolean) => { const l = tickets.filter(f); return `${l.length} vé · ${money(sumBy(l, (t) => t.price).total)}`; };
   return (
     <>
       <table className="plist">
@@ -1111,7 +1115,7 @@ function Checkout(props: {
   const [known, setKnown] = useState<Customer | null>(null);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
-  const total = holds.reduce((a, t) => a + t.price, 0);
+  const total = sumBy(holds, (t) => t.price).total;
   const [pvOpen, setPvOpen] = useState(true);
   // Xem trước vé K80 ngay khi nhập (như phiếu gửi hàng)
   const draft = props.ticketBase(holds.map((h) => ({
@@ -1153,7 +1157,7 @@ function Checkout(props: {
       const list = (data ?? []) as Ticket[];
       if (f.mode === 'chuyen_khoan') {
         // Hiện QR, chờ nhân viên xác nhận tiền đã về
-        setTransfer({ code: r.code, total: list.reduce((a, t) => a + t.price, 0), holdUntil: list[0]?.hold_until ?? null });
+        setTransfer({ code: r.code, total: sumBy(list, (t) => t.price).total, holdUntil: list[0]?.hold_until ?? null });
         return;
       }
       toast('ok', f.mode === 'thu_tien' ? `Đã bán vé ${r.code} · thu ${money(total)}` : f.mode === 'coc' ? `Đã nhận cọc ${money(coc)} vé ${r.code} · còn ${money(total - coc)}` : `Đã đặt chỗ ${r.code}`);
@@ -1284,7 +1288,7 @@ function PassengerList(props: { tickets: Ticket[]; stopName: (id: string | null)
   const { tickets, stopName, bookingOf, onOpen, reload, onPrinted } = props;
   const toast = useToast();
   const list = useMemo(() => [...tickets].sort((a, b) => sn(a.seat_label).localeCompare(sn(b.seat_label), 'vi', { numeric: true }) || a.from_idx - b.from_idx), [tickets, sn]);
-  const sum = (f: (t: Ticket) => boolean) => list.filter(f).reduce((a, t) => a + t.price, 0);
+  const sum = (f: (t: Ticket) => boolean) => sumBy(list.filter(f), (t) => t.price).total;
   return (
     <>
       <p className="small">{list.length} khách · đã lên xe {list.filter((t) => t.boarded).length} · đã thu {money(sum(paid))} ·
@@ -1336,7 +1340,8 @@ function TicketDetail(props: {
   const [move, setMove] = useState<{ trip: string; seat: string } | null>(null);
   const [ext, setExt] = useState<{ keep: boolean; reason: string } | null>(null);
   const unpaid = siblings.filter((x) => x.status === 'dat');
-  const depAll = unpaid.reduce((a, x) => a + (x.deposit ?? 0), 0);
+  const depAll = sumBy(unpaid, (x) => x.deposit).total;
+  const dueAll = sumBy(unpaid, (x) => x.price).total - depAll;   // còn phải thu cả đơn = giá − cọc
   const [note, setNote] = useState(booking?.note ?? '');
 
   async function run(fn: () => Promise<unknown>, ok: string) {
@@ -1359,17 +1364,17 @@ function TicketDetail(props: {
       <p className="small">{stopName(t.from_stop_id)} → {stopName(t.to_stop_id)} · {money(t.price)} ·{' '}
         {t.status === 'cho_xep' ? 'Đã thu tiền · CHỜ XẾP GHẾ (trùng ghế khi mất mạng): chọn "Chuyển ghế / chuyến"'
           : t.status === 'da_tt' ? `Đã thanh toán${t.pay_method === 'chuyen_khoan' ? ' (chuyển khoản)' : ''}`
-          : depAll > 0 ? `Đơn ${unpaid.length} ghế đã cọc ${money(depAll)}, còn ${money(unpaid.reduce((a, x) => a + x.price, 0) - depAll)}` : `${t.pay_method === 'chuyen_khoan' ? 'Chờ chuyển khoản' : 'Đặt chỗ chưa trả'}${t.hold_until ? `, giữ đến ${hhmm(t.hold_until)}` : ', giữ đến giờ chạy'}`}
+          : depAll > 0 ? `Đơn ${unpaid.length} ghế đã cọc ${money(depAll)}, còn ${money(dueAll)}` : `${t.pay_method === 'chuyen_khoan' ? 'Chờ chuyển khoản' : 'Đặt chỗ chưa trả'}${t.hold_until ? `, giữ đến ${hhmm(t.hold_until)}` : ', giữ đến giờ chạy'}`}
         {t.keep_reason ? ` (${t.keep_reason})` : ''}</p>
       {unpaid.length > 0 && qr && bank && (
-        <TransferQR bank={bank} amount={unpaid.reduce((a, x) => a + x.price - (x.deposit ?? 0), 0)} code={booking?.code ?? ''} holdUntil={t.hold_until} busy={false}
+        <TransferQR bank={bank} amount={dueAll} code={booking?.code ?? ''} holdUntil={t.hold_until} busy={false}
                     onConfirm={() => void run(() => rpc('pay_booking', { p_booking_id: t.booking_id, p_ticket_ids: null, p_method: 'chuyen_khoan' }),
-                      `Đã nhận chuyển khoản ${money(unpaid.reduce((a, x) => a + x.price - (x.deposit ?? 0), 0))}`)} onLater={() => setQr(false)} />
+                      `Đã nhận chuyển khoản ${money(dueAll)}`)} onLater={() => setQr(false)} />
       )}
       {unpaid.length > 0 && !qr && (
         <div className="actions">
           <button className="btn primary" onClick={() => void run(() => rpc('pay_booking', { p_booking_id: t.booking_id, p_ticket_ids: null, p_method: 'tien_mat' }),
-            `Đã thu ${money(unpaid.reduce((a, x) => a + x.price - (x.deposit ?? 0), 0))}`)}>Thu tiền mặt {money(unpaid.reduce((a, x) => a + x.price - (x.deposit ?? 0), 0))}</button>
+            `Đã thu ${money(dueAll)}`)}>Thu tiền mặt {money(dueAll)}</button>
           {bank && <button className="btn" onClick={() => setQr(true)}>Chuyển khoản (QR)</button>}
           {!ext && <button className="btn small" onClick={() => setExt({ keep: false, reason: '' })}>Gia hạn giữ chỗ</button>}
         </div>
@@ -1460,14 +1465,14 @@ function CancelPanel(props: { siblings: Ticket[]; current: Ticket; canOverride: 
       .then(({ data }) => { const v = (data as { value: unknown } | null)?.value; if (v === 'khong_hoan' || v === 'tu_nhap' || v === 'hoan_theo_phi') setDep((d) => ({ ...d, mode: v })); });
   }, []);
   const depOf = (id: string) => siblings.find((x) => x.id === id)?.deposit ?? 0;
-  const deposits = pick.reduce((a, id) => a + depOf(id), 0);
+  const deposits = sumBy(pick, depOf).total;
 
   useEffect(() => {
     if (!pick.length) return setQuote([]);
     void rpc<Quote[]>('cancel_quote', { p_ticket_ids: pick }).then(setQuote).catch((e) => toast('error', errMsg(e)));
   }, [pick, toast]);
 
-  const sum = (k: 'fee' | 'refund') => quote.reduce((a, q) => a + q[k], 0);
+  const sum = (k: 'fee' | 'refund') => sumBy(quote, (q) => q[k]).total;
   const anyPaid = quote.some((q) => q.status !== 'dat') || deposits > 0;
 
   async function go() {

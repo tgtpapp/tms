@@ -8,8 +8,8 @@ import { KichBanQuay } from '../components/KichBanQuay';
 
 interface Stats { xe: number; tuyen: number; nguoi: number; diemDung: number }
 interface Route { id: string; code: string; name: string; name_ve: string | null; distance_km: number | null }
-interface Bus { id: string; route_id: string; direction: Dir; time: string; plate: string | null; driver: string | null; departed: boolean }
-interface TripRow { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null }
+interface Bus { id: string; route_id: string; direction: Dir; time: string; plate: string | null; driver: string | null; departed: boolean; seats: number | null }
+interface TripRow { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null; vehicle_type_id: string | null }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 
@@ -143,6 +143,34 @@ function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; 
   return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
 }
 
+/** Xe 16 chỗ (xe trung chuyển) hoặc 29 chỗ (xe khách). Không rõ số chỗ thì vẽ mẫu 29 chỗ. */
+function BusVehicle({ seats, time, plate, driver }: { seats: number | null; time: string; plate: string | null; driver: string | null }) {
+  const small = seats !== null && seats <= 20;
+  const w = small ? 96 : 120;
+  const h = 64;
+  const bodyW = w - 6;
+  const cx = bodyW / 2 + 2;
+  const windows = small ? [0, 1, 2] : [0, 1, 2, 3, 4];
+  const winW = small ? 22 : 18;
+  const gap = (bodyW - windows.length * winW) / (windows.length + 1);
+  return (
+    <svg className="gt-bus-svg" viewBox={`0 0 ${w} ${h}`} style={{ width: w }} aria-hidden="true">
+      <rect x="2" y="4" width={bodyW} height="42" rx="6" fill="#ffffff" />
+      {windows.map((i) => (
+        <rect key={i} x={2 + gap + i * (winW + gap)} y="7" width={winW} height="10" rx="2" className="gt-glass" />
+      ))}
+      <rect x={bodyW - 6} y="7" width="6" height="10" rx="1" fill="#0f766e" opacity=".45" />
+      <text x={cx} y="28" textAnchor="middle" className="gt-bus-plate">{time} · {plate ?? 'Xe đang xếp'}</text>
+      <text x={cx} y="39" textAnchor="middle" className="gt-bus-drv">{driver ?? 'Chưa xếp lái xe'}</text>
+      <rect x="2" y="42" width={bodyW} height="4" fill="#f5b400" />
+      <circle cx={w * 0.25} cy="54" r="7" fill="#111" />
+      <circle cx={w * 0.75} cy="54" r="7" fill="#111" />
+      <circle cx={w * 0.25} cy="54" r="3" fill="#bbb" />
+      <circle cx={w * 0.75} cy="54" r="3" fill="#bbb" />
+    </svg>
+  );
+}
+
 /** Khoảng cách cố định giữa hai xe trên đường (px) và tốc độ chạy (px/giây) */
 const BUS_GAP = 150;
 const BUS_SPEED = 60;
@@ -171,8 +199,7 @@ function Road({ buses }: { buses: Bus[] }) {
           } as CSSProperties}
           title={`${b.time} · ${b.plate ?? 'Xe đang xếp'} · ${b.driver ?? 'Chưa xếp lái xe'}`}
         >
-          <span className="gt-bus-tag"><b>{b.time}</b> {b.plate ?? 'Xe đang xếp'}<small>{b.driver ?? 'Chưa xếp lái xe'}</small></span>
-          <BusIcon />
+          <BusVehicle seats={b.seats} time={b.time} plate={b.plate} driver={b.driver} />
         </div>
       ))}
     </div>
@@ -208,7 +235,7 @@ export function GioiThieuScreen() {
         // Xe chạy hôm nay: chuyến đã mở, biển số và tên lái xe chính (theo quyền xem của người dùng)
         let bs: Bus[] = [];
         if (rs.length) {
-          const tq = await supabase.from('trips').select('id, route_id, direction, depart_at, vehicle_id')
+          const tq = await supabase.from('trips').select('id, route_id, direction, depart_at, vehicle_id, vehicle_type_id')
             .eq('service_date', today).eq('status', 'mo').in('route_id', rs.map((x) => x.id)).order('depart_at');
           if (tq.error) throw tq.error;
           const trips = (tq.data ?? []) as TripRow[];
@@ -221,10 +248,22 @@ export function GioiThieuScreen() {
             crew = (cq.data ?? []) as { trip_id: string; staff_id: string }[];
           }
           const plates = new Map<string, string>();
+          const vehType = new Map<string, string>();
           if (vIds.length) {
-            const vq = await supabase.from('vehicles').select('id, plate').in('id', vIds);
+            const vq = await supabase.from('vehicles').select('id, plate, vehicle_type_id').in('id', vIds);
             if (vq.error) throw vq.error;
-            for (const v of (vq.data ?? []) as { id: string; plate: string }[]) plates.set(v.id, v.plate);
+            for (const v of (vq.data ?? []) as { id: string; plate: string; vehicle_type_id: string | null }[]) {
+              plates.set(v.id, v.plate);
+              if (v.vehicle_type_id) vehType.set(v.id, v.vehicle_type_id);
+            }
+          }
+          // Số chỗ: theo loại xe của xe được xếp; không xem được xe thì theo loại xe trên chuyến
+          const typeIds = [...new Set([...vehType.values(), ...trips.map((t) => t.vehicle_type_id).filter((x): x is string => !!x)])];
+          const seatsOf = new Map<string, number>();
+          if (typeIds.length) {
+            const tyq = await supabase.from('vehicle_types').select('id, reg_seats, reg_berths').in('id', typeIds);
+            if (tyq.error) throw tyq.error;
+            for (const ty of (tyq.data ?? []) as { id: string; reg_seats: number; reg_berths: number }[]) seatsOf.set(ty.id, ty.reg_seats + ty.reg_berths);
           }
           const staffIds = [...new Set(crew.map((c) => c.staff_id))];
           const names = new Map<string, string>();
@@ -242,6 +281,10 @@ export function GioiThieuScreen() {
               plate: t.vehicle_id ? plates.get(t.vehicle_id) ?? null : null,
               driver: sid ? names.get(sid) ?? null : null,
               departed: new Date(t.depart_at).getTime() <= now,
+              seats: (() => {
+                const tid = (t.vehicle_id && vehType.get(t.vehicle_id)) || t.vehicle_type_id;
+                return tid ? seatsOf.get(tid) ?? null : null;
+              })(),
             };
           });
         }

@@ -1,5 +1,6 @@
 // Giai đoạn 6.4 – Vận tải hợp đồng: hợp đồng, danh sách hành khách, ký / chạy / xong, thu tiền, in.
 // Pháp lý (cần xác minh): bản in là thông tin hợp đồng + danh sách hành khách mang theo xe; mẫu hợp đồng chính thức theo quy định hiện hành cần xác minh.
+import { toNumber } from '../lib/figures';
 import { Modal } from '../components/Modal';
 import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { CharterPrint, type CharterDoc } from '../components/CharterPrint';
@@ -90,11 +91,15 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
     e.preventDefault();
     if (!edit) return;
     const { logo_chim, ...f } = edit.f;
+    // Giá và cọc: ô trống là 0; chữ, số âm, hoặc cọc lớn hơn giá thì chặn lưu (trước đây thành 0 âm thầm)
+    const price = toNumber(f.price) ?? NaN, deposit = toNumber(f.deposit) ?? NaN;
+    if (!(price >= 0) || !(deposit >= 0)) { toast('error', 'Giá thuê và tiền cọc phải là số, không âm'); return; }
+    if (deposit > price) { toast('error', 'Tiền cọc không được lớn hơn giá thuê'); return; }
     try {
       const r = await rpc<{ id: string; code: string; contract_no: string }>('save_charter', {
         p_id: edit.id,
-        p: { ...f, start_at: fromLocal(f.start), end_at: fromLocal(f.end), passengers: Number(f.passengers) || 0, price: Number(f.price) || 0,
-             deposit: Number(f.deposit) || 0, vehicle_id: f.vehicle_id || null, driver1_id: f.driver1_id || null, driver2_id: f.driver2_id || null,
+        p: { ...f, start_at: fromLocal(f.start), end_at: fromLocal(f.end), passengers: Number(f.passengers) || 0, price,
+             deposit, vehicle_id: f.vehicle_id || null, driver1_id: f.driver1_id || null, driver2_id: f.driver2_id || null,
              round_trip: f.round_trip === 'true' },
         p_passengers: parsePax(f.pax),
       });

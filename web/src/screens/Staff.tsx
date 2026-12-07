@@ -1,3 +1,4 @@
+import { sumBy } from '../lib/figures';
 import { mergeRecordPapers, RECORD_OF, recordExpiry } from '../lib/recordPapers';
 import { Modal } from '../components/Modal';
 import { StaffSignature } from '../components/StaffSignature';
@@ -1021,7 +1022,7 @@ function WorkPay({ s, p, branches, papers }: { s: Staff; p: StaffPrivate | undef
     return () => { live = false; };
   }, [s.id]);
   const money = (n: unknown) => `${Number(n || 0).toLocaleString('vi-VN')} đ`;
-  const allow = ctr?.allowances ? Object.values(ctr.allowances).reduce((a, x) => a + (Number(x) || 0), 0) : 0;
+  const allow = ctr?.allowances ? sumBy(Object.values(ctr.allowances), (x) => x).total : 0;
   const gplx = papers.find((d) => d.staff_id === s.id && d.doc_type === 'gplx' && d.is_current);
   return (
     <dl className="info">

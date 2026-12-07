@@ -2855,3 +2855,55 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal { animation: glassR
   html[data-icon-pack='glassy'], html[data-icon-pack='glassy'] body { background: #fff !important; }
   html[data-icon-pack='glassy'] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
 }
+
+/* 9. Không còn nền trắng đặc hay viền xám cũ trong màn hình bên trong (ô, ghế, thẻ, bảng, ảnh xem trước, ô chọn).
+   Giữ trắng có chủ đích: giấy in (.lenh, .ve, .doc-sheet), mã QR (.transfer-qr, .qr-login img), ảnh trang tài liệu, logo. */
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip.tc,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-extra .btn,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vxs.free,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .sseat.free,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .seat-dot.free,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-thumb,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .fp-thumb,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big-bar,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .word-tools .wt-btn,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .word-tools select,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-ct,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-wrap,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-cfg > .cc-ct[open],
+html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-mk,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-g,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-leg i,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-pin,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lm-zoom,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lm-fit,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lm-zoom button,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .cc .nm {
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-color: var(--line);
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip { border-color: var(--input-line); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip.tc { border-color: var(--tc, var(--input-line)); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-tabs button.on { background: rgba(255, 255, 255, .92); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .cc .nm { background: rgba(255, 255, 255, .9); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-chip,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-info,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .gdn-c,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-g.vang {
+  background: rgba(255, 255, 255, .5);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-color: var(--line);
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lm-zoom button + button { border-top-color: var(--line); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .fr-thumbs img { border-color: var(--line); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color: var(--input-line); }
+
+/* Mobile: không tràn ngang trong màn hình bên trong, nút và ô chọn chạm dễ */
+@media (max-width: 719px) {
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip, html[data-icon-pack='glassy']:not([data-mode='dark']) .vxs, html[data-icon-pack='glassy']:not([data-mode='dark']) .sseat, html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-g { min-height: 44px; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-extra .btn, html[data-icon-pack='glassy']:not([data-mode='dark']) .word-tools .wt-btn { min-height: 44px; min-width: 44px; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-wrap, html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-mk, html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-ct { max-width: 100%; overflow-x: hidden; }
+}

@@ -1,5 +1,6 @@
 // Chuyển thêm từ app cũ: giờ chạy cố định, bảng giá vé, lý lịch hành nghề lái xe, hợp đồng vận chuyển.
 // Mọi thao tác qua hàm có kiểm tra quyền; nhập lại không trùng (giờ đã có, lý lịch cùng mã, hợp đồng cùng số được bỏ qua).
+import { toNumber } from '../lib/figures';
 import { useState } from 'react';
 import { today } from '../components/Documents';
 import { day, fromDataUrl, plateKey, stableId, str, type LegacyBackup } from '../lib/legacyImport';
@@ -204,7 +205,8 @@ export function LegacyMore({ legacy, tenantId }: { legacy: LegacyBackup; tenantI
       if (pick.cc) {
         setBusy('Đang chuyển dữ liệu chấm công…');
         let nx = 0, nv = 0, np = 0;
-        const num = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
+        // Tiền đồng: "1.500.000", "1,500,000" hoặc "1500000 đ" đều đọc đúng (trước đây dấu chấm làm thành 0)
+        const num = (v: unknown) => toNumber(String(v ?? '').replace(/[^\d.,-]/g, '')) ?? 0;
         // Tiền tài của xe: chỉ điền xe đang để 0
         for (const x of legacy.vehicles) {
           const tt = num(x.tienTai), id = vehOf(str(x, 'id'));

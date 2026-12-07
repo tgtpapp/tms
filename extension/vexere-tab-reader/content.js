@@ -166,34 +166,66 @@
   }
 
   // ---------- Lịch ô ngày (bảng Tháng … với T2…CN): bấm đúng ô ngày ----------
-  // Tiêu đề "Tháng 12 2026" và hai nút mũi tên trước / sau cùng một hàng
+  // Tiêu đề tháng: "Tháng 12 2026", hoặc chữ như "Tháng Mười Hai 2026" (jQuery UI datepicker của Vexere ver2)
+  const THANG_CHU = { 'mot': 1, 'hai': 2, 'ba': 3, 'tu': 4, 'nam': 5, 'sau': 6, 'bay': 7, 'tam': 8, 'chin': 9, 'muoi': 10, 'muoi mot': 11, 'muoi hai': 12 };
+  function thangCuaTieuDe(text) {
+    const t = norm(text).replace(/\s+/g, ' ').trim();
+    let m = t.match(/^thang\s*(\d{1,2})\D{0,3}(\d{4})$/);
+    if (m) return { m: Number(m[1]), y: Number(m[2]) };
+    m = t.match(/^(?:thang\s+)?(muoi mot|muoi hai|mot|hai|ba|tu|nam|sau|bay|tam|chin|muoi)\s*(\d{4})$/);
+    return m ? { m: THANG_CHU[m[1]], y: Number(m[2]) } : null;
+  }
+  // Khung lịch (datepicker): tiêu đề và lưới ngày nằm trong khung này
+  // Khối cha gần nhất của tiêu đề có chứa bảng (lưới ngày); không có thì tìm trên cả trang
+  function khungLich(el) {
+    for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.querySelector('table')) return p;
+    }
+    return document;
+  }
+
   function calendarHeader() {
-    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4')) {
+    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4, th, caption')) {
       if (!visible(el) || el.children.length > 3) continue;
-      const m = norm(el.textContent).match(/^thang\s*(\d{1,2})\D{0,3}(\d{4})$/);
-      if (m) return { el, m: Number(m[1]), y: Number(m[2]) };
+      const t = thangCuaTieuDe(el.textContent);
+      if (t) return { el, m: t.m, y: t.y };
     }
     return null;
   }
 
+  // Nút chuyển tháng trước / sau: cùng khối với tiêu đề (có chữ Prev/Next, lớp prev/next, hoặc mũi tên)
   function calendarArrows(el) {
-    const row = el.parentElement;
-    if (!row) return null;
-    const btns = [...row.querySelectorAll('button, [role="button"], a, span, i, div')]
-      .filter((b) => visible(b) && b !== el && b.children.length <= 1 && (/^[<>‹›❮❯]$/.test(b.textContent.trim()) || (!b.textContent.trim() && b.querySelector('svg'))));
-    if (btns.length < 2) return null;
-    return { prev: btns[0], next: btns[btns.length - 1] };
+    for (let p = el.parentElement, k = 0; p && k < 3; p = p.parentElement, k++) {
+      const btns = [...p.querySelectorAll('button, [role="button"], a, span, i, div')]
+        .filter((b) => visible(b) && b !== el && !b.contains(el) && !el.contains(b) && b.children.length <= 1);
+      const nhan = (b) => norm(`${b.className} ${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('title') ?? ''} ${b.textContent}`);
+      const prev = btns.find((b) => /prev|truoc|previous|^[<‹❮]$/.test(nhan(b).trim()) || /prev|truoc/.test(nhan(b)));
+      const next = btns.find((b) => /next|tiep/.test(nhan(b)) || /^[>›❯]$/.test(nhan(b).trim()));
+      if (prev && next && prev !== next) return { prev, next };
+      // Dự phòng: hai nút không chữ đứng hai bên tiêu đề
+      const khongChu = btns.filter((b) => !b.textContent.trim() && b.querySelector('svg'));
+      if (khongChu.length >= 2) return { prev: khongChu[0], next: khongChu[khongChu.length - 1] };
+    }
+    return null;
   }
 
-  // Các ô ngày của lưới: phần tử có số ở dòng đầu, đủ cả ngày 1 và 28, số ô là bội của 7
-  function calendarCells() {
+  // Các ô ngày của lưới: mỗi ô là td (hoặc ô có số ở dòng đầu) trong cùng một bảng; đủ cả ngày 1 và 28, số ô là bội của 7.
+  // Ô có nhiều phần tử (td > a + chữ âm lịch) được tính một lần, bấm vào thẻ a (nơi gắn sự kiện chọn ngày).
+  function calendarCells(root = document) {
     const groups = new Map();
-    for (const el of document.querySelectorAll('div, span, td, button, a, li')) {
+    const seen = new Set();
+    for (const el of root.querySelectorAll('td, div, span, button, a, li')) {
       if (!visible(el) || el.children.length > 4) continue;
-      const first = (el.innerText || '').split('\n')[0].trim();
-      if (!/^\d{1,2}$/.test(first) || !el.parentElement) continue;
-      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
-      groups.get(el.parentElement).push({ el, day: Number(first) });
+      const first = (el.innerText || el.textContent || '').split('\n')[0].trim();
+      if (!/^\d{1,2}$/.test(first)) continue;
+      const o = el.closest('td, [role="gridcell"]') || el;
+      if (seen.has(o)) continue;
+      seen.add(o);
+      const key = o.closest('table') || o.parentElement;
+      if (!key) continue;
+      const bam = o.querySelector('a, button, [role="button"]') || (el.matches('a, button, [role="button"]') ? el : o);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ el: bam, day: Number(first) });
     }
     let best = null;
     for (const cells of groups.values()) {
@@ -220,7 +252,7 @@
     }
     const h = calendarHeader();
     if (!h || h.m !== m || h.y !== y) return false;
-    const cells = calendarCells();
+    const cells = calendarCells(khungLich(h.el));
     if (!cells) return false;
     // Ô ngày 1 của tháng là số 1 đứng ngay trước số 2 (các ô của tháng trước / sau không có cặp này)
     const idx = cells.findIndex((c, i) => c.day === 1 && cells[i + 1]?.day === 2);

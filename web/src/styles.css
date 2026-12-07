@@ -2667,81 +2667,18 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 
 /* Giới thiệu nhà xe (trong app) */
 .gt { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
-.gt-hero { position: relative; overflow: hidden; border-radius: 16px; padding: 26px 24px 104px; color: #fff; background: linear-gradient(135deg, var(--primary) 0%, #0f3d2a 100%); animation: gt-up .6s both; }
+.gt-hero { position: relative; overflow: hidden; border-radius: 16px; padding: 22px 24px; color: #fff; background: linear-gradient(135deg, var(--primary) 0%, #0f3d2a 100%); animation: gt-up .6s both; }
 .gt-hero-top { display: flex; align-items: center; gap: 16px; position: relative; z-index: 1; }
 .gt-logo { width: 72px; height: 72px; object-fit: contain; background: #fff; border-radius: 12px; padding: 6px; }
 .gt-name { margin: 0; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
 .gt-sub { margin: 4px 0 0; opacity: .85; }
-.gt-road { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: #2b2b2b; }
-.gt-road::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: repeating-linear-gradient(90deg, #fff 0 28px, transparent 28px 56px); animation: gt-lines 1s linear infinite; }
-.gt-truck { position: absolute; bottom: 10px; left: -140px; width: 120px; height: 56px; animation: gt-drive 9s linear infinite; }
-@keyframes gt-lines { to { background-position: -56px 0; } }
-@keyframes gt-drive { from { left: -140px; } to { left: 100%; } }
 @keyframes gt-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.gt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.gt-stat { display: grid; gap: 4px; background: var(--surface, #fff); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); animation: gt-up .5s both; }
-.gt-stat b { font-size: 2rem; color: var(--primary); font-variant-numeric: tabular-nums; }
-.gt-stat span { color: var(--muted); font-size: .9rem; }
 .gt-card { background: var(--surface, #fff); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .gt-card h3 { margin: 0 0 10px; }
-.gt-routes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.gt-tt-list { display: grid; gap: 10px; }
-.gt-tt { border: 1px solid var(--line, #e3e7e5); border-radius: 10px; padding: 12px; animation: gt-up .5s ease both; }
-.gt-tt header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
-.gt-dir { display: grid; gap: 6px; margin-top: 8px; }
-.gt-dir-n { font-size: .9rem; color: var(--muted); }
-.gt-times { display: flex; flex-wrap: wrap; gap: 6px; }
-.gt-time { border: 1px solid var(--line, #e3e7e5); border-radius: 999px; padding: 4px 10px; font-variant-numeric: tabular-nums; font-size: .9rem; }
-.gt-time small { color: var(--muted); font-size: .75rem; }
-.gt-time.on { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
-.gt-time.on small { color: #fff; opacity: .85; }
 .gt-note { margin: 0 0 10px; }
-.gt-routes li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, #f4f6f5); animation: gt-up .45s both; }
 .gt-line { margin: 4px 0; }
-@media (prefers-reduced-motion: reduce) {
-  .gt-hero, .gt-stat, .gt-routes li, .gt-tt, .gt-road::before, .gt-truck { animation: none !important; }
-  .gt-rv { opacity: 1; transform: none; transition: none; }
-  .gt-bus, .gt-scene-pass, .gt-scene-sign, .gt-ticket, .gt-parcel { animation: none !important; }
-  .gt-bus { animation: none !important; transform: none; left: calc(8px + var(--i) * 150px); }
-  .gt-scene-pass { left: 6%; }
-  .gt-truck { display: none; }
-}
-.gt-glass { fill: var(--primary); opacity: .55; }
-.gt-bus-svg { display: block; width: 100%; height: auto; }
-.gt-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.gt-sign-wrap { height: 100%; }
-.gt-road2 { position: relative; height: 96px; margin: 6px 0 4px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #5b6268, #3a3f44); }
-.gt-road2::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 0; border-top: 3px dashed rgba(255, 210, 63, .85); }
-.gt-road-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #e5e7eb; font-size: .85rem; }
-.gt-bus { position: absolute; bottom: 8px; left: -150px; width: auto; animation-name: gt-convoy; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
-@keyframes gt-convoy { from { transform: translateX(0); } to { transform: translateX(var(--loop)); } }
-.gt-bus .gt-bus-svg { height: auto; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .35)); }
-.gt-bus.gone { opacity: .55; }
-.gt-bus-plate { font-size: 10px; font-weight: 800; fill: #1b1b1b; }
-.gt-bus-drv { font-size: 8px; fill: #374151; }
-.gt-place { background: var(--surface, #fff); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); height: 100%; display: flex; flex-direction: column; }
-.gt-scene { position: relative; height: 130px; overflow: hidden; background: linear-gradient(180deg, #7dd3fc 0%, #e0f2fe 60%, #d6d3c4 60%, #c7c2ad 100%); }
-.gt-scene-pass { position: absolute; left: -150px; bottom: 44px; width: 110px; opacity: .45; animation: gt-drive 11s linear infinite; }
-.gt-scene-bus { display: block; width: 100%; height: auto; }
-.gt-scene-win { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: 78%; height: 66px; background: #fff; border-radius: 8px 8px 4px 4px; box-shadow: 0 4px 0 #9ca3af; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; overflow: hidden; }
-.gt-scene-sign { position: absolute; top: 0; left: 0; right: 0; text-align: center; background: #0f766e; color: #fff; font-weight: 800; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; padding: 3px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: gt-glow 2.4s ease-in-out infinite; }
-.gt-ticket { position: absolute; left: 22%; bottom: 20px; font-style: normal; font-size: .6rem; font-weight: 800; background: #fde68a; color: #92400e; border-radius: 3px; padding: 2px 5px; animation: gt-ticket 3.2s ease-in-out infinite; }
-.gt-counter { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: #475569; }
-.gt-parcel { position: absolute; right: 8%; bottom: 14px; width: 40px; height: 36px; animation: gt-bob 1.8s ease-in-out infinite; }
-@keyframes gt-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
-@keyframes gt-ticket { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
-@keyframes gt-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-.gt-place-b { padding: 12px 14px 14px; display: grid; gap: 6px; flex: 1; align-content: start; }
-.gt-place-t { font-size: 1.02rem; }
-.gt-place-a { margin: 0; }
-.gt-place-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-.gt-place-act .btn { text-decoration: none; }
 .gt-rv { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
 .gt-rv.in { opacity: 1; transform: none; }
-.gt-branch { margin-top: 12px; }
-.gt-branch-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.gt-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.gt-tags i { font-style: normal; font-size: .75rem; font-weight: 700; background: #1b1b1b; color: #ffd23f; border-radius: 999px; padding: 2px 9px; }
 .gt-steps { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 14px; }
 .gt-steps::before { content: ""; position: absolute; left: 17px; top: 18px; bottom: 18px; width: 3px; border-radius: 2px; background: repeating-linear-gradient(180deg, var(--primary) 0 8px, transparent 8px 14px); }
 .gt-steps > li { position: relative; }
@@ -2749,46 +2686,9 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-step > div { background: var(--surface-2, #f4f6f5); border-radius: 10px; padding: 10px 12px; }
 .gt-step-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent); }
 .gt-step p { margin: 4px 0 0; }
-.gt-script { border: 1px solid var(--line, #e3e7e5); border-radius: 12px; margin-top: 10px; padding: 0 12px; }
-.gt-script summary { cursor: pointer; padding: 12px 0; display: grid; gap: 2px; list-style-position: outside; }
-.gt-script[open] summary { border-bottom: 1px solid var(--line, #e3e7e5); margin-bottom: 8px; }
-.gt-script summary small { font-size: .85rem; }
-.gt-script-part { margin-bottom: 12px; }
-.gt-script-cap { margin: 8px 0 6px; font-weight: 700; color: var(--primary); }
-.gt-script-wrap { overflow-x: auto; }
-.gt-script-tbl { width: 100%; min-width: 560px; border-collapse: collapse; font-size: .9rem; }
-.gt-script-tbl th, .gt-script-tbl td { border-bottom: 1px solid var(--line, #e3e7e5); padding: 8px 6px; text-align: left; vertical-align: top; }
-.gt-script-tbl th { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
-.gt-script-tbl td:first-child { font-weight: 700; white-space: nowrap; width: 110px; }
-.gt-script-tbl tr.staff td:first-child { color: var(--primary); }
-.gt-script-tbl tr.guest td:first-child { color: #b45309; }
-.gt-script-tbl td.muted { font-size: .85rem; }
-
-/* Kịch bản phục vụ: tab Hội thoại / Chuyển động */
-.kb-tabs { display: flex; gap: 6px; margin: 4px 0 10px; }
-.kb-tabs button { border: 1px solid var(--line, #e3e7e5); background: var(--surface, #fff); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; cursor: pointer; }
-.kb-tabs button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
-.kb-motion { padding: 6px 0 12px; }
-.kb-track { position: relative; height: 96px; margin: 16px 6px 0; }
-.kb-road { position: absolute; left: 0; right: 0; bottom: 18px; height: 34px; border-radius: 8px; background: linear-gradient(180deg, #5b6268, #3a3f44); }
-.kb-road::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 3px dashed rgba(255, 210, 63, .85); }
-.kb-dot { position: absolute; bottom: 30px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .2); }
-.kb-dot.ok { background: #16a34a; }
-.kb-dot.warn { background: #dc2626; }
-.kb-dot.info { background: #2563eb; }
-.kb-bus { position: absolute; bottom: 20px; width: 84px; margin-left: -6px; animation: kb-run 5s ease-in-out infinite alternate; left: var(--from); }
-.kb-bus-svg { display: block; width: 84px; height: auto; }
-.kb-bus-tag { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 2px; white-space: nowrap; background: #ffd23f; color: #1b1b1b; border-radius: 6px; padding: 1px 6px; font-size: .7rem; font-weight: 700; }
-@keyframes kb-run { from { left: var(--from); } to { left: var(--to); } }
-.kb-axis { position: relative; height: 18px; margin: 4px 6px 0; font-size: .7rem; color: var(--muted); }
-.kb-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.kb-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
-.kb-step { border-left: 4px solid var(--line, #e3e7e5); background: var(--surface-2, #f4f6f5); border-radius: 8px; padding: 8px 10px; font-size: .9rem; animation: gt-up .5s both; }
-.kb-step.ok { border-left-color: #16a34a; }
-.kb-step.warn { border-left-color: #dc2626; }
-.kb-step.info { border-left-color: #2563eb; }
-.kb-note { margin: 8px 0 0; }
+.gt-about p { margin: 0 0 10px; line-height: 1.7; }
+.gt-about p:last-child { margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .kb-bus { animation: none; left: var(--to); }
-  .kb-step { animation: none; }
+  .gt-hero, .gt-card, .gt-step { animation: none; }
+  .gt-rv { opacity: 1; transform: none; transition: none; }
 }

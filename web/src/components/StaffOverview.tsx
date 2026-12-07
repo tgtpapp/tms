@@ -1,5 +1,6 @@
 // Lái xe & nhân viên: Tổng quan · Sơ đồ tổ chức · In thẻ nhân viên · Báo cáo nhân sự theo tháng.
 // Chỉ đọc dữ liệu đang có (hồ sơ, giấy tờ); không thêm bảng. Tuổi, sinh nhật chỉ có với người được xem hồ sơ riêng.
+import { sumBy } from '../lib/figures';
 import { letterhead, loadBrand, useBrand } from '../lib/brand';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, initials } from './StaffAvatar';
@@ -117,7 +118,7 @@ function Spark({ data, color }: { data: number[]; color: string }) {
   );
 }
 function Donut({ items, center }: { items: { label: string; value: number; color: string }[]; center: string }) {
-  const tot = items.reduce((a, x) => a + x.value, 0);
+  const tot = sumBy(items, (x) => x.value).total;
   if (!tot) return <p className="muted">Chưa có số liệu</p>;
   const R = 70, C = 2 * Math.PI * R;
   let off = 0;
@@ -179,7 +180,9 @@ export function StaffDashboard({ staff, priv, avas, onOpen, papers, warnDays, on
   const full = act.filter((s) => NEED[s.position].every((t) => { const d = docOf(s, t); return d && (!d.expires_on || d.expires_on >= td); })).length;
   const latest = new Map<string, Ctr>();
   for (const c of ctrs) latest.set(c.staff_id, c);
-  const fund = act.reduce((a, s) => a + (latest.get(s.id)?.salary ?? 0), 0);
+  // Quỹ lương = tổng lương hợp đồng hiệu lực của nhân viên đang làm; ai chưa có lương trong hợp đồng thì đếm riêng, không cộng 0 âm thầm
+  const fund = sumBy(act, (s) => latest.get(s.id)?.salary).total;
+  const noSalary = act.filter((s) => latest.get(s.id)?.salary == null).length;
   const ctLim = new Date(Date.parse(td) + 30 * 864e5).toISOString().slice(0, 10);
   const ctWarn = [...latest.values()].filter((c) => c.end_on && c.end_on <= ctLim && act.some((s) => s.id === c.staff_id)).sort((a, b) => a.end_on!.localeCompare(b.end_on!));
   const recent = [...act].sort((a, b) => b.joined_on.localeCompare(a.joined_on)).slice(0, 5);
@@ -216,7 +219,7 @@ export function StaffDashboard({ staff, priv, avas, onOpen, papers, warnDays, on
       </section>
 
       <div className="nsx-kgrid">
-        {fund > 0 && <div className="card nsx-kc" style={{ ['--c' as string]: 'var(--primary)' }}><div className="nsx-kc-h"><span>Quỹ lương tháng</span></div><b>{short(fund)} <small>đ</small></b><small className="muted">Theo hợp đồng lao động đang hiệu lực</small></div>}
+        {fund > 0 && <div className="card nsx-kc" style={{ ['--c' as string]: 'var(--primary)' }}><div className="nsx-kc-h"><span>Quỹ lương tháng</span></div><b>{short(fund)} <small>đ</small></b><small className="muted">{noSalary > 0 ? `${noSalary} người chưa có lương trong hợp đồng · ` : ''}Theo hợp đồng lao động đang hiệu lực</small></div>}
         <div className="card nsx-kc" style={{ ['--c' as string]: '#16a34a' }}><div className="nsx-kc-h"><span>Tuyển mới</span><em className="nsx-pill up">+{hire[11]} tháng này</em></div><b>{h12} <small>người</small></b><small className="muted">12 tháng gần nhất</small><Spark data={hire} color="#16a34a" /></div>
         <div className="card nsx-kc" style={{ ['--c' as string]: '#dc2626' }}><div className="nsx-kc-h"><span>Nghỉ việc</span><em className={`nsx-pill ${(l12 / avgHc) * 100 > 10 ? 'down' : 'na'}`}>{((l12 / avgHc) * 100).toFixed(1).replace('.', ',')}%</em></div><b>{l12} <small>người</small></b><small className="muted">12 tháng · tỷ lệ trên số người bình quân</small><Spark data={left} color="#dc2626" /></div>
         <div className="card nsx-kc" style={{ ['--c' as string]: '#f59e0b' }}><div className="nsx-kc-h"><span>Giấy tờ cần xử lý</span><em className={`nsx-pill ${exp.length ? 'down' : 'up'}`}>{exp.length ? `${warnDays} ngày` : 'Ổn'}</em></div><b>{exp.length} <small>giấy</small></b><small className="muted">{exp.length ? 'Đã hết hạn hoặc sắp hết hạn' : 'Không có giấy sắp hết hạn'}</small></div>
@@ -607,7 +610,7 @@ export function StaffReport({ staff, avas }: Common) {
     return { d, beg: inD.filter((s) => workingAt(s, before)).length, hire: inD.filter((s) => s.joined_on?.startsWith(k)).length, left: inD.filter((s) => s.left_on?.startsWith(k)).length,
       end: end.length, lx: end.filter((s) => s.position === 'lai_xe').length, px: end.filter((s) => s.position === 'phu_xe').length, nv: end.filter((s) => s.position === 'nhan_vien').length };
   });
-  const sum = (f: keyof (typeof rows)[number]) => rows.reduce((a, r) => a + Number(r[f]), 0);
+  const sum = (f: keyof (typeof rows)[number]) => sumBy(rows, (r) => r[f]).total;
   const hires = staff.filter((s) => s.joined_on?.startsWith(k)).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
   const lefts = staff.filter((s) => s.left_on?.startsWith(k)).sort((a, b) => a.left_on!.localeCompare(b.left_on!));
   const avg = (sum('beg') + sum('end')) / 2;

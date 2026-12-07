@@ -1,4 +1,5 @@
 // Km xe đã chạy (như app cũ "Km xe (Skysoft)"): nhập báo cáo GPS (file hoặc dán bảng), nhập tay; tổng km tháng, km lũy kế theo Odo gốc.
+import { sumBy } from '../lib/figures';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { Modal } from '../components/Modal';
@@ -73,7 +74,7 @@ export function VehicleKmScreen({ perms }: { perms: Permissions }) {
     <>
       <section className="card">
         <div className="item-head">
-          <h2>Km xe đã chạy · {num(byVeh.reduce((a, x) => a + x.km, 0))} km</h2>
+          <h2>Km xe đã chạy · {num(sumBy(byVeh, (x) => x.km).total)} km</h2>
           {canEdit && <div className="actions">
             <button className="btn primary" onClick={() => setImp(true)}>Nhập báo cáo GPS</button>
             <button className="btn" onClick={() => setOne({ id: null, vehicle_id: '', run_date: today(), km: '' })}>+ Nhập tay</button>
@@ -252,11 +253,11 @@ function KmStats({ vehicles }: { vehicles: Veh[] }) {
     });
   }, [P, unit, toast]);
   const val = (v: string, c: string) => data.get(`${v}|${c}`) ?? 0;
-  const rows = vehicles.map((v) => ({ v, sum: P.cols.reduce((a, c) => a + val(v.id, c.key), 0) })).filter((x) => x.sum > 0 || x.v.is_active);
-  const total = (c: string) => rows.reduce((a, x) => a + val(x.v.id, c), 0);
+  const rows = vehicles.map((v) => ({ v, sum: sumBy(P.cols, (c) => val(v.id, c.key)).total })).filter((x) => x.sum > 0 || x.v.is_active);
+  const total = (c: string) => sumBy(rows, (x) => val(x.v.id, c)).total;
   function csv() {
     const L = [['Xe', ...P.cols.map((c) => c.label), 'Cộng'], ...rows.map((x) => [x.v.plate, ...P.cols.map((c) => String(val(x.v.id, c.key) || '')), String(x.sum)]),
-      ['Cộng', ...P.cols.map((c) => String(total(c.key))), String(rows.reduce((a, x) => a + x.sum, 0))]];
+      ['Cộng', ...P.cols.map((c) => String(total(c.key))), String(sumBy(rows, (x) => x.sum).total)]];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF', L.map((l) => l.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = `km-xe-${unit}-${unit === 'day' || unit === 'week' ? ym : y}.csv`;
@@ -282,7 +283,7 @@ function KmStats({ vehicles }: { vehicles: Veh[] }) {
           <tbody>{rows.map((x) => (
             <tr key={x.v.id}><td><b>{x.v.plate}</b></td>{P.cols.map((c) => { const k = val(x.v.id, c.key); return <td key={c.key} className={k ? '' : 'muted'}>{k ? num(k) : '·'}</td>; })}<td><b>{num(x.sum)}</b></td></tr>
           ))}</tbody>
-          <tfoot><tr><th>Cộng</th>{P.cols.map((c) => <th key={c.key}>{num(total(c.key))}</th>)}<th>{num(rows.reduce((a, x) => a + x.sum, 0))}</th></tr></tfoot>
+          <tfoot><tr><th>Cộng</th>{P.cols.map((c) => <th key={c.key}>{num(total(c.key))}</th>)}<th>{num(sumBy(rows, (x) => x.sum).total)}</th></tr></tfoot>
         </table>
       </div>
     </section>

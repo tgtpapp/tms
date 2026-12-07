@@ -19,6 +19,8 @@ Lịch chạy được tính theo giờ xuất bến cố định:
 - Tuyến Biên Hòa – Vũng Tàu: 16 chuyến chiều đi và 14 chuyến chiều về, xuất bến từ 05:00 đến 18:00.
 - Tuyến Hố Nai – Vũng Tàu: 4 chuyến chiều đi và 4 chuyến chiều về, xuất bến lúc 06:00, 10:00, 14:00 và 18:00.
 
+Khách mua vé và gửi hàng tại ba phòng vé: Biên Hòa, Hố Nai và Vũng Tàu.
+
 Trước mỗi chuyến, lái xe hoàn tất các khâu: nhận lệnh điều hành, kiểm tra giấy tờ và xe, rà soát giờ lái, rồi mới đón khách. Vé được in trên máy in nhiệt. Khách có thể thanh toán bằng chuyển khoản qua mã QR.
 
 Mọi thắc mắc, xin gọi hotline 19006681 hoặc viết email tgtp.app@gmail.com.

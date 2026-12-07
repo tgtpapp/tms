@@ -13,17 +13,24 @@ interface Facts {
   sched: Sched[];
   nhanSu: number;
   diemDung: number;
+  phongVe: string[];
 }
 
 async function loadFacts(): Promise<Facts> {
-  const [vq, rq, sq, nq, dq] = await Promise.all([
+  const [vq, rq, sq, nq, dq, bq] = await Promise.all([
     supabase.from('vehicles').select('vehicle_type_id').eq('is_active', true),
     supabase.from('routes').select('id, name, name_ve, distance_km').eq('is_active', true).order('name'),
     supabase.from('schedules').select('route_id, direction, depart_time').eq('is_active', true),
     supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabase.from('stops').select('id', { count: 'exact', head: true }).eq('is_active', true),
+    supabase.from('branches').select('name').eq('is_active', true).order('name'),
   ]);
-  for (const r of [vq, rq, sq, nq, dq]) if (r.error) throw r.error;
+  for (const r of [vq, rq, sq, nq, dq, bq]) if (r.error) throw r.error;
+  // Phòng vé: chi nhánh có tên "Phòng vé …" (bỏ "Phòng Lái Xe" và các phòng khác)
+  const phongVe = ((bq.data ?? []) as { name: string }[])
+    .map((b) => b.name.trim())
+    .filter((n) => /^phòng vé\s/i.test(n))
+    .map((n) => n.replace(/^phòng vé\s+/i, ''));
   const vehicles = (vq.data ?? []) as { vehicle_type_id: string | null }[];
   const typeIds = [...new Set(vehicles.map((v) => v.vehicle_type_id).filter((x): x is string => !!x))];
   const names = new Map<string, string>();
@@ -42,6 +49,7 @@ async function loadFacts(): Promise<Facts> {
     sched: (sq.data ?? []) as Sched[],
     nhanSu: nq.count ?? 0,
     diemDung: dq.count ?? 0,
+    phongVe,
   };
 }
 
@@ -67,6 +75,7 @@ function aboutParagraphs(name: string, f: Facts): string[] {
     const times = cua.map((s) => s.depart_time).sort();
     out.push(`Tuyến ${r.name}: ${di} chuyến chiều đi và ${ve} chuyến chiều về trong lịch chạy, xuất bến từ ${hm(times[0])} đến ${hm(times[times.length - 1])}.`);
   }
+  if (f.phongVe.length) out.push(`Khách mua vé và gửi hàng tại phòng vé ${f.phongVe.join(', ')}.`);
   out.push('Trước mỗi chuyến, lái xe hoàn tất các khâu: nhận lệnh điều hành, kiểm tra giấy tờ và xe, rà soát giờ lái, rồi mới đón khách. Vé được in trên máy in nhiệt; khách có thể thanh toán bằng chuyển khoản qua mã QR.');
   if (f.diemDung) out.push(`Hệ thống đang quản lý ${f.diemDung} điểm đón, trả khách.`);
   return out;

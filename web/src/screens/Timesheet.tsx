@@ -1,6 +1,7 @@
 // Bảng chấm công (như app cũ): lái xe tự tính công từ chuyến đã chạy, văn phòng tự điền X ngày làm việc.
 // Lọc theo phòng ban, nhóm tuyến, lái xe chạy chéo; công/chuyến theo từng tuyến; quy tắc trừ tiền khi không đủ;
 // in / tải Excel bảng chấm công và bảng lái xe theo nhóm tuyến.
+import { sumBy } from '../lib/figures';
 import { letterhead, loadBrand } from '../lib/brand';
 import { OFFICIAL_FRAME_STYLE } from '../lib/pdfMaker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -206,7 +207,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
     const th = (v: string) => `<th style="border:1px solid #000;padding:3px 1px;font-size:11pt;background:#e2e8f0">${esc(v).replace('\n', '<br>')}</th>`;
     const td = (v: string | number, i: number) => { const c = typeof v === 'string' ? CODES[v] : undefined, day = i >= dayFrom && i <= dayTo;
       return `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;${i === 0 ? 'text-align:left;white-space:nowrap;' : 'text-align:center;'}${i > dayTo ? 'white-space:nowrap;' : ''}${c && day ? `background:${c.bg};color:${c.c};font-weight:700` : ''}">${typeof v === 'number' ? (i > dayTo + 1 ? money(v) : numf(v)) : esc(v)}</td>`; };
-    const tot = cs.map((_, i) => (i > dayTo ? rows.reduce((a, r) => a + (Number(r[i]) || 0), 0) : null));
+    const tot = cs.map((_, i) => (i > dayTo ? sumBy(rows, (r) => r[i]).total : null));
     return `<table style="width:100%;border-collapse:collapse;table-layout:auto">${stt ? '' : ''}<tr>${(stt ? ['STT', ...cs] : cs).map(th).join('')}</tr>
       ${rows.map((r, k) => `<tr>${stt ? `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;text-align:center">${k + 1}</td>` : ''}${r.map(td).join('')}</tr>`).join('')}
       ${totals ? `<tr style="font-weight:bold">${stt ? '<td style="border:1px solid #000"></td>' : ''}${tot.map((t, i) => `<td style="border:1px solid #000;padding:3px 1px;font-size:11pt;text-align:center">${i === 0 ? 'Cộng' : t == null ? '' : (i > dayTo + 1 ? money(t) : numf(t))}</td>`).join('')}</tr>` : ''}</table>`;
@@ -233,7 +234,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
   const rtpRows = (m: Group): (string | number)[][] => rtpEmps(m).map((e) => {
     const mn0 = T.main(e);
     if (mn0 && mn0.k !== m.k) {   // chạy chéo: chỉ công / tiền chạy trên nhóm này, lương nằm ở nhóm chính
-      const dd = T.congNhom(e.id, [m.k]), tot = Object.values(dd).reduce((x, y) => x + y, 0), tien = T.tienNhom(e.id, [m.k]), cp = Math.round(tien * Math.max(0, d.cpPct) / 100);
+      const dd = T.congNhom(e.id, [m.k]), tot = sumBy(Object.values(dd), (x) => x).total, tien = T.tienNhom(e.id, [m.k]), cp = Math.round(tien * Math.max(0, d.cpPct) / 100);
       return [e.full_name, ...days.map((x) => dd[x] ?? ''), tot, ...(hideMoney ? [] : [tien, cp, '', '', tien - cp])];
     }
     const s = T.summarize(e), lc = T.lcDays(e.id), x = T.cross(e), ch = x > 0 && !!mn0 && mn0.k === m.k;

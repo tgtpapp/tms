@@ -1,4 +1,5 @@
 // Sửa chữa xe (như app cũ): phiếu PSX…, xe, ngày, km, gara, hạng mục (nội dung · SL · đơn giá), ảnh hóa đơn.
+import { lineAmount, sumBy } from '../lib/figures';
 import { useCallback, useEffect, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { RepairPrint } from '../components/RepairPrint';
@@ -28,7 +29,7 @@ interface Form { id: string | null; vehicle_id: string; driver_id: string; repai
 
 const KIND: Record<string, string> = { bao_duong: 'Bảo dưỡng', sua_chua: 'Sửa chữa', thay_the: 'Thay thế phụ tùng' };
 const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
-const total = (l: { qty: number; unit_price: number }[]) => l.reduce((a, x) => a + Number(x.qty) * Number(x.unit_price), 0);
+const total = (l: { qty: number; unit_price: number }[]) => sumBy(l, (x) => lineAmount(x.qty, x.unit_price)).total;
 const EMPTY_LINE: Line = { content: '', unit: '', qty: '1', unit_price: '', assignee: '', done_on: '', old_part: '', result: '' };
 const ORDER_COLS = 'id, code, vehicle_id, driver_id, repaired_on, odo_km, workshop, kind, note, files, created_by, handover_on, warranty_months, warranty_km, pre_check, request, acceptance';
 
@@ -109,7 +110,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
 
   const plate = (id: string) => vehicles.find((v) => v.id === id)?.plate ?? '?';
   const itemsOf = (id: string) => items.filter((x) => x.order_id === id);
-  const sum = orders.reduce((a, o) => a + total(itemsOf(o.id)), 0);
+  const sum = sumBy(orders, (o) => total(itemsOf(o.id))).total;
 
   function open(o: Order | null, preset?: { vehicle_id: string; kind: string }) {
     setF(o ? { id: o.id, vehicle_id: o.vehicle_id, driver_id: o.driver_id ?? '', repaired_on: o.repaired_on, odo_km: o.odo_km?.toString() ?? '', workshop: o.workshop ?? '', kind: o.kind, note: o.note ?? '', files: o.files, add: [],
@@ -251,7 +252,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                   <label className="c-dvt"><span>ĐVT</span><input value={l.unit} maxLength={30} aria-label={`ĐVT ${i + 1}`} onChange={(e) => setLine(i, { unit: e.target.value })} placeholder="cái" /></label>
                   <label className="c-sl"><span>SL</span><input type="number" min={0} step="0.5" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></label>
                   <label className="c-dg"><span>Đơn giá</span><input type="number" min={0} step={1000} inputMode="numeric" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} /></label>
-                  <div className="c-tt"><span>Thành tiền</span><b>{money((Number(l.qty) || 0) * (Number(l.unit_price) || 0))}</b></div>
+                  <div className="c-tt"><span>Thành tiền</span><b>{(() => { const a = lineAmount(l.qty, l.unit_price); return a === null ? 'Số không hợp lệ' : money(a); })()}</b></div>
                   <button type="button" className="btn small link c-x" aria-label="Bỏ dòng" onClick={() => setF({ ...f, lines: f.lines.filter((_, k) => k !== i) })}>×</button>
                   <div className="rep-sub">
                     <label><span>Người thực hiện</span><input value={l.assignee} aria-label={`Người thực hiện ${i + 1}`} onChange={(e) => setLine(i, { assignee: e.target.value })} /></label>
@@ -264,7 +265,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
             </div>
             <div className="rep-sum">
               <button type="button" className="btn small" onClick={() => setF({ ...f, lines: [...f.lines, { ...EMPTY_LINE }] })}>+ Thêm dòng</button>
-              <b>Tổng: {money(f.lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.unit_price) || 0), 0))}</b>
+              <b>Tổng: {money(sumBy(f.lines, (l) => lineAmount(l.qty, l.unit_price)).total)}</b>
             </div>
             <label>Ảnh / PDF hóa đơn, phiếu mua đồ
               <input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setF({ ...f, add: [...f.add, ...Array.from(e.target.files ?? [])] })} />

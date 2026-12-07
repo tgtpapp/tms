@@ -13,8 +13,8 @@ interface Chon { gio: Gio; ngay: '8' | '6' | ''; bien: number; stt: boolean }
 const MAC_DINH: Chon = { gio: 'hhmm', ngay: '8', bien: 3, stt: false };
 const MAU_MAC_DINH = '{gio}-{ngay}-{bien3}/LVC-{hau_to}';
 const BIEN_OK = /^[A-Za-z0-9 _./{}-]+$/;
-const TOKEN = /\{(gio|hh|ngay|ngay6|stt|hau_to|bien[1-9])\}/g;
-const DOI_TUONG = /\{(gio|hh|ngay|ngay6|stt|bien[1-9])\}/;
+const TOKEN = /\{(gio|hh|ngay|ngay6|yymmdd|stt|hau_to|bien[1-9])\}/g;
+const DOI_TUONG = /\{(gio|hh|ngay|ngay6|yymmdd|stt|bien[1-9])\}/;
 
 /** Ghép mẫu từ các ô tick (cách 1). Luôn kết thúc bằng /LVC-{hau_to}. Trả null nếu không tick gì. */
 export function mauTuTick(c: Chon): string | null {
@@ -33,14 +33,14 @@ export function loiMau(tpl: string | null): string | null {
   if (!tpl || tpl.trim() === '') return 'Mẫu trống';
   if (tpl.length > 80) return 'Mẫu quá dài (tối đa 80 ký tự)';
   if (!BIEN_OK.test(tpl)) return 'Chỉ dùng chữ, số, khoảng trắng và - _ / .';
-  if (/[{}]/.test(tpl.replace(TOKEN, ''))) return 'Biến không đúng: dùng {gio} {hh} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}';
-  if (!DOI_TUONG.test(tpl)) return 'Mẫu phải có ít nhất một biến đổi theo chuyến, ví dụ {gio} hoặc {stt}';
+  if (/[{}]/.test(tpl.replace(TOKEN, ''))) return 'Biến không đúng: dùng {gio} {hh} {yymmdd} {ngay} {ngay6} {bien1}…{bien9} {stt} {hau_to}';
+  if (!DOI_TUONG.test(tpl)) return 'Mẫu phải có ít nhất một biến đổi theo chuyến, ví dụ {gio}, {yymmdd} hoặc {stt}';
   return null;
 }
 
 /** Xem trước số lệnh với giá trị mẫu: giờ 07:00, ngày 21/11/2026, biển 0123456789, số thứ tự 001. */
 export function xemTruoc(tpl: string, suffix: string): string {
-  const thay: [string, string][] = [['{gio}', '0700'], ['{hh}', '07'], ['{ngay}', '21112026'], ['{ngay6}', '211126'],
+  const thay: [string, string][] = [['{gio}', '0700'], ['{hh}', '07'], ['{ngay}', '21112026'], ['{ngay6}', '211126'], ['{yymmdd}', '261121'],
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`{bien${n}}`, '0123456789'.slice(-n)]),
     ['{stt}', '001'], ['{hau_to}', suffix || 'TGTP']];
   return thay.reduce((v, [tok, val]) => v.split(tok).join(val), tpl).replace(/-+(\/|$)/g, '$1');
@@ -130,7 +130,7 @@ export function OrderRuleEditor() {
             <input value={mau} disabled={!loaded} onChange={(e) => setMau(e.target.value)} placeholder={MAU_MAC_DINH}
                    autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
-          <p className="small muted">Biến: {'{gio}'} giờ HHMM · {'{hh}'} giờ HH · {'{ngay}'} ngày 8 số · {'{ngay6}'} ngày 6 số · {'{bien1}'}…{'{bien9}'} số cuối biển xe · {'{stt}'} số thứ tự trong ngày · {'{hau_to}'} hậu tố công ty. Chữ và số khác giữ nguyên.</p>
+          <p className="small muted">Biến: {'{gio}'} giờ HHMM · {'{hh}'} giờ HH · {'{ngay}'} ngày 8 số · {'{ngay6}'} ngày 6 số (DDMMYY) · {'{yymmdd}'} ngày 6 số năm đầu (YYMMDD) · {'{bien1}'}…{'{bien9}'} số cuối biển xe · {'{stt}'} số thứ tự trong ngày · {'{hau_to}'} hậu tố công ty. Chữ và số khác giữ nguyên.</p>
         </>
       )}
       <p className="small">Xem trước: <b>{preview}</b></p>

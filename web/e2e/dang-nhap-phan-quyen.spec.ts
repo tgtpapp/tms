@@ -816,7 +816,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // page.pdf() đưa viewport về 1280px (CI đo: sau đó sidebar hiện, thanh tab dưới đáy ẩn) → lưu và khôi phục viewport điện thoại
   const vp = page.viewportSize();
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
-  if (vp) await page.setViewportSize(vp);
+  // Playwright cache kích thước đã đặt nên đặt lại đúng số cũ là no-op: đổi chiều cao rồi trả về để thật sự khôi phục
+  if (vp) {
+    await page.setViewportSize({ width: vp.width, height: vp.height + 1 });
+    await page.setViewportSize(vp);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(vp.width);
+  }
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
   expect(boxes.length).toBe(1);                                   // 1 phiếu = 1 trang, không trang trắng
   expect(Math.abs(boxes[0]![0] - 226.77)).toBeLessThan(2);        // rộng 80mm

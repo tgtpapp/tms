@@ -9,12 +9,19 @@ interface Stats { xe: number; tuyen: number; nguoi: number; diemDung: number }
 interface Route { id: string; code: string; name: string; name_ve: string | null; distance_km: number | null }
 interface Sched { id: string; route_id: string; direction: Dir; depart_time: string; days_of_week: number[]; day_rule: 'thu' | 'chan' | 'le'; valid_from: string; valid_to: string | null }
 interface Time { time: string; today: boolean; rule: string }
+interface Bus { id: string; route_id: string; direction: Dir; time: string; plate: string | null; driver: string | null; departed: boolean }
+interface TripRow { id: string; route_id: string; direction: Dir; depart_at: string; vehicle_id: string | null }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 
 /** Ngày hôm nay theo giờ Việt Nam: YYYY-MM-DD */
 function todayVN(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Giờ HH:MM theo giờ Việt Nam */
+function hhmmVN(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 }
 
 /** Nhãn quy tắc ngày, rỗng nếu chạy hằng ngày */
@@ -76,6 +83,46 @@ function CountUp({ to }: { to: number }) {
   return <span ref={ref}>{n}</span>;
 }
 
+/** Xe khách nhỏ, không tự chạy (chuyển động do khung cha) */
+function BusIcon({ className = 'gt-bus-svg' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 120 56" aria-hidden="true">
+      <rect x="2" y="6" width="112" height="38" rx="6" fill="#ffffff" />
+      <rect x="10" y="12" width="20" height="13" rx="2" className="gt-glass" />
+      <rect x="36" y="12" width="20" height="13" rx="2" className="gt-glass" />
+      <rect x="62" y="12" width="20" height="13" rx="2" className="gt-glass" />
+      <rect x="88" y="12" width="20" height="13" rx="2" className="gt-glass" />
+      <rect x="2" y="32" width="112" height="4" fill="#f5b400" />
+      <rect x="110" y="30" width="6" height="8" rx="1" fill="#ffd23f" />
+      <circle cx="26" cy="46" r="7" fill="#111" />
+      <circle cx="94" cy="46" r="7" fill="#111" />
+      <circle cx="26" cy="46" r="3" fill="#bbb" />
+      <circle cx="94" cy="46" r="3" fill="#bbb" />
+    </svg>
+  );
+}
+
+/** Cảnh phòng vé: biển đèn nhấp nháy, vé trượt ra, hộp hàng nhún, xe chạy qua phía sau */
+function OfficeScene({ name, parcel }: { name: string; parcel: boolean }) {
+  return (
+    <div className="gt-scene" aria-hidden="true">
+      <div className="gt-scene-pass"><BusIcon className="gt-scene-bus" /></div>
+      <div className="gt-scene-win">
+        <span className="gt-scene-sign">{name}</span>
+        <i className="gt-ticket">VÉ</i>
+        <span className="gt-counter" />
+      </div>
+      {parcel ? (
+        <svg className="gt-parcel" viewBox="0 0 40 36">
+          <rect x="4" y="10" width="32" height="24" rx="2" fill="#c98b3c" />
+          <rect x="4" y="16" width="32" height="4" fill="#e7b46b" />
+          <path d="M4 10 L12 2 H28 L36 10 Z" fill="#e0a85a" />
+        </svg>
+      ) : null}
+    </div>
+  );
+}
+
 function Truck() {
   return (
     <svg className="gt-truck" viewBox="0 0 120 56" aria-hidden="true">
@@ -117,6 +164,22 @@ function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; 
   return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
 }
 
+/** Đường chạy: xe của các chuyến hôm nay chạy qua, mỗi xe kèm giờ, biển số và tên lái xe */
+function Road({ buses }: { buses: Bus[] }) {
+  const n = Math.max(buses.length, 1);
+  return (
+    <div className="gt-road2" aria-label={buses.length ? `${buses.length} xe chạy hôm nay` : 'Hôm nay chưa có xe chạy'}>
+      {buses.length === 0 ? <span className="gt-road-empty">Hôm nay chưa có xe chạy</span> : null}
+      {buses.map((b, i) => (
+        <div key={b.id} className={`gt-bus${b.departed ? ' gone' : ''}`} style={{ animationDelay: `-${((i * 16) / n).toFixed(2)}s` }} title={`${b.time} · ${b.plate ?? 'Xe đang xếp'} · ${b.driver ?? 'Chưa xếp lái xe'}`}>
+          <span className="gt-bus-tag"><b>{b.time}</b> {b.plate ?? 'Xe đang xếp'}<small>{b.driver ?? 'Chưa xếp lái xe'}</small></span>
+          <BusIcon />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function GioiThieuScreen() {
   const brand = useBrand();
   const [stats, setStats] = useState<Stats | null>(null);
@@ -124,6 +187,7 @@ export function GioiThieuScreen() {
   const [scheds, setScheds] = useState<Sched[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [offices, setOffices] = useState<Office[]>([]);
+  const [buses, setBuses] = useState<Bus[]>([]);
   const [err, setErr] = useState('');
   const today = todayVN();
 
@@ -151,7 +215,47 @@ export function GioiThieuScreen() {
         ]);
         if (bq.error) throw bq.error;
         if (oq.error) throw oq.error;
-        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); setBranches((bq.data ?? []) as Branch[]); setOffices((oq.data ?? []) as Office[]); }
+        // Xe chạy hôm nay: chuyến đã mở, biển số và tên lái xe chính (theo quyền xem của người dùng)
+        let bs: Bus[] = [];
+        if (rs.length) {
+          const tq = await supabase.from('trips').select('id, route_id, direction, depart_at, vehicle_id')
+            .eq('service_date', today).eq('status', 'mo').in('route_id', rs.map((x) => x.id)).order('depart_at');
+          if (tq.error) throw tq.error;
+          const trips = (tq.data ?? []) as TripRow[];
+          const tripIds = trips.map((t) => t.id);
+          const vIds = [...new Set(trips.map((t) => t.vehicle_id).filter((x): x is string => !!x))];
+          let crew: { trip_id: string; staff_id: string }[] = [];
+          if (tripIds.length) {
+            const cq = await supabase.from('trip_crew').select('trip_id, staff_id').in('trip_id', tripIds).eq('role', 'lai_xe_1').eq('active', true);
+            if (cq.error) throw cq.error;
+            crew = (cq.data ?? []) as { trip_id: string; staff_id: string }[];
+          }
+          const plates = new Map<string, string>();
+          if (vIds.length) {
+            const vq = await supabase.from('vehicles').select('id, plate').in('id', vIds);
+            if (vq.error) throw vq.error;
+            for (const v of (vq.data ?? []) as { id: string; plate: string }[]) plates.set(v.id, v.plate);
+          }
+          const staffIds = [...new Set(crew.map((c) => c.staff_id))];
+          const names = new Map<string, string>();
+          if (staffIds.length) {
+            const nq = await supabase.from('staff_members').select('id, full_name').in('id', staffIds);
+            if (nq.error) throw nq.error;
+            for (const n of (nq.data ?? []) as { id: string; full_name: string }[]) names.set(n.id, n.full_name);
+          }
+          const drv = new Map(crew.map((c) => [c.trip_id, c.staff_id]));
+          const now = Date.now();
+          bs = trips.map((t) => {
+            const sid = drv.get(t.id);
+            return {
+              id: t.id, route_id: t.route_id, direction: t.direction, time: hhmmVN(t.depart_at),
+              plate: t.vehicle_id ? plates.get(t.vehicle_id) ?? null : null,
+              driver: sid ? names.get(sid) ?? null : null,
+              departed: new Date(t.depart_at).getTime() <= now,
+            };
+          });
+        }
+        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); setBranches((bq.data ?? []) as Branch[]); setOffices((oq.data ?? []) as Office[]); setBuses(bs); }
       } catch (e) {
         if (alive) setErr(errMsg(e));
       }
@@ -219,6 +323,7 @@ export function GioiThieuScreen() {
                 return (
                   <div key={d} className="gt-dir">
                     <span className="gt-dir-n">{dirName(r, d)}</span>
+                    <Road buses={buses.filter((b) => b.route_id === r.id && b.direction === d)} />
                     {list.length === 0 ? <span className="muted small">Chưa có giờ chạy</span> : (
                       <div className="gt-times">
                         {list.map((t) => (
@@ -245,12 +350,18 @@ export function GioiThieuScreen() {
             <div className="gt-signs">
               {offices.filter((o) => o.branch_id === b.id).map((o, i) => (
                 <Reveal key={o.id} delay={i * 80} className="gt-sign-wrap">
-                  <div className="gt-sign">
-                    <span className="gt-sign-t">Phòng vé {o.name}</span>
-                    {o.address ? <span className="gt-sign-a">{o.address}</span> : null}
-                    {o.phone ? <span className="gt-sign-p">ĐT {o.phone}</span> : null}
-                    <span className="gt-tags"><i>Bán vé</i><i>Gửi hàng</i></span>
-                  </div>
+                  <article className="gt-place">
+                    <OfficeScene name={`Phòng vé ${o.name}`} parcel />
+                    <div className="gt-place-b">
+                      <b className="gt-place-t">Phòng vé {o.name}</b>
+                      {o.address ? <p className="muted small gt-place-a">{o.address}</p> : null}
+                      <div className="gt-tags"><i>Bán vé</i><i>Gửi hàng</i></div>
+                      <div className="gt-place-act">
+                        {o.phone ? <a className="btn small" href={`tel:${o.phone.replace(/\s+/g, '')}`}>Gọi {o.phone}</a> : null}
+                        {o.address ? <a className="btn small" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}`}>Chỉ đường</a> : null}
+                      </div>
+                    </div>
+                  </article>
                 </Reveal>
               ))}
             </div>

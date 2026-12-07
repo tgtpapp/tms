@@ -2701,18 +2701,43 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 @media (prefers-reduced-motion: reduce) {
   .gt-hero, .gt-stat, .gt-routes li, .gt-tt, .gt-road::before, .gt-truck { animation: none !important; }
   .gt-rv { opacity: 1; transform: none; transition: none; }
+  .gt-bus, .gt-scene-pass, .gt-scene-sign, .gt-ticket, .gt-parcel { animation: none !important; }
+  .gt-bus { left: 8%; }
+  .gt-scene-pass { left: 6%; }
   .gt-truck { display: none; }
 .gt-glass { fill: var(--primary); opacity: .55; }
+.gt-bus-svg { display: block; width: 100%; height: auto; }
+.gt-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.gt-sign-wrap { height: 100%; }
+.gt-road2 { position: relative; height: 92px; margin: 6px 0 4px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #5b6268, #3a3f44); }
+.gt-road2::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 0; border-top: 3px dashed rgba(255, 210, 63, .85); }
+.gt-road-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #e5e7eb; font-size: .85rem; }
+.gt-bus { position: absolute; bottom: 8px; left: -150px; width: 120px; animation: gt-drive 16s linear infinite; will-change: left; }
+.gt-bus .gt-bus-svg { width: 120px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .35)); }
+.gt-bus.gone { opacity: .55; }
+.gt-bus-tag { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: -4px; white-space: nowrap; display: grid; justify-items: center; background: #ffd23f; color: #1b1b1b; border-radius: 8px; padding: 3px 8px; font-size: .72rem; line-height: 1.25; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.gt-bus-tag small { font-size: .68rem; color: #374151; }
+.gt-place { background: var(--surface, #fff); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); height: 100%; display: flex; flex-direction: column; }
+.gt-scene { position: relative; height: 130px; overflow: hidden; background: linear-gradient(180deg, #7dd3fc 0%, #e0f2fe 60%, #d6d3c4 60%, #c7c2ad 100%); }
+.gt-scene-pass { position: absolute; left: -150px; bottom: 44px; width: 110px; opacity: .45; animation: gt-drive 11s linear infinite; }
+.gt-scene-bus { display: block; width: 100%; height: auto; }
+.gt-scene-win { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: 78%; height: 66px; background: #fff; border-radius: 8px 8px 4px 4px; box-shadow: 0 4px 0 #9ca3af; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; overflow: hidden; }
+.gt-scene-sign { position: absolute; top: 0; left: 0; right: 0; text-align: center; background: #0f766e; color: #fff; font-weight: 800; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; padding: 3px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: gt-glow 2.4s ease-in-out infinite; }
+.gt-ticket { position: absolute; left: 22%; bottom: 20px; font-style: normal; font-size: .6rem; font-weight: 800; background: #fde68a; color: #92400e; border-radius: 3px; padding: 2px 5px; animation: gt-ticket 3.2s ease-in-out infinite; }
+.gt-counter { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: #475569; }
+.gt-parcel { position: absolute; right: 8%; bottom: 14px; width: 40px; height: 36px; animation: gt-bob 1.8s ease-in-out infinite; }
+@keyframes gt-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+@keyframes gt-ticket { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes gt-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.gt-place-b { padding: 12px 14px 14px; display: grid; gap: 6px; flex: 1; align-content: start; }
+.gt-place-t { font-size: 1.02rem; }
+.gt-place-a { margin: 0; }
+.gt-place-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.gt-place-act .btn { text-decoration: none; }
 .gt-rv { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
 .gt-rv.in { opacity: 1; transform: none; }
 .gt-branch { margin-top: 12px; }
 .gt-branch-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.gt-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.gt-sign-wrap { height: 100%; }
-.gt-sign { position: relative; height: 100%; box-sizing: border-box; display: grid; gap: 4px; padding: 14px 14px 12px; border-radius: 10px; background: linear-gradient(180deg, #ffd23f, #f5b400); color: #1b1b1b; box-shadow: 0 4px 0 #b07f00, 0 8px 18px rgba(0, 0, 0, .15); }
-.gt-sign::before { content: ""; position: absolute; left: 50%; top: 100%; width: 6px; height: 14px; margin-left: -3px; background: #555; }
-.gt-sign-t { font-weight: 900; text-transform: uppercase; letter-spacing: .02em; font-size: 1.02rem; line-height: 1.2; }
-.gt-sign-a, .gt-sign-p { font-size: .86rem; opacity: .85; }
 .gt-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .gt-tags i { font-style: normal; font-size: .75rem; font-weight: 700; background: #1b1b1b; color: #ffd23f; border-radius: 999px; padding: 2px 9px; }
 .gt-steps { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 14px; }

@@ -17,7 +17,7 @@ import { moneyWords } from './vnWords';
 import { docHeader, quocHieuBlock } from './docHeader';
 import { WORD_LINE, WORD_P_MARGIN } from './docSheet';
 
-export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld';
+export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld' | 'ke_khai_gia_tet';
 export type DocPart = 'don' | 'qd' | 'xn' | 'gt' | 'bb' | 'nq_qd' | 'nq_nd';
 export const isWord = (t: Template) => t.startsWith('word_');
 export type Content = Record<string, string>;
@@ -26,7 +26,7 @@ export interface OfficialDoc {
   staff_id: string | null; content: Content; status: 'hieu_luc' | 'da_huy'; cancel_reason: string | null; created_at: string;
 }
 
-export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH' | 'GX' | 'NQ';
+export type DocCode = 'QD' | 'CV' | 'TB' | 'QDTV' | 'HDBX' | 'KH' | 'GX' | 'NQ' | 'KKGC';
 export const TEMPLATES: { key: Template; name: string; folder: string; code: DocCode }[] = [
   { key: 'qd_bo_nhiem', name: 'Quyết định bổ nhiệm người điều hành vận tải', folder: 'Quyết định bổ nhiệm người điều hành', code: 'QD' },
   { key: 'qd_atgt', name: 'Quyết định thành lập Ban An toàn giao thông', folder: 'Quyết định thành lập Ban ATGT', code: 'QD' },
@@ -43,6 +43,7 @@ export const TEMPLATES: { key: Template; name: string; folder: string; code: Doc
   { key: 'word_qd', name: 'Quyết định tự soạn (từ file Word / AI)', folder: 'Quyết định', code: 'QD' },
   { key: 'word_cv', name: 'Công văn tự soạn (từ file Word / AI)', folder: 'Công văn', code: 'CV' },
   { key: 'word_tb', name: 'Thông báo tự soạn (từ file Word / AI)', folder: 'Thông báo', code: 'TB' },
+  { key: 'ke_khai_gia_tet', name: 'Hồ sơ kê khai giá vé Tết (thông báo điều chỉnh giá, in để ký)', folder: 'Kê khai giá cước', code: 'KKGC' },
 ];
 /** Các ô điền tự động trong văn bản tự soạn: gõ hoặc chèn vào văn bản, khi xem / in / lưu sẽ thay bằng thông tin thật. */
 export const FIELDS: [string, string][] = [
@@ -55,7 +56,7 @@ export const FIELDS: [string, string][] = [
   ['{Chữ ký và dấu}', 'Chữ ký giám đốc + con dấu (đặt trong ô ký)'], ['{Chữ ký người làm đơn}', 'Chữ ký của người được chọn'],
 ];
 export const tplOf = (k: Template) => TEMPLATES.find((t) => t.key === k)!;
-export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch', GX: 'Giấy xác nhận, giới thiệu', NQ: 'Nội quy lao động' };
+export const CODE_NAME: Record<string, string> = { QD: 'Quyết định', QDTV: 'Quyết định thôi việc', CV: 'Công văn', TB: 'Thông báo', HDBX: 'Hợp đồng thuê bãi đậu xe', KH: 'Kế hoạch', GX: 'Giấy xác nhận, giới thiệu', NQ: 'Nội quy lao động', KKGC: 'Kê khai giá cước' };
 /** Ký hiệu in trong số văn bản */
 export const codeLabel = (c: DocCode) => (c === 'QD' ? 'QĐ' : c === 'QDTV' ? 'QĐTV' : c === 'HDBX' ? 'HĐBX' : c);
 
@@ -124,6 +125,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
   if (t === 'giay_xac_nhan') return { ...base, tinh_gui: TINH_MAC_DINH, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
+  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
 }
@@ -137,6 +139,7 @@ export const autoTitle = (t: Template, c: Content) =>
     : t === 'noi_quy_ld' ? 'Về việc ban hành Nội quy lao động'
     : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}`
     : t === 'qd_bd_nam' ? `Về việc ban hành Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}`
+    : t === 'ke_khai_gia_tet' ? `Về việc điều chỉnh tăng giá cước dịp ${c.ten_tet || '……'}`
     : t === 'ke_hoach_bd' ? `Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}` : '';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -487,6 +490,33 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${canCuHtml(lines(c.can_cu))}
       <div style="text-align:center;font-weight:bold;margin:12px 0 6px">QUYẾT ĐỊNH:</div>
       ${lines(c.dieu).map((l, i) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify"><b>Điều ${i + 1}.</b> ${esc(l.replace(/^Điều\s*\d+\.?\s*/i, ''))}</p>`).join('')}
+      ${foot(x, c.noi_nhan)}`);
+  }
+  if (t === 'ke_khai_gia_tet') {
+    // Thông báo điều chỉnh giá cước dịp Tết (bản gửi cơ quan thuế và Sở). Mọi số liệu do người soạn nhập; % tăng tự tính khi có đủ giá cũ và giá mới.
+    const B = 'border:1px solid #000;padding:3px 5px;vertical-align:top';
+    const num = (v: string | undefined) => { const d = String(v ?? '').replace(/\D/g, ''); return d ? Number(d) : NaN; };
+    const rows = lines(c.tuyen).map((l) => l.split('|').map((v) => v.trim()));
+    const body = rows.length ? rows.map((r, i) => {
+      const a = num(r[2]); const n = num(r[3]);
+      const pct = a > 0 && n > 0 ? `${Math.round(((n - a) / a) * 100)}%` : '';
+      return `<tr><td style="${B};text-align:center">${i + 1}</td><td style="${B}">${esc(r[0] ?? '')}</td><td style="${B}">${esc(r[1] ?? '')}</td><td style="${B};text-align:center">Đồng</td><td style="${B};text-align:right">${esc(r[2] ?? '')}</td><td style="${B};text-align:right">${esc(r[3] ?? '')}</td><td style="${B};text-align:center">${pct}</td><td style="${B}">${esc(r[4] ?? '')}</td></tr>`;
+    }).join('') : `<tr><td style="${B};height:60px" colspan="8"></td></tr>`;
+    const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
+    const why = lines(c.ly_do);
+    return wrap(`${head(x, number, signed, c.noi)}
+      <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">THÔNG BÁO ĐIỀU CHỈNH TĂNG GIÁ CƯỚC</h2>
+      <div style="text-align:center;font-weight:bold;margin-bottom:10px">DỊP ${esc((c.ten_tet || '……').toUpperCase())}</div>
+      ${pp(`1. Tên đơn vị thực hiện kê khai giá: <b>${esc(x.company.name)}</b>.`)}
+      ${pp(`2. Trụ sở: ${esc(x.company.address || '……')}${x.phone ? `; số điện thoại: ${esc(x.phone)}` : ''}.`)}
+      ${pp(`3. Mã số thuế: ${esc(x.tax || '……')}.`)}
+      ${pp('4. Nội dung kê khai theo từng loại hình vận tải, loại hình dịch vụ:')}
+      <table style="width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:12pt"><tr>
+        <th style="${B};width:6%">STT</th><th style="${B}">Tên dịch vụ cung ứng</th><th style="${B}">Quy cách, chất lượng</th><th style="${B};width:9%">Đơn vị tính</th><th style="${B};width:13%">Giá vé cũ</th><th style="${B};width:13%">Giá vé mới</th><th style="${B};width:8%">% tăng</th><th style="${B};width:10%">Ghi chú</th></tr>
+        ${body}</table>
+      ${pp(`5. Thời gian áp dụng: từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)}.`)}
+      ${pp('6. Phân tích nguyên nhân điều chỉnh tăng giá kê khai:')}
+      ${(why.length ? why : ['……']).map((l) => pp(esc(l))).join('')}
       ${foot(x, c.noi_nhan)}`);
   }
   if (t === 'cong_van') {

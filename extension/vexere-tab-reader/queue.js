@@ -196,17 +196,11 @@ async function handle(s, cmd) {
 let busy = false;
 
 /** Một vòng kiểm tra hàng đợi. Gọi định kỳ từ background.js. */
-let dangDangNhap = false;
-
-/** Máy đang đăng nhập TMS (có phiên hợp lệ ở lần kiểm tra gần nhất) */
-export function signedInNow() { return dangDangNhap; }
-
 export async function tick() {
   if (busy) return;
   busy = true;
   try {
     const s = await validSession();
-    dangDangNhap = !!s;
     if (!s) return;
     await expireStale(s);
     const cmd = await nextCommand(s);

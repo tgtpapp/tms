@@ -12,7 +12,8 @@ async function pickDay(page: Page, iso: string) {
 /** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
 async function mo(page: Page, name: string) {
   await page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name, exact: true }).click();
+  // Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
+  await page.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
 }
 
 async function login(page: Page, phone: string, password: string) {

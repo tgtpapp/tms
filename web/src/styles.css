@@ -2935,6 +2935,9 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
   .mtab .fi, .mtab svg { font-size: 20px; width: 20px; height: 20px; line-height: 1; }
   .mtab.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
   .ai-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  /* Thanh dính đáy (chọn ghế, chân trang) nằm trên thanh tab, không bị che */
+  .pick-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .dt-foot { bottom: 68px; }
 }
 .adm { display: flex; flex-direction: column; gap: 12px; }
 .adm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px -10px 0; padding: 14px 16px;

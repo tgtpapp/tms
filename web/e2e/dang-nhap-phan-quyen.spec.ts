@@ -1020,10 +1020,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await login(page, '0902000002', 'nv1234');
   await mo(page, 'Chi nhánh & phòng vé');
   await expect(page.getByRole('heading', { name: 'Chi nhánh (1)' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Người dùng' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Thêm chi nhánh' })).toHaveCount(0);
+  // Các mục quản trị kiểm trong màn Menu (trên điện thoại mục không nằm trên thanh tab)
+  await moMenu(page);
+  await expect(page.getByRole('button', { name: 'Người dùng' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cấu hình', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nhật ký', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true })).toHaveCount(0);
   await mo(page, 'Tuyến');
   await expect(page.getByText('Hố Nai – Vũng Tàu', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm tuyến' })).toHaveCount(0);
@@ -1032,17 +1036,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: 'Thêm loại xe' })).toHaveCount(0);
   await expect(page.getByText('51B-123.45').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm xe' })).toHaveCount(0);
-  // Nhóm Bán vé không có ô "Lái xe & nhân viên: Xem" → không có mục này; có "Báo cáo: Xem" riêng → có mục Báo cáo
-  await expect(page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true })).toHaveCount(0);
-  await moMenu(page);
-  await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
   await mo(page, 'Điều hành');
   await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lưu lịch chạy' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Xếp xe/ })).toHaveCount(0);
 
   // 6b. Khóa chạm ở Giải trí: lớp phủ trong suốt (không che tối màn hình), thanh vuốt nằm sát đáy cho dễ vuốt
-  await page.getByRole('button', { name: 'Giải trí', exact: true }).click();
+  await mo(page, 'Giải trí');
   await page.getByRole('button', { name: 'Khóa chạm' }).click();
   const khoa = page.getByRole('dialog', { name: 'Khóa chống chạm' });
   await expect(khoa).toBeVisible();

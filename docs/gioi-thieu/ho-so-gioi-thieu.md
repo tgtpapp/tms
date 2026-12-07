@@ -23,6 +23,12 @@ Khách mua vé và gửi hàng tại ba phòng vé: Biên Hòa, Hố Nai và Vũ
 
 Trước mỗi chuyến, lái xe hoàn tất các khâu: nhận lệnh điều hành, kiểm tra giấy tờ và xe, rà soát giờ lái, rồi mới đón khách. Vé được in trên máy in nhiệt. Khách có thể thanh toán bằng chuyển khoản qua mã QR.
 
+Xe 16 chỗ đời mới, có điều hòa, được bảo dưỡng định kỳ hàng quý.
+
+Dịch vụ gửi hàng hóa, bưu kiện hỏa tốc trong ngày, có biên nhận.
+
+Cam kết xuất bến đúng giờ và không nhồi khách.
+
 Mọi thắc mắc, xin gọi hotline 19006681 hoặc viết email tgtp.app@gmail.com.
 
 ---

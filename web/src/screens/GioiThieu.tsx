@@ -75,6 +75,9 @@ function aboutParagraphs(name: string, f: Facts): string[] {
     const times = cua.map((s) => s.depart_time).sort();
     out.push(`Tuyến ${r.name}: ${di} chuyến chiều đi và ${ve} chuyến chiều về trong lịch chạy, xuất bến từ ${hm(times[0])} đến ${hm(times[times.length - 1])}.`);
   }
+  out.push('Đội xe 16 chỗ đời mới, có điều hòa, được bảo dưỡng định kỳ hàng quý.');
+  out.push('Dịch vụ gửi hàng hóa, bưu kiện hỏa tốc trong ngày, có biên nhận.');
+  out.push('Cam kết xuất bến đúng giờ và không nhồi khách.');
   if (f.phongVe.length) out.push(`Khách mua vé và gửi hàng tại phòng vé ${f.phongVe.join(', ')}.`);
   out.push('Trước mỗi chuyến, lái xe hoàn tất các khâu: nhận lệnh điều hành, kiểm tra giấy tờ và xe, rà soát giờ lái, rồi mới đón khách. Vé được in trên máy in nhiệt; khách có thể thanh toán bằng chuyển khoản qua mã QR.');
   if (f.diemDung) out.push(`Hệ thống đang quản lý ${f.diemDung} điểm đón, trả khách.`);

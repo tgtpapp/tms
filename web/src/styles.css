@@ -2705,6 +2705,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   .gt-bus { left: 8%; }
   .gt-scene-pass { left: 6%; }
   .gt-truck { display: none; }
+}
 .gt-glass { fill: var(--primary); opacity: .55; }
 .gt-bus-svg { display: block; width: 100%; height: auto; }
 .gt-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
@@ -2747,4 +2748,3 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-step > div { background: var(--surface-2, #f4f6f5); border-radius: 10px; padding: 10px 12px; }
 .gt-step-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent); }
 .gt-step p { margin: 4px 0 0; }
-}

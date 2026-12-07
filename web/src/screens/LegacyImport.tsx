@@ -1,5 +1,6 @@
 // Nhập dữ liệu từ app cũ: chọn file sao lưu .json → xem trước → nhập nhân viên, xe và giấy tờ.
 // Nhập lại không trùng (id cố định theo mã cũ, khớp CCCD / SĐT / tên / biển số). Dữ liệu đã có trong TMS được giữ nguyên.
+import { toNumber } from '../lib/figures';
 import { dirName, type Dir } from '../lib/routes';
 import { norm, routeKey, titleCase } from '../lib/scheduleImport';
 import { useState } from 'react';
@@ -403,6 +404,8 @@ function LegacyOps({ legacy, tenantId }: { legacy: LegacyBackup; tenantId: strin
   const [busy, setBusy] = useState<string | null>(null);
   const [out, setOut] = useState<string[] | null>(null);
   const numOf = (r: Record<string, unknown>, k: string) => { const n = Number(String(r[k] ?? '').replace(/[^\d.-]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
+  // Tiền (đồng): đọc được cả kiểu "1.250.000" và "1,250,000" (numOf giữ dấu chấm nên đọc sai tiền có dấu phân cách)
+  const moneyOf = (r: Record<string, unknown>, k: string) => { const n = toNumber(String(r[k] ?? '').replace(/[^\d.,-]/g, '')); return n !== null && n > 0 ? n : null; };
 
   async function run() {
     setBusy('Đang chuẩn bị…');
@@ -423,7 +426,7 @@ function LegacyOps({ legacy, tenantId }: { legacy: LegacyBackup; tenantId: strin
         const d = day(str(r, 'ngay'));
         if (!vehicle_id || !d) { noVeh++; return []; }
         const items = (Array.isArray(r.items) ? r.items : []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
-          .map((x) => ({ content: str(x, 'nd') || str(x, 'noiDung'), unit: str(x, 'dvt'), qty: numOf(x, 'sl') ?? 1, unit_price: Math.round(numOf(x, 'gia') ?? 0) }));
+          .map((x) => ({ content: str(x, 'nd') || str(x, 'noiDung'), unit: str(x, 'dvt'), qty: numOf(x, 'sl') ?? 1, unit_price: Math.round(moneyOf(x, 'gia') ?? 0) }));
         const hd = (Array.isArray(r.hoaDon) ? r.hoaDon : []).filter((x): x is string => typeof x === 'string');
         return [{ code: str(r, 'so') || null, vehicle_id, repaired_on: d, odo_km: numOf(r, 'km'), workshop: str(r, 'donVi'), note: str(r, 'ghiChu'), items, hd }];
       });
@@ -448,7 +451,7 @@ function LegacyOps({ legacy, tenantId }: { legacy: LegacyBackup; tenantId: strin
         const vehicle_id = kind === 'nhap' ? null : vehByKey.get(plateKey(str(r, 'xe'))) ?? null;
         const d = day(str(r, 'ngay'));
         if ((kind !== 'nhap' && !vehicle_id) || !d || !numOf(r, 'lit')) { noVeh++; return []; }
-        const gia = numOf(r, 'gia');
+        const gia = moneyOf(r, 'gia');
         return [{ code: str(r, 'so') || null, kind, entry_date: d, entry_time: /^\d{1,2}:\d{2}/.test(str(r, 'gio')) ? str(r, 'gio').slice(0, 5) : null,
           vehicle_id, driver_id: drv(str(r, 'lai')), odo_km: numOf(r, 'km'), liters: numOf(r, 'lit'),
           unit_price: kind === 'bon' && r.giaAuto !== false ? null : gia == null ? (kind === 'nhap' ? 0 : null) : Math.round(gia),
@@ -484,7 +487,7 @@ function LegacyOps({ legacy, tenantId }: { legacy: LegacyBackup; tenantId: strin
         const cur = await supabase.from('fuel_settings').select('tenant_id').maybeSingle();
         if (!cur.data) {
           const u = await supabase.from('fuel_settings').insert({ tank_name: str(st, 'tenBon') || 'Bồn dầu công ty', fuel_type: str(st, 'loaiNL') || 'Dầu DO 0,05S',
-            capacity_l: numOf(st, 'sucChua') ?? 5000, opening_l: Number(st.tonDau) || 0, opening_price: Math.round(Number(st.giaDau) || 0),
+            capacity_l: numOf(st, 'sucChua') ?? 5000, opening_l: Number(st.tonDau) || 0, opening_price: Math.round(moneyOf(st, 'giaDau') ?? 0),
             opening_on: day(str(st, 'ngayTonDau')), alert_l: numOf(st, 'nguong') ?? 500 });
           if (u.error) log.push(`Thiết lập bồn: ${u.error.message}`);
         }

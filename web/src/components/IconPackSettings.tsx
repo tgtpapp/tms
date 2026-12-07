@@ -1,6 +1,6 @@
 // Tab Tài khoản → Tùy chỉnh icon: chọn bộ icon của tài khoản đang đăng nhập; đổi là thấy ngay trên toàn giao diện.
 import { useState } from 'react';
-import { GROUP_COLORS, ICON_PACKS, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackId } from '../lib/iconPack';
+import { GROUP_COLORS, ICON_PACKS, ICON_PACK_DEF, getIconPack, glassyVars, resetIconPack, setIconPack, type IconPackId } from '../lib/iconPack';
 
 /** 6 biểu tượng mẫu (một hàng); bộ Đa sắc tô theo nhóm chức năng của chính mục đó */
 const SAMPLE: { icon: string; group: string }[] = [
@@ -28,7 +28,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} className={cur === p.id ? 'ip-card on' : 'ip-card'} onClick={() => pick(p.id)}>
             <span className="ip-prev" data-ip-prev={p.id}>
               {SAMPLE.map((m) => (
-                <i key={m.icon} className={`fi fi-rr-${m.icon}`} aria-hidden="true" style={p.id === 'colored' ? { ['--ic' as string]: GROUP_COLORS[m.group] } : undefined} />
+                <i key={m.icon} className={`fi fi-rr-${m.icon}`} aria-hidden="true" style={p.id === 'colored' ? { ['--ic' as string]: GROUP_COLORS[m.group] } : p.id === 'glassy' ? glassyVars(m.group) : undefined} />
               ))}
             </span>
             <b>{p.name}{p.id === ICON_PACK_DEF ? ' (mặc định)' : ''}</b>

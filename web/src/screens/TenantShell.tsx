@@ -34,6 +34,7 @@ const FuelScreen = lazy(() => import('./Fuel').then((m) => ({ default: m.FuelScr
 const VehicleKmScreen = lazy(() => import('./VehicleKm').then((m) => ({ default: m.VehicleKmScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const ReportsScreen = lazy(() => import('./Reports').then((m) => ({ default: m.ReportsScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const RolesScreen = lazy(() => import('./Roles').then((m) => ({ default: m.RolesScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const GioiThieuScreen = lazy(() => import('./GioiThieu').then((m) => ({ default: m.GioiThieuScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const RoutesScreen = lazy(() => import('./Routes').then((m) => ({ default: m.RoutesScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const SettingsScreen = lazy(() => import('./Settings').then((m) => ({ default: m.SettingsScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const SellScreen = lazy(() => import('./Sell').then((m) => ({ default: m.SellScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -47,7 +48,7 @@ import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
-type Tab = 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -201,6 +202,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'trips', label: 'Điều hành', icon: 'calendar', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
     { key: 'safety', label: 'Giám sát ATGT', icon: 'shield-exclamation', group: 'Bán vé & điều hành', show: perms.has('safety.view') },
     { key: 'routes', label: 'Tuyến', icon: 'route', group: 'Danh mục', show: perms.has('route.view') },
+    { key: 'gioithieu', label: 'Giới thiệu nhà xe', icon: 'building', group: 'Danh mục', show: perms.has('vehicle.view') && perms.has('route.view') },
     { key: 'repairs', label: 'Sửa chữa', icon: 'tools', group: 'Danh mục', show: perms.has('repair.view') },
     { key: 'fuel', label: 'Nhiên liệu', icon: 'gas-pump', group: 'Danh mục', show: perms.has('fuel.view') },
     { key: 'reports', label: 'Báo cáo', icon: 'chart-histogram', group: 'Danh mục', show: perms.has('report.view') },
@@ -293,6 +295,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'reports' && <ReportsScreen />}
           {tab === 'users' && <UsersScreen ctx={ctx} perms={perms} />}
           {tab === 'routes' && <RoutesScreen perms={perms} />}
+          {tab === 'gioithieu' && <GioiThieuScreen />}
           {tab === 'sell' && <SellScreen ctx={ctx} perms={perms} />}
           {tab === 'trips' && <TripsScreen ctx={ctx} perms={perms} />}
           {tab === 'staff' && <StaffScreen ctx={ctx} perms={perms} />}

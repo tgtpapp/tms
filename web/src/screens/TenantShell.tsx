@@ -295,7 +295,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'reports' && <ReportsScreen />}
           {tab === 'users' && <UsersScreen ctx={ctx} perms={perms} />}
           {tab === 'routes' && <RoutesScreen perms={perms} />}
-          {tab === 'gioithieu' && <GioiThieuScreen tenantId={ctx.tenant_id ?? ''} canManage={perms.has('settings.manage')} />}
+          {tab === 'gioithieu' && <GioiThieuScreen tenantId={ctx.tenant_id ?? ''} canManage={perms.has('settings.edit')} />}
           {tab === 'sell' && <SellScreen ctx={ctx} perms={perms} />}
           {tab === 'trips' && <TripsScreen ctx={ctx} perms={perms} />}
           {tab === 'staff' && <StaffScreen ctx={ctx} perms={perms} />}

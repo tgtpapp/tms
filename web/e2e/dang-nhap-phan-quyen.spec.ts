@@ -813,7 +813,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   const len = Number(pg![1]);
   expect(len).toBeGreaterThan(40);
   expect(len).toBeLessThan(250);                                  // không kéo giấy dài cố định
+  // page.pdf() đưa viewport về 1280px (CI đo: sau đó sidebar hiện, thanh tab dưới đáy ẩn) → lưu và khôi phục viewport điện thoại
+  const vp = page.viewportSize();
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  if (vp) await page.setViewportSize(vp);
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
   expect(boxes.length).toBe(1);                                   // 1 phiếu = 1 trang, không trang trắng
   expect(Math.abs(boxes[0]![0] - 226.77)).toBeLessThan(2);        // rộng 80mm

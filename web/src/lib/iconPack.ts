@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 // Bộ icon theo từng tài khoản: lưu trên máy này theo khóa tms_icon_pack_<userId>, áp dụng ngay lên toàn giao diện
 // (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-packs.mjs).
 export const ICON_PACKS = [
@@ -5,6 +6,7 @@ export const ICON_PACKS = [
   { id: 'solid', name: 'Đổ đầy rõ nét', desc: 'Biểu tượng đặc ruột, tương phản cao, dễ nhận diện nhanh.' },
   { id: 'rounded', name: 'Bo tròn thân thiện', desc: 'Nét bo góc mềm mại, hiện đại.' },
   { id: 'colored', name: 'Đa sắc phân nhóm', desc: 'Mỗi nhóm mục menu một màu riêng, dễ nhớ theo màu.' },
+  { id: 'glassy', name: 'Kính mờ Pastel hiện đại (Glassy Gradient)', desc: 'Icon đặt trong khung vuông bo góc nền gradient pastel, hiệu ứng kính mờ (glassmorphism) và đổ bóng nổi khối nhẹ.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
 
@@ -15,6 +17,19 @@ export const GROUP_COLORS: Record<string, string> = {
   'Quản trị': '#7c3aed',
 };
 export const NEUTRAL_ICON = '#334155';
+
+/** Bộ "Kính mờ Pastel": cặp gradient pastel và màu nét theo nhóm chức năng; mục ngoài nhóm dùng cặp mặc định (tím lavender → xanh mint) */
+const GLASSY_TONES: Record<string, { a: string; b: string; ink: string }> = {
+  'Bán vé & điều hành': { a: '#fbcfe8', b: '#e9d5ff', ink: '#9d174d' }, // hồng phấn → tím nhạt
+  'Danh mục': { a: '#ccfbf1', b: '#bae6fd', ink: '#0f766e' },         // xanh ngọc → xanh dương nhạt
+  'Quản trị': { a: '#fed7aa', b: '#fef9c3', ink: '#9a3412' },         // cam đào → vàng nhạt
+};
+const GLASSY_DEF = { a: '#e9d5ff', b: '#ccfbf1', ink: '#4c1d95' };
+/** Biến CSS của bộ Kính mờ cho một mục menu (nhóm) — dùng trên phần tử chứa icon */
+export function glassyVars(group?: string): CSSProperties {
+  const t = (group && GLASSY_TONES[group]) || GLASSY_DEF;
+  return { '--gl-a': t.a, '--gl-b': t.b, '--gl-ink': t.ink } as CSSProperties;
+}
 export const ICON_PACK_DEF: IconPackId = 'outline';
 
 const isPack = (v: string | null): v is IconPackId => ICON_PACKS.some((p) => p.id === v);

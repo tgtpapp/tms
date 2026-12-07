@@ -2664,3 +2664,31 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .ai-msg-acts { display: flex; align-items: center; gap: 8px; }
 .seat-dot.giu_cho, .vx-body .seat-dot.giu_cho { background: #fde68a; }
 .vxs.giu_cho { border-color: #f59e0b; background: #fffbeb; }
+
+/* Giới thiệu nhà xe (trong app) */
+.gt { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
+.gt-hero { position: relative; overflow: hidden; border-radius: 16px; padding: 26px 24px 104px; color: #fff; background: linear-gradient(135deg, var(--primary) 0%, #0f3d2a 100%); animation: gt-up .6s both; }
+.gt-hero-top { display: flex; align-items: center; gap: 16px; position: relative; z-index: 1; }
+.gt-logo { width: 72px; height: 72px; object-fit: contain; background: #fff; border-radius: 12px; padding: 6px; }
+.gt-name { margin: 0; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
+.gt-sub { margin: 4px 0 0; opacity: .85; }
+.gt-road { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: #2b2b2b; }
+.gt-road::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: repeating-linear-gradient(90deg, #fff 0 28px, transparent 28px 56px); animation: gt-lines 1s linear infinite; }
+.gt-truck { position: absolute; bottom: 10px; left: -140px; width: 120px; height: 56px; animation: gt-drive 9s linear infinite; }
+@keyframes gt-lines { to { background-position: -56px 0; } }
+@keyframes gt-drive { from { left: -140px; } to { left: 100%; } }
+@keyframes gt-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.gt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.gt-stat { display: grid; gap: 4px; background: var(--surface, #fff); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); animation: gt-up .5s both; }
+.gt-stat b { font-size: 2rem; color: var(--primary); font-variant-numeric: tabular-nums; }
+.gt-stat span { color: var(--muted); font-size: .9rem; }
+.gt-card { background: var(--surface, #fff); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.gt-card h3 { margin: 0 0 10px; }
+.gt-routes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gt-routes li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, #f4f6f5); animation: gt-up .45s both; }
+.gt-line { margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .gt-hero, .gt-stat, .gt-routes li, .gt-road::before, .gt-truck { animation: none !important; }
+  .gt-truck { display: none; }
+.gt-glass { fill: var(--primary); opacity: .55; }
+}

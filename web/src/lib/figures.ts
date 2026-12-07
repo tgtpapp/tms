@@ -77,6 +77,12 @@ export function reconcile(c: Counts): Reconcile {
   return { ok: problems.length === 0, problems };
 }
 
+/** Thành tiền một dòng = số lượng × đơn giá. Trả null nếu một trong hai không đọc được. */
+export function lineAmount(qty: unknown, unitPrice: unknown): number | null {
+  const q = toNumber(qty), p = toNumber(unitPrice);
+  return q === null || p === null ? null : q * p;
+}
+
 /** Hiển thị tiền VND. Chỉ định dạng, không tính toán. */
 export function formatVnd(n: number): string {
   return `${Math.round(n).toLocaleString('vi-VN')} đ`;

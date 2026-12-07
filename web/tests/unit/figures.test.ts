@@ -1,7 +1,7 @@
 // Kiểm thử lớp tính toán số liệu: chạy bằng `npm run test:unit`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatVnd, reconcile, sumBy, toNumber } from '../../src/lib/figures.ts';
+import { formatVnd, lineAmount, reconcile, sumBy, toNumber } from '../../src/lib/figures.ts';
 
 test('toNumber: ô trống và null về 0', () => {
   assert.equal(toNumber(null), 0);
@@ -61,4 +61,13 @@ test('reconcile: số âm hoặc không nguyên là lỗi', () => {
 test('formatVnd chỉ định dạng', () => {
   assert.equal(formatVnd(1500000), `${(1500000).toLocaleString('vi-VN')} đ`);
   assert.equal(formatVnd(1499.6), `${(1500).toLocaleString('vi-VN')} đ`);
+});
+
+test('lineAmount: số lượng × đơn giá, chuỗi kiểu VN, lỗi thì null', () => {
+  assert.equal(lineAmount(2, 150000), 300000);
+  assert.equal(lineAmount('2', '1.500.000'), 3000000);
+  assert.equal(lineAmount('1,5', 100000), 150000);
+  assert.equal(lineAmount('', 100000), 0);
+  assert.equal(lineAmount('abc', 100000), null);
+  assert.equal(lineAmount(2, null), 0);
 });

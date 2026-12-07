@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { docTypeOf, type DocTypeDef, type OwnerKind } from '../lib/docTypes';
 import { FilePreviews, FilesViewButton } from './FilePreview';
-import { loadStoredFiles, prepareFile, readByAI, uploadFiles, type FieldValue, type PreparedFile } from '../lib/documents';
+import { fileHashes, loadStoredFiles, prepareFile, readByAI, uploadFiles, type FieldValue, type PreparedFile } from '../lib/documents';
 import { errMsg, rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -275,7 +275,8 @@ export function DocRow(props: {
       const paths = await uploadFiles(tenantId, owner.kind, owner.id, owner.label, def.code, scanned.files);
       const r = ADD_RPC[owner.kind];
       if (!r) throw new Error('Loại giấy tờ này lưu ở Cấu hình công ty');
-      await rpc(r.fn, { [r.idParam]: owner.id, p_doc_type: def.code, ...toRpc(def, values), p_files: paths, p_note: null, p_request_id: reqId });
+      await rpc(r.fn, { [r.idParam]: owner.id, p_doc_type: def.code, ...toRpc(def, values), p_files: paths, p_note: null, p_request_id: reqId,
+                        p_file_hashes: await fileHashes(scanned.files) });
       toast('ok', `Đã lưu ${def.name}`);
       setMode('view');
       setScanned(null);

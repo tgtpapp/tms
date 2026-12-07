@@ -182,6 +182,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 5g. Thêm xe: tải ảnh giấy đăng ký (CI không có AI → báo nhập tay), nhập tay, lưu kèm giấy tờ
   const png = { name: 'giay.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') };
+  // Mỗi giấy một ảnh khác nhau: máy chủ không cho lưu cùng một tệp cho 2 giấy
+  const pngKd = { name: 'giay.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWqAAAAAElFTkSuQmCC', 'base64') };
+  const pngKd2 = { name: 'giay.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQOyEHAAIMAQUtuDZBAAAAAElFTkSuQmCC', 'base64') };
+  const pngCccd = { name: 'giay.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQkzsBAAFiAQURG6MhAAAAAElFTkSuQmCC', 'base64') };
   // ngày theo giờ Việt Nam (UTC+7), không theo giờ UTC của máy chạy kiểm thử
   const ngay = (n: number) => new Date(Date.now() + 7 * 3600000 + n * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Tải ảnh Đăng ký').setInputFiles(png);
@@ -209,7 +216,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('dialog', { name: 'Sửa xe 51B-123.45' })).toBeVisible();
   await expect(page.getByText('Số 012345')).toBeVisible();
   await page.getByRole('button', { name: 'Thêm Kiểm định' }).click();
-  await page.getByLabel('Tải ảnh Kiểm định').setInputFiles(png);
+  await page.getByLabel('Tải ảnh Kiểm định').setInputFiles(pngKd);
   await expect(page.getByText('Chưa cấu hình AI đọc giấy tờ, vui lòng nhập tay')).toBeVisible();
   await page.getByLabel('Kiểm định: Có hiệu lực đến').fill(ngay(10));
   await page.getByRole('button', { name: 'Lưu giấy tờ' }).click();
@@ -220,7 +227,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText(/Kiểm định: Sắp hết hạn/)).toBeVisible();
   await page.getByRole('button', { name: 'Mở hồ sơ xe 51B-123.45' }).click();
   await page.getByRole('button', { name: 'Thêm Kiểm định' }).click();
-  await page.getByLabel('Tải ảnh Kiểm định').setInputFiles(png);
+  await page.getByLabel('Tải ảnh Kiểm định').setInputFiles(pngKd2);
   await page.getByLabel('Kiểm định: Có hiệu lực đến').fill(ngay(200));
   await page.getByRole('button', { name: 'Lưu giấy tờ' }).click();
   await expect(page.getByRole('button', { name: 'Hiện giấy cũ (1)' })).toBeVisible();
@@ -271,8 +278,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 5i. Lái xe: tải CCCD mặt trước + mặt sau, nhập tay (CI không có AI), có ngày vào công ty
   await page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true }).click();
-  await page.getByLabel('Tải ảnh CCCD – Mặt trước').setInputFiles(png);
-  await page.getByLabel('Tải ảnh CCCD – Mặt sau').setInputFiles(png);
+  await page.getByLabel('Tải ảnh CCCD – Mặt trước').setInputFiles(pngCccd);
+  await page.getByLabel('Tải ảnh CCCD – Mặt sau').setInputFiles(pngCccd);
   await expect(page.getByText('Chưa cấu hình AI đọc giấy tờ, vui lòng nhập tay')).toBeVisible();
   await page.getByLabel('CCCD: Số CCCD / số định danh cá nhân').fill('079123456789');
   await page.getByLabel('Họ tên', { exact: true }).fill('Nguyễn Văn Tài');

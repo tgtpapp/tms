@@ -24,7 +24,7 @@ import {
 } from '../components/Documents';
 import { DOC_TYPES, docTypeOf, type DocTypeDef } from '../lib/docTypes';
 import type { FieldValue } from '../lib/documents';
-import { prepareFile, uploadFiles } from '../lib/documents';
+import { fileHashes, prepareFile, uploadFiles } from '../lib/documents';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
@@ -335,7 +335,7 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
       try {
         const paths = await uploadFiles(tenantId, 'nhan_su', id, f.full_name, p.def.code, p.scanned.files);
         await rpc('add_staff_document', { p_staff_id: id, p_doc_type: p.def.code, ...toRpc(p.def, p.scanned.values),
-                                          p_files: paths, p_note: null, p_request_id: p.key });
+                                          p_files: paths, p_note: null, p_request_id: p.key, p_file_hashes: await fileHashes(p.scanned.files) });
       } catch (err) {
         failed++;
         why[p.def.code] = errMsg(err);
@@ -1151,9 +1151,11 @@ function Records(props: Common & { s: Staff }) {
       }
       const paths = !form.id && form.scanned?.files.length
         ? await uploadFiles(tenantId, 'nhan_su', s.id, s.full_name, form.code, form.scanned.files) : [];
+      const hashes = !form.id && form.scanned?.files.length ? await fileHashes(form.scanned.files) : [];
       await rpc('save_staff_record', {
         p_id: form.id, p_staff_id: s.id, p_kind: KIND_OF[form.code], p_occurred_on: v.ngay, p_doc_no: v.so_giay || null,
         p_title: v.noi_dung, p_plate: v['xe.bien_so'] || null, p_data: data, p_files: paths, p_request_id: form.req,
+        p_file_hashes: hashes,
       });
       toast('ok', `Đã lưu lý lịch: ${def.name}`);
       setForm(null);

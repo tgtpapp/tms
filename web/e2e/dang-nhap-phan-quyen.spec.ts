@@ -823,7 +823,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
   expect(boxes.length).toBe(1);                                   // 1 phiếu = 1 trang, không trang trắng
   expect(Math.abs(boxes[0]![0] - 226.77)).toBeLessThan(2);        // rộng 80mm
-  expect(Math.abs(boxes[0]![1] - (len * 72) / 25.4)).toBeLessThan(2);   // dài đúng chiều dài đã tính
+  // dài đúng chiều dài đã tính (thông báo ghi số liệu để chẩn đoán khi lệch)
+  expect(Math.abs(boxes[0]![1] - (len * 72) / 25.4), `PDF cao ${boxes[0]![1]}pt, len ${len}mm = ${((len * 72) / 25.4).toFixed(1)}pt, boxes ${JSON.stringify(boxes)}`).toBeLessThan(2);
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(page.getByRole('button', { name: /^In phiếu / })).toHaveCount(1);
 

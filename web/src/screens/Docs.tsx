@@ -26,6 +26,7 @@ const MENU: [string, [Template, string][]][] = [
     ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
   ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
   ['Công văn, thông báo', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']]],
+  ['Kê khai giá cước', [['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],
   ['Giấy xác nhận, giới thiệu', [['giay_xac_nhan', 'Người điều khiển xe vi phạm (xác nhận + giới thiệu)']]],
   ['Nội quy, quy tắc', [['noi_quy_ld', 'Nội quy lao động (QĐ ban hành + Nội quy)']]],
@@ -88,6 +89,15 @@ const FIELDS: Record<Template, Field[]> = {
   cong_van: [
     { key: 'kinh_gui', label: 'Kính gửi (mỗi dòng một nơi)', area: 2 }, { key: 'noi_dung', label: 'Nội dung (mỗi dòng một đoạn)', area: 8 },
     { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 3 },
+  ],
+  ke_khai_gia_tet: [
+    { key: 'ten_tet', label: 'Tên đợt Tết', ph: 'vd: Tết Đinh Mùi 2027', hint: 'Ghi vào tiêu đề: “Dịp …”' },
+    { key: 'ngay_tu', label: 'Áp dụng từ ngày', type: 'date' }, { key: 'ngay_den', label: 'Đến hết ngày', type: 'date' },
+    { key: 'tuyen', label: 'Tuyến kê khai (mỗi dòng: Tên tuyến | Quy cách, chất lượng | Giá vé cũ | Giá vé mới | Ghi chú)', area: 6,
+      ph: 'vd: BX A ↔ BX B | Xe ghế ngồi | 000.000 | 000.000 | ',
+      hint: 'Giá vé cũ lấy từ bảng giá vé trong app; giá mới và thời gian do bạn nhập. % tăng tự tính khi đã có giá cũ và giá mới. Để trống phần chưa có.' },
+    { key: 'ly_do', label: 'Nguyên nhân điều chỉnh (mỗi dòng một ý, để trống thì in dấu ……)', area: 3 },
+    { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 2 },
   ],
   word_qd: [], word_cv: [], word_tb: [], qd_thoi_viec: [],
   giay_xac_nhan: [

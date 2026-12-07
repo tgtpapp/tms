@@ -8,7 +8,7 @@ import { useToast } from '../lib/toast';
 
 type Che = 'chon' | 'mau';
 type Gio = '' | 'hhmm' | 'hh';
-interface Chon { gio: Gio; ngay: '8' | '6' | ''; bien: number; stt: boolean }
+interface Chon { gio: Gio; ngay: '8' | '6' | 'ymd' | ''; bien: number; stt: boolean }
 
 const MAC_DINH: Chon = { gio: 'hhmm', ngay: '8', bien: 3, stt: false };
 const MAU_MAC_DINH = '{gio}-{ngay}-{bien3}/LVC-{hau_to}';
@@ -23,6 +23,7 @@ export function mauTuTick(c: Chon): string | null {
   if (c.gio === 'hh') parts.push('{hh}');
   if (c.ngay === '8') parts.push('{ngay}');
   if (c.ngay === '6') parts.push('{ngay6}');
+  if (c.ngay === 'ymd') parts.push('{yymmdd}');
   if (c.bien > 0) parts.push(`{bien${c.bien}}`);
   if (c.stt) parts.push('{stt}');
   return parts.length ? `${parts.join('-')}/LVC-{hau_to}` : null;
@@ -65,7 +66,7 @@ export function OrderRuleEditor() {
         if (c && typeof c === 'object') {
           // gio cũ là true/false → hhmm/''
           const g = c.gio === true || c.gio === 'hhmm' ? 'hhmm' : c.gio === 'hh' ? 'hh' : '';
-          setChon({ gio: g, ngay: c.ngay === '8' || c.ngay === '6' ? c.ngay : '', bien: Number(c.bien) || 0, stt: !!c.stt });
+          setChon({ gio: g, ngay: c.ngay === '8' || c.ngay === '6' || c.ngay === 'ymd' ? c.ngay : '', bien: Number(c.bien) || 0, stt: !!c.stt });
         }
         if (typeof m.get('lenh.mau') === 'string') setMau(m.get('lenh.mau') as string);
         if (typeof m.get('lenh.hau_to') === 'string') setSuffix(m.get('lenh.hau_to') as string);
@@ -112,6 +113,7 @@ export function OrderRuleEditor() {
             <select value={chon.ngay} onChange={(e) => setChon({ ...chon, ngay: e.target.value as Chon['ngay'] })}>
               <option value="8">Ngày 8 số (DDMMYYYY)</option>
               <option value="6">Ngày 6 số (DDMMYY)</option>
+              <option value="ymd">Ngày 6 số năm đầu (YYMMDD)</option>
               <option value="">Không có ngày</option>
             </select>
           </label>

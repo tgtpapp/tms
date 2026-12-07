@@ -125,7 +125,7 @@ select lives_ok($$ insert into public.vehicles (plate, vehicle_type_id) values (
   'Nhà xe B có thể có xe cùng biển số ở hệ thống riêng của mình');
 reset role;
 
-select ok(not has_function_privilege('anon', 'public.add_vehicle_document(uuid, text, text, text, date, date, date, jsonb, text[], text, uuid)', 'EXECUTE'),
+select ok(not has_function_privilege('anon', 'public.add_vehicle_document(uuid, text, text, text, date, date, date, jsonb, text[], text, uuid, text[])', 'EXECUTE'),
   'Khách (anon) không gọi được add_vehicle_document');
 
 select * from finish();

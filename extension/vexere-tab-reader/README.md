@@ -59,6 +59,3 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 - Khi tiện ích đang đăng nhập TMS, máy được giữ không ngủ hệ thống (quyền `power`, `requestKeepAwake("system")`), nên màn hình tắt vẫn nghe lệnh Hỏi AI. Màn hình vẫn tắt bình thường.
 - Sau khi cập nhật: vào `chrome://extensions`, bấm làm mới tiện ích, rồi tải lại TMS. Chrome có thể yêu cầu xác nhận quyền mới.
 - Chrome vẫn có thể làm chậm tab Vexere khi tab bị ẩn. Nếu lệnh đọc khi màn hình tắt vẫn lỗi, ghi rõ thông báo lỗi và thời điểm để kiểm tra.
-
-## Đọc lịch ngày khác hôm nay
-- Đọc lịch ngày khác hôm nay (ngày mai, dd/mm): chỉ thêm và cập nhật, không hủy chuyến nào. Chỉ đọc đúng ngày hôm nay mới được hủy chuyến không còn trên Vexere. (Sửa ở 1.2.33: bản 1.2.27 đến trước đã hủy cả ngày khác.)

@@ -2707,9 +2707,9 @@ html[data-icon-pack='glassy'] .fi[class*='fi-rr-'],
   box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 10px; opacity: 1;
   background: linear-gradient(135deg, var(--gl-a, #e9d5ff), var(--gl-b, #ccfbf1));
   color: var(--gl-ink, #4c1d95);
-  border: 1px solid rgba(255, 255, 255, .7);
+  border: 1px solid rgba(255, 255, 255, .8);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, .06);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, .08);
   transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
 }
 /* Thanh bên giữ kích thước ô cũ (32px; 28px trên điện thoại) */
@@ -2729,3 +2729,28 @@ html[data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
   box-shadow: 0 8px 18px rgba(15, 23, 42, .16), 0 0 0 2px rgba(255, 255, 255, .9);
 }
 @media (prefers-reduced-motion: reduce) { html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none; } }
+
+/* Kính mờ: nền pastel sáng cho cả trang; thẻ và thanh trên trong suốt, mờ nền. Chế độ tối giữ nguyên. */
+html[data-icon-pack='glassy']:not([data-mode='dark']) { background: linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 38%, #ecfeff 72%, #fff7ed 100%) fixed; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) body { background: transparent; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .card {
+  background: rgba(255, 255, 255, .72); border-color: rgba(255, 255, 255, .8);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .topbar {
+  background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+/* Menu bên trái trên máy tính giữ nền tối, thêm lớp mờ */
+@media (min-width: 900px) {
+  html[data-icon-pack='glassy'] .sidebar { background: rgba(15, 23, 42, .82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+}
+/* Thanh mục trên điện thoại là kính sáng, chữ đổi sang tối; mục đang chọn vẫn nền chính, chữ trắng */
+@media (max-width: 899px) {
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar {
+    background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link { color: #334155; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link:hover { background: rgba(255, 255, 255, .7); color: #0f172a; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on,
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on:hover { color: #fff; background: var(--primary); }
+}

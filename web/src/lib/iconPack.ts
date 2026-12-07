@@ -21,10 +21,10 @@ export const NEUTRAL_ICON = '#334155';
 /** Bộ "Kính mờ Pastel": cặp gradient pastel và màu nét theo nhóm chức năng; mục ngoài nhóm dùng cặp mặc định (tím lavender → xanh mint) */
 const GLASSY_TONES: Record<string, { a: string; b: string; ink: string }> = {
   'Bán vé & điều hành': { a: '#fbcfe8', b: '#e9d5ff', ink: '#9d174d' }, // hồng phấn → tím nhạt
-  'Danh mục': { a: '#ccfbf1', b: '#bae6fd', ink: '#0f766e' },         // xanh ngọc → xanh dương nhạt
-  'Quản trị': { a: '#fed7aa', b: '#fef9c3', ink: '#9a3412' },         // cam đào → vàng nhạt
+  'Danh mục': { a: '#ccfbf1', b: '#bae6fd', ink: '#115e59' },         // xanh ngọc → xanh dương nhạt
+  'Quản trị': { a: '#fed7aa', b: '#fef9c3', ink: '#7c2d12' },         // cam đào → vàng nhạt
 };
-const GLASSY_DEF = { a: '#e9d5ff', b: '#ccfbf1', ink: '#4c1d95' };
+const GLASSY_DEF = { a: '#e9d5ff', b: '#ccfbf1', ink: '#3b0764' };
 /** Biến CSS của bộ Kính mờ cho một mục menu (nhóm) — dùng trên phần tử chứa icon */
 export function glassyVars(group?: string): CSSProperties {
   const t = (group && GLASSY_TONES[group]) || GLASSY_DEF;

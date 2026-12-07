@@ -207,6 +207,10 @@ export function CompanyInfo({ tenantId }: { tenantId: string }) {
         <label>Website<input value={f.website} onChange={set('website')} inputMode="url" /></label>
         <label>Địa chỉ<input value={f.address} onChange={set('address')} /></label>
       </div>
+      <div className="muted small">
+        <button type="button" className="btn small" disabled title="Chưa chọn nhà cung cấp AI">Tạo nội dung Giới thiệu (AI)</button>{' '}
+        Chưa cấu hình: chưa chọn nhà cung cấp AI, chưa gửi dữ liệu công ty ra ngoài.
+      </div>
 
       <h3 className="section-title">Hồ sơ pháp lý & chữ ký (chỉ quản trị xem)</h3>
       {reading && <p className="upload">{reading}</p>}

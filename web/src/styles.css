@@ -2699,12 +2699,12 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 }
 
 /* ===== Bộ icon "Kính mờ Pastel hiện đại" (Glassy Gradient) =====
-   Mỗi icon nằm trong ô vuông bo góc 10px, nền gradient pastel theo nhóm (--gl-a → --gl-b), kính mờ và đổ bóng nổi nhẹ.
+   Mỗi icon nằm trong ô vuông bo góc 12px, nền gradient pastel theo nhóm (--gl-a → --gl-b), kính mờ và đổ bóng nổi nhẹ.
    Nét bên trong dùng bộ nét mảnh (mặc định) với màu đậm --gl-ink. Ô tính theo em nên không làm vỡ bố cục. */
 html[data-icon-pack='glassy'] .fi[class*='fi-rr-'],
 [data-ip-prev='glassy'] .fi[class*='fi-rr-'] {
   display: inline-flex; flex: none; align-items: center; justify-content: center; vertical-align: middle;
-  box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 10px; opacity: 1;
+  box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 12px; opacity: 1;
   background: linear-gradient(135deg, var(--gl-a, #e9d5ff), var(--gl-b, #ccfbf1));
   color: var(--gl-ink, #4c1d95);
   border: 1px solid rgba(255, 255, 255, .8);
@@ -2730,25 +2730,131 @@ html[data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
 }
 @media (prefers-reduced-motion: reduce) { html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none; } }
 
-/* Kính mờ: nền pastel sáng cho cả trang; thẻ và thanh trên trong suốt, mờ nền. Chế độ tối giữ nguyên. */
-html[data-icon-pack='glassy']:not([data-mode='dark']) { background: linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 38%, #ecfeff 72%, #fff7ed 100%) fixed; }
+/* ===== Kính mờ Pastel (Glassy Gradient): áp dụng toàn hệ thống khi chọn bộ này, trên điện thoại, máy tính bảng và máy tính.
+   Chế độ tối giữ nguyên. Giấy in văn bản (.lenh, .doc-sheet) vẫn là nền trắng vì đó là tờ giấy in, không phải thành phần giao diện. ===== */
+
+/* 1. Nền toàn trang: mesh gradient pastel loang nhẹ (lavender, hồng phấn, xanh ngọc, vàng nhạt) */
+html[data-icon-pack='glassy']:not([data-mode='dark']) {
+  background-color: #f5f3ff;
+  background-image:
+    radial-gradient(at 0% 0%, #e9d5ff 0px, transparent 50%),
+    radial-gradient(at 100% 0%, #fbcfe8 0px, transparent 50%),
+    radial-gradient(at 100% 100%, #ccfbf1 0px, transparent 50%),
+    radial-gradient(at 0% 100%, #fef9c3 0px, transparent 50%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+  /* biến dùng chung: mọi thẻ, ô, bảng, nút đọc từ đây */
+  --surface: rgba(255, 255, 255, .72);
+  --surface-2: rgba(255, 255, 255, .55);
+  --line: rgba(110, 96, 170, .16);
+  --line-soft: rgba(110, 96, 170, .10);
+  --input-line: rgba(110, 96, 170, .26);
+  --shadow: 0 10px 28px -6px rgba(100, 90, 160, .10);
+}
 html[data-icon-pack='glassy']:not([data-mode='dark']) body { background: transparent; }
-/* Không dùng backdrop-filter trên thẻ: nó làm nền mờ (position: fixed) của hộp thoại nằm gọn trong thẻ */
-html[data-icon-pack='glassy']:not([data-mode='dark']) .card {
-  background: rgba(255, 255, 255, .72); border-color: rgba(255, 255, 255, .8);
+
+/* 2. Kính mờ cho thẻ, khung, hộp thoại, menu, thanh trên và thanh điều hướng */
+html[data-icon-pack='glassy']:not([data-mode='dark']) :is(.card, .modal, .pick-pop, .nb-pop, .gdn-push, .topbar, .tabs) {
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, .88);
+  box-shadow: 0 10px 28px -6px rgba(100, 90, 160, .10);
 }
-html[data-icon-pack='glassy']:not([data-mode='dark']) .topbar {
-  background: rgba(255, 255, 255, .6);
+html[data-icon-pack='glassy']:not([data-mode='dark']) .card { border-radius: 18px; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) :is(.modal, .pick-pop, .nb-pop, .gdn-push) { border-radius: 20px; }
+/* Thẻ có hộp thoại / menu nổi (position: fixed) bên trong thì tắt blur: backdrop-filter sẽ làm hộp thoại bị nhốt trong thẻ */
+html[data-icon-pack='glassy']:not([data-mode='dark']) :is(.card, .modal, .topbar, .tabs, .sidebar, .pick-pop, .nb-pop, .gdn-push):has(:is(.modal-back, .lenh-overlay, .crop-overlay, .doc-big-wrap, .pick-pop, .pick-backdrop, .nb-pop, .gdn-push, .toasts, .touch-lock, .music-dock, .update-bar, .qr-ok, .scc, .gt-show, .va-pane)) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-/* Menu bên trái trên máy tính giữ nền tối, hơi trong suốt (không mờ nền: popup của menu là position: fixed) */
+
+/* 3. Ô nhập liệu và nút: kính mờ, bo góc mềm, viền tím nhạt (không dùng viền xám cũ) */
+html[data-icon-pack='glassy']:not([data-mode='dark']) input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+html[data-icon-pack='glassy']:not([data-mode='dark']) select,
+html[data-icon-pack='glassy']:not([data-mode='dark']) textarea {
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-color: var(--input-line); border-radius: 12px;
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn {
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn:not(.primary):not(.danger):not(.link) {
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-color: var(--input-line); border-radius: 12px;
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn.primary { border-radius: 12px; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgba(100, 90, 160, .25); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn:active:not(:disabled) { transform: scale(.98); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .btn.link:hover { box-shadow: none; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) th { background: rgba(255, 255, 255, .5); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-head,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-foot { border-color: var(--line); }
+
+/* 4. Hộp thoại: nền dịu, kính mờ */
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .crop-overlay { background: rgba(76, 29, 149, .16); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-bar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big-wrap { background: rgba(237, 233, 254, .85); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .qr-ok { background: rgba(255, 255, 255, .92); }
+
+/* 5. Thanh bên: máy tính là khung kính nổi bo góc lớn; điện thoại / máy tính bảng là thanh kính sáng phía trên */
+html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar {
+  background: rgba(255, 255, 255, .68);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, .88);
+  color: #334155;
+}
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-brand { border-bottom-color: rgba(110, 96, 170, .12); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-brand b { color: #101828; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-brand small,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-group-title { color: #5d6679; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link { color: #334155; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link:hover { background: rgba(255, 255, 255, .75); color: #0f172a; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on:hover { color: #fff; background: var(--primary); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link:active { transform: scale(.98); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-foot { border-top-color: rgba(110, 96, 170, .12); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-foot a { color: #5d6679; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-pin { border-color: rgba(110, 96, 170, .22); color: #5d6679; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .side-pin.on { background: rgba(255, 255, 255, .85); color: #101828; }
 @media (min-width: 900px) {
-  html[data-icon-pack='glassy'] .sidebar { background: rgba(15, 23, 42, .9); }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .shell:not(.unpinned) .sidebar {
+    margin: 12px 0 12px 12px; height: calc(100vh - 24px); top: 12px; border-radius: 22px;
+    box-shadow: 0 10px 28px -6px rgba(100, 90, 160, .14);
+  }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .topbar { border-radius: 0; }
 }
-/* Thanh mục trên điện thoại là kính sáng, chữ đổi sang tối; mục đang chọn vẫn nền chính, chữ trắng */
 @media (max-width: 899px) {
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar { background: rgba(255, 255, 255, .6); }
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link { color: #334155; }
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link:hover { background: rgba(255, 255, 255, .7); color: #0f172a; }
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on,
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on:hover { color: #fff; background: var(--primary); }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar { border-bottom: 1px solid rgba(255, 255, 255, .88); }
+}
+
+/* 6. Chuyển động: thẻ và hộp thoại hiện lên nhẹ; giảm chuyển động nếu máy đã bật chế độ tiết kiệm */
+@keyframes glassRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .card,
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal { animation: glassRise .32s cubic-bezier(.2, .7, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .card,
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .modal,
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .btn { animation: none; transition: none; }
+}
+
+/* 7. Điện thoại và máy tính bảng: lưới thẻ gọn, chữ ô nhập không bị phóng to khi chạm (iOS), nút chạm dễ */
+@media (max-width: 719px) {
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .content { padding: 12px 10px 40px; gap: 12px; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .card { padding: 14px; border-radius: 16px; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) input,
+  html[data-icon-pack='glassy']:not([data-mode='dark']) select,
+  html[data-icon-pack='glassy']:not([data-mode='dark']) textarea { font-size: 16px; }
+}
+@media (min-width: 720px) and (max-width: 899px) {
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .content { padding: 16px 20px 48px; }
+}
+
+/* 8. In ấn: không kính mờ, nền trắng như giấy */
+@media print {
+  html[data-icon-pack='glassy'], html[data-icon-pack='glassy'] body { background: #fff !important; }
+  html[data-icon-pack='glassy'] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
 }

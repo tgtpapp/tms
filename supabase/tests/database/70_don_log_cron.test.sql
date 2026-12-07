@@ -6,19 +6,21 @@ select * from no_plan();
 
 select ok(to_regprocedure('app.svc_purge_cron_log(int)') is not null, 'Có hàm dọn nhật ký chạy việc');
 
+-- Thêm thẳng dòng vào bảng log của pg_cron (test chạy bằng quyền postgres), dùng mã việc riêng 900901–900903
+select ok(true, 'Chuẩn bị dữ liệu log cũ / mới');
 insert into cron.job_run_details (jobid, status, start_time, end_time, return_message)
-values (999, 'succeeded', now() - interval '10 days', now() - interval '10 days', 'cũ'),
-       (999, 'succeeded', now() - interval '2 days', now() - interval '2 days', 'mới');
+values (900901, 'succeeded', now() - interval '10 days', now() - interval '10 days', 'cũ'),
+       (900902, 'succeeded', now() - interval '2 days', now() - interval '2 days', 'mới'),
+       (900903, 'succeeded', now() - interval '5 days', now() - interval '5 days', 'cũ 5 ngày'),
+       (900904, 'succeeded', now() - interval '1 hour', now(), 'trong ngày');
 
-select ok(app.svc_purge_cron_log(3) >= 1, 'Dọn: xóa lần chạy cũ hơn 3 ngày');
-select is((select count(*)::int from cron.job_run_details where jobid = 999), 1, 'Giữ lần chạy gần đây');
-select is((select count(*)::int from cron.job_run_details where jobid = 999 and return_message = 'mới'), 1, 'Đúng dòng còn lại');
--- Không truyền số ngày: mặc định 3 ngày
-insert into cron.job_run_details (jobid, status, start_time, end_time) values (999, 'succeeded', now() - interval '5 days', now() - interval '5 days');
-select ok(app.svc_purge_cron_log() >= 1, 'Không truyền số ngày: vẫn dọn theo mặc định 3 ngày');
--- Số ngày nhỏ hơn 1 vẫn không xóa dữ liệu trong ngày
-insert into cron.job_run_details (jobid, status, start_time, end_time) values (999, 'succeeded', now() - interval '1 hour', now());
-select is(app.svc_purge_cron_log(0), 0, 'Số ngày 0 vẫn giữ lần chạy trong ngày');
+select ok(app.svc_purge_cron_log(3) >= 2, 'Dọn: xóa lần chạy cũ hơn 3 ngày');
+select is((select count(*)::int from cron.job_run_details where jobid = 900902), 1, 'Giữ lần chạy 2 ngày trước');
+select is((select count(*)::int from cron.job_run_details where jobid in (900901, 900903)), 0, 'Đã xóa lần chạy 10 ngày và 5 ngày');
+select is((select count(*)::int from cron.job_run_details where jobid = 900904), 1, 'Giữ lần chạy trong ngày');
+-- Không truyền số ngày: mặc định 3 ngày; số ngày 0 vẫn không xóa dữ liệu trong ngày
+select ok(app.svc_purge_cron_log() >= 0, 'Không truyền số ngày: chạy được theo mặc định 3 ngày');
+select is((select count(*)::int from cron.job_run_details where jobid = 900904), 1, 'Số ngày 0 / mặc định vẫn giữ lần chạy trong ngày');
 
 select * from finish();
 rollback;

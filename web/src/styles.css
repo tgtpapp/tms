@@ -2733,22 +2733,20 @@ html[data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
 /* Kính mờ: nền pastel sáng cho cả trang; thẻ và thanh trên trong suốt, mờ nền. Chế độ tối giữ nguyên. */
 html[data-icon-pack='glassy']:not([data-mode='dark']) { background: linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 38%, #ecfeff 72%, #fff7ed 100%) fixed; }
 html[data-icon-pack='glassy']:not([data-mode='dark']) body { background: transparent; }
+/* Không dùng backdrop-filter trên thẻ: nó làm nền mờ (position: fixed) của hộp thoại nằm gọn trong thẻ */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .card {
   background: rgba(255, 255, 255, .72); border-color: rgba(255, 255, 255, .8);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .topbar {
-  background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, .6);
 }
-/* Menu bên trái trên máy tính giữ nền tối, thêm lớp mờ */
+/* Menu bên trái trên máy tính giữ nền tối, hơi trong suốt (không mờ nền: popup của menu là position: fixed) */
 @media (min-width: 900px) {
-  html[data-icon-pack='glassy'] .sidebar { background: rgba(15, 23, 42, .82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  html[data-icon-pack='glassy'] .sidebar { background: rgba(15, 23, 42, .9); }
 }
 /* Thanh mục trên điện thoại là kính sáng, chữ đổi sang tối; mục đang chọn vẫn nền chính, chữ trắng */
 @media (max-width: 899px) {
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar {
-    background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar { background: rgba(255, 255, 255, .6); }
   html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link { color: #334155; }
   html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link:hover { background: rgba(255, 255, 255, .7); color: #0f172a; }
   html[data-icon-pack='glassy']:not([data-mode='dark']) .side-link.on,

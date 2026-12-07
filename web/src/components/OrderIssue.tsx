@@ -8,7 +8,7 @@ import { fmtDate } from './Documents';
 import { TransportOrderPrint, type OrderPrintData } from './TransportOrder';
 import { signatureUrl } from '../lib/documents';
 import { dirName, reverseItinerary, type Dir } from '../lib/routes';
-import { conDauBat, loadSigns, showName } from '../lib/signatures';
+import { conDauBat, loadSigns, personSign, showName } from '../lib/signatures';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -38,8 +38,10 @@ export async function loadOrderPrint(orderId: string, tenantId: string, me: { id
   const p = await rpc<PrintRow>('transport_order_print', { p_order_id: orderId });
   const c = (r: string) => p.crew.find((x) => x.role === r);
   const nv = (r: string) => (c(r) ? `nv_${c(r)!.staff_id}` : null);
-  const keys = ['giam_doc', p.issued_by, p.issuer && `nv_${p.issuer.staff_id}`, c('lai_xe_1')?.user_id, c('lai_xe_2')?.user_id, nv('lai_xe_1'), nv('lai_xe_2')];
+  const keys = ['giam_doc', c('lai_xe_1')?.user_id, c('lai_xe_2')?.user_id, nv('lai_xe_1'), nv('lai_xe_2')];
   const conDau = p.seal && await conDauBat();   // lệnh chọn in dấu VÀ công tắc chung đang bật
+  // cán bộ điều hành = người ĐANG ĐĂNG NHẬP in (không phải người cấp lệnh lúc trước): chữ ký + họ tên hồ sơ nhân viên
+  const dhP = await personSign(tenantId, { userId: me.id });
   const [sg, seal, qr] = await Promise.all([
     loadSigns(tenantId, keys),
     conDau ? signatureUrl(tenantId, 'con_dau') : Promise.resolve(null),
@@ -49,7 +51,7 @@ export async function loadOrderPrint(orderId: string, tenantId: string, me: { id
   // chữ ký hồ sơ nhân viên trước, chưa có thì chữ ký theo tài khoản
   const pick = (a: string | null | undefined, b: string | null | undefined) => { const x = a ? sg.get(a) : undefined; return x?.img ? x : (b ? sg.get(b) : undefined); };
   const gd = p.sign ? sg.get('giam_doc') : undefined;
-  const s1 = pick(nv('lai_xe_1'), c('lai_xe_1')?.user_id), s2 = pick(nv('lai_xe_2'), c('lai_xe_2')?.user_id), dh = pick(p.issuer && `nv_${p.issuer.staff_id}`, p.issued_by);
+  const s1 = pick(nv('lai_xe_1'), c('lai_xe_1')?.user_id), s2 = pick(nv('lai_xe_2'), c('lai_xe_2')?.user_id);
   const [a, b] = [p.stop_a ?? '', p.stop_b ?? ''], [from, to] = p.direction === 'di' ? [a, b] : [b, a];
   const who = (r: string) => (c(r) ? { name: c(r)!.name, hang: c(r)!.hang } : null);
   const inf = p.info ?? {};
@@ -58,7 +60,7 @@ export async function loadOrderPrint(orderId: string, tenantId: string, me: { id
     orderNo: p.order_no, issueDate: new Date(p.issued_at).toLocaleDateString('sv-SE', { timeZone: TZ }), validFrom: p.valid_from, validTo: p.valid_to,
     company: p.company ?? '', signerTitle: p.signer_title || 'Giám đốc', signerName: p.signer_name ?? '',
     signerImg: gd?.img ?? null, sealImg: seal, signerShowName: showName(gd),
-    dispatcherName: p.issuer?.name ?? p.issuer_name ?? (p.issued_by && p.issued_by === me.id ? me.name : null), dispatcherImg: dh?.img ?? null, dispatcherShowName: showName(dh),
+    dispatcherName: dhP.name || me.name || null, dispatcherImg: dhP.img, dispatcherShowName: showName(dhP),
     driver1Sign: s1?.img ?? null, driver1ShowName: showName(s1), driver2Sign: s2?.img ?? null, driver2ShowName: showName(s2),
     driver1: d1, driver2: who('lai_xe_2'), assistant: c('phu_xe')?.name ?? null,
     plate: inf.plate ?? p.plate ?? '', seats: inf.seats ?? p.seats, routeName: dirName(p.route, p.direction), distanceKm: p.route.distance_km, registeredCode: p.route.registered_code,

@@ -2104,6 +2104,21 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .sell-routes > .vx-rcards { flex: 1 1 auto; min-width: 0; margin: 0; }
 .sell-routes .mode-bar { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; margin-left: auto; }
 .sell-routes .mode-bar .btn { white-space: nowrap; }
+.sell-routes .sell-ctl { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+.sell-routes .sell-ctl .mode-bar { margin-left: 0; }
+.sell-routes .sell-ctl .vx-rv { align-self: center; }
+.sell-routes .sell-ctl .mode-bar { margin: 0; }
+/* Điện thoại: dải thẻ tuyến xuống dòng riêng (vẫn cuộn ngang); cụm nút giữ một hàng và thu gọn chữ */
+@media (max-width: 719px) {
+  .sell-routes { flex-wrap: wrap; }
+  .sell-routes > .vx-rcards { flex: 1 1 100%; }
+  .sell-routes .sell-ctl { gap: 4px; margin-left: 0; width: 100%; justify-content: space-between; }
+  .sell-routes .sell-ctl .vx-rv { flex: 0 1 auto; }
+  .sell-routes .sell-ctl .vx-rv button { padding: 8px 6px; font-size: 13px; white-space: nowrap; }
+  .sell-routes .sell-ctl .vx-rv { flex-wrap: nowrap; }
+  .sell-routes .sell-ctl .mode-bar { flex: 0 1 auto; margin: 0; }
+  .sell-routes .sell-ctl .mode-bar .btn { padding: 8px 7px; font-size: 13px; }
+}
 .qs-inline { margin-bottom: 10px; }
 .qs-inline .qs-list { max-height: none; }
 /* Thẻ giờ gọn (Bán vé + Gửi hàng): mỗi thẻ rộng 118–150 px, không kéo đầy cột; giờ và số ghế nằm sát nhau.

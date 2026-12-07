@@ -300,12 +300,16 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
 
       <div className="sell-routes">
         {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
-        {seeVe && canGui && (
-          <div className="actions mode-bar">
-            <button type="button" className={mode === 've' ? 'btn primary' : 'btn'} onClick={() => setMode('ve')}>Bán vé</button>
-            <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
-          </div>
-        )}
+        {/* Một cụm, một hàng: Ô chọn / Thẻ tuyến, Bán vé, Gửi hàng */}
+        <div className="sell-ctl">
+          <RouteViewToggle view={rview} onChange={setRview} />
+          {seeVe && canGui && (
+            <div className="actions mode-bar">
+              <button type="button" className={mode === 've' ? 'btn primary' : 'btn'} onClick={() => setMode('ve')}>Bán vé</button>
+              <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
+            </div>
+          )}
+        </div>
       </div>
       {finding.trim() && (
         <TicketSearch q={finding} routes={routes} stopName={stopName}
@@ -319,7 +323,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                                 onClose={() => setDead(null)} />}
       <div className="vx" hidden={!!finding.trim()}>
         <aside className="vx-left">
-          <RouteViewToggle view={rview} onChange={setRview} />
           {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
               {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>}

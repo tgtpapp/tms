@@ -1,11 +1,41 @@
 // Giới thiệu nhà xe (trong app): logo, tên, số liệu lấy từ app (đếm lên khi hiện), tuyến đang chạy, liên hệ.
 // Chuyển động bằng CSS và IntersectionObserver; tắt khi máy bật "giảm chuyển động". Chưa công khai ra ngoài.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
+import { dirName, type Dir } from '../lib/routes';
 
 interface Stats { xe: number; tuyen: number; nguoi: number; diemDung: number }
-interface Route { id: string; code: string; name: string; distance_km: number | null }
+interface Route { id: string; code: string; name: string; name_ve: string | null; distance_km: number | null }
+interface Sched { id: string; route_id: string; direction: Dir; depart_time: string; days_of_week: number[]; day_rule: 'thu' | 'chan' | 'le'; valid_from: string; valid_to: string | null }
+interface Time { time: string; today: boolean; rule: string }
+
+const TZ = 'Asia/Ho_Chi_Minh';
+
+/** Ngày hôm nay theo giờ Việt Nam: YYYY-MM-DD */
+function todayVN(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Nhãn quy tắc ngày, rỗng nếu chạy hằng ngày */
+function ruleLabel(s: Sched): string {
+  if (s.day_rule === 'chan') return 'ngày chẵn';
+  if (s.day_rule === 'le') return 'ngày lẻ';
+  if (s.days_of_week.length >= 7) return '';
+  const names = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  return [...s.days_of_week].sort((a, b) => a - b).map((d) => names[d]).join(' ');
+}
+
+/** Chạy hôm nay không? (đúng quy tắc ngày, trong thời hạn lịch) */
+function runsOn(s: Sched, ymd: string): boolean {
+  if (ymd < s.valid_from) return false;
+  if (s.valid_to && ymd > s.valid_to) return false;
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (s.day_rule === 'chan') return d % 2 === 0;
+  if (s.day_rule === 'le') return d % 2 === 1;
+  const isoDow = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  return s.days_of_week.includes(isoDow);
+}
 
 async function loadStats(): Promise<Stats> {
   const [xe, tuyen, nguoi, dd] = await Promise.all([
@@ -60,11 +90,42 @@ function Truck() {
   );
 }
 
+interface Branch { id: string; code: string; name: string; address: string | null; phone: string | null }
+interface Office { id: string; branch_id: string; code: string; name: string; address: string | null; phone: string | null }
+
+/** Các khâu của lái xe trước khi đón và trả khách. Bốn khâu đầu theo checklist trước chuyến. */
+const STEPS: { title: string; text: string }[] = [
+  { title: 'Nhận lệnh điều hành', text: 'Nhận chuyến, tuyến, giờ chạy và nhiệm vụ rõ ràng trước khi rời bến.' },
+  { title: 'Kiểm tra giấy tờ', text: 'Giấy phép lái xe, khám sức khỏe và tập huấn còn hiệu lực; xe đủ đăng ký, kiểm định, bảo hiểm, phù hiệu.' },
+  { title: 'Kiểm tra xe', text: 'Phanh, lốp, lái, đèn, còi; thiết bị giám sát hành trình và camera hoạt động.' },
+  { title: 'Rà soát giờ lái và cảnh báo', text: 'Giờ lái, nghỉ đủ theo quy định; các cảnh báo còn tồn đọng đã được xử lý.' },
+  { title: 'Đón khách', text: 'Đến điểm đón đúng giờ, xếp khách và hàng hóa lên xe gọn gàng.' },
+  { title: 'Trả khách', text: 'Trả khách đúng điểm, bàn giao hàng hóa và kiểm tra xe lần cuối trước khi rời.' },
+];
+
+/** Hiện dần khi cuộn tới; máy bật giảm chuyển động thì hiện luôn */
+function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const el = ref.current;
+    if (shown || !el || typeof IntersectionObserver === 'undefined') { setShown(true); return; }
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { setShown(true); io.disconnect(); } }, { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown]);
+  return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
+}
+
 export function GioiThieuScreen() {
   const brand = useBrand();
   const [stats, setStats] = useState<Stats | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
+  const [scheds, setScheds] = useState<Sched[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [offices, setOffices] = useState<Office[]>([]);
   const [err, setErr] = useState('');
+  const today = todayVN();
 
   useEffect(() => {
     let alive = true;
@@ -72,16 +133,46 @@ export function GioiThieuScreen() {
       try {
         const [s, r] = await Promise.all([
           loadStats(),
-          supabase.from('routes').select('id, code, name, distance_km').eq('is_active', true).order('code').limit(8),
+          supabase.from('routes').select('id, code, name, name_ve, distance_km').eq('is_active', true).order('code').limit(8),
         ]);
         if (r.error) throw r.error;
-        if (alive) { setStats(s); setRoutes((r.data ?? []) as Route[]); }
+        const rs = (r.data ?? []) as Route[];
+        let sc: Sched[] = [];
+        if (rs.length) {
+          const q = await supabase.from('schedules')
+            .select('id, route_id, direction, depart_time, days_of_week, day_rule, valid_from, valid_to')
+            .eq('is_active', true).in('route_id', rs.map((x) => x.id)).order('depart_time');
+          if (q.error) throw q.error;
+          sc = (q.data ?? []) as Sched[];
+        }
+        const [bq, oq] = await Promise.all([
+          supabase.from('branches').select('id, code, name, address, phone').eq('is_active', true).order('code'),
+          supabase.from('ticket_offices').select('id, branch_id, code, name, address, phone').eq('is_active', true).order('code'),
+        ]);
+        if (bq.error) throw bq.error;
+        if (oq.error) throw oq.error;
+        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); setBranches((bq.data ?? []) as Branch[]); setOffices((oq.data ?? []) as Office[]); }
       } catch (e) {
         if (alive) setErr(errMsg(e));
       }
     })();
     return () => { alive = false; };
   }, []);
+
+  /** Giờ chạy của một tuyến theo chiều; giờ chạy hôm nay được đánh dấu */
+  const timesOf = (routeId: string, dir: Dir): Time[] => {
+    const seen = new Map<string, Time>();
+    for (const s of scheds) {
+      if (s.route_id !== routeId || s.direction !== dir) continue;
+      const time = s.depart_time.slice(0, 5);
+      const rule = ruleLabel(s);
+      const cur = seen.get(time);
+      const on = runsOn(s, today);
+      if (!cur) seen.set(time, { time, today: on, rule });
+      else if (on && !cur.today) seen.set(time, { time, today: true, rule: cur.rule });
+    }
+    return [...seen.values()].sort((a, b) => a.time.localeCompare(b.time));
+  };
 
   const figures: { label: string; value: number }[] = stats
     ? [{ label: 'Xe đang hoạt động', value: stats.xe }, { label: 'Tuyến đang chạy', value: stats.tuyen },
@@ -113,16 +204,77 @@ export function GioiThieuScreen() {
       </section>
 
       <section className="gt-card">
-        <h3>Tuyến đang chạy</h3>
+        <h3>Lịch chạy theo tuyến</h3>
+        <p className="muted small gt-note">Giờ được tô đậm là giờ chạy hôm nay ({new Date(today + 'T12:00:00+07:00').toLocaleDateString('vi-VN', { timeZone: TZ, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}).</p>
         {routes.length === 0 && !err ? <p className="muted small">Chưa có tuyến.</p> : null}
-        <ul className="gt-routes">
+        <div className="gt-tt-list">
           {routes.map((r, i) => (
-            <li key={r.id} style={{ animationDelay: `${i * 70}ms` }}>
-              <span>{r.name}</span>
-              {r.distance_km ? <small className="muted">{r.distance_km} km</small> : null}
+            <article key={r.id} className="gt-tt" style={{ animationDelay: `${i * 70}ms` }}>
+              <header>
+                <b>{r.name}</b>
+                {r.distance_km ? <small className="muted">{r.distance_km} km</small> : null}
+              </header>
+              {(['di', 've'] as Dir[]).map((d) => {
+                const list = timesOf(r.id, d);
+                return (
+                  <div key={d} className="gt-dir">
+                    <span className="gt-dir-n">{dirName(r, d)}</span>
+                    {list.length === 0 ? <span className="muted small">Chưa có giờ chạy</span> : (
+                      <div className="gt-times">
+                        {list.map((t) => (
+                          <span key={t.time} className={`gt-time${t.today ? ' on' : ''}`} title={t.rule ? `Chạy ${t.rule}` : 'Chạy hằng ngày'}>
+                            {t.time}{t.rule ? <small> {t.rule}</small> : null}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="gt-card">
+        <h3>Phòng vé</h3>
+        <p className="muted small gt-note">Khách đến mua vé và gửi hàng tại các phòng vé dưới đây.</p>
+        {branches.filter((b) => offices.some((o) => o.branch_id === b.id)).map((b) => (
+          <div key={b.id} className="gt-branch">
+            <div className="gt-branch-h"><b>{b.name}</b>{b.address ? <small className="muted">{b.address}</small> : null}</div>
+            <div className="gt-signs">
+              {offices.filter((o) => o.branch_id === b.id).map((o, i) => (
+                <Reveal key={o.id} delay={i * 80} className="gt-sign-wrap">
+                  <div className="gt-sign">
+                    <span className="gt-sign-t">Phòng vé {o.name}</span>
+                    {o.address ? <span className="gt-sign-a">{o.address}</span> : null}
+                    {o.phone ? <span className="gt-sign-p">ĐT {o.phone}</span> : null}
+                    <span className="gt-tags"><i>Bán vé</i><i>Gửi hàng</i></span>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        ))}
+        {branches.length === 0 && !err ? <p className="muted small">Chưa có phòng vé.</p> : null}
+      </section>
+
+      <section className="gt-card">
+        <h3>Trước khi đón khách</h3>
+        <p className="muted small gt-note">Lái xe hoàn tất các khâu này trước mỗi chuyến.</p>
+        <ol className="gt-steps">
+          {STEPS.map((st, i) => (
+            <li key={st.title}>
+              <Reveal delay={i * 90} className="gt-step">
+                <span className="gt-step-n">{i + 1}</span>
+                <div>
+                  <b>{st.title}</b>
+                  <p className="muted small">{st.text}</p>
+                </div>
+              </Reveal>
             </li>
           ))}
-        </ul>
+        </ol>
       </section>
 
       {brand ? (

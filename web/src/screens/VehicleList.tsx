@@ -11,7 +11,7 @@ import {
   DocFields, DocRow, docState, fmtDate, OldDocs, Scanner, SHORT, today, toRpc, type Doc, type DocState, type Scanned, type Values,
 } from '../components/Documents';
 import { DOC_TYPES, docTypeOf, plateKey, PLATE_RE, type DocTypeDef } from '../lib/docTypes';
-import { uploadFiles } from '../lib/documents';
+import { fileHashes, uploadFiles } from '../lib/documents';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -126,7 +126,7 @@ export function AddVehicle(props: { tenantId: string; types: VehicleTypeLite[]; 
       try {
         const paths = await uploadFiles(tenantId, 'xe', id, values.plate, p.def.code, p.scanned.files);
         await rpc('add_vehicle_document', { p_vehicle_id: id, p_doc_type: p.def.code, ...toRpc(p.def, p.scanned.values),
-                                            p_files: paths, p_note: null, p_request_id: p.key });
+                                            p_files: paths, p_note: null, p_request_id: p.key, p_file_hashes: await fileHashes(p.scanned.files) });
       } catch (err) {
         failed++;
         toast('error', `${p.def.name}: ${errMsg(err)}`);

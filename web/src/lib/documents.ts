@@ -43,6 +43,15 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
   return { blob, mime: 'image/jpeg', base64: await toBase64(blob), ext: 'jpg' };
 }
 
+/** Mã SHA-256 của từng tệp (đúng nội dung sẽ lưu), để máy chủ không cho lưu 1 tệp cho 2 giấy. Trình duyệt không hỗ trợ thì trả về [] (không kiểm). */
+export async function fileHashes(files: PreparedFile[]): Promise<string[]> {
+  if (!globalThis.crypto?.subtle) return [];
+  return Promise.all(files.map(async (f) => {
+    const digest = await crypto.subtle.digest('SHA-256', await f.blob.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }));
+}
+
 const stamp = () => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');

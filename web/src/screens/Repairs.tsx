@@ -1,5 +1,5 @@
 // Sửa chữa xe (như app cũ): phiếu PSX…, xe, ngày, km, gara, hạng mục (nội dung · SL · đơn giá), ảnh hóa đơn.
-import { lineAmount, sumBy } from '../lib/figures';
+import { lineAmount, sumBy, toNumber } from '../lib/figures';
 import { useCallback, useEffect, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { RepairPrint } from '../components/RepairPrint';
@@ -122,6 +122,13 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   async function save() {
     if (!f || !ctx.tenant_id) return;
     if (!f.vehicle_id) return toast('error', 'Chọn xe');
+    // Số lượng, đơn giá: ô trống thì mặc định 1 và 0; giá trị không đọc được hoặc số lượng ≤ 0, đơn giá âm thì chặn lưu
+    const items = f.lines.filter((l) => l.content.trim()).map((l, i) => {
+      const blank = (v: unknown) => String(v ?? '').trim() === '';
+      return { l, i, qty: blank(l.qty) ? 1 : toNumber(l.qty), price: blank(l.unit_price) ? 0 : toNumber(l.unit_price) };
+    });
+    const bad = items.find((x) => x.qty === null || x.price === null || x.qty <= 0 || x.price < 0);
+    if (bad) return toast('error', `Dòng ${bad.i + 1}: số lượng phải lớn hơn 0, đơn giá không âm và phải là số`);
     setBusy(true);
     try {
       let files = f.files;
@@ -130,7 +137,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         files = [...files, ...(await uploadFiles(ctx.tenant_id, 'xe', f.vehicle_id, plate(f.vehicle_id), 'sua_chua', prepared))];
       }
       const id = await rpc<string>('save_repair', { p_id: f.id, p: { vehicle_id: f.vehicle_id, driver_id: f.driver_id || null, repaired_on: f.repaired_on, odo_km: f.odo_km, workshop: f.workshop, kind: f.kind, note: f.note, files },
-        p_items: f.lines.filter((l) => l.content.trim()).map((l) => ({ content: l.content, unit: l.unit.trim(), qty: Number(l.qty) || 1, unit_price: Number(l.unit_price) || 0,
+        p_items: items.map(({ l, qty, price }) => ({ content: l.content, unit: l.unit.trim(), qty: qty ?? 1, unit_price: price ?? 0,
           assignee: l.assignee.trim(), done_on: l.done_on || null, old_part: l.old_part.trim(), result: l.result.trim() })) });
       // bảo hành (BM-06) lưu trực tiếp trên phiếu (save_repair không đụng các cột này)
       const wm = f.warranty_months.trim() === '' ? null : Math.round(Number(f.warranty_months));

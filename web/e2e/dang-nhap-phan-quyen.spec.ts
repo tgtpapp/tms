@@ -9,9 +9,19 @@ async function pickDay(page: Page, iso: string) {
   await btn.click();
 }
 
+/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+async function moMenu(page: Page) {
+  const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
+  await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
+    const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
+    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề đang hiện: ${tieu.slice(0, 8).join(' | ') || '(không có)'}`);
+  });
+  await menu.click();
+}
+
 /** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
 async function mo(page: Page, name: string) {
-  await page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true }).click();
+  await moMenu(page);
   // Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
   await page.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
 }
@@ -1008,7 +1018,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: 'Thêm xe' })).toHaveCount(0);
   // Nhóm Bán vé không có ô "Lái xe & nhân viên: Xem" → không có mục này; có "Báo cáo: Xem" riêng → có mục Báo cáo
   await expect(page.getByRole('button', { name: 'Lái xe & nhân viên', exact: true })).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true }).click();
+  await moMenu(page);
   await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
   await mo(page, 'Điều hành');
   await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();

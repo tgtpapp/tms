@@ -17,6 +17,7 @@ import type { Permissions } from '../lib/permissions';
 import { errMsg, fetchAll, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { meter } from '../lib/egress';
+import { sumBy } from '../lib/figures';
 
 interface Veh { id: string; plate: string; is_active: boolean; fuel_norm: number | null }
 interface Drv { id: string; full_name: string; position: string; is_active: boolean }
@@ -252,9 +253,9 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
   // Theo xe trong tháng: lít, tiền, km chạy (giữa các lần đổ có km), L/100km so với định mức
   const byVeh = vehicles.map((v) => {
     const L = led.list.filter((r) => r.vehicle_id === v.id && r.kind !== 'nhap' && inMonth(r));
-    const lit = L.reduce((a, r) => a + r.liters, 0), amount = L.reduce((a, r) => a + (led.map.get(r.id)?.amount ?? 0), 0);
+    const lit = sumBy(L, (r) => r.liters).total, amount = sumBy(L, (r) => led.map.get(r.id)?.amount).total;
     const withKm = L.filter((r) => (led.map.get(r.id)?.km ?? 0) > 0);
-    const km = withKm.reduce((a, r) => a + (led.map.get(r.id)?.km ?? 0), 0), litKm = withKm.reduce((a, r) => a + r.liters, 0);
+    const km = sumBy(withKm, (r) => led.map.get(r.id)?.km).total, litKm = sumBy(withKm, (r) => r.liters).total;
     const g = gps.get(v.id) ?? 0;   // không có km đồng hồ thì dùng km GPS của tháng (như app cũ)
     return { v, n: L.length, lit, amount, km: km || g, src: km ? 'đồng hồ' : g ? 'GPS' : '', per100: km ? (litKm / km) * 100 : g && lit ? (lit / g) * 100 : 0 };
   }).filter((x) => x.n > 0 || (!self && x.v.is_active && !veh));
@@ -269,7 +270,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
   const monthTxt = month ? `tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'mọi tháng';
   function bookCsv() {
     const q = (v: unknown) => { const x = String(v ?? ''); return /[",\n;]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-    const R = bookRows(), tot = (i: number) => R.reduce((a, r) => a + (Number(r[i]) || 0), 0);
+    const R = bookRows(), tot = (i: number) => sumBy(R, (r) => r[i]).total;
     const body = [`SỔ NHẬP XUẤT NHIÊN LIỆU ${monthTxt.toUpperCase()}`, bookCols.map(q).join(','), ...R.map((r) => r.map(q).join(',')),
       ['Cộng', '', '', '', '', '', '', '', Math.round(tot(8) * 100) / 100, '', tot(10), '', '', ''].map(q).join(',')].join('\r\n');
     const a = document.createElement('a');
@@ -282,7 +283,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
     const R = bookRows(), keep = bookCols.map((_, i) => i).filter((i) => i !== 2 && i !== 6);
     const B = 'border:1px solid #000;padding:3px 4px;font-size:8pt';
     const fmt = (v: string | number, i: number) => (typeof v === 'number' ? (i === 8 || i === 13 ? num(v, 2) : i === 12 ? num(v, 1) : num(v)) : v);
-    const tot = (i: number) => R.reduce((a, r) => a + (Number(r[i]) || 0), 0);
+    const tot = (i: number) => sumBy(R, (r) => r[i]).total;
     setBook(`<div style="font-size:9pt">${letterhead(await loadBrand())}<h2 style="text-align:center;margin:8px 0 2px;font-size:12pt">SỔ NHẬP XUẤT NHIÊN LIỆU</h2>
       <div style="text-align:center;margin-bottom:6px">${monthTxt.charAt(0).toUpperCase() + monthTxt.slice(1)} · Tồn bồn hiện tại: ${num(led.tank, 2)} lít</div>
       <table style="width:100%;border-collapse:collapse"><tr>${keep.map((i) => `<th style="${B};background:#e2e8f0">${bookCols[i]}</th>`).join('')}</tr>
@@ -311,8 +312,8 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
             · giá bình quân <b>{money(led.avg)}</b>/lít · {set.fuel_type}
             {low && <span className="badge locked">Dưới mức cảnh báo {num(set.alert_l)} lít, cần nhập thêm</span>}</div>
         </div>
-        <MarketCard mk={mk} fuelType={set.fuel_type} avg={led.avg} saved={(() => { const mp = mkPrice(mk, set.fuel_type); return mp ? led.list.filter((r) => r.kind === 'bon' && inMonth(r)).reduce((t, r) => t + (mp - (led.map.get(r.id)?.price ?? 0)) * r.liters, 0) : 0; })()}
-          bonLit={led.list.filter((r) => r.kind === 'bon' && inMonth(r)).reduce((t, r) => t + r.liters, 0)}
+        <MarketCard mk={mk} fuelType={set.fuel_type} avg={led.avg} saved={(() => { const mp = mkPrice(mk, set.fuel_type); return mp ? sumBy(led.list.filter((r) => r.kind === 'bon' && inMonth(r)), (r) => (mp - (led.map.get(r.id)?.price ?? 0)) * r.liters).total : 0; })()}
+          bonLit={sumBy(led.list.filter((r) => r.kind === 'bon' && inMonth(r)), (r) => r.liters).total}
           onEdit={canEdit ? () => { setMkEdit(Object.fromEntries(MK.map((k) => [k, mk?.gia[k] ? String(mk.gia[k]) : '']))); setMkAt(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 16)); } : undefined} /></>}
         {reports.length > 0 && (
           <div className="fuel-wait" role="region" aria-label="Phiếu đổ dầu lái xe gửi chờ duyệt">
@@ -344,9 +345,9 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
 
       {tab === 'phieu' && (
         <section className="card">
-          {self ? <p className="small muted">{shown.length} phiếu · {num(out.reduce((a, r) => a + r.liters, 0), 2)} lít</p>
-            : <p className="small muted">{shown.length} phiếu · cấp cho xe {num(out.reduce((a, r) => a + r.liters, 0), 2)} lít · {money(out.reduce((a, r) => a + (led.map.get(r.id)?.amount ?? 0), 0))}
-            {' · '}nhập bồn {num(shown.filter((r) => r.kind === 'nhap').reduce((a, r) => a + r.liters, 0), 2)} lít</p>}
+          {self ? <p className="small muted">{shown.length} phiếu · {num(sumBy(out, (r) => r.liters).total, 2)} lít</p>
+            : <p className="small muted">{shown.length} phiếu · cấp cho xe {num(sumBy(out, (r) => r.liters).total, 2)} lít · {money(sumBy(out, (r) => led.map.get(r.id)?.amount).total)}
+            {' · '}nhập bồn {num(sumBy(shown.filter((r) => r.kind === 'nhap'), (r) => r.liters).total, 2)} lít</p>}
           {shown.length === 0 && <p className="muted">Chưa có phiếu.</p>}
           <div className="table-wrap">
             <table className="plist">
@@ -397,7 +398,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
                   );
                 })}
               </tbody>
-              <tfoot><tr><th>Cộng</th><th>{byVeh.reduce((a, x) => a + x.n, 0)}</th><th>{num(byVeh.reduce((a, x) => a + x.lit, 0), 2)}</th><th>{num(byVeh.reduce((a, x) => a + x.amount, 0))}</th><th>{num(byVeh.reduce((a, x) => a + x.km, 0))}</th><th /><th /></tr></tfoot>
+              <tfoot><tr><th>Cộng</th><th>{sumBy(byVeh, (x) => x.n).total}</th><th>{num(sumBy(byVeh, (x) => x.lit).total, 2)}</th><th>{num(sumBy(byVeh, (x) => x.amount).total)}</th><th>{num(sumBy(byVeh, (x) => x.km).total)}</th><th /><th /></tr></tfoot>
             </table>
           </div>
         </section>

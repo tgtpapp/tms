@@ -90,7 +90,7 @@ function leasePagesRaw(k: Lease, x: LeaseCtx): string[] {
         `${hv(r.v!.engine_no, '.')}<br>${hv(r.v!.chassis_no, '.')}`, hv(r.v!.seats, '.'), `${hv(r.v!.reg_no, '.')}, ${hv(r.v!.reg_by, '.')}, ${r.v!.reg_on ? dmy(r.v!.reg_on) : '.'}`, r.i.price ? money(r.i.price) : '.']
         .map((c) => `<td style="border:1px solid #000;padding:3px;font-size:11pt;vertical-align:top">${c}</td>`).join('')}</tr>`).join('')}</table>`;
   const blocks = [
-    `<table style="width:100%;border-collapse:collapse"><tr><td style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập – Tự do – Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>
+    `<table style="width:100%;border-collapse:collapse"><tr><td style="text-align:center"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập – Tự do – Hạnh phúc</b><div style="width:170px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>
      <div style="text-align:center;margin:8px 0"><b style="font-size:14pt">HỢP ĐỒNG THUÊ XE Ô TÔ</b><br><i>(V/v: Thuê phương tiện phục vụ hoạt động kinh doanh vận tải)</i><br>Số: <b>${esc(k.number)}</b></div>`,
     [P('<i>Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;</i>'), P('<i>Căn cứ Luật Đường bộ số 35/2024/QH15 và Luật Trật tự, an toàn giao thông đường bộ số 36/2024/QH15;</i>'),
       P('<i>Căn cứ Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ;</i>'), P('<i>Căn cứ nhu cầu và khả năng thực tế của hai bên.</i>')].join(''),

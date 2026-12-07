@@ -158,6 +158,13 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .lenh { page: auto; width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; padding: 12mm 12mm 8mm; color: #000;
         font-family: 'Times New Roman', Times, serif; font-size: 13px; line-height: 1.45; }
 .lenh .c { text-align: center; }
+/* Quốc hiệu luôn một dòng. Trên màn hình hẹp (xem trước giấy tờ trên điện thoại) khối tên cơ quan và quốc hiệu xếp dọc, không ép quốc hiệu xuống dòng */
+.quoc-hieu { white-space: nowrap; }
+@media (max-width: 720px) {
+  table.quoc-hieu-tbl, table.quoc-hieu-tbl tbody, table.quoc-hieu-tbl tr, table.quoc-hieu-tbl td { display: block !important; width: 100% !important; }
+  table.quoc-hieu-tbl td { margin-bottom: 6px; padding-left: 0 !important; padding-right: 0 !important; }
+}
+@media (max-width: 360px) { .quoc-hieu { font-size: 11px; } }
 .lenh .r { text-align: right; margin: 6px 0; }
 .lenh h1 { font-size: 22px; margin: 4px 0 2px; letter-spacing: .5px; }
 .lenh-head { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; }

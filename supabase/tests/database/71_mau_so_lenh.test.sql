@@ -43,5 +43,13 @@ select is(app.render_order_no('{gio}', '2026-11-21 07:45:00+07', date '2026-11-2
   '0745', '{gio} vẫn là HHMM');
 select throws_ok($$ select app.check_order_rule('{hhh}-{stt}') $$, '22023', null, 'Biến {hhh} sai: bị từ chối');
 
+-- Biến {yymmdd}: ngày 6 số năm đầu (261121), ghép {hh} thành yymmddhh như tên tệp Lệnh đã quét
+select is(app.render_order_no('{yymmdd}{hh}/LVC-{hau_to}', '2026-11-21 07:00:00+07', date '2026-11-21', '', 1, 'TGTP', 'Asia/Ho_Chi_Minh'),
+  '26112107/LVC-TGTP', '{yymmdd}{hh} ra yymmddhh');
+select is(app.check_order_rule('{yymmdd}{hh}/LVC-{hau_to}'), '26112107/LVC-TGTP', 'Mẫu {yymmdd}{hh} hợp lệ, xem trước 26112107/LVC-TGTP');
+select is(app.render_order_no('{yymmdd}-{stt}/LVC-{hau_to}', '2026-11-21 07:00:00+07', date '2026-11-21', '', 7, 'TGTP', 'Asia/Ho_Chi_Minh'),
+  '261121-007/LVC-TGTP', '{yymmdd} với số thứ tự');
+select throws_ok($$ select app.check_order_rule('{yyyymmdd}{hh}') $$, '22023', null, 'Biến {yyyymmdd} không có: bị từ chối');
+
 select * from finish();
 rollback;

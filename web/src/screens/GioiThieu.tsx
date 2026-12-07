@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { dirName, type Dir } from '../lib/routes';
+import { KICH_BAN_QUAY } from '../lib/kichBanQuay';
 
 interface Stats { xe: number; tuyen: number; nguoi: number; diemDung: number }
 interface Route { id: string; code: string; name: string; name_ve: string | null; distance_km: number | null }
@@ -330,6 +331,35 @@ export function GioiThieuScreen() {
           </div>
         ))}
         {branches.length === 0 && !err ? <p className="muted small">Chưa có phòng vé.</p> : null}
+      </section>
+
+      <section className="gt-card">
+        <h3>Kịch bản phục vụ tại quầy</h3>
+        <p className="muted small gt-note">Mẫu hội thoại giữa nhân viên bán vé và hành khách đi tuyến cố định. Bấm từng tình huống để xem.</p>
+        {KICH_BAN_QUAY.map((sc) => (
+          <details key={sc.title} className="gt-script">
+            <summary><b>{sc.title}</b><small className="muted">{sc.summary}</small></summary>
+            {sc.parts.map((pt, pi) => (
+              <div key={pi} className="gt-script-part">
+                {pt.caption ? <p className="gt-script-cap">{pt.caption}</p> : null}
+                <div className="gt-script-wrap">
+                  <table className="gt-script-tbl">
+                    <thead><tr><th>Người nói</th><th>Lời thoại</th><th>Hành động / Thái độ</th></tr></thead>
+                    <tbody>
+                      {pt.rows.map((r, ri) => (
+                        <tr key={ri} className={r.speaker === 'Nhân viên' ? 'staff' : 'guest'}>
+                          <td>{r.speaker}</td>
+                          <td>{r.text}</td>
+                          <td className="muted">{r.action}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </details>
+        ))}
       </section>
 
       <section className="gt-card">

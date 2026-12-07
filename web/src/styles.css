@@ -2749,3 +2749,17 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-step > div { background: var(--surface-2, #f4f6f5); border-radius: 10px; padding: 10px 12px; }
 .gt-step-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent); }
 .gt-step p { margin: 4px 0 0; }
+.gt-script { border: 1px solid var(--line, #e3e7e5); border-radius: 12px; margin-top: 10px; padding: 0 12px; }
+.gt-script summary { cursor: pointer; padding: 12px 0; display: grid; gap: 2px; list-style-position: outside; }
+.gt-script[open] summary { border-bottom: 1px solid var(--line, #e3e7e5); margin-bottom: 8px; }
+.gt-script summary small { font-size: .85rem; }
+.gt-script-part { margin-bottom: 12px; }
+.gt-script-cap { margin: 8px 0 6px; font-weight: 700; color: var(--primary); }
+.gt-script-wrap { overflow-x: auto; }
+.gt-script-tbl { width: 100%; min-width: 560px; border-collapse: collapse; font-size: .9rem; }
+.gt-script-tbl th, .gt-script-tbl td { border-bottom: 1px solid var(--line, #e3e7e5); padding: 8px 6px; text-align: left; vertical-align: top; }
+.gt-script-tbl th { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.gt-script-tbl td:first-child { font-weight: 700; white-space: nowrap; width: 110px; }
+.gt-script-tbl tr.staff td:first-child { color: var(--primary); }
+.gt-script-tbl tr.guest td:first-child { color: #b45309; }
+.gt-script-tbl td.muted { font-size: .85rem; }

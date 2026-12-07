@@ -2685,10 +2685,21 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-card { background: var(--surface, #fff); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .gt-card h3 { margin: 0 0 10px; }
 .gt-routes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gt-tt-list { display: grid; gap: 10px; }
+.gt-tt { border: 1px solid var(--line, #e3e7e5); border-radius: 10px; padding: 12px; animation: gt-up .5s ease both; }
+.gt-tt header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.gt-dir { display: grid; gap: 6px; margin-top: 8px; }
+.gt-dir-n { font-size: .9rem; color: var(--muted); }
+.gt-times { display: flex; flex-wrap: wrap; gap: 6px; }
+.gt-time { border: 1px solid var(--line, #e3e7e5); border-radius: 999px; padding: 4px 10px; font-variant-numeric: tabular-nums; font-size: .9rem; }
+.gt-time small { color: var(--muted); font-size: .75rem; }
+.gt-time.on { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
+.gt-time.on small { color: #fff; opacity: .85; }
+.gt-note { margin: 0 0 10px; }
 .gt-routes li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, #f4f6f5); animation: gt-up .45s both; }
 .gt-line { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) {
-  .gt-hero, .gt-stat, .gt-routes li, .gt-road::before, .gt-truck { animation: none !important; }
+  .gt-hero, .gt-stat, .gt-routes li, .gt-tt, .gt-road::before, .gt-truck { animation: none !important; }
   .gt-truck { display: none; }
 .gt-glass { fill: var(--primary); opacity: .55; }
 }

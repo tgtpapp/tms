@@ -3,9 +3,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
+import { dirName, type Dir } from '../lib/routes';
 
 interface Stats { xe: number; tuyen: number; nguoi: number; diemDung: number }
-interface Route { id: string; code: string; name: string; distance_km: number | null }
+interface Route { id: string; code: string; name: string; name_ve: string | null; distance_km: number | null }
+interface Sched { id: string; route_id: string; direction: Dir; depart_time: string; days_of_week: number[]; day_rule: 'thu' | 'chan' | 'le'; valid_from: string; valid_to: string | null }
+interface Time { time: string; today: boolean; rule: string }
+
+const TZ = 'Asia/Ho_Chi_Minh';
+
+/** Ngày hôm nay theo giờ Việt Nam: YYYY-MM-DD */
+function todayVN(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Nhãn quy tắc ngày, rỗng nếu chạy hằng ngày */
+function ruleLabel(s: Sched): string {
+  if (s.day_rule === 'chan') return 'ngày chẵn';
+  if (s.day_rule === 'le') return 'ngày lẻ';
+  if (s.days_of_week.length >= 7) return '';
+  const names = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  return [...s.days_of_week].sort((a, b) => a - b).map((d) => names[d]).join(' ');
+}
+
+/** Chạy hôm nay không? (đúng quy tắc ngày, trong thời hạn lịch) */
+function runsOn(s: Sched, ymd: string): boolean {
+  if (ymd < s.valid_from) return false;
+  if (s.valid_to && ymd > s.valid_to) return false;
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (s.day_rule === 'chan') return d % 2 === 0;
+  if (s.day_rule === 'le') return d % 2 === 1;
+  const isoDow = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  return s.days_of_week.includes(isoDow);
+}
 
 async function loadStats(): Promise<Stats> {
   const [xe, tuyen, nguoi, dd] = await Promise.all([
@@ -64,7 +94,9 @@ export function GioiThieuScreen() {
   const brand = useBrand();
   const [stats, setStats] = useState<Stats | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
+  const [scheds, setScheds] = useState<Sched[]>([]);
   const [err, setErr] = useState('');
+  const today = todayVN();
 
   useEffect(() => {
     let alive = true;
@@ -72,16 +104,40 @@ export function GioiThieuScreen() {
       try {
         const [s, r] = await Promise.all([
           loadStats(),
-          supabase.from('routes').select('id, code, name, distance_km').eq('is_active', true).order('code').limit(8),
+          supabase.from('routes').select('id, code, name, name_ve, distance_km').eq('is_active', true).order('code').limit(8),
         ]);
         if (r.error) throw r.error;
-        if (alive) { setStats(s); setRoutes((r.data ?? []) as Route[]); }
+        const rs = (r.data ?? []) as Route[];
+        let sc: Sched[] = [];
+        if (rs.length) {
+          const q = await supabase.from('schedules')
+            .select('id, route_id, direction, depart_time, days_of_week, day_rule, valid_from, valid_to')
+            .eq('is_active', true).in('route_id', rs.map((x) => x.id)).order('depart_time');
+          if (q.error) throw q.error;
+          sc = (q.data ?? []) as Sched[];
+        }
+        if (alive) { setStats(s); setRoutes(rs); setScheds(sc); }
       } catch (e) {
         if (alive) setErr(errMsg(e));
       }
     })();
     return () => { alive = false; };
   }, []);
+
+  /** Giờ chạy của một tuyến theo chiều; giờ chạy hôm nay được đánh dấu */
+  const timesOf = (routeId: string, dir: Dir): Time[] => {
+    const seen = new Map<string, Time>();
+    for (const s of scheds) {
+      if (s.route_id !== routeId || s.direction !== dir) continue;
+      const time = s.depart_time.slice(0, 5);
+      const rule = ruleLabel(s);
+      const cur = seen.get(time);
+      const on = runsOn(s, today);
+      if (!cur) seen.set(time, { time, today: on, rule });
+      else if (on && !cur.today) seen.set(time, { time, today: true, rule: cur.rule });
+    }
+    return [...seen.values()].sort((a, b) => a.time.localeCompare(b.time));
+  };
 
   const figures: { label: string; value: number }[] = stats
     ? [{ label: 'Xe đang hoạt động', value: stats.xe }, { label: 'Tuyến đang chạy', value: stats.tuyen },
@@ -113,16 +169,36 @@ export function GioiThieuScreen() {
       </section>
 
       <section className="gt-card">
-        <h3>Tuyến đang chạy</h3>
+        <h3>Lịch chạy theo tuyến</h3>
+        <p className="muted small gt-note">Giờ được tô đậm là giờ chạy hôm nay ({new Date(today + 'T12:00:00+07:00').toLocaleDateString('vi-VN', { timeZone: TZ, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}).</p>
         {routes.length === 0 && !err ? <p className="muted small">Chưa có tuyến.</p> : null}
-        <ul className="gt-routes">
+        <div className="gt-tt-list">
           {routes.map((r, i) => (
-            <li key={r.id} style={{ animationDelay: `${i * 70}ms` }}>
-              <span>{r.name}</span>
-              {r.distance_km ? <small className="muted">{r.distance_km} km</small> : null}
-            </li>
+            <article key={r.id} className="gt-tt" style={{ animationDelay: `${i * 70}ms` }}>
+              <header>
+                <b>{r.name}</b>
+                {r.distance_km ? <small className="muted">{r.distance_km} km</small> : null}
+              </header>
+              {(['di', 've'] as Dir[]).map((d) => {
+                const list = timesOf(r.id, d);
+                return (
+                  <div key={d} className="gt-dir">
+                    <span className="gt-dir-n">{dirName(r, d)}</span>
+                    {list.length === 0 ? <span className="muted small">Chưa có giờ chạy</span> : (
+                      <div className="gt-times">
+                        {list.map((t) => (
+                          <span key={t.time} className={`gt-time${t.today ? ' on' : ''}`} title={t.rule ? `Chạy ${t.rule}` : 'Chạy hằng ngày'}>
+                            {t.time}{t.rule ? <small> {t.rule}</small> : null}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </article>
           ))}
-        </ul>
+        </div>
       </section>
 
       {brand ? (

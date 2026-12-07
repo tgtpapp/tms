@@ -1,6 +1,9 @@
 import { Avatar, useAvatars } from '../components/StaffAvatar';
 import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
+import { AdminMenu } from '../components/AdminMenu';
+import { MobileTabBar } from '../components/MobileTabBar';
+import { bottomTabs } from '../lib/adminMenu';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
@@ -48,7 +51,7 @@ import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
-type Tab = 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -227,6 +230,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   ];
   const shown = tabs.filter((t) => t.show);
   const groups = [...new Set(shown.map((t) => t.group))];
+  const shownKeys = new Set(shown.map((t) => t.key));
 
   return (
     <div className={pinned ? 'shell' : 'shell unpinned'}>
@@ -277,6 +281,10 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
           <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>
           {shareMsg && <p className="card error-text" role="alert">{shareMsg} <button type="button" className="btn small link" onClick={() => setShareMsg('')}>Đóng</button></p>}
+          {tab === 'menu' && <AdminMenu shown={shown} current={tab} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
+                                        isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
+                                        onOpen={(k) => { setTab(k as Tab); window.scrollTo({ top: 0 }); }}
+                                        onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}
           {tab === 'driver' && <DriverScreen admin={isAdmin} tenantId={ctx.tenant_id} staffId={myStaff} shareFiles={share?.to === 'driver' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'vitri' && <LiveMapScreen />}
           {tab === 'parcels' && <ParcelsScreen ctx={ctx} />}
@@ -312,6 +320,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           </ScreenGuard>
         </main>
       </div>
+      <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
       {config.aiChat && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
     </div>

@@ -1209,7 +1209,7 @@ function Records(props: Common & { s: Staff }) {
         </div>
       )}
       {mine.length > 0 && (
-        <div className="chips" role="group" aria-label="Lọc lý lịch">
+        <div className="chips chips-rail" role="group" aria-label="Lọc lý lịch">
           <button type="button" className={filter === '' ? 'btn small primary' : 'btn small'} onClick={() => setFilter('')}>Tất cả</button>
           {RECORD_DOCS.map((d) => {
             const k = KIND_OF[d.code];

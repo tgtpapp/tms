@@ -3061,3 +3061,39 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 html[data-mode='dark'] .rc-cell.ok { background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .5); }
 html[data-mode='dark'] .rc-cell.thieu { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .5); }
 .rc-assign { padding: 0 10px 10px; }
+
+/* ===== 12. Nền đục thống nhất (mọi mục, mọi kích thước): thanh đầu, thanh đáy, thanh dính, popup, hộp thoại, menu nổi, khung Hỏi AI.
+   Sáng: trắng 96% + kính mờ 18px. Tối: nền xanh đậm 96%. Không dùng biến --surface (Glassy đặt 72%) để chữ phía sau không lọt qua. ===== */
+html {
+  --solid-bg: rgba(255, 255, 255, .96);
+  --solid-blur: blur(18px);
+}
+html :is(.topbar, .mtab-bar, .pick-bar, .dt-foot, .dt-tabs, .prof-tabs, .nb-head, .pick-title, .lenh-bar, .word-tools,
+  .pick-pop, .nb-pop, .gdn-push, .dh-pop, .ai-panel, .modal) {
+  background: var(--solid-bg);
+  -webkit-backdrop-filter: var(--solid-blur); backdrop-filter: var(--solid-blur);
+}
+/* Thẻ chứa popup / lớp phủ position: fixed: tắt kính để hộp thoại không bị nhốt trong thẻ (cùng danh sách với mục 2 Glassy) */
+html :is(.topbar, .modal, .pick-pop, .nb-pop, .gdn-push):has(:is(.modal-back, .lenh-overlay, .crop-overlay, .doc-big-wrap, .pick-pop, .pick-backdrop, .nb-pop, .gdn-push, .toasts, .touch-lock, .music-dock, .update-bar, .qr-ok, .scc, .gt-show, .va-pane)) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-mode='dark'] {
+  --solid-bg: rgba(17, 26, 46, .96);
+}
+/* Chế độ tối: ghi đè các rule nền tối cũ (thanh đáy, menu) để cùng một độ đục 96% */
+html[data-mode='dark'] :is(.topbar, .mtab-bar, .pick-bar, .dt-foot, .dt-tabs, .prof-tabs, .nb-head, .pick-title, .lenh-bar, .word-tools,
+  .pick-pop, .nb-pop, .gdn-push, .dh-pop, .ai-panel, .modal) { background: var(--solid-bg); }
+html[data-mode='dark'] .modal.solid { background: rgba(17, 26, 46, .96); }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background: #fff; }
+
+/* Hàng lọc / công cụ: trên điện thoại vuốt ngang một hàng, không xếp chồng nhiều dòng */
+@media (max-width: 719px) {
+  .hd-tools, .hs-tools, .scn-tools, .nsx-pf-chips, .nl-chips, .gt-chips, .chips-rail {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px;
+  }
+  .hd-tools::-webkit-scrollbar, .hs-tools::-webkit-scrollbar, .scn-tools::-webkit-scrollbar,
+  .nsx-pf-chips::-webkit-scrollbar, .nl-chips::-webkit-scrollbar, .gt-chips::-webkit-scrollbar, .chips-rail::-webkit-scrollbar { display: none; }
+  .hd-tools > *, .hs-tools > *, .scn-tools > *, .nsx-pf-chips > *, .nl-chips > *, .gt-chips > *, .chips-rail > * { flex: 0 0 auto; }
+  /* Chừa đệm đáy đủ để nội dung cuối trang không bị thanh tab dưới che (thanh tab + khoảng hở) */
+  .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}

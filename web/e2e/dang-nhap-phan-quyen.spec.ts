@@ -740,7 +740,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.lenh').getByText('51B-123.45')).toBeVisible();
   await expect(page.locator('.lenh').getByText('CÔNG TY TNHH MTV TƯỜNG GIA THỊNH PHÁT')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+  // Số lệnh nằm trong popup thao tác của chuyến (chạm thẻ chuyến)
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await expect(page.getByText(/Lệnh số 0700-\d{8}-345\/LVC-TGTP/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
 
   // 5m. Bán vé: gắn loại xe cho nốt → bán vé ngày mai ghế A01, thu tiền mặt, in vé, danh sách khách
   await mo(page, 'Điều hành');

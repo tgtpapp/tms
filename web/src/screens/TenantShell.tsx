@@ -3,7 +3,7 @@ import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
-import { bottomTabs } from '../lib/adminMenu';
+import { bottomTabs, bumpUsage } from '../lib/adminMenu';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
@@ -264,7 +264,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
                         aria-current={tab === t.key ? 'page' : undefined} title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
                         style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ...glassyVars(t.group) }}
-                        onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); setTab(t.key); window.scrollTo({ top: 0 }); }}>
+                        onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />
                   <span>{t.label}</span>
                   {t.key === 'fuel' && fuelWait > 0 && <b className="nav-badge" aria-label={`${fuelWait} phiếu đổ dầu chờ duyệt`}>{fuelWait}</b>}
@@ -281,9 +281,9 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
           <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>
           {shareMsg && <p className="card error-text" role="alert">{shareMsg} <button type="button" className="btn small link" onClick={() => setShareMsg('')}>Đóng</button></p>}
-          {tab === 'menu' && <AdminMenu shown={shown} current={tab} tenantName={ctx.tenant_name ?? config.appName} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
+          {tab === 'menu' && <AdminMenu shown={shown} current={tab} userId={ctx.user_id ?? ''} tenantName={ctx.tenant_name ?? config.appName} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
                                         isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
-                                        onOpen={(k) => { setTab(k as Tab); window.scrollTo({ top: 0 }); }}
+                                        onOpen={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }}
                                         onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}
           {tab === 'driver' && <DriverScreen admin={isAdmin} tenantId={ctx.tenant_id} staffId={myStaff} shareFiles={share?.to === 'driver' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'vitri' && <LiveMapScreen />}
@@ -320,7 +320,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           </ScreenGuard>
         </main>
       </div>
-      <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
+      <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
       {config.aiChat && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
     </div>

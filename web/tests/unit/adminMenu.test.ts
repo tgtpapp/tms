@@ -1,7 +1,7 @@
 // Kiểm thử Menu Admin: nhóm theo quyền, vai trò, phạm vi và tab dưới đáy. Chạy bằng `npm run test:unit`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bottomTabs, groupMenu, roleBadge, type MenuItemIn } from '../../src/lib/adminMenu.ts';
+import { bottomTabs, frequentItems, groupMenu, roleBadge, type MenuItemIn } from '../../src/lib/adminMenu.ts';
 
 const item = (key: string): MenuItemIn => ({ key, label: key, icon: 'x' });
 
@@ -50,6 +50,22 @@ test('roleBadge: ưu tiên ADMIN > QUẢN LÝ > LÁI XE > NHÂN VIÊN', () => {
   assert.equal(roleBadge({ isAdmin: false, canViewAll: true, isDriver: true }), 'QUẢN LÝ');
   assert.equal(roleBadge({ isAdmin: false, canViewAll: false, isDriver: true }), 'LÁI XE');
   assert.equal(roleBadge({ isAdmin: false, canViewAll: false, isDriver: false }), 'NHÂN VIÊN');
+});
+
+test('frequentItems: xếp theo lượt mở, bổ sung mặc định, chỉ mục đang hiện, tối đa 4', () => {
+  const shown = ['trips', 'vitri', 'driver', 'sell', 'fuel', 'users'].map(item);
+  assert.deepEqual(frequentItems(shown, {}).map((x) => x.key), ['trips', 'vitri', 'driver', 'sell']);
+  assert.deepEqual(frequentItems(shown, { fuel: 5, users: 2, sell: 1 }).map((x) => x.key), ['fuel', 'users', 'sell', 'trips']);
+  assert.deepEqual(frequentItems(shown, { mucla: 9, fuel: 1 }).map((x) => x.key), ['fuel', 'trips', 'vitri', 'driver']);
+  assert.deepEqual(frequentItems([item('fuel')], { fuel: 3 }).map((x) => x.key), ['fuel']);
+});
+
+test('groupMenu: có mục thường dùng thì nhóm \"Thường dùng\" đứng đầu, không có thì không thêm', () => {
+  const shown = ['trips', 'users'].map(item);
+  const g = groupMenu(shown, [item('users')]);
+  assert.equal(g[0].title, 'Thường dùng');
+  assert.deepEqual(g[0].items.map((x) => x.key), ['users']);
+  assert.equal(groupMenu(shown).some((x) => x.title === 'Thường dùng'), false);
 });
 
 test('bottomTabs: Menu luôn có; tab khác chỉ khi có quyền', () => {

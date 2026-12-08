@@ -522,6 +522,7 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
   const openOne = (id: string, onlyView: boolean) => { setViewOnly(onlyView); setOpen(id); };
   const [imp, setImp] = useState(false);
   const [norm, setNorm] = useState(false);
+  const [sheet, setSheet] = useState<string | null>(null);   // bảng thao tác (⋮) của một người
   // Lương cơ bản theo hợp đồng lao động đang hiệu lực (không có quyền xem thì database không trả → thẻ hiện Ngày vào làm)
   const [salary, setSalary] = useState<Map<string, number>>(new Map());
   useEffect(() => {
@@ -621,6 +622,7 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
                 {!sameAsGroup(s) && <span className="nsx-emp-pos">{POSITION[s.position]}</span>}
                 {bad > 0 && <span className="nsx-emp-warn" title={`${bad} việc cần xử lý`} aria-hidden="true">⚠</span>}
               </span>
+              {canOpen && <button type="button" className="nsx-emp-more" aria-label={`Thao tác ${s.full_name}`} onClick={(e) => { e.stopPropagation(); setSheet(s.id); }}>⋮</button>}
               <span className="nsx-emp-ph"><Avatar name={s.full_name} url={avas[s.id]} size={112} /></span>
               {canOpen
                 ? <button type="button" className="nsx-emp-nm" aria-label={`Xem hồ sơ ${s.full_name}`} onClick={(e) => { e.stopPropagation(); openOne(s.id, true); }}>{s.full_name}</button>
@@ -676,6 +678,24 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
         </table>
       </div>
       )}
+      {sheet && (() => {
+        const s = staff.find((x) => x.id === sheet);
+        if (!s) return null;
+        return (
+          <Modal title={s.full_name} onClose={() => setSheet(null)}>
+            <div className="nsx-sheet">
+              <div className="nsx-sheet-hd">
+                <span className="nsx-sheet-rl">{jobLabel(s)}</span>
+                {s.is_active ? <span className="nsx-stag ok">Đang làm</span> : <span className="nsx-stag off">Đã nghỉ {s.left_on ? fmtDate(s.left_on) : ''}</span>}
+                {s.phone && <span className="nsx-sheet-ph">{s.phone}</span>}
+              </div>
+              <button type="button" className="nsx-sheet-row" onClick={() => { setSheet(null); openOne(s.id, true); }}>Xem hồ sơ</button>
+              {canEdit && <button type="button" className="nsx-sheet-row" onClick={() => { setSheet(null); openOne(s.id, false); }}>Sửa</button>}
+              {s.phone && <a className="nsx-sheet-row" href={`tel:${s.phone}`}>Gọi {s.phone}</a>}
+            </div>
+          </Modal>
+        );
+      })()}
       {cur1 && canOpenCur && (
         <Modal xwide title={`Hồ sơ ${cur1.full_name}`} onClose={() => { setOpen(null); setViewOnly(false); }}>
           <StaffDetail key={`${cur1.id}:${viewOnly}`} {...props} s={cur1} p={priv.find((x) => x.staff_id === cur1.id)} mine={cur1.user_id === myUserId} startEdit={!viewOnly} />

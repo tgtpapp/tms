@@ -125,7 +125,15 @@ export function defaults(t: Template, noi: string, director: string): Content {
   if (t === 'giay_xac_nhan') return { ...base, tinh_gui: TINH_MAC_DINH, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
-  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.', kinh_gui: '', gcn: '', gpvt: '', nguoi_nop: '' };
+  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: 'Tết Bính Ngọ 2026', ngay_tu: '2026-02-13', ngay_den: '2026-02-22',
+    so_tb: '002/BKGC-TGTP', dia_chi_bia: 'số 466/4/7, KP. 8, P. Long Bình, tỉnh Đồng Nai', tru_so_tb: 'số 466/4/7, khu phố 8, phường Hố Nai, TP. Biên Hòa, tỉnh Đồng Nai',
+    kinh_gui: 'Sở xây dựng tỉnh Đồng Nai\nThuế cơ sở 3 tỉnh Đồng Nai',
+    gcn: 'số 3603197584 do Sở Kế hoạch Đầu tư tỉnh Đồng Nai cấp ngày 18 tháng 7 năm 2014',
+    gpvt: 'số 0725 ngày 18 tháng 06 năm 2019, nơi cấp Sở Giao thông vận tải Đồng Nai',
+    nguoi_nop: 'Hà Văn Thịnh',
+    tuyen: 'BX Biên Hòa ↔ BX Vũng Tàu | Xe ghế ngồi | 150.000 | 180.000 | \nBX Biên Hòa ↔ BX Vũng Tàu | Xe 16 và 29 chỗ ngồi | 150.000 | 180.000 | \nBX Hồ Nai ↔ BX Vũng Tàu | Xe 16 chỗ ngồi | 150.000 | 180.000 | ',
+    ly_do: 'Do nhu cầu đi lại trong dịp Tết lưu lượng khách đi lại chỉ có một chiều lên, công ty điều chỉnh giá tăng lên 20% để phụ thu thêm cho cân bằng các chi phí.',
+    noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
 }
@@ -213,8 +221,8 @@ const kinhGuiHtml = (kg: string[]) => {
   if (ls.length <= 1) return `<div style="margin:12px 0 8px">Kính gửi: ${esc(ls[0] ?? '........')}</div>`;
   return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
 };
-const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
-  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div></td>
+const foot = (x: DocCtx, noiNhan: string, title?: string[], kyHieu = true) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
+  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}${kyHieu ? '<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div>' : ''}</td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
 /** Mỗi trang văn bản hành chính: khung lề NĐ 30/2020 (Phụ lục I), TNR 13 pt, căn đều hai lề. */
 const wrap = (s: string) => officialFrame(s);
@@ -383,7 +391,7 @@ export function docPages(t: Template, number: string, signed: string, title: str
   return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
 }
 /** Trang văn bản không có logo chìm */
-/** Trang 1 của hồ sơ kê khai giá Tết: bìa (tên đơn vị, địa chỉ, điện thoại, tháng năm). */
+/** Trang 1 của hồ sơ kê khai giá Tết: bìa (theo bản quét). */
 function keKhaiBia(x: DocCtx, signed: string, c: Content): string {
   const [y, m] = (signed || '').split('-');
   const thang = y && m ? `Tháng ${m} năm ${y}` : 'Tháng ….. năm ……';
@@ -394,23 +402,23 @@ function keKhaiBia(x: DocCtx, signed: string, c: Content): string {
     <div style="margin-top:110px;padding-left:40px;line-height:1.9">
       <div>1. Tên đơn vị kinh doanh dịch vụ:</div>
       <div style="text-align:center;font-weight:bold;font-size:14pt">${esc(x.company.name.toUpperCase())}</div>
-      <div>2. Địa chỉ: ${esc(x.company.address || '……')}</div>
+      <div>2. Địa chỉ: ${esc(c.dia_chi_bia || x.company.address || '……')}</div>
       <div>3. Số điện thoại: ${esc(x.phone || '……')}</div></div>
     <div style="margin-top:150px;text-align:center;font-style:italic">${thang}</div>`);
 }
-/** Trang 2 của hồ sơ: công văn gửi cơ quan (căn cứ Thông tư 152/2014, kèm bảng kê khai). */
+/** Trang 2 của hồ sơ: công văn gửi cơ quan (theo bản quét). */
 function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): string {
   const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
   const gui = lines(c.kinh_gui);
   const nop = (c.nguoi_nop || '').trim() || x.boss.gdName || '……';
-  return wrap(`${head(x, number, signed, c.noi, `V/v: Điều chỉnh giá cước vận tải bằng ô tô ${c.ten_tet || '……'}`)}
+  return wrap(`${head(x, number, signed, c.noi, `Điều chỉnh giá cước vận tải bằng ô tô ${c.ten_tet || '……'}.`)}
     <div style="margin-top:10px"><b><u>Kính gửi:</u></b></div>
     ${(gui.length ? gui : ['……']).map((g) => `<div style="margin-left:1.27cm">- ${esc(g)}</div>`).join('')}
     <div style="margin-top:10px">${pp('Thực hiện quy định tại Thông tư liên tịch số 152/2014/TTLT-BTC-BGTVT ngày 15 tháng 10 năm 2014 của Bộ trưởng Bộ Tài chính và Bộ trưởng Bộ Giao thông vận tải hướng dẫn thực hiện giá cước vận tải bằng xe ô tô và giá dịch vụ hỗ trợ vận tải đường bộ;')}
     ${pp(`${esc(x.company.name)} gửi Bảng kê khai tăng giá cước vận tải bằng ô tô từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)} (đính kèm).`)}
     ${pp(`Mức giá kê khai này thực hiện từ ngày ${dd(c.ngay_tu)}.`)}
     ${pp(`${esc(x.company.name)} xin chịu trách nhiệm trước pháp luật về tính chính xác của mức giá mà chúng tôi đã kê khai./.`)}</div>
-    ${foot(x, '- Như trên;\n- Lưu VT.')}
+    ${foot(x, '- Như trên;\n- Lưu VT.', undefined, false)}
     <div style="margin-top:12px;font-size:12pt">- Họ tên người nộp Biểu mẫu: <b>${esc(nop)}</b><br>- Số điện thoại liên lạc: ${esc(x.phone || '……')}</div>
     <div style="margin-top:12px;text-align:center;font-size:12pt"><b>Ghi nhận của cơ quan tiếp nhận</b><br><i>(Cơ quan tiếp nhận Biểu mẫu kê khai giá ghi ngày, tháng, năm nhận được Biểu mẫu kê khai giá và đóng dấu công văn đến)</i></div>`);
 }
@@ -526,24 +534,36 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${foot(x, c.noi_nhan)}`);
   }
   if (t === 'ke_khai_gia_tet') {
-    // Thông báo điều chỉnh giá cước dịp Tết (bản gửi cơ quan thuế và Sở). Mọi số liệu do người soạn nhập; % tăng tự tính khi có đủ giá cũ và giá mới.
+    // Thông báo điều chỉnh giá cước dịp Tết (theo bản quét). Mọi số liệu do người soạn nhập; % tăng tự tính khi có đủ giá cũ và giá mới.
     const B = 'border:1px solid #000;padding:3px 5px;vertical-align:top';
     const num = (v: string | undefined) => { const d = String(v ?? '').replace(/\D/g, ''); return d ? Number(d) : NaN; };
     const rows = lines(c.tuyen).map((l) => l.split('|').map((v) => v.trim()));
-    const body = rows.length ? rows.map((r, i) => {
-      const a = num(r[2]); const n = num(r[3]);
-      const pct = a > 0 && n > 0 ? `${Math.round(((n - a) / a) * 100)}%` : '';
-      return `<tr><td style="${B};text-align:center">${i + 1}</td><td style="${B}">${esc(r[0] ?? '')}</td><td style="${B}">${esc(r[1] ?? '')}</td><td style="${B};text-align:center">Đồng</td><td style="${B};text-align:right">${esc(r[2] ?? '')}</td><td style="${B};text-align:right">${esc(r[3] ?? '')}</td><td style="${B};text-align:center">${pct}</td><td style="${B}">${esc(r[4] ?? '')}</td></tr>`;
-    }).join('') : `<tr><td style="${B};height:60px" colspan="8"></td></tr>`;
+    // Các dòng liền nhau cùng tên tuyến được gộp ô STT và Tên dịch vụ, như bản quét
+    let body = '';
+    let stt = 0;
+    for (let i = 0; i < rows.length;) {
+      let j = i;
+      while (j < rows.length && rows[j][0] === rows[i][0]) j++;
+      stt++;
+      for (let k = i; k < j; k++) {
+        const r = rows[k];
+        const a = num(r[2]); const n = num(r[3]);
+        const pct = a > 0 && n > 0 ? `${Math.round(((n - a) / a) * 100)}%` : '';
+        const gop = k === i ? `<td rowspan="${j - i}" style="${B};text-align:center">${stt}</td><td rowspan="${j - i}" style="${B}"><b>${esc(r[0] ?? '')}</b></td>` : '';
+        body += `<tr>${gop}<td style="${B}">${esc(r[1] ?? '')}</td><td style="${B};text-align:center">Đồng</td><td style="${B};text-align:right">${esc(r[2] ?? '')}</td><td style="${B};text-align:right">${esc(r[3] ?? '')}</td><td style="${B};text-align:center">${pct}</td><td style="${B}">${esc(r[4] ?? '')}</td></tr>`;
+      }
+      i = j;
+    }
+    if (!body) body = `<tr><td style="${B};height:60px" colspan="8"></td></tr>`;
     const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
     const why = lines(c.ly_do);
-    return wrap(`${head(x, number, signed, c.noi)}
+    return wrap(`${head(x, c.so_tb || number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">THÔNG BÁO ĐIỀU CHỈNH TĂNG GIÁ CƯỚC</h2>
       <div style="text-align:center;font-weight:bold;margin-bottom:10px">DỊP ${esc((c.ten_tet || '……').toUpperCase())}</div>
       ${pp(`1. Tên đơn vị thực hiện kê khai giá: <b>${esc(x.company.name)}</b>.`)}
-      ${pp(`2. Trụ sở: ${esc(x.company.address || '……')}${x.phone ? `; số điện thoại: ${esc(x.phone)}` : ''}.`)}
-      ${pp(`3. Giấy chứng nhận đăng ký kinh doanh: ${esc(c.gcn || '……')}.`)}
-      ${pp(`Giấy phép kinh doanh vận tải: ${esc(c.gpvt || '……')}.`)}${x.tax ? pp(`Mã số thuế: ${esc(x.tax)}.`) : ''}
+      ${pp(`2. Trụ sở: ${esc(c.tru_so_tb || x.company.address || '……')}${x.phone ? `; số điện thoại: ${esc(x.phone)}` : ''}.`)}
+      ${pp(`3. Giấy chứng nhận kinh doanh ${esc(c.gcn || '……')}.`)}
+      ${pp(`Giấy phép kinh doanh vận tải ${esc(c.gpvt || '……')}.`)}
       ${pp('4. Nội dung kê khai theo từng loại hình vận tải, loại hình dịch vụ:')}
       <table style="width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:12pt"><tr>
         <th style="${B};width:6%">STT</th><th style="${B}">Tên dịch vụ cung ứng</th><th style="${B}">Quy cách, chất lượng</th><th style="${B};width:9%">Đơn vị tính</th><th style="${B};width:13%">Giá vé cũ</th><th style="${B};width:13%">Giá vé mới</th><th style="${B};width:8%">% tăng</th><th style="${B};width:10%">Ghi chú</th></tr>
@@ -551,7 +571,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${pp(`5. Thời gian áp dụng: từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)}.`)}
       ${pp('6. Phân tích nguyên nhân điều chỉnh tăng giá kê khai:')}
       ${(why.length ? why : ['……']).map((l) => pp(esc(l))).join('')}
-      ${foot(x, c.noi_nhan)}`);
+      ${foot(x, c.noi_nhan, undefined, false)}`);
   }
   if (t === 'cong_van') {
     const kg = lines(c.kinh_gui);

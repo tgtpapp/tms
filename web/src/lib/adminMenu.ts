@@ -4,12 +4,13 @@
 export type MenuItemIn = { key: string; label: string; icon: string };
 export type MenuGroup = { title: string; items: MenuItemIn[] };
 
-/** Nhóm chức năng theo bố cục Menu Admin. Mục không nằm trong nhóm nào sẽ vào nhóm "Khác" (không mất mục). */
+/** Nhóm cố định của Menu Admin, thứ tự mục theo bảng phân nhóm. Mục không nằm trong bảng (labor, timesheet, parcels...) vào "Khác" ở cuối (không mất mục). */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'Vận hành & điều phối nhanh', keys: ['trips', 'vitri', 'driver', 'sell', 'parcels', 'charters', 'reports', 'fuel', 'km', 'safety'] },
-  { title: 'Quản trị hệ thống & nhân sự', keys: ['staff', 'labor', 'timesheet', 'users', 'roles', 'branches', 'routes', 'vehicles', 'repairs', 'gioithieu'] },
-  { title: 'Văn bản, tự động hóa & cấu hình', keys: ['docs', 'archive', 'scan', 'settings', 'audit', 'giaitri'] },
-  { title: 'Cá nhân', keys: ['account', 'support'] },
+  { title: 'Điều hành & bán vé', keys: ['trips', 'vitri', 'driver', 'sell', 'charters', 'support'] },
+  { title: 'Nhiên liệu & vận hành xe', keys: ['fuel', 'km', 'repairs', 'reports'] },
+  { title: 'Danh mục & chi nhánh', keys: ['branches', 'routes', 'vehicles', 'safety', 'gioithieu'] },
+  { title: 'Nhân sự & người dùng', keys: ['staff', 'users', 'roles'] },
+  { title: 'Văn bản, hồ sơ & cấu hình', keys: ['docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri'] },
 ];
 const KHAC = 'Khác';
 

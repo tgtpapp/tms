@@ -7,13 +7,29 @@ const item = (key: string): MenuItemIn => ({ key, label: key, icon: 'x' });
 
 test('groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm', () => {
   const g = groupMenu([item('users'), item('trips'), item('sell')]);
-  assert.deepEqual(g.map((x) => x.title), ['Vận hành & điều phối nhanh', 'Quản trị hệ thống & nhân sự']);
+  assert.deepEqual(g.map((x) => x.title), ['Điều hành & bán vé', 'Nhân sự & người dùng']);
   assert.deepEqual(g[0].items.map((x) => x.key), ['trips', 'sell']);
   assert.deepEqual(g[1].items.map((x) => x.key), ['users']);
 });
 
+test('groupMenu: đúng bảng phân nhóm cố định; mục ngoài bảng vào \"Khác\" cuối', () => {
+  const all = ['trips', 'vitri', 'driver', 'sell', 'charters', 'support', 'fuel', 'km', 'repairs', 'reports',
+    'branches', 'routes', 'vehicles', 'safety', 'gioithieu', 'staff', 'users', 'roles',
+    'docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri', 'labor', 'timesheet', 'parcels'].map(item);
+  const g = groupMenu(all);
+  assert.deepEqual(g.map((x) => x.items.map((i) => i.key)), [
+    ['trips', 'vitri', 'driver', 'sell', 'charters', 'support'],
+    ['fuel', 'km', 'repairs', 'reports'],
+    ['branches', 'routes', 'vehicles', 'safety', 'gioithieu'],
+    ['staff', 'users', 'roles'],
+    ['docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri'],
+    ['labor', 'timesheet', 'parcels'],
+  ]);
+  assert.equal(g[g.length - 1].title, 'Khác');
+});
+
 test('groupMenu: không hiện nhóm rỗng', () => {
-  assert.deepEqual(groupMenu([item('account')]).map((x) => x.title), ['Cá nhân']);
+  assert.deepEqual(groupMenu([item('account')]).map((x) => x.title), ['Văn bản, hồ sơ & cấu hình']);
   assert.deepEqual(groupMenu([]), []);
 });
 

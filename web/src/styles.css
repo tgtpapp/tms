@@ -3090,10 +3090,14 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 @media (max-width: 719px) {
   .hd-tools, .hs-tools, .scn-tools, .nsx-pf-chips, .nl-chips, .gt-chips, .chips-rail {
     flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px;
+    /* Hàng cuộn không được kéo rộng cột lưới / khung cha (nội dung nowrap dài) */
+    contain: inline-size; min-width: 0; max-width: 100%;
   }
   .hd-tools::-webkit-scrollbar, .hs-tools::-webkit-scrollbar, .scn-tools::-webkit-scrollbar,
   .nsx-pf-chips::-webkit-scrollbar, .nl-chips::-webkit-scrollbar, .gt-chips::-webkit-scrollbar, .chips-rail::-webkit-scrollbar { display: none; }
   .hd-tools > *, .hs-tools > *, .scn-tools > *, .nsx-pf-chips > *, .nl-chips > *, .gt-chips > *, .chips-rail > * { flex: 0 0 auto; }
+  /* Chuỗi dài không khoảng trắng (địa chỉ máy chủ, mã) được ngắt dòng, không đẩy ngang màn hình */
+  .main code { overflow-wrap: anywhere; word-break: break-word; }
   /* Chừa đệm đáy đủ để nội dung cuối trang không bị thanh tab dưới che (thanh tab + khoảng hở) */
   .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }

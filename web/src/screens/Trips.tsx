@@ -1,6 +1,5 @@
 import { dirName } from '../lib/routes';
-import { TRIP_COLOR_VARS } from '../lib/tripColor';
-import { applyFilter, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
+import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
@@ -389,6 +388,9 @@ function Schedules(props: Ctx) {
 
 /* ------------------------------------------------------------------ Chuyến theo ngày */
 
+/** Đuôi biển số để hiện trên ô lưới (60H-126.63 → 126.63); không có dấu gạch thì giữ nguyên */
+const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
+
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
@@ -425,6 +427,22 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const seatsOf = (typeId: string) => { const v = vtypes.find((x) => x.id === typeId); return v ? v.reg_seats + v.reg_berths : 0; };
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
+  // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
+  const tripInfo = (t: Trip) => {
+    const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
+    const veh = vehicles.find((v) => v.id === t.vehicle_id);
+    const d1 = mine.find((c) => c.role === 'lai_xe_1');
+    const lai = mine.find((c) => c.role !== 'phu_xe');
+    const huy = t.status === 'huy';
+    const ok = t.status === 'mo' && !!veh && !!d1;
+    const quaGio = t.status === 'mo' && !ok && new Date(t.depart_at).getTime() < Date.now();
+    const state = huy ? 'huy' : quaGio ? 'qua' : ok ? 'ok' : 'thieu';
+    return { veh, lai, huy, ok, quaGio, state };
+  };
+  // Thẻ tuyến (mỗi tuyến theo chiều một thẻ), sắp như Dạng bảng
+  const routeKeys = [...new Set(shown.map((t) => `${t.route_id}|${t.direction}`))]
+    .map((k) => { const [id, d] = k.split('|'); const r = routes.find((x) => x.id === id); return { k, r, d: d as Dir }; })
+    .sort((a, b) => byPair(a.r?.name ?? '', a.d, b.r?.name ?? '', b.d));
 
   async function generate() {
     try {
@@ -492,7 +510,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         )}
       </div>
       {extra && (
-        <div className="inline-form sub">
+        <div className="inline-form sub" id="dh-extra">
           <label>Tuyến
             <select value={extra.route_id} onChange={(e) => setExtra({ ...extra, route_id: e.target.value })}>
               {routes.filter((r) => r.is_active).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -535,57 +553,53 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           )}
         </>
       )}
-      {view === 'ds' && <ul className="list">
-        {shown.map((t) => {
-          const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
-          const veh = vehicles.find((v) => v.id === t.vehicle_id);
-          const d1 = mine.find((c) => c.role === 'lai_xe_1');
-          const lai = mine.find((c) => c.role !== 'phu_xe');
-          const phu = mine.find((c) => c.role === 'phu_xe');
-          const huy = t.status === 'huy';
-          const ok = t.status === 'mo' && !!veh && !!d1;
-          const quaGio = t.status === 'mo' && !ok && new Date(t.depart_at).getTime() < Date.now();
-          const rname = dirName(routes.find((r) => r.id === t.route_id), t.direction);
-          const label = `${hhmm(t.depart_at)} ${rname}`;
-          const sold = seats.sold[t.id] ?? 0;
-          const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
-          const thieuPhu = t.status === 'mo' && !!veh && !phu && seatsOf(veh.vehicle_type_id) > 30;
-          // Chạm để mở popup: chỉ khi có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại), và chưa mở form xếp xe
-          const tap = canEdit && open !== t.id && (t.status === 'mo' || (huy && day >= today()));
-          return (
-            <li key={t.id} className={['item tcard', huy ? 'off' : '', quaGio ? 'qua' : ''].join(' ').trim()} style={TRIP_COLOR_VARS}>
-              <div className="tcard-l">
-                <b className={huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
-                <small title="Vé đã giữ / số chỗ">{sold}|{cap ?? '?'}</small>
-              </div>
-              <div className={tap ? 'tcard-r tap' : 'tcard-r'} role={tap ? 'button' : undefined} tabIndex={tap ? 0 : undefined}
-                   aria-label={tap ? `Thao tác chuyến ${label}` : undefined}
-                   onClick={(e) => { if (tap && !(e.target as HTMLElement).closest('select, button, input, a')) setTripMenu(t.id); }}
-                   onKeyDown={(e) => { if (tap && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setTripMenu(t.id); } }}>
-                <div className="tc-top">
-                  <b className="tc-name">{rname}</b>
-                  {huy ? <span className="badge locked">Đã hủy</span> : ok && <span className="badge">Đủ xe + lái</span>}
-                  {quaGio && <span className="badge warn-badge">Quá giờ</span>}
-                  {thieuPhu && <span className="badge warn-badge">Thiếu phụ xe</span>}
-                </div>
-                <div className="tc-plate">{veh ? veh.plate : <span className="state-sap_het">Chưa xếp xe</span>}</div>
-                <div className="tc-driver">{lai ? person(lai.staff_id) : <span className="state-sap_het">Chưa xếp lái</span>}</div>
-                {t.status === 'mo' && !t.vehicle_type_id && (
-                  <div className="small state-sap_het">Chưa có sơ đồ ghế
-                    {canEdit && (
-                      <select aria-label={`Sơ đồ ghế ${label}`} className="small-select" value="" onChange={(e) => void setTripType(t.id, e.target.value)}>
-                        <option value="">Chọn loại xe…</option>
-                        {vtypes.filter((v) => v.is_active).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                      </select>
-                    )}
+      {view === 'ds' && (
+        <div className="rc-list">
+          {routeKeys.map(({ k, r, d }) => {
+            const T = shown.filter((t) => `${t.route_id}|${t.direction}` === k).sort((a, b) => a.depart_at.localeCompare(b.depart_at));
+            const nHuy = T.filter((t) => t.status === 'huy').length;
+            const nOpen = T.length - nHuy;
+            const nOk = T.filter((t) => tripInfo(t).ok).length;
+            const openT = T.find((t) => t.id === open);
+            const name = dirName(r, d);
+            return (
+              <section className="rc-card" key={k}>
+                <header className="rc-head">
+                  <div>
+                    <b>{name}</b>
+                    <small>{nOpen} chuyến · {nOk} đủ xe + lái{nOpen - nOk ? ` · ${nOpen - nOk} chưa xếp` : ''}{nHuy ? ` · ${nHuy} hủy` : ''}</small>
                   </div>
-                )}
-                {open === t.id && <Assign {...props} trip={t} onClose={() => setOpen(null)} />}
-              </div>
-            </li>
-          );
-        })}
-      </ul>}
+                  {canEdit && day >= today() && r && (
+                    <button type="button" className="btn small" aria-label={`Tăng cường ${name}`}
+                      onClick={() => { setExtra({ route_id: r.id, direction: d, time: '', note: '' }); document.getElementById('dh-extra')?.scrollIntoView({ block: 'center' }); }}>Tăng cường +</button>
+                  )}
+                </header>
+                <div className="rc-grid">
+                  {T.map((t) => {
+                    const i = tripInfo(t);
+                    const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
+                    const label = `${hhmm(t.depart_at)} ${name}`;
+                    // chạm để mở popup: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại), và chưa mở form xếp xe
+                    const tap = canEdit && open !== t.id && (t.status === 'mo' || (i.huy && day >= today()));
+                    return (
+                      <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
+                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} onClick={() => setTripMenu(t.id)}>
+                        <span className="rc-top">
+                          <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
+                          <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
+                        </span>
+                        <span className="rc-pl" title={i.veh?.plate}>{i.veh ? plateSuffix(i.veh.plate) : <i>Chưa xếp xe</i>}</span>
+                        <span className="rc-dr">{i.lai ? person(i.lai.staff_id) : <i>Chưa xếp lái</i>}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {openT && <div className="rc-assign"><Assign {...props} trip={openT} onClose={() => setOpen(null)} /></div>}
+              </section>
+            );
+          })}
+        </div>
+      )}
       {tripMenu && (() => {
         const t = trips.find((x) => x.id === tripMenu);
         if (!t) return null;
@@ -599,6 +613,19 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           <Modal title={label} solid onClose={() => setTripMenu(null)}>
             <p className="small">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
             <p className="muted small">Đến {hhmm(t.arrive_at)}{t.schedule_id ? '' : ' · chuyến tăng cường'}</p>
+            {t.status === 'mo' && veh && seatsOf(veh.vehicle_type_id) > 30 && !mine.some((c) => c.role === 'phu_xe' && c.active) && (
+              <p className="small state-sap_het">Xe trên 30 chỗ chưa có nhân viên phục vụ (phụ xe)</p>
+            )}
+            {t.status === 'mo' && !t.vehicle_type_id && (
+              <div className="small state-sap_het">Chưa có sơ đồ ghế (chưa bán vé được)
+                {canEdit && (
+                  <select aria-label={`Sơ đồ ghế ${label}`} className="small-select" value="" onChange={(e) => void setTripType(t.id, e.target.value)}>
+                    <option value="">Chọn loại xe…</option>
+                    {vtypes.filter((v) => v.is_active).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
             {t.status === 'huy' && <p className="small">{t.cancel_reason ? `Lý do hủy: ${t.cancel_reason}` : 'Chuyến này đã bị hủy.'}</p>}
             {order && <p className="muted small">Lệnh số {order.order_no}</p>}
             {t.assign_note && <p className="muted small">Lý do xếp khi có cảnh báo: {t.assign_note}</p>}

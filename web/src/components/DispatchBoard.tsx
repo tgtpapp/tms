@@ -26,7 +26,7 @@ const short = (r: BRoute | undefined, d: Dir) => {
 };
 
 /** Thứ tự tuyến: từng cặp tuyến, chiều đi rồi chiều về (Biên Hòa - Vũng Tàu, Vũng Tàu - Biên Hòa, Hố Nai - Vũng Tàu, Vũng Tàu - Hố Nai…) */
-const byPair = (pa: string, da: string, pb: string, db: string) => pa.localeCompare(pb, 'vi') || (da === 'di' ? 0 : 1) - (db === 'di' ? 0 : 1);
+export const byPair = (pa: string, da: string, pb: string, db: string) => pa.localeCompare(pb, 'vi') || (da === 'di' ? 0 : 1) - (db === 'di' ? 0 : 1);
 
 export interface Filter { mode: 'tuyen' | 'nhom'; keys: string[]; group: string }
 export function useBoardFilter() {

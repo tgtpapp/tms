@@ -689,7 +689,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /07:00 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 07:00 đủ xe + lái
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
@@ -702,7 +702,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: /^✔ Áp dụng các dòng đã chọn/ }).click();
   await expect(page.getByText(/khôi phục 1 chuyến/)).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
-  await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /07:00 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 07:00 đủ xe + lái
 
   // 5l. In lệnh vận chuyển: cấu hình hậu tố TGTP, bấm "In lệnh" → bản in đúng mẫu, số lệnh theo quy ước
   await mo(page, 'Cấu hình');
@@ -1046,7 +1046,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('51B-123.45').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Thêm xe' })).toHaveCount(0);
   await mo(page, 'Điều hành');
-  await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
+  await expect(page.locator('.rc-cell.ok').first()).toBeVisible();   // ô lưới đủ xe + lái
   await expect(page.getByRole('button', { name: 'Lưu lịch chạy' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Xếp xe/ })).toHaveCount(0);
 

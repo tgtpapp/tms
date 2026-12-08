@@ -2073,15 +2073,6 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .tcard-l small { font-size: .8rem; opacity: .85; }
 .tcard-r { flex: 1 1 auto; min-width: 0; padding: 12px 14px; background: linear-gradient(90deg, var(--tc-bg, transparent), transparent 70%); }
 .list > li.tcard.off { opacity: .6; }
-.tcard-l b.huy { text-decoration: line-through; opacity: .75; }
-.tcard-l small { font-variant-numeric: tabular-nums; }
-.list > li.tcard.qua { box-shadow: inset 0 0 0 2px #dc2626; }
-.tcard-r.tap { cursor: pointer; }
-.tcard-r.tap:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.tc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tc-name { font-size: .95rem; }
-.tc-plate { font-weight: 800; font-size: 1.02rem; letter-spacing: .3px; margin-top: 4px; }
-.tc-driver { font-size: .92rem; margin-top: 2px; }
 @media (max-width: 600px) { .tcard-l { flex-basis: 78px; } .tcard-l b { font-size: 1.2rem; } .tcard-r { padding: 10px; } }
 
 /* Hợp đồng vận chuyển: trang hợp đồng gói gọn 1 trang A4 */
@@ -3038,3 +3029,29 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .dh-pop { background: #fff
 
 /* 11b. Popup thao tác chuyến (Dạng thẻ): nền đặc, không để thẻ phía sau lộ qua */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* 11c. Dạng thẻ: thẻ tuyến lớn có lưới ô chuyến bên trong (như Lịch chạy của Vexere) */
+.rc-list { display: grid; gap: 12px; margin-bottom: 12px; }
+.rc-card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.rc-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rc-head b { display: block; font-size: 1rem; }
+.rc-head small { color: var(--muted); }
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; padding: 10px; }
+.rc-cell { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 86px; padding: 8px; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.rc-cell:disabled { cursor: default; }
+.rc-cell:not(:disabled):hover, .rc-cell:not(:disabled):focus-visible { border-color: var(--primary); }
+.rc-cell.ok { background: #f0fdf4; border-color: #86efac; }
+.rc-cell.thieu { background: #fffbeb; border-color: #fcd34d; }
+.rc-cell.qua { border-color: #dc2626; box-shadow: inset 0 0 0 1px #dc2626; }
+.rc-cell.huy { opacity: .5; }
+.rc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.rc-top b { font-size: .95rem; font-weight: 800; }
+.rc-top b.huy { text-decoration: line-through; }
+.rc-top small { font-weight: 700; color: var(--primary); }
+.rc-pl { font-weight: 700; }
+.rc-dr { font-size: .85rem; word-break: break-word; }
+.rc-cell i { font-style: normal; color: #b45309; }
+.rc-cell.qua i, .rc-cell.qua .rc-top b { color: #b91c1c; }
+html[data-mode='dark'] .rc-cell.ok { background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .5); }
+html[data-mode='dark'] .rc-cell.thieu { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .5); }
+.rc-assign { padding: 0 10px 10px; }

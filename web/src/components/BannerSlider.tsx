@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activeSlots, BANNER_PER_DAY, BUILTIN_SLOTS, bannerSrc, clampPerDay, pickDaily, type KhoRow } from '../lib/bannerPick';
 import { errMsg, supabase } from '../lib/supabase';
 import { BannerKhoPanel, KHO_BUCKET, type KhoDb } from './BannerKhoPanel';
+import { BannerAiPanel } from './BannerAiPanel';
 
 const INTERVAL_MS = 4500;
 const RESUME_MS = 6000;
@@ -22,6 +23,7 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
   const [paused, setPaused] = useState(false);
   const [msg, setMsg] = useState('');
   const [showKho, setShowKho] = useState(false);
+  const [showAi, setShowAi] = useState(false);
   const resumeTimer = useRef<number | undefined>(undefined);
   const touchX = useRef<number | null>(null);
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -143,8 +145,12 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
             </select>
           </label>
           <button type="button" className="btn small" onClick={() => setShowKho(true)}>Quản lý kho ảnh</button>
+          <button type="button" className="btn small" onClick={() => setShowAi(true)}>Ảnh AI</button>
           {msg && <span className="bn-msg" role="status">{msg}</span>}
         </div>
+      )}
+      {showAi && canManage && (
+        <BannerAiPanel tenantId={tenantId} onChanged={refresh} onClose={() => setShowAi(false)} />
       )}
       {showKho && canManage && (
         <BannerKhoPanel tenantId={tenantId} rows={kho} onChanged={refresh} onClose={() => setShowKho(false)} />

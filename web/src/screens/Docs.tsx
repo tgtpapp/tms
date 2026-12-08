@@ -164,7 +164,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [f, setF] = useState<Form | null>(null);
   const [conDau, setConDau] = useState(true);   // công tắc chung "In con dấu" (Cấu hình)
   useEffect(() => { void conDauBat().then(setConDau); }, []);
-  const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean } | null>(null);
+  const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean; fit1: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [noi, setNoi] = useState('');
   const [director, setDirector] = useState('');
@@ -269,7 +269,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         : only === 'nq_nd' ? 'Nội quy lao động'
         : tplOf(t).name;
       const shownNo = t === 'giay_xac_nhan' && (only === 'xn' || only === 'gt') ? giayNumLabel(number, only) : number;
-      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t) });
+      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t), fit1: t === 'ke_khai_gia_tet' });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function archive(d: OfficialDoc) {
@@ -600,7 +600,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           </div>
         </Modal>
       )}
-      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet={view.sheet} />}
+      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet={view.sheet} fit1={view.fit1} />}
     </section>
   );
 }

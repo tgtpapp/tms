@@ -17,7 +17,18 @@ export type Me = { id: string | null; name: string };
 type Kind = 'driver' | 'vehicle';
 
 /** Xem trước các trang A4, bấm In. */
-export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean; sheet?: boolean }) {
+/** Mẫu 1 trang (kê khai giá Tết): đo nội dung ở đúng bề ngang in (A4 210 mm trừ lề 8 mm × 2 = 194 mm) rồi thu nhỏ vừa chiều cao in (297 − 2 × 8 = 281 mm), để không tách sang trang sau. */
+function fitOnePage(x: HTMLElement): void {
+  const page = x.parentElement as HTMLElement;
+  const prev = page.style.width;
+  page.style.width = '194mm';
+  const h = x.getBoundingClientRect().height;
+  page.style.width = prev;
+  const k = Math.min(1, (281 * 96 / 25.4) / Math.max(h, 1));
+  if (k < 1) x.style.zoom = String(k);
+}
+
+export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit1 }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean; sheet?: boolean; fit1?: boolean }) {
   const stack = useRef<HTMLDivElement>(null);
   // logoPref: bản in không có bản ghi (chấm công, bảng lương, lý lịch) theo tùy chọn chung trên máy; đổi ngay trên thanh xem
   const logoOn = useLogoPref(), logo = useBrand()?.logo;
@@ -33,6 +44,7 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet }: {
       pages.forEach((x) => { x.style.zoom = '1'; });
       el.querySelectorAll<HTMLElement>(':scope > .lenh > .dp-fit').forEach((x) => {
         x.style.zoom = '1';
+        if (fit1) { fitOnePage(x); return; }
         const w = x.clientWidth, sw = x.scrollWidth;
         if (sw > w + 1) x.style.zoom = String(Math.max(0.45, w / sw));
       });

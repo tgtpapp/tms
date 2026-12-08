@@ -44,11 +44,12 @@ export function useBoardFilter() {
 
 /** Thanh lọc: Tuyến đường (chọn nhiều tuyến theo chiều) / Nhóm tuyến đường (thẻ nhóm) */
 export function RouteFilterBar(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; f: Filter; setF: (f: Filter) => void; canEditGroups: boolean;
-  view: 'ds' | 'bang'; setView: (v: 'ds' | 'bang') => void; showHuy: boolean; setShowHuy: (v: boolean) => void; onGroups: (g: Group[]) => void }) {
+  view: 'ds' | 'bang'; setView: (v: 'ds' | 'bang') => void; showHuy: boolean; setShowHuy: (v: boolean) => void; onGroups: (g: Group[]) => void; stats: string }) {
   const { routes, trips, crew, f, setF } = props;
   const toast = useToast();
   const [groups, setGroups] = useState<Group[]>([]);
   const [edit, setEdit] = useState<Group | null>(null);
+  const [more, setMore] = useState(false);   // Bộ lọc mở rộng: kiểu lọc (tuyến / nhóm) và hiện chuyến đã hủy
   useEffect(() => {
     void supabase.from('tenant_settings').select('value').eq('key', GKEY).maybeSingle().then(({ data }) => {
       if (Array.isArray(data?.value)) { setGroups(data.value as Group[]); props.onGroups(data.value as Group[]); }
@@ -77,18 +78,29 @@ export function RouteFilterBar(props: { routes: BRoute[]; trips: BTrip[]; crew: 
   }
   return (
     <div className="dh-filter">
-      <div className="dh-row">
-        <label className="check"><input type="radio" checked={f.mode === 'tuyen'} onChange={() => setF({ ...f, mode: 'tuyen' })} /> Tuyến đường</label>
-        <label className="check"><input type="radio" checked={f.mode === 'nhom'} onChange={() => setF({ ...f, mode: 'nhom' })} /> Nhóm tuyến đường</label>
-        <span className="dh-sp" />
-        <div className="chips" role="group" aria-label="Kiểu xem">
-          <button type="button" className={props.showHuy ? 'btn small primary' : 'btn small'} aria-pressed={props.showHuy} onClick={() => props.setShowHuy(!props.showHuy)}>{props.showHuy ? 'Ẩn chuyến đã hủy' : 'Hiện chuyến đã hủy'}</button>
-          <button type="button" className={props.view === 'ds' ? 'btn small primary' : 'btn small'} onClick={() => props.setView('ds')}>Dạng thẻ</button>
-          <button type="button" className={props.view === 'bang' ? 'btn small primary' : 'btn small'} onClick={() => props.setView('bang')}>Dạng bảng</button>
+      {/* Tầng 3: thống kê, chế độ xem và Bộ lọc (kiểu lọc, hiện chuyến đã hủy nằm trong Bộ lọc) */}
+      <div className="dh-bar">
+        <span className="dh-stats">{props.stats}</span>
+        <div className="dh-bar-ctl">
+          <div className="seg dh-seg" role="group" aria-label="Kiểu xem">
+            <button type="button" className={props.view === 'ds' ? 'on' : ''} aria-pressed={props.view === 'ds'} onClick={() => props.setView('ds')}>Dạng thẻ</button>
+            <button type="button" className={props.view === 'bang' ? 'on' : ''} aria-pressed={props.view === 'bang'} onClick={() => props.setView('bang')}>Dạng bảng</button>
+          </div>
+          <button type="button" className="btn small" aria-expanded={more} aria-controls="dh-more" onClick={() => setMore(!more)}>
+            Bộ lọc ▾{(f.keys.length > 0 || f.group || props.showHuy) && <b className="dh-badge">{(f.keys.length > 0 ? 1 : 0) + (f.group ? 1 : 0) + (props.showHuy ? 1 : 0)}</b>}
+          </button>
         </div>
       </div>
+      {more && (
+        <div id="dh-more" className="dh-more">
+          <label className="check"><input type="radio" checked={f.mode === 'tuyen'} onChange={() => setF({ ...f, mode: 'tuyen' })} /> Tuyến đường</label>
+          <label className="check"><input type="radio" checked={f.mode === 'nhom'} onChange={() => setF({ ...f, mode: 'nhom' })} /> Nhóm tuyến đường</label>
+          <label className="check"><input type="checkbox" checked={props.showHuy} onChange={() => props.setShowHuy(!props.showHuy)} /> Hiện chuyến đã hủy</label>
+        </div>
+      )}
+      {/* Tầng 4: một hàng ngang duy nhất, cuộn ngang khi dài (không rớt dòng) */}
       {f.mode === 'tuyen' ? (
-        <div className="chips">
+        <div className="chips dh-rail">
           <button type="button" className={f.keys.length === 0 ? 'chip on' : 'chip'} onClick={() => setF({ ...f, keys: [] })}>Tất cả</button>
           {opts.map((o) => {
             const on = f.keys.includes(o.k);
@@ -99,7 +111,7 @@ export function RouteFilterBar(props: { routes: BRoute[]; trips: BTrip[]; crew: 
           })}
         </div>
       ) : (
-        <div className="route-cards dh-groups">
+        <div className="route-cards dh-groups dh-rail">
           {shownGroups.map((g) => {
             const s = stat(g);
             const on = f.group === g.id;

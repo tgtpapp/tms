@@ -2991,3 +2991,39 @@ html:not([data-mode='dark']) .ai-panel :is(.ai-chip, .ai-textarea, .ai-input, se
 html[data-icon-pack='glassy']:not([data-mode='dark']) .topbar { background: rgba(255, 255, 255, .94); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-bottom-color: rgba(15, 23, 42, .08); box-shadow: 0 4px 16px rgba(15, 23, 42, .06); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .sidebar { background: rgba(255, 255, 255, .94); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) :is(.modal, .pick-pop, .nb-pop, .gdn-push, .pick-bar, .dt-foot, .lenh-bar, .ai-fab.on) { background: rgba(255, 255, 255, .96); }
+
+/* ===== 11. Màn Điều hành: khu điều khiển gọn, 4 tầng trên mọi kích thước (điện thoại, máy tính bảng, máy tính) ===== */
+/* Tầng 1: ngày và lịch tháng trong một cụm; âm lịch ngắn ngay dưới */
+.dh-day { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
+.dh-day-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dh-date { width: 140px; max-width: 100%; min-height: 38px; padding: 6px 8px; }
+.dh-lunar { padding-left: 2px; }
+/* Tầng 2: nút chính và menu Thao tác ▾ trên một hàng */
+.dh-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.dh-menu { position: relative; }
+@media (max-width: 719px) { .dh-pop { width: min(260px, calc(100vw - 24px)); } }
+.dh-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  min-width: 230px; max-width: min(300px, 92vw);
+  display: flex; flex-direction: column; padding: 6px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.dh-pop-item { border: 0; background: none; text-align: left; font: inherit; color: var(--text); padding: 10px 12px; min-height: 40px; border-radius: 8px; cursor: pointer; }
+.dh-pop-item:hover, .dh-pop-item:focus-visible { background: var(--primary-soft); }
+/* Tầng 3: thống kê một dòng, cụm Dạng thẻ | Dạng bảng và nút Bộ lọc ▾ */
+.dh-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin: 4px 0 6px; }
+.dh-stats { font-size: .86rem; color: var(--muted); min-width: 0; }
+.dh-bar-ctl { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.dh-seg button { min-height: 36px; padding: 6px 12px; font-size: .85rem; }
+.dh-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: .72rem; line-height: 1.5; }
+.dh-more { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+/* Tầng 4: chip tuyến hoặc thẻ nhóm trên một hàng ngang duy nhất, cuộn ngang khi dài */
+.dh-rail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.dh-rail::-webkit-scrollbar { display: none; }
+.dh-rail > * { flex: none; }
+.dh-groups.dh-rail { display: flex; grid-template-columns: none; gap: 8px; }
+.dh-groups.dh-rail .route-card { min-width: 230px; }
+/* Glassy sáng: menu nổi không trong suốt */
+html[data-icon-pack='glassy']:not([data-mode='dark']) .dh-pop { background: #fff; }
+

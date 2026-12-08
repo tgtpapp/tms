@@ -5,7 +5,7 @@ import { Modal } from '../components/Modal';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
-import { lunarText } from '../lib/lunar';
+import { lunarShort } from '../lib/lunar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, today } from '../components/Documents';
 import { OrderIssue } from '../components/OrderIssue';
@@ -393,6 +393,15 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, ends, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
+  const [menu, setMenu] = useState(false);          // menu Thao tác ▾
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [menu]);
   const { f, setF, view, setView, showHuy, setShowHuy } = useBoardFilter();
   const [groups, setGroups] = useState<Group[]>([]);
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
@@ -442,27 +451,43 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Chuyến ngày {fmtDate(day)} <span className="muted small">· Âm lịch {lunarText(day)}</span></h2>
-        {(canEdit || canImport) && <span className="actions">{canImport && <button className="btn small" onClick={() => setImp(true)}>⇪ Nhập lịch Vexere / Excel</button>}
-          {canEdit && <><button className="btn small" title="Tạo chuyến theo các giờ trong lịch chạy (đến hết năm; từ 01/12 tạo cả năm sau). Không tạo trùng." onClick={() => void generate()}>Tạo chuyến theo lịch</button>
-          <button className="btn small" onClick={() => setPapers(true)}>Phân công &amp; nghiệm thu</button></>}</span>}
+        <h2>Chuyến ngày {fmtDate(day)}</h2>
       </div>
-      <div className="inline-form">
-        <button className="btn small" aria-label="Ngày trước" onClick={() => setDay(addDays(day, -1))}>‹</button>
-        <label>Ngày chạy<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
-        <button className="btn small" aria-label="Ngày sau" onClick={() => setDay(addDays(day, 1))}>›</button>
-        {day !== today() && <button className="btn small link" onClick={() => setDay(today())}>Hôm nay</button>}
+      {/* Tầng 1: ngày và lịch tháng trong một cụm, âm lịch ngắn ngay dưới */}
+      <div className="dh-day">
+        <div className="dh-day-nav">
+          <button type="button" className="btn small" aria-label="Ngày trước" onClick={() => setDay(addDays(day, -1))}>‹</button>
+          <input type="date" aria-label="Ngày chạy" className="dh-date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          <button type="button" className="btn small" aria-label="Ngày sau" onClick={() => setDay(addDays(day, 1))}>›</button>
+          {day !== today() && <button type="button" className="btn small link" onClick={() => setDay(today())}>Hôm nay</button>}
+          <button type="button" className="btn small" aria-expanded={calOpen} aria-controls="dh-cal" onClick={() => setCalOpen(!calOpen)}>Lịch tháng</button>
+        </div>
+        <span className="muted small dh-lunar">{lunarShort(day)}</span>
       </div>
-      <details className="cal-box"><summary>Lịch tháng (có âm lịch)</summary><MiniCal day={day} onPick={setDay} /></details>
+      {calOpen && <div id="dh-cal" className="cal-box"><MiniCal day={day} onPick={(d) => { setDay(d); setCalOpen(false); }} /></div>}
       {imp && <ScheduleImport day={day} onClose={() => setImp(false)} onDone={reload} />}
       {papers && <DispatchPapers day={day} tenantId={tenantId} me={me} canSave={canArchive} onClose={() => setPapers(false)} />}
-      <p className="muted small">{open_.length} chuyến · {ready} đủ xe + lái · {open_.length - ready} chưa xếp · {trips.length - open_.length} đã hủy</p>
 
-      {canEdit && !extra && day >= today() && (
-        <button className="btn small" onClick={() => setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' })}>
-          + Chuyến tăng cường
-        </button>
-      )}
+      {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
+      <div className="dh-actions">
+        {canEdit && !extra && day >= today() && (
+          <button type="button" className="btn small primary" onClick={() => setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' })}>
+            + Chuyến tăng cường
+          </button>
+        )}
+        {(canEdit || canImport) && (
+          <div className="dh-menu" ref={menuRef}>
+            <button type="button" className="btn small" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Thao tác ▾</button>
+            {menu && (
+              <div className="dh-pop" role="menu">
+                {canImport && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setImp(true); }}>⇪ Nhập lịch Vexere / Excel</button>}
+                {canEdit && <button type="button" role="menuitem" className="dh-pop-item" title="Tạo chuyến theo các giờ trong lịch chạy (đến hết năm; từ 01/12 tạo cả năm sau). Không tạo trùng." onClick={() => { setMenu(false); void generate(); }}>Tạo chuyến theo lịch</button>}
+                {canEdit && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setPapers(true); }}>Phân công &amp; nghiệm thu</button>}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       {extra && (
         <div className="inline-form sub">
           <label>Tuyến
@@ -483,7 +508,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         </div>
       )}
 
-      <RouteFilterBar routes={routes} trips={visible} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} showHuy={showHuy} setShowHuy={setShowHuy} onGroups={setGroups} />
+      <RouteFilterBar routes={routes} trips={visible} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} showHuy={showHuy} setShowHuy={setShowHuy} onGroups={setGroups}
+        stats={`${open_.length} chuyến · ${ready} đủ · ${open_.length - ready} chưa xếp · ${trips.length - open_.length} hủy`} />
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <>

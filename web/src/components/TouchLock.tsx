@@ -18,6 +18,12 @@ export function TouchLock({ onUnlock }: { onUnlock: () => void }) {
   const [moving, setMoving] = useState(false);
   const [nhac, setNhac] = useState(false);
 
+  // Khi đang khóa: ẩn thanh điều hướng, thanh bên và nút Hỏi AI (xem CSS body.tl-on) để không còn nút nào lộ ra dưới lớp khóa
+  useEffect(() => {
+    document.body.classList.add('tl-on');
+    return () => document.body.classList.remove('tl-on');
+  }, []);
+
   // Khi đang khóa: không cuộn trang nền, không kéo làm mới trình duyệt (trả lại khi mở khóa)
   useEffect(() => {
     const body = document.body;

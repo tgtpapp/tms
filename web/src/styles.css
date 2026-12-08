@@ -3156,3 +3156,11 @@ html .modal-back > .modal.modal .modal-body { overflow: visible; }
 .bn-ai-cap { width: 72px; padding: 4px 8px; border-radius: 8px; border: 1px solid #cbd5e1; }
 .bn-ai-h { margin: 14px 0 6px; font-size: 14px; }
 .bn-ai-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 13px; }
+/* Bảng Người dùng: cột Thao tác luôn nhìn thấy ở mép phải khi bảng cuộn ngang trên màn hẹp */
+.users-tbl th:last-child, .users-tbl td:last-child { position: sticky; right: 0; background: var(--surface); box-shadow: -6px 0 8px -6px rgba(0, 0, 0, .18); }
+.users-tbl th:last-child { background: var(--surface-2); }
+/* Dòng mở của bảng Người dùng trên màn hẹp: các thao tác xuống dòng, không bị cắt */
+.users-tbl tr.users-panel td .actions { flex-wrap: wrap; }
+.users-tbl tr.users-panel td .actions .btn { white-space: normal; }
+/* Khóa chạm đang bật: ẩn toàn bộ thanh điều hướng (dưới điện thoại và thanh bên trên tablet) và nút Hỏi AI; dùng visibility để bố cục không đổi */
+body.tl-on .mtab-bar, body.tl-on .sidebar, body.tl-on .ai-fab, body.tl-on .ai-panel { visibility: hidden !important; }

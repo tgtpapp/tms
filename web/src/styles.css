@@ -1777,6 +1777,13 @@ button.nsx-whob:hover { background: var(--surface-2); }
 .nsx-emp-acts { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line-soft); }
 .nsx-emp-acts .nsx-acts { margin-left: auto; }
 .nsx-emp-acts .btn { min-height: 44px; }
+.nsx-emp-more { position: absolute; top: 6px; right: 6px; z-index: 2; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #111827; font-size: 1.3rem; font-weight: 800; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.14); }
+.nsx-sheet { display: flex; flex-direction: column; }
+.nsx-sheet-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.nsx-sheet-rl { color: var(--muted); font-size: .92rem; margin-right: auto; }
+.nsx-sheet-ph { width: 100%; font-weight: 600; color: #111827; }
+.nsx-sheet-row { display: flex; align-items: center; min-height: 52px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--line-soft); background: none; font: inherit; font-size: 1rem; color: #111827; text-align: left; text-decoration: none; cursor: pointer; }
+.nsx-sheet-row:last-child { border-bottom: 0; }
 .nsx-dtag { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; font-weight: 600; padding: 2px 9px 2px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
 .nsx-dtag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 @media (max-width: 520px) {

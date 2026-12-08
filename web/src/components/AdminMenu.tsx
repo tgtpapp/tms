@@ -1,16 +1,17 @@
 // Menu Admin: màn "Menu" của thanh tab dưới đáy (điện thoại). Mọi mục lấy từ danh sách đã lọc quyền của TenantShell,
 // nên mục nào người dùng không có quyền thì không hiện. Tiêu đề là tên nhà xe của tài khoản đang đăng nhập.
 import { useMemo } from 'react';
-import { groupMenu, roleBadge, type MenuItemIn } from '../lib/adminMenu';
+import { frequentItems, groupMenu, readUsage, roleBadge, type MenuItemIn } from '../lib/adminMenu';
 import { Avatar } from './StaffAvatar';
 import { NotifyBell } from './NotifyBell';
 import { Chevron, MenuIcon } from './MenuIcon';
 
 declare const __APP_BUILD__: string;
 
-export function AdminMenu({ shown, current, tenantName, fullName, avatarUrl, isAdmin, isDriver, canViewAll, fuelWait, onOpen, onScan }: {
+export function AdminMenu({ shown, current, userId, tenantName, fullName, avatarUrl, isAdmin, isDriver, canViewAll, fuelWait, onOpen, onScan }: {
   shown: MenuItemIn[];
   current: string;
+  userId: string;
   tenantName: string;
   fullName: string;
   avatarUrl?: string;
@@ -21,7 +22,8 @@ export function AdminMenu({ shown, current, tenantName, fullName, avatarUrl, isA
   onOpen: (key: string) => void;
   onScan: () => void;
 }) {
-  const groups = useMemo(() => groupMenu(shown), [shown]);
+  const frequent = useMemo(() => frequentItems(shown, readUsage(userId)), [shown, userId]);
+  const groups = useMemo(() => groupMenu(shown, frequent), [shown, frequent]);
   const role = roleBadge({ isAdmin, canViewAll, isDriver });
 
   return (

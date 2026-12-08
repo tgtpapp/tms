@@ -5,15 +5,6 @@
 --   Ngày liền trước không được dùng chung bộ ảnh (ưu tiên). Không gọi AI hằng ngày.
 -- Ảnh gốc và ảnh WebP nằm trong mã nguồn (web/public/banner), không lưu trong database.
 -- =====================================================================
--- Kiểm tra danh sách ảnh: 1–14, không trùng trong ngày (hàm riêng vì CHECK không cho dùng subquery).
-create function app.banner_slots_ok(p int[])
-returns boolean
-language sql immutable set search_path = ''
-as $$
-  select p <@ array[1,2,3,4,5,6,7,8,9,10,11,12,13,14]::int[]
-     and (select count(distinct x) from unnest(p) as x) = cardinality(p);
-$$;
-
 create table public.banner_settings (
   tenant_id   uuid primary key default app.current_tenant_id() references public.tenants (id),
   per_day     int not null default 5 check (per_day between 3 and 10),
@@ -26,11 +17,31 @@ create trigger banner_settings_touch before update on public.banner_settings
 create table public.banner_daily (
   tenant_id   uuid not null default app.current_tenant_id() references public.tenants (id),
   day         date not null,
-  slots       int[] not null check (cardinality(slots) between 3 and 10),
+  slots       int[] not null,
   created_at  timestamptz not null default now(),
   primary key (tenant_id, day),
-  check (app.banner_slots_ok(slots))
+  check (cardinality(slots) between 3 and 10)
 );
+
+-- Kiểm tra danh sách ảnh: số thứ tự 1–14, không trùng trong ngày, 3–10 ảnh. Dùng trigger (không phải CHECK)
+-- để hàm kiểm tra không cần mở quyền EXECUTE cho anon/authenticated.
+create function app.banner_daily_check()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if cardinality(new.slots) not between 3 and 10
+     or not (new.slots <@ array[1,2,3,4,5,6,7,8,9,10,11,12,13,14]::int[])
+     or (select count(distinct x) from unnest(new.slots) as x) <> cardinality(new.slots) then
+    raise exception 'Danh sách ảnh banner không hợp lệ (3–10 ảnh, số 1–14, không trùng)' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function app.banner_daily_check() from public, anon, authenticated;
+
+create trigger banner_daily_check before insert or update on public.banner_daily
+  for each row execute function app.banner_daily_check();
 
 alter table public.banner_settings enable row level security;
 alter table public.banner_daily enable row level security;

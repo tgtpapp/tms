@@ -336,6 +336,8 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   const missingGemini = status !== null && !status.gemini;
 
   return (
+    <>
+    {open && <div className="ai-scrim no-print" aria-hidden="true" />}
     <div className="ai-dock no-print" data-open={open ? '1' : '0'}>
       {open && (
         <section className="ai-panel" role="dialog" aria-label="Hỏi AI" aria-modal="false">
@@ -610,5 +612,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
         <span>{open ? 'Thu gọn' : 'Hỏi AI'}</span>
       </button>
     </div>
+    </>
   );
 }

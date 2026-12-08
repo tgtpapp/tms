@@ -1,10 +1,28 @@
-// Chọn ảnh banner theo ngày (thuần, không gọi mạng): mỗi ngày chọn ngẫu nhiên `count` ảnh trong kho,
-// không trùng trong ngày, ưu tiên khác bộ của hôm trước, thứ tự xáo trộn. Cùng một ngày luôn cho cùng kết quả.
+// Chọn ảnh banner theo ngày (thuần, không gọi mạng): mỗi ngày chọn ngẫu nhiên `count` ảnh trong kho đang bật,
+// không trùng trong ngày, ưu tiên khác bộ của ngày liền trước, thứ tự xáo trộn. Cùng một ngày và cùng kho cho cùng kết quả.
+// Kho gồm 14 ảnh gốc (slot 1–14, trong repo) và ảnh admin tải lên (slot ≥ 15).
 
-export const BANNER_TOTAL = 14;
+export const BUILTIN_COUNT = 14;
+export const BANNER_TOTAL = BUILTIN_COUNT;
 export const BANNER_PER_DAY = 5;
+export const BUILTIN_SLOTS: readonly number[] = Array.from({ length: BUILTIN_COUNT }, (_, i) => i + 1);
 
-/** Hạt giống từ chuỗi (FNV-1a) rồi bộ sinh số giả ngẫu nhiên mulberry32: cùng ngày → cùng dãy số. */
+export interface KhoRow { slot: number; is_active: boolean; removed: boolean }
+
+/** Các slot đang bật, sắp tăng dần. Ảnh gốc bật mặc định; dòng trong kho ghi đè trạng thái. */
+export function activeSlots(rows: KhoRow[], uploadedSlots: number[] = []): number[] {
+  const on = new Set<number>(BUILTIN_SLOTS);
+  for (const r of rows) {
+    if (r.slot <= BUILTIN_COUNT) {
+      if (!r.is_active || r.removed) on.delete(r.slot);
+      else on.add(r.slot);
+    }
+  }
+  for (const s of uploadedSlots) on.add(s);
+  return [...on].sort((a, b) => a - b);
+}
+
+/** Hạt giống từ chuỗi (FNV-1a) rồi bộ sinh số giả ngẫu nhiên mulberry32: cùng chuỗi → cùng dãy số. */
 function rng(seed: string): () => number {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -27,8 +45,6 @@ function shuffle<T>(items: T[], rand: () => number): T[] {
   return a;
 }
 
-const ALL = Array.from({ length: BANNER_TOTAL }, (_, i) => i + 1);
-
 /** Số ảnh mỗi ngày được kẹp trong khoảng 3–10 (quản trị viên chỉnh trong khoảng này). */
 export function clampPerDay(n: number): number {
   if (!Number.isFinite(n)) return BANNER_PER_DAY;
@@ -45,28 +61,29 @@ export function previousDay(day: string): string {
 const EPOCH = '2026-01-01';
 const memo = new Map<string, number[]>();
 
-/** Bộ ảnh của đúng một ngày: chọn `count` ảnh trong kho, ưu tiên không có trong bộ ngày liền trước (chuỗi từ EPOCH). */
-function setOf(day: string, count: number): number[] {
-  const key = `${day}|${count}`;
+/** Bộ ảnh của đúng một ngày, chọn từ `pool`; ưu tiên không trùng bộ ngày liền trước (chuỗi từ EPOCH). */
+function setOf(day: string, count: number, pool: number[]): number[] {
+  const key = `${day}|${count}|${pool.join(',')}`;
   const hit = memo.get(key);
   if (hit) return hit;
   let prev: number[] = [];
-  if (day > EPOCH) prev = setOf(previousDay(day), count);
-  const fresh = shuffle(ALL.filter((x) => !prev.includes(x)), rng(`pick|${day}`));
-  const fill = shuffle(prev, rng(`fill|${day}`));
-  const pool = fresh.length >= count ? fresh : [...fresh, ...fill];
-  const out = pool.slice(0, count);
+  if (day > EPOCH) prev = setOf(previousDay(day), count, pool);
+  const fresh = shuffle(pool.filter((x) => !prev.includes(x)), rng(`pick|${day}`));
+  const fill = shuffle(prev.filter((x) => pool.includes(x)), rng(`fill|${day}`));
+  const all = fresh.length >= count ? fresh : [...fresh, ...fill];
+  const out = all.slice(0, count);
   memo.set(key, out);
   return out;
 }
 
-/** Danh sách số thứ tự ảnh (1..14) trình chiếu trong ngày `day`, đã xáo thứ tự. */
-export function pickDaily(day: string, count: number = BANNER_PER_DAY): number[] {
-  const n = clampPerDay(count);
-  return shuffle(setOf(day, n), rng(`order|${day}`));
+/** Danh sách slot trình chiếu trong ngày `day`, đã xáo thứ tự. `pool` mặc định là 14 ảnh gốc. */
+export function pickDaily(day: string, count: number = BANNER_PER_DAY, pool: number[] = [...BUILTIN_SLOTS]): number[] {
+  const p = pool.length ? [...pool].sort((a, b) => a - b) : [...BUILTIN_SLOTS];
+  const n = Math.min(clampPerDay(count), p.length);
+  return shuffle(setOf(day, n, p), rng(`order|${day}|${n}`));
 }
 
-/** Tên file ảnh: banner-01.webp … banner-14.webp (trong public/banner). */
+/** Đường dẫn ảnh gốc trong repo: banner-01.webp … banner-14.webp (trong public/banner). */
 export function bannerSrc(index: number): string {
   return `/banner/banner-${String(index).padStart(2, '0')}.webp`;
 }

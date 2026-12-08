@@ -3140,3 +3140,6 @@ html .modal-back > .modal.modal .modal-body { overflow: visible; }
 .bn-dots button.on { background: #1f2937; transform: scale(1.2); }
 @media (max-width: 640px) { .bn-view { aspect-ratio: 16 / 11; } .bn-nav { display: none; } }
 @media (prefers-reduced-motion: reduce) { .bn-track { transition: none; } }
+.bn-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-size: 13px; color: #374151; }
+.bn-admin select { padding: 4px 8px; border-radius: 8px; border: 1px solid #cbd5e1; }
+.bn-msg { color: #166534; }

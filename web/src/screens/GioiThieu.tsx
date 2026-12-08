@@ -205,7 +205,7 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
 
   return (
     <div className="gt">
-      <BannerSlider day={new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })} name={brand?.name || 'Nhà xe'} />
+      <BannerSlider tenantId={tenantId} canManage={canManage} name={brand?.name || 'Nhà xe'} />
       <section className="gt-hero">
         <div className="gt-hero-top">
           {brand?.logo ? <img className="gt-logo" src={brand.logo} alt="" /> : null}

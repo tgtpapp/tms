@@ -1,22 +1,48 @@
-// Banner trình chiếu ở đầu trang Giới thiệu nhà xe: 5 ảnh/ngày chọn từ kho 14 ảnh (xem lib/bannerPick).
-// Tự chuyển sau ~4,5 giây; tạm dừng khi người dùng chạm/vuốt/bấm; vuốt trái/phải trên điện thoại; chấm và nút trái/phải.
+// Băng ảnh giới thiệu ở đầu màn Giới thiệu nhà xe. Kho 14 ảnh (xem lib/bannerPick).
+// Mỗi ngày: danh sách ảnh lấy từ banner_daily; nếu chưa có thì tính bằng pickDaily và lưu (người có settings.edit).
+// Số ảnh/ngày (3–10) lưu ở banner_settings; đổi thì áp dụng từ ngày kế tiếp.
+// Tự chuyển ~4,5 giây; tạm dừng khi người dùng tương tác; vuốt trên điện thoại; chấm và nút trái/phải.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { bannerSrc, pickDaily } from '../lib/bannerPick';
+import { bannerSrc, clampPerDay, pickDaily, BANNER_PER_DAY } from '../lib/bannerPick';
+import { errMsg, supabase } from '../lib/supabase';
 
 const INTERVAL_MS = 4500;
 const RESUME_MS = 6000;
+const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-export function BannerSlider({ day, name }: { day: string; name: string }) {
-  const slides = useMemo(() => pickDaily(day), [day]);
+export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; canManage: boolean; name: string }) {
+  const day = useMemo(todayVN, []);
+  const [perDay, setPerDay] = useState(BANNER_PER_DAY);
+  const [slides, setSlides] = useState<number[]>(() => pickDaily(day, BANNER_PER_DAY));
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [msg, setMsg] = useState('');
   const resumeTimer = useRef<number | undefined>(undefined);
   const touchX = useRef<number | null>(null);
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  const go = useCallback((i: number) => setAt(((i % slides.length) + slides.length) % slides.length), [slides.length]);
+  // Đọc cấu hình và danh sách của hôm nay
+  useEffect(() => {
+    if (!tenantId) return;
+    let alive = true;
+    (async () => {
+      const st = await supabase.from('banner_settings').select('per_day').eq('tenant_id', tenantId).maybeSingle();
+      const n = clampPerDay(st.data?.per_day ?? BANNER_PER_DAY);
+      if (!alive) return;
+      setPerDay(n);
+      const dl = await supabase.from('banner_daily').select('slots').eq('tenant_id', tenantId).eq('day', day).maybeSingle();
+      if (!alive) return;
+      if (dl.data?.slots?.length) { setSlides(dl.data.slots as number[]); return; }
+      const picked = pickDaily(day, n);
+      setSlides(picked);
+      if (canManage) {
+        await supabase.from('banner_daily').upsert(
+          { tenant_id: tenantId, day, slots: picked }, { onConflict: 'tenant_id,day', ignoreDuplicates: true });
+      }
+    })();
+    return () => { alive = false; };
+  }, [tenantId, day, canManage]);
 
-  // Người dùng tương tác: dừng tự chuyển, tiếp tục sau một lúc
   const hold = useCallback(() => {
     setPaused(true);
     window.clearTimeout(resumeTimer.current);
@@ -24,11 +50,22 @@ export function BannerSlider({ day, name }: { day: string; name: string }) {
   }, []);
   useEffect(() => () => window.clearTimeout(resumeTimer.current), []);
 
+  const go = useCallback((i: number) => setAt(((i % slides.length) + slides.length) % slides.length), [slides.length]);
+
   useEffect(() => {
     if (paused || reduce || slides.length < 2) return;
     const id = window.setInterval(() => setAt((i) => (i + 1) % slides.length), INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [paused, reduce, slides.length]);
+
+  async function savePerDay(n: number) {
+    const v = clampPerDay(n);
+    setMsg('');
+    const r = await supabase.from('banner_settings').upsert({ tenant_id: tenantId, per_day: v }, { onConflict: 'tenant_id' });
+    if (r.error) { setMsg(errMsg(r.error)); return; }
+    setPerDay(v);
+    setMsg(`Đã lưu: ${v} ảnh/ngày, áp dụng từ ngày mai.`);
+  }
 
   return (
     <section className="bn" aria-roledescription="băng chiếu" aria-label={`Ảnh giới thiệu ${name}`}
@@ -43,7 +80,7 @@ export function BannerSlider({ day, name }: { day: string; name: string }) {
            }}>
         <div className="bn-track" style={{ transform: `translateX(-${at * 100}%)` }}>
           {slides.map((n, i) => (
-            <div className="bn-slide" key={n} aria-hidden={i !== at} role="group" aria-roledescription="ảnh" aria-label={`${i + 1} / ${slides.length}`}>
+            <div className="bn-slide" key={`${n}-${i}`} aria-hidden={i !== at} role="group" aria-roledescription="ảnh" aria-label={`${i + 1} / ${slides.length}`}>
               <img src={bannerSrc(n)} alt={`${name} — ảnh ${i + 1}`} width={1200} height={750}
                    loading={i === 0 ? 'eager' : 'lazy'} decoding="async" draggable={false} />
             </div>
@@ -59,9 +96,19 @@ export function BannerSlider({ day, name }: { day: string; name: string }) {
       {slides.length > 1 && (
         <div className="bn-dots" role="group" aria-label="Chọn ảnh">
           {slides.map((n, i) => (
-            <button key={n} type="button" className={i === at ? 'on' : ''} aria-label={`Ảnh ${i + 1}`}
+            <button key={`${n}-${i}`} type="button" className={i === at ? 'on' : ''} aria-label={`Ảnh ${i + 1}`}
                     aria-current={i === at ? 'true' : undefined} onClick={() => { hold(); go(i); }} />
           ))}
+        </div>
+      )}
+      {canManage && (
+        <div className="bn-admin">
+          <label>Số ảnh mỗi ngày{' '}
+            <select value={perDay} onChange={(e) => void savePerDay(Number(e.target.value))}>
+              {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          {msg && <span className="bn-msg" role="status">{msg}</span>}
         </div>
       )}
     </section>

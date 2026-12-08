@@ -2954,12 +2954,11 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
 .adm { display: flex; flex-direction: column; gap: 12px; }
 .adm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px -10px 0; padding: 14px 16px;
   background: #1967D2; color: #fff; border-radius: 0 0 16px 16px; }
-.adm-head h2 { margin: 0; font-size: 20px; color: #fff; }
+.adm-head h2 { margin: 0; font-size: 20px; color: #fff; min-width: 0; overflow-wrap: anywhere; }
 .adm-acc { display: flex; align-items: center; gap: 12px; padding: 4px 2px; min-width: 0; }
 .adm-acc-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .adm-acc-txt b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-role { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .4px; padding: 2px 8px; border-radius: 999px; background: #e8f0fe; color: #1967D2; }
-.adm-scope { color: #1967D2; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-grp { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .adm-grp-t { font-size: 13px; color: var(--muted); padding: 12px 14px 4px; font-weight: 600; }
 .adm-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line-soft);

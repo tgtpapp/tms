@@ -1,17 +1,17 @@
 // Menu Admin: màn "Menu" của thanh tab dưới đáy (điện thoại). Mọi mục lấy từ danh sách đã lọc quyền của TenantShell,
-// nên mục nào người dùng không có quyền thì không hiện. Phạm vi văn phòng đọc từ bảng chi nhánh, không ghi cứng.
-import { useEffect, useMemo, useState } from 'react';
-import { groupMenu, roleBadge, scopeLine, type MenuItemIn } from '../lib/adminMenu';
-import { supabase } from '../lib/supabase';
+// nên mục nào người dùng không có quyền thì không hiện. Tiêu đề là tên nhà xe của tài khoản đang đăng nhập.
+import { useMemo } from 'react';
+import { groupMenu, roleBadge, type MenuItemIn } from '../lib/adminMenu';
 import { Avatar } from './StaffAvatar';
 import { NotifyBell } from './NotifyBell';
 import { Chevron, MenuIcon } from './MenuIcon';
 
 declare const __APP_BUILD__: string;
 
-export function AdminMenu({ shown, current, fullName, avatarUrl, isAdmin, isDriver, canViewAll, fuelWait, onOpen, onScan }: {
+export function AdminMenu({ shown, current, tenantName, fullName, avatarUrl, isAdmin, isDriver, canViewAll, fuelWait, onOpen, onScan }: {
   shown: MenuItemIn[];
   current: string;
+  tenantName: string;
   fullName: string;
   avatarUrl?: string;
   isAdmin: boolean;
@@ -21,22 +21,13 @@ export function AdminMenu({ shown, current, fullName, avatarUrl, isAdmin, isDriv
   onOpen: (key: string) => void;
   onScan: () => void;
 }) {
-  const [offices, setOffices] = useState<string[]>([]);
-  useEffect(() => {
-    let live = true;
-    void supabase.from('branches').select('name').eq('is_active', true).order('name').then(({ data, error }) => {
-      if (live && !error && data) setOffices((data as { name: string }[]).map((r) => r.name));
-    });
-    return () => { live = false; };
-  }, []);
   const groups = useMemo(() => groupMenu(shown), [shown]);
-  const scope = scopeLine(offices);
   const role = roleBadge({ isAdmin, canViewAll, isDriver });
 
   return (
     <div className="adm">
       <header className="adm-head">
-        <h2>Menu Admin</h2>
+        <h2>{tenantName || 'Menu Admin'}</h2>
         <NotifyBell />
       </header>
 
@@ -45,7 +36,6 @@ export function AdminMenu({ shown, current, fullName, avatarUrl, isAdmin, isDriv
         <div className="adm-acc-txt">
           <b>{fullName}</b>
           <span className="adm-role">{role}</span>
-          {scope && <small className="adm-scope">{scope}</small>}
         </div>
       </section>
 

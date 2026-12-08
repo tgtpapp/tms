@@ -92,6 +92,10 @@ const FIELDS: Record<Template, Field[]> = {
   ],
   ke_khai_gia_tet: [
     { key: 'ten_tet', label: 'Tên đợt Tết', ph: 'vd: Tết Đinh Mùi 2027', hint: 'Ghi vào tiêu đề: “Dịp …”' },
+    { key: 'kinh_gui', label: 'Kính gửi (mỗi dòng một cơ quan)', area: 2, ph: 'vd: Sở Xây dựng tỉnh …' },
+    { key: 'gcn', label: 'Giấy chứng nhận đăng ký kinh doanh (số, ngày cấp, nơi cấp)', ph: 'vd: số ……, cấp ngày ……, nơi cấp ……' },
+    { key: 'gpvt', label: 'Giấy phép kinh doanh vận tải (số, ngày cấp, nơi cấp)', ph: 'vd: số ……, ngày ……, nơi cấp ……' },
+    { key: 'nguoi_nop', label: 'Họ tên người nộp biểu mẫu (để trống thì lấy giám đốc)', ph: 'vd: Họ tên …' },
     { key: 'ngay_tu', label: 'Áp dụng từ ngày', type: 'date' }, { key: 'ngay_den', label: 'Đến hết ngày', type: 'date' },
     { key: 'tuyen', label: 'Tuyến kê khai (mỗi dòng: Tên tuyến | Quy cách, chất lượng | Giá vé cũ | Giá vé mới | Ghi chú)', area: 6,
       ph: 'vd: BX A ↔ BX B | Xe ghế ngồi | 000.000 | 000.000 | ',

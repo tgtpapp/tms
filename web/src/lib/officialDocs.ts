@@ -125,7 +125,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
   if (t === 'giay_xac_nhan') return { ...base, tinh_gui: TINH_MAC_DINH, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
-  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.' };
+  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.', kinh_gui: '', gcn: '', gpvt: '', nguoi_nop: '' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
 }
@@ -383,6 +383,37 @@ export function docPages(t: Template, number: string, signed: string, title: str
   return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
 }
 /** Trang văn bản không có logo chìm */
+/** Trang 1 của hồ sơ kê khai giá Tết: bìa (tên đơn vị, địa chỉ, điện thoại, tháng năm). */
+function keKhaiBia(x: DocCtx, signed: string, c: Content): string {
+  const [y, m] = (signed || '').split('-');
+  const thang = y && m ? `Tháng ${m} năm ${y}` : 'Tháng ….. năm ……';
+  return wrap(`<div style="text-align:center;padding-top:40px">
+    <div style="font-weight:bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+    <div style="font-weight:bold;text-decoration:underline">Độc lập - Tự do - Hạnh phúc</div>
+    <div style="margin-top:150px;font-weight:bold;font-size:15pt;line-height:1.5">HỒ SƠ KÊ KHAI GIÁ CƯỚC VẬN CHUYỂN HÀNH KHÁCH<br>TUYẾN CỐ ĐỊNH ${esc((c.ten_tet || '……').toUpperCase())}</div></div>
+    <div style="margin-top:110px;padding-left:40px;line-height:1.9">
+      <div>1. Tên đơn vị kinh doanh dịch vụ:</div>
+      <div style="text-align:center;font-weight:bold;font-size:14pt">${esc(x.company.name.toUpperCase())}</div>
+      <div>2. Địa chỉ: ${esc(x.company.address || '……')}</div>
+      <div>3. Số điện thoại: ${esc(x.phone || '……')}</div></div>
+    <div style="margin-top:150px;text-align:center;font-style:italic">${thang}</div>`);
+}
+/** Trang 2 của hồ sơ: công văn gửi cơ quan (căn cứ Thông tư 152/2014, kèm bảng kê khai). */
+function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): string {
+  const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
+  const gui = lines(c.kinh_gui);
+  const nop = (c.nguoi_nop || '').trim() || x.boss.gdName || '……';
+  return wrap(`${head(x, number, signed, c.noi, `V/v: Điều chỉnh giá cước vận tải bằng ô tô ${c.ten_tet || '……'}`)}
+    <div style="margin-top:10px"><b><u>Kính gửi:</u></b></div>
+    ${(gui.length ? gui : ['……']).map((g) => `<div style="margin-left:1.27cm">- ${esc(g)}</div>`).join('')}
+    <div style="margin-top:10px">${pp('Thực hiện quy định tại Thông tư liên tịch số 152/2014/TTLT-BTC-BGTVT ngày 15 tháng 10 năm 2014 của Bộ trưởng Bộ Tài chính và Bộ trưởng Bộ Giao thông vận tải hướng dẫn thực hiện giá cước vận tải bằng xe ô tô và giá dịch vụ hỗ trợ vận tải đường bộ;')}
+    ${pp(`${esc(x.company.name)} gửi Bảng kê khai tăng giá cước vận tải bằng ô tô từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)} (đính kèm).`)}
+    ${pp(`Mức giá kê khai này thực hiện từ ngày ${dd(c.ngay_tu)}.`)}
+    ${pp(`${esc(x.company.name)} xin chịu trách nhiệm trước pháp luật về tính chính xác của mức giá mà chúng tôi đã kê khai./.`)}</div>
+    ${foot(x, '- Như trên;\n- Lưu VT.')}
+    <div style="margin-top:12px;font-size:12pt">- Họ tên người nộp Biểu mẫu: <b>${esc(nop)}</b><br>- Số điện thoại liên lạc: ${esc(x.phone || '……')}</div>
+    <div style="margin-top:12px;text-align:center;font-size:12pt"><b>Ghi nhận của cơ quan tiếp nhận</b><br><i>(Cơ quan tiếp nhận Biểu mẫu kê khai giá ghi ngày, tháng, năm nhận được Biểu mẫu kê khai giá và đóng dấu công văn đến)</i></div>`);
+}
 function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: DocPart, img?: string | null): string[] {
   if (t === 'noi_quy_ld') {
     const part = only === 'nq_qd' || only === 'nq_nd' ? only : undefined;
@@ -403,6 +434,8 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'hd_bai_xe') return paginate(baiXeBlocks(number, signed, c, x), false, true);
   if (t === 'qd_giam_sat') return paginate(giamSatBlocks(number, signed, title, c, x), false, true);
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
+  // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
+  if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');
@@ -509,7 +542,8 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       <div style="text-align:center;font-weight:bold;margin-bottom:10px">DỊP ${esc((c.ten_tet || '……').toUpperCase())}</div>
       ${pp(`1. Tên đơn vị thực hiện kê khai giá: <b>${esc(x.company.name)}</b>.`)}
       ${pp(`2. Trụ sở: ${esc(x.company.address || '……')}${x.phone ? `; số điện thoại: ${esc(x.phone)}` : ''}.`)}
-      ${pp(`3. Mã số thuế: ${esc(x.tax || '……')}.`)}
+      ${pp(`3. Giấy chứng nhận đăng ký kinh doanh: ${esc(c.gcn || '……')}.`)}
+      ${pp(`Giấy phép kinh doanh vận tải: ${esc(c.gpvt || '……')}.`)}${x.tax ? pp(`Mã số thuế: ${esc(x.tax)}.`) : ''}
       ${pp('4. Nội dung kê khai theo từng loại hình vận tải, loại hình dịch vụ:')}
       <table style="width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:12pt"><tr>
         <th style="${B};width:6%">STT</th><th style="${B}">Tên dịch vụ cung ứng</th><th style="${B}">Quy cách, chất lượng</th><th style="${B};width:9%">Đơn vị tính</th><th style="${B};width:13%">Giá vé cũ</th><th style="${B};width:13%">Giá vé mới</th><th style="${B};width:8%">% tăng</th><th style="${B};width:10%">Ghi chú</th></tr>

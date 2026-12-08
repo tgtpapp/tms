@@ -3106,9 +3106,9 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 .edit-flash { animation: editFlash 2s ease-out 1 both; }
 @keyframes editFlash { 0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .6); } 60% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .3); } 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); } }
 /* Lớp toàn màn hình mở từ trong popup (cắt ảnh, xem tài liệu, camera, lệnh, nhạc, thông báo cập nhật) nằm trên lớp phủ popup (9990) và thẻ (9995) */
-/* ===== 14. Popup / hộp thoại: thẻ căn giữa màn hình, nền trắng rõ, viền mỏng, bóng nhẹ; lớp phủ không blur (mục 1 trong 2 khối đầu) ===== */
+/* ===== 14. Popup / hộp thoại: thẻ nằm phía trên màn hình (cách đỉnh ~10%), ngang giữa, nền trắng rõ, viền mỏng, bóng nhẹ; lớp phủ không blur (mục 1 trong 2 khối đầu) ===== */
 html .modal-back > .modal.modal {
-  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9995;
+  position: fixed; top: clamp(12px, 10dvh, 120px); left: 50%; transform: translateX(-50%); z-index: 9995;
   width: calc(100% - 32px); max-width: 400px; height: auto; max-height: 80dvh; overflow-y: auto;
   border-radius: 18px; background: #ffffff; border: 1px solid rgba(15, 23, 42, .12);
   box-shadow: 0 12px 32px rgba(15, 23, 42, .16);

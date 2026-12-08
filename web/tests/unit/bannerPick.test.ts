@@ -1,25 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANNER_TOTAL, bannerSrc, clampPerDay, pickDaily, previousDay } from '../../src/lib/bannerPick.ts';
+import { BANNER_TOTAL, activeSlots, bannerSrc, clampPerDay, pickDaily, previousDay } from '../../src/lib/bannerPick.ts';
 
-test('pickDaily: đủ 5 ảnh, không trùng, nằm trong 1..14', () => {
+const ALL = Array.from({ length: BANNER_TOTAL }, (_, i) => i + 1);
+
+test('pickDaily: đủ 5 ảnh, không trùng, nằm trong kho gốc', () => {
   for (let d = 1; d <= 60; d++) {
-    const day = `2026-12-${String(((d - 1) % 28) + 1).padStart(2, '0')}`;
-    const p = pickDaily(`2026-01-${String(d).padStart(2, '0')}`);
+    const day = `2026-01-${String(d).padStart(2, '0')}`;
+    const p = pickDaily(day);
     assert.equal(p.length, 5);
     assert.equal(new Set(p).size, 5);
-    assert.ok(p.every((x) => x >= 1 && x <= BANNER_TOTAL));
-    assert.deepEqual(pickDaily(`2026-01-${String(d).padStart(2, '0')}`), p);
-    void day;
+    assert.ok(p.every((x) => ALL.includes(x)));
+    assert.deepEqual(pickDaily(day), p);
   }
 });
 
 test('pickDaily: ngày liền kề không dùng chung ảnh (còn đủ kho)', () => {
   for (let d = 1; d <= 28; d++) {
     const today = `2026-03-${String(d).padStart(2, '0')}`;
-    const yest = previousDay(today);
-    const a = new Set(pickDaily(yest));
-    for (const x of pickDaily(today)) assert.equal(a.has(x), false, `${today} trùng ${x} với ${yest}`);
+    const a = new Set(pickDaily(previousDay(today)));
+    for (const x of pickDaily(today)) assert.equal(a.has(x), false, `${today} trùng ${x}`);
   }
 });
 
@@ -29,6 +29,36 @@ test('pickDaily: đổi số ảnh 3–10, vẫn không trùng trong ngày', () 
     assert.equal(p.length, n);
     assert.equal(new Set(p).size, n);
   }
+});
+
+test('pickDaily: chỉ chọn trong kho đang bật (có ảnh tải lên, có ảnh gốc bị tắt)', () => {
+  const pool = [2, 5, 9, 15, 16, 17];
+  for (let d = 1; d <= 30; d++) {
+    const p = pickDaily(`2026-07-${String(d).padStart(2, '0')}`, 5, pool);
+    assert.equal(p.length, 5);
+    assert.equal(new Set(p).size, 5);
+    assert.ok(p.every((x) => pool.includes(x)));
+  }
+});
+
+test('pickDaily: kho nhỏ hơn số ảnh/ngày thì lấy hết kho', () => {
+  const p = pickDaily('2026-08-01', 7, [3, 15]);
+  assert.deepEqual([...p].sort((a, b) => a - b), [3, 15]);
+});
+
+test('activeSlots: ảnh gốc bật mặc định, tắt được, ảnh tải lên thêm vào và xóa mềm được', () => {
+  assert.deepEqual(activeSlots([]), ALL);
+  const rows = [
+    { slot: 4, is_active: false, removed: false },
+    { slot: 15, is_active: true, removed: false },
+    { slot: 16, is_active: false, removed: false },
+  ];
+  // Tham số thứ hai chỉ gồm ảnh tải lên đang bật (người gọi lọc trước)
+  const got = activeSlots(rows, [15]);
+  assert.ok(!got.includes(4));
+  assert.ok(got.includes(15));
+  assert.ok(!got.includes(16));
+  assert.ok(got.includes(14));
 });
 
 test('clampPerDay: kẹp 3–10, mặc định 5 khi không hợp lệ', () => {

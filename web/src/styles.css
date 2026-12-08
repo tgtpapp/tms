@@ -3124,3 +3124,19 @@ html .modal-back > .modal.modal {
 html .modal-back > .modal.modal.wide { max-width: 680px; }
 html .modal-back > .modal.modal.xwide { width: min(1500px, calc(100vw - 16px)); max-width: min(1500px, calc(100vw - 16px)); }
 html .modal-back > .modal.modal .modal-body { overflow: visible; }
+
+/* Băng ảnh giới thiệu (BannerSlider): đặt trên khung tên nhà xe ở màn Giới thiệu */
+.bn { position: relative; margin: 0 0 14px; user-select: none; -webkit-user-select: none; }
+.bn-view { position: relative; overflow: hidden; border-radius: 16px; aspect-ratio: 16 / 10; background: #f4f6f8; touch-action: pan-y; }
+.bn-track { display: flex; height: 100%; transition: transform .6s ease; will-change: transform; }
+.bn-slide { flex: 0 0 100%; height: 100%; }
+.bn-slide img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bn-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.9); color: #1f2937; font-size: 24px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; }
+.bn-nav:focus-visible, .bn-dots button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.bn-prev { left: 10px; }
+.bn-next { right: 10px; }
+.bn-dots { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+.bn-dots button { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: #cbd5e1; cursor: pointer; }
+.bn-dots button.on { background: #1f2937; transform: scale(1.2); }
+@media (max-width: 640px) { .bn-view { aspect-ratio: 16 / 11; } .bn-nav { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bn-track { transition: none; } }

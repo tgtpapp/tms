@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { type Dir } from '../lib/routes';
+import { BannerSlider } from '../components/BannerSlider';
 
 interface Route { id: string; name: string; name_ve: string | null; distance_km: number | null }
 interface Sched { route_id: string; direction: Dir; depart_time: string }
@@ -204,6 +205,7 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
 
   return (
     <div className="gt">
+      <BannerSlider day={new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })} name={brand?.name || 'Nhà xe'} />
       <section className="gt-hero">
         <div className="gt-hero-top">
           {brand?.logo ? <img className="gt-logo" src={brand.logo} alt="" /> : null}

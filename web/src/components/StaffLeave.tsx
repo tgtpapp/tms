@@ -88,7 +88,7 @@ function LeaveForm({ staff, all, fixed, edit, onClose, onSaved }: { staff: LvSta
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
   }
   return (
-    <Modal title={edit ? 'Sửa đơn nghỉ' : 'Thêm đơn nghỉ'} onClose={onClose}>
+    <Modal wide title={edit ? 'Sửa đơn nghỉ' : 'Thêm đơn nghỉ'} onClose={onClose}>
       <div className="form">
         <div className="grid2">
           {!fixed && (

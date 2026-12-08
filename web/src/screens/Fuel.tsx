@@ -407,7 +407,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
       {tab === 'cai' && <FuelSetup key={`${JSON.stringify(set)}${vehicles.length}`} set={set} vehicles={vehicles} canEdit={canEdit} onSaved={load} />}
 
       {f && (
-        <Modal title={f.report ? `Duyệt phiếu đổ dầu · ${f.report.who}` : f.id ? `Sửa phiếu · ${FUEL_KIND[f.kind].label}` : FUEL_KIND[f.kind].label} onClose={() => setF(null)}>
+        <Modal wide title={f.report ? `Duyệt phiếu đổ dầu · ${f.report.who}` : f.id ? `Sửa phiếu · ${FUEL_KIND[f.kind].label}` : FUEL_KIND[f.kind].label} onClose={() => setF(null)}>
           <div className="form">
             {f.report && <p className="small muted">Lái xe <b>{f.report.who}</b> gửi qua app. Kiểm tra số lít, số tiền, biển số với ảnh, sửa nếu cần rồi bấm Duyệt.</p>}
             <div className="grid2">

@@ -140,7 +140,7 @@ function Thread({ t: t0, me, canHandle, onClose }: { t: Ticket; me: string | nul
   const fix = (action: 'cap_quyen' | 'mo_khoa', perm?: string) => act(() => rpc('support_fix', { p_ticket: t.id, p_action: action, p_perm: perm ?? null }));
 
   return (
-    <Modal title={`Sự cố #${t.no}`} onClose={onClose}>
+    <Modal wide title={`Sự cố #${t.no}`} onClose={onClose}>
       {canHandle && t.created_by !== me && (
         <div className="support-info small">
           <div><b>Người gửi:</b> {t.reporter_name ?? 'Không rõ'}{t.reporter_phone && ` · ${t.reporter_phone}`}{t.channel === 'login' && ' · màn hình đăng nhập, chưa xác minh'}</div>

@@ -380,7 +380,7 @@ function UserItem(props: {
         </span>
       </div>
       {open && (
-        <Modal title={user.full_name} onClose={() => { setOpen(false); setPanel('none'); }} wide>
+        <Modal xwide title={user.full_name} onClose={() => { setOpen(false); setPanel('none'); }}>
           <div className="item-head">{name}{badge}</div>
           {chips}
           {actions}

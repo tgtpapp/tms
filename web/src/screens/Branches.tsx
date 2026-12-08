@@ -161,7 +161,7 @@ function PlaceRow(props: { place: Place; canEdit: boolean; onSave: (f: PlaceForm
 
   if (editing) {
     return (
-      <Modal title={`Sửa ${place.name}`} onClose={() => setEditing(false)}>
+      <Modal wide title={`Sửa ${place.name}`} onClose={() => setEditing(false)}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);

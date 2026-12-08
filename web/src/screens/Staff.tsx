@@ -677,7 +677,7 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
       </div>
       )}
       {cur1 && canOpenCur && (
-        <Modal wide title={`Hồ sơ ${cur1.full_name}`} onClose={() => { setOpen(null); setViewOnly(false); }}>
+        <Modal xwide title={`Hồ sơ ${cur1.full_name}`} onClose={() => { setOpen(null); setViewOnly(false); }}>
           <StaffDetail key={`${cur1.id}:${viewOnly}`} {...props} s={cur1} p={priv.find((x) => x.staff_id === cur1.id)} mine={cur1.user_id === myUserId} startEdit={!viewOnly} />
         </Modal>
       )}
@@ -847,7 +847,7 @@ function NormalizeJobs({ staff, priv, onClose, reload }: { staff: Staff[]; priv:
     onClose();
   }
   return (
-    <Modal title="Chuẩn hóa chức vụ, phòng ban" onClose={onClose}>
+    <Modal wide title="Chuẩn hóa chức vụ, phòng ban" onClose={onClose}>
       {plan.length === 0 ? <p className="muted">Không có chức vụ / phòng ban nào viết khác nhau, không cần chuẩn hóa.</p> : (
         <>
           <div className="nsx-tblw">
@@ -967,7 +967,7 @@ function StaffImport({ staff, priv, onClose, reload }: { staff: Staff[]; priv: S
   const sample = () => downloadXlsx('Mau nhap lai xe nhan vien', 'Lái xe & nhân viên', IMP_COLS.map((c) => c.label),
     [['Nguyễn Văn A', '0901234567', 'Lái xe', 'Lái xe', 'Đội xe', '01/03/2024', '12/05/1990', 'Nam', '', '', '', '', '']], [24, 13, 16, 11, 14, 14, 12, 9, 36, 36, 14, 26, 20]);
   return (
-    <Modal wide title="Nhập lái xe / nhân viên từ Excel" onClose={onClose}>
+    <Modal xwide title="Nhập lái xe / nhân viên từ Excel" onClose={onClose}>
       <div className="nsx-imp">
         <div className="actions">
           <label className="btn primary upload-btn">⬆ Chọn file Excel<input type="file" hidden accept=".xlsx,.xls,.csv" aria-label="Chọn file Excel nhân viên" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
@@ -1285,7 +1285,7 @@ function StaffAlerts(props: { staff: Staff[]; priv: StaffPrivate[]; docs: Doc[];
         {total > 0 && <b className="bell-n">{total > 99 ? '99+' : total}</b>}
       </button>
       {show && (
-        <Modal wide title={`Cảnh báo lái xe & nhân viên · ${people.length} người`} onClose={() => setShow(false)}>
+        <Modal xwide title={`Cảnh báo lái xe & nhân viên · ${people.length} người`} onClose={() => setShow(false)}>
           <ul className="alert-people">
             {people.map(({ s, items }) => (
               <li key={s.id}>

@@ -347,7 +347,7 @@ export function VehicleList(props: {
           </div>
         ))}
         {cur0 && (
-          <Modal wide title={`${canEdit ? 'Sửa' : 'Xem'} xe ${cur0.plate}`} onClose={() => setOpen(null)}>
+          <Modal xwide title={`${canEdit ? 'Sửa' : 'Xem'} xe ${cur0.plate}`} onClose={() => setOpen(null)}>
             <div className="sub"><StaffAvatar tenantId={props.tenantId} staffId={cur0.id} name={cur0.plate} canEdit={canEdit} dir="anh_xe" /></div>
             <VehicleDetail vehicle={cur0} {...props} canEdit={canEdit} />
             <VehicleProfile v={cur0} canEdit={canEdit} tenantId={props.tenantId} me={props.me} canSave={props.canArchive} />
@@ -462,7 +462,7 @@ function VehicleAlerts(props: { vehicles: Vehicle[]; docs: Doc[]; warnDays: numb
         {total > 0 && <b className="bell-n">{total > 99 ? '99+' : total}</b>}
       </button>
       {show && (
-        <Modal wide title={`Cảnh báo xe · ${list.length} xe`} onClose={() => setShow(false)}>
+        <Modal xwide title={`Cảnh báo xe · ${list.length} xe`} onClose={() => setShow(false)}>
           <ul className="alert-people">
             {list.map(({ v, items }) => (
               <li key={v.id}>

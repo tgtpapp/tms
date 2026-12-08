@@ -99,7 +99,7 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
   }
 
   return (
-    <Modal title="Bảng phân công & nghiệm thu an toàn" onClose={onClose}>
+    <Modal wide title="Bảng phân công & nghiệm thu an toàn" onClose={onClose}>
       <div className="form">
         <div className="grid2">
           <label>Từ ngày<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>

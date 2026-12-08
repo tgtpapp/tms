@@ -218,7 +218,7 @@ export function FuelReportCard({ tenantId, staffId, plates, shareFiles, onShareD
       )}
 
       {f && (
-        <Modal title="⛽ Báo đổ dầu" onClose={() => { if (!busy) setF(null); }}>
+        <Modal wide title="⛽ Báo đổ dầu" onClose={() => { if (!busy) setF(null); }}>
           <div className="form">
             <div className="grid2">
               <label>Biển số xe<input list="fr-plates" value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} /></label>

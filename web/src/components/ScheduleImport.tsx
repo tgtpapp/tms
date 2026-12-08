@@ -348,7 +348,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   };
 
   return (
-    <Modal wide title="Nhập điều hành xe (Vexere / Excel)" onClose={onClose}>
+    <Modal xwide title="Nhập điều hành xe (Vexere / Excel)" onClose={onClose}>
       <div className="form">
         <div>
           <b>Dán lịch từ Vexere</b>

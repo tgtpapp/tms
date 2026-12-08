@@ -4,7 +4,7 @@
 
 export const TAB_EXT_ID = 'ellhlfoiegcfiacmjpdnhjkacpnplinc';
 /** Bản tiện ích tối thiểu được dùng. Bản cũ hơn không báo lỗi chi tiết và có thể còn lỗi đã sửa: báo cài lại. Đổi cùng lúc với manifest.json. */
-export const TAB_EXT_MIN_VERSION = '1.2.33';
+export const TAB_EXT_MIN_VERSION = '1.2.34';
 
 /** So sánh số phiên bản dạng a.b.c; không có số thì coi là cũ */
 export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_MIN_VERSION): boolean {

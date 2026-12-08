@@ -152,6 +152,7 @@
   // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso
   async function openCalendarAndPick(inp, iso) {
     if (!inp) return false;
+    inp.focus();   // lịch kiểu jQuery UI mở khi ô nhận focus; click() không tạo focus
     inp.click();
     await sleep(400);
     if (!calendarHeader()) {
@@ -230,9 +231,11 @@
     let best = null;
     for (const cells of groups.values()) {
       const days = cells.map((c) => c.day);
-      if (cells.length >= 28 && cells.length <= 42 && cells.length % 7 === 0 && days.includes(1) && days.includes(28)) {
-        if (!best || cells.length > best.length) best = cells;
-      }
+      // Lưới một tháng: các số ngày liên tục 1..n (n = 28–31). Không đếm ô trống đầu / cuối tháng nên
+      // không dùng số ô chia hết cho 7 (tháng 12 có 31 số ô, không chia hết cho 7 nhưng vẫn là một lưới hợp lệ).
+      const mx = Math.max(...days);
+      const lien = mx >= 28 && mx <= 31 && days.length >= mx && Array.from({ length: mx }, (_, i) => i + 1).every((d) => days.includes(d));
+      if (lien && (!best || cells.length > best.length)) best = cells;
     }
     return best;
   }

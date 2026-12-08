@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TMS - Đọc lịch từ tab khác",
-  "version": "1.2.33",
+  "version": "1.2.34",
   "description": "Đọc bảng lịch / vé trên tab Vexere đang mở, nhập vào TMS. Nghe lệnh từ Hỏi AI trên điện thoại khi máy đang bật Chrome.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsCvgXvDKj7GRxCSJblftoIngvnF6iAa2aTWXjNnjX6zFmbOCCt2jgoMKHlPT2PPsFzRRxdthGdA5lV71HfQcc9/xwOLZvj7tKF2HL2uLjJrL1DNka6sB8lEEt0i7lF1OXYhz+r+AJkn7Jt3PP5jRQWVBKb+2dU9o1lsOBulG3tnlZLqKftGQXtso6DcrVyYMaJe30nVB2L/8OyEfmOG/GCtLdyHt9TOgeV3HNGDJLbZfZZKo0HgEmUC5RAVprRijW8aTxr7Pqi7bk8l80H91JYF4C6fpkRptsVGe8bUQv1eGTmxTwk4qEyQ7WOzcBK9XLsBH6Flt4HTlNX76fRoxcwIDAQAB",
   "minimum_chrome_version": "121",

@@ -237,6 +237,8 @@ function UserItem(props: {
   const { user, data, isSelf, canManage, scopeLabel, onChanged } = props;
   const toast = useToast();
   const [panel, setPanel] = useState<'none' | 'password' | 'role' | 'perm'>('none');
+  const [rowOpen, setRowOpen] = useState(false);   // bảng trên màn hẹp: mở các thao tác ngay dưới dòng
+  const narrow = useNarrow();
   const [newPassword, setNewPassword] = useState('');
   const [roleId, setRoleId] = useState('');
   const [scope, setScope] = useState('tenant');
@@ -351,9 +353,10 @@ function UserItem(props: {
         <td>{props.dept}</td>
         <td>{chips}</td>
         <td>{badge}</td>
-        {canManage && <td>{actions}</td>}
+        {canManage && <td>{narrow ? <button type="button" className="btn small" aria-expanded={rowOpen} aria-label={`Thao tác ${user.full_name}`} onClick={() => setRowOpen(!rowOpen)}>{rowOpen ? 'Đóng' : 'Thao tác'}</button> : actions}</td>}
       </tr>
-      {panel !== 'none' && <tr className="users-panel"><td colSpan={canManage ? 5 : 4}>{panels}</td></tr>}
+      {narrow && rowOpen && canManage && <tr className="users-panel"><td colSpan={5}>{chips}{actions}{panels}</td></tr>}
+      {!(narrow && rowOpen) && panel !== 'none' && <tr className="users-panel"><td colSpan={canManage ? 5 : 4}>{panels}</td></tr>}
     </>
   );
   // Dạng thẻ giống Lái xe & Nhân viên: bấm thẻ mở cửa sổ nhóm quyền và thao tác
@@ -435,4 +438,16 @@ function UserPerms(props: {
       {canPerm && <div className="actions"><button className="btn primary" disabled={busy || !value} onClick={() => void save()}>Lưu quyền {user.full_name}</button></div>}
     </div>
   );
+}
+
+/** Màn hình hẹp (điện thoại, tablet dọc): dùng để đổi bảng Người dùng sang nút Thao tác gọn. */
+function useNarrow(q = '(max-width: 1024px)'): boolean {
+  const [n, setN] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setN(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [q]);
+  return n;
 }

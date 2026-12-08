@@ -903,7 +903,7 @@ function TripSell(props: TripSellProps) {
         </div>
       )}
       {myHolds.length > 0 && bookingId && ckOpen && (
-        <Modal wide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setCkOpen(false)}>
+        <Modal xwide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setCkOpen(false)}>
         <Tabs tabs={['Thông tin chung']} />
         <Checkout trip={trip} holds={myHolds} bookingId={bookingId} stopName={stopName} from={from} to={to} bank={props.bank} ticketBase={ticketData}
                   segs={segs} fareOf={fareOf} onSegment={async (a, b) => { setFrom(a); setTo(b); await load(); }}
@@ -920,7 +920,7 @@ function TripSell(props: TripSellProps) {
         </Modal>
       )}
       {selected && !selected.id.startsWith('q:') && (
-        <Modal wide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setSelected(null)}>
+        <Modal xwide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setSelected(null)}>
         <TicketTabs bookingId={selected.booking_id} stopName={stopName}>
         <TicketDetail ticket={selected} booking={bookingOf(selected.booking_id)} stopName={stopName} otherTrips={props.otherTrips} bank={props.bank}
                       canOverride={props.canOverride} changeFee={props.changeFee}

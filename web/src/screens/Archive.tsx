@@ -484,7 +484,7 @@ function ArchiveDialog(props: {
     editI: 'Sửa hồ sơ', moveI: 'Chuyển hồ sơ', upload: d.k === 'upload' && d.replace ? 'Thay bản mới' : 'Tải hồ sơ lên', delF: 'Xóa thư mục', delI: 'Xóa hồ sơ',
   };
   return (
-    <Modal title={titles[d.k]} onClose={close}>
+    <Modal wide title={titles[d.k]} onClose={close}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); onSubmit(d); }}>
         {d.k === 'year' && <><label>Năm (4 chữ số)<input value={d.name} onChange={(e) => set({ name: e.target.value })} required /></label>{actions('Thêm năm')}</>}
         {d.k === 'folder' && (

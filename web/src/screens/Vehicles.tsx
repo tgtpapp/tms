@@ -185,7 +185,7 @@ function VehicleTypesSection(props: { types: VehicleType[]; seats: Seat[]; canEd
             {editId && <button type="button" className="btn link" onClick={() => { setEditId(null); setF(EMPTY); }}>Hủy sửa</button>}
           </div>
         </form>);
-        return editId ? <Modal title={'Sửa loại xe'} onClose={() => { setEditId(null); setF(EMPTY); }}>{form}</Modal> : form;
+        return editId ? <Modal wide title={'Sửa loại xe'} onClose={() => { setEditId(null); setF(EMPTY); }}>{form}</Modal> : form;
       })()}
       <section className="card">
         <div className="item-head">

@@ -108,7 +108,7 @@ export function ArchivePanel() {
         ))}
       </ul>
       {mv && (
-        <Modal title={`Xóa khỏi database: ${dmy(mv.from_on)} – ${dmy(mv.to_on)}`} onClose={() => setMv(null)}>
+        <Modal wide title={`Xóa khỏi database: ${dmy(mv.from_on)} – ${dmy(mv.to_on)}`} onClose={() => setMv(null)}>
           <div className="form">
             <table className="plist">
               <tbody>

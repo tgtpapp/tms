@@ -104,7 +104,7 @@ export function DocViewer({ title, name, mime, b64, onClose }: { title: string; 
     );
   }
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal xwide title={title} onClose={onClose}>
       <div className="doc-view">
         {pages.length ? (
           <button type="button" className="doc-thumb" onClick={openBig} aria-label="Xem lớn">

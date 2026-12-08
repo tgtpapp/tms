@@ -102,7 +102,7 @@ export function VehicleKmScreen({ perms }: { perms: Permissions }) {
       </section>
       <KmStats vehicles={vehicles} />
       {open && (
-        <Modal title={`Km từng ngày · ${vehicles.find((v) => v.id === open)?.plate ?? ''}`} onClose={() => setOpen(null)}>
+        <Modal wide title={`Km từng ngày · ${vehicles.find((v) => v.id === open)?.plate ?? ''}`} onClose={() => setOpen(null)}>
           <table className="plist">
             <thead><tr><th>Ngày</th><th>Km</th><th>Nguồn</th><th /></tr></thead>
             <tbody>
@@ -178,7 +178,7 @@ function KmImport({ vehicles, onClose, onDone }: { vehicles: Veh[]; onClose: () 
   }
 
   return (
-    <Modal wide title="Nhập báo cáo km từ GPS" onClose={onClose}>
+    <Modal xwide title="Nhập báo cáo km từ GPS" onClose={onClose}>
       <div className="form">
         <p className="small muted">Vào phần mềm GPS (Skysoft…), xuất báo cáo tổng hợp km theo ngày hoặc theo xe ra Excel rồi chọn file ở đây (.xls, .xlsx, .csv),
           hoặc bôi đen bảng trên trang báo cáo, sao chép rồi dán vào ô dưới.</p>

@@ -137,7 +137,7 @@ export function OrderIssue({ tripId, tenantId, me, onClose, onDone }: { tripId: 
   }
   if (printing) return <TransportOrderPrint data={printing} onClose={onClose} />;
   return (
-    <Modal title={orderNo ? `Lệnh vận chuyển ${orderNo}` : 'Cấp lệnh vận chuyển'} onClose={onClose}>
+    <Modal wide title={orderNo ? `Lệnh vận chuyển ${orderNo}` : 'Cấp lệnh vận chuyển'} onClose={onClose}>
       {!legs ? <p className="muted">Đang lấy lịch xếp xe…</p> : (
         <div className="form">
           <div className="grid2">

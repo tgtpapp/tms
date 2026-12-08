@@ -351,7 +351,7 @@ function Schedules(props: Ctx) {
                           {RULES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                         </select>
                         {r.day_rule === 'thu' && (
-                          <div className="chips tt-days">
+                          <div className="chips tt-days chips-rail">
                             {DAYS.map(([n, t]) => (
                               <button key={n} type="button" disabled={!canEdit} aria-pressed={r.days.includes(n)} className={r.days.includes(n) ? 'btn small primary' : 'btn small'}
                                       onClick={() => set(r.key, { days: r.days.includes(n) ? r.days.filter((x) => x !== n) : [...r.days, n].sort() })}>{t}</button>

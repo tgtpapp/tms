@@ -129,7 +129,7 @@ function StopsSection({ stops, canEdit, reload }: { stops: Stop[]; canEdit: bool
             {editId && <button type="button" className="btn link" onClick={() => { setEditId(null); setF(EMPTY_STOP); }}>Hủy sửa</button>}
           </div>
         </form>);
-        return editId ? <Modal title={'Sửa điểm dừng'} onClose={() => { setEditId(null); setF(EMPTY_STOP); }}>{form}</Modal> : form;
+        return editId ? <Modal wide title={'Sửa điểm dừng'} onClose={() => { setEditId(null); setF(EMPTY_STOP); }}>{form}</Modal> : form;
       })()}
       <ul className="list">
         {stops.filter((s) => showInactive || s.is_active).map((s) => (

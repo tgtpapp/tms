@@ -95,7 +95,7 @@ export function OrderPapers({ order, tenantId, me, onClose, onSaved }: {
 
   return (
     <>
-      <Modal wide title={`Biên bản · phiếu ${order.code} · ${order.plate}`} onClose={onClose}>
+      <Modal xwide title={`Biên bản · phiếu ${order.code} · ${order.plate}`} onClose={onClose}>
         <div className="bm-tabs" role="tablist">
           {TABS.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn small ${tab === k ? 'primary' : ''}`} onClick={() => setTab(k)}>{l}</button>

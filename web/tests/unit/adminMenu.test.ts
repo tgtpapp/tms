@@ -1,7 +1,7 @@
 // Kiểm thử Menu Admin: nhóm theo quyền, vai trò, phạm vi và tab dưới đáy. Chạy bằng `npm run test:unit`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bottomTabs, groupMenu, roleBadge, scopeLine, type MenuItemIn } from '../../src/lib/adminMenu.ts';
+import { bottomTabs, groupMenu, roleBadge, type MenuItemIn } from '../../src/lib/adminMenu.ts';
 
 const item = (key: string): MenuItemIn => ({ key, label: key, icon: 'x' });
 
@@ -34,11 +34,6 @@ test('roleBadge: ưu tiên ADMIN > QUẢN LÝ > LÁI XE > NHÂN VIÊN', () => {
   assert.equal(roleBadge({ isAdmin: false, canViewAll: true, isDriver: true }), 'QUẢN LÝ');
   assert.equal(roleBadge({ isAdmin: false, canViewAll: false, isDriver: true }), 'LÁI XE');
   assert.equal(roleBadge({ isAdmin: false, canViewAll: false, isDriver: false }), 'NHÂN VIÊN');
-});
-
-test('scopeLine: nối tên VP bằng " • ", bỏ khoảng trắng và tên rỗng', () => {
-  assert.equal(scopeLine(['VP Hố Nai', ' VP Vũng Tàu ', '', 'VP Biên Hòa']), 'VP Hố Nai • VP Vũng Tàu • VP Biên Hòa');
-  assert.equal(scopeLine([]), '');
 });
 
 test('bottomTabs: Menu luôn có; tab khác chỉ khi có quyền', () => {

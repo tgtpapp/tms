@@ -281,7 +281,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
           <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>
           {shareMsg && <p className="card error-text" role="alert">{shareMsg} <button type="button" className="btn small link" onClick={() => setShareMsg('')}>Đóng</button></p>}
-          {tab === 'menu' && <AdminMenu shown={shown} current={tab} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
+          {tab === 'menu' && <AdminMenu shown={shown} current={tab} tenantName={ctx.tenant_name ?? config.appName} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
                                         isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
                                         onOpen={(k) => { setTab(k as Tab); window.scrollTo({ top: 0 }); }}
                                         onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}

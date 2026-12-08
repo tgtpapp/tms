@@ -36,11 +36,6 @@ export function roleBadge(p: { isAdmin: boolean; canViewAll: boolean; isDriver: 
   return 'NHÂN VIÊN';
 }
 
-/** Dòng phạm vi: tên các văn phòng đang hoạt động lấy từ dữ liệu, nối bằng " • ". Rỗng thì không hiện. */
-export function scopeLine(names: string[]): string {
-  return names.map((s) => s.trim()).filter(Boolean).join(' • ');
-}
-
 /** Tab dưới đáy điện thoại. Menu luôn có; các tab khác chỉ hiện khi người dùng có quyền vào mục đó. */
 export const BOTTOM_TABS: MenuItemIn[] = [
   { key: 'vitri', label: 'Điều xe', icon: 'marker' },

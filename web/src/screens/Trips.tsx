@@ -1,6 +1,7 @@
 import { dirName } from '../lib/routes';
 import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
+import { focusFirstField, revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
@@ -424,6 +425,15 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   // Chạm vào thẻ chuyến (Dạng thẻ): popup thao tác nhanh Xếp xe / In lệnh
   const [tripMenu, setTripMenu] = useState<string | null>(null);
   const openTrip = open ? shown.find((t) => t.id === open) : undefined;
+  // Mở form xếp xe (Dạng thẻ: form nằm trong thẻ tuyến; Dạng bảng: form nằm trong popup, popup tự focus):
+  // cuộn tới form, làm nổi bật 2 giây, focus ô đầu tiên
+  useEffect(() => {
+    if (!open) return;
+    const form = document.querySelector<HTMLElement>('.rc-assign');
+    if (!form) return;
+    revealEdit(form);
+    focusFirstField(form);
+  }, [open]);
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const seatsOf = (typeId: string) => { const v = vtypes.find((x) => x.id === typeId); return v ? v.reg_seats + v.reg_berths : 0; };
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
@@ -534,7 +544,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <>
-          <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => setOpen(t.id)} />
+          <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setOpen(t.id); }} />
           {openTrip && openTrip.status === 'huy' && (
             <Modal title={`Chuyến đã hủy ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
                    onClose={() => setOpen(null)}>
@@ -583,7 +593,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const tap = canEdit && open !== t.id && (t.status === 'mo' || (i.huy && day >= today()));
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
-                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} onClick={() => setTripMenu(t.id)}>
+                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
+                              onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
                           <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>

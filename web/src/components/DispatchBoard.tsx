@@ -229,7 +229,7 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
                       const cung = !!hoverStaff && sid === hoverStaff;
                       return (
                         <button key={t.id} type="button" className={['dh-cell', t.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu', cung ? 'dh-cung' : ''].join(' ')}
-                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} disabled={!props.canEdit || (t.status !== 'mo' && t.status !== 'huy')} onClick={() => onOpen(t)}>
+                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} data-trip={t.id} disabled={!props.canEdit || (t.status !== 'mo' && t.status !== 'huy')} onClick={() => onOpen(t)}>
                           <span className="dh-top"><span className="dh-t">{hhmm(t.depart_at)}</span><span className="dh-ve"><b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span></span>
                           <span className="dh-pl">{v ? v.plate : '—'}</span>
                           <span className="dh-who" onMouseEnter={() => setHoverStaff(sid)} onMouseLeave={() => setHoverStaff(null)}>{who || '—'}</span>

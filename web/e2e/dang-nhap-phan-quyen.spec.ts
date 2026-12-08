@@ -679,6 +679,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
+  // Chạm vào thẻ chuyến → popup thao tác nhanh → Xếp xe
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('combobox', { name: /^Xe/ }).selectOption({ label: '51B-123.45' });
   await page.getByRole('combobox', { name: /^Lái xe 1/ }).selectOption({ index: 1 });
@@ -720,6 +722,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã lưu cấu hình lệnh vận chuyển')).toBeVisible();
   await mo(page, 'Điều hành');
   await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'In lệnh 07:00 Hố Nai – Vũng Tàu' }).click();
   // lệnh 4 lượt: lượt đi 1 là chuyến đang chọn (lấy theo lịch xếp), chỉnh tay giờ lượt về 1 rồi cấp
   await page.getByRole('button', { name: 'Chỉnh lượt' }).click();

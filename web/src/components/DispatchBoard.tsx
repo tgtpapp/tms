@@ -167,18 +167,15 @@ export function applyFilter<T extends BTrip>(trips: T[], f: Filter, groupRoutes:
   return rs ? trips.filter((t) => rs.includes(t.route_id)) : trips;
 }
 
-/** Dạng bảng: hàng = tuyến theo chiều, cột = giờ; ô = biển số | lái xe | vé đã bán / số ghế */
-export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
-  const { routes, trips, crew, vehicles, staff, onOpen } = props;
+/** Vé đã giữ / đã bán và số chỗ bán được của từng chuyến: một nguồn cho Dạng bảng và Dạng thẻ */
+export function useTripSeats(trips: BTrip[], enabled = true) {
   const [sold, setSold] = useState<Record<string, number>>({});
   const [cap, setCap] = useState<Record<string, number>>({});
-  // Rê chuột vào tên lái xe: các chuyến cùng lái xe đó được tô nổi bật
-  const [hoverStaff, setHoverStaff] = useState<string | null>(null);
   const ids = trips.map((t) => t.id).join(',');
   // tải lại số ghế khi loại xe của chuyến đổi (đổi xe khác sơ đồ, vd 16 chỗ → 29 chỗ), không chỉ khi danh sách chuyến đổi
   const typeKey = [...new Set(trips.map((t) => t.vehicle_type_id).filter(Boolean))].sort().join(',');
   useEffect(() => {
-    const list = ids ? ids.split(',') : [];
+    const list = enabled && ids ? ids.split(',') : [];
     if (!list.length) return;
     void supabase.from('seat_inventory').select('trip_id').in('trip_id', list).in('status', ['dat', 'da_tt', 'cho_xep']).then(({ data }) => {
       const m: Record<string, number> = {};
@@ -194,7 +191,16 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, typeKey]);
+  }, [ids, typeKey, enabled]);
+  return { sold, cap };
+}
+
+/** Dạng bảng: hàng = tuyến theo chiều, cột = giờ; ô = biển số | lái xe | vé đã bán / số ghế */
+export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
+  const { routes, trips, crew, vehicles, staff, onOpen } = props;
+  const { sold, cap } = useTripSeats(trips);
+  // Rê chuột vào tên lái xe: các chuyến cùng lái xe đó được tô nổi bật
+  const [hoverStaff, setHoverStaff] = useState<string | null>(null);
   const rowsKeys = [...new Set(trips.map((t) => `${t.route_id}|${t.direction}`))]
     .map((k) => { const [id, d] = k.split('|'); const r = routes.find((x) => x.id === id); return { k, r, d: d as Dir }; })
     .sort((a, b) => byPair(a.r?.name ?? '', a.d, b.r?.name ?? '', b.d));

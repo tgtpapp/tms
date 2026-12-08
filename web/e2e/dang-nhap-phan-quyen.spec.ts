@@ -32,8 +32,8 @@ async function moMenu(page: Page) {
 /** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
 async function mo(page: Page, name: string) {
   await moMenu(page);
-  // Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
-  await page.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
+  // Chỉ tìm trong các nhóm cố định (bỏ nhóm "Thường dùng" lặp lại mục). Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
+  await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
 }
 
 async function login(page: Page, phone: string, password: string) {

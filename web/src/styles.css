@@ -148,7 +148,8 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 /* Lệnh vận chuyển (A4) */
 /* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa, nền mờ phía sau */
 /* Cửa sổ xem trước / in: rộng tới 1100px (hoặc 96vw), đặt cách mép trên 6vh; nội dung cuộn bên trong, thanh tiêu đề dính trên cùng */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .45); overflow: auto; padding: 6vh 12px; }
+/* Không lớp mờ: nền sáng đặc để chữ phía sau không lọt qua khoảng trống quanh tờ giấy */
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: #f1f5f9; overflow: auto; padding: 6vh 12px; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 .lenh-bar { position: sticky; top: -6vh; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
@@ -410,7 +411,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 }
 
 /* Cắt ảnh chữ ký / con dấu */
-.crop-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .6); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.crop-overlay { position: fixed; inset: 0; z-index: 10000; background: transparent; display: flex; align-items: center; justify-content: center; padding: 12px; }
 .crop-card { background: var(--surface); color: var(--text); border-radius: var(--radius); padding: 16px; width: min(560px, 100%); max-height: 100%; overflow: auto;
   display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 40px -12px rgba(0, 0, 0, .4); }
 /* Kích thước ảnh theo màn hình (vw/vh), không theo % khung → ảnh luôn hiện, khung chọn khớp ảnh */
@@ -2362,7 +2363,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 /* Lớp phủ mờ nhẹ phía sau khung Hỏi AI khi mở (không nhận chuột: màn hình phía sau vẫn thao tác được) */
 .ai-scrim {
   position: fixed; inset: 0; z-index: 815;
-  background: rgba(15, 23, 42, .22);
+  background: transparent;
   pointer-events: none;
 }
 .ai-fab {
@@ -3106,9 +3107,9 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 .edit-flash { animation: editFlash 2s ease-out 1 both; }
 @keyframes editFlash { 0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .6); } 60% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .3); } 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); } }
 /* Lớp toàn màn hình mở từ trong popup (cắt ảnh, xem tài liệu, camera, lệnh, nhạc, thông báo cập nhật) nằm trên lớp phủ popup (9990) và thẻ (9995) */
-/* ===== 14. Popup / hộp thoại: thẻ căn giữa màn hình, nền trắng rõ, viền mỏng, bóng nhẹ; lớp phủ không blur (mục 1 trong 2 khối đầu) ===== */
+/* ===== 14. Popup / hộp thoại: thẻ nằm phía trên màn hình (cách đỉnh ~10%), ngang giữa, nền trắng rõ, viền mỏng, bóng nhẹ; lớp phủ không blur (mục 1 trong 2 khối đầu) ===== */
 html .modal-back > .modal.modal {
-  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9995;
+  position: fixed; top: clamp(12px, 10dvh, 120px); left: 50%; transform: translateX(-50%); z-index: 9995;
   width: calc(100% - 32px); max-width: 400px; height: auto; max-height: 80dvh; overflow-y: auto;
   border-radius: 18px; background: #ffffff; border: 1px solid rgba(15, 23, 42, .12);
   box-shadow: 0 12px 32px rgba(15, 23, 42, .16);

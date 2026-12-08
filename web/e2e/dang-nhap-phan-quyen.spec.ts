@@ -667,7 +667,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 5k. Điều hành: thêm nốt 07:00 → tự tạo chuyến; xếp xe + lái xe (có cảnh báo → ghi lý do)
   await mo(page, 'Điều hành');
   // Nhập lịch dán từ Vexere: đọc tuyến / giờ / xe / lái xe, xem trước (chưa có chuyến → tạo chuyến mới), không áp dụng
-  await page.getByRole('button', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
+  await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
+  await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
   const vxDay = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
   await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\n07:00\n51B-123.45\nNGUYỄN VĂN TÀI\n0% (0 vé: 0 ĐC, 0 T.t, 0 T)\tChưa XB\n`);
   await expect(page.getByText(/Đọc được 1 chuyến, 1 tuyến/)).toBeVisible();
@@ -678,6 +679,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
+  // Chạm vào thẻ chuyến → popup thao tác nhanh → Xếp xe
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('combobox', { name: /^Xe/ }).selectOption({ label: '51B-123.45' });
   await page.getByRole('combobox', { name: /^Lái xe 1/ }).selectOption({ index: 1 });
@@ -688,7 +691,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
   await expect(page.getByText('Đủ xe + lái', { exact: true })).toBeVisible();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
-  await page.getByRole('button', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
+  await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
+  await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
   await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ07:00\nChuyến bán véChuyến chở hàng\nGhế ngồi 14 chỗ\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
   await expect(page.getByText('Không có tài xế: sẽ xóa chuyến này', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^✔ Áp dụng các dòng đã chọn/ }).click();
@@ -718,6 +722,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã lưu cấu hình lệnh vận chuyển')).toBeVisible();
   await mo(page, 'Điều hành');
   await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'In lệnh 07:00 Hố Nai – Vũng Tàu' }).click();
   // lệnh 4 lượt: lượt đi 1 là chuyến đang chọn (lấy theo lịch xếp), chỉnh tay giờ lượt về 1 rồi cấp
   await page.getByRole('button', { name: 'Chỉnh lượt' }).click();
@@ -735,7 +740,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.lenh').getByText('51B-123.45')).toBeVisible();
   await expect(page.locator('.lenh').getByText('CÔNG TY TNHH MTV TƯỜNG GIA THỊNH PHÁT')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+  // Số lệnh nằm trong popup thao tác của chuyến (chạm thẻ chuyến)
+  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
   await expect(page.getByText(/Lệnh số 0700-\d{8}-345\/LVC-TGTP/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
 
   // 5m. Bán vé: gắn loại xe cho nốt → bán vé ngày mai ghế A01, thu tiền mặt, in vé, danh sách khách
   await mo(page, 'Điều hành');

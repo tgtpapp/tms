@@ -95,3 +95,9 @@ export function lunarText(iso: string): string {
   const l = lunarOf(iso);
   return `${l.day}/${l.month}${l.leap ? ' nhuận' : ''} năm ${canChiYear(l.year)}`;
 }
+
+/** Dòng âm lịch ngắn cho màn Điều hành: "ÂL 30/10 Bính Ngọ" */
+export function lunarShort(iso: string): string {
+  const l = lunarOf(iso);
+  return `ÂL ${l.day}/${l.month}${l.leap ? ' nhuận' : ''} ${canChiYear(l.year)}`;
+}

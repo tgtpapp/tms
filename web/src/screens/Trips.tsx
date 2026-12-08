@@ -423,6 +423,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   // Chạm vào thẻ chuyến (Dạng thẻ): popup thao tác nhanh Xếp xe / In lệnh
   const [tripMenu, setTripMenu] = useState<string | null>(null);
+  // Ô chuyến vừa chạm: popup thao tác neo sát ô đó
+  const [tripAnchor, setTripAnchor] = useState<HTMLElement | null>(null);
   const openTrip = open ? shown.find((t) => t.id === open) : undefined;
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const seatsOf = (typeId: string) => { const v = vtypes.find((x) => x.id === typeId); return v ? v.reg_seats + v.reg_berths : 0; };
@@ -583,7 +585,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const tap = canEdit && open !== t.id && (t.status === 'mo' || (i.huy && day >= today()));
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
-                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} onClick={() => setTripMenu(t.id)}>
+                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} onClick={(e) => { setTripAnchor(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
                           <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
@@ -610,7 +612,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         const ok = t.status === 'mo' && !!veh && !!mine.find((c) => c.role === 'lai_xe_1');
         const order = orders.find((o) => o.trip_id === t.id);
         return (
-          <Modal title={label} solid onClose={() => setTripMenu(null)}>
+          <Modal title={label} solid anchor={tripAnchor} onClose={() => setTripMenu(null)}>
             <p className="small">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
             <p className="muted small">Đến {hhmm(t.arrive_at)}{t.schedule_id ? '' : ' · chuyến tăng cường'}</p>
             {t.status === 'mo' && veh && seatsOf(veh.vehicle_type_id) > 30 && !mine.some((c) => c.role === 'phu_xe' && c.active) && (

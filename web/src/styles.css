@@ -3101,3 +3101,7 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
   /* Chừa đệm đáy đủ để nội dung cuối trang không bị thanh tab dưới che (thanh tab + khoảng hở) */
   .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+
+/* ===== 13. Popup neo ô bấm (thao tác chuyến Dạng thẻ): không lớp mờ, không chặn nền; đặt sát ô vừa chạm (vị trí tính trong Modal) ===== */
+html .modal-back.pop-anchor.pop-anchor { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; display: block; padding: 0; overflow: visible; }
+html .modal-back.pop-anchor > .modal { position: fixed; margin: 0; max-width: none; pointer-events: auto; }

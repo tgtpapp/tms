@@ -144,6 +144,46 @@ export function lenhLoi(raw?: string): string {
   return raw || 'Không đưa được lệnh vào hàng đợi.';
 }
 
+/** Máy văn phòng quá lâu không báo trực thì coi như không có máy nào nhận lệnh được */
+export const MAY_TRUC_MS = 90_000;
+
+export interface TrangThaiMay {
+  /** Có máy nào báo trực trong 90 giây gần đây không */
+  truc: boolean;
+  /** Số giây kể từ lần báo trực gần nhất, null khi chưa từng báo */
+  giay: number | null;
+  /** Lỗi gần nhất của máy đang trực (mất phiên, mất mạng…) — chỉ có khi máy báo trực mà lỗi */
+  loi: string | null;
+  version: string | null;
+}
+
+/**
+ * Đọc trạng thái máy văn phòng để biết trước có ai nhận lệnh hay không.
+ * Không đọc được (chưa chạy migration) thì trả null và mọi thứ chạy như cũ.
+ */
+export async function docTrangThaiMay(): Promise<TrangThaiMay | null> {
+  const { data, error } = await supabase
+    .from('extension_agents')
+    .select('last_seen, last_error, version')
+    .order('last_seen', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error || !data) return null;
+  const row = data[0] as { last_seen: string | null; last_error: string | null; version: string | null } | undefined;
+  if (!row?.last_seen) return { truc: false, giay: null, loi: null, version: null };
+  const giay = Math.max(0, Math.round((Date.now() - new Date(row.last_seen).getTime()) / 1000));
+  return { truc: giay * 1000 <= MAY_TRUC_MS, giay, loi: row.last_error, version: row.version };
+}
+
+/** Câu báo khi gửi lệnh mà không có máy văn phòng nào đang trực */
+export function mayKhongTrucText(t: TrangThaiMay | null): string {
+  const luc = t?.giay == null ? 'chưa lần nào' : t.giay < 120 ? `${t.giay} giây trước` : `${Math.round(t.giay / 60)} phút trước`;
+  const dau = t?.giay == null
+    ? 'Chưa có máy văn phòng nào bật tiện ích đọc tab Vexere.'
+    : `Máy văn phòng báo trực lần cuối ${luc}, hiện không có máy nào nhận lệnh.`;
+  const loi = t?.loi ? `\nLỗi gần nhất trên máy đó: ${t.loi}` : '';
+  return `${dau}${loi}\nMở Chrome trên máy văn phòng, kiểm tra tiện ích "TMS – Đọc lịch từ tab khác" đã bật và đã đăng nhập (bấm biểu tượng tiện ích để xem), rồi mở tab Vexere ở trang Điều hành xe. Sau đó gửi lại lệnh.`;
+}
+
 export const TAB_TIMEOUT_TEXT =
   'Chưa nhận được phản hồi sau 30 giây. Hãy kiểm tra máy tính văn phòng: Chrome đã mở chưa, tiện ích "TMS - Đọc lịch từ tab khác" đã bật và đã đăng nhập chưa, và tab Vexere đang mở đúng trang Điều hành xe chưa.';
 

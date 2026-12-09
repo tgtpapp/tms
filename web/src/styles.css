@@ -2402,8 +2402,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   height: min(540px, calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, .96);
-  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  background: var(--surface);
   color: var(--text);
   border: 1px solid rgba(15, 23, 42, .12);
   border-radius: 16px;
@@ -3218,3 +3217,40 @@ html .modal-back > .modal.modal .plist th { background: #f3f4fb !important; }
 html[data-mode='dark'] .modal-back > .modal.modal { background: #111a2e !important; }
 html[data-mode='dark'] .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) { background: #111a2e !important; }
 html[data-mode='dark'] .modal-back > .modal.modal .plist th { background: #16213a !important; }
+
+/* ===== 16. Khung Hỏi AI: nền đặc, không nhìn xuyên qua nội dung phía sau, và dòng trạng thái máy văn phòng.
+   Trước đây khung để trắng 96% + kính mờ nên chữ của màn Điều hành lọt qua, khó đọc. Nay nền đặc cho mọi giao diện. ===== */
+html .ai-panel {
+  background: #ffffff !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html[data-mode='dark'] .ai-panel { background: #111a2e !important; }
+
+/* Dòng trạng thái máy văn phòng (tiện ích đọc tab Vexere) ngay trên cụm nút lấy lịch.
+   Màn hẹp: không dùng flex của .ai-chips để chữ xuống dòng đầy đủ, không bị cắt. */
+.ai-chips-fixed:has(.ai-may-trangthai) { display: block; }
+.ai-chips-fixed .ai-may-trangthai { margin-bottom: 6px; }
+.ai-chips-fixed:has(.ai-may-trangthai) > .ai-chip,
+.ai-chips-fixed:has(.ai-may-trangthai) > .ai-date-row { display: inline-flex; margin: 0 6px 6px 0; }
+
+.ai-may-trangthai {
+  flex: 1 0 100%;
+  font-size: .78rem;
+  line-height: 1.35;
+  border-radius: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.ai-may-trangthai b { color: var(--text); font-weight: 700; }
+.ai-may-trangthai.truc { border-color: rgba(22, 163, 74, .45); background: rgba(22, 163, 74, .08); }
+.ai-may-trangthai.truc b { color: #15803d; }
+.ai-may-trangthai.nghi { border-color: rgba(217, 119, 6, .45); background: rgba(217, 119, 6, .08); }
+.ai-may-trangthai.nghi b { color: #b45309; }
+.ai-may-loi { color: #b91c1c; }
+html[data-mode='dark'] .ai-may-trangthai.truc { background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .5); }
+html[data-mode='dark'] .ai-may-trangthai.truc b { color: #4ade80; }
+html[data-mode='dark'] .ai-may-trangthai.nghi { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .5); }
+html[data-mode='dark'] .ai-may-trangthai.nghi b { color: #fbbf24; }
+html[data-mode='dark'] .ai-may-loi { color: #fca5a5; }

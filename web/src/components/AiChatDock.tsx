@@ -13,7 +13,10 @@ import {
   getFanpageStatus, listPendingInbox, queueAndSendInboxReply, sendDirectMessage,
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
-import { hintTuCau, isVexereTabRequest, runTabCommand, tabCmdResultText, tabCmdStatusText } from '../lib/tabCommand';
+import {
+  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, tabCmdResultText, tabCmdStatusText,
+  type TrangThaiMay,
+} from '../lib/tabCommand';
 
 interface Msg {
   id: string;
@@ -124,6 +127,9 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   // Mục Điều hành: nút cập nhật lịch vé luôn sẵn trên khung chat
   const vexereChip = screenKey === 'trips' ? VEXERE_CHIP : null;
   const [ngayChon, setNgayChon] = useState('');
+  // Trạng thái máy văn phòng (tiện ích đọc tab Vexere) để báo trước khi gửi lệnh
+  const [may, setMay] = useState<TrangThaiMay | null>(null);
+  const [mayDaDoc, setMayDaDoc] = useState(false);
   const selected = inbox.find((x) => x.id === selectedId) ?? null;
   const customerMessage = (selected?.message ?? manualMsg).trim();
   const messengerBusy = drafting || sending;
@@ -136,6 +142,20 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setSendCtxState(on);
     setSavedSendCtx(on);
   };
+
+  // Mục Điều hành: đọc trạng thái máy văn phòng để báo ngay khi không có máy nào trực.
+  // Làm mới mỗi 30 giây khi khung mở, vì máy văn phòng báo trực theo cùng nhịp đó.
+  useEffect(() => {
+    if (screenKey !== 'trips' || !open) return;
+    let huy = false;
+    const doc = async () => {
+      const t = await docTrangThaiMay();
+      if (!huy) { setMay(t); setMayDaDoc(true); }
+    };
+    void doc();
+    const nhac = setInterval(() => void doc(), 30_000);
+    return () => { huy = true; clearInterval(nhac); };
+  }, [screenKey, open]);
 
   // Kiểm tra trạng thái khóa trên server đúng 1 lần khi mở khung chat lần đầu (không gọi nền khi chưa dùng)
   useEffect(() => {
@@ -212,6 +232,15 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setBusy(true);
 
     if (viaTab || isVexereTabRequest(text)) {
+      // Không có máy văn phòng nào đang trực: báo rõ lý do ngay, không bắt người dùng chờ 30 giây
+      const t = await docTrangThaiMay();
+      setMay(t);
+      setMayDaDoc(true);
+      if (t && !t.truc) {
+        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: mayKhongTrucText(t), retryPrompt: text }]);
+        setBusy(false);
+        return;
+      }
       // Đọc tab Vexere trên máy văn phòng qua hàng đợi, không đi qua AI
       const slot = uid();
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
@@ -445,6 +474,27 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                 </label>
                 {vexereChip && (
                   <div className="ai-chips ai-chips-fixed">
+                    {mayDaDoc && may && (
+                      <div className={`ai-may-trangthai ${may.truc ? 'truc' : 'nghi'}`} role="status">
+                        {may.truc ? (
+                          <>
+                            <b>Máy văn phòng đang trực</b>
+                            {may.version && <span> (tiện ích {may.version})</span>}
+                            {may.loi && <span className="ai-may-loi"> — lỗi gần nhất: {may.loi}</span>}
+                          </>
+                        ) : (
+                          <>
+                            <b>Máy văn phòng không trực</b>
+                            <span>
+                              {may.giay == null
+                                ? ' — chưa lần nào bật tiện ích đọc tab Vexere.'
+                                : ` — báo lần cuối ${may.giay < 120 ? `${may.giay} giây` : `${Math.round(may.giay / 60)} phút`} trước.`}
+                            </span>
+                            <span> Bật Chrome và đăng nhập tiện ích trên máy văn phòng.</span>
+                          </>
+                        )}
+                      </div>
+                    )}
                     <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
                       {vexereChip.label}
                     </button>

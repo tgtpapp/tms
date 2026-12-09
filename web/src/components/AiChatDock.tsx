@@ -14,8 +14,8 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, tabCmdResultText, tabCmdStatusText,
-  type TrangThaiMay,
+  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, TAB_TIMEOUT_TEXT, tabCmdResultText,
+  tabCmdStatusText, type TrangThaiMay,
 } from '../lib/tabCommand';
 
 interface Msg {
@@ -232,15 +232,11 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setBusy(true);
 
     if (viaTab || isVexereTabRequest(text)) {
-      // Không có máy văn phòng nào đang trực: báo rõ lý do ngay, không bắt người dùng chờ 30 giây
+      // Đọc trạng thái máy trước khi gửi: nếu không có máy nào trực thì hết giờ sẽ báo đúng lý do.
+      // Vẫn gửi lệnh: tiện ích bản cũ chưa biết báo trực nhưng vẫn nhận được lệnh.
       const t = await docTrangThaiMay();
       setMay(t);
       setMayDaDoc(true);
-      if (t && !t.truc) {
-        setMsgs((prev) => [...prev, { id: uid(), role: 'error', text: mayKhongTrucText(t), retryPrompt: text }]);
-        setBusy(false);
-        return;
-      }
       // Đọc tab Vexere trên máy văn phòng qua hàng đợi, không đi qua AI
       const slot = uid();
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
@@ -251,7 +247,11 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
         (late) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]),
       );
       if (r.ok) patch(slot, (m) => ({ ...m, text: tabCmdResultText(r.result) }));
-      else patch(slot, (m) => ({ ...m, role: 'error', text: r.error, retryPrompt: text }));
+      else {
+        // Hết giờ mà biết máy văn phòng không trực: nói rõ máy báo lần cuối khi nào, thay câu chung chung
+        const loi = r.error === TAB_TIMEOUT_TEXT && t && !t.truc ? mayKhongTrucText(t) : r.error;
+        patch(slot, (m) => ({ ...m, role: 'error', text: loi, retryPrompt: text }));
+      }
       setBusy(false);
       return;
     }

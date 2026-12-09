@@ -76,5 +76,31 @@ select is(array(select c.relname::text from pg_class c join pg_namespace n on n.
 -- 10. Kho tệp không công khai
 select is(array(select id::text from storage.buckets where public order by 1), '{}'::text[], 'Không có bucket công khai');
 
+
+-- 11. Thư viện banner: chỉ người có quyền xem/cấu hình mới đọc được metadata và ảnh.
+select ok(exists (
+  select 1 from pg_policies
+  where schemaname = 'public' and tablename = 'banner_designs' and policyname = 'banner_designs_select'
+    and coalesce(qual, '') ~ 'current_tenant_id' and coalesce(qual, '') ~ 'has_permission'
+), 'Đọc thư viện thiết kế banner phải đúng nhà xe và có quyền');
+select ok(exists (
+  select 1 from pg_policies
+  where schemaname = 'storage' and tablename = 'objects' and policyname = 'banner_designs_obj_select'
+    and coalesce(qual, '') ~ 'current_tenant_id' and coalesce(qual, '') ~ 'has_permission'
+), 'Đọc ảnh thiết kế banner phải đúng nhà xe và có quyền');
+select ok(exists (
+  select 1 from pg_policies
+  where schemaname = 'public' and tablename = 'banner_designs' and policyname = 'banner_designs_insert'
+    and coalesce(with_check, '') ~ 'has_permission'
+) and exists (
+  select 1 from pg_policies
+  where schemaname = 'public' and tablename = 'banner_designs' and policyname = 'banner_designs_update'
+    and coalesce(qual, '') ~ 'has_permission' and coalesce(with_check, '') ~ 'has_permission'
+) and exists (
+  select 1 from pg_policies
+  where schemaname = 'public' and tablename = 'banner_designs' and policyname = 'banner_designs_delete'
+    and coalesce(qual, '') ~ 'has_permission'
+), 'Thêm / sửa / xóa thiết kế banner đều kiểm tra quyền');
+
 select * from finish();
 rollback;

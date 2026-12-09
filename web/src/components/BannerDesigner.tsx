@@ -8,6 +8,7 @@ import { autoPalette, autoTemplate, DESIGN_H, DESIGN_W, drawDesign, PALETTES, TE
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { KHO_BUCKET, type KhoDb } from './BannerKhoPanel';
+import { Infographic3DGenerator, type InfographicData } from './Infographic3DGenerator';
 
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -42,6 +43,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [note, setNote] = useState('');
+  const [infoData, setInfoData] = useState<InfographicData | undefined>(undefined);
 
   // Dữ liệu từ app: danh sách tuyến đang chạy và kho ảnh (ảnh tải lên có URL ký)
   useEffect(() => {
@@ -70,6 +72,59 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         }
       } catch (e) {
         if (alive) setNote(errMsg(e));
+      }
+    })();
+    return () => { alive = false; };
+  }, [tenantId]);
+
+  // Số liệu infographic: số xe theo loại, cự ly, số chuyến và giờ chạy hôm nay (giờ VN) từ app
+  useEffect(() => {
+    if (!tenantId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const today = todayVN();
+        // getUTCDay của 12:00 giờ VN cho đúng ngày VN; đổi sang ISO: T2=1 … CN=7
+        const dow = new Date(`${today}T12:00:00+07:00`).getUTCDay();
+        const isoDow = dow === 0 ? 7 : dow;
+        const [v, r, sc] = await Promise.all([
+          supabase.from('vehicles').select('vehicle_types(name, reg_seats)').eq('is_active', true).is('retired_on', null),
+          supabase.from('routes').select('code, distance_km').in('code', ['BHVT', 'HNVT']).eq('is_active', true),
+          supabase.from('schedules').select('direction, depart_time, days_of_week, valid_from, valid_to, routes(code)').eq('is_active', true),
+        ]);
+        if (!alive) return;
+        const next: InfographicData = {};
+        for (const row of (v.data ?? []) as { vehicle_types: { name: string; reg_seats: number } | { name: string; reg_seats: number }[] | null }[]) {
+          const vt = Array.isArray(row.vehicle_types) ? row.vehicle_types[0] : row.vehicle_types;
+          if (!vt) continue;
+          if (vt.name.toLowerCase().includes('tải')) next.xeTai = (next.xeTai ?? 0) + 1;
+          else if (vt.reg_seats === 16) next.xe16 = (next.xe16 ?? 0) + 1;
+          else if (vt.reg_seats === 29) next.xe29 = (next.xe29 ?? 0) + 1;
+        }
+        const km: Record<string, number> = {};
+        for (const x of (r.data ?? []) as { code: string; distance_km: number | null }[]) {
+          if (x.distance_km != null) km[x.code] = Number(x.distance_km);
+        }
+        next.bhKm = km.BHVT;
+        next.hnKm = km.HNVT;
+        type Sch = { direction: 'di' | 've'; depart_time: string; days_of_week: number[]; valid_from: string; valid_to: string | null; routes: { code: string } | { code: string }[] | null };
+        const byRoute: Record<string, { di: string[]; ve: string[] }> = { BHVT: { di: [], ve: [] }, HNVT: { di: [], ve: [] } };
+        for (const s of (sc.data ?? []) as Sch[]) {
+          const rt = Array.isArray(s.routes) ? s.routes[0] : s.routes;
+          if (!rt || !byRoute[rt.code]) continue;
+          if (s.valid_from > today || (s.valid_to && s.valid_to < today) || !s.days_of_week.includes(isoDow)) continue;
+          byRoute[rt.code][s.direction].push(s.depart_time.slice(0, 5));
+        }
+        const span = (xs: string[]) => (xs.length ? `${[...xs].sort()[0]} – ${[...xs].sort().at(-1)}` : undefined);
+        next.bhDi = byRoute.BHVT.di.length;
+        next.bhVe = byRoute.BHVT.ve.length;
+        next.hnDi = byRoute.HNVT.di.length;
+        next.hnVe = byRoute.HNVT.ve.length;
+        next.bhGio = span([...byRoute.BHVT.di, ...byRoute.BHVT.ve]);
+        next.hnGio = span([...byRoute.HNVT.di, ...byRoute.HNVT.ve]);
+        setInfoData(next);
+      } catch {
+        if (alive) setInfoData(undefined);
       }
     })();
     return () => { alive = false; };
@@ -211,6 +266,8 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         <canvas ref={canvas} className="bd-canvas" aria-label="Xem trước banner" />
         <p className="muted small">Kích thước {DESIGN_W}×{DESIGN_H}. Xem trước cập nhật ngay khi sửa.</p>
       </div>
+      <h3 className="bd-sub">Infographic nhà xe (3D)</h3>
+      <Infographic3DGenerator data={infoData} />
     </section>
   );
 }

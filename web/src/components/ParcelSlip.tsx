@@ -20,6 +20,8 @@ const KEY = 'tms.khoVe';
 const DOW = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const fmt = (iso: string, opt: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString('vi-VN', { timeZone: TZ, ...opt });
 const m = (n: number) => n.toLocaleString('vi-VN');
+// Số điện thoại 10 số hiển thị dạng 0931.641.641; số khác giữ nguyên
+const telFmt = (t: string) => { const x = t.replace(/\D/g, ''); return x.length === 10 ? `${x.slice(0, 4)}.${x.slice(4, 7)}.${x.slice(7)}` : t; };
 const dow = (iso: string) => DOW[new Date(new Date(iso).toLocaleString('en-US', { timeZone: TZ })).getDay()];
 
 export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: number }) {
@@ -39,8 +41,8 @@ export function ParcelSlip({ d, i = 0, n = 1 }: { d: SlipData; i?: number; n?: n
       {d.route && <div className="c gh8-route">{d.route}</div>}
       {row('Biển số xe', d.plate)}{row('Lái xe', d.driver)}{row('SĐT lái xe', d.driverPhone)}
       <div className="ve-line" />
-      <div className="gh8-pt"><small>GỬI</small><b>{d.from || '…………………'}</b><em>{[d.senderName, d.senderPhone && `SĐT: ${d.senderPhone}`].filter(Boolean).join(' · ')}</em></div>
-      <div className="gh8-pt"><small>NHẬN</small><b>{d.to || '…………………'}</b><em>{[d.receiverName, d.receiverPhone && `SĐT: ${d.receiverPhone}`].filter(Boolean).join(' · ')}</em></div>
+      <div className="gh8-pt"><small>GỬI</small><b>{d.from || '…………………'}</b>{d.senderName && <em>{d.senderName}</em>}{d.senderPhone && <strong className="gh8-tel">SĐT: {telFmt(d.senderPhone)}</strong>}</div>
+      <div className="gh8-pt"><small>NHẬN</small><b>{d.to || '…………………'}</b>{d.receiverName && <em>{d.receiverName}</em>}{d.receiverPhone && <strong className="gh8-tel">SĐT: {telFmt(d.receiverPhone)}</strong>}</div>
       <div className="ve-line" />
       <div className="gh8-it"><b>{d.description || '……………'}</b>
         <div className="t8r"><span>{d.packages} kiện{d.weight ? ` · ${d.weight} kg` : ''}</span><span>{d.value ? `Giá trị khai báo ${m(d.value)} đ` : ''}</span></div></div>

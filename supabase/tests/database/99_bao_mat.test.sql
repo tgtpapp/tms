@@ -31,11 +31,13 @@ select is(array(select p.tablename || '.' || p.policyname from pg_policies p
                 where p.schemaname = 'public' and ('anon' = any (p.roles) or 'public' = any (p.roles)) order by 1), '{}'::text[],
           'Không có chính sách RLS mở cho anon / public');
 
--- 4. Hàm SECURITY DEFINER (chạy bằng quyền chủ) phải cố định search_path (chống chiếm quyền qua đối tượng giả)
+-- 4. Hàm SECURITY DEFINER phải dùng search_path rỗng; event trigger hệ thống chỉ dùng pg_catalog.
+-- Không chỉ kiểm tra có cấu hình: search_path=public hoặc schema khác vẫn có thể bị giả mạo đối tượng.
 select is(array(select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                 where n.nspname in ('public', 'app') and p.prosecdef
-                  and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) x where x like 'search_path=%') order by 1), '{}'::text[],
-          'Hàm SECURITY DEFINER đều đặt search_path');
+                  and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) x
+                                  where x in ('search_path=""', 'search_path=pg_catalog')) order by 1), '{}'::text[],
+          'Hàm SECURITY DEFINER chỉ dùng search_path rỗng hoặc pg_catalog');
 
 -- 5. Khách chưa đăng nhập chỉ gọi được đúng các chữ ký RPC công khai đã duyệt.
 -- Không whitelist theo tên hàm: overload mới cùng tên cũng phải bị phát hiện.

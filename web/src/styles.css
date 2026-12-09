@@ -3276,3 +3276,48 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
   .bd-tpls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 380px) { .bd-tpls { grid-template-columns: minmax(0, 1fr); } }
+
+
+/* ===== Hoàn thiện trải nghiệm Giới thiệu nhà xe ===== */
+.gt { min-width: 0; }
+.bn { overflow: hidden; border-radius: 18px; }
+.bn-view {
+  aspect-ratio: 16 / 8.6;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, .10);
+  background: var(--surface-2);
+}
+.bn-slide img { transition: transform 5s ease; }
+.bn-slide[aria-hidden='false'] img { transform: scale(1.025); }
+.bn-nav { width: 42px; height: 42px; background: rgba(255,255,255,.94); color: #0f172a; }
+.bn-dots { gap: 7px; margin: 12px 0 4px; }
+.bn-dots button { width: 8px; height: 8px; transition: width .18s ease, background .18s ease; }
+.bn-dots button.on { width: 24px; border-radius: 99px; background: var(--primary); transform: none; }
+.bn-admin {
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); gap: 9px 12px;
+}
+.bn-admin select { min-height: 34px; background: var(--surface); color: var(--text); border-color: var(--line); }
+.bn-msg { flex-basis: 100%; color: var(--muted); }
+.gt-hero {
+  padding: clamp(16px, 3vw, 26px); border: 1px solid var(--line); border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 8%, var(--surface)), var(--surface) 62%);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .045);
+}
+.gt-hero-top { gap: 16px; align-items: center; }
+.gt-logo { width: clamp(58px, 9vw, 84px); height: clamp(58px, 9vw, 84px); object-fit: contain; border-radius: 16px; background: #fff; padding: 6px; box-shadow: 0 4px 14px rgba(15,23,42,.08); }
+.gt-name { letter-spacing: -.035em; line-height: 1.15; }
+.gt-tabs { display: flex; gap: 8px; padding: 5px 0 12px; overflow-x: auto; scrollbar-width: thin; }
+.gt-tabs button { flex: 0 0 auto; min-height: 40px; padding: 8px 16px; font-weight: 600; transition: background .16s ease, border-color .16s ease; }
+.gt-tabs button.on { box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 20%, transparent); }
+.gt-card { border-radius: 16px; }
+@media (max-width: 640px) {
+  .bn-view { aspect-ratio: 4 / 3; border-radius: 14px; }
+  .bn-slide img { transition: none; }
+  .gt-hero { border-radius: 14px; padding: 14px; }
+  .gt-tabs { margin-inline: -2px; }
+  .gt-tabs button { padding-inline: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bn-slide img, .bn-dots button, .gt-tabs button { transition: none !important; }
+}

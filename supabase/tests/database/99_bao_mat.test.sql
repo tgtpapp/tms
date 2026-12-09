@@ -37,13 +37,16 @@ select is(array(select n.nspname || '.' || p.proname from pg_proc p join pg_name
                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) x where x like 'search_path=%') order by 1), '{}'::text[],
           'Hàm SECURITY DEFINER đều đặt search_path');
 
--- 5. Khách chưa đăng nhập chỉ gọi được các hàm công khai đã duyệt (platform_initialized: màn hình khởi tạo lần đầu; qr_start: máy tính xin mã QR đăng nhập; login_policy: máy tính chỉ đăng nhập bằng QR)
-select is(array(select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+-- 5. Khách chưa đăng nhập chỉ gọi được đúng các chữ ký RPC công khai đã duyệt.
+-- Không whitelist theo tên hàm: overload mới cùng tên cũng phải bị phát hiện.
+select is(array(select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+                from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                 where n.nspname in ('public', 'app') and p.prokind = 'f'
                   and has_function_privilege('anon', p.oid, 'EXECUTE')
-                  and p.proname not in (select unnest(array['platform_initialized', 'qr_start', 'login_policy']))
+                  and (n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')')
+                      not in ('public.platform_initialized()', 'public.qr_start(p_name text)', 'public.login_policy(p_code text)')
                   and p.prorettype <> 'trigger'::regtype order by 1), '{}'::text[],
-          'anon chỉ gọi được hàm công khai đã duyệt');
+          'anon chỉ gọi được đúng chữ ký hàm công khai đã duyệt');
 
 -- 6. Hàm nội bộ svc_* chỉ cho service_role
 select is(array(select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace

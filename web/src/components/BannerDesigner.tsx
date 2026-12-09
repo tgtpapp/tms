@@ -219,7 +219,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     if (typeof saved.route === 'string') setRoute(saved.route);
     if (typeof saved.hotline === 'string') setHotline(saved.hotline);
     if (typeof saved.plate === 'string') setPlate(saved.plate);
-    toast('success', 'Đã mở thiết kế. Bạn có thể chỉnh sửa tiếp.');
+    toast('ok', 'Đã mở thiết kế. Bạn có thể chỉnh sửa tiếp.');
   }
 
   const tplName = TEMPLATES.find((t) => t.id === eff.tpl)?.name ?? '';

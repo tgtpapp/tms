@@ -117,13 +117,13 @@ update public.qr_logins set expires_at = now() - interval '1 second'
 where id = (current_setting('t.qr_expired')::jsonb ->> 'id')::uuid;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated","session_id":"11111111-0000-0000-0000-000000000004"}';
-select throws_ok($ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $, '42501', null, 'Thiết bị chưa duyệt không đồng ý QR được');
+select throws_ok($qr$ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $qr$, '42501', null, 'Thiết bị chưa duyệt không đồng ý QR được');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated","session_id":"11111111-0000-0000-0000-000000000001"}';
-select throws_ok($ select public.qr_approve((current_setting('t.qr_expired')::jsonb ->> 'id')::uuid, true) $, 'P0002', null, 'Mã QR hết hạn không thể được duyệt');
+select throws_ok($qr$ select public.qr_approve((current_setting('t.qr_expired')::jsonb ->> 'id')::uuid, true) $qr$, 'P0002', null, 'Mã QR hết hạn không thể được duyệt');
 select is(public.qr_info((current_setting('t.qr')::jsonb ->> 'id')::uuid) ->> 'name', 'Edge · Windows', 'Điện thoại thấy máy xin đăng nhập');
-select lives_ok($ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $, 'Điện thoại đồng ý');
+select lives_ok($ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $qr$, 'Điện thoại đồng ý');
 reset role;
 set local role service_role;
 select is(public.svc_qr_take((current_setting('t.qr')::jsonb ->> 'id')::uuid, 'sai') ->> 'status', 'khong_thay', 'Sai mã bí mật: không cấp');

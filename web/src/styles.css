@@ -3255,3 +3255,24 @@ html[data-mode='dark'] .ai-may-trangthai.nghi { background: rgba(245, 158, 11, .
 html[data-mode='dark'] .ai-may-trangthai.nghi b { color: #fbbf24; }
 html[data-mode='dark'] .ai-may-loi { color: #fca5a5; }
 .ai-may-tai { display: inline-block; margin-left: 6px; color: var(--primary); font-weight: 700; text-decoration: underline; }
+
+/* Banner studio: bố cục rõ ràng, thao tác nhanh và thân thiện trên điện thoại */
+.bd { gap: 18px; }
+.bd-form { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .05); }
+.bd-form h3 { font-size: 1.12rem; letter-spacing: -.02em; }
+.bd-quick-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.bd-tpls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bd-tpl { min-height: 48px; padding: 10px 12px; border-radius: 11px; transition: border-color .16s ease, background .16s ease, transform .16s ease; }
+.bd-tpl:hover:not(:disabled) { border-color: var(--primary); transform: translateY(-1px); }
+.bd-tpl.on { background: color-mix(in srgb, var(--primary) 9%, var(--surface)); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); font-weight: 700; }
+.bd-pal { gap: 10px; }
+.bd-sw { width: 36px; height: 36px; }
+.bd-preview { position: sticky; top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .05); }
+.bd-canvas { border-radius: 12px; }
+html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow: none; }
+@media (max-width: 760px) {
+  .bd-form { padding: 12px; }
+  .bd-preview { position: static; padding: 8px; }
+  .bd-tpls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) { .bd-tpls { grid-template-columns: minmax(0, 1fr); } }

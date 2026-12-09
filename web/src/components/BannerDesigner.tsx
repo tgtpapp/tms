@@ -317,25 +317,25 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
 
         <div className="bd-label">Ảnh xe</div>
         <select value={eff.slot ?? ''} disabled={auto} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">Tự chọn theo kho</option>
+          <option value="">Không dùng ảnh nền</option>
           {pool.map((s) => <option key={s} value={s}>Ảnh {s}{s > BUILTIN_SLOTS.length ? ' (tải lên)' : ''}</option>)}
         </select>
 
         <label className="bd-field">Tiêu đề
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input value={title} maxLength={90} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="bd-field">Khẩu hiệu / nội dung (mỗi dòng một ý ở kiểu Dịch vụ)
-          <textarea rows={3} value={slogan} onChange={(e) => setSlogan(e.target.value)} />
+          <textarea rows={3} maxLength={240} value={slogan} onChange={(e) => setSlogan(e.target.value)} />
         </label>
         <label className="bd-field">Tuyến
-          <input list="bd-routes" value={route} onChange={(e) => setRoute(e.target.value)} />
+          <input list="bd-routes" value={route} maxLength={100} onChange={(e) => setRoute(e.target.value)} />
           <datalist id="bd-routes">{routes.map((r) => <option key={r} value={r} />)}</datalist>
         </label>
         <label className="bd-field">Hotline
-          <input value={hotline} onChange={(e) => setHotline(e.target.value)} />
+          <input value={hotline} maxLength={32} onChange={(e) => setHotline(e.target.value)} />
         </label>
         <label className="bd-field">Biển số (tùy chọn)
-          <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="vd: 60H-126.63" />
+          <input value={plate} maxLength={20} onChange={(e) => setPlate(e.target.value)} placeholder="vd: 60H-126.63" />
         </label>
 
         {note ? <p className="muted small">{note}</p> : null}

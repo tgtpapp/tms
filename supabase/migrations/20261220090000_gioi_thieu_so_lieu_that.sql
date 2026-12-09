@@ -46,7 +46,7 @@ begin
           and s.valid_from <= (now() at time zone v_tz)::date
           and (s.valid_to is null or s.valid_to >= (now() at time zone v_tz)::date)
         where r.tenant_id = v_tid and r.is_active
-        group by r.id, r.name, r.distance_km) x), '[]'::jsonb)),
+        group by r.id, r.name, r.distance_km) x), '[]'::jsonb),
     'staff', jsonb_build_object(
       'lanes', (select count(*) from public.staff_members m where m.tenant_id = v_tid and m.is_active and m.position = 'lai_xe'),
       'crew',  (select count(*) from public.staff_members m where m.tenant_id = v_tid and m.is_active and m.position = 'phu_xe'),

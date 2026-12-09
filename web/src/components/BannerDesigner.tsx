@@ -45,6 +45,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const [plate, setPlate] = useState('');
   const [routes, setRoutes] = useState<string[]>([]);
   const [pool, setPool] = useState<number[]>([...BUILTIN_SLOTS]);
+  const [poolReady, setPoolReady] = useState(false);
   const [upUrls, setUpUrls] = useState<Record<number, string>>({});
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [photoSlot, setPhotoSlot] = useState<number | null>(null);
@@ -67,6 +68,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         const rows = (k.data ?? []) as KhoDb[];
         const upActive = rows.filter((x) => x.storage_path && !x.removed && x.is_active).map((x) => x.slot);
         setPool(activeSlots(rows as KhoRow[], upActive));
+        setPoolReady(true);
         const up = rows.filter((x) => x.storage_path && !x.removed && x.is_active);
         if (up.length) {
           const sg = await supabase.storage.from(KHO_BUCKET).createSignedUrls(up.map((x) => x.storage_path!), 3600);
@@ -78,7 +80,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
           if (alive) setUpUrls(m);
         }
       } catch (e) {
-        if (alive) setNote(errMsg(e));
+        if (alive) { setNote(errMsg(e)); setPoolReady(true); }
       }
     })();
     return () => { alive = false; };
@@ -136,6 +138,13 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     palette: auto ? autoPalette(day) : palette,
     slot: auto ? (pool.length ? pickDaily(day, 1, pool)[0] : null) : slot,
   };
+
+  // Thiết kế đã lưu có thể trỏ tới ảnh tải lên đã bị gỡ hoặc tắt. Chỉ kiểm tra sau khi kho tải xong.
+  useEffect(() => {
+    if (!poolReady || auto || slot == null || pool.includes(slot)) return;
+    setSlot(null);
+    setNote('Ảnh nền của thiết kế đã lưu không còn trong kho hoặc đã bị tắt. Đã chuyển sang nền mặc định; hãy chọn ảnh khác nếu cần.');
+  }, [poolReady, auto, slot, pool]);
 
   // Ảnh nền của kiểu đang dùng
   useEffect(() => {

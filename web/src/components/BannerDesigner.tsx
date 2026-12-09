@@ -47,6 +47,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const [pool, setPool] = useState<number[]>([...BUILTIN_SLOTS]);
   const [upUrls, setUpUrls] = useState<Record<number, string>>({});
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [photoSlot, setPhotoSlot] = useState<number | null>(null);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [note, setNote] = useState('');
   const [infoData, setInfoData] = useState<BannerInfoData | undefined>(undefined);
@@ -138,13 +139,15 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
 
   // Ảnh nền của kiểu đang dùng
   useEffect(() => {
-    if (eff.slot == null) { setPhoto(null); return; }
+    if (eff.slot == null) { setPhoto(null); setPhotoSlot(null); return; }
     const src = eff.slot <= BUILTIN_SLOTS.length ? bannerSrc(eff.slot) : upUrls[eff.slot];
-    if (!src) { setPhoto(null); return; }
+    if (!src) { setPhoto(null); setPhotoSlot(null); return; }
     let alive = true;
+    setPhoto(null);
+    setPhotoSlot(null);
     loadImg(src, eff.slot > BUILTIN_SLOTS.length)
-      .then((i) => { if (alive) { setPhoto(i); setNote(''); } })
-      .catch(() => { if (alive) { setPhoto(null); setNote('Không tải được ảnh nền, banner đang vẽ không có ảnh.'); } });
+      .then((i) => { if (alive) { setPhoto(i); setPhotoSlot(eff.slot); setNote(''); } })
+      .catch(() => { if (alive) { setPhoto(null); setPhotoSlot(null); setNote('Không tải được ảnh nền, banner đang vẽ không có ảnh.'); } });
     return () => { alive = false; };
   }, [eff.slot, upUrls]);
 
@@ -195,6 +198,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   }
 
   async function getDesignSnapshot() {
+    if (eff.slot != null && (!photo || photoSlot !== eff.slot)) return null;
     // Vẽ lại trên canvas riêng để không chụp nhầm khung preview cũ khi người dùng vừa sửa nội dung.
     try { await document.fonts?.load('800 40px "Be Vietnam Pro"'); } catch { /* dùng phông dự phòng */ }
     const snapshot = document.createElement('canvas');

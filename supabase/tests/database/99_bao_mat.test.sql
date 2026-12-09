@@ -168,5 +168,27 @@ select ok(exists (select 1 from pg_policies where schemaname = 'public' and tabl
                   and policyname = 'staff_pay_months_select' and qual ~ 'salary.view' and qual ~ 'is_my_staff'),
           'Quyền xem lương của quản lý và chính nhân viên đều được giữ');
 
+-- 14. Các SECURITY DEFINER dạng wrapper phải chuyển tiếp sang hàm nghiệp vụ có kiểm tra quyền/tenant.
+select ok(
+  position('public.save_transport_order' in pg_get_functiondef(to_regprocedure('public.issue_transport_order(uuid)'))) > 0
+  and position('app.can_issue_order' in pg_get_functiondef(to_regprocedure('public.save_transport_order(uuid,jsonb,jsonb)'))) > 0
+  and position('app.current_tenant_id' in pg_get_functiondef(to_regprocedure('public.save_transport_order(uuid,jsonb,jsonb)'))) > 0,
+  'Cấp lệnh vận chuyển luôn qua hàm kiểm tra quyền và nhà xe');
+select ok(
+  position('public.change_ticket' in pg_get_functiondef(to_regprocedure('public.move_ticket(uuid,uuid,text)'))) > 0
+  and position('sell.edit' in pg_get_functiondef(to_regprocedure('public.change_ticket(uuid,uuid,text,text)'))) > 0
+  and position('app.current_tenant_id' in pg_get_functiondef(to_regprocedure('public.change_ticket(uuid,uuid,text,text)'))) > 0,
+  'Di chuyển vé luôn qua hàm kiểm tra quyền bán vé và nhà xe');
+select ok(
+  position('app.archive_check' in pg_get_functiondef(to_regprocedure('public.archive_page(text,date,date,text,integer)'))) > 0
+  and position('app.archive_check' in pg_get_functiondef(to_regprocedure('public.archive_preview(date,date)'))) > 0
+  and position('app.is_tenant_owner' in pg_get_functiondef(to_regprocedure('app.archive_check(date,date)'))) > 0
+  and position('app.current_tenant_id' in pg_get_functiondef(to_regprocedure('app.archive_check(date,date)'))) > 0,
+  'Xem/chuyển dữ liệu lưu trữ chỉ dành cho chủ nhà xe đúng tenant');
+select ok(
+  position('app.current_tenant_id' in pg_get_functiondef(to_regprocedure('app.is_tenant_admin()'))) > 0
+  and position('auth.uid()' in pg_get_functiondef(to_regprocedure('app.is_tenant_admin()'))) > 0,
+  'Kiểm tra quản trị viên luôn giới hạn theo tài khoản và nhà xe hiện tại');
+
 select * from finish();
 rollback;

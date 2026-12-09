@@ -4,7 +4,7 @@
 import { sanitizeHtml } from './sanitize';
 import { TINH_MAC_DINH, congAnOf, phongCsgtOf } from './csgtUnits';
 import { rpc, supabase } from './supabase';
-import { boss, bossCol, company, signCol, type Boss, type Company, paperSig } from './profilePapers';
+import { boss, bossCol, company, signCol, type Boss, type Company, paperSig, BOSS_SIGN_IMG_CSS, BOSS_NAME_CSS } from './profilePapers';
 import { loadSigns, type Sign } from './signatures';
 import { TV_LY_DO, tvBlank, tvDonHtml, tvQdHtml, type TvPerson } from './resignation';
 import { nqDefaults, nqPages, nqQdHtml } from './laborRules';
@@ -275,13 +275,13 @@ export function fillFields(html: string, number: string, signed: string, title: 
 }
 /** Khối ký giám đốc theo mẫu GX: chức danh, dòng ký tên đóng dấu, con dấu, họ tên. */
 const GX_HINT = '(ký tên, đóng dấu, ghi rõ họ tên)';
-const docSign = (x: DocCtx, title: string, w: number) => signCol(title, GX_HINT, bossInner(x.boss), x.boss.gdName, x.boss.gd ?? null, w);
+const docSign = (x: DocCtx, title: string, w: number) => signCol(title, GX_HINT, bossInner(x.boss), x.boss.gdName, x.boss.gd ?? null, w, BOSS_NAME_CSS);
 /** Ô chữ ký giám đốc + con dấu (như bossCol) */
-const bossInner = (b: Boss) => `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="position:relative;max-height:70px;max-width:180px">` : ''}`;
+const bossInner = (b: Boss) => `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="${BOSS_SIGN_IMG_CSS}">` : ''}`;
 /** Đơn / quyết định thôi việc: dựng từ mẫu (snap = bản đưa vào khung sửa tự do: ảnh chữ ký, số văn bản thành ô {…}) */
 export function tvPage(which: 'don' | 'qd', number: string, signed: string, title: string, c: Content, x: DocCtx, snap = false): string {
   const p = x.person ?? tvBlank;
-  const sgBoss = signCol(esc(x.title.toUpperCase()), '(Ký tên, đóng dấu)', snap ? '{Chữ ký và dấu}' : bossInner(x.boss), x.boss.gdName, x.boss.gd ?? { img: null, hasName: false }, 50);
+  const sgBoss = signCol(esc(x.title.toUpperCase()), '(Ký tên, đóng dấu)', snap ? '{Chữ ký và dấu}' : bossInner(x.boss), x.boss.gdName, x.boss.gd ?? { img: null, hasName: false }, 50, BOSS_NAME_CSS);
   const sgMe = snap ? '{Chữ ký người làm đơn}' : p.sign?.img ? `<img src="${p.sign.img}" alt="" style="max-height:64px;max-width:190px">` : '';
   const o = { co: x.company.name, number: snap ? '{Số văn bản}' : number, signed, title, c, p, offSat: x.offSat, sgBoss, sgMe };
   return wrap(which === 'don' ? tvDonHtml(o) : tvQdHtml(o));
@@ -360,7 +360,7 @@ export function giayPage(which: 'xn' | 'gt', signed: string, c: Content, x: DocC
     line('Chức vụ', `<b>${esc(x.title)}</b>`),
   ].join('');
   // Khối ký giám đốc nằm bên phải: bảng rộng nửa trang, lề trái 50%, ô ký chiếm hết bảng
-  const sign = `<table style="width:50%;margin:10px 0 0 50%;border-collapse:collapse"><tr>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdSig, 100)}</tr></table>`;
+  const sign = `<table style="width:50%;margin:10px 0 0 50%;border-collapse:collapse"><tr>${signCol(esc(x.title.toUpperCase()), '(ký tên, đóng dấu, ghi rõ họ tên)', bossInner(bossX), gdName, gdSig, 100, BOSS_NAME_CSS)}</tr></table>`;
   const cccd = `${dots(p?.cccd, 16)} &nbsp; Cấp ngày: ${dd(p?.cccdOn)}; Nơi cấp: Cục CSQLHC về TTXH.`;
   const top = `${hdr}${title}${kinhGui}${co}`;
   if (which === 'xn') {

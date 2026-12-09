@@ -943,7 +943,7 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .ap-chip.state-het_han { background: #fee2e2; color: #b91c1c; } .ap-chip.state-sap_het { background: #fef3c7; color: #92400e; } .ap-chip.state-thieu { background: #f3f4f6; color: #374151; }
 @media (max-width: 600px) { .ap-items { padding-left: 0; } }
 /* Lý lịch hành nghề / lý lịch phương tiện: xem trước nằm trên cửa sổ hồ sơ */
-.lenh-overlay.paper-top { z-index: 10000; } /* trên cửa sổ hồ sơ (lớp phủ popup 9990) */
+/* Lớp phủ giấy tờ: z-index do lib/overlay.tsx đặt theo thứ tự mở (trên cửa sổ hồ sơ đang mở) */
 .paper-acts { flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
 /* Đóng BHXH & lương chuyển khoản theo tháng */
 .pay-bar { flex-wrap: wrap; align-items: flex-end; margin: 6px 0 10px; }

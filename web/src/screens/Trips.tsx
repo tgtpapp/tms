@@ -50,6 +50,8 @@ const addDays = (d: string, n: number) => {
 export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perms: Permissions }) {
   const toast = useToast();
   const canEdit = perms.has('trip.manage');
+  // Hủy / xóa chuyến cần ô quyền Xóa của Điều hành (trước đây chỉ cần bất kỳ quyền Điều hành nào)
+  const canCancel = perms.has('trip.delete');
   // nhập lịch Vexere / Excel: Điều hành: Sửa hoặc người được Cấp lệnh (nhân viên bán vé)
   const canImport = canEdit || perms.has('trip.edit') || perms.has('order.add');
   const [day, setDay] = useState(today());
@@ -179,7 +181,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const [issuing, setIssuing] = useState<string | null>(null);
   const printOrder = useCallback(async (t: Trip) => { setIssuing(t.id); }, []);
 
-  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canImport, ends, path, printOrder, reload: load,
+  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canCancel, canImport, ends, path, printOrder, reload: load,
     tenantId: account.tenant_id ?? '', canArchive: perms.has('archive.manage'), me: { id: account.user_id, name: account.full_name ?? '' } };
   return (
     <>
@@ -195,7 +197,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
 interface Ctx {
   tenantId: string; canArchive: boolean; me: { id: string | null; name: string };
   routes: Route[]; schedules: Schedule[]; trips: Trip[]; crew: Crew[]; vehicles: Vehicle[]; staff: Staff[]; licenses: License[];
-  orders: Order[]; vtypes: VType[]; canEdit: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
+  orders: Order[]; vtypes: VType[]; canEdit: boolean; canCancel: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
   reload: () => Promise<void>;
 }
 
@@ -393,7 +395,7 @@ function Schedules(props: Ctx) {
 const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
-  const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
+  const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, canCancel, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
@@ -410,6 +412,17 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
   const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
   const seats = useTripSeats(shown, view === 'ds');
+  // Hủy chuyến từ popup: chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được (database kiểm tra lại)
+  async function cancelTrip(t: Trip, label: string) {
+    if (!window.confirm(`Hủy chuyến ${label}?\nChuyến sẽ rời khỏi bảng điều hành.`)) return;
+    try {
+      await rpc('cancel_trip', { p_trip_id: t.id, p_reason: 'Điều hành hủy chuyến' });
+      toast('ok', `Đã hủy chuyến ${label}`);
+      await reload();
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
+  }
   async function setTripType(id: string, type: string) {
     if (!type) return;
     try {
@@ -620,10 +633,22 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         const lai = mine.find((c) => c.role !== 'phu_xe');
         const ok = t.status === 'mo' && !!veh && !!mine.find((c) => c.role === 'lai_xe_1');
         const order = orders.find((o) => o.trip_id === t.id);
+        // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
+        const veDaBan = seats.sold[t.id] ?? 0;
+        const xuatBen = !!t.departed_at;
+        const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (veDaBan === 0 && !order));
         return (
           <Modal title={label} solid onClose={() => setTripMenu(null)}>
             <p className="small">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
             <p className="muted small">Đến {hhmm(t.arrive_at)}{t.schedule_id ? '' : ' · chuyến tăng cường'}</p>
+            {xuatBen && t.status === 'mo' && !t.edit_unlocked_at && (
+              <p className="muted small">Đã tự ghi xuất bến lúc {hhmm(t.departed_at!)}. Sửa xe / lái / vé cần bấm Mở khóa.</p>
+            )}
+            {t.status === 'mo' && canCancel && !huyDuoc && xuatBen && (
+              <p className="small state-sap_het">
+                Không hủy được vì chuyến đã xuất bến{veDaBan ? ` và đã bán ${veDaBan} vé` : ''}{order ? ' và đã in lệnh vận chuyển' : ''}.
+              </p>
+            )}
             {t.status === 'mo' && veh && seatsOf(veh.vehicle_type_id) > 30 && !mine.some((c) => c.role === 'phu_xe' && c.active) && (
               <p className="small state-sap_het">Xe trên 30 chỗ chưa có nhân viên phục vụ (phụ xe)</p>
             )}
@@ -643,6 +668,9 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             <div className="actions">
               {t.status === 'mo' && <button type="button" className="btn primary" aria-label={`Xếp xe ${label}`} onClick={() => { setTripMenu(null); setOpen(t.id); }}>Xếp xe</button>}
               {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { setTripMenu(null); void printOrder(t); }}>In lệnh</button>}
+              {huyDuoc && (
+                <button type="button" className="btn small" aria-label={`Hủy chuyến ${label}`} onClick={() => { setTripMenu(null); void cancelTrip(t, label); }}>Hủy chuyến</button>
+              )}
               {t.status === 'huy' && day >= today() && canEdit && <Reopen tripId={t.id} reload={reload} onDone={() => setTripMenu(null)} />}
             </div>
           </Modal>
@@ -670,7 +698,7 @@ function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Prom
 }
 
 function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
-  const { trip, crew, vehicles, vtypes, staff, licenses, reload, onClose } = props;
+  const { trip, crew, vehicles, vtypes, staff, licenses, reload, onClose, canCancel } = props;
   const toast = useToast();
   const cur = (role: Crew['role']) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
   const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
@@ -780,7 +808,8 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
         <button type="button" className="btn small link" onClick={onClose}>Đóng</button>
         {locked && <button type="button" className="btn small" onClick={() => void setLock(true)}>Mở khóa sửa</button>}
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
-        {trip.status === 'mo' && !locked && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}
+        {/* Chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được: database kiểm tra lại điều kiện */}
+        {trip.status === 'mo' && canCancel && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}
       </div>
     </div>
   );

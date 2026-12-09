@@ -22,12 +22,14 @@ export function BannerAiPanel({ tenantId, onChanged, onClose }: { tenantId: stri
       supabase.from('banner_ai_log').select('id, created_at, status, run_by, slot, reason').eq('tenant_id', tenantId)
         .order('created_at', { ascending: false }).limit(10),
     ]);
+    if (st.error) throw st.error;
+    if (lg.error) throw lg.error;
     setEnabled(!!st.data?.ai_enabled);
     setCap(Number(st.data?.ai_monthly_cap ?? 30));
     setLogs((lg.data ?? []) as LogRow[]);
   }, [tenantId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load().catch((e) => setMsg(errMsg(e))); }, [load]);
 
   async function save(patch: { ai_enabled?: boolean; ai_monthly_cap?: number }) {
     setBusy('Đang lưu…'); setMsg('');

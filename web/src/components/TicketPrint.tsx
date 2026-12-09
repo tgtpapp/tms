@@ -1,5 +1,6 @@
 // Vé xe in máy in nhiệt khổ 80mm (mặc định) hoặc 58mm (máy in cầm tay). Mỗi ghế 1 vé.
 import { PrintHead } from './PrintHead';
+import { Overlay } from '../lib/overlay';
 import { printThermal } from '../lib/thermalPrint';
 import { ThermalInfo } from './ThermalInfo';
 import QRCode from 'qrcode';
@@ -104,6 +105,7 @@ export function TicketPrint({ data, onClose }: { data: TicketPrintData; onClose:
   }
 
   return (
+    <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Vé {data.code} · {data.tickets.length} ghế</b>
@@ -117,5 +119,6 @@ export function TicketPrint({ data, onClose }: { data: TicketPrintData; onClose:
         {data.tickets.map((_, i) => <TicketSlip key={i} data={data} i={i} qr={qr} />)}
       </div>
     </div>
+    </Overlay>
   );
 }

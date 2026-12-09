@@ -2,6 +2,7 @@
 //   1. Hợp đồng vận chuyển hành khách   2. Phụ lục 01 – Danh sách hành khách   3. Lệnh vận chuyển (xe hợp đồng)
 // Theo mẫu nhà xe gửi; chỗ app chưa lưu dữ liệu để dòng chấm ghi tay. Số lệnh: <số hợp đồng>/<năm>/LVC-<hậu tố>.
 import { useEffect, useRef, useState } from 'react';
+import { Overlay } from '../lib/overlay';
 import { signatureUrl } from '../lib/documents';
 import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
@@ -87,6 +88,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
   const quocHieu = <div className="c"><b className="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><div><b><u>Độc lập - Tự do - Hạnh phúc</u></b></div></div>;
 
   return (
+    <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>{docs.length === 1 ? `Hợp đồng ${docs[0].contract_no}` : `${docs.length} hợp đồng`}</b>
@@ -240,5 +242,6 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
         })}
       </div>
     </div>
+    </Overlay>
   );
 }

@@ -2,6 +2,7 @@
 import { sanitizeHtml } from '../lib/sanitize';
 import { useState } from 'react';
 import { Modal } from './Modal';
+import { Overlay } from '../lib/overlay';
 import { LogoPrefCheck } from './LogoPrefCheck';
 import { useBrand, watermarkPage } from '../lib/brand';
 import { useLogoPref } from '../lib/logoPref';
@@ -86,6 +87,7 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
 
   if (view) {
     return (
+      <Overlay>
       <div className="lenh-overlay">
         <div className="lenh-bar no-print">
           <b>{fmtDate(view.d.day)} · {view.d.rows.length} chuyến</b>
@@ -95,6 +97,7 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
         </div>
         <div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div>
       </div>
+      </Overlay>
     );
   }
 

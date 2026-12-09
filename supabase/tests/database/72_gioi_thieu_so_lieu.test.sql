@@ -21,8 +21,10 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated"}';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo nền tảng');
 select lives_ok($$ select public.create_tenant('nha-xe-gt', 'Nhà xe Giới thiệu') $$, 'Tạo nhà xe');
+select lives_ok($$ select public.create_tenant('nha-xe-trong', 'Nhà xe mới') $$, 'Tạo nhà xe thứ hai (chưa có dữ liệu)');
 reset role;
 insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-gt';
+insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-trong';
 
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000f2', (select v from t.ids where k = 'A'), '0900000011', 'Chủ nhà xe', 'owner') $$, 'Tài khoản chủ nhà xe');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000f4', (select v from t.ids where k = 'A'), '0900000012', 'Lái xe', 'staff') $$, 'Tài khoản nhân viên (chỉ xe của mình)');
@@ -43,11 +45,18 @@ select lives_ok($$ select public.save_staff(gen_random_uuid(), '{"full_name": "L
 select lives_ok($$ select public.save_staff(gen_random_uuid(), '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2024-01-01"}') $$, 'Lái xe 2');
 select lives_ok($$ select public.save_staff(gen_random_uuid(), '{"full_name": "Phụ Ba", "position": "phu_xe", "joined_on": "2024-01-01"}') $$, 'Phụ xe');
 select lives_ok($$ insert into public.branches (code, name) values ('PV-HN', 'Phòng vé Hố Nai'), ('LX', 'Phòng Lái Xe') $$, 'Chi nhánh (1 phòng vé)');
+-- Lịch chạy và cấu hình: bảng chỉ cho đọc từ trình duyệt (ghi qua hàm), nên dựng dữ liệu bằng quyền chủ
+reset role;
 select lives_ok($$ insert into public.schedules (route_id, direction, depart_time, valid_from) values
   ((select id from public.routes where code = 'HN-VT'), 'di', '05:30', app.local_today() - 1),
   ((select id from public.routes where code = 'HN-VT'), 'di', '13:00', app.local_today() - 1),
   ((select id from public.routes where code = 'HN-VT'), 've', '17:45', app.local_today() - 1) $$, 'Lịch chạy 3 nốt');
-select lives_ok($$ insert into public.tenant_settings (key, value) values ('gioi_thieu.them', '"Có phòng chờ máy lạnh tại bến."'::jsonb) $$, 'Nhà xe tự viết giới thiệu thêm');
+insert into public.tenant_settings (tenant_id, key, value) values ((select v from t.ids where k = 'A'), 'gioi_thieu.them', '"Có phòng chờ máy lạnh tại bến."'::jsonb);
+select is((select count(*)::int from public.tenant_settings where key = 'gioi_thieu.them'), 1, 'Nhà xe tự viết giới thiệu thêm');
+
+-- Trở lại quyền chủ nhà xe để kiểm số liệu
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000f2","role":"authenticated"}';
 
 -- Chủ nhà xe: số liệu đúng, chỉ tính mục đang dùng
 select is((select (public.company_overview() #>> '{vehicles,total}')::int), 3, 'Tổng xe: chỉ xe đang hoạt động');
@@ -78,7 +87,7 @@ select is((select count(*)::int from public.vehicles), 0, 'Nhưng danh sách xe 
 -- Nhà xe khác không lẫn số liệu sang
 reset role;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000f5', 'chusb@test.local');
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000f5', public.create_tenant('nha-xe-trong', 'Nhà xe mới'), '0900000013', 'Chủ nhà xe mới', 'owner') $$, 'Nhà xe thứ hai (chưa có dữ liệu)');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000f5', (select v from t.ids where k = 'B'), '0900000013', 'Chủ nhà xe mới', 'owner') $$, 'Chủ nhà xe thứ hai');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000f5","role":"authenticated"}';
 select is((select (public.company_overview() #>> '{vehicles,total}')::int), 0, 'Nhà xe chưa có xe: 0 xe (không lấy của nhà xe khác)');

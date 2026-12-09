@@ -184,7 +184,7 @@ const NHUONG_MS = 15_000;
 
 async function nextCommand(s) {
   const rows = await parse(await fetch(
-    `${CONFIG.url}/rest/v1/extension_commands?select=id,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
+    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
     { headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}` } },
   ));
   const cmd = rows?.[0];
@@ -236,8 +236,33 @@ async function readAndImport(s, hint) {
   throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(notFound.message).split(' [')[1] ?? ''}`);
 }
 
+/** Tải lại các tab Vexere đang mở (dùng khi trang treo / hiện dữ liệu cũ), rồi báo lại danh sách tab */
+async function lamMoiTab() {
+  const cands = candidateTabs(await chrome.tabs.query({}), 'vexere');
+  if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere rồi thử lại.');
+  const daLam = [];
+  for (const t of cands.slice(0, 2)) {
+    await chrome.tabs.reload(t.id);
+    daLam.push((t.title ?? 'Vexere').slice(0, 60));
+  }
+  // Chờ trang tải xong (tối đa 20 giây) để lệnh sau đọc được ngay
+  const end = Date.now() + 20_000;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    const now = await chrome.tabs.query({});
+    if (cands.every((c) => now.find((n) => n.id === c.id)?.status === 'complete')) break;
+  }
+  return { lam_moi: daLam.length, tab: daLam };
+}
+
 async function handle(s, cmd) {
   try {
+    if (cmd.kind === 'lam_moi_tab') {
+      const result = await lamMoiTab();
+      await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
+      await log(`Đã làm mới ${result.lam_moi} tab Vexere: ${result.tab.join('; ')}`);
+      return;
+    }
     const result = await readAndImport(s, cmd.hint || 'vexere');
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
     await log(result.chua_co_lich

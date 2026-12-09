@@ -124,6 +124,34 @@
     return ung.sort((a, b) => dt(a) - dt(b))[0] ?? null;
   }
 
+  // Dự phòng khi trang không có ô ngày bấm được: đổi chính tham số ngày ĐANG CÓ trên địa chỉ
+  // (Vexere ver2 giữ ngày trong ?d= / ?date= / ?ngay=…). Chỉ đổi tham số đã tồn tại và đang chứa một ngày,
+  // không tự thêm tham số lạ — thêm bừa có thể làm trang chuyển sang màn khác.
+  function urlVoiNgay(iso) {
+    const u = new URL(location.href);
+    const dat = (v) => /^\d{1,2}[./-]\d{1,2}[./-]\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '').trim());
+    let doi = false;
+    for (const [k, v] of [...u.searchParams.entries()]) {
+      if (!dat(v)) continue;
+      u.searchParams.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+      doi = true;
+    }
+    if (!doi) {
+      // Tham số ngày có thể nằm trong phần sau dấu # (trang một trang)
+      const raw = u.hash.replace(/^#/, '');
+      if (raw) {
+        const h = new URLSearchParams(raw);
+        for (const [k, v] of [...h.entries()]) {
+          if (!dat(v)) continue;
+          h.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+          doi = true;
+        }
+        if (doi) u.hash = '#' + h.toString();
+      }
+    }
+    return doi && u.href !== location.href ? u.href : null;
+  }
+
   // Mô tả ngắn những gì trang đang có, để lần sau báo lỗi là biết ngay cần bám vào đâu
   function moTaODA() {
     const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -404,6 +432,9 @@
     const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
     if (pageDate() !== dich) {
       if (!(await setToday(dich))) {
+        // Không bấm được ô ngày: nhờ tiện ích mở lại trang với địa chỉ có ngày đích rồi đọc lại
+        const urlMoi = urlVoiNgay(dich);
+        if (urlMoi) return problem('date_url', urlMoi);
         return problem('date_failed', `Không đổi được ngày trên trang Vexere sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại. Trang đang có — ${moTaODA()}.`);
       }
       await waitReady(() => pageDate() === dich);

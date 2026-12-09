@@ -59,6 +59,18 @@ async function ensureLoaded(tab) {
   throw fail('failed', 'Tab Vexere tải lại quá 30 giây. Bấm vào tab Vexere để trình duyệt tải xong rồi thử lại.');
 }
 
+/** Chờ tab tải xong (tối đa 25 giây) sau khi mở địa chỉ mới */
+async function waitComplete(tabId) {
+  const end = Date.now() + 25_000;
+  await new Promise((r) => setTimeout(r, 800));   // chờ tab kịp chuyển sang trạng thái loading
+  while (Date.now() < end) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return;
+    if (t.status === 'complete' && !t.discarded) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 /** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
 export async function readTab(tab, ngay) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
@@ -70,7 +82,20 @@ export async function readTab(tab, ngay) {
       args: [ngay ?? null],
       func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
     });
-    const res = r?.result;
+    let res = r?.result;
+    // Trang không có ô ngày bấm được: mở lại chính tab đó bằng địa chỉ có ngày đích rồi đọc lại một lần.
+    // Nhờ vậy việc lấy lịch không phụ thuộc vào giao diện ô chọn ngày của Vexere.
+    if (res?.error === 'date_url' && res.message) {
+      await chrome.tabs.update(t.id, { url: res.message });
+      await waitComplete(t.id);
+      await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
+      const [r2] = await chrome.scripting.executeScript({
+        target: { tabId: t.id },
+        args: [ngay ?? null],
+        func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
+      });
+      res = r2?.result;
+    }
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
     if (res.error) throw fail(res.error, res.message);   // trang Vexere không sẵn sàng (hết phiên, không đổi được ngày / tuyến)
     if (!res.text || !res.text.trim()) throw fail('no_table', EMPTY_MSG);

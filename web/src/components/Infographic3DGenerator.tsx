@@ -9,6 +9,10 @@ export interface InfographicData {
   bhVe?: number;
   hnDi?: number;
   hnVe?: number;
+  bhKm?: number;
+  hnKm?: number;
+  bhGio?: string;
+  hnGio?: string;
 }
 
 interface Props {
@@ -23,15 +27,11 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
   const [bgUrl, setBgUrl] = useState<string>("");
   const [loading, setLoading] = useState(false);
 
-  const xe16 = data?.xe16 ?? 10;
-  const xe29 = data?.xe29 ?? 4;
-  const xeTai = data?.xeTai ?? 1;
-  const tongXe = xe16 + xe29 + xeTai;
-
-  const bhDi = data?.bhDi ?? 16;
-  const bhVe = data?.bhVe ?? 14;
-  const hnDi = data?.hnDi ?? 4;
-  const hnVe = data?.hnVe ?? 4;
+  // Số liệu lấy từ app (BannerDesigner đọc và truyền vào). Chưa có thì hiện "—", không dùng số cứng.
+  const dash = (n: number | undefined) => (n === undefined ? "—" : String(n));
+  const tongXe = data ? (data.xe16 ?? 0) + (data.xe29 ?? 0) + (data.xeTai ?? 0) : undefined;
+  const bhGio = data?.bhGio ?? "—";
+  const hnGio = data?.hnGio ?? "—";
 
   const handleGenerateBg = async () => {
     setLoading(true);
@@ -174,10 +174,10 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
           </div>
 
           {/* Thẻ Đội xe */}
-          <Card title={`🚍 Đội xe (${tongXe} xe)`} style={{ left: 30, top: 130, width: 300 }}>
-            • Xe 16 chỗ: <b>{xe16} xe</b>
-            <br />• Xe 29 chỗ: <b>{xe29} xe</b>
-            <br />• Xe tải K200: <b>{xeTai} xe</b>
+          <Card title={`🚍 Đội xe (${dash(tongXe)} xe)`} style={{ left: 30, top: 130, width: 300 }}>
+            • Xe 16 chỗ: <b>{dash(data?.xe16)} xe</b>
+            <br />• Xe 29 chỗ: <b>{dash(data?.xe29)} xe</b>
+            <br />• Xe tải K200: <b>{dash(data?.xeTai)} xe</b>
           </Card>
 
           {/* Thẻ Thanh toán */}
@@ -188,16 +188,16 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
 
           {/* Thẻ Tuyến 1 */}
           <Card title="📍 Biên Hòa ➔ Vũng Tàu" style={{ right: 30, top: 130, width: 340 }}>
-            🛣️ Cự ly: 112 km
-            <br />🚌 {bhDi} chuyến đi - {bhVe} chuyến về
-            <br />⏰ 05:00 – 18:00
+            🛣️ Cự ly: {dash(data?.bhKm)} km
+            <br />🚌 {dash(data?.bhDi)} chuyến đi - {dash(data?.bhVe)} chuyến về
+            <br />⏰ {bhGio}
           </Card>
 
           {/* Thẻ Tuyến 2 */}
           <Card title="📍 Hố Nai ➔ Vũng Tàu" style={{ right: 30, top: 300, width: 340 }}>
-            🛣️ Cự ly: 120 km
-            <br />🚌 {hnDi} chuyến đi - {hnVe} chuyến về
-            <br />⏰ 06:00 – 18:00
+            🛣️ Cự ly: {dash(data?.hnKm)} km
+            <br />🚌 {dash(data?.hnDi)} chuyến đi - {dash(data?.hnVe)} chuyến về
+            <br />⏰ {hnGio}
           </Card>
 
           {/* Thẻ Điểm đón trả */}

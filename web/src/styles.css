@@ -2185,7 +2185,16 @@ table.cc { width: 100%; }
 .gt-bar-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gt-lock-btn { white-space: nowrap; }
 /* Khóa chống chạm (Giải trí): lớp phủ toàn màn hình, vuốt núm qua phải đủ 75% thanh để mở */
-.touch-lock { position: fixed; inset: 0; z-index: 2147483000; background: transparent; display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); box-sizing: border-box; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+/* Khung nhìn cao đúng phần nhìn thấy được (mobile / tablet luôn có thanh điều hướng của hệ điều hành ở đáy,
+   dùng 100vh thì thanh vuốt bị đẩy xuống dưới thanh đó). dvh bám phần nhìn thấy, trừ thêm vùng an toàn. */
+html { --tl-h: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+@supports (height: 100dvh) { html { --tl-h: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
+.touch-lock {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--tl-h); z-index: 2147483000;
+  background: transparent; display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px 16px 20px; box-sizing: border-box;
+  touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
 .tl-bottom { width: min(460px, 100%); box-sizing: border-box; text-align: center; touch-action: none; }
 .tl-track { position: relative; height: 64px; border-radius: 999px; background: rgba(255, 255, 255, .78); box-shadow: 0 2px 12px rgba(0, 0, 0, .22); overflow: hidden; touch-action: none; }
 .tl-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px 0 64px; box-sizing: border-box; font-size: 15px; font-weight: 700; color: #475467; text-align: center; line-height: 1.2; pointer-events: none; }
@@ -3171,8 +3180,14 @@ html .modal-back > .modal.modal .modal-body { overflow: visible; }
 /* Dòng mở của bảng Người dùng trên màn hẹp: các thao tác xuống dòng, không bị cắt */
 .users-tbl tr.users-panel td .actions { flex-wrap: wrap; }
 .users-tbl tr.users-panel td .actions .btn { white-space: normal; }
-/* Khóa chạm đang bật: ẩn toàn bộ thanh điều hướng (dưới điện thoại và thanh bên trên tablet) và nút Hỏi AI; dùng visibility để bố cục không đổi */
-body.tl-on .mtab-bar, body.tl-on .sidebar, body.tl-on .ai-fab, body.tl-on .ai-panel { visibility: hidden !important; }
+/* Khóa chạm đang bật: ẩn HẲN thanh điều hướng dưới (điện thoại), thanh bên (tablet / máy tính), thanh trên cùng,
+   nút Hỏi AI và mọi thanh dính đáy. Trước đây chỉ đặt visibility nên trên tablet / máy tính thanh bên và thanh trên
+   vẫn chiếm chỗ: thanh vuốt bị đẩy lên cao và vẫn thấy các thanh đó nằm dưới lớp khóa. */
+body.tl-on :is(.mtab-bar, .sidebar, .ai-fab, .ai-panel, .ai-dock, .topbar, .dt-foot, .dt-tabs, .pick-bar, .lenh-bar, .nb-head) {
+  display: none !important;
+}
+/* Thanh bên ẩn hẳn: nội dung dùng đủ bề ngang để không còn khoảng trống bên trái */
+body.tl-on .shell, body.tl-on .main { margin-left: 0 !important; padding-left: 0 !important; }
 
 /* Glassy sáng: ô tiêu đề ghim của bảng phải đặc (luật chung "th" nền 50% trong suốt làm nội dung cuộn lộ qua) */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .plist th,

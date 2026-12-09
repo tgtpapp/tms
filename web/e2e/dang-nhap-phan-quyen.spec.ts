@@ -1050,18 +1050,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('button', { name: 'Lưu lịch chạy' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Xếp xe/ })).toHaveCount(0);
 
-  // 6b. Khóa chạm ở Giải trí: lớp phủ trong suốt (không che tối màn hình), thanh vuốt nằm sát đáy cho dễ vuốt
+  // 6b. Khóa chạm ở Giải trí: lớp phủ trong suốt (không che tối màn hình), thanh vuốt nằm sát đáy cho dễ vuốt,
+  // và ẩn hẳn mọi thanh điều hướng (thanh dưới điện thoại, thanh bên + thanh trên của tablet / máy tính)
   await mo(page, 'Giải trí');
   await page.getByRole('button', { name: 'Khóa chạm' }).click();
   const khoa = page.getByRole('dialog', { name: 'Khóa chống chạm' });
   await expect(khoa).toBeVisible();
   const overlay = khoa;
   expect(await overlay.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  // Không còn thanh điều hướng nào chiếm chỗ dưới lớp khóa
+  for (const sel of ['.mtab-bar', '.sidebar', '.topbar', '.ai-fab', '.ai-dock']) {
+    await expect(page.locator(sel).first()).toBeHidden();
+  }
   const vh = page.viewportSize()!.height;
   const vw = page.viewportSize()!.width;
   const track = (await khoa.locator('.tl-track').boundingBox())!;
   const thumb = (await khoa.locator('.tl-thumb').boundingBox())!;
-  // thanh trượt ở nửa dưới màn hình, cách đáy một khoảng nhỏ
+  // thanh trượt ở nửa dưới màn hình, cách đáy một khoảng nhỏ (không bị đẩy lên cao)
   expect(track.y).toBeGreaterThan(vh * 0.6);
   expect(vh - (track.y + track.height)).toBeLessThan(120);
   expect(track.x + track.width).toBeLessThanOrEqual(vw);

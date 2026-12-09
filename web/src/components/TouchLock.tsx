@@ -18,7 +18,9 @@ export function TouchLock({ onUnlock }: { onUnlock: () => void }) {
   const [moving, setMoving] = useState(false);
   const [nhac, setNhac] = useState(false);
 
-  // Khi đang khóa: ẩn thanh điều hướng, thanh bên và nút Hỏi AI (xem CSS body.tl-on) để không còn nút nào lộ ra dưới lớp khóa
+  // Khi đang khóa: ẩn mọi thanh / nút điều hướng (xem CSS body.tl-on) để không còn nút nào lộ ra dưới lớp khóa.
+  // Phải ẩn bằng display, không chỉ visibility: máy tính / tablet màn rộng vẫn hiện thanh bên và thanh trên,
+  // nếu chỉ ẩn bằng visibility thì chúng vẫn chiếm chỗ, thanh vuốt bị đẩy lên cao.
   useEffect(() => {
     document.body.classList.add('tl-on');
     return () => document.body.classList.remove('tl-on');
@@ -95,7 +97,7 @@ export function TouchLock({ onUnlock }: { onUnlock: () => void }) {
             onPointerCancel={cancel}
           >»</div>
         </div>
-        <p className={`tl-nhac${nhac ? ' on' : ''}`} aria-live="polite">Vuốt qua phải để mở khóa</p>
+        <p className={`tl-nhac${nhac ? ' on' : ''}`} aria-live="polite">Vuốt núm sang hết bên phải để mở khóa</p>
       </div>
     </div>
   );

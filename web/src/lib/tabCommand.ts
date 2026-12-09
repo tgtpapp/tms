@@ -93,6 +93,12 @@ export function isVexereTabRequest(text: string): boolean {
   return hanh_dong && (nguon || lich_xe || lich_ngay);
 }
 
+/** Câu nhắn yêu cầu tải lại tab Vexere (không phân biệt dấu) */
+export function isLamMoiRequest(text: string): boolean {
+  const t = bo_dau(text);
+  return /(lam moi|tai lai|refresh|reload|f5)/.test(t) && /(vexere|tab|trang)/.test(t);
+}
+
 /** Câu trạng thái ngắn cho khung chat */
 export function tabCmdStatusText(s: TabCmdStatus): string {
   if (s === 'dang_xu_ly') return 'Máy văn phòng đã nhận lệnh, đang đọc tab Vexere…';
@@ -184,6 +190,9 @@ export function mayKhongTrucText(t: TrangThaiMay | null): string {
   return `${dau}${loi}\nMở Chrome trên máy văn phòng, kiểm tra tiện ích "TMS – Đọc lịch từ tab khác" đã bật và đã đăng nhập (bấm biểu tượng tiện ích để xem), rồi mở tab Vexere ở trang Điều hành xe. Sau đó gửi lại lệnh.`;
 }
 
+export const TAB_LAM_MOI_TIMEOUT_TEXT =
+  'Chưa nhận được phản hồi sau 30 giây. Máy văn phòng chưa làm mới được tab Vexere: kiểm tra Chrome đang mở, tiện ích đã bật và đã đăng nhập, tab Vexere đang mở.';
+
 export const TAB_TIMEOUT_TEXT =
   'Chưa nhận được phản hồi sau 30 giây. Hãy kiểm tra máy tính văn phòng: Chrome đã mở chưa, tiện ích "TMS - Đọc lịch từ tab khác" đã bật và đã đăng nhập chưa, và tab Vexere đang mở đúng trang Điều hành xe chưa.';
 
@@ -191,10 +200,13 @@ export const TAB_TIMEOUT_TEXT =
  * Xếp lệnh và chờ kết quả. onStatus báo khi đổi trạng thái.
  * Trả về kết quả hoặc thông điệp lỗi / hết giờ. Sau khi hết 30 giây vẫn theo dõi tiếp để báo kết quả muộn qua onLate.
  */
+export type TabCmdKind = 'doc_lich_tab' | 'lam_moi_tab';
+
 export function runTabCommand(
   hint: string,
   onStatus: (s: TabCmdStatus) => void,
   onLate: (text: string) => void,
+  kind: TabCmdKind = 'doc_lich_tab',
 ): Promise<{ ok: true; result: TabCmdResult } | { ok: false; error: string }> {
   return new Promise((resolve) => {
     let done = false;
@@ -207,6 +219,13 @@ export function runTabCommand(
       if (channel) void supabase.removeChannel(channel);
     };
     const finish = (row: CmdRow) => {
+      if (row.status === 'xong' && row.result && kind === 'lam_moi_tab') {
+        const r = row.result as unknown as { lam_moi?: number; tab?: string[] };
+        const text = `Đã làm mới ${r.lam_moi ?? 0} tab Vexere trên máy văn phòng${r.tab?.length ? `: ${r.tab.join('; ')}` : ''}. Giờ gửi lại lệnh lấy lịch.`;
+        const ok = { ok: true as const, result: { ngay: homNayIso(), moi: 0, da_co: 0, can_sua: [], khong_khop: [], loi: [] } as TabCmdResult };
+        if (!done) { done = true; stop(); resolve(ok); onLate(text); } else { onLate(text); stop(); }
+        return true;
+      }
       if (row.status === 'xong' && row.result) {
         const ok = { ok: true as const, result: row.result };
         window.dispatchEvent(new Event(LICH_DOI_EVENT));
@@ -224,7 +243,7 @@ export function runTabCommand(
     void (async () => {
       const { data, error } = await supabase
         .from('extension_commands')
-        .insert({ kind: 'doc_lich_tab', hint, status: 'cho' })
+        .insert({ kind, hint: hint.slice(0, 400), status: 'cho' })
         .select('id, status, result, error')
         .single();
       if (error || !data) {

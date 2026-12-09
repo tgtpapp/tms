@@ -89,18 +89,49 @@
   }
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
+  // Chữ là đúng một ngày đầy đủ: "09/12/2026", "9-12-2026", "2026-12-09"
+  const NGAY_CHU = /^\s*(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*$/;
+
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
-    // Ô chỉ đọc (readonly) vẫn tính: Vexere mới hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
+    // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
     const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
-      return !!toIso(i.value) && /ngay|date/.test(hint);
+      return NGAY_CHU.test(i.value ?? '') && /ngay|date|lich/.test(hint);
     });
     if (hinted.length) return hinted;
-    // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ (dd/mm/yyyy hoặc yyyy-mm-dd)
-    return cand.filter((i) => i.type === 'date' || /^\s*\d{2}[./-]\d{2}[./-]\d{4}\s*$|^\d{4}-\d{2}-\d{2}$/.test(i.value));
+    // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ
+    return cand.filter((i) => i.type === 'date' || NGAY_CHU.test(i.value ?? ''));
+  }
+
+  // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
+  // Chỉ xét phần phía trên bảng lịch để không nhặt nhầm ngày trong bảng chuyến.
+  function dateDisplay() {
+    const bang = document.querySelector('table');
+    const mep = bang ? bang.getBoundingClientRect().top : window.innerHeight * 0.7;
+    const ung = [];
+    for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
+      if (!visible(el) || el.children.length > 3) continue;
+      if (!NGAY_CHU.test(el.textContent ?? '')) continue;
+      if (el.getBoundingClientRect().top >= mep) continue;
+      const bam = el.closest('button, a, [role="button"]') || el;
+      if (!ung.includes(bam)) ung.push(bam);
+    }
+    // Khối nhỏ nhất (khối cha chứa cả trang cũng khớp chữ ngày nhưng diện tích rất lớn)
+    const dt = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+    return ung.sort((a, b) => dt(a) - dt(b))[0] ?? null;
+  }
+
+  // Mô tả ngắn những gì trang đang có, để lần sau báo lỗi là biết ngay cần bám vào đâu
+  function moTaODA() {
+    const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const ins = [...document.querySelectorAll('input')].filter(visible).slice(0, 6)
+      .map((i) => `${i.type || 'text'}[${or(i.value, 12)}|${or(i.placeholder, 10)}]`);
+    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && NGAY_CHU.test(el.textContent ?? ''))
+      .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${or(el.className, 16)}`);
+    return `ô nhập: ${ins.join(' ') || 'không có'}; khối chữ ngày: ${chu.join(' ') || 'không có'}`;
   }
 
   // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được
@@ -146,17 +177,21 @@
       await sleep(300);
       if (pageDate() === iso) return true;
     }
+    // Ô ngày là khối chữ (không phải ô nhập): bấm vào để mở lịch rồi chọn đúng ngày
+    const khoi = inp ? null : dateDisplay();
+    if (khoi) return openCalendarAndPick(khoi, iso);
     return openCalendarAndPick(inp, iso);
   }
 
   // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso
   async function openCalendarAndPick(inp, iso) {
     if (!inp) return false;
-    inp.focus();   // lịch kiểu jQuery UI mở khi ô nhận focus; click() không tạo focus
+    try { inp.focus(); } catch { /* khối div không nhận focus: bỏ qua */ }   // lịch jQuery UI mở khi ô nhận focus
     inp.click();
     await sleep(400);
     if (!calendarHeader()) {
-      const bieuTuong = inp.parentElement?.querySelector('button, [role="button"], svg, i');
+      const bieuTuong = inp.parentElement?.querySelector('button, [role="button"], svg, i')
+        ?? inp.querySelector('button, [role="button"], svg, i');
       if (bieuTuong) bieuTuong.click();
       await sleep(400);
     }
@@ -369,7 +404,7 @@
     const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
     if (pageDate() !== dich) {
       if (!(await setToday(dich))) {
-        return problem('date_failed', `Không tìm thấy ô chọn ngày trên trang Vexere để đổi sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại.`);
+        return problem('date_failed', `Không đổi được ngày trên trang Vexere sang ${vnDate(dich)}. Mở đúng trang Điều hành xe rồi thử lại. Trang đang có — ${moTaODA()}.`);
       }
       await waitReady(() => pageDate() === dich);
       if (onLoginPage()) return problem('login', LOGIN_MSG);

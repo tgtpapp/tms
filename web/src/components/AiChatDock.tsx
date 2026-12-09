@@ -14,8 +14,9 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, TAB_TIMEOUT_TEXT,
-  tabCmdResultText, tabCmdStatusText, type TrangThaiMay,
+  docTrangThaiMay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, runTabCommand,
+  TAB_LAM_MOI_TIMEOUT_TEXT, TAB_TIMEOUT_TEXT, tabCmdResultText, tabCmdStatusText,
+  type TabCmdKind, type TrangThaiMay,
 } from '../lib/tabCommand';
 import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
 
@@ -220,7 +221,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setBusy(false);
   }
 
-  async function send(rawText?: string, viaTab = false) {
+  async function send(rawText?: string, viaTab = false, kind: TabCmdKind = 'doc_lich_tab') {
     const text = (rawText ?? draft).trim();
     if (!text || busy) return;
     const history: AiTurn[] = msgs
@@ -232,7 +233,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     setMsgs((prev) => [...prev, { id: uid(), role: 'user', text }]);
     setBusy(true);
 
-    if (viaTab || isVexereTabRequest(text)) {
+    if (viaTab || kind === 'lam_moi_tab' || isVexereTabRequest(text) || isLamMoiRequest(text)) {
       // Đọc trạng thái máy trước khi gửi: nếu không có máy nào trực thì hết giờ sẽ báo đúng lý do.
       // Vẫn gửi lệnh: tiện ích bản cũ chưa biết báo trực nhưng vẫn nhận được lệnh.
       const t = await docTrangThaiMay();
@@ -242,15 +243,20 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
       const slot = uid();
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
       setMsgs((prev) => [...prev, { id: slot, role: 'assistant', text: tabCmdStatusText('cho') }]);
+      // Câu "làm mới tab Vexere" do người dùng gõ cũng chạy như nút bấm
+      const loai: TabCmdKind = kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
+      const hetGio = loai === 'lam_moi_tab' ? TAB_LAM_MOI_TIMEOUT_TEXT : TAB_TIMEOUT_TEXT;
       const r = await runTabCommand(
-        hintTuCau(text),
+        loai === 'lam_moi_tab' ? 'vexere' : hintTuCau(text),
         (st) => patch(slot, (m) => ({ ...m, text: tabCmdStatusText(st) })),
         (late) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]),
+        loai,
       );
-      if (r.ok) patch(slot, (m) => ({ ...m, text: tabCmdResultText(r.result) }));
-      else {
+      if (r.ok) {
+        patch(slot, (m) => ({ ...m, text: loai === 'lam_moi_tab' ? 'Đã làm mới tab Vexere trên máy văn phòng. Giờ gửi lại lệnh lấy lịch.' : tabCmdResultText(r.result) }));
+      } else {
         // Hết giờ mà biết máy văn phòng không trực: nói rõ máy báo lần cuối khi nào, thay câu chung chung
-        const loi = r.error === TAB_TIMEOUT_TEXT && t && !t.truc ? mayKhongTrucText(t) : r.error;
+        const loi = r.error === hetGio && t && !t.truc ? mayKhongTrucText(t) : r.error;
         patch(slot, (m) => ({ ...m, role: 'error', text: loi, retryPrompt: text }));
       }
       setBusy(false);
@@ -502,6 +508,15 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                     </button>
                     <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(VEXERE_MAI_CHIP.prompt, true)}>
                       {VEXERE_MAI_CHIP.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-chip"
+                      disabled={busy}
+                      title="Tải lại trang Vexere trên máy văn phòng khi trang bị treo hoặc hiện dữ liệu cũ"
+                      onClick={() => void send('Làm mới tab Vexere trên máy văn phòng', false, 'lam_moi_tab')}
+                    >
+                      Làm mới tab Vexere
                     </button>
                     <div className="ai-date-row">
                       <input

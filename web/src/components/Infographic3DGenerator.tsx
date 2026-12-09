@@ -167,16 +167,16 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data, brand }) => {
         </button>
       </div>
 
-      <label style={{ display: "grid", gap: 5, maxWidth: 720, fontSize: 13, color: "#475569" }}>
-        Mô tả bối cảnh riêng cho AI (không bắt buộc)
-        <textarea value={customPrompt} onChange={(e) => setCustomPrompt(e.target.value)} maxLength={500} rows={2}
+      <div style={{ display: "grid", gap: 7, maxWidth: 720, fontSize: 13, color: "#475569" }}>
+        <label htmlFor="infographic-custom-prompt">Mô tả bối cảnh riêng cho AI (không bắt buộc)</label>
+        <textarea id="infographic-custom-prompt" value={customPrompt} onChange={(e) => setCustomPrompt(e.target.value)} maxLength={500} rows={2}
           placeholder="Ví dụ: xe khách màu xanh chạy trên cao tốc ven biển lúc bình minh, phong cách quảng cáo cao cấp…"
           style={{ width: "100%", padding: "9px 11px", border: "1px solid #cbd5e1", borderRadius: 9, background: "#fff", resize: "vertical" }} />
         <button type="button" onClick={handleGenerateCustomBg} disabled={loading || !customPrompt.trim()}
           style={{ justifySelf: "start", padding: "9px 14px", background: "#4338ca", color: "#fff", border: 0, borderRadius: 9, fontWeight: 700, cursor: loading ? "wait" : "pointer" }}>
           ✦ Tạo nền theo mô tả
         </button>
-      </label>
+      </div>
       <label style={{ display: "grid", gap: 5, maxWidth: 520, fontSize: 13, color: "#475569" }}>
         Khẩu hiệu hiển thị trên infographic
         <input value={slogan} onChange={(e) => setSlogan(e.target.value)} maxLength={100}

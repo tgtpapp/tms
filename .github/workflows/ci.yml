@@ -281,6 +281,7 @@ jobs:
           supabase functions deploy tep --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy youtube --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy fanpage --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy banner-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   web:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).

@@ -190,5 +190,28 @@ select ok(
   and position('auth.uid()' in pg_get_functiondef(to_regprocedure('app.is_tenant_admin()'))) > 0,
   'Kiểm tra quản trị viên luôn giới hạn theo tài khoản và nhà xe hiện tại');
 
+-- 15. Các RPC quản lý tài khoản phải dùng chung guard kiểm tra quyền và tenant.
+select ok(
+  position('app.require_user_manager' in pg_get_functiondef(to_regprocedure('public.assign_role(uuid,uuid,text,uuid)'))) > 0
+  and position('app.require_user_manager' in pg_get_functiondef(to_regprocedure('public.set_user_permissions(uuid,text[],text[])'))) > 0
+  and position('app.require_user_manager' in pg_get_functiondef(to_regprocedure('public.set_user_status(uuid,text)'))) > 0,
+  'Gán vai trò, sửa quyền và khóa tài khoản đều qua guard quản lý người dùng');
+
+select ok(
+  position('user.edit' in pg_get_functiondef(to_regprocedure('app.require_user_manager(uuid)'))) > 0
+  and position('app.current_tenant_id' in pg_get_functiondef(to_regprocedure('app.require_user_manager(uuid)'))) > 0
+  and position('tenant_id = v_tid' in pg_get_functiondef(to_regprocedure('app.require_user_manager(uuid)'))) > 0,
+  'Guard quản lý người dùng kiểm tra quyền và người nhận thuộc đúng nhà xe');
+
+select ok(
+  position('app.my_tenant_permissions' in pg_get_functiondef(to_regprocedure('public.assign_role(uuid,uuid,text,uuid)'))) > 0
+  and position('app.my_tenant_permissions' in pg_get_functiondef(to_regprocedure('public.set_user_permissions(uuid,text[],text[])'))) > 0,
+  'Không thể cấp quyền vượt quá quyền đang có');
+
+select ok(
+  position('app.other_active_owner_exists' in pg_get_functiondef(to_regprocedure('public.set_user_status(uuid,text)'))) > 0
+  and position('p_user_id = auth.uid()' in pg_get_functiondef(to_regprocedure('public.set_user_status(uuid,text)'))) > 0,
+  'Không tự khóa tài khoản và không khóa chủ nhà xe cuối cùng');
+
 select * from finish();
 rollback;

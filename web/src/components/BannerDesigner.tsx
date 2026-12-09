@@ -167,6 +167,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     ? dailyCopy.titles[copyIndex] : title;
   const effectiveSlogan = auto && !slogan.trim()
     ? dailyCopy.slogans[dailyCopyIndex(day, dailyCopy.slogans.length)] : slogan;
+  const effectivePhoto = eff.slot != null && photoSlot === eff.slot ? photo : null;
 
   // Thiết kế đã lưu có thể trỏ tới ảnh tải lên đã bị gỡ hoặc tắt. Chỉ kiểm tra sau khi kho tải xong.
   useEffect(() => {
@@ -203,11 +204,11 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
       if (!alive) return;
       drawDesign(ctx, {
         template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title: effectiveTitle, slogan: effectiveSlogan, route, hotline, plate,
-        photo, logo,
+        photo: effectivePhoto, logo,
       });
     })();
     return () => { alive = false; };
-  }, [auto, eff.tpl, eff.palette, day, brand?.name, title, slogan, route, hotline, plate, photo, logo]);
+  }, [auto, eff.tpl, eff.palette, eff.slot, day, brand?.name, title, slogan, route, hotline, plate, photo, photoSlot, logo]);
 
   function tryAnotherDesign() {
     const choices = TEMPLATES.filter((t) => t.id !== eff.tpl);
@@ -234,18 +235,18 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     }
   }
 
-  function download() {
-    const c = canvas.current;
-    if (!c) return;
-    c.toBlob((b) => {
-      if (!b) { toast('error', 'Không xuất được ảnh'); return; }
-      const url = URL.createObjectURL(b);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `banner-${eff.tpl}-${day}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, 'image/png');
+  async function download() {
+    const snapshot = await getDesignSnapshot();
+    if (!snapshot) {
+      toast('error', eff.slot != null ? 'Ảnh nền chưa tải xong, vui lòng thử lại.' : 'Không tạo được ảnh PNG.');
+      return;
+    }
+    const url = URL.createObjectURL(snapshot.png);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `banner-${snapshot.template}-${day}.png`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function getDesignSnapshot() {
@@ -259,7 +260,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     if (!ctx) return null;
     drawDesign(ctx, {
       template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title: effectiveTitle, slogan: effectiveSlogan, route, hotline, plate,
-      photo, logo,
+      photo: effectivePhoto, logo,
     });
     const png = await new Promise<Blob | null>((resolve) => snapshot.toBlob(resolve, 'image/png'));
     if (!png) return null;

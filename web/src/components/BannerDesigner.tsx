@@ -8,6 +8,7 @@ import { autoPalette, autoTemplate, DESIGN_H, DESIGN_W, drawDesign, PALETTES, TE
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { KHO_BUCKET, type KhoDb } from './BannerKhoPanel';
+import { Infographic3DGenerator } from './Infographic3DGenerator';
 
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -211,6 +212,8 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         <canvas ref={canvas} className="bd-canvas" aria-label="Xem trước banner" />
         <p className="muted small">Kích thước {DESIGN_W}×{DESIGN_H}. Xem trước cập nhật ngay khi sửa.</p>
       </div>
+      <h3 className="bd-sub">Infographic nhà xe (3D)</h3>
+      <Infographic3DGenerator />
     </section>
   );
 }

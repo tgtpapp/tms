@@ -43,7 +43,10 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
         template: snap.template, palette: snap.palette, design: snap.design, image_path: path,
       });
       if (insert.error) {
-        await supabase.storage.from(BUCKET).remove([path]);
+        const cleanup = await supabase.storage.from(BUCKET).remove([path]);
+        if (cleanup.error) {
+          throw new Error(`${errMsg(insert.error)}. Đồng thời chưa dọn được ảnh tạm: ${errMsg(cleanup.error)}`);
+        }
         throw insert.error;
       }
       await refresh();
@@ -60,8 +63,11 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
       const del = await supabase.from('banner_designs').delete().eq('tenant_id', tenantId).eq('id', item.id);
       if (del.error) throw del.error;
       const file = await supabase.storage.from(BUCKET).remove([item.image_path]);
-      if (file.error) throw file.error;
       await refresh();
+      if (file.error) {
+        setMessage(`Đã xóa thiết kế khỏi thư viện, nhưng chưa xóa được tệp ảnh lưu trữ: ${errMsg(file.error)}`);
+        return;
+      }
       setMessage('Đã xóa thiết kế.');
     } catch (e) { setMessage(errMsg(e)); }
     finally { setBusy(false); }

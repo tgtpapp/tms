@@ -76,12 +76,20 @@ export function BannerKhoPanel({ tenantId, rows, onChanged, onClose }: {
         }
       } catch (e) {
         const cleanupErrors: string[] = [];
+        let removeUploadedFile = !inserted;
         if (inserted) {
           const row = await supabase.from('banner_kho').delete().eq('tenant_id', tenantId).eq('slot', nextSlot);
-          if (row.error) cleanupErrors.push(`không xóa được bản ghi ảnh mới: ${errMsg(row.error)}`);
+          if (row.error) {
+            // Giữ tệp nếu bản ghi vẫn còn, tránh để ảnh đang bật trỏ tới một tệp đã bị xóa.
+            cleanupErrors.push(`không xóa được bản ghi ảnh mới (đã giữ tệp để tránh liên kết bị hỏng): ${errMsg(row.error)}`);
+          } else {
+            removeUploadedFile = true;
+          }
         }
-        const file = await supabase.storage.from(KHO_BUCKET).remove([path]);
-        if (file.error) cleanupErrors.push(`không dọn được tệp ảnh mới: ${errMsg(file.error)}`);
+        if (removeUploadedFile) {
+          const file = await supabase.storage.from(KHO_BUCKET).remove([path]);
+          if (file.error) cleanupErrors.push(`không dọn được tệp ảnh mới: ${errMsg(file.error)}`);
+        }
         if (cleanupErrors.length) throw new Error(`${errMsg(e)}. Cần kiểm tra dọn dẹp: ${cleanupErrors.join('; ')}`);
         throw e;
       }

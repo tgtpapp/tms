@@ -102,5 +102,21 @@ select ok(exists (
     and coalesce(qual, '') ~ 'has_permission'
 ), 'Thêm / sửa / xóa thiết kế banner đều kiểm tra quyền');
 
+-- 12. Cấu hình AI banner không được đọc trực tiếp qua quyền SELECT toàn bảng.
+select ok(
+  has_column_privilege('authenticated', 'public.banner_settings', 'per_day', 'SELECT')
+  and has_column_privilege('authenticated', 'public.banner_settings', 'tenant_id', 'SELECT')
+  and not has_column_privilege('authenticated', 'public.banner_settings', 'ai_enabled', 'SELECT')
+  and not has_column_privilege('authenticated', 'public.banner_settings', 'ai_monthly_cap', 'SELECT'),
+  'Người dùng thường chỉ đọc số ảnh/ngày, không đọc trực tiếp cấu hình AI');
+select ok(
+  exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and p.proname = 'banner_ai_settings_get'
+            and p.prosecdef and pg_get_functiondef(p.oid) like '%has_permission%')
+  and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'banner_ai_settings_set'
+                and p.prosecdef and pg_get_functiondef(p.oid) like '%has_permission%'),
+  'RPC cấu hình AI banner chạy quyền kiểm tra settings.view/settings.edit');
+
 select * from finish();
 rollback;

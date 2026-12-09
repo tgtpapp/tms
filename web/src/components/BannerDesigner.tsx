@@ -9,6 +9,7 @@ import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { KHO_BUCKET, type KhoDb } from './BannerKhoPanel';
 import { Infographic3DGenerator } from './Infographic3DGenerator';
+import { BannerDesignLibrary } from './BannerDesignLibrary';
 import { buildBannerInfoData, type BannerInfoData } from '../lib/bannerInfo';
 
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -193,6 +194,34 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     }, 'image/png');
   }
 
+  async function getDesignSnapshot() {
+    const c = canvas.current;
+    if (!c) return null;
+    const png = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/png'));
+    if (!png) return null;
+    return {
+      title: title || brand?.name || 'Banner nhà xe',
+      template: eff.tpl,
+      palette: eff.palette,
+      png,
+      design: { auto, tpl: eff.tpl, palette: eff.palette, slot: eff.slot, title, slogan, route, hotline, plate },
+    };
+  }
+
+  function loadSavedDesign(value: Record<string, unknown>) {
+    const saved = value as { tpl?: TemplateId; palette?: number; slot?: number | null; title?: string; slogan?: string; route?: string; hotline?: string; plate?: string };
+    setAuto(false);
+    if (saved.tpl && TEMPLATES.some((t) => t.id === saved.tpl)) setTpl(saved.tpl);
+    if (typeof saved.palette === 'number' && saved.palette >= 0 && saved.palette < PALETTES.length) setPalette(saved.palette);
+    setSlot(typeof saved.slot === 'number' ? saved.slot : null);
+    if (typeof saved.title === 'string') setTitle(saved.title);
+    if (typeof saved.slogan === 'string') setSlogan(saved.slogan);
+    if (typeof saved.route === 'string') setRoute(saved.route);
+    if (typeof saved.hotline === 'string') setHotline(saved.hotline);
+    if (typeof saved.plate === 'string') setPlate(saved.plate);
+    toast('success', 'Đã mở thiết kế. Bạn có thể chỉnh sửa tiếp.');
+  }
+
   const tplName = TEMPLATES.find((t) => t.id === eff.tpl)?.name ?? '';
 
   return (
@@ -259,6 +288,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
       </div>
       <div className="bd-preview">
         <canvas ref={canvas} className="bd-canvas" aria-label="Xem trước banner" />
+        <BannerDesignLibrary tenantId={tenantId} getSnapshot={getDesignSnapshot} onLoad={loadSavedDesign} />
         <p className="muted small">Kích thước {DESIGN_W}×{DESIGN_H}. Xem trước cập nhật ngay khi sửa.</p>
       </div>
       <h3 className="bd-sub">Infographic nhà xe (3D)</h3>

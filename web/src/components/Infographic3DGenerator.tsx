@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import type { Brand } from "../lib/brand";
-import type { BannerInfoData, BannerRouteSummary, BannerVehicleGroup } from "../lib/bannerInfo";
+import type { BannerInfoData, BannerRouteSummary } from "../lib/bannerInfo";
 
 interface Props {
   data?: BannerInfoData;

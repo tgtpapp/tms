@@ -47,10 +47,10 @@ select lives_ok($$ select public.save_staff(gen_random_uuid(), '{"full_name": "P
 select lives_ok($$ insert into public.branches (code, name) values ('PV-HN', 'Phòng vé Hố Nai'), ('LX', 'Phòng Lái Xe') $$, 'Chi nhánh (1 phòng vé)');
 -- Lịch chạy và cấu hình: bảng chỉ cho đọc từ trình duyệt (ghi qua hàm), nên dựng dữ liệu bằng quyền chủ
 reset role;
-select lives_ok($$ insert into public.schedules (route_id, direction, depart_time, valid_from) values
-  ((select id from public.routes where code = 'HN-VT'), 'di', '05:30', app.local_today() - 1),
-  ((select id from public.routes where code = 'HN-VT'), 'di', '13:00', app.local_today() - 1),
-  ((select id from public.routes where code = 'HN-VT'), 've', '17:45', app.local_today() - 1) $$, 'Lịch chạy 3 nốt');
+select lives_ok($$ insert into public.schedules (tenant_id, route_id, direction, depart_time, valid_from) values
+  ((select v from t.ids where k = 'A'), (select id from public.routes where code = 'HN-VT'), 'di', '05:30', current_date - 1),
+  ((select v from t.ids where k = 'A'), (select id from public.routes where code = 'HN-VT'), 'di', '13:00', current_date - 1),
+  ((select v from t.ids where k = 'A'), (select id from public.routes where code = 'HN-VT'), 've', '17:45', current_date - 1) $$, 'Lịch chạy 3 nốt');
 insert into public.tenant_settings (tenant_id, key, value) values ((select v from t.ids where k = 'A'), 'gioi_thieu.them', '"Có phòng chờ máy lạnh tại bến."'::jsonb);
 select is((select count(*)::int from public.tenant_settings where key = 'gioi_thieu.them'), 1, 'Nhà xe tự viết giới thiệu thêm');
 

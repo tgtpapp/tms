@@ -129,5 +129,41 @@ select ok(
                 and p.prosecdef and pg_get_functiondef(p.oid) like '%has_permission%'),
   'RPC cấu hình AI banner chạy quyền kiểm tra settings.view/settings.edit');
 
+-- 13. Gộp RLS file_store: một permissive policy cho mỗi thao tác, vẫn giữ đủ quyền theo loại tệp.
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'file_store' and permissive = 'PERMISSIVE' and cmd = 'SELECT'), 1,
+          'file_store chỉ còn một permissive SELECT policy');
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'file_store' and permissive = 'PERMISSIVE' and cmd = 'INSERT'), 1,
+          'file_store chỉ còn một permissive INSERT policy');
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'file_store' and permissive = 'PERMISSIVE' and cmd = 'UPDATE'), 1,
+          'file_store chỉ còn một permissive UPDATE policy');
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'file_store' and permissive = 'PERMISSIVE' and cmd = 'DELETE'), 1,
+          'file_store chỉ còn một permissive DELETE policy');
+select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+                  and policyname = 'file_store_tenant' and permissive = 'RESTRICTIVE' and cmd = 'ALL'),
+          'file_store vẫn giữ restrictive policy cô lập tenant');
+select ok(
+  exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store' and policyname = 'file_store_select'
+          and qual ~ 'can_read_signature' and qual ~ 'can_read_company_file' and qual ~ 'can_read_documents'
+          and qual ~ 'fuel.view' and qual ~ 'vehicle.edit' and qual ~ 'is_my_staff')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store' and policyname = 'file_store_insert'
+              and with_check ~ 'can_write_avatar' and with_check ~ 'can_write_vehicle_photo'
+              and with_check ~ 'can_write_signature' and with_check ~ 'can_manage_documents'
+              and with_check ~ 'is_my_staff' and with_check ~ 'settings.edit')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store' and policyname = 'file_store_update'
+              and qual ~ 'can_write_avatar' and qual ~ 'can_write_vehicle_photo'
+              and qual ~ 'can_write_signature' and qual ~ 'is_my_staff' and qual ~ 'settings.edit'
+              and with_check ~ 'can_write_avatar' and with_check ~ 'can_write_vehicle_photo'
+              and with_check ~ 'can_write_signature' and with_check ~ 'is_my_staff' and with_check ~ 'settings.edit')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store' and policyname = 'file_store_delete'
+              and qual ~ 'can_write_avatar' and qual ~ 'can_write_vehicle_photo'
+              and qual ~ 'can_write_signature' and qual ~ 'settings.edit'),
+  'Các quyền theo loại tệp vẫn được giữ nguyên sau khi gộp');
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'staff_pay_months'
+           and permissive = 'PERMISSIVE' and cmd = 'SELECT'), 1,
+          'staff_pay_months chỉ còn một permissive SELECT policy');
+select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'staff_pay_months'
+                  and policyname = 'staff_pay_months_select' and qual ~ 'salary.view' and qual ~ 'is_my_staff'),
+          'Quyền xem lương của quản lý và chính nhân viên đều được giữ');
+
 select * from finish();
 rollback;

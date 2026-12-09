@@ -195,9 +195,18 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   }
 
   async function getDesignSnapshot() {
-    const c = canvas.current;
-    if (!c) return null;
-    const png = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/png'));
+    // Vẽ lại trên canvas riêng để không chụp nhầm khung preview cũ khi người dùng vừa sửa nội dung.
+    try { await document.fonts?.load('800 40px "Be Vietnam Pro"'); } catch { /* dùng phông dự phòng */ }
+    const snapshot = document.createElement('canvas');
+    snapshot.width = DESIGN_W;
+    snapshot.height = DESIGN_H;
+    const ctx = snapshot.getContext('2d');
+    if (!ctx) return null;
+    drawDesign(ctx, {
+      template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title, slogan, route, hotline, plate,
+      photo, logo,
+    });
+    const png = await new Promise<Blob | null>((resolve) => snapshot.toBlob(resolve, 'image/png'));
     if (!png) return null;
     return {
       title: title || brand?.name || 'Banner nhà xe',

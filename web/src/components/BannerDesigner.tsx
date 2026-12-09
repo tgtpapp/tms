@@ -73,37 +73,38 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const [note, setNote] = useState('');
   const [infoData, setInfoData] = useState<BannerInfoData | undefined>(undefined);
 
-  // Dữ liệu từ app: danh sách tuyến đang chạy và kho ảnh (ảnh tải lên có URL ký)
+  // Dữ liệu từ app: làm mới URL ảnh ký định kỳ để studio mở lâu không bị mất ảnh nền.
   useEffect(() => {
     if (!tenantId) return;
     let alive = true;
-    (async () => {
-      try {
-        const [r, k] = await Promise.all([
-          supabase.from('routes').select('name').eq('is_active', true).order('name'),
-          supabase.from('banner_kho').select('slot, storage_path, is_active, removed').eq('tenant_id', tenantId),
-        ]);
-        if (!alive) return;
-        setRoutes(((r.data ?? []) as { name: string }[]).map((x) => x.name));
-        const rows = (k.data ?? []) as KhoDb[];
-        const upActive = rows.filter((x) => x.storage_path && !x.removed && x.is_active).map((x) => x.slot);
-        setPool(activeSlots(rows as KhoRow[], upActive));
-        setPoolReady(true);
-        const up = rows.filter((x) => x.storage_path && !x.removed && x.is_active);
-        if (up.length) {
-          const sg = await supabase.storage.from(KHO_BUCKET).createSignedUrls(up.map((x) => x.storage_path!), 3600);
-          const m: Record<number, string> = {};
-          for (const x of sg.data ?? []) {
-            const row = up.find((y) => y.storage_path === x.path);
-            if (row && x.signedUrl) m[row.slot] = x.signedUrl;
-          }
-          if (alive) setUpUrls(m);
-        }
-      } catch (e) {
-        if (alive) { setNote(errMsg(e)); setPoolReady(true); }
+    const loadPool = async () => {
+      const [r, k] = await Promise.all([
+        supabase.from('routes').select('name').eq('is_active', true).order('name'),
+        supabase.from('banner_kho').select('slot, storage_path, is_active, removed').eq('tenant_id', tenantId),
+      ]);
+      if (r.error) throw r.error;
+      if (k.error) throw k.error;
+      if (!alive) return;
+      setRoutes(((r.data ?? []) as { name: string }[]).map((x) => x.name));
+      const rows = (k.data ?? []) as KhoDb[];
+      const up = rows.filter((x) => x.storage_path && !x.removed && x.is_active);
+      const upActive = up.map((x) => x.slot);
+      setPool(activeSlots(rows as KhoRow[], upActive));
+      setPoolReady(true);
+      if (!up.length) { setUpUrls({}); return; }
+      const sg = await supabase.storage.from(KHO_BUCKET).createSignedUrls(up.map((x) => x.storage_path!), 3600);
+      if (sg.error) throw sg.error;
+      const m: Record<number, string> = {};
+      for (const x of sg.data ?? []) {
+        const row = up.find((y) => y.storage_path === x.path);
+        if (row && x.signedUrl) m[row.slot] = x.signedUrl;
       }
-    })();
-    return () => { alive = false; };
+      if (alive) setUpUrls(m);
+    };
+    const run = () => { void loadPool().catch((e) => { if (alive) { setNote(errMsg(e)); setPoolReady(true); } }); };
+    run();
+    const timer = window.setInterval(run, 50 * 60 * 1000);
+    return () => { alive = false; window.clearInterval(timer); };
   }, [tenantId]);
 
   // Tổng hợp dữ liệu infographic từ đội xe, tuyến và lịch chạy đang có hiệu lực.

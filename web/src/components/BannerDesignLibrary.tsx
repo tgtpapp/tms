@@ -29,10 +29,11 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
   useEffect(() => { void refresh().catch((e) => setMessage(errMsg(e))); }, [tenantId]);
 
   async function save() {
-    const snap = await getSnapshot();
-    if (!snap) { setMessage('Chưa có ảnh xem trước để lưu.'); return; }
+    if (busy) return;
     setBusy(true); setMessage('');
     try {
+      const snap = await getSnapshot();
+      if (!snap) { setMessage('Chưa có ảnh xem trước để lưu.'); return; }
       const id = crypto.randomUUID();
       const path = tenantId + '/' + id + '.png';
       const upload = await supabase.storage.from(BUCKET).upload(path, snap.png, { contentType: 'image/png', upsert: false });

@@ -89,7 +89,16 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        run: .github/scripts/supabase-start.sh full
+        run: |
+          set +e
+          .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sbstart.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            grep -iE "error|fail|migration|fatal" /tmp/sbstart.log | tail -n 20 | while IFS= read -r line; do
+              echo "::error::$(echo "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)

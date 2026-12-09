@@ -12,6 +12,11 @@ export const TEMPLATES = [
   { id: 'chao_ngay', name: 'Chào ngày mới' },
   { id: 'dich_vu', name: 'Quảng bá dịch vụ vận chuyển' },
   { id: 'su_kien', name: 'Theo lễ, Tết và sự kiện' },
+  { id: 'cinematic', name: 'Điện ảnh – toàn cảnh' },
+  { id: 'split', name: 'Ảnh lớn – nội dung nổi bật' },
+  { id: 'minimal', name: 'Tối giản cao cấp' },
+  { id: 'premium', name: 'Thương hiệu sang trọng' },
+  { id: 'promo', name: 'Quảng bá dịch vụ nổi bật' },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -22,6 +27,10 @@ export const PALETTES = [
   { name: 'Vàng kim', bg: '#7c5a00', accent: '#fff7d6', ink: '#ffffff' },
   { name: 'Xanh lá', bg: '#166534', accent: '#bbf7d0', ink: '#ffffff' },
   { name: 'Tím', bg: '#4c1d95', accent: '#f0abfc', ink: '#ffffff' },
+  { name: 'Đêm sang trọng', bg: '#111827', accent: '#d6b36a', ink: '#fffaf0' },
+  { name: 'Trắng xanh', bg: '#eaf4ff', accent: '#0b63b6', ink: '#102a43' },
+  { name: 'Đỏ champagne', bg: '#7f1d1d', accent: '#f5d28b', ink: '#fff7ed' },
+  { name: 'Than chì', bg: '#20252d', accent: '#7dd3fc', ink: '#f8fafc' },
 ] as const;
 
 function hash(s: string): number {
@@ -244,6 +253,73 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
       ctx.textAlign = 'center';
       if (hotline) para(ctx, hotline, 600, H - 92, 1080, 40, 700, p.ink, 'center');
       if (s.brand.trim()) para(ctx, s.brand, 600, H - 46, 1080, 26, 500, p.ink, 'center');
+      break;
+    }
+    case 'cinematic': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, 'rgba(5,16,35,.94)');
+      g.addColorStop(.58, 'rgba(5,16,35,.58)');
+      g.addColorStop(1, 'rgba(5,16,35,.08)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = p.accent; ctx.fillRect(58, 150, 8, 390);
+      drawLogo(ctx, s.logo, 88, 54, 104);
+      para(ctx, s.brand.toUpperCase(), 220, 76, 850, 25, 700, p.accent);
+      para(ctx, heading, 92, 230, 700, 82, 800, '#ffffff', 'left', 1.08);
+      para(ctx, s.route, 94, 455, 690, 36, 700, p.accent);
+      para(ctx, s.slogan, 94, 520, 690, 30, 500, '#ffffff');
+      if (hotline) para(ctx, hotline, 94, 670, 700, 30, 700, '#ffffff');
+      break;
+    }
+    case 'split': {
+      ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, 700, H);
+      ctx.fillStyle = p.accent; ctx.fillRect(700, 0, 14, H);
+      drawLogo(ctx, s.logo, 770, 58, 104);
+      para(ctx, s.brand, 900, 80, 250, 24, 700, p.accent, 'right');
+      para(ctx, heading, 770, 220, 370, 60, 800, p.ink, 'left', 1.12);
+      para(ctx, s.route, 770, 420, 370, 34, 700, p.accent);
+      para(ctx, s.slogan, 770, 490, 370, 28, 500, p.ink);
+      if (hotline) para(ctx, hotline, 770, 660, 370, 26, 700, p.ink);
+      break;
+    }
+    case 'minimal': {
+      ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = p.accent; ctx.beginPath(); ctx.arc(1060, 80, 260, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.beginPath(); ctx.roundRect(48, 48, 1104, 654, 30); ctx.fill();
+      if (s.photo) drawCover(ctx, s.photo, 650, 90, 450, 410);
+      drawLogo(ctx, s.logo, 100, 100, 100);
+      para(ctx, s.brand, 225, 132, 390, 26, 700, p.bg);
+      para(ctx, heading, 100, 285, 500, 68, 800, p.bg, 'left', 1.12);
+      para(ctx, s.route, 100, 470, 500, 34, 700, p.accent);
+      para(ctx, s.slogan, 100, 535, 500, 28, 500, p.bg);
+      if (hotline) para(ctx, hotline, 100, 650, 980, 30, 700, p.bg);
+      break;
+    }
+    case 'premium': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
+      ctx.fillStyle = 'rgba(8,15,28,.62)'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = p.accent; ctx.lineWidth = 3; ctx.strokeRect(34, 34, W - 68, H - 68);
+      ctx.strokeRect(48, 48, W - 96, H - 96);
+      drawLogo(ctx, s.logo, 552, 82, 96);
+      para(ctx, s.brand.toUpperCase(), 600, 205, 1000, 30, 700, p.accent, 'center');
+      para(ctx, heading, 600, 285, 1000, 76, 800, '#ffffff', 'center', 1.12);
+      para(ctx, s.slogan, 600, 430, 920, 34, 500, '#fff7ed', 'center');
+      para(ctx, s.route, 600, 535, 920, 30, 700, p.accent, 'center');
+      if (hotline) para(ctx, hotline, 600, 640, 920, 30, 700, '#ffffff', 'center');
+      break;
+    }
+    case 'promo': {
+      ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = p.accent; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(420, 0); ctx.lineTo(0, 300); ctx.fill();
+      if (s.photo) drawCover(ctx, s.photo, 650, 70, 500, 500);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(54, 82, 620, 560, 26); ctx.fill();
+      drawLogo(ctx, s.logo, 92, 112, 82);
+      para(ctx, s.brand, 198, 138, 420, 24, 700, p.bg);
+      para(ctx, heading, 92, 260, 520, 66, 800, p.bg, 'left', 1.12);
+      para(ctx, s.slogan, 92, 430, 520, 32, 600, p.accent);
+      para(ctx, s.route, 92, 545, 520, 28, 700, p.bg);
+      if (hotline) para(ctx, hotline, 700, 650, 440, 30, 700, '#ffffff');
       break;
     }
   }

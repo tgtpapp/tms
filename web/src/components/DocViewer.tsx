@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { pdfPageImages } from '../lib/pdfImages';
 import { pdfAllPages, pdfThumb } from '../lib/pdfRender';
 import { Modal } from './Modal';
+import { Overlay } from '../lib/overlay';
 import { openBase64 } from '../lib/drive';
 
 function b64Bytes(b64: string): Uint8Array {
@@ -70,6 +71,7 @@ export function BigDialog({ title, name, pages, bytes, url, download, onClose }:
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return (
+    <Overlay>
     <div className="doc-big-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="doc-big" role="dialog" aria-modal="true" aria-label={title}>
         <div className="doc-big-bar"><b>{title}</b>{download}<button type="button" className="btn small" onClick={onClose}>Đóng</button></div>
@@ -78,6 +80,7 @@ export function BigDialog({ title, name, pages, bytes, url, download, onClose }:
           : <FrameView url={viewUrl} name={name} />}
       </div>
     </div>
+    </Overlay>
   );
 }
 

@@ -1,6 +1,7 @@
 // Phiếu gửi hàng khổ K80 (như app cũ): xem trước ngay khi nhập, in máy in nhiệt 80mm (hoặc 58mm).
 import { showName, type Sign } from '../lib/signatures';
 import { PrintHead } from './PrintHead';
+import { Overlay } from '../lib/overlay';
 import { printThermal } from '../lib/thermalPrint';
 import { ThermalInfo } from './ThermalInfo';
 import { useEffect, useRef, useState } from 'react';
@@ -77,6 +78,7 @@ export function ParcelPrint({ slips, onClose }: { slips: SlipData[]; onClose: ()
   }, []);
   const change = (w: '80' | '58') => { setWidth(w); try { localStorage.setItem(KEY, w); } catch { /* chỉ áp dụng lần này */ } };
   return (
+    <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Phiếu gửi hàng{slips.length === 1 ? ` ${slips[0]!.code ?? ''}` : ` · ${slips.length} phiếu`}</b>
@@ -88,5 +90,6 @@ export function ParcelPrint({ slips, onClose }: { slips: SlipData[]; onClose: ()
       </div>
       <div className={`ve-list w${width}`}>{slips.map((d, i) => <ParcelSlip key={i} d={d} i={i} n={slips.length} />)}</div>
     </div>
+    </Overlay>
   );
 }

@@ -943,7 +943,7 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .ap-chip.state-het_han { background: #fee2e2; color: #b91c1c; } .ap-chip.state-sap_het { background: #fef3c7; color: #92400e; } .ap-chip.state-thieu { background: #f3f4f6; color: #374151; }
 @media (max-width: 600px) { .ap-items { padding-left: 0; } }
 /* Lý lịch hành nghề / lý lịch phương tiện: xem trước nằm trên cửa sổ hồ sơ */
-.lenh-overlay.paper-top { z-index: 10000; } /* trên cửa sổ hồ sơ (lớp phủ popup 9990) */
+/* Lớp phủ giấy tờ: z-index do lib/overlay.tsx đặt theo thứ tự mở (trên cửa sổ hồ sơ đang mở) */
 .paper-acts { flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
 /* Đóng BHXH & lương chuyển khoản theo tháng */
 .pay-bar { flex-wrap: wrap; align-items: flex-end; margin: 6px 0 10px; }
@@ -3202,3 +3202,19 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .cc thead th.nm { backgrou
 .bd-canvas { width: 100%; height: auto; border-radius: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); background: #eef2f1; display: block; }
 .bd-preview { min-width: 0; }
 @media (max-width: 760px) { .bd { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== 15. Popup luôn đục, không kính mờ và không bị nhốt trong thẻ.
+   Popup gắn thẳng vào <body> (React portal, xem components/Modal.tsx và lib/overlay.tsx). Trước đây popup nằm trong thẻ:
+   thẻ của giao diện "Kính mờ Pastel" có backdrop-filter + chuyển động nên tự tạo khung tham chiếu cho position: fixed,
+   làm hộp thoại chỉ phủ đúng phạm vi thẻ, bị lệch chỗ, che mờ và nút nằm ngoài tầm bấm. Các luật dưới đây giữ nền
+   hộp thoại và ô nhập bên trong đặc (đè cả luật kính mờ của Glassy, nên phải !important), cho mọi giao diện. ===== */
+html .modal-back { background: transparent !important; }
+html .modal-back > .modal.modal { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) {
+  background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html .modal-back > .modal.modal :is(.btn, button):not(.primary):not(.danger):not(.link) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html .modal-back > .modal.modal .plist th { background: #f3f4fb !important; }
+html[data-mode='dark'] .modal-back > .modal.modal { background: #111a2e !important; }
+html[data-mode='dark'] .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) { background: #111a2e !important; }
+html[data-mode='dark'] .modal-back > .modal.modal .plist th { background: #16213a !important; }

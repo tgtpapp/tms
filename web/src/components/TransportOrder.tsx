@@ -1,5 +1,6 @@
 // Lệnh vận chuyển – in giấy A4 theo mẫu của nhà xe (không có tùy chọn in: bấm là in).
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Overlay } from '../lib/overlay';
 
 export interface OrderPrintData {
   orderNo: string;
@@ -89,6 +90,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
   );
 
   return (
+    <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Lệnh {data.orderNo}</b>
@@ -164,5 +166,6 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
           Nộp trả lệnh vận chuyển có đủ xác nhận của bến đi và bến đến.</p>
       </div>
     </div>
+    </Overlay>
   );
 }

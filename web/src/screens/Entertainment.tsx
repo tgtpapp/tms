@@ -6,6 +6,7 @@ import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { stopMusic } from '../lib/music';
 import { TouchLock } from '../components/TouchLock';
+import { Overlay } from '../lib/overlay';
 
 interface Vid { id: string; title: string; channel?: string; thumb?: string }
 const KEY = 'giai_tri.ds';
@@ -278,14 +279,16 @@ export function EntertainmentScreen({ canEdit }: { canEdit: boolean }) {
       </>}
 
       {show && list.length > 0 && (
+        <Overlay>
         <div className="gt-show" ref={stage}>
           <iframe src={embed(list[0]!.id, { autoplay: '1', loop: '1', playlist: list.map((x) => x.id).join(','), controls: '1' })} title="Phát trên xe"
                   allow="autoplay; encrypted-media; fullscreen" allowFullScreen />
           <button type="button" className="gt-x" onClick={() => { setShow(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }}>✕ Thoát</button>
           {locked && <TouchLock onUnlock={() => setLocked(false)} />}
         </div>
+        </Overlay>
       )}
-      {locked && !(show && list.length > 0) && <TouchLock onUnlock={() => setLocked(false)} />}
+      {locked && !(show && list.length > 0) && <Overlay><TouchLock onUnlock={() => setLocked(false)} /></Overlay>}
     </section>
   );
 }

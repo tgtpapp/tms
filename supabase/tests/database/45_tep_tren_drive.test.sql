@@ -26,7 +26,18 @@ select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select v from t.ids where k = 'A'), '0900000002', 'Bán vé A', 'seller') $$, 'Bán vé A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select v from t.ids where k = 'B'), '0900000003', 'Chủ B', 'owner') $$, 'Chủ B');
 
-select ok((select count(*) from pg_policies where schemaname = 'public' and tablename = 'file_store') >= 10, 'Đã chép đủ quy tắc của kho tệp cũ');
+select ok(
+  exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+          and policyname = 'file_store_tenant' and permissive = 'RESTRICTIVE' and cmd = 'ALL')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+              and policyname = 'file_store_select' and permissive = 'PERMISSIVE' and cmd = 'SELECT')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+              and policyname = 'file_store_insert' and permissive = 'PERMISSIVE' and cmd = 'INSERT')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+              and policyname = 'file_store_update' and permissive = 'PERMISSIVE' and cmd = 'UPDATE')
+  and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'file_store'
+              and policyname = 'file_store_delete' and permissive = 'PERMISSIVE' and cmd = 'DELETE'),
+  'Kho tệp đã gộp đủ quyền đọc/ghi/xóa và vẫn cô lập nhà xe');
 
 -- Chủ A: lưu logo, chữ ký Giám đốc, con dấu, chữ ký của mình
 set local role authenticated;

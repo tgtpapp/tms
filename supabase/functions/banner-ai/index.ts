@@ -3,6 +3,7 @@
 // - POST {action:'manual'} + JWT  → nút "Tạo ảnh AI ngay" (cần settings.edit). Không bị giới hạn 20 giờ, vẫn tính vào hạn mức.
 // Nhà cung cấp: đăng ký trong PROVIDERS khi đã chọn, lấy theo biến AI_IMAGE_PROVIDER. Chưa có nhà cung cấp thì KHÔNG tạo ảnh giả: ghi nhật ký lỗi.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { makeCloudflareProvider } from '../_shared/provider_cloudflare.ts';
 import { aiToRetire, AI_PROMPT, budgetLeft, KEEP_AI, nextSlot, shouldRunCron, vnMonthStartIso } from '../_shared/banner_ai_logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -21,7 +22,13 @@ export interface GenImage { bytes: Uint8Array; mime: 'image/webp' | 'image/png' 
 export interface ImageProvider { name: string; generate(prompt: string): Promise<GenImage> }
 
 // Đăng ký nhà cung cấp ở đây khi đã chọn (ví dụ: PROVIDERS.openai = {...}). Hiện chưa có nhà cung cấp nào.
-const PROVIDERS: Record<string, ImageProvider> = {};
+const PROVIDERS: Record<string, ImageProvider> = {
+  // Chỉ dùng khi AI_IMAGE_PROVIDER=cloudflare và đã đặt CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (secret server)
+  cloudflare: makeCloudflareProvider({
+    accountId: Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '',
+    token: Deno.env.get('CLOUDFLARE_API_TOKEN') ?? '',
+  }),
+};
 
 function activeProvider(): { name: string; impl: ImageProvider | null } {
   const name = (Deno.env.get('AI_IMAGE_PROVIDER') ?? '').trim();

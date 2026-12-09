@@ -45,12 +45,15 @@ export const head = (c: Company) => `<table class="quoc-hieu-tbl" style="width:1
   <td style="text-align:center;vertical-align:top"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>`;
 const today = () => { const [y, m, dd] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 export const signImg = (s: Sign | null | undefined) => (s?.img ? `<img src="${s.img}" alt="" style="max-height:66px;max-width:190px">` : '');
-export const signCol = (title: string, hint: string, inner: string, name: string, s: Sign | null | undefined, w: number) =>
+/** Kiểu riêng cho chữ ký giám đốc: ảnh to hơn, nét đậm hơn, tên to và đậm hơn */
+export const BOSS_SIGN_IMG_CSS = 'position:relative;max-height:92px;max-width:230px;filter:contrast(1.35) brightness(.9)';
+export const BOSS_NAME_CSS = 'font-size:14pt';
+export const signCol = (title: string, hint: string, inner: string, name: string, s: Sign | null | undefined, w: number, nameCss = '') =>
   `<td style="width:${w}%;text-align:center;vertical-align:top"><b>${title}</b><br><i style="font-size:12pt">${hint}</i>
-   <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b>${showName(s) ? esc(name) : ''}</b></td>`;
+   <div style="height:96px;display:flex;align-items:center;justify-content:center;position:relative">${inner}</div><b style="${nameCss}">${showName(s) ? esc(name) : ''}</b></td>`;
 export const bossCol = (b: Boss, title: string, w: number) => signCol(title, '(Ký, đóng dấu)',
-  `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="position:relative;max-height:70px;max-width:180px">` : ''}`,
-  b.gdName, b.gd, w);
+  `${b.seal ? `<img src="${b.seal}" alt="" style="position:absolute;left:50%;top:0;height:94px;transform:translateX(-78%);opacity:.9">` : ''}${b.gd?.img ? `<img src="${b.gd.img}" alt="" style="${BOSS_SIGN_IMG_CSS}">` : ''}`,
+  b.gdName, b.gd, w, BOSS_NAME_CSS);
 const TH = 'border:1px solid #333;padding:5px 5px;font-size:12pt;text-align:center;background:#e2e8f0;font-weight:bold';
 const TD = 'border:1px solid #333;padding:5px 5px;font-size:12pt;vertical-align:top';
 const table = (H: string[], rows: string[][], blank: number) => `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px"><tr>${H.map((h) => `<th style="${TH}">${h}</th>`).join('')}</tr>

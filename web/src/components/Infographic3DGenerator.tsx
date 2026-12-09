@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 
 export interface InfographicData {
@@ -21,11 +21,80 @@ interface Props {
 
 const CF_WORKER_URL = "https://ai-banner.tgtp-app.workers.dev";
 
+const RANDOM = "random";
+
+// Chủ đề cố định (giữ nguyên như trước).
+const FIXED_THEMES: { value: string; label: string }[] = [
+  {
+    value: "coastal highway and blue ocean view in far background",
+    label: "Chủ đề: Biển Vũng Tàu nắng đẹp",
+  },
+  {
+    value: "festive Vietnamese Lunar New Year Tet decorations, yellow apricot blossoms, red lanterns",
+    label: "Chủ đề: Mùa Tết / Lễ hội",
+  },
+  {
+    value: "modern highway sunset golden hour lighting",
+    label: "Chủ đề: Cao tốc hoàng hôn hiện đại",
+  },
+];
+
+// Kho bối cảnh + góc nhìn cho chế độ ngẫu nhiên. Prompt tiếng Anh, nhãn tiếng Việt.
+export const RANDOM_SCENES: { label: string; prompt: string }[] = [
+  {
+    label: "Flycam từ trên cao, bến xe ven biển Vũng Tàu, nắng vàng",
+    prompt:
+      "aerial drone view from high above, a bus terminal beside the sea in Vung Tau, bright golden sunshine, blue ocean waves, photorealistic, cinematic, no text, no letters, no logos",
+  },
+  {
+    label: "Góc chụp đoàn xe 16 chỗ và 29 chỗ màu vàng rời bến buổi sáng sớm",
+    prompt:
+      "low angle shot of a convoy of yellow passenger coaches and minibuses leaving a bus terminal at early morning dawn, soft warm light, photorealistic, cinematic, no text, no letters, no logos",
+  },
+  {
+    label: "Bến xe hiện đại lúc hoàng hôn",
+    prompt:
+      "modern bus terminal at sunset, golden hour lighting, glass and steel canopy, buses parked in bays, wide angle, photorealistic, no text, no letters, no logos",
+  },
+  {
+    label: "Bến xe rực rỡ mùa lễ hội Tết",
+    prompt:
+      "bus terminal decorated for Vietnamese Lunar New Year festival, yellow apricot blossoms, red lanterns, festive lights, joyful atmosphere, photorealistic, no text, no letters, no logos",
+  },
+  {
+    label: "Đường cao tốc nối các bến xe",
+    prompt:
+      "modern expressway connecting cities, light traffic, scenic countryside, sunrise, wide cinematic perspective, photorealistic, no text, no letters, no logos",
+  },
+];
+
+// Chọn ngẫu nhiên một bối cảnh, tránh trùng với bối cảnh vừa dùng (nếu có thể).
+export function pickRandomSceneIndex(excludeIdx: number = -1): number {
+  const n = RANDOM_SCENES.length;
+  if (n < 2) return 0;
+  let idx: number;
+  do {
+    idx = Math.floor(Math.random() * n);
+  } while (idx === excludeIdx);
+  return idx;
+}
+
 export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
   const boardRef = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState("coastal highway and blue ocean view in far background");
+  // Mặc định là "random": chọn ngẫu nhiên bối cảnh + góc nhìn.
+  const [choice, setChoice] = useState<string>(RANDOM);
+  const [sceneLabel, setSceneLabel] = useState<string>("");
   const [bgUrl, setBgUrl] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const lastSceneRef = useRef<number>(-1);
+  const bgUrlRef = useRef<string>("");
+
+  // Thu hồi URL ảnh nền khi rời màn để tránh rò bộ nhớ.
+  useEffect(() => {
+    return () => {
+      if (bgUrlRef.current) URL.revokeObjectURL(bgUrlRef.current);
+    };
+  }, []);
 
   // Số liệu lấy từ app (BannerDesigner đọc và truyền vào). Chưa có thì hiện "—", không dùng số cứng.
   const dash = (n: number | undefined) => (n === undefined ? "—" : String(n));
@@ -33,13 +102,14 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
   const bhGio = data?.bhGio ?? "—";
   const hnGio = data?.hnGio ?? "—";
 
-  const handleGenerateBg = async () => {
+  // Gọi Worker để vẽ nền với prompt đã chọn.
+  const requestBg = async (prompt: string, label: string, sceneIdx: number) => {
     setLoading(true);
     try {
       const response = await fetch(CF_WORKER_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme }),
+        body: JSON.stringify({ theme: prompt }),
       });
 
       if (!response.ok) {
@@ -48,12 +118,40 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
 
       const blob = await response.blob();
       const imageUrl = URL.createObjectURL(blob);
+      if (bgUrlRef.current) URL.revokeObjectURL(bgUrlRef.current);
+      bgUrlRef.current = imageUrl;
+      lastSceneRef.current = sceneIdx;
+      setSceneLabel(label);
       setBgUrl(imageUrl);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể tạo ảnh nền";
       alert("Lỗi tạo nền AI: " + message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Chọn ngẫu nhiên bối cảnh + góc nhìn rồi vẽ nền.
+  const generateRandomBg = () => {
+    const idx = pickRandomSceneIndex(lastSceneRef.current);
+    const scene = RANDOM_SCENES[idx];
+    return requestBg(scene.prompt, scene.label, idx);
+  };
+
+  // Nút "1. Tạo nền 3D bằng AI": theo chủ đề đang chọn.
+  const handleGenerateBg = () => {
+    if (choice === RANDOM) {
+      return generateRandomBg();
+    }
+    const fixed = FIXED_THEMES.find((t) => t.value === choice);
+    return requestBg(choice, fixed?.label ?? "", -1);
+  };
+
+  const handleChangeChoice = (value: string) => {
+    setChoice(value);
+    // Chọn "random" thì tự đổi bối cảnh ngay.
+    if (value === RANDOM) {
+      generateRandomBg();
     }
   };
 
@@ -77,19 +175,17 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
       {/* Thanh công cụ */}
       <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
         <select
-          value={theme}
-          onChange={(e) => setTheme(e.target.value)}
+          value={choice}
+          onChange={(e) => handleChangeChoice(e.target.value)}
+          disabled={loading}
           style={{ padding: "10px 12px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff" }}
         >
-          <option value="coastal highway and blue ocean view in far background">
-            Chủ đề: Biển Vũng Tàu nắng đẹp
-          </option>
-          <option value="festive Vietnamese Lunar New Year Tet decorations, yellow apricot blossoms, red lanterns">
-            Chủ đề: Mùa Tết / Lễ hội
-          </option>
-          <option value="modern highway sunset golden hour lighting">
-            Chủ đề: Cao tốc hoàng hôn hiện đại
-          </option>
+          <option value={RANDOM}>🎲 Ngẫu nhiên (Tự đổi bối cảnh &amp; góc nhìn)</option>
+          {FIXED_THEMES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
         </select>
 
         <button
@@ -111,6 +207,23 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
 
         <button
           type="button"
+          onClick={generateRandomBg}
+          disabled={loading}
+          style={{
+            padding: "10px 16px",
+            background: "#7c3aed",
+            color: "#fff",
+            border: "none",
+            borderRadius: 6,
+            fontWeight: "bold",
+            cursor: loading ? "not-allowed" : "pointer",
+          }}
+        >
+          🎲 Đổi nền ngẫu nhiên khác
+        </button>
+
+        <button
+          type="button"
           onClick={handleExportPng}
           style={{
             padding: "10px 16px",
@@ -126,10 +239,15 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data }) => {
         </button>
       </div>
 
+      {sceneLabel && (
+        <div style={{ fontSize: 13, color: "#334155", marginBottom: 10 }}>Bối cảnh đang dùng: {sceneLabel}</div>
+      )}
+
       {/* Khung xem trước cuộn ngang trên mobile, giữ nguyên tỷ lệ chuẩn 1280x720 */}
       <div style={{ width: "100%", overflowX: "auto", background: "#0f172a", padding: 16, borderRadius: 10 }}>
         <div
           ref={boardRef}
+          id="infographic-board"
           style={{
             width: 1280,
             height: 720,

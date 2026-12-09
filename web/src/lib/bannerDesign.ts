@@ -186,9 +186,10 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, W, 400);
       ctx.fillStyle = 'rgba(0,0,0,.22)';
       ctx.fillRect(0, 400, W, H - 400);
-      para(ctx, 'TUYẾN VẬN TẢI', 60, 430, 1080, 30, 700, p.accent);
-      para(ctx, s.route.trim() || heading, 60, 478, 1080, 64, 800, p.ink, 'left', 1.15);
-      if (s.slogan.trim()) para(ctx, s.slogan, 60, 600, 1080, 28, 500, p.ink);
+      para(ctx, 'TUYẾN VẬN TẢI', 60, 420, 1080, 28, 700, p.accent);
+      let y = para(ctx, heading, 60, 466, 1080, 58, 800, p.ink, 'left', 1.12);
+      if (s.route.trim()) y = para(ctx, s.route, 60, Math.max(548, y + 14), 1080, 36, 700, p.accent);
+      if (s.slogan.trim()) para(ctx, s.slogan, 60, Math.max(604, y + 12), 1080, 26, 500, p.ink);
       bottom(p.ink, 'left', 60);
       break;
     }
@@ -213,8 +214,9 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
     case 'lich_chay': {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, 520, H);
       para(ctx, 'LỊCH CHẠY', 580, 70, 580, 34, 800, p.accent);
-      let y = para(ctx, s.route.trim() || heading, 580, 120, 580, 54, 800, p.ink, 'left', 1.15);
-      if (s.slogan.trim()) para(ctx, s.slogan, 580, y + 30, 580, 34, 500, p.ink);
+      let y = para(ctx, heading, 580, 120, 580, 54, 800, p.ink, 'left', 1.12);
+      if (s.route.trim()) y = para(ctx, 'Tuyến: ' + s.route, 580, y + 24, 580, 32, 700, p.accent);
+      if (s.slogan.trim()) para(ctx, s.slogan, 580, y + 24, 580, 30, 500, p.ink);
       bottom(p.ink, 'left', 580);
       break;
     }

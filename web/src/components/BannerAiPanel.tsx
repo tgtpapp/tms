@@ -58,6 +58,7 @@ export function BannerAiPanel({ tenantId, onChanged, onClose }: { tenantId: stri
   return (
     <Modal title="Ảnh AI cho banner" onClose={onClose}>
       <p className="muted small">Mỗi 24 giờ (03:00 giờ VN) hệ thống tạo 1 ảnh minh họa nếu đang bật. Giữ 10 ảnh AI gần nhất trong kho.</p>
+      <p className="muted small">Lưu ý: cần quản trị viên cấu hình nhà cung cấp AI ở máy chủ trước khi bật. Nếu chưa có cấu hình, hệ thống ghi lỗi vào nhật ký và không tạo ảnh giả.</p>
       <label className="bn-ai-row">
         <input type="checkbox" checked={enabled} disabled={!!busy} onChange={(e) => void save({ ai_enabled: e.target.checked })} />
         Tự tạo ảnh AI mỗi ngày

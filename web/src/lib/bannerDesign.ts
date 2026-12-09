@@ -222,7 +222,7 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       ctx.fillRect(0, 0, W, H);
-      para(ctx, 'CHÀO NGÀY MỚI', 600, 200, 1080, 84, 800, p.ink, 'center');
+      para(ctx, heading, 600, 200, 1080, 84, 800, p.ink, 'center');
       para(ctx, ddmmyyyy(s.day), 600, 330, 1080, 50, 700, p.accent, 'center');
       para(ctx, s.slogan, 600, 420, 960, 36, 500, p.ink, 'center');
       drawLogo(ctx, s.logo, 56, 40, 96);

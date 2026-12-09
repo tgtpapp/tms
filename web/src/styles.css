@@ -1194,6 +1194,7 @@ button.dt-g { cursor: pointer; }
 .gh8-pt { margin: 2px 0; }
 .gh8-pt b { display: block; font-size: 13px; }
 .gh8-pt em { font-style: normal; font-size: 11px; }
+.gh8-tel { display: block; font-size: 16px; font-weight: 900; line-height: 1.2; margin-top: 1px; }
 .gh8-it > b { display: block; font-size: 12.5px; word-break: break-word; }
 .gh8-sum { font-weight: 700; font-size: 13px; }
 .gh8-pay { text-align: center; font-weight: 800; border: 1.5px solid #000; border-radius: 4px; padding: 3px; margin: 4px 0; }

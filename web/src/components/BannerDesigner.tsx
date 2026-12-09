@@ -265,9 +265,13 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
 
         <div className="bd-label">Kiểu mẫu{auto ? ` (hôm nay: ${tplName})` : ''}</div>
         <div className="bd-tpls">
-          {TEMPLATES.map((t) => (
-            <button key={t.id} type="button" disabled={auto}
-              className={`bd-tpl${eff.tpl === t.id ? ' on' : ''}`} onClick={() => setTpl(t.id)}>{t.name}</button>
+          {TEMPLATES.map((t, index) => (
+            <button key={t.id} type="button" disabled={auto} title={t.description}
+              className={`bd-tpl${eff.tpl === t.id ? ' on' : ''}`} onClick={() => setTpl(t.id)}
+              aria-pressed={eff.tpl === t.id}>
+              <span className="bd-tpl-top"><span className="bd-tpl-index">{String(index + 1).padStart(2, '0')}</span><span className="bd-tpl-name">{t.name}</span>{eff.tpl === t.id ? <span className="bd-tpl-selected">Đang chọn</span> : null}</span>
+              <span className="bd-tpl-desc">{t.description}</span>
+            </button>
           ))}
         </div>
 

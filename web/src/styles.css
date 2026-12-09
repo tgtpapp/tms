@@ -3321,3 +3321,17 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
 @media (prefers-reduced-motion: reduce) {
   .bn-slide img, .bn-dots button, .gt-tabs button { transition: none !important; }
 }
+
+/* Thẻ chọn mẫu banner: mô tả rõ mục đích để người dùng chọn đúng bố cục */
+.bd-tpl { display: flex; flex-direction: column; justify-content: flex-start; gap: 7px; min-height: 86px; }
+.bd-tpl-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.bd-tpl-index { display: inline-grid; place-items: center; width: 25px; height: 25px; flex: 0 0 25px; border-radius: 7px; background: var(--surface-2); color: var(--muted); font-size: 10px; font-weight: 800; }
+.bd-tpl-name { min-width: 0; flex: 1 1 auto; font-weight: 700; line-height: 1.25; }
+.bd-tpl-desc { display: block; color: var(--muted); font-size: 11px; line-height: 1.4; font-weight: 400; }
+.bd-tpl-selected { padding: 2px 6px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--primary); font-size: 9px; font-weight: 700; white-space: nowrap; }
+.bd-tpl.on .bd-tpl-index { background: var(--primary); color: #fff; }
+.bd-tpl:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 380px) {
+  .bd-tpl { min-height: 0; }
+  .bd-tpl-desc { font-size: 10px; }
+}

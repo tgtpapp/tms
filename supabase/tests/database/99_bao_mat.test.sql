@@ -56,6 +56,17 @@ select is(array(select p.proname::text from pg_proc p join pg_namespace n on n.o
                 where n.nspname = 'app' and has_function_privilege('anon', p.oid, 'EXECUTE') and p.prorettype <> 'trigger'::regtype order by 1), '{}'::text[],
           'Hàm app.* không mở cho anon');
 
+-- 7b. Event trigger RLS chỉ do PostgreSQL gọi, không cấp EXECUTE cho vai trò client.
+select ok(
+  not exists (
+    select 1 from pg_event_trigger e join pg_proc p on p.oid = e.evtfoid
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable'
+      and (has_function_privilege('anon', p.oid, 'EXECUTE')
+           or has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+  ), 'Event trigger RLS không cho anon/authenticated gọi trực tiếp'
+);
+
 -- 8. Trình duyệt không ghi thẳng bảng ghế / tiền / lệnh / nhật ký (chỉ qua hàm có kiểm tra quyền)
 select is(array(select t::text from unnest(array['seat_inventory', 'bookings', 'payments', 'ledger_entries', 'cash_ledger', 'transport_orders', 'transport_order_legs',
                   'audit_logs', 'notifications', 'notification_delivery_logs', 'push_config', 'order_scans', 'tenant_backups', 'tenant_drive']) t

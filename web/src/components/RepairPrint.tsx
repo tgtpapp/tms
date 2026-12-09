@@ -3,7 +3,7 @@
 // Nội dung: đầu trang công ty, tiêu đề, số phiếu và ngày, số xe và lái xe, bảng hạng mục có ĐVT, tổng tiền và bằng chữ,
 // chữ ký Người lập phiếu · Lái xe · Giám đốc.
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Overlay } from '../lib/overlay';
 import { letterhead, loadBrand, useBrand, type Brand } from '../lib/brand';
 import { companyFileUrl } from '../lib/documents';
 import { officialFrame } from '../lib/pdfMaker';
@@ -110,7 +110,8 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
   const [info, setInfo] = useState<Info | null>(null);
   const got = useBrand();
   useEffect(() => { let on = true; void loadInfo(order, tenantId, me).then((x) => { if (on) setInfo(x); }); return () => { on = false; }; }, [order, tenantId, me.id, me.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  return createPortal(
+  return (
+    <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Phiếu sửa chữa {order.code}</b>
@@ -121,7 +122,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
         got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date()).map((h, k) => (
         <div key={k} className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(h) }} />
       ))}
-    </div>,
-    document.body,
+    </div>
+    </Overlay>
   );
 }

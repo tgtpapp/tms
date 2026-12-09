@@ -1,7 +1,7 @@
 // Nút xem / in / lưu vào hồ sơ cho Lý lịch hành nghề người lái xe và Lý lịch phương tiện; lưu cả đội / cả đoàn xe một lượt.
 import { sanitizeHtml } from '../lib/sanitize';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Overlay } from '../lib/overlay';
 import { Modal } from './Modal';
 import { LogoPrefCheck } from './LogoPrefCheck';
 import { useBrand, watermarkPage } from '../lib/brand';
@@ -61,7 +61,8 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit
     window.addEventListener('resize', fit);
     return () => { window.removeEventListener('resize', fit); imgs.forEach((i) => i.removeEventListener('load', fit)); };
   }, [pages]);
-  return createPortal(
+  return (
+    <Overlay>
     <div className="lenh-overlay paper-top">
       <div className="lenh-bar no-print">
         <b>{title}</b>
@@ -72,7 +73,9 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit
       <div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (
         <div key={i} className={`lenh dp${p.land ? ' land' : ''}${sheet ? ' doc-sheet' : ''}`}><div className="dp-fit" dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.html) }} /></div>
       ))}</div>
-    </div>, document.body);
+    </div>
+    </Overlay>
+  );
 }
 
 /** Nút "Xem / in lý lịch" + "Lưu vào hồ sơ" cho 1 lái xe hoặc 1 xe. */

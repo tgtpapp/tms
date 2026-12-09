@@ -204,7 +204,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
       });
     })();
     return () => { alive = false; };
-  }, [eff.tpl, eff.palette, day, brand?.name, title, slogan, route, hotline, plate, photo, logo]);
+  }, [auto, eff.tpl, eff.palette, day, brand?.name, title, slogan, route, hotline, plate, photo, logo]);
 
   function tryAnotherDesign() {
     const choices = TEMPLATES.filter((t) => t.id !== eff.tpl);

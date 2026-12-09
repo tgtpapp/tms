@@ -6,14 +6,10 @@
 // (in lý lịch, xem ảnh…) vẫn nằm trên popup đó dù không còn chung cây DOM.
 import { cloneElement, isValidElement, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-
-let seq = 0;
-const BASE = 9990;
-const STEP = 10;
-const layerOf = () => { seq += 1; return BASE + seq * STEP; };
+import { nextLayer } from './layers';
 
 export function Overlay({ children, ...style }: { children: ReactNode } & CSSProperties) {
-  const [layer] = useState(layerOf);
+  const [layer] = useState(nextLayer);
   // Một phần tử duy nhất: đặt thẳng z-index lên nó (khung bọc display: contents không nhận z-index)
   const one = Array.isArray(children) ? (children.length === 1 ? children[0] : null) : children;
   if (isValidElement(one)) {

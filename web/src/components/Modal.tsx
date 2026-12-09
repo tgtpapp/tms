@@ -5,17 +5,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { focusFirstField } from '../lib/editFocus';
-
-// Lớp nổi (popup 9990/9995, lớp phủ giấy tờ 10000) xếp theo thứ tự mở: mở sau thì nằm trên.
-// Mỗi lớp cộng thêm bước 10 nên vẫn giữ khoảng cách giữa lớp phủ và hộp thoại của cùng một popup.
-let seq = 0;
-const BASE = 9990;
-const STEP = 10;
-const layerOf = () => { seq += 1; return BASE + seq * STEP; };
+import { nextLayer } from '../lib/layers';
 
 export function Modal({ title, onClose, children, wide, xwide, solid }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; xwide?: boolean; solid?: boolean }) {
-  // Tăng dần để popup mở sau (hộp thoại con) luôn nằm trên popup mở trước, không phụ thuộc thứ tự DOM
-  const [layer] = useState(layerOf);
+  const [layer] = useState(nextLayer);   // thứ tự mở, dùng chung với lớp phủ (lib/layers.ts)
   const box = useRef<HTMLDivElement>(null);
   // Mở popup: focus ô chọn / nhập đầu tiên để thao tác nhanh (nút bấm không được focus)
   useEffect(() => {

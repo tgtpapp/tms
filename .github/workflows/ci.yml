@@ -94,7 +94,7 @@ jobs:
           .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sbstart.log
           code=${PIPESTATUS[0]}
           if [ "$code" != 0 ]; then
-            grep -iE "error|fail|migration|fatal" /tmp/sbstart.log | tail -n 20 | while IFS= read -r line; do
+            grep -iE "error|failed|fatal|panic" /tmp/sbstart.log | tail -n 20 | while IFS= read -r line; do
               echo "::error::$(echo "$line" | head -c 900)"
             done
           fi

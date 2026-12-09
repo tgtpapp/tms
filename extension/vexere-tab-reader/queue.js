@@ -27,6 +27,33 @@ async function log(text) {
   await chrome.storage.local.set({ [LAST]: { at: new Date().toISOString(), text } });
 }
 
+/**
+ * Nhà xe của tài khoản (để báo trạng thái trực). Lấy từ hồ sơ nhân viên gắn với tài khoản này.
+ * Không lấy được thì để trống: mọi việc khác vẫn chạy như trước, chỉ mất phần báo trạng thái.
+ */
+async function tenantOf(token) {
+  try {
+    const res = await fetch(`${CONFIG.url}/rest/v1/staff_members?select=tenant_id&user_id=eq.${encodeURIComponent(await userIdOf(token))}&limit=1`, {
+      headers: { ...KEY_HDR, Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return rows?.[0]?.tenant_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Mã tài khoản từ token vừa cấp (không cần gọi thêm máy chủ) */
+async function userIdOf(token) {
+  try {
+    const payload = JSON.parse(atob(String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.sub ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /** Đăng nhập bằng cùng cách với màn đăng nhập của web: mã nhà xe + SĐT (hoặc email) + mật khẩu. */
 export async function signIn(tenantCode, account, password) {
   const id = account.trim();
@@ -49,6 +76,7 @@ export async function signIn(tenantCode, account, password) {
     refresh_token: j.refresh_token,
     expires_at: Date.now() + j.expires_in * 1000,
     user_id: j.user.id,
+    tenant_id: await tenantOf(j.access_token),
     account: id,
   };
   await setSession(s);
@@ -120,6 +148,36 @@ async function expireStale(s) {
     body: JSON.stringify({ status: 'loi', error: 'Máy văn phòng dừng giữa chừng. Gửi lại yêu cầu.', updated_at: new Date().toISOString() }),
   });
   if (!res.ok) throw new Error(`Không dọn được lệnh treo (mã ${res.status}).`);
+}
+
+/**
+ * Báo "đang trực" để app biết máy này có nhận được lệnh hay không.
+ * Không có bước này, lệnh nằm im ở trạng thái 'cho' và app chỉ báo được câu chung chung sau 30 giây.
+ * Gọi mỗi vòng kiểm tra hàng đợi (30 giây một lần khi Chrome mở).
+ */
+async function markAlive(s, error = null) {
+  if (!s.tenant_id) {
+    // Phiên đăng nhập từ bản tiện ích cũ chưa lưu nhà xe: lấy một lần rồi dùng tiếp
+    s.tenant_id = await tenantOf(s.access_token);
+    if (s.tenant_id) await setSession(s);
+  }
+  if (!s.tenant_id) return;
+  const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? null;
+  const res = await fetch(`${CONFIG.url}/rest/v1/extension_agents?on_conflict=tenant_id,user_id`, {
+    method: 'POST',
+    headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}`, Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      tenant_id: s.tenant_id,
+      user_id: s.user_id,
+      label: s.account ?? null,
+      version: ver,
+      last_seen: new Date().toISOString(),
+      last_error: error,
+    }),
+  });
+  // Không báo được trạng thái (máy chủ chưa chạy migration, mất mạng) thì bỏ qua:
+  // chỉ mất phần báo trạng thái, tuyệt đối không chặn việc nhận lệnh
+  if (!res.ok) return;
 }
 
 const NHUONG_MS = 15_000;
@@ -204,9 +262,15 @@ export async function tick() {
     if (!s) return;
     await expireStale(s);
     const cmd = await nextCommand(s);
+    // Báo trực sau khi đã giành lệnh: máy đang chạy lệnh vẫn tính là đang trực
+    await markAlive(s).catch(() => undefined);
     if (cmd) await handle(s, cmd);
   } catch (e) {
-    await log(`Không kiểm tra được hàng đợi: ${e instanceof Error ? e.message : String(e)}`).catch(() => {});
+    const text = e instanceof Error ? e.message : String(e);
+    await log(`Không kiểm tra được hàng đợi: ${text}`).catch(() => {});
+    // Ghi lý do để app báo đúng: máy có bật nhưng đang lỗi (mất mạng, mất quyền, phiên hết hạn)
+    const s = await getSession().catch(() => null);
+    if (s) await markAlive(s, text).catch(() => undefined);
   } finally {
     busy = false;
   }

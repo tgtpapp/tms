@@ -1,4 +1,5 @@
 -- Thư viện thiết kế banner đã lưu theo từng nhà xe.
+-- Migration được xếp sau các migration đã triển khai trên Supabase.
 create table public.banner_designs (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null default app.current_tenant_id() references public.tenants(id),

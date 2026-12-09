@@ -123,7 +123,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated","session_id":"11111111-0000-0000-0000-000000000001"}';
 select throws_ok($qr$ select public.qr_approve((current_setting('t.qr_expired')::jsonb ->> 'id')::uuid, true) $qr$, 'P0002', null, 'Mã QR hết hạn không thể được duyệt');
 select is(public.qr_info((current_setting('t.qr')::jsonb ->> 'id')::uuid) ->> 'name', 'Edge · Windows', 'Điện thoại thấy máy xin đăng nhập');
-select lives_ok($ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $qr$, 'Điện thoại đồng ý');
+select lives_ok($qr$ select public.qr_approve((current_setting('t.qr')::jsonb ->> 'id')::uuid, true) $qr$, 'Điện thoại đồng ý');
 reset role;
 set local role service_role;
 select is(public.svc_qr_take((current_setting('t.qr')::jsonb ->> 'id')::uuid, 'sai') ->> 'status', 'khong_thay', 'Sai mã bí mật: không cấp');

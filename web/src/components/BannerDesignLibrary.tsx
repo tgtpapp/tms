@@ -10,7 +10,7 @@ type Snapshot = { title: string; template: string; palette: number; design: Reco
 
 export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
   tenantId: string;
-  getSnapshot: () => Snapshot | null;
+  getSnapshot: () => Promise<Snapshot | null>;
   onLoad: (design: Record<string, unknown>) => void;
 }) {
   const [items, setItems] = useState<SavedDesign[]>([]);
@@ -29,7 +29,7 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
   useEffect(() => { void refresh().catch((e) => setMessage(errMsg(e))); }, [tenantId]);
 
   async function save() {
-    const snap = getSnapshot();
+    const snap = await getSnapshot();
     if (!snap) { setMessage('Chưa có ảnh xem trước để lưu.'); return; }
     setBusy(true); setMessage('');
     try {

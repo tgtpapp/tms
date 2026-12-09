@@ -14,6 +14,26 @@ import { buildBannerInfoData, type BannerInfoData } from '../lib/bannerInfo';
 
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
+const AUTO_COPY: Record<TemplateId, { titles: string[]; slogans: string[] }> = {
+  gioi_thieu: { titles: ['Vững tay lái, trọn hành trình', 'Đồng hành trên mọi nẻo đường', 'Chọn chuyến đi an tâm'], slogans: ['Uy tín trên từng chuyến xe', 'Phục vụ tận tâm – hành trình an toàn', 'Kết nối hành trình, gửi trọn niềm tin'] },
+  tuyen: { titles: ['Kết nối mọi hành trình', 'Tuyến xe thuận tiện mỗi ngày', 'Đúng tuyến – vững hành trình'], slogans: ['Đặt chỗ thuận tiện, khởi hành đúng lịch', 'Đưa bạn đến nơi an toàn và đúng hẹn', 'Chủ động lịch trình, an tâm di chuyển'] },
+  phuong_tien: { titles: ['Chất lượng từ mỗi chuyến xe', 'Đội xe sẵn sàng phục vụ', 'An toàn bắt đầu từ phương tiện'], slogans: ['Xe được kiểm tra và chăm sóc định kỳ', 'Không gian sạch sẽ, hành trình thoải mái', 'Chăm chút phương tiện – trọn vẹn chuyến đi'] },
+  lich_chay: { titles: ['Chủ động giờ đi mỗi ngày', 'Lịch chạy rõ ràng, dễ dàng đặt vé', 'Sẵn sàng cho chuyến đi của bạn'], slogans: ['Liên hệ nhà xe để xác nhận chỗ và giờ khởi hành', 'Vui lòng đặt vé trước để chọn vị trí phù hợp', 'Thông tin chuyến đi được cập nhật tại nhà xe'] },
+  chao_ngay: { titles: ['Ngày mới, hành trình mới', 'Chúc bạn một ngày bình an', 'Khởi đầu tốt đẹp, vạn dặm bình an'], slogans: ['Nhà xe luôn sẵn sàng đồng hành cùng bạn', 'Kính chúc quý khách thượng lộ bình an', 'Cảm ơn quý khách đã tin tưởng lựa chọn'] },
+  dich_vu: { titles: ['Dịch vụ tận tâm trên mọi hành trình', 'Chăm sóc từng trải nghiệm di chuyển', 'Tiện ích đồng hành cùng bạn'], slogans: ['Đặt vé thuận tiện\\nTư vấn lịch trình\\nHỗ trợ khách hàng', 'Phục vụ chu đáo\\nThông tin rõ ràng\\nĐồng hành tận tâm', 'Đón trả đúng điểm\\nHỗ trợ hành lý\\nChăm sóc khách hàng'] },
+  su_kien: { titles: ['Sẵn sàng cho mùa hành trình mới', 'Cùng nhau đi xa, trọn niềm vui', 'Hành trình sum vầy, niềm vui trọn vẹn'], slogans: ['Kính chúc quý khách nhiều sức khỏe và bình an', 'Cảm ơn quý khách đã luôn đồng hành', 'Đặt vé sớm để chủ động kế hoạch di chuyển'] },
+  cinematic: { titles: ['Mỗi hành trình, một niềm tin', 'Đi xa hơn cùng sự an tâm', 'Chạm đến mọi miền đất'], slogans: ['Chuyên nghiệp trong phục vụ, tận tâm trên từng chuyến', 'Khởi hành an tâm – đến nơi trọn vẹn', 'Đồng hành cùng bạn trên mỗi cung đường'] },
+  split: { titles: ['Không chỉ là một chuyến đi', 'Thoải mái trên từng chặng đường', 'Chọn chất lượng cho hành trình'], slogans: ['Không ngừng nâng cao chất lượng phục vụ', 'Đội ngũ tận tâm, phương tiện chu đáo', 'Cảm ơn bạn đã tin tưởng đồng hành'] },
+  minimal: { titles: ['An tâm trên mọi hành trình', 'Tinh tế trong từng trải nghiệm', 'Chọn chuyến đi chất lượng'], slogans: ['Tận tâm phục vụ – vững bước tương lai', 'Chất lượng được tạo nên từ sự chu đáo', 'Một lựa chọn an tâm cho mỗi chuyến đi'] },
+  premium: { titles: ['Đẳng cấp trong từng hành trình', 'Trải nghiệm di chuyển khác biệt', 'Uy tín tạo nên thương hiệu'], slogans: ['Chu đáo từ lúc đặt vé đến khi kết thúc chuyến đi', 'Tận tâm phục vụ, trân trọng từng khách hàng', 'Chất lượng và an toàn luôn được ưu tiên'] },
+  promo: { titles: ['Ưu tiên trải nghiệm của bạn', 'Đặt vé dễ dàng, đi lại thuận tiện', 'Dịch vụ dành cho hành trình trọn vẹn'], slogans: ['Liên hệ ngay để được tư vấn chuyến đi', 'Chủ động đặt vé – an tâm khởi hành', 'Thông tin rõ ràng, hỗ trợ nhanh chóng'] },
+};
+
+function dailyCopyIndex(day: string, count: number): number {
+  const seed = Number(day.replace(/-/g, '')) || 0;
+  return count ? seed % count : 0;
+}
+
 function loadImg(src: string, cors: boolean): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -138,6 +158,12 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     palette: auto ? autoPalette(day) : palette,
     slot: auto ? (pool.length ? pickDaily(day, 1, pool)[0] : null) : slot,
   };
+  const dailyCopy = AUTO_COPY[eff.tpl];
+  const copyIndex = dailyCopyIndex(day, dailyCopy.titles.length);
+  const effectiveTitle = auto && (!title.trim() || title.trim() === (brand?.name ?? '').trim())
+    ? dailyCopy.titles[copyIndex] : title;
+  const effectiveSlogan = auto && !slogan.trim()
+    ? dailyCopy.slogans[dailyCopyIndex(day, dailyCopy.slogans.length)] : slogan;
 
   // Thiết kế đã lưu có thể trỏ tới ảnh tải lên đã bị gỡ hoặc tắt. Chỉ kiểm tra sau khi kho tải xong.
   useEffect(() => {
@@ -173,7 +199,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
       try { await document.fonts?.load('800 40px "Be Vietnam Pro"'); } catch { /* dùng phông dự phòng */ }
       if (!alive) return;
       drawDesign(ctx, {
-        template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title, slogan, route, hotline, plate,
+        template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title: effectiveTitle, slogan: effectiveSlogan, route, hotline, plate,
         photo, logo,
       });
     })();
@@ -226,7 +252,7 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
       template: eff.tpl,
       palette: eff.palette,
       png,
-      design: { auto, tpl: eff.tpl, palette: eff.palette, slot: eff.slot, title, slogan, route, hotline, plate },
+      design: { auto, tpl: eff.tpl, palette: eff.palette, slot: eff.slot, title: effectiveTitle, slogan: effectiveSlogan, route, hotline, plate },
     };
   }
 
@@ -253,14 +279,18 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         <label className="bd-check">
           <input type="checkbox" checked={auto} onChange={(e) => {
               const v = e.target.checked;
-              if (!v) { setTpl(eff.tpl); setPalette(eff.palette); setSlot(eff.slot); }
+              if (!v) {
+                setTpl(eff.tpl); setPalette(eff.palette); setSlot(eff.slot);
+                if (!title.trim() || title.trim() === (brand?.name ?? '').trim()) setTitle(effectiveTitle);
+                if (!slogan.trim()) setSlogan(effectiveSlogan);
+              }
               setAuto(v);
             }} />
-          Tự động theo ngày (mẫu, màu và ảnh thay đổi theo ngày)
+          Tự động theo ngày (mẫu, màu, ảnh và nội dung thay đổi theo ngày)
         </label>
         <div className="bd-quick-actions">
           <button type="button" className="btn small" onClick={tryAnotherDesign}>✦ Thử một thiết kế khác</button>
-          <span className="muted small">Mẫu đang chọn: {tplName}</span>
+          <span className="muted small">Mẫu đang chọn: {tplName}{auto ? " · Nội dung tự đổi theo ngày" : ""}</span>
         </div>
 
         <div className="bd-label">Kiểu mẫu{auto ? ` (hôm nay: ${tplName})` : ''}</div>

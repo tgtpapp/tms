@@ -60,6 +60,8 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const [slot, setSlot] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [slogan, setSlogan] = useState('');
+  const [titleFromAuto, setTitleFromAuto] = useState(false);
+  const [sloganFromAuto, setSloganFromAuto] = useState(false);
   const [route, setRoute] = useState('');
   const [hotline, setHotline] = useState('');
   const [plate, setPlate] = useState('');
@@ -210,6 +212,19 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   function tryAnotherDesign() {
     const choices = TEMPLATES.filter((t) => t.id !== eff.tpl);
     const next = choices[Math.floor(Math.random() * choices.length)];
+    if (auto) {
+      const nextCopy = AUTO_COPY[next.id];
+      const nextTitle = nextCopy.titles[dailyCopyIndex(day, nextCopy.titles.length)];
+      const nextSlogan = nextCopy.slogans[dailyCopyIndex(day, nextCopy.slogans.length)];
+      if (!title.trim() || title.trim() === (brand?.name ?? '').trim()) {
+        setTitle(nextTitle);
+        setTitleFromAuto(true);
+      }
+      if (!slogan.trim()) {
+        setSlogan(nextSlogan);
+        setSloganFromAuto(true);
+      }
+    }
     setAuto(false);
     setTpl(next.id);
     setPalette((eff.palette + 1 + Math.floor(Math.random() * (PALETTES.length - 1))) % PALETTES.length);
@@ -260,6 +275,8 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
   function loadSavedDesign(value: Record<string, unknown>) {
     const saved = value as { tpl?: TemplateId; palette?: number; slot?: number | null; title?: string; slogan?: string; route?: string; hotline?: string; plate?: string };
     setAuto(false);
+    setTitleFromAuto(false);
+    setSloganFromAuto(false);
     if (saved.tpl && TEMPLATES.some((t) => t.id === saved.tpl)) setTpl(saved.tpl);
     if (typeof saved.palette === 'number' && saved.palette >= 0 && saved.palette < PALETTES.length) setPalette(saved.palette);
     setSlot(typeof saved.slot === 'number' ? saved.slot : null);
@@ -282,8 +299,19 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
               const v = e.target.checked;
               if (!v) {
                 setTpl(eff.tpl); setPalette(eff.palette); setSlot(eff.slot);
-                if (!title.trim() || title.trim() === (brand?.name ?? '').trim()) setTitle(effectiveTitle);
-                if (!slogan.trim()) setSlogan(effectiveSlogan);
+                if (!title.trim() || title.trim() === (brand?.name ?? '').trim()) {
+                  setTitle(effectiveTitle);
+                  setTitleFromAuto(true);
+                }
+                if (!slogan.trim()) {
+                  setSlogan(effectiveSlogan);
+                  setSloganFromAuto(true);
+                }
+              } else {
+                if (titleFromAuto) setTitle(brand?.name ?? '');
+                if (sloganFromAuto) setSlogan('');
+                setTitleFromAuto(false);
+                setSloganFromAuto(false);
               }
               setAuto(v);
             }} />
@@ -322,10 +350,10 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         </select>
 
         <label className="bd-field">Tiêu đề
-          <input value={title} maxLength={90} onChange={(e) => setTitle(e.target.value)} />
+          <input value={title} maxLength={90} onChange={(e) => { setTitle(e.target.value); setTitleFromAuto(false); }} />
         </label>
         <label className="bd-field">Khẩu hiệu / nội dung (mỗi dòng một ý ở kiểu Dịch vụ)
-          <textarea rows={3} maxLength={240} value={slogan} onChange={(e) => setSlogan(e.target.value)} />
+          <textarea rows={3} maxLength={240} value={slogan} onChange={(e) => { setSlogan(e.target.value); setSloganFromAuto(false); }} />
         </label>
         <label className="bd-field">Tuyến
           <input list="bd-routes" value={route} maxLength={100} onChange={(e) => setRoute(e.target.value)} />

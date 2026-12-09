@@ -4,7 +4,7 @@
 --   người đang đăng nhập, nên vai trò bị giới hạn "chỉ xe của mình" (lái xe, phụ xe) thấy số liệu sai (0 xe hoặc chỉ xe mình).
 --   Nay đọc qua 1 hàm: ai trong nhà xe cũng thấy đúng số liệu giới thiệu của cả nhà xe.
 -- - Thêm phần nhà xe tự viết: "Giới thiệu thêm" (cấu hình gioi_thieu.them, người có settings.edit sửa).
--- - Không đổi bảng nào; chỉ thêm hàm đọc.
+-- - Không đổi bảng nào, chỉ thêm hàm đọc.
 -- =====================================================================
 
 /** Số liệu giới thiệu nhà xe của người đang đăng nhập (không trả dữ liệu cá nhân) */
@@ -52,7 +52,7 @@ begin
       'crew',  (select count(*) from public.staff_members m where m.tenant_id = v_tid and m.is_active and m.position = 'phu_xe'),
       'office',(select count(*) from public.staff_members m where m.tenant_id = v_tid and m.is_active and m.position = 'nhan_vien')),
     'stops', (select count(*) from public.stops p where p.tenant_id = v_tid and p.is_active),
-    -- Phòng vé: bảng phòng vé; nhà xe chưa khai bảng này thì lấy chi nhánh có tên "Phòng vé …"
+    -- Phòng vé: lấy bảng phòng vé, nhà xe chưa khai bảng này thì lấy chi nhánh có tên "Phòng vé …"
     'offices', coalesce((
       select jsonb_agg(x.name order by x.name) from (
         select o.name, 0 as uu_tien from public.ticket_offices o where o.tenant_id = v_tid and o.is_active

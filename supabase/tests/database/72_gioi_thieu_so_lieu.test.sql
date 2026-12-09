@@ -1,7 +1,7 @@
 -- Kiểm thử số liệu màn "Giới thiệu nhà xe" (hàm company_overview):
--- - đúng số liệu của nhà xe, chỉ tính mục đang dùng;
--- - vai trò bị giới hạn "chỉ xe của mình" (lái xe / phụ xe) vẫn thấy đủ số liệu giới thiệu của cả nhà xe;
--- - chỉ đọc dữ liệu nhà xe mình: nhà xe khác không lẫn sang;
+-- - đúng số liệu của nhà xe, chỉ tính mục đang dùng
+-- - vai trò bị giới hạn "chỉ xe của mình" (lái xe / phụ xe) vẫn thấy đủ số liệu giới thiệu của cả nhà xe
+-- - chỉ đọc dữ liệu nhà xe mình: nhà xe khác không lẫn sang
 -- - "Giới thiệu thêm" đọc từ cấu hình gioi_thieu.them.
 begin;
 create extension if not exists pgtap with schema extensions;

@@ -1,7 +1,7 @@
 // Thiết kế banner quảng bá nhà xe (giai đoạn 1): chọn kiểu mẫu, chỉnh nội dung, xem trước và tải PNG.
 // Ảnh lấy từ kho banner (14 ảnh gốc + ảnh admin tải lên). Tên, logo, hotline lấy từ thông tin công ty; tuyến lấy từ danh sách tuyến.
 // Chế độ tự động: mẫu, màu và ảnh đổi theo ngày (xem bannerDesign.ts). Lưu thiết kế và đặt lịch sẽ làm ở giai đoạn 2.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBrand } from '../lib/brand';
 import { activeSlots, BUILTIN_SLOTS, bannerSrc, pickDaily, type KhoRow } from '../lib/bannerPick';
 import { autoPalette, autoTemplate, DESIGN_H, DESIGN_W, drawDesign, PALETTES, TEMPLATES, type TemplateId } from '../lib/bannerDesign';
@@ -25,7 +25,11 @@ function loadImg(src: string, cors: boolean): Promise<HTMLImageElement> {
 export function BannerDesigner({ tenantId }: { tenantId: string }) {
   const brand = useBrand();
   const toast = useToast();
-  const day = useMemo(todayVN, []);
+  const [day, setDay] = useState(todayVN);
+  useEffect(() => {
+    const timer = window.setInterval(() => setDay(todayVN()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const [auto, setAuto] = useState(true);
@@ -187,6 +191,18 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     return () => { alive = false; };
   }, [eff.tpl, eff.palette, day, brand?.name, title, slogan, route, hotline, plate, photo, logo]);
 
+  function tryAnotherDesign() {
+    const choices = TEMPLATES.filter((t) => t.id !== eff.tpl);
+    const next = choices[Math.floor(Math.random() * choices.length)];
+    setAuto(false);
+    setTpl(next.id);
+    setPalette((eff.palette + 1 + Math.floor(Math.random() * (PALETTES.length - 1))) % PALETTES.length);
+    if (pool.length) {
+      const candidates = pool.filter((x) => x !== eff.slot);
+      setSlot(candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0] ?? null);
+    }
+  }
+
   function download() {
     const c = canvas.current;
     if (!c) return;
@@ -210,12 +226,15 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
         <label className="bd-check">
           <input type="checkbox" checked={auto} onChange={(e) => {
               const v = e.target.checked;
-              // Khi tắt tự động, giữ nguyên mẫu/màu/ảnh đang hiển thị để chỉnh tay tiếp
               if (!v) { setTpl(eff.tpl); setPalette(eff.palette); setSlot(eff.slot); }
               setAuto(v);
             }} />
-          Tự động theo ngày (mẫu, màu và ảnh đổi mỗi ngày, không trùng mẫu ngày liền trước)
+          Tự động theo ngày (mẫu, màu và ảnh thay đổi theo ngày)
         </label>
+        <div className="bd-quick-actions">
+          <button type="button" className="btn small" onClick={tryAnotherDesign}>✦ Thử một thiết kế khác</button>
+          <span className="muted small">Mẫu đang chọn: {tplName}</span>
+        </div>
 
         <div className="bd-label">Kiểu mẫu{auto ? ` (hôm nay: ${tplName})` : ''}</div>
         <div className="bd-tpls">

@@ -1,6 +1,6 @@
-// Thiết kế banner quảng bá nhà xe (giai đoạn 1): chọn kiểu mẫu, chỉnh nội dung, xem trước và tải PNG.
+// Studio banner nhà xe: chọn mẫu, chỉnh nội dung, xem trước, lưu thư viện và xuất PNG.
 // Ảnh lấy từ kho banner (14 ảnh gốc + ảnh admin tải lên). Tên, logo, hotline lấy từ thông tin công ty; tuyến lấy từ danh sách tuyến.
-// Chế độ tự động: mẫu, màu và ảnh đổi theo ngày (xem bannerDesign.ts). Lưu thiết kế và đặt lịch sẽ làm ở giai đoạn 2.
+// Chế độ tự động luân phiên mẫu, màu, ảnh và nội dung quảng bá theo ngày.
 import { useEffect, useRef, useState } from 'react';
 import { useBrand } from '../lib/brand';
 import { activeSlots, BUILTIN_SLOTS, bannerSrc, pickDaily, type KhoRow } from '../lib/bannerPick';
@@ -242,13 +242,13 @@ export function BannerDesigner({ tenantId }: { tenantId: string }) {
     const ctx = snapshot.getContext('2d');
     if (!ctx) return null;
     drawDesign(ctx, {
-      template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title, slogan, route, hotline, plate,
+      template: eff.tpl, palette: eff.palette, day, brand: brand?.name ?? '', title: effectiveTitle, slogan: effectiveSlogan, route, hotline, plate,
       photo, logo,
     });
     const png = await new Promise<Blob | null>((resolve) => snapshot.toBlob(resolve, 'image/png'));
     if (!png) return null;
     return {
-      title: title || brand?.name || 'Banner nhà xe',
+      title: effectiveTitle.trim() || brand?.name || 'Banner nhà xe',
       template: eff.tpl,
       palette: eff.palette,
       png,

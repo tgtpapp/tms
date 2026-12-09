@@ -59,6 +59,7 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data, brand }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [slogan, setSlogan] = useState("Đồng hành trên mọi hành trình");
+  const [customPrompt, setCustomPrompt] = useState("");
 
   useEffect(() => () => {
     if (bgUrlRef.current) URL.revokeObjectURL(bgUrlRef.current);
@@ -101,6 +102,16 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data, brand }) => {
     if (choice === RANDOM) return generateRandomBg();
     const fixed = FIXED_THEMES.find((theme) => theme.value === choice);
     return requestBg(choice, fixed?.label ?? "Bối cảnh tùy chọn", -1);
+  };
+
+  const handleGenerateCustomBg = () => {
+    const prompt = customPrompt.trim();
+    if (!prompt) { setError("Hãy nhập mô tả bối cảnh muốn AI tạo."); return; }
+    return requestBg(
+      prompt + ", premium commercial travel advertising photography, photorealistic, no text, no letters, no logos, no watermark",
+      "Theo mô tả riêng",
+      -1,
+    );
   };
 
   const handleChangeChoice = (value: string) => {
@@ -156,6 +167,16 @@ export const Infographic3DGenerator: React.FC<Props> = ({ data, brand }) => {
         </button>
       </div>
 
+      <label style={{ display: "grid", gap: 5, maxWidth: 720, fontSize: 13, color: "#475569" }}>
+        Mô tả bối cảnh riêng cho AI (không bắt buộc)
+        <textarea value={customPrompt} onChange={(e) => setCustomPrompt(e.target.value)} maxLength={500} rows={2}
+          placeholder="Ví dụ: xe khách màu xanh chạy trên cao tốc ven biển lúc bình minh, phong cách quảng cáo cao cấp…"
+          style={{ width: "100%", padding: "9px 11px", border: "1px solid #cbd5e1", borderRadius: 9, background: "#fff", resize: "vertical" }} />
+        <button type="button" onClick={handleGenerateCustomBg} disabled={loading || !customPrompt.trim()}
+          style={{ justifySelf: "start", padding: "9px 14px", background: "#4338ca", color: "#fff", border: 0, borderRadius: 9, fontWeight: 700, cursor: loading ? "wait" : "pointer" }}>
+          ✦ Tạo nền theo mô tả
+        </button>
+      </label>
       <label style={{ display: "grid", gap: 5, maxWidth: 520, fontSize: 13, color: "#475569" }}>
         Khẩu hiệu hiển thị trên infographic
         <input value={slogan} onChange={(e) => setSlogan(e.target.value)} maxLength={100}

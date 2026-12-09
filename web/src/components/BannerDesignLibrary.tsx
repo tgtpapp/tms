@@ -92,10 +92,15 @@ function SavedRow({ item, busy, onLoad, onDelete }: {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let alive = true;
-    void supabase.storage.from(BUCKET).createSignedUrl(item.image_path, 1800).then(({ data }) => {
-      if (alive && data?.signedUrl) setUrl(data.signedUrl);
-    });
-    return () => { alive = false; };
+    const refreshUrl = () => {
+      void supabase.storage.from(BUCKET).createSignedUrl(item.image_path, 1800).then(({ data, error }) => {
+        if (!alive) return;
+        setUrl(error || !data?.signedUrl ? '' : data.signedUrl);
+      });
+    };
+    refreshUrl();
+    const timer = window.setInterval(refreshUrl, 25 * 60 * 1000);
+    return () => { alive = false; window.clearInterval(timer); };
   }, [item.image_path]);
   return <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 160px) 1fr', gap: 12, alignItems: 'center', borderTop: '1px solid var(--line, #e2e8f0)', paddingTop: 10 }}>
     <div style={{ aspectRatio: '16 / 10', background: 'var(--surface-2, #eef2f7)', borderRadius: 8, overflow: 'hidden' }}>

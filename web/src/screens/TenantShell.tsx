@@ -205,7 +205,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'trips', label: 'Điều hành', icon: 'calendar', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
     { key: 'safety', label: 'Giám sát ATGT', icon: 'shield-exclamation', group: 'Bán vé & điều hành', show: perms.has('safety.view') },
     { key: 'routes', label: 'Tuyến', icon: 'route', group: 'Danh mục', show: perms.has('route.view') },
-    { key: 'gioithieu', label: 'Giới thiệu nhà xe', icon: 'building', group: 'Danh mục', show: perms.has('vehicle.view') && perms.has('route.view') },
+    // Trang giới thiệu chung của nhà xe: ai đăng nhập cũng xem được (số liệu đọc qua hàm company_overview)
+    { key: 'gioithieu', label: 'Giới thiệu nhà xe', icon: 'building', group: 'Danh mục', show: true },
     { key: 'repairs', label: 'Sửa chữa', icon: 'tools', group: 'Danh mục', show: perms.has('repair.view') },
     { key: 'fuel', label: 'Nhiên liệu', icon: 'gas-pump', group: 'Danh mục', show: perms.has('fuel.view') },
     { key: 'reports', label: 'Báo cáo', icon: 'chart-histogram', group: 'Danh mục', show: perms.has('report.view') },

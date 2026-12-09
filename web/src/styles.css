@@ -2723,6 +2723,8 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 .gt-video { display: block; width: 100%; border-radius: 12px; background: #000; }
 .gt-video-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .gt-about p:last-child { margin-bottom: 0; }
+.gt-extra { width: 100%; font: inherit; line-height: 1.6; padding: 10px 12px; border: 1px solid var(--input-line, #d5dbd8); border-radius: 10px; background: var(--surface, #fff); color: var(--text); resize: vertical; }
+.gt-extra:focus { outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .gt-hero, .gt-card, .gt-step { animation: none; }
   .gt-rv { opacity: 1; transform: none; transition: none; }

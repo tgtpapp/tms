@@ -1,88 +1,66 @@
 // Giới thiệu nhà xe (trong app): hồ sơ "Về chúng tôi" dựng từ số liệu thật trong app, khâu trước khi đón khách, liên hệ. Chưa công khai ra ngoài.
+// Số liệu đọc qua hàm company_overview: mọi vai trò trong nhà xe thấy cùng một con số (không bị giới hạn "chỉ xe của mình").
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { errMsg, supabase } from '../lib/supabase';
+import { errMsg, rpc, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
-import { type Dir } from '../lib/routes';
 import { BannerSlider } from '../components/BannerSlider';
 import { BannerDesigner } from '../components/BannerDesigner';
 
-interface Route { id: string; name: string; name_ve: string | null; distance_km: number | null }
-interface Sched { route_id: string; direction: Dir; depart_time: string }
 interface Facts {
-  xeTong: number;
-  xeLoai: { name: string; n: number }[];
-  routes: Route[];
-  sched: Sched[];
-  nhanSu: number;
-  diemDung: number;
-  phongVe: string[];
+  vehicles: { total: number; types: { name: string; count: number }[] };
+  routes: { name: string; km: number | null; di: number; ve: number; first: string | null; last: string | null }[];
+  staff: { lanes: number; crew: number; office: number };
+  stops: number;
+  offices: string[];
+  extra: string;
+  can_edit: boolean;
 }
 
-async function loadFacts(): Promise<Facts> {
-  const [vq, rq, sq, nq, dq, bq] = await Promise.all([
-    supabase.from('vehicles').select('vehicle_type_id').eq('is_active', true),
-    supabase.from('routes').select('id, name, name_ve, distance_km').eq('is_active', true).order('name'),
-    supabase.from('schedules').select('route_id, direction, depart_time').eq('is_active', true),
-    supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('is_active', true),
-    supabase.from('stops').select('id', { count: 'exact', head: true }).eq('is_active', true),
-    supabase.from('branches').select('name').eq('is_active', true).order('name'),
-  ]);
-  for (const r of [vq, rq, sq, nq, dq, bq]) if (r.error) throw r.error;
-  // Phòng vé: chi nhánh có tên "Phòng vé …" (bỏ "Phòng Lái Xe" và các phòng khác)
-  const phongVe = ((bq.data ?? []) as { name: string }[])
-    .map((b) => b.name.trim())
-    .filter((n) => /^phòng vé\s/i.test(n))
-    .map((n) => n.replace(/^phòng vé\s+/i, ''));
-  const vehicles = (vq.data ?? []) as { vehicle_type_id: string | null }[];
-  const typeIds = [...new Set(vehicles.map((v) => v.vehicle_type_id).filter((x): x is string => !!x))];
-  const names = new Map<string, string>();
-  if (typeIds.length) {
-    const tq = await supabase.from('vehicle_types').select('id, name').in('id', typeIds);
-    if (tq.error) throw tq.error;
-    for (const t of (tq.data ?? []) as { id: string; name: string }[]) names.set(t.id, t.name);
-  }
-  const counts = new Map<string, number>();
-  for (const v of vehicles) if (v.vehicle_type_id && names.has(v.vehicle_type_id)) counts.set(v.vehicle_type_id, (counts.get(v.vehicle_type_id) ?? 0) + 1);
-  const xeLoai = [...counts].map(([id, n]) => ({ name: names.get(id) ?? '', n })).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-  return {
-    xeTong: vehicles.length,
-    xeLoai,
-    routes: (rq.data ?? []) as Route[],
-    sched: (sq.data ?? []) as Sched[],
-    nhanSu: nq.count ?? 0,
-    diemDung: dq.count ?? 0,
-    phongVe,
-  };
-}
+/** Đọc số liệu giới thiệu (hàm trong database) */
+const loadFacts = () => rpc<Facts>('company_overview');
 
-const hm = (t: string) => t.slice(0, 5);
+/** Dòng "mua vé / gửi hàng" chỉ ghi khi nhà xe có khai báo phòng vé */
+const officeLine = (offices: string[]) => {
+  const ten = offices.map((n) => n.replace(/^phòng vé\s+/i, '').trim()).filter(Boolean).join(', ');
+  return ten ? `Khách mua vé và gửi hàng tại phòng vé ${ten}.` : '';
+};
 
-/** Đoạn văn "Về chúng tôi": chỉ ghi số liệu có trong app; mục trống thì bỏ qua */
+/** Câu về nhân sự: chỉ ghi loại có người, không tự thêm "gồm lái xe và nhân viên điều hành" khi không đúng */
+const staffText = (s: Facts['staff']) => {
+  const phan = [
+    s.lanes ? `${s.lanes} lái xe` : '',
+    s.crew ? `${s.crew} phụ xe` : '',
+    s.office ? `${s.office} nhân viên văn phòng` : '',
+  ].filter(Boolean);
+  return phan.length ? `${s.lanes + s.crew + s.office} nhân sự đang làm việc, gồm ${phan.join(', ')}.` : '';
+};
+
+const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
+
+/** Đoạn văn "Về chúng tôi": chỉ ghi số liệu có trong app; mục trống thì bỏ qua, không thêm câu quảng cáo cố định */
 function aboutParagraphs(name: string, f: Facts): string[] {
   const out: string[] = [];
+  const ten = name || 'Nhà xe';
   if (f.routes.length) {
-    const ten = f.routes.map((r) => `${r.name}${r.distance_km ? ` (${Number(r.distance_km)} km)` : ''}`);
-    out.push(`${name || 'Nhà xe'} vận hành ${f.routes.length} tuyến khách cố định: ${ten.join('; ')}.`);
+    const ds = f.routes.map((r) => `${r.name}${r.km ? ` (${Number(r.km)} km)` : ''}`);
+    out.push(`${ten} vận hành ${f.routes.length} tuyến khách cố định: ${ds.join('; ')}.`);
   }
-  if (f.xeTong) {
-    const loai = f.xeLoai.filter((t) => t.name).map((t) => `${t.name}: ${t.n} xe`).join(', ');
-    out.push(`Đội xe đang hoạt động gồm ${f.xeTong} xe${loai ? ` (${loai})` : ''}.`);
+  if (f.vehicles.total) {
+    const loai = f.vehicles.types.filter((t) => t.name).map((t) => `${t.name}: ${t.count} xe`).join(', ');
+    out.push(`Đội xe đang hoạt động gồm ${f.vehicles.total} xe${loai ? ` (${loai})` : ''}.`);
   }
-  if (f.nhanSu) out.push(`${f.nhanSu} nhân sự đang làm việc, gồm lái xe và nhân viên điều hành.`);
+  const ns = staffText(f.staff);
+  if (ns) out.push(ns);
   for (const r of f.routes) {
-    const cua = f.sched.filter((s) => s.route_id === r.id);
-    if (!cua.length) continue;
-    const di = cua.filter((s) => s.direction === 'di').length;
-    const ve = cua.filter((s) => s.direction === 've').length;
-    const times = cua.map((s) => s.depart_time).sort();
-    out.push(`Tuyến ${r.name}: ${di} chuyến chiều đi và ${ve} chuyến chiều về trong lịch chạy, xuất bến từ ${hm(times[0])} đến ${hm(times[times.length - 1])}.`);
+    if (!r.di && !r.ve) continue;
+    const gio = r.first && r.last ? `, xuất bến từ ${hm(r.first)} đến ${hm(r.last)}` : '';
+    out.push(`Tuyến ${r.name}: ${r.di} chuyến chiều đi và ${r.ve} chuyến chiều về trong lịch chạy${gio}.`);
   }
-  out.push('Đội xe 16 chỗ đời mới, có điều hòa, được bảo dưỡng định kỳ hàng quý.');
-  out.push('Dịch vụ gửi hàng hóa, bưu kiện hỏa tốc trong ngày, có biên nhận.');
-  out.push('Cam kết xuất bến đúng giờ và không nhồi khách.');
-  if (f.phongVe.length) out.push(`Khách mua vé và gửi hàng tại phòng vé ${f.phongVe.join(', ')}.`);
-  out.push('Trước mỗi chuyến, lái xe hoàn tất các khâu: nhận lệnh điều hành, kiểm tra giấy tờ và xe, rà soát giờ lái, rồi mới đón khách. Vé được in trên máy in nhiệt; khách có thể thanh toán bằng chuyển khoản qua mã QR.');
-  if (f.diemDung) out.push(`Hệ thống đang quản lý ${f.diemDung} điểm đón, trả khách.`);
+  const pv = officeLine(f.offices);
+  if (pv) out.push(pv);
+  if (f.stops) out.push(`Hệ thống đang quản lý ${f.stops} điểm đón, trả khách.`);
+  // Nhà xe tự viết thêm: mỗi dòng là một đoạn
+  for (const line of f.extra.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) out.push(line);
   return out;
 }
 
@@ -107,6 +85,50 @@ function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; 
     return () => io.disconnect();
   }, [shown]);
   return <div ref={ref} className={`gt-rv${shown ? ' in' : ''} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
+}
+
+/** Nhà xe tự viết thêm phần giới thiệu (cấu hình gioi_thieu.them). Người có settings.edit sửa; người khác chỉ xem. */
+function ExtraTab({ canEdit, value, onSaved }: { canEdit: boolean; value: string; onSaved: () => void }) {
+  const [text, setText] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setText(value); }, [value]);
+
+  const save = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const { error } = await supabase.from('tenant_settings').upsert(
+        { key: 'gioi_thieu.them', value: text.trim() }, { onConflict: 'tenant_id,key' });
+      if (error) throw new Error(error.message);
+      setMsg('Đã lưu.');
+      onSaved();
+    } catch (e) {
+      setMsg(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="gt-card">
+      <h3>Giới thiệu thêm</h3>
+      {canEdit ? (
+        <>
+          <p className="muted small">Phần này hiện trong tab Giới thiệu, ngay dưới các số liệu tự tính. Mỗi dòng là một đoạn.</p>
+          <textarea className="gt-extra" rows={8} value={text} disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder={'Ví dụ: Nhà xe có phòng chờ máy lạnh tại bến, giữ hàng miễn phí 2 ngày…'} />
+          <div className="gt-video-act">
+            <button type="button" className="btn small" disabled={busy} onClick={() => void save()}>Lưu giới thiệu</button>
+            {value ? <button type="button" className="btn small" disabled={busy} onClick={() => setText(value)}>Hoàn tác</button> : null}
+          </div>
+        </>
+      ) : value ? <>{value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => <p key={x}>{x}</p>)}</>
+        : <p className="muted small">Nhà xe chưa viết phần giới thiệu thêm.</p>}
+      {busy ? <p className="muted small">Đang lưu…</p> : null}
+      {msg ? <p className="muted small">{msg}</p> : null}
+    </section>
+  );
 }
 
 const VIDEO_BUCKET = 'gioi-thieu';
@@ -185,33 +207,32 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
 
 export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
   const brand = useBrand();
-  const [view, setView] = useState<'gt' | 'video' | 'thietke'>('gt');
+  const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
   const [err, setErr] = useState('');
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const f = await loadFacts();
-        if (alive) setFacts(f);
-      } catch (e) {
-        if (alive) setErr(errMsg(e));
-      }
-    })();
-    return () => { alive = false; };
+  const reload = useCallback(async () => {
+    try {
+      setFacts(await loadFacts());
+      setErr('');
+    } catch (e) {
+      setErr(errMsg(e));
+    }
   }, []);
 
-  const paras = facts ? aboutParagraphs(brand?.name ?? '', facts) : [];
+  useEffect(() => { void reload(); }, [reload]);
+
+  const ten = brand?.name || 'Nhà xe';   // tên thường dùng (không phải tên pháp lý in hoa)
+  const paras = facts ? aboutParagraphs(ten, facts) : [];
 
   return (
     <div className="gt">
-      <BannerSlider tenantId={tenantId} canManage={canManage} name={brand?.name || 'Nhà xe'} />
+      <BannerSlider tenantId={tenantId} canManage={canManage} name={ten} />
       <section className="gt-hero">
         <div className="gt-hero-top">
           {brand?.logo ? <img className="gt-logo" src={brand.logo} alt="" /> : null}
           <div>
-            <h2 className="gt-name">{brand?.name || 'Nhà xe'}</h2>
+            <h2 className="gt-name">{ten}</h2>
             {brand?.address ? <p className="gt-sub">{brand.address}</p> : null}
           </div>
         </div>
@@ -220,10 +241,14 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
       <div className="gt-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={view === 'gt'} className={view === 'gt' ? 'on' : ''} onClick={() => setView('gt')}>Giới thiệu</button>
         <button type="button" role="tab" aria-selected={view === 'video'} className={view === 'video' ? 'on' : ''} onClick={() => setView('video')}>Video</button>
+        <button type="button" role="tab" aria-selected={view === 'them'} className={view === 'them' ? 'on' : ''} onClick={() => setView('them')}>Giới thiệu thêm</button>
         {canManage ? <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Thiết kế banner</button> : null}
       </div>
 
-      {view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} /> : view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} /> : <>
+      {view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} />
+        : view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} />
+        : view === 'them' ? <ExtraTab canEdit={canManage || !!facts?.can_edit} value={facts?.extra ?? ''} onSaved={() => void reload()} />
+        : <>
       {err ? <p className="nsx-expired">{err}</p> : null}
 
       <section className="gt-card gt-about">

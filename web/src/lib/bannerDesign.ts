@@ -1,0 +1,251 @@
+// Thiết kế banner quảng bá (giai đoạn 1): 7 kiểu mẫu vẽ trên canvas 1200×750, dùng ảnh trong kho banner.
+// Thuần: không gọi mạng và không ghi database. Tên nhà xe, logo, hotline, tuyến lấy từ app hoặc do người dùng nhập.
+
+export const DESIGN_W = 1200;
+export const DESIGN_H = 750;
+
+export const TEMPLATES = [
+  { id: 'gioi_thieu', name: 'Giới thiệu nhà xe' },
+  { id: 'tuyen', name: 'Quảng cáo tuyến vận tải' },
+  { id: 'phuong_tien', name: 'Giới thiệu phương tiện' },
+  { id: 'lich_chay', name: 'Thông báo lịch chạy' },
+  { id: 'chao_ngay', name: 'Chào ngày mới' },
+  { id: 'dich_vu', name: 'Quảng bá dịch vụ vận chuyển' },
+  { id: 'su_kien', name: 'Theo lễ, Tết và sự kiện' },
+] as const;
+export type TemplateId = (typeof TEMPLATES)[number]['id'];
+
+export const PALETTES = [
+  { name: 'Xanh ngọc', bg: '#0f766e', accent: '#fbbf24', ink: '#ffffff' },
+  { name: 'Xanh navy', bg: '#1e3a8a', accent: '#67e8f9', ink: '#ffffff' },
+  { name: 'Đỏ', bg: '#9f1239', accent: '#fde68a', ink: '#ffffff' },
+  { name: 'Vàng kim', bg: '#7c5a00', accent: '#fff7d6', ink: '#ffffff' },
+  { name: 'Xanh lá', bg: '#166534', accent: '#bbf7d0', ink: '#ffffff' },
+  { name: 'Tím', bg: '#4c1d95', accent: '#f0abfc', ink: '#ffffff' },
+] as const;
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/** Số ngày từ mốc Unix (theo ngày YYYY-MM-DD). */
+export function dayNumber(day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+
+const EPOCH = dayNumber('2025-01-01');
+
+/**
+ * Mẫu tự động của ngày: 7 ngày liên tiếp không trùng mẫu nào.
+ * Tính lại từ mốc 2025-01-01 (cùng ngày luôn cho cùng kết quả, không cần lưu); mỗi ngày chọn
+ * ngẫu nhiên (theo hạt giống của ngày) trong các mẫu chưa dùng trong 6 ngày trước đó.
+ * Ngày trước 2025-01-01 được tính từ một mốc riêng (chỉ để không lỗi, không dùng thực tế).
+ */
+export function autoTemplate(day: string): TemplateId {
+  const target = dayNumber(day);
+  const ids = TEMPLATES.map((t) => t.id) as TemplateId[];
+  const recent: TemplateId[] = [];
+  const start = Math.min(EPOCH, target - 6);
+  for (let n = start; n <= target; n++) {
+    const d = new Date(n * 86400000).toISOString().slice(0, 10);
+    const avail = ids.filter((id) => !recent.includes(id));
+    const pick = avail[hash(`mau-${d}`) % avail.length];
+    recent.push(pick);
+    if (recent.length > TEMPLATES.length - 1) recent.shift();
+  }
+  return recent[recent.length - 1];
+}
+
+/** Bảng màu tự động của ngày (đổi theo ngày). */
+export function autoPalette(day: string): number {
+  return hash(`mau-${day}`) % PALETTES.length;
+}
+
+export interface DesignSpec {
+  template: TemplateId;
+  palette: number;
+  day: string;
+  brand: string;
+  title: string;
+  slogan: string;
+  route: string;
+  hotline: string;
+  plate: string;
+  photo: HTMLImageElement | null;
+  logo: HTMLImageElement | null;
+}
+
+const FONT = '"Be Vietnam Pro", Arial, sans-serif';
+
+function ddmmyyyy(day: string): string {
+  const [y, m, d] = day.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** Vẽ ảnh phủ kín khung (cắt đều, không méo). */
+function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number): void {
+  const s = Math.max(w / img.width, h / img.height);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
+/** Logo đặt trong khung trắng bo góc, giữ tỉ lệ. */
+function drawLogo(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, size: number): void {
+  if (!img) return;
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(x, y, size, size, 14);
+  ctx.fill();
+  const s = Math.min((size - 16) / img.width, (size - 16) / img.height);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.drawImage(img, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
+/** Ngắt dòng theo độ rộng; trả về các dòng. */
+function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) { out.push(''); continue; }
+    let line = words[0];
+    for (const w of words.slice(1)) {
+      const test = `${line} ${w}`;
+      if (ctx.measureText(test).width <= maxW) line = test;
+      else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Vẽ đoạn chữ (tự ngắt dòng) từ (x, y); trả về y của dòng kế tiếp. */
+function para(
+  ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number,
+  size: number, weight: number, color: string, align: CanvasTextAlign = 'left', lh = 1.25,
+): number {
+  if (!text.trim()) return y;
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  let cy = y;
+  for (const line of wrap(ctx, text, maxW)) {
+    ctx.fillText(line, x, cy);
+    cy += size * lh;
+  }
+  return cy;
+}
+
+/** Vẽ toàn bộ banner theo kiểu mẫu và bảng màu. */
+export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
+  const W = DESIGN_W;
+  const H = DESIGN_H;
+  const p = PALETTES[((s.palette % PALETTES.length) + PALETTES.length) % PALETTES.length];
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(0, 0, W, H);
+  const hotline = s.hotline.trim() ? `Hotline: ${s.hotline.trim()}` : '';
+  const heading = s.title.trim() || s.brand;
+  const bottom = (color: string, align: CanvasTextAlign, x: number) => {
+    if (hotline) para(ctx, hotline, x, H - 92, 1000, 40, 700, color, align);
+    if (s.brand.trim()) para(ctx, s.brand, x, H - 46, 1000, 26, 500, color, align);
+  };
+
+  switch (s.template) {
+    case 'gioi_thieu': {
+      if (s.photo) drawCover(ctx, s.photo, 600, 0, 600, H);
+      drawLogo(ctx, s.logo, 56, 56, 120);
+      para(ctx, heading, 56, 210, 500, 66, 800, p.ink, 'left', 1.15);
+      para(ctx, s.slogan, 56, 430, 500, 34, 500, p.accent, 'left');
+      bottom(p.ink, 'left', 56);
+      break;
+    }
+    case 'tuyen': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, W, 400);
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.fillRect(0, 400, W, H - 400);
+      para(ctx, 'TUYẾN VẬN TẢI', 60, 430, 1080, 30, 700, p.accent);
+      para(ctx, s.route.trim() || heading, 60, 478, 1080, 64, 800, p.ink, 'left', 1.15);
+      if (s.slogan.trim()) para(ctx, s.slogan, 60, 600, 1080, 28, 500, p.ink);
+      bottom(p.ink, 'left', 60);
+      break;
+    }
+    case 'phuong_tien': {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(50, 40, W - 100, 540);
+      if (s.photo) drawCover(ctx, s.photo, 60, 50, W - 120, 520);
+      if (s.plate.trim()) {
+        ctx.font = `800 40px ${FONT}`;
+        const label = `BIỂN SỐ ${s.plate.trim()}`;
+        const w = ctx.measureText(label).width + 56;
+        ctx.fillStyle = p.accent;
+        ctx.beginPath();
+        ctx.roundRect(60, 610, w, 64, 12);
+        ctx.fill();
+        para(ctx, label, 88, 620, w, 40, 800, p.bg);
+      }
+      para(ctx, heading, W - 60, 616, 620, 40, 800, p.ink, 'right');
+      bottom(p.ink, 'left', 60);
+      break;
+    }
+    case 'lich_chay': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, 520, H);
+      para(ctx, 'LỊCH CHẠY', 580, 70, 580, 34, 800, p.accent);
+      let y = para(ctx, s.route.trim() || heading, 580, 120, 580, 54, 800, p.ink, 'left', 1.15);
+      if (s.slogan.trim()) para(ctx, s.slogan, 580, y + 30, 580, 34, 500, p.ink);
+      bottom(p.ink, 'left', 580);
+      break;
+    }
+    case 'chao_ngay': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(0, 0, W, H);
+      para(ctx, 'CHÀO NGÀY MỚI', 600, 200, 1080, 84, 800, p.ink, 'center');
+      para(ctx, ddmmyyyy(s.day), 600, 330, 1080, 50, 700, p.accent, 'center');
+      para(ctx, s.slogan, 600, 420, 960, 36, 500, p.ink, 'center');
+      drawLogo(ctx, s.logo, 56, 40, 96);
+      ctx.textAlign = 'center';
+      if (hotline) para(ctx, hotline, 600, H - 92, 1080, 40, 700, p.ink, 'center');
+      if (s.brand.trim()) para(ctx, s.brand, 600, H - 46, 1080, 26, 500, p.ink, 'center');
+      break;
+    }
+    case 'dich_vu': {
+      if (s.photo) drawCover(ctx, s.photo, 760, 0, 440, H);
+      drawLogo(ctx, s.logo, 56, 40, 100);
+      let y = para(ctx, heading, 56, 180, 660, 60, 800, p.ink, 'left', 1.15);
+      const items = s.slogan.split('\n').map((x) => x.trim()).filter(Boolean);
+      for (const it of items) y = para(ctx, `•  ${it}`, 56, y + 24, 660, 36, 600, p.accent);
+      bottom(p.ink, 'left', 56);
+      break;
+    }
+    case 'su_kien': {
+      if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, p.bg + 'cc');
+      g.addColorStop(1, p.bg + 'ee');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      drawLogo(ctx, s.logo, 56, 40, 96);
+      para(ctx, heading, 600, 220, 1080, 88, 800, p.ink, 'center', 1.1);
+      para(ctx, s.slogan, 600, 400, 960, 38, 500, p.accent, 'center');
+      ctx.textAlign = 'center';
+      if (hotline) para(ctx, hotline, 600, H - 92, 1080, 40, 700, p.ink, 'center');
+      if (s.brand.trim()) para(ctx, s.brand, 600, H - 46, 1080, 26, 500, p.ink, 'center');
+      break;
+    }
+  }
+  ctx.restore();
+}

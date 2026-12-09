@@ -125,7 +125,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
   if (t === 'giay_xac_nhan') return { ...base, tinh_gui: TINH_MAC_DINH, doi_gui: 'Đội CSGT Nam Sài Gòn', loai_xe: 'oto', ngay_vp: '', bien_so: '', loi_vp: '', bien_ban: '', con_dau: '', gd_staff_id: '' };
   if (t === 'noi_quy_ld') return nqDefaults(noi);
   if (t === 'qd_bd_nam') return { ...base, nam: String(new Date().getFullYear()), can_cu: BD_CAN_CU, dieu: BD_DIEU, noi_nhan: '- Như Điều 4;\n- Lưu: VT, HS.' };
-  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai;\n- Lưu: VT.' };
+  if (t === 'ke_khai_gia_tet') return { ...base, ten_tet: '', ngay_tu: '', ngay_den: '', so_tb: '', kinh_gui: '', gcn: '', nguoi_nop: '', tuyen: '', ly_do: '', noi_nhan: '- Cơ quan tiếp nhận hồ sơ kê khai ;\n- Lưu VT.' };
   if (t === 'ke_hoach_bd') return { ...base, nam: String(new Date().getFullYear()), noi_dung: BD_KE_HOACH };
   return { ...base, noi_dung: '', noi_nhan: '- Toàn thể nhân viên;\n- Lưu: VT.' };
 }
@@ -155,12 +155,16 @@ export interface DocCtx { company: Company; boss: Boss; title: string; person: P
   /** Giám đốc ký giấy chọn từ nhân viên (hồ sơ nhân viên: ngày sinh, địa chỉ, CCCD); null thì lấy từ Cài đặt */
   gd?: Person | null;
   /** Logo công ty (data URL) để chèn chìm vào văn bản; null nếu chưa có */
-  logo?: string | null }
+  logo?: string | null
+  /** GPKD vận tải (Cài đặt › Thông tin công ty) */
+  gpkdVt?: { no: string | null; date: string | null; issuer: string | null } | null;
+  /** Giá vé cũ của tuyến (bảng giá đang áp dụng, chiều đi), khóa là tên tuyến đã chuẩn hóa */
+  giaCu?: Record<string, number>; }
 export interface Person extends TvPerson { address: string | null; current: string | null; hometown?: string | null; gplx?: { number: string | null; issued: string | null; issuer: string | null } | null }
 
 /** Lấy dữ liệu để in: công ty, chữ ký giám đốc + con dấu, người liên quan. */
 export async function loadDocCtx(tenantId: string, me: { id: string | null; name: string }, staffId: string | null, gdStaffId: string | null = null): Promise<DocCtx> {
-  const [c, b, ct, person, tn, dirRaw, gd, logo] = await Promise.all([
+  const [c, b, ct, person, tn, dirRaw, gd, logo, kk] = await Promise.all([
     company(), boss(tenantId, me),
     supabase.from('tenant_settings').select('key, value').in('key', ['cong_ty.chuc_danh_ky', 'hdld.ngay_nghi', 'cong_ty.dien_thoai', 'cong_ty.hotline', 'tt.so_tai_khoan', 'tt.ngan_hang_bin', 'tt.ten_tai_khoan']),
     staffId ? loadPerson(tenantId, staffId) : Promise.resolve(null),
@@ -168,13 +172,46 @@ export async function loadDocCtx(tenantId: string, me: { id: string | null; name
     rpc<{ cccd: string | null; cccd_on: string | null; cccd_by: string | null } | null>('doc_company_director', {}).catch(() => null),
     gdStaffId ? loadPerson(tenantId, gdStaffId) : Promise.resolve(null),
     loadBrand().then((br) => br.logo).catch(() => null),
+    loadKkData().catch(() => ({ gpkdVt: null, giaCu: {} })),
   ]);
   const set = (k: string) => String(((ct.data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value ?? '');
   const acc = set('tt.so_tai_khoan');
   return { company: c, boss: b.b, title: set('cong_ty.chuc_danh_ky') || 'Giám đốc', person, offSat: set('hdld.ngay_nghi') === 'T7CN',
     tax: (tn.data as { tax_code?: string | null } | null)?.tax_code ?? '', phone: set('cong_ty.dien_thoai') || set('cong_ty.hotline'),
     bank: acc ? [acc, set('tt.ten_tai_khoan'), set('tt.ngan_hang_bin') ? bankName(set('tt.ngan_hang_bin')) : ''].filter(Boolean).join(' - ') : '',
-    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null, gd, logo: logo ?? null };
+    dir: dirRaw ? { cccd: dirRaw.cccd, on: dirRaw.cccd_on, by: dirRaw.cccd_by } : null, gd, logo: logo ?? null, gpkdVt: kk.gpkdVt, giaCu: kk.giaCu };
+}
+/** Dữ liệu kê khai giá lấy từ app: GPKD vận tải và giá vé cũ của từng tuyến (cùng cách tính giá toàn tuyến ở màn Tuyến). */
+async function loadKkData(): Promise<{ gpkdVt: DocCtx['gpkdVt']; giaCu: Record<string, number> }> {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const [t, rt, ft, fi, rs] = await Promise.all([
+    supabase.from('tenants').select('transport_license_no, transport_license_date, transport_license_issuer').maybeSingle(),
+    supabase.from('routes').select('id, name'),
+    supabase.from('fare_tables').select('id, route_id, direction, valid_from, valid_to'),
+    supabase.from('fare_table_items').select('table_id, from_stop_id, to_stop_id, price'),
+    supabase.from('route_stops').select('route_id, seq, stop_id').order('seq'),
+  ]);
+  const tn = (t.data ?? null) as { transport_license_no?: string | null; transport_license_date?: string | null; transport_license_issuer?: string | null } | null;
+  const gpkdVt = tn ? { no: tn.transport_license_no ?? null, date: tn.transport_license_date ?? null, issuer: tn.transport_license_issuer ?? null } : null;
+  const tables = ((ft.data ?? []) as { id: string; route_id: string; direction: string; valid_from: string; valid_to: string | null }[]);
+  const items = ((fi.data ?? []) as { table_id: string; from_stop_id: string | null; to_stop_id: string | null; price: number }[]);
+  const stops = ((rs.data ?? []) as { route_id: string; seq: number; stop_id: string }[]);
+  const giaCu: Record<string, number> = {};
+  for (const r of ((rt.data ?? []) as { id: string; name: string }[])) {
+    const key = normName(r.name);
+    if (key in giaCu) continue;
+    const cur = tables.filter((x) => x.route_id === r.id && x.direction === 'di' && x.valid_from <= today && (!x.valid_to || x.valid_to >= today))
+      .sort((x, y) => y.valid_from.localeCompare(x.valid_from))[0];
+    if (!cur) continue;
+    const l = items.filter((x) => x.table_id === cur.id);
+    const st = stops.filter((x) => x.route_id === r.id).sort((x, y) => x.seq - y.seq);
+    const a = st[0]?.stop_id, z = st[st.length - 1]?.stop_id;
+    const price = l.find((f) => !f.from_stop_id)?.price
+      ?? l.find((f) => (f.from_stop_id === a && f.to_stop_id === z) || (f.from_stop_id === z && f.to_stop_id === a))?.price
+      ?? (l.length ? Math.max(...l.map((f) => Number(f.price))) : undefined);
+    if (price != null) giaCu[key] = Number(price);
+  }
+  return { gpkdVt, giaCu };
 }
 export async function loadPerson(tenantId: string, id: string): Promise<Person | null> {
   const [s, p, d, k, sg, g] = await Promise.all([
@@ -213,8 +250,8 @@ const kinhGuiHtml = (kg: string[]) => {
   if (ls.length <= 1) return `<div style="margin:12px 0 8px">Kính gửi: ${esc(ls[0] ?? '........')}</div>`;
   return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
 };
-const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
-  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div></td>
+const foot = (x: DocCtx, noiNhan: string, title?: string[], kyHieu = true) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
+  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}${kyHieu ? '<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div>' : ''}</td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
 /** Mỗi trang văn bản hành chính: khung lề NĐ 30/2020 (Phụ lục I), TNR 13 pt, căn đều hai lề. */
 const wrap = (s: string) => officialFrame(s);
@@ -383,6 +420,37 @@ export function docPages(t: Template, number: string, signed: string, title: str
   return withLogo(docPagesRaw(t, number, signed, title, c, x, only, img), c, x);
 }
 /** Trang văn bản không có logo chìm */
+/** Trang 1 của hồ sơ kê khai giá Tết: bìa (theo bản quét). */
+function keKhaiBia(x: DocCtx, signed: string, c: Content): string {
+  const [y, m] = (signed || '').split('-');
+  const thang = y && m ? `Tháng ${m} năm ${y}` : 'Tháng ….. năm ……';
+  return wrap(`<div style="text-align:center;padding-top:40px">
+    <div style="font-weight:bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+    <div style="font-weight:bold;text-decoration:underline">Độc lập - Tự do - Hạnh phúc</div>
+    <div style="margin-top:150px;font-weight:bold;font-size:15pt;line-height:1.5">HỒ SƠ KÊ KHAI GIÁ CƯỚC VẬN CHUYỂN HÀNH KHÁCH<br>TUYẾN CỐ ĐỊNH ${esc((c.ten_tet || '……').toUpperCase())}</div></div>
+    <div style="margin-top:110px;padding-left:40px;line-height:1.9">
+      <div>1. Tên đơn vị kinh doanh dịch vụ:</div>
+      <div style="text-align:center;font-weight:bold;font-size:14pt">${esc(x.company.name.toUpperCase())}</div>
+      <div>2. Địa chỉ: ${esc(x.company.address || '……')}</div>
+      <div>3. Số điện thoại: ${esc(x.phone || '……')}</div></div>
+    <div style="margin-top:150px;text-align:center;font-style:italic">${thang}</div>`);
+}
+/** Trang 2 của hồ sơ: công văn gửi cơ quan (theo bản quét). */
+function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): string {
+  const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
+  const gui = lines(c.kinh_gui);
+  const nop = (c.nguoi_nop || '').trim() || x.boss.gdName || '……';
+  return wrap(`${head(x, number, signed, c.noi, `Điều chỉnh giá cước vận tải bằng ô tô ${c.ten_tet || '……'}.`)}
+    <div style="margin-top:10px"><b><u>Kính gửi:</u></b></div>
+    ${(gui.length ? gui : ['……']).map((g) => `<div style="margin-left:1.27cm">- ${esc(g)}</div>`).join('')}
+    <div style="margin-top:10px">${pp('Thực hiện quy định tại Thông tư liên tịch số 152/2014/TTLT-BTC-BGTVT ngày 15 tháng 10 năm 2014 của Bộ trưởng Bộ Tài chính và Bộ trưởng Bộ Giao thông vận tải hướng dẫn thực hiện giá cước vận tải bằng xe ô tô và giá dịch vụ hỗ trợ vận tải đường bộ;')}
+    ${pp(`${esc(x.company.name)} gửi Bảng kê khai tăng giá cước vận tải bằng ô tô từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)} (đính kèm).`)}
+    ${pp(`Mức giá kê khai này thực hiện từ ngày ${dd(c.ngay_tu)}.`)}
+    ${pp(`${esc(x.company.name)} xin chịu trách nhiệm trước pháp luật về tính chính xác của mức giá mà chúng tôi đã kê khai./.`)}</div>
+    ${foot(x, '- Như trên;\n- Lưu VT:', undefined, false)}
+    <div style="margin-top:12px;font-size:12pt">- Họ tên người nộp Biểu mẫu: <b>${esc(nop)}</b><br>- Số điện thoại liên lạc: ${esc(x.phone || '……')}</div>
+    <div style="margin-top:12px;text-align:center;font-size:12pt"><b>Ghi nhận của cơ quan tiếp nhận</b><br><i>(Cơ quan tiếp nhận Biểu mẫu kê khai giá ghi ngày, tháng, năm nhận được Biểu mẫu kê khai giá và đóng dấu công văn đến)</i></div>`);
+}
 function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: DocPart, img?: string | null): string[] {
   if (t === 'noi_quy_ld') {
     const part = only === 'nq_qd' || only === 'nq_nd' ? only : undefined;
@@ -403,6 +471,8 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'hd_bai_xe') return paginate(baiXeBlocks(number, signed, c, x), false, true);
   if (t === 'qd_giam_sat') return paginate(giamSatBlocks(number, signed, title, c, x), false, true);
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
+  // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
+  if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');
@@ -493,23 +563,36 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${foot(x, c.noi_nhan)}`);
   }
   if (t === 'ke_khai_gia_tet') {
-    // Thông báo điều chỉnh giá cước dịp Tết (bản gửi cơ quan thuế và Sở). Mọi số liệu do người soạn nhập; % tăng tự tính khi có đủ giá cũ và giá mới.
+    // Thông báo điều chỉnh giá cước dịp Tết (theo bản quét). Mọi số liệu do người soạn nhập; % tăng tự tính khi có đủ giá cũ và giá mới.
     const B = 'border:1px solid #000;padding:3px 5px;vertical-align:top';
     const num = (v: string | undefined) => { const d = String(v ?? '').replace(/\D/g, ''); return d ? Number(d) : NaN; };
     const rows = lines(c.tuyen).map((l) => l.split('|').map((v) => v.trim()));
-    const body = rows.length ? rows.map((r, i) => {
-      const a = num(r[2]); const n = num(r[3]);
-      const pct = a > 0 && n > 0 ? `${Math.round(((n - a) / a) * 100)}%` : '';
-      return `<tr><td style="${B};text-align:center">${i + 1}</td><td style="${B}">${esc(r[0] ?? '')}</td><td style="${B}">${esc(r[1] ?? '')}</td><td style="${B};text-align:center">Đồng</td><td style="${B};text-align:right">${esc(r[2] ?? '')}</td><td style="${B};text-align:right">${esc(r[3] ?? '')}</td><td style="${B};text-align:center">${pct}</td><td style="${B}">${esc(r[4] ?? '')}</td></tr>`;
-    }).join('') : `<tr><td style="${B};height:60px" colspan="8"></td></tr>`;
+    // Các dòng liền nhau cùng tên tuyến được gộp ô STT và Tên dịch vụ, như bản quét
+    let body = '';
+    let stt = 0;
+    for (let i = 0; i < rows.length;) {
+      let j = i;
+      while (j < rows.length && rows[j][0] === rows[i][0]) j++;
+      stt++;
+      for (let k = i; k < j; k++) {
+        const r = rows[k];
+        const a = x.giaCu?.[normName(r[0] ?? '')] ?? NaN; const n = num(r[2]);
+        const pct = a > 0 && n > 0 ? `${Math.round(((n - a) / a) * 100)}%` : '';
+        const gop = k === i ? `<td rowspan="${j - i}" style="${B};text-align:center">${stt}</td><td rowspan="${j - i}" style="${B}"><b>${esc(r[0] ?? '')}</b></td>` : '';
+        body += `<tr>${gop}<td style="${B}">${esc(r[1] ?? '')}</td><td style="${B};text-align:center">Đồng</td><td style="${B};text-align:right">${a > 0 ? a.toLocaleString('vi-VN') : '……'}</td><td style="${B};text-align:right">${n > 0 ? n.toLocaleString('vi-VN') : esc(r[2] ?? '')}</td><td style="${B};text-align:center">${pct}</td><td style="${B}">${esc(r[3] ?? '')}</td></tr>`;
+      }
+      i = j;
+    }
+    if (!body) body = `<tr><td style="${B};height:60px" colspan="8"></td></tr>`;
     const pp = (h: string) => `<p style="margin:8px 0;text-indent:1.27cm;text-align:justify">${h}</p>`;
     const why = lines(c.ly_do);
-    return wrap(`${head(x, number, signed, c.noi)}
+    return wrap(`${head(x, c.so_tb || number, signed, c.noi)}
       <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">THÔNG BÁO ĐIỀU CHỈNH TĂNG GIÁ CƯỚC</h2>
       <div style="text-align:center;font-weight:bold;margin-bottom:10px">DỊP ${esc((c.ten_tet || '……').toUpperCase())}</div>
       ${pp(`1. Tên đơn vị thực hiện kê khai giá: <b>${esc(x.company.name)}</b>.`)}
-      ${pp(`2. Trụ sở: ${esc(x.company.address || '……')}${x.phone ? `; số điện thoại: ${esc(x.phone)}` : ''}.`)}
-      ${pp(`3. Mã số thuế: ${esc(x.tax || '……')}.`)}
+      ${pp(`2. Trụ sở: ${esc(x.company.address || '……')}${x.phone ? ` Số điện thoại: ${esc(x.phone)} - Số Fax: ` : ''}.`)}
+      ${pp(`3. Giấy chứng nhận kinh doanh số: ${esc(c.gcn || '……')}.`)}
+      ${pp(`Giấy phép kinh doanh vận tải số: ${esc(x.gpkdVt?.no || '……')} ngày ${dd(x.gpkdVt?.date)}, nơi cấp ${esc(x.gpkdVt?.issuer || '……')}.`)}
       ${pp('4. Nội dung kê khai theo từng loại hình vận tải, loại hình dịch vụ:')}
       <table style="width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:12pt"><tr>
         <th style="${B};width:6%">STT</th><th style="${B}">Tên dịch vụ cung ứng</th><th style="${B}">Quy cách, chất lượng</th><th style="${B};width:9%">Đơn vị tính</th><th style="${B};width:13%">Giá vé cũ</th><th style="${B};width:13%">Giá vé mới</th><th style="${B};width:8%">% tăng</th><th style="${B};width:10%">Ghi chú</th></tr>
@@ -517,7 +600,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${pp(`5. Thời gian áp dụng: từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)}.`)}
       ${pp('6. Phân tích nguyên nhân điều chỉnh tăng giá kê khai:')}
       ${(why.length ? why : ['……']).map((l) => pp(esc(l))).join('')}
-      ${foot(x, c.noi_nhan)}`);
+      ${foot(x, c.noi_nhan, undefined, false)}`);
   }
   if (t === 'cong_van') {
     const kg = lines(c.kinh_gui);

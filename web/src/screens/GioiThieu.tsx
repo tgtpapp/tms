@@ -4,6 +4,7 @@ import { errMsg, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { type Dir } from '../lib/routes';
 import { BannerSlider } from '../components/BannerSlider';
+import { BannerDesigner } from '../components/BannerDesigner';
 
 interface Route { id: string; name: string; name_ve: string | null; distance_km: number | null }
 interface Sched { route_id: string; direction: Dir; depart_time: string }
@@ -184,7 +185,7 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
 
 export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
   const brand = useBrand();
-  const [view, setView] = useState<'gt' | 'video'>('gt');
+  const [view, setView] = useState<'gt' | 'video' | 'thietke'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
   const [err, setErr] = useState('');
 
@@ -219,9 +220,10 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
       <div className="gt-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={view === 'gt'} className={view === 'gt' ? 'on' : ''} onClick={() => setView('gt')}>Giới thiệu</button>
         <button type="button" role="tab" aria-selected={view === 'video'} className={view === 'video' ? 'on' : ''} onClick={() => setView('video')}>Video</button>
+        {canManage ? <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Thiết kế banner</button> : null}
       </div>
 
-      {view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} /> : <>
+      {view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} /> : view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} /> : <>
       {err ? <p className="nsx-expired">{err}</p> : null}
 
       <section className="gt-card gt-about">

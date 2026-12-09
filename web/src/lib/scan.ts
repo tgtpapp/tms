@@ -614,14 +614,23 @@ const idb = () => (dbp ??= new Promise((ok) => {
   try { const r = indexedDB.open('tms-scan', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); }
 }));
 const blobCache = new WeakMap<HTMLCanvasElement, Blob>();
-export async function persist(pages: Page[]): Promise<void> {
-  const db = await idb(); if (!db) return;
-  const rows = await Promise.all(pages.map(async (p) => {
-    let b = blobCache.get(p.src);
-    if (!b) { b = await toBlob(p.src, 'image/jpeg', 0.92); blobCache.set(p.src, b); }
-    return { q: p.q, f: p.f, w: p.weak, m: p.mesh, img: b };
-  }));
-  try { db.transaction('p', 'readwrite').objectStore('p').put(rows, 'pages'); } catch { /* bộ nhớ đầy: bỏ qua */ }
+// Các lượt lưu xếp hàng theo thứ tự và chỉ ghi trạng thái MỚI NHẤT. Nếu không, một lượt cũ (đang dựng ảnh chậm)
+// có thể ghi đè sau lượt mới (danh sách rỗng), làm trang đã lưu “sống lại” khi mở lại màn Scan.
+let persistChain: Promise<void> = Promise.resolve(), persistSeq = 0;
+export function persist(pages: Page[]): Promise<void> {
+  const seq = ++persistSeq, snap = pages.slice();
+  persistChain = persistChain.then(async () => {
+    if (seq !== persistSeq) return;   // đã có lượt lưu mới hơn: lượt đó sẽ ghi
+    const db = await idb(); if (!db) return;
+    const rows = await Promise.all(snap.map(async (p) => {
+      let b = blobCache.get(p.src);
+      if (!b) { b = await toBlob(p.src, 'image/jpeg', 0.92); blobCache.set(p.src, b); }
+      return { q: p.q, f: p.f, w: p.weak, m: p.mesh, img: b };
+    }));
+    if (seq !== persistSeq) return;   // trong lúc dựng ảnh đã có lượt mới hơn
+    try { db.transaction('p', 'readwrite').objectStore('p').put(rows, 'pages'); } catch { /* bộ nhớ đầy: bỏ qua */ }
+  });
+  return persistChain;
 }
 export async function restore(): Promise<Page[]> {
   const db = await idb(); if (!db) return [];

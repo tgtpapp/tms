@@ -92,10 +92,14 @@ const FIELDS: Record<Template, Field[]> = {
   ],
   ke_khai_gia_tet: [
     { key: 'ten_tet', label: 'Tên đợt Tết', ph: 'vd: Tết Đinh Mùi 2027', hint: 'Ghi vào tiêu đề: “Dịp …”' },
+    { key: 'so_tb', label: 'Số thông báo', ph: 'vd: 002/BKGC-TGTP' },
+    { key: 'kinh_gui', label: 'Kính gửi (mỗi dòng một cơ quan)', area: 2, ph: 'vd: Sở Xây dựng tỉnh …' },
+    { key: 'gcn', label: 'Giấy chứng nhận kinh doanh (số, ngày cấp, nơi cấp)', ph: 'vd: số ……, cấp ngày ……, nơi cấp ……', hint: 'Không lấy từ app; nhập theo giấy chứng nhận.' },
+    { key: 'nguoi_nop', label: 'Họ tên người nộp biểu mẫu (để trống thì lấy giám đốc)', ph: 'vd: Họ tên …' },
     { key: 'ngay_tu', label: 'Áp dụng từ ngày', type: 'date' }, { key: 'ngay_den', label: 'Đến hết ngày', type: 'date' },
-    { key: 'tuyen', label: 'Tuyến kê khai (mỗi dòng: Tên tuyến | Quy cách, chất lượng | Giá vé cũ | Giá vé mới | Ghi chú)', area: 6,
-      ph: 'vd: BX A ↔ BX B | Xe ghế ngồi | 000.000 | 000.000 | ',
-      hint: 'Giá vé cũ lấy từ bảng giá vé trong app; giá mới và thời gian do bạn nhập. % tăng tự tính khi đã có giá cũ và giá mới. Để trống phần chưa có.' },
+    { key: 'tuyen', label: 'Tuyến kê khai (mỗi dòng: Tên tuyến | Quy cách, chất lượng | Giá vé mới | Ghi chú)', area: 6,
+      ph: 'vd: BX A ↔ BX B | Xe ghế ngồi | 000.000 | ',
+      hint: 'Tên tuyến phải đúng như trong app để tự lấy giá vé cũ. Công ty, địa chỉ, điện thoại, MST và GPKD vận tải lấy từ Cài đặt › Thông tin công ty.' },
     { key: 'ly_do', label: 'Nguyên nhân điều chỉnh (mỗi dòng một ý, để trống thì in dấu ……)', area: 3 },
     { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 2 },
   ],
@@ -164,7 +168,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [f, setF] = useState<Form | null>(null);
   const [conDau, setConDau] = useState(true);   // công tắc chung "In con dấu" (Cấu hình)
   useEffect(() => { void conDauBat().then(setConDau); }, []);
-  const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean } | null>(null);
+  const [view, setView] = useState<{ title: string; pages: string[]; sheet: boolean; fit1: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [noi, setNoi] = useState('');
   const [director, setDirector] = useState('');
@@ -269,7 +273,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         : only === 'nq_nd' ? 'Nội quy lao động'
         : tplOf(t).name;
       const shownNo = t === 'giay_xac_nhan' && (only === 'xn' || only === 'gt') ? giayNumLabel(number, only) : number;
-      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t) });
+      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t), fit1: t === 'ke_khai_gia_tet' });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function archive(d: OfficialDoc) {
@@ -600,7 +604,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           </div>
         </Modal>
       )}
-      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet={view.sheet} />}
+      {view && <PaperView title={view.title} pages={view.pages.map((html) => ({ html, land: false }))} onClose={() => setView(null)} sheet={view.sheet} fit1={view.fit1} />}
     </section>
   );
 }

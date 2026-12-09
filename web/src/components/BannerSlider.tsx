@@ -14,7 +14,7 @@ const RESUME_MS = 6000;
 const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; canManage: boolean; name: string }) {
-  const day = useMemo(todayVN, []);
+  const [day, setDay] = useState(todayVN);
   const [perDay, setPerDay] = useState(BANNER_PER_DAY);
   const [kho, setKho] = useState<KhoDb[]>([]);
   const [slides, setSlides] = useState<number[]>(() => pickDaily(day, BANNER_PER_DAY));
@@ -28,6 +28,15 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
   const touchX = useRef<number | null>(null);
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  // Cập nhật ngày Việt Nam khi qua nửa đêm, không giữ ngày cũ suốt phiên mở màn hình.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = todayVN();
+      setDay((current) => current === next ? current : next);
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   // Đọc kho, cấu hình và danh sách hôm nay; sửa danh sách nếu không còn hợp lệ
   const refresh = useCallback(async () => {
     if (!tenantId) return;
@@ -36,6 +45,11 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
       supabase.from('banner_kho').select('slot, storage_path, is_active, removed').eq('tenant_id', tenantId),
       supabase.from('banner_daily').select('slots').eq('tenant_id', tenantId).eq('day', day).maybeSingle(),
     ]);
+    const queryError = st.error ?? kr.error ?? dl.error;
+    if (queryError) {
+      setMsg(`Không tải được dữ liệu banner: ${errMsg(queryError)}`);
+      return;
+    }
     const n = clampPerDay(st.data?.per_day ?? BANNER_PER_DAY);
     const rows = (kr.data ?? []) as KhoDb[];
     setPerDay(n);
@@ -62,6 +76,10 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
     const want = rows.filter((r) => r.storage_path && list.includes(r.slot));
     if (want.length) {
       const sg = await supabase.storage.from(KHO_BUCKET).createSignedUrls(want.map((r) => r.storage_path!), 3600);
+      if (sg.error) {
+        setMsg(`Không lấy được liên kết ảnh banner: ${errMsg(sg.error)}`);
+        return;
+      }
       const m: Record<number, string> = {};
       for (const x of sg.data ?? []) {
         const row = want.find((r) => r.storage_path === x.path);
@@ -74,6 +92,12 @@ export function BannerSlider({ tenantId, canManage, name }: { tenantId: string; 
   }, [tenantId, day, canManage]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // URL ảnh riêng tư hết hạn sau 1 giờ; làm mới trước khi hết hạn khi màn hình vẫn mở.
+  useEffect(() => {
+    const id = window.setInterval(() => { void refresh(); }, 50 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [refresh]);
 
   // Chỉ hiện ảnh đã có nguồn (ảnh gốc luôn có; ảnh tải lên đợi URL)
   const shown = useMemo(() => slides.filter((s) => s <= BUILTIN_SLOTS.length || urls[s]), [slides, urls]);

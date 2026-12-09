@@ -14,9 +14,10 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, TAB_TIMEOUT_TEXT, tabCmdResultText,
-  tabCmdStatusText, type TrangThaiMay,
+  docTrangThaiMay, hintTuCau, isVexereTabRequest, mayKhongTrucText, runTabCommand, TAB_TIMEOUT_TEXT,
+  tabCmdResultText, tabCmdStatusText, type TrangThaiMay,
 } from '../lib/tabCommand';
+import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
 
 interface Msg {
   id: string;
@@ -491,6 +492,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                                 : ` — báo lần cuối ${may.giay < 120 ? `${may.giay} giây` : `${Math.round(may.giay / 60)} phút`} trước.`}
                             </span>
                             <span> Bật Chrome và đăng nhập tiện ích trên máy văn phòng.</span>
+                            <a className="ai-may-tai" href={TAB_EXT_DOWNLOAD} download>Tải tiện ích</a>
                           </>
                         )}
                       </div>

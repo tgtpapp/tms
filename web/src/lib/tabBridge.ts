@@ -19,15 +19,18 @@ export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_M
 
 export type TabReadErr = 'no_extension' | 'no_tab' | 'internal_page' | 'no_table' | 'denied' | 'timeout' | 'failed' | 'login' | 'date_failed' | 'route_failed' | 'outdated';
 
+/** Địa chỉ tải bản tiện ích mới nhất (tệp zip đóng gói tự động khi đưa giao diện lên) */
+export const TAB_EXT_DOWNLOAD = '/tms-doc-lich-tab.zip';
+
 const MSG: Record<TabReadErr, string> = {
-  no_extension: 'Chưa bật extension đọc tab. Cài "TMS - Đọc lịch từ tab khác" (chrome://extensions → Chế độ nhà phát triển → Tải tiện ích đã giải nén), rồi tải lại trang.',
+  no_extension: `Chưa bật extension đọc tab. Tải bản tiện ích tại ${TAB_EXT_DOWNLOAD}, giải nén, rồi mở chrome://extensions → bật Chế độ nhà phát triển → Tải tiện ích đã giải nén và chọn thư mục vừa giải nén. Sau đó tải lại trang.`,
   no_tab: 'Không tìm thấy tab khác đang mở. Mở trang Vexere ở tab bên cạnh rồi thử lại.',
   internal_page: 'Tab kia là trang nội bộ của trình duyệt (chrome://…) nên không đọc được. Chuyển sang tab trang Vexere rồi thử lại.',
   no_table: 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.',
   denied: 'Trình duyệt không cho đọc trang này (trang PDF, cửa hàng tiện ích…).',
   timeout: 'Hết thời gian chờ extension đọc tab. Thử lại sau.',
   failed: 'Không đọc được tab kia.',
-  outdated: `Tiện ích đọc tab trên máy này là bản cũ. Cài lại bản ${TAB_EXT_MIN_VERSION}: tải lại thư mục tiện ích, vào chrome://extensions, bấm làm mới tiện ích (hoặc gỡ và Tải tiện ích đã giải nén), rồi tải lại TMS.`,
+  outdated: `Tiện ích đọc tab trên máy này là bản cũ. Tải bản ${TAB_EXT_MIN_VERSION} tại ${TAB_EXT_DOWNLOAD}, giải nén, rồi vào chrome://extensions bấm làm mới tiện ích (hoặc gỡ rồi Tải tiện ích đã giải nén và chọn thư mục mới), sau đó tải lại TMS.`,
   login: 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.',
   date_failed: 'Không đổi được ngày trên Vexere sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.',
   route_failed: 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.',

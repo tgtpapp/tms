@@ -3254,3 +3254,4 @@ html[data-mode='dark'] .ai-may-trangthai.truc b { color: #4ade80; }
 html[data-mode='dark'] .ai-may-trangthai.nghi { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .5); }
 html[data-mode='dark'] .ai-may-trangthai.nghi b { color: #fbbf24; }
 html[data-mode='dark'] .ai-may-loi { color: #fca5a5; }
+.ai-may-tai { display: inline-block; margin-left: 6px; color: var(--primary); font-weight: 700; text-decoration: underline; }

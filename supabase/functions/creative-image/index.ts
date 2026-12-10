@@ -5,7 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const ACCOUNT_ID = Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '';
-const API_TOKEN = Deno.env.get('CLOUDFLARE_AI_TOKEN') ?? '';
+const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? '';
 const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
       .some((item) => item.permission_code === 'settings.edit');
     if (!canEdit) return json(403, { error: 'Chỉ người có quyền chỉnh sửa cài đặt nhà xe mới được tạo ảnh.' });
     if (!allow(userData.user.id)) return json(429, { error: 'Tối đa 3 lượt tạo ảnh/phút. Vui lòng chờ rồi thử lại.' });
-    if (!ACCOUNT_ID || !API_TOKEN) return json(503, { error: 'Chưa cấu hình Cloudflare Workers AI. Cần quản trị viên cấu hình CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_AI_TOKEN.' });
+    if (!ACCOUNT_ID || !API_TOKEN) return json(503, { error: 'Chưa cấu hình Cloudflare Workers AI. Cần quản trị viên cấu hình CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_API_TOKEN.' });
 
     const body = await req.json().catch(() => null) as { prompt?: unknown } | null;
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 1600) : '';

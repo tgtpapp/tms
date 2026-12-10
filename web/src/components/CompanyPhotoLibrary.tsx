@@ -139,7 +139,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
     try {
       const { data, error } = await supabase.functions.invoke('company-photo-ai', { body: { asset_id: item.id } });
       if (error) {
-        const context = (error as { context?: Response }).context;
+        const context = (error as unknown as { context?: Response }).context;
         const payload = context ? await context.json().catch(() => null) as { error?: string } | null : null;
         throw new Error(payload?.error ?? error.message);
       }

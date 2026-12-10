@@ -88,17 +88,12 @@ Deno.serve(async (req) => {
     let tenantGeminiConnected = false;
     if (SERVICE_KEY) {
       const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-      const connection = await svc.from('tenant_ai_connections').select('secret_id, model')
-        .eq('tenant_id', tenantId).maybeSingle();
-      if (connection.error) throw new ReaderError(503, 'Không đọc được cấu hình AI riêng của nhà xe');
-      if (connection.data) {
-        const secret = await svc.schema('vault').from('decrypted_secrets').select('id, decrypted_secret')
-          .eq('id', connection.data.secret_id).maybeSingle();
-        if (secret.error || !secret.data?.decrypted_secret) {
-          throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe chưa đọc được từ kho bảo mật. Hãy kết nối lại trong Cấu hình → AI & Sáng tạo.');
-        }
-        env = { ...env, aiProviders: null, geminiApiKey: String(secret.data.decrypted_secret),
-          geminiModel: String(connection.data.model), geminiBaseUrl: null, allowModelFallback: false };
+      const secret = await svc.rpc('svc_tenant_gemini_secret', { p_tenant: tenantId });
+      if (secret.error) throw new ReaderError(503, 'Không đọc được khóa Gemini riêng của nhà xe');
+      const tenantSecret = Array.isArray(secret.data) ? secret.data[0] : null;
+      if (tenantSecret?.api_key) {
+        env = { ...env, aiProviders: null, geminiApiKey: String(tenantSecret.api_key),
+          geminiModel: String(tenantSecret.model), geminiBaseUrl: null, allowModelFallback: false };
         tenantGeminiConnected = true;
       }
     }

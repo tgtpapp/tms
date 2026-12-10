@@ -12,6 +12,7 @@ export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    if (!canEdit) return;
     const { data, error } = await supabase.rpc('tenant_gemini_connection', {
       p_action: 'status', p_api_key: null, p_model: 'gemini-2.5-flash',
     });
@@ -22,7 +23,7 @@ export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
     const next = (data ?? { connected: false }) as ConnectionStatus;
     setStatus(next);
     if (next.model) setModel(next.model);
-  }, [toast]);
+  }, [canEdit, toast]);
 
   useEffect(() => { void load(); }, [load]);
 

@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import urllib.request
 import zipfile
+from urllib.parse import quote
 
 import psycopg
 
@@ -29,6 +30,14 @@ def gas(url: str, key: str, body: dict, timeout: int = 300) -> dict:
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def digest_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
 
 
 def run_storage_cp(source: str, destination: str, target_flags: list[str], mime: str | None = None,
@@ -60,7 +69,7 @@ def main() -> None:
             "select distinct on (b.tenant_id) b.tenant_id::text, b.drive_id, b.file_name, "
             "d.url, d.key from public.tenant_backups b "
             "join public.tenant_drive d on d.tenant_id = b.tenant_id "
-            "where b.kind = 'tay' and b.file_name like 'storage_%%' "
+            "where b.kind = 'tay' and left(b.file_name, 8) = 'storage_' "
             "order by b.tenant_id, b.created_at desc"
         ).fetchall()
     if not backups:
@@ -85,7 +94,7 @@ def main() -> None:
                     if len(raw) != int(chunk["size"]) or digest(raw) != chunk["sha256"]:
                         raise RuntimeError("Storage backup chunk checksum mismatch")
                     archive.write(raw)
-            if archive_path.stat().st_size != int(outer["archive_size"]) or digest(archive_path.read_bytes()) != outer["archive_sha256"]:
+            if archive_path.stat().st_size != int(outer["archive_size"]) or digest_file(archive_path) != outer["archive_sha256"]:
                 raise RuntimeError("Storage archive checksum mismatch")
 
             with zipfile.ZipFile(archive_path, "r") as zf:
@@ -123,7 +132,7 @@ def main() -> None:
                     if size != int(item["size"]) or h.hexdigest() != item["sha256"]:
                         raise RuntimeError("Storage object checksum mismatch")
 
-                    remote_path = f"ss://{bucket}/" + "/".join(__import__("urllib.parse", fromlist=["quote"]).quote(p, safe="") for p in rel.parts)
+                    remote_path = f"ss://{bucket}/" + "/".join(quote(p, safe="") for p in rel.parts)
                     mime = str(item.get("mime") or "application/octet-stream")
                     cache = str(item.get("cache_control") or "max-age=3600")
                     run_storage_cp(str(local), remote_path, target_flags, mime, cache)

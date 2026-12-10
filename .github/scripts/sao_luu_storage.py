@@ -65,7 +65,7 @@ def delete_drive_snapshot(cur, tenant_id: str, url: str, key: str, manifest_id: 
         if manifest.get("format") != "tms-storage-backup" or manifest.get("tenant_id") != tenant_id:
             return False
         expected = cur.execute(
-            "select app.backup_sig(%s, 'storage', %s)", (tenant_id, str(manifest.get("archive_sha256", "")))
+            "select app.backup_sig(%s::uuid, 'storage', %s)", (tenant_id, str(manifest.get("archive_sha256", "")))
         ).fetchone()[0]
         if not hmac.compare_digest(str(manifest.get("signature", "")), str(expected)):
             return False

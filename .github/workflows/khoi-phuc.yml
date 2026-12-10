@@ -86,6 +86,12 @@ jobs:
           OWNER_PASSWORD: ${{ secrets.RECOVERY_OWNER_PASSWORD }}
         run: bash .github/scripts/khoi_phuc.sh
 
+      - name: Cài thư viện khôi phục Storage
+        run: pip install --quiet 'psycopg[binary]'
+
+      - name: Khôi phục tệp Storage và xác minh SHA-256
+        run: python3 .github/scripts/khoi_phuc_storage.py
+
       - name: Việc còn lại (bản thật)
         if: inputs.project_ref != ''
         run: |

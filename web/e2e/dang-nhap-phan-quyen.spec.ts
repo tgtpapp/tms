@@ -94,6 +94,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: '＋ Thêm thẻ thông tin' }).click();
   await expect(page.getByLabel('Nội dung')).toHaveValue(/TUYẾN ĐƯỜNG/);
   await expect(page.getByLabel('Màu nền thẻ')).toBeVisible();
+  // Chờ toast tạo dữ liệu kiểm thử tự biến mất để ảnh nghiệm thu chỉ còn giao diện Canvas.
+  await expect(page.getByText(/Đã tạo nhà xe .*Mã đăng nhập:/)).toHaveCount(0, { timeout: 15_000 });
   for (const width of [412, 820, 1366]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(canvas).toBeVisible();

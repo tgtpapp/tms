@@ -3430,3 +3430,24 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+
+/* Premium mobile: giữ khung popup trong viewport; chỉ cuộn nội dung bên trong.
+   Không tác động Classic và không thay đổi bố cục desktop/tablet. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    height: auto;
+    max-height: none;
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 12px;
+  }
+}

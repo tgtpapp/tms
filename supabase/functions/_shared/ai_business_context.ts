@@ -9,15 +9,20 @@ const REQUIRED: Record<Resource, string[]> = {
   repairs: ['repair.view'], fuel: ['fuel.view'], revenue: ['report.view', 'sell.view'],
 };
 
-export function detectAiResource(message: string): Resource | null {
+export function detectAiResources(message: string): Resource[] {
   const s = message.toLocaleLowerCase('vi-VN').normalize('NFC');
-  if (/doanh thu|tiền thu|thu tiền|doanh số|báo cáo thu|sổ thu/.test(s)) return 'revenue';
-  if (/nhiên liệu|đổ dầu|tiêu hao|xăng dầu|lít dầu/.test(s)) return 'fuel';
-  if (/sửa chữa|bảo dưỡng|hư hỏng|sắp bảo dưỡng|lịch bảo dưỡng/.test(s)) return 'repairs';
-  if (/nhân viên|lái xe|tài xế|nhân sự/.test(s)) return 'staff';
-  if (/xe nào|đội xe|danh sách xe|bao nhiêu xe|phương tiện/.test(s)) return 'vehicles';
-  if (/chuyến|lượt chạy|điều hành/.test(s)) return 'trips';
-  return null;
+  const found: Resource[] = [];
+  if (/doanh thu|tiền thu|thu tiền|doanh số|báo cáo thu|sổ thu/.test(s)) found.push('revenue');
+  if (/nhiên liệu|đổ dầu|tiêu hao|xăng dầu|lít dầu/.test(s)) found.push('fuel');
+  if (/sửa chữa|bảo dưỡng|hư hỏng|sắp bảo dưỡng|lịch bảo dưỡng/.test(s)) found.push('repairs');
+  if (/nhân viên|lái xe|tài xế|nhân sự/.test(s)) found.push('staff');
+  if (/xe nào|đội xe|danh sách xe|bao nhiêu xe|số xe|phương tiện/.test(s)) found.push('vehicles');
+  if (/chuyến|lượt chạy|điều hành/.test(s)) found.push('trips');
+  return found;
+}
+
+export function detectAiResource(message: string): Resource | null {
+  return detectAiResources(message)[0] ?? null;
 }
 
 function dateWindow(message: string): { from: string; to: string } {
@@ -37,9 +42,7 @@ function dateWindow(message: string): { from: string; to: string } {
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n));
 const idsOf = (values: unknown[]) => [...new Set(values.filter((x): x is string => typeof x === 'string' && x.length > 0))];
 
-export async function loadAiBusinessContext(db: SupabaseClient, message: string, permissions: string[]): Promise<string> {
-  const resource = detectAiResource(message);
-  if (!resource) return '';
+async function loadOneAiBusinessContext(db: SupabaseClient, message: string, permissions: string[], resource: Resource): Promise<string> {
   if (!REQUIRED[resource].some((p) => permissions.includes(p))) {
     return `Người dùng hiện không có quyền toàn nhà xe để xem nhóm dữ liệu ${resource}. Không suy đoán hoặc tiết lộ dữ liệu; hướng dẫn liên hệ quản trị viên cấp quyền phù hợp.`;
   }
@@ -138,4 +141,13 @@ export async function loadAiBusinessContext(db: SupabaseClient, message: string,
     const reason = e instanceof Error ? e.message.slice(0, 180) : 'không đọc được dữ liệu';
     return `Không thể truy vấn dữ liệu nhóm ${resource}: ${reason}. Không suy đoán số liệu; hướng dẫn người dùng mở module tương ứng hoặc kiểm tra quyền.`;
   }
+}
+
+
+/** Một câu hỏi có thể kết hợp nhiều nhóm dữ liệu; mỗi nhóm vẫn được kiểm tra quyền riêng. */
+export async function loadAiBusinessContext(db: SupabaseClient, message: string, permissions: string[]): Promise<string> {
+  const resources = detectAiResources(message);
+  if (!resources.length) return '';
+  const parts = await Promise.all(resources.map((resource) => loadOneAiBusinessContext(db, message, permissions, resource)));
+  return parts.filter(Boolean).join('\\n\\n');
 }

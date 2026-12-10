@@ -5,7 +5,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const ACCOUNT_ID = Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '';
-const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? '';
+// Support both secret names already used by TMS deployments; keep the token server-side.
+const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? Deno.env.get('CLOUDFLARE_AI_TOKEN') ?? '';
 const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 const CORS = {
   'Access-Control-Allow-Origin': '*',

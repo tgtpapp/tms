@@ -1,3 +1,4 @@
+import { nextKey, type Provider } from './doc_reader.ts';
 // AI Marketing: kiểm tra và xếp hạng sự kiện theo địa bàn tuyến xe.
 // Không coi nội dung AI tự viết là nguồn xác thực: URL phải xuất hiện trong metadata nguồn tìm kiếm.
 export interface ServedRoute {
@@ -103,4 +104,86 @@ export function validateGroundedEvents(
     });
   }
   return out.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.province.localeCompare(b.province));
+}
+
+
+export interface EventResearchResult {
+  events: MatchedEvent[];
+  provider: string;
+  queries: string[];
+}
+
+/** Gemini Google Search grounding: sự kiện chỉ được nhận nếu nguồn URL có trong groundingChunks. */
+export async function researchGroundedEvents(
+  providers: Provider[],
+  routes: ServedRoute[],
+  now: Date,
+  opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
+): Promise<EventResearchResult | null> {
+  const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
+  const timeoutMs = opts.timeoutMs ?? 45_000;
+  const window = researchWindow(now);
+  const prompt = eventResearchPrompt(routes, window.from, window.to);
+  const candidates = providers.filter((p) => p.type === 'gemini');
+  for (const p of candidates) {
+    const key = nextKey(p);
+    const models: string[] = [];
+    if (p.model !== 'auto') models.push(p.model);
+    else {
+      try {
+        const mr = await fetchFn(`${(p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '')}/models?pageSize=100`, {
+          method: 'GET', headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (mr.ok) {
+          const mj = await mr.json() as { models?: { name?: string; supportedGenerationMethods?: string[] }[] };
+          for (const m of mj.models ?? []) {
+            if (m.name && m.supportedGenerationMethods?.includes('generateContent') &&
+                /gemini-(2\.5|2\.0)-flash/i.test(m.name)) models.push(m.name.replace(/^models\//, ''));
+          }
+        }
+      } catch { /* chuyển provider tiếp theo */ }
+    }
+    for (const model of [...new Set(models)].slice(0, 3)) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+        const response = await fetchFn(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ google_search: {} }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' },
+          }),
+        });
+        if (!response.ok) continue;
+        const payload = await response.json() as {
+          candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: {
+            webSearchQueries?: string[];
+            groundingChunks?: { web?: { uri?: string; title?: string } }[];
+          } }[];
+        };
+        const candidate = payload.candidates?.[0];
+        const raw = (candidate?.content?.parts ?? []).map((x) => x.text ?? '').join('').trim();
+        const grounding = candidate?.groundingMetadata;
+        if (!raw || !grounding?.groundingChunks?.length) continue;
+        const parsedText = raw.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+        const parsed = JSON.parse(parsedText) as EventCandidate[];
+        if (!Array.isArray(parsed)) continue;
+        const sources = grounding.groundingChunks.flatMap((x) => x.web?.uri ? [{ title: x.web.title ?? x.web.uri, url: x.web.uri }] : []);
+        return {
+          events: validateGroundedEvents(parsed, sources, routes, now),
+          provider: p.name ?? `gemini:${model}`,
+          queries: grounding.webSearchQueries ?? [],
+        };
+      } catch {
+        // Hết lượt, timeout hoặc đầu ra không hợp lệ: thử model/provider kế tiếp.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  return null;
 }

@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
           throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe chưa đọc được từ kho bảo mật. Hãy kết nối lại trong Cấu hình → AI & Sáng tạo.');
         }
         env = { ...env, aiProviders: null, geminiApiKey: String(secret.data.decrypted_secret),
-          geminiModel: String(connection.data.model), geminiBaseUrl: null };
+          geminiModel: String(connection.data.model), geminiBaseUrl: null, allowModelFallback: false };
         tenantGeminiConnected = true;
       }
     }

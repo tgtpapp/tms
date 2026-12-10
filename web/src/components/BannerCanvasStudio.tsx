@@ -16,6 +16,9 @@ type Layer = {
 };
 
 type Concept = { id: string; name: string; background: string; accent: string; ink: string; title: string; slogan: string };
+type Palette = { background: string; accent: string; ink: string };
+const paletteFor = (concept: Concept): Palette => ({ background: concept.background, accent: concept.accent, ink: concept.ink });
+const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 const W = 1200;
 const H = 750;
@@ -48,6 +51,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [conceptId, setConceptId] = useState('navy');
   const concept = CONCEPTS.find((item) => item.id === conceptId) ?? CONCEPTS[0];
+  const [paletteColors, setPaletteColors] = useState<Palette>(() => paletteFor(CONCEPTS[0]));
   const [layers, setLayers] = useState<Layer[]>(() => makeLayers(CONCEPTS[0], ''));
   const [selectedId, setSelectedId] = useState('title');
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
@@ -72,12 +76,12 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     if (!canvas || !ctx) return;
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
-    ctx.fillStyle = concept.background;
+    ctx.fillStyle = paletteColors.background;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = concept.accent;
+    ctx.fillStyle = paletteColors.accent;
     ctx.fillRect(0, 0, 14, H);
     ctx.globalAlpha = 0.12;
-    ctx.beginPath(); ctx.arc(1040, 150, 330, 0, Math.PI * 2); ctx.fillStyle = concept.accent; ctx.fill();
+    ctx.beginPath(); ctx.arc(1040, 150, 330, 0, Math.PI * 2); ctx.fillStyle = paletteColors.accent; ctx.fill();
     ctx.globalAlpha = 1;
     if (logo) {
       const scale = Math.min(120 / logo.width, 120 / logo.height);
@@ -85,7 +89,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       ctx.drawImage(logo, 78 + (120 - logo.width * scale) / 2, 66 + (120 - logo.height * scale) / 2, logo.width * scale, logo.height * scale);
     }
     ctx.font = '600 22px "Be Vietnam Pro", Arial, sans-serif';
-    ctx.fillStyle = concept.accent;
+    ctx.fillStyle = paletteColors.accent;
     ctx.fillText('TMS  /  CREATIVE STUDIO', 235, 105);
     for (const layer of layers) {
       if (!layer.visible) continue;
@@ -114,7 +118,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       }
     }
     ctx.textAlign = 'left';
-  }, [concept, layers, logo, selectedId]);
+  }, [concept, layers, logo, selectedId, paletteColors]);
 
   useEffect(() => { draw(); }, [draw]);
 
@@ -169,7 +173,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       title: layers.find((item) => item.id === 'title')?.text || brand?.name || 'Thiết kế Canvas',
       template: 'canvas-' + concept.id,
       palette: CONCEPTS.findIndex((item) => item.id === concept.id),
-      design: { editor: 'canvas-v1', conceptId, layers },
+      design: { editor: 'canvas-v1', conceptId, paletteColors, layers },
       png,
     };
   }
@@ -181,6 +185,10 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     }
     const nextConcept = CONCEPTS.find((item) => item.id === value.conceptId);
     if (nextConcept) setConceptId(nextConcept.id);
+    const savedPalette = value.paletteColors as Partial<Palette> | undefined;
+    if (savedPalette && isHexColor(savedPalette.background) && isHexColor(savedPalette.accent) && isHexColor(savedPalette.ink)) {
+      setPaletteColors({ background: savedPalette.background, accent: savedPalette.accent, ink: savedPalette.ink });
+    } else if (nextConcept) setPaletteColors(paletteFor(nextConcept));
     setLayers(value.layers as Layer[]);
     setSelectedId((value.layers as Layer[])[0]?.id ?? '');
     setMessage('Đã mở thiết kế Canvas để chỉnh sửa.');
@@ -209,8 +217,20 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     <div className="bc-concepts" aria-label="Chọn concept">
       {CONCEPTS.map((item) => <button key={item.id} type="button" className={conceptId === item.id ? 'on' : ''} onClick={() => {
         setConceptId(item.id);
+        setPaletteColors(paletteFor(item));
         setLayers((current) => current.map((layer) => ({ ...layer, color: layer.id === 'slogan' ? item.accent : item.ink })));
       }}>{item.name}</button>)}
+    </div>
+    <div className="bc-palette" aria-label="Tùy chỉnh bảng màu">
+      <strong>Màu nhận diện của nhà xe</strong>
+      <label>Nền thiết kế <input type="color" value={paletteColors.background} onChange={(e) => setPaletteColors((p) => ({ ...p, background: e.target.value }))} /></label>
+      <label>Màu nhấn <input type="color" value={paletteColors.accent} onChange={(e) => setPaletteColors((p) => ({ ...p, accent: e.target.value }))} /></label>
+      <label>Màu chữ chính <input type="color" value={paletteColors.ink} onChange={(e) => setPaletteColors((p) => ({ ...p, ink: e.target.value }))} /></label>
+      <button type="button" className="btn small" onClick={() => {
+        setPaletteColors(paletteFor(concept));
+        setLayers((current) => current.map((layer) => ({ ...layer, color: layer.id === 'slogan' ? concept.accent : concept.ink })));
+      }}>Đặt lại màu mẫu</button>
+      <p className="muted small">Bảng màu được lưu cùng thiết kế của từng nhà xe; không thay đổi màu sơn, logo hay tem trên ảnh xe thật.</p>
     </div>
     <div className="bc-layout">
       <aside className="bc-tools">

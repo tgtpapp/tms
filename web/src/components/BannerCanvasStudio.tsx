@@ -78,6 +78,10 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean; startX: number; startWidth: number } | null>(null);
   const [message, setMessage] = useState('');
   const [paletteBusy, setPaletteBusy] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('Thiết kế banner quảng bá dịch vụ vận tải hành khách, phong cách cao cấp, hiện đại.');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);
+  const photoPicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!brand?.logo) { setLogo(null); return; }
@@ -141,6 +145,19 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     ctx.globalAlpha = 0.12;
     ctx.beginPath(); ctx.arc(1040, 150, 330, 0, Math.PI * 2); ctx.fillStyle = paletteColors.accent; ctx.fill();
     ctx.globalAlpha = 1;
+    // Ảnh xe thật được đặt nguyên bản trong khung; không chỉnh màu sơn, logo, biển số hay chi tiết nhận diện.
+    if (vehiclePhoto) {
+      const maxW = 450, maxH = 390;
+      const scale = Math.min(maxW / vehiclePhoto.width, maxH / vehiclePhoto.height);
+      const dw = vehiclePhoto.width * scale, dh = vehiclePhoto.height * scale;
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.96;
+      ctx.beginPath(); ctx.roundRect(700, 205, 450, 410, 22); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.drawImage(vehiclePhoto, 700 + (maxW - dw) / 2, 215 + (maxH - dh) / 2, dw, dh);
+      ctx.restore();
+    }
     if (logo) {
       const scale = Math.min(120 / logo.width, 120 / logo.height);
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(72, 60, 132, 132, 20); ctx.fill();
@@ -174,7 +191,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       }
     }
     ctx.textAlign = 'left';
-  }, [concept, layers, logo, selectedId, paletteColors]);
+  }, [concept, layers, logo, vehiclePhoto, selectedId, paletteColors]);
 
   useEffect(() => { draw(); }, [draw]);
 
@@ -250,6 +267,69 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     setMessage('Đã mở thiết kế Canvas để chỉnh sửa.');
   }
 
+  async function createAiConcept() {
+    if (aiBusy || !aiPrompt.trim()) return;
+    setAiBusy(true);
+    setMessage('AI đang nghiên cứu yêu cầu và viết nội dung thiết kế…');
+    try {
+      const prompt = [
+        'Hãy đóng vai giám đốc sáng tạo chuyên thiết kế quảng cáo cho doanh nghiệp vận tải Việt Nam.',
+        'Tạo nội dung banner bằng tiếng Việt, ngắn gọn, sang trọng, không bịa giá vé, tuyến, hotline hoặc cam kết.',
+        'Chỉ trả về JSON hợp lệ, không markdown, theo cấu trúc {"title":"...","slogan":"...","support":"...","cta":"..."}.',
+        'Tiêu đề tối đa 8 từ; slogan tối đa 14 từ; support tối đa 18 từ; CTA tối đa 5 từ.',
+        'Tên nhà xe: ' + (brand?.name || 'Nhà xe') + '.',
+        'Yêu cầu: ' + aiPrompt.trim(),
+      ].join('\\n');
+      const { data, error } = await supabase.functions.invoke('ai-chat', {
+        body: { model: 'gemini', mode: 'chat', message: prompt, screen: 'Creative Studio', tenant: brand?.name || '' },
+      });
+      if (error) throw error;
+      const reply = typeof data?.reply === 'string' ? data.reply : '';
+      const match = reply.match(/\\{[\\s\\S]*\\}/);
+      if (!match) throw new Error('AI chưa trả về nội dung đúng định dạng. Hãy thử mô tả ngắn hơn.');
+      const result = JSON.parse(match[0]) as Record<string, unknown>;
+      const clean = (key: string, fallback: string, max: number) =>
+        (typeof result[key] === 'string' ? result[key] as string : fallback).trim().slice(0, max);
+      const title = clean('title', 'VỮNG TAY LÁI', 100);
+      const slogan = clean('slogan', 'Trọn vẹn mọi hành trình', 140);
+      const support = clean('support', '', 160);
+      const cta = clean('cta', 'LIÊN HỆ NHÀ XE', 60);
+      setLayers((current) => {
+        const keep = current.filter((x) => !['title', 'slogan', 'ai-support', 'ai-cta'].includes(x.id));
+        return [
+          ...keep,
+          { id: 'title', text: title, x: 72, y: 245, width: 590, fontSize: 62, color: paletteColors.ink, weight: 800, align: 'left', visible: true },
+          { id: 'slogan', text: slogan, x: 76, y: 350, width: 590, fontSize: 32, color: paletteColors.accent, weight: 600, align: 'left', visible: true },
+          ...(support ? [{ id: 'ai-support', text: support, x: 78, y: 435, width: 560, fontSize: 24, color: paletteColors.ink, weight: 500, align: 'left' as CanvasTextAlign, visible: true }] : []),
+          { id: 'ai-cta', text: cta, x: 78, y: 535, width: 360, fontSize: 25, color: paletteColors.ink, weight: 700, align: 'left', visible: true, background: paletteColors.accent },
+        ];
+      });
+      setSelectedId('title');
+      setMessage('AI đã tạo nội dung và đưa trực tiếp vào Canvas. Anh xem lại thông tin thực tế trước khi lưu.');
+    } catch (error) {
+      setMessage('Không tạo được ý tưởng AI: ' + errMsg(error));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function chooseVehiclePhoto(file?: File) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
+      setMessage('Ảnh xe chỉ nhận JPG, PNG, WebP và tối đa 12 MiB.');
+      return;
+    }
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await loadImage(url);
+      URL.revokeObjectURL(url);
+      setVehiclePhoto(img);
+      setMessage('Đã đưa ảnh xe gốc vào Canvas. Ảnh không bị AI chỉnh sửa; nhận diện xe được giữ nguyên bằng cách dùng nguyên bản.');
+    } catch {
+      setMessage('Không đọc được ảnh xe. Hãy chọn tệp ảnh khác.');
+    }
+  }
+
   function addText() {
     const id = 'text-' + crypto.randomUUID();
     setLayers((items) => [...items, { id, text: 'Nội dung mới', x: 90, y: 500, width: 700, fontSize: 32, color: paletteColors.ink, weight: 600, align: 'left', visible: true }]);
@@ -304,6 +384,17 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
         {paletteBusy ? 'Đang lưu…' : 'Lưu màu mặc định nhà xe'}
       </button>
       <p className="muted small">Bảng màu được lưu cùng thiết kế của từng nhà xe; không thay đổi màu sơn, logo hay tem trên ảnh xe thật.</p>
+    </div>
+    <div className="bc-ai-panel" style={{display:'grid',gap:8,padding:12,border:'1px solid var(--line)',borderRadius:12,background:'var(--surface)'}}>
+      <strong>AI Creative Assistant · giao việc, AI tự viết nội dung</strong>
+      <textarea rows={2} value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="Mô tả banner anh muốn…" />
+      <div className="actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" className="btn primary" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void createAiConcept()}>{aiBusy ? 'AI đang sáng tạo…' : 'AI lên ý tưởng và đưa vào Canvas'}</button>
+        <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Thêm ảnh xe thật</button>
+        <input ref={photoPicker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void chooseVehiclePhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+      </div>
+      <p className="muted small">AI dùng Gemini đã cấu hình để viết ý tưởng/nội dung. Ảnh xe được đặt nguyên bản, không thay đổi logo, màu sơn, biển số hay tem.</p>
+      <p className="muted small">Tạo ảnh mới / AI chỉnh sửa ảnh chưa bật: các model tạo ảnh đã kiểm tra hiện không có gói API miễn phí phù hợp; hệ thống không tự gọi dịch vụ tính phí.</p>
     </div>
     <div className="bc-layout">
       <aside className="bc-tools">

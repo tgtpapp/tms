@@ -26,9 +26,13 @@ export interface MatchedEvent extends EventCandidate {
   research_due_on: string;
 }
 
-const fold = (value: string): string => value.normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
-  .replace(/[^a-z0-9]+/g, ' ').trim();
+const fold = (value: string): string => {
+  let v = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  v = v.replace(/^(tinh|thanh pho|tp)\s+/, '');
+  if (['hcm', 'ho chi minh', 'sai gon', 'tp hcm'].includes(v)) return 'ho chi minh';
+  return v;
+};
 
 const dateOnly = (value: string): Date | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;

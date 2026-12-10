@@ -104,11 +104,11 @@ Deno.serve(async (req) => {
         detectAiResources(historyText).length > 0 &&
         (!permissions.includes('ai.data.view') || !hasAiResourcePermissions(historyText, permissions));
       const historyHasRestrictedAnalysis =
-        detectAiAnalysisIntent(historyText) && !permissions.includes('ai.analyze');
+        detectAiResources(historyText).length > 0 && detectAiAnalysisIntent(historyText) && !permissions.includes('ai.analyze');
       // Không cho phép dùng câu trả lời cũ trong lịch sử để vượt quyền vừa bị thu hồi.
       if (historyHasRestrictedData || historyHasRestrictedAnalysis) input.history = [];
 
-      if (analysisIntent && !permissions.includes('ai.analyze')) {
+      if (resources.length && analysisIntent && !permissions.includes('ai.analyze')) {
         input.history = [];
         input.trustedData = 'Người dùng chưa được cấp quyền Phân tích dữ liệu qua AI. Không thực hiện phân tích, so sánh, dự báo hoặc tổng hợp dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
       } else if (resources.length && !permissions.includes('ai.data.view')) {

@@ -30,7 +30,7 @@ Deno.test('Cửa sổ nghiên cứu bắt đầu trước sự kiện 7 ngày v�
 Deno.test('Prompt chỉ đưa địa bàn từ các tuyến đang phục vụ', () => {
   const prompt = eventResearchPrompt(routes, '2026-12-17', '2026-12-24');
   assertEquals(prompt.includes('Đồng Nai, Lâm Đồng, TP. Hồ Chí Minh'), true);
-  assertEquals(prompt.includes('không suy đoán'), true);
+  assertEquals(/không suy đoán/i.test(prompt), true);
 });
 
 Deno.test('Chỉ nhận sự kiện có nguồn grounding, đúng tỉnh và đúng khoảng ngày', () => {
@@ -50,7 +50,7 @@ Deno.test('Loại sự kiện ngoài tuyến, ngoài cửa sổ, URL không đư
   assertEquals(results.length, 0);
 });
 
-Deno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
+Deno.test('Chuẩn hóa tên tỉnh có tiền tố và bí danh TP.HCM', () => {\n  const route = [{ id: 'r', name: 'Biên Hòa – TP.HCM', provinces: ['TP. Hồ Chí Minh'] }];\n  const results = validateGroundedEvents([candidate({ province: 'TP.HCM' })], [source], route, now);\n  assertEquals(results.length, 1);\n});\n\nDeno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
   const results = validateGroundedEvents([
     candidate({ title: 'Sự kiện B', start_date: '2026-12-22', end_date: '2026-12-22' }),
     candidate({ title: 'Sự kiện A', start_date: '2026-12-18', end_date: '2026-12-18' }),

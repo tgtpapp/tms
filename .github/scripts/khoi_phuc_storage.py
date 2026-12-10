@@ -88,7 +88,7 @@ def main() -> None:
                 raise RuntimeError("Storage backup tenant mismatch")
             with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as signing_db:
                 expected_signature = signing_db.execute(
-                    "select app.backup_sig(%s, 'storage', %s)",
+                    "select app.backup_sig(%s::uuid, 'storage', %s)",
                     (tenant_id, str(outer.get("archive_sha256", ""))),
                 ).fetchone()[0]
             if not hmac.compare_digest(str(outer.get("signature", "")), str(expected_signature)):

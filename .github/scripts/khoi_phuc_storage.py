@@ -1,6 +1,7 @@
 """Restore per-tenant Storage archives from Drive and verify every uploaded object."""
 import base64
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -85,6 +86,13 @@ def main() -> None:
                 raise RuntimeError("Unsupported Storage backup manifest")
             if outer.get("tenant_id") != tenant_id:
                 raise RuntimeError("Storage backup tenant mismatch")
+            with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as signing_db:
+                expected_signature = signing_db.execute(
+                    "select app.backup_sig(%s, 'storage', %s)",
+                    (tenant_id, str(outer.get("archive_sha256", ""))),
+                ).fetchone()[0]
+            if not hmac.compare_digest(str(outer.get("signature", "")), str(expected_signature)):
+                raise RuntimeError("Storage backup manifest signature is invalid")
 
             archive_path = root / f"tenant-{tenant_index}.zip"
             with archive_path.open("wb") as archive:

@@ -17,6 +17,7 @@ import {
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
 import { parseProviders, ReaderError, type Provider } from '../_shared/doc_reader.ts';
 import { writeAiPost, type PostFacts } from '../_shared/fanpage_ai.ts';
+import { researchGroundedEvents, writeEventPlans, type ServedRoute } from '../_shared/event_marketing.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -444,6 +445,115 @@ async function draftWeek(tenant: string, now = new Date()): Promise<{ made: numb
   return { made: rows.length };
 }
 
+/** Nạp địa bàn thật của các tuyến đang hoạt động; không suy ra tỉnh từ tên tuyến. */
+async function servedRoutes(tenant: string): Promise<ServedRoute[]> {
+  const rr = await db.from('routes').select('id, name').eq('tenant_id', tenant).eq('is_active', true);
+  if (rr.error) throw new FanError(500, 'Không đọc được danh sách tuyến');
+  const routeRows = (rr.data ?? []) as { id: string; name: string }[];
+  if (!routeRows.length) return [];
+  const stopsOnRoutes = await db.from('route_stops').select('route_id, stop_id').eq('tenant_id', tenant);
+  if (stopsOnRoutes.error) throw new FanError(500, 'Không đọc được điểm dừng của tuyến');
+  const stopIds = [...new Set(((stopsOnRoutes.data ?? []) as { stop_id: string }[]).map((x) => x.stop_id))];
+  const stops = stopIds.length
+    ? await db.from('stops').select('id, province').eq('tenant_id', tenant).in('id', stopIds)
+    : { data: [], error: null };
+  if (stops.error) throw new FanError(500, 'Không đọc được tỉnh/thành của điểm dừng');
+  const provinceByStop = new Map(((stops.data ?? []) as { id: string; province: string | null }[])
+    .filter((x) => x.province?.trim()).map((x) => [x.id, x.province!.trim()]));
+  const stopsByRoute = new Map<string, string[]>();
+  for (const row of (stopsOnRoutes.data ?? []) as { route_id: string; stop_id: string }[]) {
+    const province = provinceByStop.get(row.stop_id);
+    if (province) stopsByRoute.set(row.route_id, [...(stopsByRoute.get(row.route_id) ?? []), province]);
+  }
+  return routeRows.map((r) => ({ id: r.id, name: r.name, provinces: [...new Set(stopsByRoute.get(r.id) ?? [])] }))
+    .filter((r) => r.provinces.length > 0);
+}
+
+function eventKey(title: string, date: string, province: string): string {
+  const foldKey = (s: string) => s.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/gi, 'd')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `${date}-${foldKey(province)}-${foldKey(title)}`.slice(0, 240);
+}
+
+/** Tìm sự kiện trước 7 ngày trên địa bàn tuyến; chỉ lưu ý tưởng chờ duyệt, không tự đăng bài/ảnh. */
+async function researchMarketingEvents(tenant: string, now = new Date(), force = false): Promise<{ found: number; saved: number; reason?: string }> {
+  const runDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
+  if (force) {
+    const prior = await db.from('marketing_event_runs').select('status').eq('tenant_id', tenant).eq('run_day', runDay).maybeSingle();
+    if ((prior.data as { status?: string } | null)?.status === 'running') return { found: 0, saved: 0, reason: 'Lượt nghiên cứu hôm nay vẫn đang chạy' };
+    if (prior.data) await db.from('marketing_event_runs').delete().eq('tenant_id', tenant).eq('run_day', runDay);
+  }
+  const claim = await db.from('marketing_event_runs')
+    .insert({ tenant_id: tenant, run_day: runDay, status: 'running' }).select('id').maybeSingle();
+  if (claim.error?.code === '23505') return { found: 0, saved: 0, reason: 'Hôm nay đã kiểm tra sự kiện rồi' };
+  if (claim.error || !claim.data?.id) throw new FanError(500, 'Không tạo được lượt nghiên cứu sự kiện');
+  const runId = claim.data.id as string;
+  const finish = async (status: 'success' | 'no_events' | 'skipped' | 'error', found: number, saved: number, reason?: string) => {
+    await db.from('marketing_event_runs').update({
+      status, found_count: found, saved_count: saved, reason: reason?.slice(0, 500) ?? null, completed_at: new Date().toISOString(),
+    }).eq('tenant_id', tenant).eq('id', runId);
+  };
+  try {
+    const routes = await servedRoutes(tenant);
+    if (!routes.length) {
+      const reason = 'Chưa khai báo tỉnh/thành tại các điểm dừng của tuyến đang hoạt động';
+      await finish('skipped', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    const result = await researchGroundedEvents(aiProviders(), routes, now);
+    if (!result) {
+      const reason = 'Chưa cấu hình Gemini Search grounding được đánh dấu free:true; không gọi nhà cung cấp có thể tính phí';
+      await finish('error', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    if (!result.events.length) {
+      const reason = 'Không tìm thấy sự kiện phù hợp có nguồn xác minh trong khoảng 7–14 ngày tới';
+      await finish('no_events', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    const info = await tenantInfo(tenant);
+    const plans = await writeEventPlans(aiProviders(), info.name, info.hotline, result.events);
+    const rows = result.events.map((e, index) => {
+      const plan = plans?.plans[index];
+      const routeText = e.route_names.slice(0, 3).join(', ');
+      const dateText = e.end_date && e.end_date !== e.start_date
+        ? `từ ngày ${e.start_date} đến ${e.end_date}` : `ngày ${e.start_date}`;
+      const hotline = info.hotline ? ` Hotline tư vấn: ${info.hotline}.` : '';
+      return {
+        tenant_id: tenant,
+        event_key: eventKey(e.title, e.start_date, e.province),
+        title: e.title,
+        summary: e.summary,
+        start_date: e.start_date,
+        end_date: e.end_date,
+        province: e.province,
+        venue: e.venue,
+        source_name: e.source_name,
+        source_url: e.source_url,
+        route_ids: e.route_ids,
+        route_names: e.route_names,
+        search_queries: result.queries,
+        research_provider: result.provider,
+        research_due_on: e.research_due_on,
+        demand_analysis: plan?.demand_analysis ?? `Sự kiện diễn ra tại ${e.province}, trùng địa bàn phục vụ của ${e.route_names.length} tuyến: ${routeText}. Đây là cơ hội tiếp cận khách có nhu cầu di chuyển đến/khu vực sự kiện; chưa có dữ liệu lượng khách nên không dự báo số khách hoặc doanh thu.`,
+        post_idea: plan?.post_idea ?? `Thông báo lịch sự kiện ${e.title}, gợi ý khách chủ động hỏi lịch xe trên tuyến ${routeText}; nhấn mạnh việc xác nhận giờ và chỗ với nhà xe trước khi đi.`,
+        post_draft: plan?.post_draft ?? `${info.name} cập nhật: ${e.title} tại ${e.venue || e.province}, ${dateText}. Quý khách có nhu cầu di chuyển trên tuyến ${routeText} vui lòng liên hệ nhà xe để được tư vấn lịch chạy và chỗ còn trống trước khi khởi hành.${hotline}`,
+        banner_brief: plan?.banner_brief ?? `Ý tưởng banner (chưa tạo ảnh): chủ đề ${e.title}; hình ảnh nhận diện địa phương ${e.province}; bố cục rõ ngày tổ chức ${e.start_date}, tuyến liên quan ${routeText}; giữ nguyên logo và thông tin thương hiệu của nhà xe.`,
+        plan_provider: plan ? (plans?.provider ?? 'ai') : 'mau',
+      };
+    });
+    const saved = await db.from('marketing_events').upsert(rows, { onConflict: 'tenant_id,event_key', ignoreDuplicates: true }).select('id');
+    if (saved.error) throw new FanError(500, 'Không lưu được danh sách sự kiện marketing');
+    const count = saved.data?.length ?? 0;
+    await finish(count ? 'success' : 'no_events', result.events.length, count, count ? undefined : 'Các sự kiện đã có trong danh sách từ lần nghiên cứu trước');
+    return { found: result.events.length, saved: count };
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : 'Lỗi không xác định';
+    await finish('error', 0, 0, reason);
+    throw e;
+  }
+}
+
 // ------------------------------------------------------------------ ứng dụng Meta riêng của nhà xe
 /** Trạng thái để hiển thị. Không bao giờ trả App Secret; mã xác minh chỉ trả cho người có quyền sửa. */
 async function appStatus(me: Me) {
@@ -542,6 +652,7 @@ async function cron(body: Record<string, any>): Promise<Response> {
       await sendPending(c.tenant_id);
       await publishDue(c.tenant_id);
       await draftWeek(c.tenant_id);
+      await researchMarketingEvents(c.tenant_id);
     } catch (e) {
       errors++;
       console.error('fanpage cron', e instanceof Error ? e.message : 'lỗi');
@@ -587,6 +698,7 @@ Deno.serve(async (req) => {
       }
       case 'send_direct': return json(200, await sendDirect(me, String(body.recipient_id ?? ''), String(body.text ?? '')));
       case 'draft_week': return json(200, await draftWeek(me.tenant));
+      case 'research_events': return json(200, await researchMarketingEvents(me.tenant, new Date(), true));
       case 'app_status': return json(200, await appStatus(me));
       case 'app_save': return json(200, await appSave(me, body));
       case 'app_clear': return json(200, await appClear(me));

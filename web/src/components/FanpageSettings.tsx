@@ -5,6 +5,12 @@ import { fanpageCall, fanpageConnectUrl, fromVnInput, toVnInput } from '../lib/f
 import { useToast } from '../lib/toast';
 
 interface Status { connected: boolean; page_name: string | null; connected_at: string | null }
+interface MarketingEvent {
+  id: string; title: string; summary: string; start_date: string; end_date: string | null;
+  province: string; venue: string | null; source_name: string; source_url: string;
+  route_names: string[]; demand_analysis: string | null; post_idea: string | null;
+  post_draft: string | null; banner_brief: string | null; plan_provider: string | null; status: 'cho_duyet' | 'da_duyet';
+}
 interface Post { id: string; kind: 'tuan' | 'tay'; soan_boi: 'ai' | 'mau'; status: string; content: string; photos: string[]; scheduled_for: string; published_at: string | null; error: string | null }
 interface Inbox { id: string; channel: 'tin_nhan' | 'binh_luan'; sender_name: string | null; message: string; state: string; reply: string | null; reply_error: string | null; received_at: string }
 interface Qa { id: string; question: string; answer: string; status: string; hits: number }
@@ -27,6 +33,8 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [inbox, setInbox] = useState<Inbox[]>([]);
   const [qa, setQa] = useState<Qa[]>([]);
+  const [events, setEvents] = useState<MarketingEvent[]>([]);
+  const [eventDrafts, setEventDrafts] = useState<Record<string, { content: string; when: string }>>({});
   const [busy, setBusy] = useState(false);
   const [pages, setPages] = useState<{ state: string; list: PageOpt[] } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { content: string; when: string }>>({});
@@ -37,19 +45,23 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const [s, p, i, q] = await Promise.all([
+      const [s, p, i, q, ev] = await Promise.all([
         rpc<Status | null>('fanpage_status'),
         supabase.from('fanpage_posts').select('id, kind, soan_boi, status, content, photos, scheduled_for, published_at, error')
           .in('status', ['nhap', 'da_duyet', 'loi', 'da_dang']).order('scheduled_for', { ascending: false }).limit(20),
         supabase.from('fanpage_inbox').select('id, channel, sender_name, message, state, reply, reply_error, received_at')
           .in('state', ['cho_duyet', 'cho_gui', 'tu_dong_tra', 'da_tra', 'loi']).order('received_at', { ascending: false }).limit(30),
         supabase.from('fanpage_qa').select('id, question, answer, status, hits').order('updated_at', { ascending: false }).limit(50),
+        supabase.from('marketing_events').select('id,title,summary,start_date,end_date,province,venue,source_name,source_url,route_names,demand_analysis,post_idea,post_draft,banner_brief,plan_provider,status')
+          .in('status', ['cho_duyet', 'da_duyet']).order('start_date').limit(20),
       ]);
       if (!s) return;   // không có quyền xem
       setSt(s);
       setPosts((p.data ?? []) as Post[]);
       setInbox((i.data ?? []) as Inbox[]);
       setQa((q.data ?? []) as Qa[]);
+      if (ev.error) throw ev.error;
+      setEvents((ev.data ?? []) as MarketingEvent[]);
       if (canEdit) {
         const a = await fanpageCall<AppStatus>({ action: 'app_status' });
         setApp(a);
@@ -261,6 +273,10 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
           {canEdit && (
             <div className="actions">
               <button className="btn small" disabled={busy} onClick={() => void run(async () => {
+                const r = await fanpageCall<{ found: number; saved: number; reason?: string }>({ action: 'research_events' });
+                toast(r.saved ? 'ok' : 'error', r.saved ? 'Đã tìm thấy ' + r.found + ' sự kiện, thêm ' + r.saved + ' ý tưởng chờ duyệt' : (r.reason ?? 'Chưa có sự kiện phù hợp'));
+              })}>Tìm sự kiện trước 7 ngày</button>
+              <button className="btn small" disabled={busy} onClick={() => void run(async () => {
                 const r = await fanpageCall<{ made: number; reason?: string }>({ action: 'draft_week' });
                 toast(r.made ? 'ok' : 'error', r.made ? `Đã soạn ${r.made} bài, chờ duyệt` : (r.reason ?? 'Không soạn được bài'));
               })}>Soạn bài tuần này</button>
@@ -270,6 +286,51 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
               })}>Gửi ngay</button>
             </div>
           )}
+          <h3>AI Marketing · Sự kiện theo tuyến xe</h3>
+          <p className="small muted">Tìm sự kiện trong khoảng 7–14 ngày tới trên tỉnh/thành thuộc điểm dừng tuyến đang hoạt động. Cần có Gemini Search được đánh dấu free:true trong cấu hình AI; hệ thống không tự gọi API có thể tính phí. Mỗi ý tưởng kèm nguồn; quản lý duyệt trước khi tạo bài nháp. Không tự đăng và không tự tạo ảnh banner.</p>
+          {events.length === 0 ? <p className="small muted">Chưa có sự kiện chờ duyệt. Bấm “Tìm sự kiện trước 7 ngày” để kiểm tra ngay.</p> : (
+            <ul className="list">
+              {events.map((ev) => {
+                const draft = eventDrafts[ev.id] ?? {
+                  content: ev.post_draft ?? '',
+                  when: (() => { const d = new Date(); d.setDate(d.getDate() + 1); return toVnInput(d.toISOString()); })(),
+                };
+                return <li key={ev.id} className="item">
+                  <div className="item-head">
+                    <b>{ev.title}</b>
+                    <span className={ev.status === 'da_duyet' ? 'badge' : 'badge warn-badge'}>{ev.status === 'da_duyet' ? 'Đã duyệt ý tưởng' : 'Chờ duyệt'}</span>
+                  </div>
+                  <p className="small">{ev.province}{ev.venue ? ' · ' + ev.venue : ''} · {ev.start_date}{ev.end_date && ev.end_date !== ev.start_date ? ' – ' + ev.end_date : ''}</p>
+                  <p className="small">{ev.summary}</p>
+                  <p className="small"><b>Tuyến liên quan:</b> {ev.route_names.join(', ')}</p>
+                  {ev.demand_analysis && <p className="small"><b>Phân tích cơ hội:</b> {ev.demand_analysis}</p>}
+                  {ev.post_idea && <p className="small"><b>Góc nội dung:</b> {ev.post_idea}</p>}
+                  <p className="small"><b>Nguồn:</b> {ev.source_name} · <a href={ev.source_url} target="_blank" rel="noopener noreferrer">Xem thông tin gốc</a></p>
+                  {ev.banner_brief && <p className="small muted"><b>Gợi ý banner (chưa tạo ảnh):</b> {ev.banner_brief}</p>}
+                  {ev.plan_provider && <p className="small muted">Phân tích bởi: {ev.plan_provider}</p>}
+                  {ev.status === 'cho_duyet' && canEdit && <div className="actions">
+                    <button className="btn small primary" disabled={busy} onClick={() => void run(() => rpc('review_marketing_event', { p_event_id: ev.id, p_status: 'da_duyet' }), 'Đã duyệt ý tưởng sự kiện')}>Duyệt ý tưởng</button>
+                    <button className="btn small link" disabled={busy} onClick={() => void run(() => rpc('review_marketing_event', { p_event_id: ev.id, p_status: 'bo_qua' }), 'Đã bỏ qua sự kiện')}>Bỏ qua</button>
+                  </div>}
+                  {ev.status === 'da_duyet' && canEdit && <>
+                    <label className="small">Bài đăng nháp (có thể chỉnh sửa)
+                      <textarea rows={5} maxLength={2000} value={draft.content} onChange={(e) => setEventDrafts((v) => ({ ...v, [ev.id]: { ...draft, content: e.target.value } }))} />
+                    </label>
+                    <label className="small">Thời gian dự kiến đăng
+                      <input type="datetime-local" value={draft.when} onChange={(e) => setEventDrafts((v) => ({ ...v, [ev.id]: { ...draft, when: e.target.value } }))} />
+                    </label>
+                    <button className="btn small primary" disabled={busy || !draft.content.trim() || !fromVnInput(draft.when)} onClick={() => void run(async () => {
+                      const at = fromVnInput(draft.when);
+                      if (!at) throw new Error('Chọn thời gian đăng hợp lệ');
+                      await rpc('create_event_fanpage_draft', { p_event_id: ev.id, p_content: draft.content, p_scheduled_for: at });
+                      setEventDrafts((v) => { const n = { ...v }; delete n[ev.id]; return n; });
+                    }, 'Đã tạo bài nháp Fanpage, cần duyệt lịch đăng')}>Tạo bài nháp Fanpage</button>
+                  </>}
+                </li>;
+              })}
+            </ul>
+          )}
+
           {posts.length === 0 ? <p className="muted">Chưa có bài.</p> : (
             <>
               <div className="actions" role="group" aria-label="Cách xem lịch bài đăng">

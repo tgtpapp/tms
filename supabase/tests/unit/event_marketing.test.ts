@@ -54,7 +54,13 @@ Deno.test('Loại sự kiện ngoài tuyến, ngoài cửa sổ, URL không đư
   assertEquals(results.length, 0);
 });
 
-Deno.test('Chuẩn hóa tên tỉnh có tiền tố và bí danh TP.HCM', () => {\n  const route = [{ id: 'r', name: 'Biên Hòa – TP.HCM', provinces: ['TP. Hồ Chí Minh'] }];\n  const results = validateGroundedEvents([candidate({ province: 'TP.HCM' })], [source], route, now);\n  assertEquals(results.length, 1);\n});\n\nDeno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
+Deno.test('Chuẩn hóa tên tỉnh có tiền tố và bí danh TP.HCM', () => {
+  const route = [{ id: 'r', name: 'Biên Hòa – TP.HCM', provinces: ['TP. Hồ Chí Minh'] }];
+  const results = validateGroundedEvents([candidate({ province: 'TP.HCM' })], [source], route, now);
+  assertEquals(results.length, 1);
+});
+
+Deno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
   const results = validateGroundedEvents([
     candidate({ title: 'Sự kiện B', start_date: '2026-12-22', end_date: '2026-12-22' }),
     candidate({ title: 'Sự kiện A', start_date: '2026-12-18', end_date: '2026-12-18' }),

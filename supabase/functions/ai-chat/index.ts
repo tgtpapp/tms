@@ -67,7 +67,12 @@ Deno.serve(async (req) => {
 
     const { data: permissionRows, error: permErr } = await userClient.rpc('my_permissions');
     if (permErr || !Array.isArray(permissionRows)) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
-    const permissions = permissionRows.map((row: { permission_code?: unknown }) => String(row?.permission_code ?? '')).filter(Boolean);
+    // Chỉ mở truy vấn tổng hợp toàn nhà xe khi quyền có phạm vi tenant.
+    // Quyền branch/office không được nâng thành quyền xem toàn nhà xe qua AI.
+    const permissions = permissionRows
+      .filter((row: { scope_type?: unknown }) => row?.scope_type === 'tenant')
+      .map((row: { permission_code?: unknown }) => String(row?.permission_code ?? ''))
+      .filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     const env = readEnv();

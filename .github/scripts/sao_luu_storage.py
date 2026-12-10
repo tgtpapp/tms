@@ -160,7 +160,7 @@ def main() -> None:
                 archive_size = archive_path.stat().st_size
                 archive_sha = sha256_file(archive_path)
                 signature = cur.execute(
-                    "select app.backup_sig(%s, 'storage', %s)", (tid, archive_sha)
+                    "select app.backup_sig(%s::uuid, 'storage', %s)", (tid, archive_sha)
                 ).fetchone()[0]
                 chunks = []
                 folder = ["Sao lưu dữ liệu", "Storage", stamp]

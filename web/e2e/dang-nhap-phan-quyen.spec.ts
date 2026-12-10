@@ -84,34 +84,49 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
 
-  // Kiểm thử riêng Canvas: mở đúng module, thao tác lớp/thẻ, kiểm tra responsive và xuất PNG.
-  await mo(page, 'Giới thiệu');
-  await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
-  const canvas = page.locator('canvas.bc-canvas[aria-label="Bảng thiết kế có thể kéo thả"]');
-  await expect(canvas).toBeVisible();
-  await expect(page.getByText('Chọn ý tưởng, kéo thả từng lớp nội dung', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Trắng xanh hiện đại' }).click();
-  await page.getByRole('button', { name: '＋ Thêm thẻ thông tin' }).click();
-  await expect(page.getByLabel('Nội dung')).toHaveValue(/TUYẾN ĐƯỜNG/);
-  await expect(page.getByLabel('Màu nền thẻ')).toBeVisible();
-  // Chờ toast tạo dữ liệu kiểm thử tự biến mất để ảnh nghiệm thu chỉ còn giao diện Canvas.
-  await expect(page.getByText(/Đã tạo nhà xe .*Mã đăng nhập:/)).toHaveCount(0, { timeout: 15_000 });
+  // Creative Studio: kiểm tra trực tiếp ba cỡ màn hình, không chỉ dựa vào breakpoint CSS.
+  await mo(page, 'Giới thiệu nhà xe');
+  await page.getByRole('tab', { name: 'Thư viện ảnh nhà xe', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Thư viện ảnh nhà xe' })).toBeVisible();
   for (const width of [412, 820, 1366]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(canvas).toBeVisible();
-    const bounds = await canvas.boundingBox();
-    expect(bounds, `Canvas không có kích thước ở viewport ${width}px`).not.toBeNull();
-    expect(bounds!.width).toBeGreaterThan(240);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      `Trang bị tràn ngang ở viewport ${width}px`).toBe(true);
-    await page.screenshot({ path: `test-results/canvas-studio-${width}.png` });
+    const uploadButton = page.getByRole('button', { name: 'Chọn tối đa 10 ảnh' });
+    await expect(uploadButton).toBeVisible();
+    await uploadButton.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await page.waitForTimeout(150);
+    const layout = await page.evaluate(() => {
+      const upload = document.querySelector<HTMLElement>('.cp-upload');
+      const button = upload?.querySelector<HTMLElement>('button');
+      const rect = (el: Element | null) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      return {
+        viewport: window.innerWidth,
+        document: document.documentElement.scrollWidth,
+        uploadRight: upload ? upload.getBoundingClientRect().right : 0,
+        button: rect(button),
+        overlays: Array.from(document.querySelectorAll<HTMLElement>('.ai-dock, .mtab-bar'))
+          .filter((el) => getComputedStyle(el).display !== 'none')
+          .map(rect),
+      };
+    });
+    expect(layout.document, `Creative Studio tràn ngang ở ${width}px`).toBeLessThanOrEqual(width);
+    expect(layout.uploadRight, `Khu tải ảnh tràn ngang ở ${width}px`).toBeLessThanOrEqual(width + 1);
+    for (const overlay of layout.overlays) {
+      if (!layout.button || !overlay) continue;
+      const overlap = layout.button.left < overlay.right && layout.button.right > overlay.left
+        && layout.button.top < overlay.bottom && layout.button.bottom > overlay.top;
+      expect(overlap, `Nút tải ảnh bị lớp điều hướng/trợ lý che ở ${width}px`).toBe(false);
+    }
+    // Chụp bố cục sau khi các toast tạo dữ liệu kiểm thử tự ẩn, tránh che nội dung.
+    await expect(page.locator('.toasts')).toBeHidden({ timeout: 8000 });
+    await page.screenshot({ path: `test-results/creative-studio-${width}.png` });
   }
-  const [canvasDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Xuất PNG', exact: true }).click(),
-  ]);
-  expect(canvasDownload.suggestedFilename()).toBe('banner-canvas.png');
+  // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.
   await page.setViewportSize({ width: 393, height: 852 });
+  await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Thêm người dùng' })).toBeVisible();

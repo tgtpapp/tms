@@ -6,6 +6,7 @@ import { contacts, useBrand } from '../lib/brand';
 import { BannerSlider } from '../components/BannerSlider';
 import { BannerDesigner } from '../components/BannerDesigner';
 import { BannerCanvasStudio } from '../components/BannerCanvasStudio';
+import { CompanyPhotoLibrary } from '../components/CompanyPhotoLibrary';
 
 interface Facts {
   vehicles: { total: number; types: { name: string; count: number }[] };
@@ -208,7 +209,7 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
 
 export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
   const brand = useBrand();
-  const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke' | 'canvas'>('gt');
+  const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke' | 'canvas' | 'creative'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
   const [err, setErr] = useState('');
 
@@ -246,10 +247,12 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
         {canManage ? <>
           <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Banner cổ điển</button>
           <button type="button" role="tab" aria-selected={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>Creative Studio · Canvas</button>
+          <button type="button" role="tab" aria-selected={view === 'creative'} className={view === 'creative' ? 'on' : ''} onClick={() => setView('creative')}>Thư viện ảnh nhà xe</button>
         </> : null}
       </div>
 
-      {view === 'canvas' && canManage ? <BannerCanvasStudio tenantId={tenantId} />
+      {view === 'creative' && canManage ? <CompanyPhotoLibrary tenantId={tenantId} canManage={canManage} />
+        : view === 'canvas' && canManage ? <BannerCanvasStudio tenantId={tenantId} />
         : view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} />
         : view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} />
         : view === 'them' ? <ExtraTab canEdit={canManage || !!facts?.can_edit} value={facts?.extra ?? ''} onSaved={() => void reload()} />

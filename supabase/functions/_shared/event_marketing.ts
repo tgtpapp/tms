@@ -129,7 +129,7 @@ export async function researchGroundedEvents(
   const timeoutMs = opts.timeoutMs ?? 20_000;
   const window = researchWindow(now);
   const prompt = eventResearchPrompt(routes, window.from, window.to);
-  const candidates = providers.filter((p) => p.type === 'gemini').slice(0, 2);
+  const candidates = providers.filter((p) => p.type === 'gemini' && (p as Provider & { free?: boolean }).free === true).slice(0, 2);
   for (const p of candidates) {
     const key = nextKey(p);
     const models: string[] = [];
@@ -261,7 +261,7 @@ export async function writeEventPlans(
     'Hotline: ' + (hotline || 'không có'),
     'Dữ liệu sự kiện: ' + JSON.stringify(events),
   ].join('\n');
-  for (const p of providers.slice(0, 3)) {
+  for (const p of providers.filter((x) => (x as Provider & { free?: boolean }).free === true).slice(0, 3)) {
     const key = nextKey(p);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

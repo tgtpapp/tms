@@ -16,7 +16,7 @@ export function detectAiResource(message: string): Resource | null {
   if (/sửa chữa|bảo dưỡng|hư hỏng|sắp bảo dưỡng|lịch bảo dưỡng/.test(s)) return 'repairs';
   if (/nhân viên|lái xe|tài xế|nhân sự/.test(s)) return 'staff';
   if (/xe nào|đội xe|danh sách xe|bao nhiêu xe|phương tiện/.test(s)) return 'vehicles';
-  if (/chuyến xe|chuyến chạy|điều hành|số chuyến|chuyến trong/.test(s)) return 'trips';
+  if (/chuyến|lượt chạy|điều hành/.test(s)) return 'trips';
   return null;
 }
 
@@ -59,7 +59,7 @@ export async function loadAiBusinessContext(db: SupabaseClient, message: string,
       const names = Object.fromEntries((routeResult.data ?? []).map((x) => [x.id, x.name]));
       const group = (key: string) => {
         const m = new Map<string, number>();
-        for (const x of rows) { const k = key === 'route' ? (names[x.route_id] ?? 'Chưa gắn tuyến') : String(x.status ?? 'Không rõ'); m.set(k, (m.get(k) ?? 0) + 1); }
+        for (const x of rows) { const k = key === 'route' ? (names[String(x.route_id ?? '')] ?? 'Chưa gắn tuyến') : String(x.status ?? 'Không rõ'); m.set(k, (m.get(k) ?? 0) + 1); }
         return [...m].map(([k,v]) => `${k}: ${fmt(v)}`).join('; ') || 'không có dữ liệu';
       };
       return `DỮ LIỆU TMS ĐÃ TRUY VẤN — Điều hành chuyến. ${range}\nTổng chuyến chính xác theo RLS: ${fmt(count.count ?? rows.length)}. Phân bố trạng thái và tuyến chỉ tính trên tối đa 1.000 chuyến mới nhất: trạng thái ${group('status')}; tuyến ${group('route')}.`;
@@ -77,7 +77,7 @@ export async function loadAiBusinessContext(db: SupabaseClient, message: string,
       const typeNames = Object.fromEntries((types.data ?? []).map((x) => [x.id, x.name]));
       const active = rows.filter((x) => x.is_active).length;
       const groups = new Map<string, number>();
-      for (const x of rows) { const k = typeNames[x.vehicle_type_id] ?? 'Chưa phân loại'; groups.set(k, (groups.get(k) ?? 0) + 1); }
+      for (const x of rows) { const k = typeNames[String(x.vehicle_type_id ?? '')] ?? 'Chưa phân loại'; groups.set(k, (groups.get(k) ?? 0) + 1); }
       return `DỮ LIỆU TMS ĐÃ TRUY VẤN — Đội xe. Tổng xe chính xác theo RLS: ${fmt(count.count ?? rows.length)}; mẫu hiển thị: ${rows.length}; đang hoạt động trong mẫu: ${active}. Theo loại trong mẫu: ${[...groups].map(([k,v]) => `${k}: ${fmt(v)}`).join('; ')}. Biển số/tình trạng tối đa 80 xe: ${rows.slice(0,80).map((x) => `${x.plate}: ${x.condition ?? (x.is_active ? 'đang hoạt động' : 'ngừng hoạt động')}`).join('; ')}.`;
     }
     if (resource === 'staff') {
@@ -103,7 +103,7 @@ export async function loadAiBusinessContext(db: SupabaseClient, message: string,
       const vehicles = vehicleIds.length ? await db.from('vehicles').select('id,plate').in('id', vehicleIds) : { data: [], error: null };
       if (vehicles.error) throw vehicles.error;
       const plates = Object.fromEntries((vehicles.data ?? []).map((x) => [x.id, x.plate]));
-      return `DỮ LIỆU TMS ĐÃ TRUY VẤN — Sửa chữa. ${range} Số phiếu chính xác theo RLS: ${fmt(count.count ?? rows.length)}; liệt kê tối đa 30 phiếu gần nhất: ${rows.slice(0,30).map((x) => `${x.code} — ${x.repaired_on} — ${plates[x.vehicle_id] ?? 'chưa rõ xe'} — ${x.kind ?? ''} — ${x.workshop ?? ''} — ${x.odo_km ?? '?'} km`).join('; ') || 'không có phiếu'}.`;
+      return `DỮ LIỆU TMS ĐÃ TRUY VẤN — Sửa chữa. ${range} Số phiếu chính xác theo RLS: ${fmt(count.count ?? rows.length)}; liệt kê tối đa 30 phiếu gần nhất: ${rows.slice(0,30).map((x) => `${x.code} — ${x.repaired_on} — ${plates[String(x.vehicle_id ?? '')] ?? 'chưa rõ xe'} — ${x.kind ?? ''} — ${x.workshop ?? ''} — ${x.odo_km ?? '?'} km`).join('; ') || 'không có phiếu'}.`;
     }
     if (resource === 'fuel') {
       const [{ data, error }, count] = await Promise.all([

@@ -137,7 +137,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
     setProcessingId(item.id);
     setMessage(`AI đang tách nền ảnh “${item.original_name}”…`);
     try {
-      const { data, error } = await supabase.functions.invoke('company-photo-ai', { body: { asset_id: item.id } });
+      const { error } = await supabase.functions.invoke('company-photo-ai', { body: { asset_id: item.id } });
       if (error) {
         const context = (error as unknown as { context?: Response }).context;
         const payload = context ? await context.json().catch(() => null) as { error?: string } | null : null;

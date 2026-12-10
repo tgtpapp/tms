@@ -83,6 +83,29 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
+
+  // Creative Studio: kiểm tra trực tiếp ba cỡ màn hình, không chỉ dựa vào breakpoint CSS.
+  await mo(page, 'Giới thiệu nhà xe');
+  await page.getByRole('tab', { name: 'Creative Studio', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Thư viện ảnh nhà xe' })).toBeVisible();
+  for (const width of [412, 820, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('button', { name: 'Chọn tối đa 10 ảnh' })).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const upload = document.querySelector<HTMLElement>('.cp-upload');
+      return {
+        viewport: window.innerWidth,
+        document: document.documentElement.scrollWidth,
+        uploadRight: upload ? upload.getBoundingClientRect().right : 0,
+      };
+    });
+    expect(layout.document, `Creative Studio tràn ngang ở ${width}px`).toBeLessThanOrEqual(width);
+    expect(layout.uploadRight, `Khu tải ảnh tràn ngang ở ${width}px`).toBeLessThanOrEqual(width + 1);
+    await page.screenshot({ path: `test-results/creative-studio-${width}.png`, fullPage: true });
+  }
+  // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Thêm người dùng' })).toBeVisible();

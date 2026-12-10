@@ -122,10 +122,10 @@ export async function researchGroundedEvents(
   opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
 ): Promise<EventResearchResult | null> {
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
-  const timeoutMs = opts.timeoutMs ?? 45_000;
+  const timeoutMs = opts.timeoutMs ?? 20_000;
   const window = researchWindow(now);
   const prompt = eventResearchPrompt(routes, window.from, window.to);
-  const candidates = providers.filter((p) => p.type === 'gemini');
+  const candidates = providers.filter((p) => p.type === 'gemini').slice(0, 2);
   for (const p of candidates) {
     const key = nextKey(p);
     const models: string[] = [];
@@ -144,7 +144,7 @@ export async function researchGroundedEvents(
         }
       } catch { /* chuyển provider tiếp theo */ }
     }
-    for (const model of [...new Set(models)].slice(0, 3)) {
+    for (const model of [...new Set(models)].slice(0, 2)) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -175,7 +175,7 @@ export async function researchGroundedEvents(
         if (!Array.isArray(parsed)) continue;
         const sources = grounding.groundingChunks.flatMap((x) => x.web?.uri ? [{ title: x.web.title ?? x.web.uri, url: x.web.uri }] : []);
         return {
-          events: validateGroundedEvents(parsed, sources, routes, now),
+          events: validateGroundedEvents(parsed, sources, routes, now).slice(0, 5),
           provider: p.name ?? `gemini:${model}`,
           queries: grounding.webSearchQueries ?? [],
         };
@@ -243,7 +243,7 @@ export async function writeEventPlans(
 ): Promise<EventPlansResult | null> {
   if (!events.length) return { plans: [], provider: 'none' };
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
-  const timeoutMs = opts.timeoutMs ?? 25_000;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
   const prompt = [
     'Bạn là chuyên gia marketing cho doanh nghiệp vận tải hành khách tại Việt Nam.',
     'Dựa CHỈ trên dữ liệu sự kiện đã được tìm kiếm và có nguồn dưới đây, hãy trả về JSON array có đúng số phần tử, theo đúng thứ tự.',
@@ -257,7 +257,7 @@ export async function writeEventPlans(
     'Hotline: ' + (hotline || 'không có'),
     'Dữ liệu sự kiện: ' + JSON.stringify(events),
   ].join('\n');
-  for (const p of providers) {
+  for (const p of providers.slice(0, 3)) {
     const key = nextKey(p);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

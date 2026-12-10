@@ -37,7 +37,7 @@ const dateOnly = (value: string): Date | null => {
 };
 
 export function researchWindow(now: Date, leadDays = 7, horizonDays = 14): { from: string; to: string } {
-  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const vn = new Date(now.getTime() + 7 * 3600_000);\n  const day = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
   const from = new Date(day); from.setUTCDate(from.getUTCDate() + leadDays);
   const to = new Date(day); to.setUTCDate(to.getUTCDate() + horizonDays);
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };

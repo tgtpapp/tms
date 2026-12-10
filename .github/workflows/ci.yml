@@ -56,6 +56,10 @@ jobs:
             echo "Phát hiện khóa bí mật trong kho code" && exit 1
           fi
           echo "Không có khóa bí mật"
+      - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        run: |
+          bash -n .github/scripts/khoi_phuc.sh
+          python3 -m py_compile .github/scripts/sao_luu_dem.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -56,7 +56,7 @@ create trigger company_photo_original_immutable
 
 alter table public.company_photo_assets enable row level security;
 revoke all on public.company_photo_assets from public, anon, authenticated;
-grant select, insert, update on public.company_photo_assets to authenticated;
+grant select, insert on public.company_photo_assets to authenticated;
 grant select, insert, update, delete on public.company_photo_assets to service_role;
 
 create policy company_photo_assets_select on public.company_photo_assets
@@ -66,11 +66,7 @@ create policy company_photo_assets_insert on public.company_photo_assets
   for insert to authenticated
   with check (tenant_id = app.current_tenant_id() and app.has_permission('settings.edit')
               and created_by = auth.uid());
-create policy company_photo_assets_update on public.company_photo_assets
-  for update to authenticated
-  using (tenant_id = app.current_tenant_id() and app.has_permission('settings.edit'))
-  with check (tenant_id = app.current_tenant_id() and app.has_permission('settings.edit'));
-
+-- Client không được sửa trạng thái hoặc đường dẫn ảnh; worker service_role xử lý bản dẫn xuất.
 -- Bucket riêng tư. Chỉ upload mới; không cho client ghi đè hoặc xóa ảnh gốc.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('company-photos', 'company-photos', false, 12582912,

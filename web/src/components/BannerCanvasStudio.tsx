@@ -51,10 +51,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 function layoutLayerText(ctx: CanvasRenderingContext2D, layer: Layer) {
   const lineHeight = layer.fontSize * 1.2;
   const lines: string[] = [];
-  for (const paragraph of layer.text.split(/\\r?\\n/)) {
+  for (const paragraph of layer.text.split(/\r?\n/)) {
     if (!paragraph.trim()) { lines.push(''); continue; }
     let line = '';
-    for (const word of paragraph.split(/\\s+/)) {
+    for (const word of paragraph.split(/\s+/)) {
       const candidate = line ? line + ' ' + word : word;
       if (line && ctx.measureText(candidate).width > layer.width) {
         lines.push(line);

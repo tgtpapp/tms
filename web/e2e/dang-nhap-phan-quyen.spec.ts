@@ -110,7 +110,6 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   ]);
   expect(canvasDownload.suggestedFilename()).toBe('banner-canvas.png');
   await page.setViewportSize({ width: 393, height: 852 });
-  await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Thêm người dùng' })).toBeVisible();

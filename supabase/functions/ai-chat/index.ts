@@ -80,7 +80,15 @@ Deno.serve(async (req) => {
       .filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
-    let env = readEnv();
+    // Không sử dụng khóa dùng chung trong Secrets/AI_PROVIDERS. Mỗi nhà xe bắt buộc có khóa riêng.
+    let env: ChatEnv = {
+      ...readEnv(),
+      aiProviders: null,
+      geminiApiKey: null,
+      geminiModel: null,
+      geminiBaseUrl: null,
+      allowModelFallback: false,
+    };
     const { data: tenantId, error: tenantError } = await userClient.rpc('my_tenant_id');
     if (tenantError || typeof tenantId !== 'string' || !tenantId) {
       throw new ReaderError(403, 'Không xác định được nhà xe hiện tại');
@@ -100,6 +108,9 @@ Deno.serve(async (req) => {
 
     if (body && body.action === 'status') {
       return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantGeminiConnected });
+    }
+    if (!tenantGeminiConnected) {
+      throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.');
     }
 
     if (!allowUser(uData.user.id)) {

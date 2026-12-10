@@ -2269,6 +2269,8 @@ body.has-music-big .content { padding-bottom: 270px; }
 .lm-zoom button { width: 44px; height: 44px; border: 0; background: #fff; font-size: 1.4rem; color: #444; cursor: pointer; }
 .lm-zoom button + button { border-top: 1px solid #e5e7eb; }
 .lm-fit { position: absolute; right: 12px; bottom: 16px; width: 48px; height: 48px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .3); font-size: 1.5rem; color: #1a73e8; cursor: pointer; }
+.lm-dead { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px; background: #eef1f5; color: #334155; }
+.lm-dead p { margin: 0; max-width: 420px; }
 .lm-attr { position: absolute; left: 8px; top: 8px; font-size: 10px; background: rgba(255, 255, 255, .8); padding: 1px 4px; border-radius: 4px; color: #555; }
 .lm-page.sk { display: flex; position: relative; background: var(--surface, #fff); height: max(420px, calc(100dvh - 230px)); }
 .lm-page.sk .lm-map { height: 100%; }

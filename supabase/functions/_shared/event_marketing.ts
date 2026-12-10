@@ -214,7 +214,12 @@ function validEventPlans(value: unknown, events: EventPlanInput[], company: stri
   for (const item of value as Record<string, unknown>[]) {
     const fields = ['demand_analysis', 'post_idea', 'post_draft', 'banner_brief'] as const;
     if (!fields.every((k) => typeof item[k] === 'string')) return null;
-    const plan = Object.fromEntries(fields.map((k) => [k, String(item[k]).trim()])) as EventPlan;
+    const plan: EventPlan = {
+      demand_analysis: String(item.demand_analysis).trim(),
+      post_idea: String(item.post_idea).trim(),
+      post_draft: String(item.post_draft).trim(),
+      banner_brief: String(item.banner_brief).trim(),
+    };
     if (plan.demand_analysis.length < 40 || plan.demand_analysis.length > 900 ||
         plan.post_idea.length < 20 || plan.post_idea.length > 500 ||
         plan.post_draft.length < 40 || plan.post_draft.length > 1200 ||

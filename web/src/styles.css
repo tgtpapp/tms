@@ -3487,3 +3487,35 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+/* Final mobile modal geometry: override the legacy centered fixed-position rule.
+   Explicit left/right edges prevent the old translateX(-50%) from shifting the dialog. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    position: fixed;
+    inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+    flex: 0 0 auto;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}

@@ -478,6 +478,11 @@ function eventKey(title: string, date: string, province: string): string {
 /** Tìm sự kiện trước 7 ngày trên địa bàn tuyến; chỉ lưu ý tưởng chờ duyệt, không tự đăng bài/ảnh. */
 async function researchMarketingEvents(tenant: string, now = new Date(), force = false): Promise<{ found: number; saved: number; reason?: string }> {
   const runDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
+  if (force) {
+    const prior = await db.from('marketing_event_runs').select('status').eq('tenant_id', tenant).eq('run_day', runDay).maybeSingle();
+    if ((prior.data as { status?: string } | null)?.status === 'running') return { found: 0, saved: 0, reason: 'Lượt nghiên cứu hôm nay vẫn đang chạy' };
+    if (prior.data) await db.from('marketing_event_runs').delete().eq('tenant_id', tenant).eq('run_day', runDay);
+  }
   const claim = await db.from('marketing_event_runs')
     .insert({ tenant_id: tenant, run_day: runDay, status: 'running' }).select('id').maybeSingle();
   if (claim.error?.code === '23505') return { found: 0, saved: 0, reason: 'Hôm nay đã kiểm tra sự kiện rồi' };

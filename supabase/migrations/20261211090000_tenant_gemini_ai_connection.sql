@@ -76,6 +76,23 @@ $$;
 revoke execute on function public.tenant_gemini_connection(text,text,text) from public, anon;
 grant execute on function public.tenant_gemini_connection(text,text,text) to authenticated;
 
--- Only the server role may read decrypted Vault values.
-grant usage on schema vault to service_role;
-grant select on vault.decrypted_secrets to service_role;
+-- Server-only RPC: never expose the Vault schema through the browser Data API.
+create or replace function public.svc_tenant_gemini_secret(p_tenant uuid)
+returns table(api_key text, model text)
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if current_setting('request.jwt.claim.role', true) <> 'service_role' then
+    raise exception 'Chỉ máy chủ được đọc khóa Gemini' using errcode = '42501';
+  end if;
+  return query
+    select s.decrypted_secret, c.model
+    from public.tenant_ai_connections c
+    join vault.decrypted_secrets s on s.id = c.secret_id
+    where c.tenant_id = p_tenant;
+end;
+$;
+revoke execute on function public.svc_tenant_gemini_secret(uuid) from public, anon, authenticated;
+grant execute on function public.svc_tenant_gemini_secret(uuid) to service_role;

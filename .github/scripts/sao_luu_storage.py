@@ -213,7 +213,7 @@ def main() -> None:
 
                 old = cur.execute(
                     "select id, drive_id from public.tenant_backups "
-                    "where tenant_id = %s and kind = 'tay' and file_name like 'storage_%%' "
+                    "where tenant_id = %s and kind = 'tay' and left(file_name, 8) = 'storage_' "
                     "order by created_at desc offset %s",
                     (tid, KEEP),
                 ).fetchall()

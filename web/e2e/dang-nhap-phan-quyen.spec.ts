@@ -124,8 +124,15 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await expect(page.locator('.toasts')).toBeHidden({ timeout: 8000 });
     await page.screenshot({ path: `test-results/creative-studio-${width}.png` });
   }
-  // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.
+  // Trả viewport về điện thoại trước khi dùng điều hướng dưới đáy cho các bước E2E.
   await page.setViewportSize({ width: 393, height: 852 });
+  // Canvas AI workflow: AI brief controls are present and can receive a photo without mutating the source.
+  await mo(page, 'Giới thiệu nhà xe');
+  await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'AI lên ý tưởng và đưa vào Canvas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm ảnh xe thật' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
+  await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
   await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');

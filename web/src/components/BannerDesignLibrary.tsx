@@ -6,7 +6,7 @@ type SavedDesign = {
   id: string; title: string; template: string; palette: number;
   design: Record<string, unknown>; image_path: string; created_at: string;
 };
-type Snapshot = { title: string; template: string; palette: number; design: Record<string, unknown>; png: Blob };
+type Snapshot = { title: string; template: string; palette: number; design: Record<string, unknown>; png: Blob; assets?: Record<string, Blob> };
 
 export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
   tenantId: string;
@@ -36,14 +36,29 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
       if (!snap) { setMessage('Chưa có ảnh xem trước để lưu.'); return; }
       const id = crypto.randomUUID();
       const path = tenantId + '/' + id + '.png';
+      const uploadedPaths = [path];
+      const creativeAssets: Record<string, string> = {};
+
       const upload = await supabase.storage.from(BUCKET).upload(path, snap.png, { contentType: 'image/png', upsert: false });
       if (upload.error) throw upload.error;
+      for (const [name, blob] of Object.entries(snap.assets ?? {})) {
+        const assetPath = tenantId + '/' + id + '-' + name + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
+        const assetUpload = await supabase.storage.from(BUCKET).upload(assetPath, blob, {
+          contentType: blob.type || 'application/octet-stream', upsert: false,
+        });
+        if (assetUpload.error) {
+          await supabase.storage.from(BUCKET).remove(uploadedPaths);
+          throw assetUpload.error;
+        }
+        uploadedPaths.push(assetPath);
+        creativeAssets[name] = assetPath;
+      }
       const insert = await supabase.from('banner_designs').insert({
         id, tenant_id: tenantId, title: snap.title.trim().slice(0, 160) || 'Banner chưa đặt tên',
-        template: snap.template, palette: snap.palette, design: snap.design, image_path: path,
+        template: snap.template, palette: snap.palette, design: { ...snap.design, creativeAssets }, image_path: path,
       });
       if (insert.error) {
-        const cleanup = await supabase.storage.from(BUCKET).remove([path]);
+        const cleanup = await supabase.storage.from(BUCKET).remove(uploadedPaths);
         if (cleanup.error) {
           throw new Error(`${errMsg(insert.error)}. Đồng thời chưa dọn được ảnh tạm: ${errMsg(cleanup.error)}`);
         }
@@ -62,7 +77,10 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
     try {
       const del = await supabase.from('banner_designs').delete().eq('tenant_id', tenantId).eq('id', item.id);
       if (del.error) throw del.error;
-      const file = await supabase.storage.from(BUCKET).remove([item.image_path]);
+      const assets = (item.design.creativeAssets && typeof item.design.creativeAssets === 'object'
+        ? Object.values(item.design.creativeAssets as Record<string, unknown>).filter((x): x is string => typeof x === 'string')
+        : []);
+      const file = await supabase.storage.from(BUCKET).remove([item.image_path, ...assets]);
       await refresh();
       if (file.error) {
         setMessage(`Đã xóa thiết kế khỏi thư viện, nhưng chưa xóa được tệp ảnh lưu trữ: ${errMsg(file.error)}`);

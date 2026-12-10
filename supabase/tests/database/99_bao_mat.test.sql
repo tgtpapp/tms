@@ -237,8 +237,8 @@ select ok(exists (
   where id = 'gioi-thieu' and not public and file_size_limit = 104857600
     and allowed_mime_types = array['video/mp4']::text[]
 ), 'gioi-thieu riêng tư, MP4, tối đa 100 MB');
-select is((select count(*)::int from storage.buckets where id in ('banner-designs', 'banner-kho', 'giay-to', 'gioi-thieu')), 4,
-          'Đủ bốn bucket nghiệp vụ được kiểm soát cấu hình');
+select is((select count(*)::int from storage.buckets where id in ('banner-designs', 'banner-kho', 'giay-to', 'gioi-thieu', 'company-photos')), 5,
+          'Đủ năm bucket nghiệp vụ được kiểm soát cấu hình');
 
 -- 17. Mọi policy Storage phải giới hạn theo tenant và chỉ áp dụng cho người dùng đã đăng nhập.
 select ok((select relrowsecurity from pg_class where oid = 'storage.objects'::regclass),
@@ -262,6 +262,43 @@ select is((select count(*)::int from pg_policies
              and coalesce(with_check, '') !~ 'current_tenant_id'), 0,
           'Mọi quyền thêm/sửa Storage đều ép đúng tenant');
 
+
+-- 17b. Thư viện ảnh nhà xe: bucket riêng tư, tệp gốc không thể ghi đè/xóa từ client.
+select ok(exists (
+  select 1 from storage.buckets
+  where id = 'company-photos' and not public and file_size_limit = 12582912
+    and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']::text[]
+), 'company-photos riêng tư, JPEG/PNG/WEBP, tối đa 12 MiB');
+select ok(exists (
+  select 1 from pg_policies where schemaname = 'public' and tablename = 'company_photo_assets'
+    and policyname = 'company_photo_assets_select'
+    and coalesce(qual, '') ~ 'current_tenant_id' and coalesce(qual, '') ~ 'settings.view'
+) and exists (
+  select 1 from pg_policies where schemaname = 'public' and tablename = 'company_photo_assets'
+    and policyname = 'company_photo_assets_insert'
+    and coalesce(with_check, '') ~ 'current_tenant_id' and coalesce(with_check, '') ~ 'settings.edit'
+), 'Metadata ảnh chỉ đọc đúng nhà xe và yêu cầu quyền phù hợp');
+select ok(exists (
+  select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+    and policyname = 'company_photos_obj_select'
+    and coalesce(qual, '') ~ 'current_tenant_id' and coalesce(qual, '') ~ 'settings.view'
+) and exists (
+  select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+    and policyname = 'company_photos_obj_insert'
+    and coalesce(with_check, '') ~ 'current_tenant_id' and coalesce(with_check, '') ~ 'settings.edit'
+), 'Ảnh chỉ đọc/tải lên trong đúng tenant và có quyền');
+select ok(
+  not has_table_privilege('authenticated', 'public.company_photo_assets', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.company_photo_assets', 'UPDATE')
+  and not exists (
+    select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+      and policyname like 'company_photos_obj_%' and cmd in ('UPDATE', 'DELETE', 'ALL')
+  ), 'Client chỉ được đọc/tải mới; không sửa/xóa metadata hoặc ghi đè/xóa tệp ảnh gốc');
+select ok(exists (
+  select 1 from pg_trigger
+  where tgrelid = 'public.company_photo_assets'::regclass
+    and tgname = 'company_photo_original_immutable' and not tgisinternal
+), 'Metadata và đường dẫn ảnh gốc được khóa bất biến');
 
 -- 18. Nhật ký không được lưu mã QR bí mật hoặc số định danh người đại diện.
 select ok(

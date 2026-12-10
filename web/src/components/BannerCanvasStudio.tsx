@@ -100,7 +100,12 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       if (error) { setMessage('Không tải được bảng màu nhà xe: ' + errMsg(error)); return; }
       const value = data?.value as Partial<Palette> | null;
       if (value && isHexColor(value.background) && isHexColor(value.accent) && isHexColor(value.ink)) {
-        setPaletteColors({ background: value.background, accent: value.accent, ink: value.ink });
+        const savedPalette = { background: value.background, accent: value.accent, ink: value.ink };
+        setPaletteColors(savedPalette);
+        // Keep the base text layers in sync with the tenant's saved default palette.
+        setLayers((current) => current.map((layer) => layer.id === 'slogan'
+          ? { ...layer, color: savedPalette.accent }
+          : ['title', 'brand'].includes(layer.id) ? { ...layer, color: savedPalette.ink } : layer));
       }
     }
     if (tenantId) void loadTenantPalette();

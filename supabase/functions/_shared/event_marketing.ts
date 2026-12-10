@@ -203,7 +203,8 @@ export interface EventPlansResult {
   provider: string;
 }
 
-const digits = (value: string): string[] => [...value.matchAll(/\\d{2,}/g)].map((m) => m[0]);
+
+const digits = (value: string): string[] => [...value.matchAll(/\d{2,}/g)].map((m) => m[0]);
 
 function validEventPlans(value: unknown, events: EventPlanInput[], company: string, hotline: string | null): EventPlan[] | null {
   if (!Array.isArray(value) || value.length !== events.length) return null;
@@ -218,7 +219,7 @@ function validEventPlans(value: unknown, events: EventPlanInput[], company: stri
         plan.post_draft.length < 40 || plan.post_draft.length > 1200 ||
         plan.banner_brief.length < 20 || plan.banner_brief.length > 500) return null;
     const text = Object.values(plan).join(' ');
-    if (/https?:\\/\\/|www\\.|\\S+@\\S+|[#*]/i.test(text)) return null;
+    if (/https?:\/\/|www\.|\S+@\S+|[#*]/i.test(text)) return null;
     if (digits(text).some((n) => !allowed.has(n))) return null;
     if (hotline && !plan.post_draft.includes(hotline)) return null;
     out.push(plan);
@@ -249,7 +250,7 @@ export async function writeEventPlans(
     'Doanh nghiệp: ' + company,
     'Hotline: ' + (hotline || 'không có'),
     'Dữ liệu sự kiện: ' + JSON.stringify(events),
-  ].join('\\n');
+  ].join('\n');
   for (const p of providers) {
     const key = nextKey(p);
     const controller = new AbortController();
@@ -257,7 +258,7 @@ export async function writeEventPlans(
     try {
       let response: Response;
       if (p.type === 'gemini') {
-        const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\\/$/, '');
+        const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
         const model = p.model === 'auto' ? 'gemini-2.5-flash' : p.model;
         response = await fetchFn(base + '/models/' + encodeURIComponent(model) + ':generateContent', {
           method: 'POST', signal: controller.signal,
@@ -265,14 +266,14 @@ export async function writeEventPlans(
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 4096 } }),
         });
       } else if (p.type === 'claude') {
-        const base = (p.base_url ?? 'https://api.anthropic.com/v1').replace(/\\/$/, '');
+        const base = (p.base_url ?? 'https://api.anthropic.com/v1').replace(/\/$/, '');
         response = await fetchFn(base + '/messages', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
           body: JSON.stringify({ model: p.model, max_tokens: 4096, temperature: 0.35, messages: [{ role: 'user', content: prompt }] }),
         });
       } else {
-        const base = (p.base_url ?? 'https://api.openai.com/v1').replace(/\\/$/, '');
+        const base = (p.base_url ?? 'https://api.openai.com/v1').replace(/\/$/, '');
         response = await fetchFn(base + '/chat/completions', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
@@ -286,7 +287,10 @@ export async function writeEventPlans(
         : p.type === 'claude'
           ? (payload?.content ?? []).map((x: { text?: string }) => x.text ?? '').join('')
           : String(payload?.choices?.[0]?.message?.content ?? '');
-      const jsonText = raw.trim().replace(/^\\`\\`\\`(?:json)?\\s*/i, '').replace(/\\s*\\`\\`\\`$/, '');
+      const fence = String.fromCharCode(96).repeat(3);
+      const jsonText = raw.trim()
+        .replace(new RegExp('^' + fence + '(?:json)?\\s*', 'i'), '')
+        .replace(new RegExp('\\s*' + fence + '$'), '');
       const plans = validEventPlans(JSON.parse(jsonText), events, company, hotline);
       if (plans) return { plans, provider: p.name ?? p.model };
     } catch {

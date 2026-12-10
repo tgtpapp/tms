@@ -73,6 +73,11 @@ jobs:
             -c "insert into auth.users select * from u on conflict (id) do update set email = excluded.email, phone = excluded.phone"
           pg_restore --clean --if-exists --no-owner --no-privileges -d "$NEON_DATABASE_URL" db.dump > restore.log 2>&1 || true
           echo "Số lỗi bỏ qua khi chép (tiện ích chỉ có ở Supabase như pg_cron): $(grep -c 'error:' restore.log || true)"
+          # In chẩn đoán đã lược DETAIL/CONTEXT (có thể chứa dữ liệu hàng), không để lỗi bị bỏ qua mà không rõ nguyên nhân.
+          if grep -qi 'error:' restore.log; then
+            echo "::warning::Chi tiết lỗi pg_restore (đã lược dữ liệu nhạy cảm):"
+            grep -i 'error:' restore.log | sed -E 's/DETAIL:.*//I; s/CONTEXT:.*//I; s/(postgres(ql)?:\/\/)[^ ]+/\1[redacted]/g' | head -20
+          fi
           # Đối chiếu số dòng các bảng chính
           bad=0
           for t in tenants app_users staff_members vehicles trips bookings seat_inventory ledger_transactions ledger_lines shipments documents; do

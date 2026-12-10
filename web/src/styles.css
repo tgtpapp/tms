@@ -3375,3 +3375,197 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
   .bd-tpl { min-height: 0; }
   .bd-tpl-desc { font-size: 10px; }
 }
+
+/* ===== Premium Enterprise · lớp trình bày độc lập, Classic giữ nguyên =====
+   Không thay đổi cấu trúc/responsive grid; chỉ tinh chỉnh bề mặt và trạng thái tương tác. */
+html[data-experience='premium'] {
+  --radius: 14px;
+  --radius-s: 10px;
+  --shadow: 0 2px 5px rgba(15, 23, 42, .045), 0 10px 26px rgba(15, 23, 42, .055);
+}
+html[data-experience='premium'] body { background: color-mix(in srgb, var(--bg) 94%, #dbeafe); }
+html[data-experience='premium'] .card {
+  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--line) 82%, #cbd5e1);
+  box-shadow: var(--shadow);
+}
+html[data-experience='premium'] .side-link { border-radius: 11px; min-height: 44px; }
+html[data-experience='premium'] .side-link.on { box-shadow: inset 3px 0 0 rgba(255,255,255,.72), 0 4px 12px rgba(0,0,0,.12); }
+html[data-experience='premium'] .btn,
+html[data-experience='premium'] button { transition-duration: 180ms; }
+html[data-experience='premium'] .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(15,23,42,.08); }
+html[data-experience='premium'] :is(input, select, textarea) { border-radius: 10px; }
+html[data-experience='premium'] .content { gap: 18px; }
+html[data-experience='premium'][data-mode='dark'] body { background: #0b1220; }
+html[data-experience='premium'][data-mode='dark'] .card {
+  border-color: #263449;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16);
+}
+.ux-experience { align-items: stretch; }
+.ux-experience > button { min-width: 0; }
+@media (max-width: 640px) {
+  .ux-experience { grid-template-columns: minmax(0, 1fr); }
+  .ux-experience > button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-experience='premium'] .btn,
+  html[data-experience='premium'] button { transition: none !important; }
+}
+
+
+/* ===== Popup trên màn hình cảm ứng: ghim tiêu đề, chỉ cuộn phần nội dung.
+   Tránh trường hợp focus ô nhập làm cả popup cuộn lên và đẩy nút Đóng ra ngoài màn hình. ===== */
+html[data-experience='premium'] .modal-back > .modal.modal {
+  overflow: hidden;
+  max-height: min(80dvh, calc(100dvh - 24px));
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+  flex: 0 0 auto;
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+
+/* Premium mobile: giữ khung popup trong viewport; chỉ cuộn nội dung bên trong.
+   Không tác động Classic và không thay đổi bố cục desktop/tablet. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    height: auto;
+    max-height: none;
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 12px;
+  }
+}
+
+/* Premium mobile modal: dùng chiều cao xác định để flex body cuộn ổn định,
+   không để phần đầu biểu mẫu bị đẩy khỏi viewport khi mở popup dài. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back {
+    align-items: stretch;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    align-self: stretch;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    border-radius: 16px;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Final mobile modal geometry: override the legacy centered fixed-position rule.
+   Explicit left/right edges prevent the old translateX(-50%) from shifting the dialog. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    position: fixed;
+    inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+    flex: 0 0 auto;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+
+/* Premium modal layout verification: constrain the dialog itself, not only its maximum height.
+   This gives the body a real flex viewport so long forms scroll while the title stays visible. */
+html[data-experience='premium'] .modal-back > .modal.modal {
+  position: fixed;
+  top: clamp(12px, 5dvh, 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  height: min(88dvh, calc(100dvh - 24px));
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+  flex: 0 0 auto;
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back {
+    align-items: stretch;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+    left: 8px;
+    right: 8px;
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    transform: none;
+  }
+}

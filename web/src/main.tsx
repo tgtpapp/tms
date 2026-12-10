@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LenhUpload } from './screens/LenhUpload';
 import { initTheme } from './lib/theme';
+import { initExperienceMode } from './lib/experience';
 import { initPwa } from './lib/pwa';
 import { setFavicon, splashBrand } from './lib/brand';
 import { installErrorLog } from './lib/support';
@@ -17,6 +18,7 @@ installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kè
 
 setFavicon(splashBrand()?.logo);   // logo nhà xe đăng nhập lần trước trên máy này hiện ngay trên thanh địa chỉ
 initTheme();   // áp giao diện đã chọn trước khi vẽ (không nháy màu)
+initExperienceMode();   // Classic/Premium: lựa chọn riêng của thiết bị, Classic là mặc định
 
 // Quét mã QR trên lệnh vận chuyển (Zalo / camera): trang lưu lệnh đã đóng dấu, không cần đăng nhập
 const lenhToken = new URLSearchParams(window.location.search).get('l');

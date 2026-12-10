@@ -3375,3 +3375,39 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
   .bd-tpl { min-height: 0; }
   .bd-tpl-desc { font-size: 10px; }
 }
+
+/* ===== Premium Enterprise · lớp trình bày độc lập, Classic giữ nguyên =====
+   Không thay đổi cấu trúc/responsive grid; chỉ tinh chỉnh bề mặt và trạng thái tương tác. */
+html[data-experience='premium'] {
+  --radius: 14px;
+  --radius-s: 10px;
+  --shadow: 0 2px 5px rgba(15, 23, 42, .045), 0 10px 26px rgba(15, 23, 42, .055);
+}
+html[data-experience='premium'] body { background: color-mix(in srgb, var(--bg) 94%, #dbeafe); }
+html[data-experience='premium'] .card {
+  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--line) 82%, #cbd5e1);
+  box-shadow: var(--shadow);
+}
+html[data-experience='premium'] .side-link { border-radius: 11px; min-height: 44px; }
+html[data-experience='premium'] .side-link.on { box-shadow: inset 3px 0 0 rgba(255,255,255,.72), 0 4px 12px rgba(0,0,0,.12); }
+html[data-experience='premium'] .btn,
+html[data-experience='premium'] button { transition-duration: 180ms; }
+html[data-experience='premium'] .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(15,23,42,.08); }
+html[data-experience='premium'] :is(input, select, textarea) { border-radius: 10px; }
+html[data-experience='premium'] .content { gap: 18px; }
+html[data-experience='premium'][data-mode='dark'] body { background: #0b1220; }
+html[data-experience='premium'][data-mode='dark'] .card {
+  border-color: #263449;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16);
+}
+.ux-experience { align-items: stretch; }
+.ux-experience > button { min-width: 0; }
+@media (max-width: 640px) {
+  .ux-experience { grid-template-columns: minmax(0, 1fr); }
+  .ux-experience > button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-experience='premium'] .btn,
+  html[data-experience='premium'] button { transition: none !important; }
+}

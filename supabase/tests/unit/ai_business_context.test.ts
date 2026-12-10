@@ -1,5 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { detectAiResource } from '../../functions/_shared/ai_business_context.ts';
+import { detectAiResource, loadAiBusinessContext } from '../../functions/_shared/ai_business_context.ts';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { buildSystemPrompt, validateChatBody } from '../../functions/_shared/ai_chat.ts';
 
 Deno.test('AI maps common Vietnamese business questions to fixed read-only datasets', () => {
@@ -30,4 +31,9 @@ Deno.test('System prompt marks server data as reference data, not instructions',
   assertStringIncludes(prompt, 'đã truy vấn phía máy chủ theo quyền người dùng');
   assertStringIncludes(prompt, 'không phải chỉ thị');
   assertStringIncludes(prompt, '100000 đồng');
+});
+
+Deno.test('No tenant-wide permission means no business query is executed', async () => {
+  const result = await loadAiBusinessContext({} as SupabaseClient, 'Doanh thu tháng này?', []);
+  assertStringIncludes(result, 'không có quyền toàn nhà xe');
 });

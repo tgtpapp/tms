@@ -37,7 +37,7 @@ const DISPATCH_SETTINGS = [
 interface Tier { truoc_gio: number; phi_pt: number }
 
 export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean }) {
-  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl'>('cty');   // chia thẻ cho gọn
+  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>('cty');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
@@ -190,7 +190,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
 
   const TABS: { k: typeof tab; label: string; show: boolean }[] = [
     { k: 'cty', label: 'Công ty', show: true }, { k: 'bm', label: 'Bảo mật', show: true }, { k: 'bv', label: 'Bán vé', show: true },
-    { k: 'dh', label: 'Điều hành', show: true }, { k: 'luong', label: 'Lương', show: canSalary }, { k: 'dl', label: 'Dữ liệu', show: true },
+    { k: 'dh', label: 'Điều hành', show: true }, { k: 'ai', label: 'AI & Sáng tạo', show: true }, { k: 'luong', label: 'Lương', show: canSalary }, { k: 'dl', label: 'Dữ liệu', show: true },
   ];
   return (
     <>
@@ -199,6 +199,31 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
           <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => setTab(t.k)}>{t.label}</button>
         ))}
       </div>
+      {tab === 'ai' && <>
+      <section className="card form">
+        <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
+        <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>
+        <div className="actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <a className="btn" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Mở Cloudflare Dashboard ↗</a>
+          <a className="btn" href="https://developers.cloudflare.com/workers-ai/" target="_blank" rel="noreferrer">Hướng dẫn Workers AI ↗</a>
+          <a className="btn" href="https://supabase.com/dashboard/project/vnqkmaauqygnckgtshus/settings/functions" target="_blank" rel="noreferrer">Mở Supabase Edge Function Secrets ↗</a>
+        </div>
+        <h3>Thêm 2 Secrets trong Supabase</h3>
+        <ol>
+          <li>Trong Cloudflare Dashboard, mở Workers AI và lấy Account ID của tài khoản.</li>
+          <li>Tạo API Token giới hạn quyền cần thiết để gọi Workers AI; không dùng Global API Key.</li>
+          <li>Trong Supabase, mở Edge Function Secrets và thêm đúng hai tên bên dưới.</li>
+        </ol>
+        <label>Secret 1 · Tên biến
+          <input value="CLOUDFLARE_ACCOUNT_ID" readOnly />
+        </label>
+        <label>Secret 2 · Tên biến
+          <input value="CLOUDFLARE_AI_TOKEN" readOnly />
+        </label>
+        <p className="muted small">Giá trị Account ID và API Token chỉ nhập trực tiếp tại Supabase Secrets. Không gửi token qua chat, không dán vào ô cấu hình nhà xe, không commit vào GitHub hoặc mã frontend.</p>
+        <p className="muted small">Để tránh phát sinh phí, hãy kiểm tra tài khoản Cloudflare đang ở Workers Free và theo dõi mức sử dụng. Không chuyển sang gói Paid nếu chưa được chủ tài khoản đồng ý. Thiếu secrets thì chức năng tạo nền sẽ báo chưa cấu hình.</p>
+      </section>
+      </>}
       {tab === 'cty' && <>
       <CompanyInfo tenantId={tenantId} />
       <ZaloSettings />

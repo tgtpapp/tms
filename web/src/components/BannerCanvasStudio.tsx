@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useBrand } from '../lib/brand';
+import { BannerDesignLibrary } from './BannerDesignLibrary';
+
+type Layer = {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  fontSize: number;
+  color: string;
+  weight: number;
+  align: CanvasTextAlign;
+  visible: boolean;
+};
+
+type Concept = { id: string; name: string; background: string; accent: string; ink: string; title: string; slogan: string };
+
+const W = 1200;
+const H = 750;
+const CONCEPTS: Concept[] = [
+  { id: 'navy', name: 'Navy doanh nghiệp', background: '#102b4e', accent: '#66d9ef', ink: '#ffffff', title: 'VỮNG TAY LÁI', slogan: 'Trọn vẹn mọi hành trình' },
+  { id: 'white', name: 'Trắng xanh hiện đại', background: '#edf6ff', accent: '#1264a3', ink: '#102a43', title: 'KẾT NỐI HÀNH TRÌNH', slogan: 'An tâm trên từng chuyến đi' },
+  { id: 'gold', name: 'Đêm sang trọng', background: '#171c27', accent: '#e2c17c', ink: '#fffaf0', title: 'ĐỒNG HÀNH TIN CẬY', slogan: 'Tận tâm trong từng trải nghiệm' },
+];
+
+function makeLayers(concept: Concept, brandName: string): Layer[] {
+  return [
+    { id: 'title', text: concept.title, x: 72, y: 250, width: 850, fontSize: 76, color: concept.ink, weight: 800, align: 'left', visible: true },
+    { id: 'slogan', text: concept.slogan, x: 76, y: 365, width: 780, fontSize: 38, color: concept.accent, weight: 600, align: 'left', visible: true },
+    { id: 'brand', text: brandName || 'TÊN NHÀ XE', x: 76, y: 650, width: 760, fontSize: 30, color: concept.ink, weight: 700, align: 'left', visible: true },
+  ];
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
+  const brand = useBrand();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [conceptId, setConceptId] = useState('navy');
+  const concept = CONCEPTS.find((item) => item.id === conceptId) ?? CONCEPTS[0];
+  const [layers, setLayers] = useState<Layer[]>(() => makeLayers(CONCEPTS[0], ''));
+  const [selectedId, setSelectedId] = useState('title');
+  const [logo, setLogo] = useState<HTMLImageElement | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean } | null>(null);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!brand?.logo) { setLogo(null); return; }
+    let alive = true;
+    void loadImage(brand.logo).then((img) => { if (alive) setLogo(img); }).catch(() => { if (alive) setLogo(null); });
+    return () => { alive = false; };
+  }, [brand?.logo]);
+
+  useEffect(() => {
+    setLayers((current) => current.map((layer) => layer.id === 'brand' && layer.text === 'TÊN NHÀ XE'
+      ? { ...layer, text: brand?.name || 'TÊN NHÀ XE' } : layer));
+  }, [brand?.name]);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    canvas.width = W;
+    canvas.height = H;
+    ctx.fillStyle = concept.background;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = concept.accent;
+    ctx.fillRect(0, 0, 14, H);
+    ctx.globalAlpha = 0.12;
+    ctx.beginPath(); ctx.arc(1040, 150, 330, 0, Math.PI * 2); ctx.fillStyle = concept.accent; ctx.fill();
+    ctx.globalAlpha = 1;
+    if (logo) {
+      const scale = Math.min(120 / logo.width, 120 / logo.height);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(72, 60, 132, 132, 20); ctx.fill();
+      ctx.drawImage(logo, 78 + (120 - logo.width * scale) / 2, 66 + (120 - logo.height * scale) / 2, logo.width * scale, logo.height * scale);
+    }
+    ctx.font = '600 22px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillStyle = concept.accent;
+    ctx.fillText('TMS  /  CREATIVE STUDIO', 235, 105);
+    for (const layer of layers) {
+      if (!layer.visible) continue;
+      ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
+      ctx.fillStyle = layer.color;
+      ctx.textAlign = layer.align;
+      ctx.textBaseline = 'top';
+      const words = layer.text.split(/\s+/);
+      let line = '';
+      let y = layer.y;
+      for (const word of words) {
+        const test = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(test).width > layer.width) {
+          ctx.fillText(line, layer.x, y);
+          y += layer.fontSize * 1.2;
+          line = word;
+        } else line = test;
+      }
+      if (line) ctx.fillText(line, layer.x, y);
+      if (layer.id === selectedId) {
+        const metrics = ctx.measureText(layer.text.split(/\s+/).slice(0, 5).join(' '));
+        const boxW = Math.min(layer.width, Math.max(100, metrics.width + 18));
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+        ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layer.fontSize * 1.45 + 16);
+        ctx.setLineDash([]); ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(layer.x + boxW, layer.y + layer.fontSize * 1.45, 18, 18);
+      }
+    }
+    ctx.textAlign = 'left';
+  }, [concept, layers, logo, selectedId]);
+
+  useEffect(() => { draw(); }, [draw]);
+
+  const selected = layers.find((layer) => layer.id === selectedId) ?? null;
+
+  function point(event: PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * W / rect.width, y: (event.clientY - rect.top) * H / rect.height };
+  }
+
+  function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    const p = point(event);
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    for (const layer of [...layers].reverse()) {
+      if (!layer.visible) continue;
+      ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
+      const firstLine = layer.text.split(/\s+/).slice(0, 5).join(' ');
+      const width = Math.min(layer.width, Math.max(100, ctx.measureText(firstLine).width + 18));
+      const height = layer.fontSize * 1.45 + 16;
+      if (p.x >= layer.x - 8 && p.x <= layer.x + width + 10 && p.y >= layer.y - 8 && p.y <= layer.y + height) {
+        setSelectedId(layer.id);
+        setDrag({ id: layer.id, dx: p.x - layer.x, dy: p.y - layer.y, resize: p.x >= layer.x + width - 10 && p.y >= layer.y + height - 24 });
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+    setSelectedId('');
+  }
+
+  function pointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (!drag) return;
+    const p = point(event);
+    setLayers((items) => items.map((layer) => layer.id !== drag.id ? layer : drag.resize
+      ? { ...layer, width: Math.max(180, Math.min(1100, p.x - layer.x)), fontSize: Math.max(18, Math.min(120, Math.round(layer.fontSize + (p.y - layer.y - drag.dy) * 0.08))) }
+      : { ...layer, x: Math.max(12, Math.min(W - 80, p.x - drag.dx)), y: Math.max(12, Math.min(H - 60, p.y - drag.dy)) }));
+  }
+
+  function snapshot() {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function getSnapshot() {
+    const png = await snapshot();
+    if (!png) return null;
+    return {
+      title: layers.find((item) => item.id === 'title')?.text || brand?.name || 'Thiết kế Canvas',
+      template: 'canvas-' + concept.id,
+      palette: CONCEPTS.findIndex((item) => item.id === concept.id),
+      design: { editor: 'canvas-v1', conceptId, layers },
+      png,
+    };
+  }
+
+  function loadSaved(value: Record<string, unknown>) {
+    if (value.editor !== 'canvas-v1' || !Array.isArray(value.layers)) {
+      setMessage('Thiết kế này thuộc chế độ cũ. Hãy mở bằng Banner Designer cổ điển.');
+      return;
+    }
+    const nextConcept = CONCEPTS.find((item) => item.id === value.conceptId);
+    if (nextConcept) setConceptId(nextConcept.id);
+    setLayers(value.layers as Layer[]);
+    setSelectedId((value.layers as Layer[])[0]?.id ?? '');
+    setMessage('Đã mở thiết kế Canvas để chỉnh sửa.');
+  }
+
+  function addText() {
+    const id = 'text-' + crypto.randomUUID();
+    setLayers((items) => [...items, { id, text: 'Nội dung mới', x: 90, y: 500, width: 700, fontSize: 32, color: concept.ink, weight: 600, align: 'left', visible: true }]);
+    setSelectedId(id);
+  }
+
+  async function download() {
+    const png = await snapshot();
+    if (!png) { setMessage('Không tạo được ảnh PNG.'); return; }
+    const url = URL.createObjectURL(png);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = 'banner-canvas.png'; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return <section className="bc-studio" aria-label="Canvas Creative Studio">
+    <div className="bc-head">
+      <div><h3>Creative Studio · Canvas</h3><p className="muted small">Chọn ý tưởng, kéo thả từng lớp nội dung và chỉnh sửa trực tiếp trên thiết kế.</p></div>
+      <span className="bc-brand">{brand?.name || 'Thương hiệu nhà xe'}</span>
+    </div>
+    <div className="bc-concepts" aria-label="Chọn concept">
+      {CONCEPTS.map((item) => <button key={item.id} type="button" className={conceptId === item.id ? 'on' : ''} onClick={() => {
+        setConceptId(item.id);
+        setLayers((current) => current.map((layer) => ({ ...layer, color: layer.id === 'slogan' ? item.accent : item.ink })));
+      }}>{item.name}</button>)}
+    </div>
+    <div className="bc-layout">
+      <aside className="bc-tools">
+        <div className="bc-tool-title">Các lớp thiết kế</div>
+        {layers.map((layer) => <button key={layer.id} type="button" className={'bc-layer' + (selectedId === layer.id ? ' on' : '')} onClick={() => setSelectedId(layer.id)}>
+          <span>{layer.text || 'Lớp trống'}</span><small>{layer.visible ? 'Hiện' : 'Ẩn'}</small>
+        </button>)}
+        <button type="button" className="btn small" onClick={addText}>＋ Thêm chữ</button>
+        {selected ? <div className="bc-properties">
+          <b>Chỉnh lớp đang chọn</b>
+          <label>Nội dung<textarea rows={3} maxLength={180} value={selected.text} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, text: e.target.value } : x))} /></label>
+          <label>Cỡ chữ <input type="range" min="18" max="120" value={selected.fontSize} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, fontSize: Number(e.target.value) } : x))} /></label>
+          <label>Màu chữ <input type="color" value={selected.color} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, color: e.target.value } : x))} /></label>
+          <label>Độ rộng <input type="range" min="180" max="1100" step="10" value={selected.width} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, width: Number(e.target.value) } : x))} /></label>
+          <div className="actions">
+            <button type="button" className="btn small" onClick={() => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, visible: !x.visible } : x))}>{selected.visible ? 'Ẩn lớp' : 'Hiện lớp'}</button>
+            {!['title', 'slogan', 'brand'].includes(selected.id) ? <button type="button" className="btn small danger" onClick={() => { setLayers((items) => items.filter((x) => x.id !== selected.id)); setSelectedId('title'); }}>Xóa lớp</button> : null}
+          </div>
+        </div> : <p className="muted small">Chọn một lớp trên ảnh hoặc trong danh sách để chỉnh sửa.</p>}
+        {message ? <p className="muted small" role="status">{message}</p> : null}
+        <div className="actions"><button type="button" className="btn primary" onClick={() => void download()}>Xuất PNG</button></div>
+      </aside>
+      <div className="bc-workspace">
+        <canvas ref={canvasRef} className="bc-canvas" aria-label="Bảng thiết kế có thể kéo thả"
+          onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)} />
+        <p className="muted small">Mẹo: kéo chữ để đổi vị trí; kéo nút ở góc khung chọn để điều chỉnh kích thước.</p>
+        <BannerDesignLibrary tenantId={tenantId} getSnapshot={getSnapshot} onLoad={loadSaved} />
+      </div>
+    </div>
+  </section>;
+}

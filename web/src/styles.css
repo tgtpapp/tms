@@ -3519,3 +3519,53 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+
+/* Premium modal layout verification: constrain the dialog itself, not only its maximum height.
+   This gives the body a real flex viewport so long forms scroll while the title stays visible. */
+html[data-experience='premium'] .modal-back > .modal.modal {
+  position: fixed;
+  top: clamp(12px, 5dvh, 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  height: min(88dvh, calc(100dvh - 24px));
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+  flex: 0 0 auto;
+}
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back {
+    align-items: stretch;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+    left: 8px;
+    right: 8px;
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    transform: none;
+  }
+}

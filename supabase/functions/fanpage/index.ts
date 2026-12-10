@@ -476,7 +476,7 @@ function eventKey(title: string, date: string, province: string): string {
 }
 
 /** Tìm sự kiện trước 7 ngày trên địa bàn tuyến; chỉ lưu ý tưởng chờ duyệt, không tự đăng bài/ảnh. */
-async function researchMarketingEvents(tenant: string, now = new Date()): Promise<{ found: number; saved: number; reason?: string }> {
+async function researchMarketingEvents(tenant: string, now = new Date(), force = false): Promise<{ found: number; saved: number; reason?: string }> {
   const runDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
   const claim = await db.from('marketing_event_runs')
     .insert({ tenant_id: tenant, run_day: runDay, status: 'running' }).select('id').maybeSingle();
@@ -690,7 +690,7 @@ Deno.serve(async (req) => {
       }
       case 'send_direct': return json(200, await sendDirect(me, String(body.recipient_id ?? ''), String(body.text ?? '')));
       case 'draft_week': return json(200, await draftWeek(me.tenant));
-      case 'research_events': return json(200, await researchMarketingEvents(me.tenant));
+      case 'research_events': return json(200, await researchMarketingEvents(me.tenant, new Date(), true));
       case 'app_status': return json(200, await appStatus(me));
       case 'app_save': return json(200, await appSave(me, body));
       case 'app_clear': return json(200, await appClear(me));

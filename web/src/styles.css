@@ -3451,3 +3451,39 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
     scroll-padding-block: 12px;
   }
 }
+
+/* Premium mobile modal: dùng chiều cao xác định để flex body cuộn ổn định,
+   không để phần đầu biểu mẫu bị đẩy khỏi viewport khi mở popup dài. */
+@media (max-width: 640px) {
+  html[data-experience='premium'] .modal-back {
+    align-items: stretch;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal {
+    align-self: stretch;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    border-radius: 16px;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+  }
+  html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}

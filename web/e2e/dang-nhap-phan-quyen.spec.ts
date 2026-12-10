@@ -571,6 +571,19 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: /^Bảng chấm công tháng/ })).toBeVisible();
   await expect(page.locator('table.cc').getByText('Lái xe chưa có lịch chạy')).toBeVisible();
   await expect(page.locator('table.cc tr', { hasText: 'Nguyễn Văn Tài' }).getByText('7.000.000')).toBeVisible();
+  // điện thoại: bảng 31 ngày phải VUỐT NGANG được (không bị cắt cứng bởi overflow-x: hidden)
+  for (const w of [412, 1366]) {
+    await page.setViewportSize({ width: w, height: 915 });
+    const m = await page.locator('.cc-wrap').evaluate((el) => ({ ox: getComputedStyle(el).overflowX, sw: el.scrollWidth, cw: el.clientWidth }));
+    expect(['auto', 'scroll']).toContain(m.ox);
+    if (m.sw > m.cw + 20) {   // bảng rộng hơn khung: phải kéo được sang phải
+      await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 9999; });
+      await expect.poll(() => page.locator('.cc-wrap').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 0; });
+    }
+    await page.screenshot({ path: `test-results/cham-cong-${w}.png` });
+  }
+  await page.setViewportSize({ width: 412, height: 915 });   // trả lại khung điện thoại cho các bước sau (tab Menu dưới đáy)
   // 5j5c. Giám sát ATGT: ghi sự việc, đóng là vi phạm (tự ghi lý lịch lái xe), báo cáo tháng tự tổng hợp
   await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();

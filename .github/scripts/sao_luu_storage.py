@@ -108,6 +108,28 @@ def main() -> None:
             (list(BUCKETS),),
         ).fetchall()
 
+        # The workflow captures metadata before downloading the buckets. Compare it
+        # with the database after download so a concurrent upload/delete/update cannot
+        # silently produce a mixed or stale snapshot (including same-size replacements).
+        metadata_file = os.environ.get("STORAGE_BACKUP_METADATA_FILE", "")
+        if not metadata_file or not Path(metadata_file).is_file():
+            raise RuntimeError("Missing pre-download Storage metadata snapshot")
+        before = json.loads(Path(metadata_file).read_text(encoding="utf-8"))
+        def fingerprint(rows):
+            return sorted(
+                (str(row["bucket"]), str(row["name"]), str(row["updated_at"]),
+                 None if row.get("size") is None else str(row["size"]))
+                for row in rows
+            )
+        after = [{
+            "bucket": bucket,
+            "name": name,
+            "updated_at": updated_at.isoformat() if updated_at else None,
+            "size": (metadata or {}).get("size"),
+        } for _tid, bucket, name, metadata, _created_at, updated_at in object_rows]
+        if fingerprint(before) != fingerprint(after):
+            raise RuntimeError("Storage objects changed during download; refusing an inconsistent backup")
+
         grouped = {tenant[0]: [] for tenant in tenants}
         for tid, bucket, name, metadata, created_at, updated_at in object_rows:
             if tid not in grouped:

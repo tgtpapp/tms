@@ -3415,14 +3415,14 @@ html[data-experience='premium'][data-mode='dark'] .card {
 
 /* ===== Popup trên màn hình cảm ứng: ghim tiêu đề, chỉ cuộn phần nội dung.
    Tránh trường hợp focus ô nhập làm cả popup cuộn lên và đẩy nút Đóng ra ngoài màn hình. ===== */
-html .modal-back > .modal.modal {
+html[data-experience='premium'] .modal-back > .modal.modal {
   overflow: hidden;
   max-height: min(80dvh, calc(100dvh - 24px));
 }
-html .modal-back > .modal.modal > .modal-head {
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head {
   flex: 0 0 auto;
 }
-html .modal-back > .modal.modal > .modal-body {
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;

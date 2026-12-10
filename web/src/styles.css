@@ -3303,8 +3303,11 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
 .form .grid2 > .span2 { grid-column: 1 / -1; }
 /* Popup "wide": đủ rộng cho bảng hạng mục trên máy tính bảng / máy tính, vẫn chừa lề trên điện thoại */
 @media (min-width: 900px) { html .modal-back > .modal.modal.wide { max-width: min(920px, calc(100vw - 32px)); } }
-/* Hạng mục sửa chữa: cột co giãn theo tỉ lệ (nội dung rộng nhất), không để cột nội dung bị bóp còn vài chục px */
-.rep-line { grid-template-columns: minmax(0, 2.4fr) minmax(64px, .8fr) minmax(56px, .6fr) minmax(104px, 1.1fr) minmax(100px, 1fr) 36px; }
+/* Hạng mục sửa chữa: cột co giãn theo tỉ lệ (nội dung rộng nhất), không để cột nội dung bị bóp còn vài chục px.
+   Chỉ từ 721px trở lên: điện thoại giữ bố cục 4 cột riêng (khối @media 720px phía trên), không ghi đè. */
+@media (min-width: 721px) {
+  .rep-line { grid-template-columns: minmax(0, 2.4fr) minmax(64px, .8fr) minmax(56px, .6fr) minmax(104px, 1.1fr) minmax(100px, 1fr) 36px; }
+}
 /* Bảo hành: 3 cột đều (máy tính bảng / máy tính) · 2 cột (điện thoại lớn) · 1 cột (điện thoại nhỏ) */
 .rep-warranty { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 .rep-warranty > p { margin-top: 2px; }

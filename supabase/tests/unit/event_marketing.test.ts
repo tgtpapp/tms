@@ -1,193 +1,63 @@
-import { nextKey, type Provider } from './doc_reader.ts';
-// AI Marketing: kiểm tra và xếp hạng sự kiện theo địa bàn tuyến xe.
-// Không coi nội dung AI tự viết là nguồn xác thực: URL phải xuất hiện trong metadata nguồn tìm kiếm.
-export interface ServedRoute {
-  id: string;
-  name: string;
-  provinces: string[];
-}
-export interface GroundedSource {
-  title: string;
-  url: string;
-}
-export interface EventCandidate {
-  title: string;
-  summary: string;
-  start_date: string;
-  end_date: string | null;
-  province: string;
-  venue: string | null;
-  source_name: string;
-  source_url: string;
-}
-export interface MatchedEvent extends EventCandidate {
-  route_ids: string[];
-  route_names: string[];
-  research_due_on: string;
-}
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+import {
+  eventResearchPrompt, researchWindow, validateGroundedEvents, researchGroundedEvents,
+  type EventCandidate, type ServedRoute,
+} from '../../functions/_shared/event_marketing.ts';
+import type { Provider } from '../../functions/_shared/doc_reader.ts';
 
-const fold = (value: string): string => value.normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
-  .replace(/[^a-z0-9]+/g, ' ').trim();
+const now = new Date('2026-12-10T04:00:00.000Z');
+const routes: ServedRoute[] = [
+  { id: 'route-1', name: 'Biên Hòa – Đà Lạt', provinces: ['Đồng Nai', 'Lâm Đồng'] },
+  { id: 'route-2', name: 'Biên Hòa – TP.HCM', provinces: ['Đồng Nai', 'TP. Hồ Chí Minh'] },
+];
+const source = { title: 'Cổng thông tin tỉnh', url: 'https://example.gov.vn/su-kien' };
+const candidate = (patch: Partial<EventCandidate> = {}): EventCandidate => ({
+  title: 'Lễ hội hoa Đà Lạt',
+  summary: 'Chương trình văn hóa và du lịch tại địa phương.',
+  start_date: '2026-12-20',
+  end_date: '2026-12-21',
+  province: 'Lâm Đồng',
+  venue: 'Đà Lạt',
+  source_name: 'Cổng thông tin tỉnh',
+  source_url: source.url,
+  ...patch,
+});
 
-const dateOnly = (value: string): Date | null => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const d = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value ? d : null;
-};
+Deno.test('Cửa sổ nghiên cứu bắt đầu trước sự kiện 7 ngày và giới hạn 14 ngày', () => {
+  assertEquals(researchWindow(now), { from: '2026-12-17', to: '2026-12-24' });
+});
 
-export function researchWindow(now: Date, leadDays = 7, horizonDays = 14): { from: string; to: string } {
-  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const from = new Date(day); from.setUTCDate(from.getUTCDate() + leadDays);
-  const to = new Date(day); to.setUTCDate(to.getUTCDate() + horizonDays);
-  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
-}
+Deno.test('Prompt chỉ đưa địa bàn từ các tuyến đang phục vụ', () => {
+  const prompt = eventResearchPrompt(routes, '2026-12-17', '2026-12-24');
+  assertEquals(prompt.includes('Đồng Nai, Lâm Đồng, TP. Hồ Chí Minh'), true);
+  assertEquals(prompt.includes('không suy đoán'), true);
+});
 
-export function eventResearchPrompt(routes: ServedRoute[], from: string, to: string): string {
-  const regions = [...new Set(routes.flatMap((r) => r.provinces).map((x) => x.trim()).filter(Boolean))];
-  return [
-    'Tìm kiếm trên web các lễ hội, sự kiện công khai có lịch tổ chức xác nhận tại Việt Nam.',
-    `Chỉ lấy sự kiện có ngày bắt đầu từ ${from} đến ${to} (bao gồm hai ngày).`,
-    `Địa bàn cần quan tâm: ${regions.join(', ') || 'chưa xác định'}.`,
-    'Ưu tiên nguồn chính thức: UBND, Sở Văn hóa/ Du lịch, ban tổ chức, cổng thông tin địa phương.',
-    'Không suy đoán ngày, địa điểm hoặc quy mô. Không có nguồn xác minh thì bỏ sự kiện.',
-    'Trả về JSON array, mỗi phần tử gồm: title, summary, start_date (YYYY-MM-DD), end_date (YYYY-MM-DD hoặc null), province, venue (hoặc null), source_name, source_url.',
-    'Chỉ đưa sự kiện có ích cho nhu cầu đi lại của khách trên các tuyến đã cung cấp.',
-    'CÁC TUYẾN VÀ ĐỊA BÀN NHÀ XE:',
-    ...routes.map((r) => `- ${r.name}: ${r.provinces.join(', ')}`),
-  ].join('\n');
-}
+Deno.test('Chỉ nhận sự kiện có nguồn grounding, đúng tỉnh và đúng khoảng ngày', () => {
+  const accepted = validateGroundedEvents([candidate()], [source], routes, now);
+  assertEquals(accepted.length, 1);
+  assertEquals(accepted[0].route_ids, ['route-1']);
+  assertEquals(accepted[0].research_due_on, '2026-12-13');
+});
 
-/** Chỉ nhận sự kiện có URL https thực sự nằm trong danh sách grounding do công cụ tìm kiếm trả về. */
-export function validateGroundedEvents(
-  candidates: EventCandidate[],
-  sources: GroundedSource[],
-  routes: ServedRoute[],
-  now: Date,
-  leadDays = 7,
-  horizonDays = 14,
-): MatchedEvent[] {
-  const window = researchWindow(now, leadDays, horizonDays);
-  const allowedUrls = new Set(sources.map((s) => s.url).filter((u) => {
-    try { return new URL(u).protocol === 'https:'; } catch { return false; }
-  }));
-  const normalizedRoutes = routes.map((r) => ({
-    ...r,
-    regions: new Set(r.provinces.map(fold).filter(Boolean)),
-  }));
-  const out: MatchedEvent[] = [];
-  const seen = new Set<string>();
+Deno.test('Loại sự kiện ngoài tuyến, ngoài cửa sổ, URL không được grounding hoặc ngày sai', () => {
+  const results = validateGroundedEvents([
+    candidate({ province: 'Hà Nội' }),
+    candidate({ start_date: '2026-12-16', end_date: '2026-12-16' }),
+    candidate({ source_url: 'https://unknown.example/event' }),
+    candidate({ start_date: '2026-02-30' }),
+  ], [source], routes, now);
+  assertEquals(results.length, 0);
+});
 
-  for (const e of candidates) {
-    const start = dateOnly(e.start_date);
-    const end = e.end_date ? dateOnly(e.end_date) : start;
-    if (!e.title?.trim() || !e.summary?.trim() || !e.province?.trim() || !e.source_name?.trim()) continue;
-    if (!start || !end || end < start || e.start_date < window.from || e.start_date > window.to) continue;
-    if (!allowedUrls.has(e.source_url)) continue;
-    const province = fold(e.province);
-    const matched = normalizedRoutes.filter((r) => r.regions.has(province));
-    if (!matched.length) continue;
-    const key = `${fold(e.title)}|${e.start_date}|${province}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const due = new Date(start); due.setUTCDate(due.getUTCDate() - leadDays);
-    out.push({
-      ...e,
-      title: e.title.trim().slice(0, 180),
-      summary: e.summary.trim().slice(0, 1200),
-      province: e.province.trim(),
-      venue: e.venue?.trim().slice(0, 180) || null,
-      source_name: e.source_name.trim().slice(0, 160),
-      route_ids: matched.map((r) => r.id),
-      route_names: matched.map((r) => r.name),
-      research_due_on: due.toISOString().slice(0, 10),
-    });
-  }
-  return out.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.province.localeCompare(b.province));
-}
-
-
-export interface EventResearchResult {
-  events: MatchedEvent[];
-  provider: string;
-  queries: string[];
-}
-
-/** Gemini Google Search grounding: sự kiện chỉ được nhận nếu nguồn URL có trong groundingChunks. */
-export async function researchGroundedEvents(
-  providers: Provider[],
-  routes: ServedRoute[],
-  now: Date,
-  opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
-): Promise<EventResearchResult | null> {
-  const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
-  const timeoutMs = opts.timeoutMs ?? 45_000;
-  const window = researchWindow(now);
-  const prompt = eventResearchPrompt(routes, window.from, window.to);
-  const candidates = providers.filter((p) => p.type === 'gemini');
-  for (const p of candidates) {
-    const key = nextKey(p);
-    const models: string[] = [];
-    if (p.model !== 'auto') models.push(p.model);
-    else {
-      try {
-        const mr = await fetchFn(`${(p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '')}/models?pageSize=100`, {
-          method: 'GET', headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(timeoutMs),
-        });
-        if (mr.ok) {
-          const mj = await mr.json() as { models?: { name?: string; supportedGenerationMethods?: string[] }[] };
-          for (const m of mj.models ?? []) {
-            if (m.name && m.supportedGenerationMethods?.includes('generateContent') &&
-                /gemini-(2\.5|2\.0)-flash/i.test(m.name)) models.push(m.name.replace(/^models\//, ''));
-          }
-        }
-      } catch { /* chuyển provider tiếp theo */ }
-    }
-    for (const model of [...new Set(models)].slice(0, 3)) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
-        const response = await fetchFn(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            tools: [{ google_search: {} }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
-          }),
-        });
-        if (!response.ok) continue;
-        const payload = await response.json() as {
-          candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: {
-            webSearchQueries?: string[];
-            groundingChunks?: { web?: { uri?: string; title?: string } }[];
-          } }[];
-        };
-        const candidate = payload.candidates?.[0];
-        const raw = (candidate?.content?.parts ?? []).map((x) => x.text ?? '').join('').trim();
-        const grounding = candidate?.groundingMetadata;
-        if (!raw || !grounding?.groundingChunks?.length) continue;
-        const parsedText = raw.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
-        const parsed = JSON.parse(parsedText) as EventCandidate[];
-        if (!Array.isArray(parsed)) continue;
-        const sources = grounding.groundingChunks.flatMap((x) => x.web?.uri ? [{ title: x.web.title ?? x.web.uri, url: x.web.uri }] : []);
-        return {
-          events: validateGroundedEvents(parsed, sources, routes, now),
-          provider: p.name ?? `gemini:${model}`,
-          queries: grounding.webSearchQueries ?? [],
-        };
-      } catch {
-        // Hết lượt, timeout hoặc đầu ra không hợp lệ: thử model/provider kế tiếp.
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  }
-  return null;
-}
-
+Deno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
+  const results = validateGroundedEvents([
+    candidate({ title: 'Sự kiện B', start_date: '2026-12-22', end_date: '2026-12-22' }),
+    candidate({ title: 'Sự kiện A', start_date: '2026-12-18', end_date: '2026-12-18' }),
+    candidate({ title: 'Sự kiện A', start_date: '2026-12-18', end_date: '2026-12-18' }),
+  ], [source], routes, now);
+  assertEquals(results.map((x) => x.title), ['Sự kiện A', 'Sự kiện B']);
+});
 
 Deno.test('Grounded search: parse JSON and accept only URL from search grounding', async () => {
   const provider: Provider = { type: 'gemini', model: 'gemini-2.5-flash', name: 'Gemini test', keys: ['test-key'] };

@@ -27,6 +27,10 @@ Deno.test('Cửa sổ nghiên cứu bắt đầu trước sự kiện 7 ngày v�
   assertEquals(researchWindow(now), { from: '2026-12-17', to: '2026-12-24' });
 });
 
+Deno.test('Cửa sổ nghiên cứu dùng ngày Việt Nam khi máy chủ đã sang ngày UTC mới', () => {
+  assertEquals(researchWindow(new Date('2026-12-10T20:00:00.000Z')), { from: '2026-12-18', to: '2026-12-25' });
+});
+
 Deno.test('Prompt chỉ đưa địa bàn từ các tuyến đang phục vụ', () => {
   const prompt = eventResearchPrompt(routes, '2026-12-17', '2026-12-24');
   assertEquals(prompt.includes('Đồng Nai, Lâm Đồng, TP. Hồ Chí Minh'), true);

@@ -284,5 +284,81 @@ select is((select count(*)::int from public.audit_logs
                   or coalesce(detail -> 'new', '{}'::jsonb) ?| array['director_id_no', 'director_id_date', 'director_id_place'])), 0,
           'Không còn số giấy tờ người đại diện trong nhật ký cũ');
 
+
+-- 19. Các bảng nội bộ không có policy RLS phải tiếp tục đóng với anon/authenticated.
+-- Cảnh báo RLS enabled/no policy là chủ đích: service_role mới được truy cập trực tiếp.
+with targets(schemaname, tablename) as (
+  values
+    ('app','platform_stats'),
+    ('public','banner_ai_secret'),
+    ('public','fanpage_apps'),
+    ('public','fanpage_config'),
+    ('public','fanpage_connections'),
+    ('public','fanpage_oauth_states'),
+    ('public','notification_delivery_logs'),
+    ('public','push_config'),
+    ('public','qr_logins'),
+    ('public','tenant_drive'),
+    ('public','zalo_connections'),
+    ('public','zalo_oauth_states')
+)
+select is(
+  (select count(*)::int from targets t
+   join pg_namespace n on n.nspname = t.schemaname
+   join pg_class c on c.relnamespace = n.oid and c.relname = t.tablename
+   where c.relrowsecurity),
+  12,
+  '12 bảng nội bộ vẫn bật RLS'
+);
+with targets(schemaname, tablename) as (
+  values
+    ('app','platform_stats'),
+    ('public','banner_ai_secret'),
+    ('public','fanpage_apps'),
+    ('public','fanpage_config'),
+    ('public','fanpage_connections'),
+    ('public','fanpage_oauth_states'),
+    ('public','notification_delivery_logs'),
+    ('public','push_config'),
+    ('public','qr_logins'),
+    ('public','tenant_drive'),
+    ('public','zalo_connections'),
+    ('public','zalo_oauth_states')
+)
+select is(
+  (select count(*)::int from targets t
+   where has_table_privilege('anon', format('%I.%I',t.schemaname,t.tablename),'SELECT')
+      or has_table_privilege('anon', format('%I.%I',t.schemaname,t.tablename),'INSERT')
+      or has_table_privilege('anon', format('%I.%I',t.schemaname,t.tablename),'UPDATE')
+      or has_table_privilege('anon', format('%I.%I',t.schemaname,t.tablename),'DELETE')
+      or has_table_privilege('authenticated', format('%I.%I',t.schemaname,t.tablename),'SELECT')
+      or has_table_privilege('authenticated', format('%I.%I',t.schemaname,t.tablename),'INSERT')
+      or has_table_privilege('authenticated', format('%I.%I',t.schemaname,t.tablename),'UPDATE')
+      or has_table_privilege('authenticated', format('%I.%I',t.schemaname,t.tablename),'DELETE')),
+  0,
+  'Không cấp quyền đọc/ghi trực tiếp 12 bảng nội bộ cho anon/authenticated'
+);
+with targets(schemaname, tablename) as (
+  values
+    ('app','platform_stats'),
+    ('public','banner_ai_secret'),
+    ('public','fanpage_apps'),
+    ('public','fanpage_config'),
+    ('public','fanpage_connections'),
+    ('public','fanpage_oauth_states'),
+    ('public','notification_delivery_logs'),
+    ('public','push_config'),
+    ('public','qr_logins'),
+    ('public','tenant_drive'),
+    ('public','zalo_connections'),
+    ('public','zalo_oauth_states')
+)
+select is(
+  (select count(*)::int from targets t
+   where not has_table_privilege('service_role', format('%I.%I',t.schemaname,t.tablename),'SELECT')),
+  0,
+  'service_role vẫn đọc được các bảng nội bộ qua tác vụ máy chủ'
+);
+
 select * from finish();
 rollback;

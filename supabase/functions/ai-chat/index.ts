@@ -7,6 +7,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
+import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -64,8 +65,9 @@ Deno.serve(async (req) => {
     const { data: uData, error: uErr } = await userClient.auth.getUser();
     if (uErr || !uData?.user) throw new ReaderError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
 
-    const { error: permErr } = await userClient.rpc('my_permissions');
-    if (permErr) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
+    const { data: permissionRows, error: permErr } = await userClient.rpc('my_permissions');
+    if (permErr || !Array.isArray(permissionRows)) throw new ReaderError(403, 'Tài khoản chưa có quyền truy cập hệ thống');
+    const permissions = permissionRows.map((row: { permission_code?: unknown }) => String(row?.permission_code ?? '')).filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     const env = readEnv();
@@ -79,7 +81,12 @@ Deno.serve(async (req) => {
     }
 
     const input = validateChatBody(body);
-    // Chế độ Messenger: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
+    // Hỏi AI: chỉ truy vấn dữ liệu bằng JWT người dùng; RLS và quyền trong PostgreSQL tiếp tục có hiệu lực.
+    // Tuyệt đối không dùng service_role cho dữ liệu nghiệp vụ của trợ lý.
+    if (input.mode !== 'messenger') {
+      input.trustedData = await loadAiBusinessContext(userClient, input.message, permissions);
+    }
+    // Chế độ Messenger hiện hữu: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
     if (input.mode === 'messenger' && SERVICE_KEY) {
       const { data: tenantId } = await userClient.rpc('my_tenant_id');
       if (typeof tenantId === 'string' && tenantId) {

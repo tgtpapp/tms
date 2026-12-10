@@ -536,7 +536,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     }
     await page.screenshot({ path: `test-results/cham-cong-${w}.png` });
   }
-  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.setViewportSize({ width: 412, height: 915 });   // trả lại khung điện thoại cho các bước sau (tab Menu dưới đáy)
   // 5j5c. Giám sát ATGT: ghi sự việc, đóng là vi phạm (tự ghi lý lịch lái xe), báo cáo tháng tự tổng hợp
   await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();

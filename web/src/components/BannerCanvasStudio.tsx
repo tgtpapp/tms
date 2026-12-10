@@ -82,6 +82,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);
   const [aiBackground, setAiBackground] = useState<HTMLImageElement | null>(null);
+  const [vehiclePhotoBlob, setVehiclePhotoBlob] = useState<Blob | null>(null);
+  const [aiBackgroundBlob, setAiBackgroundBlob] = useState<Blob | null>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

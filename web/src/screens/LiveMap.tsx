@@ -243,7 +243,7 @@ function TileMap({ pts, home, sel, onSel, onTouch, tiles: tileUrl }: { pts: Live
         <button type="button" aria-label="Thu nhỏ" onPointerDown={stop} onClick={() => zoomAt(-1)}>−</button>
       </div>
       <button type="button" className="lm-fit" aria-label="Xem hết các xe" onPointerDown={stop} onClick={() => { touched.current = false; fly(fitView(home, size.w, size.h)); }}>⌖</button>
-      <span className="lm-attr">© OpenStreetMap</span>
+      <span className="lm-attr">© OpenStreetMap contributors{srcIdx === 1 ? " © CARTO" : ""}</span>
     </div>
   );
 }

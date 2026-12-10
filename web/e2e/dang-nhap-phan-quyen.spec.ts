@@ -92,7 +92,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await page.setViewportSize({ width, height: 900 });
     const uploadButton = page.getByRole('button', { name: 'Chọn tối đa 10 ảnh' });
     await expect(uploadButton).toBeVisible();
-    await uploadButton.scrollIntoViewIfNeeded();
+    await uploadButton.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await page.waitForTimeout(150);
     const layout = await page.evaluate(() => {
       const upload = document.querySelector<HTMLElement>('.cp-upload');
       const button = upload?.querySelector<HTMLElement>('button');

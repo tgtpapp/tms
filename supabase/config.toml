@@ -56,3 +56,7 @@ verify_jwt = false
 # AI tạo nền Creative Studio: tự xác thực phiên và quyền bên trong Edge Function
 [functions.creative-image]
 verify_jwt = false
+
+# Thư viện ảnh nhà xe: tự xác thực phiên, nhà xe và quyền bên trong Edge Function
+[functions.company-photo-ai]
+verify_jwt = false

@@ -82,7 +82,7 @@ returns table(api_key text, model text)
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if current_setting('request.jwt.claim.role', true) <> 'service_role' then
     raise exception 'Chỉ máy chủ được đọc khóa Gemini' using errcode = '42501';
@@ -93,6 +93,6 @@ begin
     join vault.decrypted_secrets s on s.id = c.secret_id
     where c.tenant_id = p_tenant;
 end;
-$;
+$$;
 revoke execute on function public.svc_tenant_gemini_secret(uuid) from public, anon, authenticated;
 grant execute on function public.svc_tenant_gemini_secret(uuid) to service_role;

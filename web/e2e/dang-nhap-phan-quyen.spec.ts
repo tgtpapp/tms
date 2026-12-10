@@ -83,6 +83,35 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
+
+  // Kiểm thử riêng Canvas: mở đúng module, thao tác lớp/thẻ, kiểm tra responsive và xuất PNG.
+  await mo(page, 'Giới thiệu');
+  await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
+  const canvas = page.locator('canvas.bc-canvas[aria-label="Bảng thiết kế có thể kéo thả"]');
+  await expect(canvas).toBeVisible();
+  await expect(page.getByText('Chọn ý tưởng, kéo thả từng lớp nội dung', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Trắng xanh hiện đại' }).click();
+  await page.getByRole('button', { name: '＋ Thêm thẻ thông tin' }).click();
+  await expect(page.getByLabel('Nội dung')).toHaveValue(/TUYẾN ĐƯỜNG/);
+  await expect(page.getByLabel('Màu nền thẻ')).toBeVisible();
+  // Chờ toast tạo dữ liệu kiểm thử tự biến mất để ảnh nghiệm thu chỉ còn giao diện Canvas.
+  await expect(page.getByText(/Đã tạo nhà xe .*Mã đăng nhập:/)).toHaveCount(0, { timeout: 15_000 });
+  for (const width of [412, 820, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(canvas).toBeVisible();
+    const bounds = await canvas.boundingBox();
+    expect(bounds, `Canvas không có kích thước ở viewport ${width}px`).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThan(240);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `Trang bị tràn ngang ở viewport ${width}px`).toBe(true);
+    await page.screenshot({ path: `test-results/canvas-studio-${width}.png` });
+  }
+  const [canvasDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Xuất PNG', exact: true }).click(),
+  ]);
+  expect(canvasDownload.suggestedFilename()).toBe('banner-canvas.png');
+  await page.setViewportSize({ width: 393, height: 852 });
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Thêm người dùng' })).toBeVisible();

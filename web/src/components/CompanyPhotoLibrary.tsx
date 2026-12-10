@@ -47,6 +47,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
   const [items, setItems] = useState<PhotoAsset[]>([]);
   const [urls, setUrls] = useState<Record<string, { original: string; processed: string }>>({});
   const [busy, setBusy] = useState(false);
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -131,6 +132,26 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
     }
   }
 
+  async function processWithAI(item: PhotoAsset) {
+    if (processingId || busy) return;
+    setProcessingId(item.id);
+    setMessage(`AI đang tách nền ảnh “${item.original_name}”…`);
+    try {
+      const { data, error } = await supabase.functions.invoke('company-photo-ai', { body: { asset_id: item.id } });
+      if (error) {
+        const context = (error as { context?: Response }).context;
+        const payload = context ? await context.json().catch(() => null) as { error?: string } | null : null;
+        throw new Error(payload?.error ?? error.message);
+      }
+      await refresh();
+      setMessage('Đã tạo ảnh AI. Ảnh gốc vẫn được giữ nguyên.');
+    } catch (e) {
+      setMessage(errMsg(e));
+    } finally {
+      setProcessingId(null);
+    }
+  }
+
   return (
     <section className="gt-card cp-library">
       <div className="cp-head">
@@ -162,7 +183,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
 
       <div className="cp-ai-note" role="note">
         <b>Nâng cấp ảnh bằng AI</b>
-        <span>Chưa bật xử lý AI: hệ thống chỉ mở tính năng này khi có nhà cung cấp miễn phí được xác minh. Không tự gọi API trả phí. Ảnh gốc vẫn dùng được ngay.</span>
+        <span>AI tách nền, tạo PNG trong suốt để ghép vào banner. Không vẽ lại xe, logo, tem hoặc màu sơn. Mỗi lần xử lý dùng hạn mức Cloudflare Workers AI miễn phí; khi hết hạn mức, hệ thống báo lỗi và không tự chuyển sang dịch vụ trả phí.</span>
       </div>
 
       {loading ? <p className="muted small">Đang tải thư viện…</p>
@@ -187,6 +208,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
                 <span className="muted small">{categoryLabel(item.category)} · {(item.original_size / 1024 / 1024).toFixed(1)} MB</span>
                 <span className="muted small">{item.processing_status === 'ready' ? 'Đã có bản xử lý' : item.processing_status === 'failed' ? 'Xử lý chưa thành công' : 'Đang dùng ảnh gốc'}</span>
                 {item.processing_note ? <span className="muted small">{item.processing_note}</span> : null}
+                {canManage ? <button type="button" className="btn small" disabled={!!processingId || busy} onClick={() => void processWithAI(item)}>{processingId === item.id ? 'AI đang xử lý…' : item.processed_path ? 'Tạo lại ảnh AI' : 'Nâng cấp ảnh bằng AI'}</button> : null}
               </div>
             </article>
           ))}

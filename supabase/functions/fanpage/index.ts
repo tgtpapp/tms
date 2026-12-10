@@ -17,7 +17,7 @@ import {
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
 import { parseProviders, ReaderError, type Provider } from '../_shared/doc_reader.ts';
 import { writeAiPost, type PostFacts } from '../_shared/fanpage_ai.ts';
-import { researchGroundedEvents, type ServedRoute } from '../_shared/event_marketing.ts';
+import { researchGroundedEvents, writeEventPlans, type ServedRoute } from '../_shared/event_marketing.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -512,7 +512,9 @@ async function researchMarketingEvents(tenant: string, now = new Date(), force =
       return { found: 0, saved: 0, reason };
     }
     const info = await tenantInfo(tenant);
-    const rows = result.events.map((e) => {
+    const plans = await writeEventPlans(aiProviders(), info.name, info.hotline, result.events);
+    const rows = result.events.map((e, index) => {
+      const plan = plans?.plans[index];
       const routeText = e.route_names.slice(0, 3).join(', ');
       const dateText = e.end_date && e.end_date !== e.start_date
         ? `từ ngày ${e.start_date} đến ${e.end_date}` : `ngày ${e.start_date}`;
@@ -533,10 +535,11 @@ async function researchMarketingEvents(tenant: string, now = new Date(), force =
         search_queries: result.queries,
         research_provider: result.provider,
         research_due_on: e.research_due_on,
-        demand_analysis: `Sự kiện diễn ra tại ${e.province}, trùng địa bàn phục vụ của ${e.route_names.length} tuyến: ${routeText}. Đây là cơ hội tiếp cận khách có nhu cầu di chuyển đến/khu vực sự kiện; chưa có dữ liệu lượng khách nên không dự báo số khách hoặc doanh thu.`,
-        post_idea: `Thông báo lịch sự kiện ${e.title}, gợi ý khách chủ động hỏi lịch xe trên tuyến ${routeText}; nhấn mạnh việc xác nhận giờ và chỗ với nhà xe trước khi đi.`,
-        post_draft: `${info.name} cập nhật: ${e.title} tại ${e.venue || e.province}, ${dateText}. Quý khách có nhu cầu di chuyển trên tuyến ${routeText} vui lòng liên hệ nhà xe để được tư vấn lịch chạy và chỗ còn trống trước khi khởi hành.${hotline}`,
-        banner_brief: `Ý tưởng banner (chưa tạo ảnh): chủ đề ${e.title}; hình ảnh nhận diện địa phương ${e.province}; bố cục rõ ngày tổ chức ${e.start_date}, tuyến liên quan ${routeText}; giữ nguyên logo và thông tin thương hiệu của nhà xe.`,
+        demand_analysis: plan?.demand_analysis ?? `Sự kiện diễn ra tại ${e.province}, trùng địa bàn phục vụ của ${e.route_names.length} tuyến: ${routeText}. Đây là cơ hội tiếp cận khách có nhu cầu di chuyển đến/khu vực sự kiện; chưa có dữ liệu lượng khách nên không dự báo số khách hoặc doanh thu.`,
+        post_idea: plan?.post_idea ?? `Thông báo lịch sự kiện ${e.title}, gợi ý khách chủ động hỏi lịch xe trên tuyến ${routeText}; nhấn mạnh việc xác nhận giờ và chỗ với nhà xe trước khi đi.`,
+        post_draft: plan?.post_draft ?? `${info.name} cập nhật: ${e.title} tại ${e.venue || e.province}, ${dateText}. Quý khách có nhu cầu di chuyển trên tuyến ${routeText} vui lòng liên hệ nhà xe để được tư vấn lịch chạy và chỗ còn trống trước khi khởi hành.${hotline}`,
+        banner_brief: plan?.banner_brief ?? `Ý tưởng banner (chưa tạo ảnh): chủ đề ${e.title}; hình ảnh nhận diện địa phương ${e.province}; bố cục rõ ngày tổ chức ${e.start_date}, tuyến liên quan ${routeText}; giữ nguyên logo và thông tin thương hiệu của nhà xe.`,
+        plan_provider: plan ? (plans?.provider ?? 'ai') : 'mau',
       };
     });
     const saved = await db.from('marketing_events').upsert(rows, { onConflict: 'tenant_id,event_key', ignoreDuplicates: true }).select('id');

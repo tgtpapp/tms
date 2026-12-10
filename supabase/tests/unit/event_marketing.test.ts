@@ -130,3 +130,14 @@ Deno.test('AI marketing loại nội dung bịa số liệu hoặc thiếu hotli
   const result = await writeEventPlans([provider], 'Nhà xe', null, [eventPlanInput], { fetchFn: fakeFetch });
   assertEquals(result, null);
 });
+
+Deno.test('Không gọi AI provider nếu không được đánh dấu free:true', async () => {
+  const paidProvider: Provider = { type: 'gemini', model: 'gemini-2.5-flash', keys: ['key-paid'] };
+  let calls = 0;
+  const fakeFetch = async () => { calls++; return new Response('{}', { status: 200 }); };
+  const search = await researchGroundedEvents([paidProvider], routes, now, { fetchFn: fakeFetch });
+  const plan = await writeEventPlans([paidProvider], 'Nhà xe', null, [eventPlanInput], { fetchFn: fakeFetch });
+  assertEquals(search, null);
+  assertEquals(plan, null);
+  assertEquals(calls, 0);
+});

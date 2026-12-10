@@ -82,7 +82,7 @@ export function BackupPanel() {
           <li key={s.id} className="item">
             <div className="item-head">
               <span><b>{when(s.created_at)}</b> <span className="small muted">· {s.file_name.startsWith('storage_') ? 'tệp Storage' : s.kind === 'dem' ? 'dữ liệu tự động' : 'dữ liệu bấm tay'}{s.row_count !== null ? ` · ${s.row_count.toLocaleString('vi-VN')} ${s.file_name.startsWith('storage_') ? 'tệp' : 'dòng'}` : ''}{s.size_bytes ? ` · ${mb(s.size_bytes)}` : ''}</span></span>
-              {!s.file_name.startsWith('storage_') && <button type="button" className="btn small" disabled={!!busy} onClick={() => void openSaved(s)}>Khôi phục từ bản này</button>}
+              {s.file_name.startsWith('storage_') ? <span className="small muted">Khôi phục cùng hệ thống</span> : <button type="button" className="btn small" disabled={!!busy} onClick={() => void openSaved(s)}>Khôi phục từ bản này</button>}
             </div>
           </li>
         ))}

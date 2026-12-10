@@ -14,6 +14,7 @@ type Layer = {
   weight: number;
   align: CanvasTextAlign;
   visible: boolean;
+  background?: string;
 };
 
 type Concept = { id: string; name: string; background: string; accent: string; ink: string; title: string; slogan: string };
@@ -128,6 +129,12 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     for (const layer of layers) {
       if (!layer.visible) continue;
       ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
+      if (layer.background) {
+        ctx.fillStyle = layer.background;
+        ctx.beginPath();
+        ctx.roundRect(layer.x - 16, layer.y - 12, layer.width + 32, layer.fontSize * 1.45 + 24, 16);
+        ctx.fill();
+      }
       ctx.fillStyle = layer.color;
       ctx.textAlign = layer.align;
       ctx.textBaseline = 'top';
@@ -234,6 +241,16 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     setSelectedId(id);
   }
 
+  function addInfoCard() {
+    const id = 'card-' + crypto.randomUUID();
+    setLayers((items) => [...items, {
+      id, text: 'TUYẾN ĐƯỜNG\\nKhởi hành mỗi ngày\\nHotline: 1900 xxxx',
+      x: 820, y: 430, width: 300, fontSize: 26, color: '#102a43', weight: 600,
+      align: 'left', visible: true, background: '#ffffff',
+    }]);
+    setSelectedId(id);
+  }
+
   async function download() {
     const png = await snapshot();
     if (!png) { setMessage('Không tạo được ảnh PNG.'); return; }
@@ -280,11 +297,13 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
           <span>{layer.text || 'Lớp trống'}</span><small>{layer.visible ? 'Hiện' : 'Ẩn'}</small>
         </button>)}
         <button type="button" className="btn small" onClick={addText}>＋ Thêm chữ</button>
+        <button type="button" className="btn small" onClick={addInfoCard}>＋ Thêm thẻ thông tin</button>
         {selected ? <div className="bc-properties">
           <b>Chỉnh lớp đang chọn</b>
           <label>Nội dung<textarea rows={3} maxLength={180} value={selected.text} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, text: e.target.value } : x))} /></label>
           <label>Cỡ chữ <input type="range" min="18" max="120" value={selected.fontSize} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, fontSize: Number(e.target.value) } : x))} /></label>
           <label>Màu chữ <input type="color" value={selected.color} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, color: e.target.value } : x))} /></label>
+          {selected.background ? <label>Màu nền thẻ <input type="color" value={selected.background} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, background: e.target.value } : x))} /></label> : null}
           <label>Độ rộng <input type="range" min="180" max="1100" step="10" value={selected.width} onChange={(e) => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, width: Number(e.target.value) } : x))} /></label>
           <div className="actions">
             <button type="button" className="btn small" onClick={() => setLayers((items) => items.map((x) => x.id === selected.id ? { ...x, visible: !x.visible } : x))}>{selected.visible ? 'Ẩn lớp' : 'Hiện lớp'}</button>

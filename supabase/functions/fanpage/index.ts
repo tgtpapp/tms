@@ -502,7 +502,7 @@ async function researchMarketingEvents(tenant: string, now = new Date(), force =
     }
     const result = await researchGroundedEvents(aiProviders(), routes, now);
     if (!result) {
-      const reason = 'Chưa có Gemini Search grounding khả dụng; chưa thể xác minh sự kiện trên web';
+      const reason = 'Chưa cấu hình Gemini Search grounding được đánh dấu free:true; không gọi nhà cung cấp có thể tính phí';
       await finish('error', 0, 0, reason);
       return { found: 0, saved: 0, reason };
     }

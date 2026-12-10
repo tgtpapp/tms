@@ -9,7 +9,7 @@ interface MarketingEvent {
   id: string; title: string; summary: string; start_date: string; end_date: string | null;
   province: string; venue: string | null; source_name: string; source_url: string;
   route_names: string[]; demand_analysis: string | null; post_idea: string | null;
-  post_draft: string | null; banner_brief: string | null; status: 'cho_duyet' | 'da_duyet';
+  post_draft: string | null; banner_brief: string | null; plan_provider: string | null; status: 'cho_duyet' | 'da_duyet';
 }
 interface Post { id: string; kind: 'tuan' | 'tay'; soan_boi: 'ai' | 'mau'; status: string; content: string; photos: string[]; scheduled_for: string; published_at: string | null; error: string | null }
 interface Inbox { id: string; channel: 'tin_nhan' | 'binh_luan'; sender_name: string | null; message: string; state: string; reply: string | null; reply_error: string | null; received_at: string }
@@ -52,7 +52,7 @@ export function FanpageSettings({ canEdit }: { canEdit: boolean }) {
         supabase.from('fanpage_inbox').select('id, channel, sender_name, message, state, reply, reply_error, received_at')
           .in('state', ['cho_duyet', 'cho_gui', 'tu_dong_tra', 'da_tra', 'loi']).order('received_at', { ascending: false }).limit(30),
         supabase.from('fanpage_qa').select('id, question, answer, status, hits').order('updated_at', { ascending: false }).limit(50),
-        supabase.from('marketing_events').select('id,title,summary,start_date,end_date,province,venue,source_name,source_url,route_names,demand_analysis,post_idea,post_draft,banner_brief,status')
+        supabase.from('marketing_events').select('id,title,summary,start_date,end_date,province,venue,source_name,source_url,route_names,demand_analysis,post_idea,post_draft,banner_brief,plan_provider,status')
           .in('status', ['cho_duyet', 'da_duyet']).order('start_date').limit(20),
       ]);
       if (!s) return;   // không có quyền xem
@@ -307,6 +307,7 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
                   {ev.post_idea && <p className="small"><b>Góc nội dung:</b> {ev.post_idea}</p>}
                   <p className="small"><b>Nguồn:</b> {ev.source_name} · <a href={ev.source_url} target="_blank" rel="noopener noreferrer">Xem thông tin gốc</a></p>
                   {ev.banner_brief && <p className="small muted"><b>Gợi ý banner (chưa tạo ảnh):</b> {ev.banner_brief}</p>}
+                  {ev.plan_provider && <p className="small muted">Phân tích bởi: {ev.plan_provider}</p>}
                   {ev.status === 'cho_duyet' && canEdit && <div className="actions">
                     <button className="btn small primary" disabled={busy} onClick={() => void run(() => rpc('review_marketing_event', { p_event_id: ev.id, p_status: 'da_duyet' }), 'Đã duyệt ý tưởng sự kiện')}>Duyệt ý tưởng</button>
                     <button className="btn small link" disabled={busy} onClick={() => void run(() => rpc('review_marketing_event', { p_event_id: ev.id, p_status: 'bo_qua' }), 'Đã bỏ qua sự kiện')}>Bỏ qua</button>

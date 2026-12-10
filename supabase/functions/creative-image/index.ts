@@ -38,8 +38,11 @@ Deno.serve(async (req) => {
     });
     const { data: userData, error: userError } = await client.auth.getUser();
     if (userError || !userData.user) return json(401, { error: 'Phiên đăng nhập không hợp lệ.' });
-    const { error: permissionError } = await client.rpc('my_permissions');
-    if (permissionError) return json(403, { error: 'Tài khoản không có quyền sử dụng Creative Studio.' });
+    const { data: permissions, error: permissionError } = await client.rpc('my_permissions');
+    if (permissionError) return json(403, { error: 'Không xác minh được quyền Creative Studio.' });
+    const canEdit = ((permissions ?? []) as { permission_code?: string }[])
+      .some((item) => item.permission_code === 'settings.edit');
+    if (!canEdit) return json(403, { error: 'Chỉ người có quyền chỉnh sửa cài đặt nhà xe mới được tạo ảnh.' });
     if (!allow(userData.user.id)) return json(429, { error: 'Tối đa 3 lượt tạo ảnh/phút. Vui lòng chờ rồi thử lại.' });
     if (!ACCOUNT_ID || !API_TOKEN) return json(503, { error: 'Chưa cấu hình Cloudflare Workers AI. Cần quản trị viên cấu hình CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_AI_TOKEN.' });
 

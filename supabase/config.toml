@@ -52,3 +52,7 @@ verify_jwt = false
 # Trợ lý Hỏi AI (Gemini / ChatGPT): tự kiểm tra phiên đăng nhập bên trong
 [functions.ai-chat]
 verify_jwt = false
+
+# AI tạo nền Creative Studio: tự xác thực phiên và quyền bên trong Edge Function
+[functions.creative-image]
+verify_jwt = false

@@ -124,3 +124,20 @@ Deno.test('Kiểm tra validateChatBody chặn model lạ, chế độ lạ và c
   assertEquals(msgr.mode, 'messenger');
   assertEquals(msgr.facts, undefined);
 });
+
+Deno.test('Khóa Gemini riêng không tự chuyển sang model khác khi model đã chọn lỗi 404', async () => {
+  const urls: string[] = [];
+  const err = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'Xin chào' },
+      { ...ENV, allowModelFallback: false },
+      (url) => {
+        urls.push(url);
+        return Promise.resolve(new Response(JSON.stringify({ error: { message: 'model not found' } }), { status: 404 }));
+      },
+    ),
+    ReaderError,
+  );
+  assertEquals(err.status, 502);
+  assertEquals(urls.length, 1);
+});

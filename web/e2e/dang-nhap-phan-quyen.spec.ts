@@ -129,6 +129,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
   await expect(page.getByRole('button', { name: 'AI lên ý tưởng và đưa vào Canvas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thêm ảnh xe thật' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
   // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.
   await page.setViewportSize({ width: 393, height: 852 });

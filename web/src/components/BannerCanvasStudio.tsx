@@ -254,7 +254,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   function addInfoCard() {
     const id = 'card-' + crypto.randomUUID();
     setLayers((items) => [...items, {
-      id, text: 'TUYẾN ĐƯỜNG\\nKhởi hành mỗi ngày\\nHotline: 1900 xxxx',
+      id, text: 'TUYẾN ĐƯỜNG\nKhởi hành mỗi ngày\nHotline: 1900 xxxx',
       x: 820, y: 430, width: 300, fontSize: 26, color: '#102a43', weight: 600,
       align: 'left', visible: true, background: '#ffffff',
     }]);

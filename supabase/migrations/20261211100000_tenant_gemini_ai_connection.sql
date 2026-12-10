@@ -45,14 +45,14 @@ begin
     select secret_id into v_secret from public.tenant_ai_connections where tenant_id = v_tenant for update;
     if v_secret is null then
       v_secret := vault.create_secret(trim(p_api_key), 'tms-gemini-' || v_tenant::text,
-        'Gemini API key for tenant ' || v_tenant::text, null);
+        'Gemini API key for tenant ' || v_tenant::text);
       insert into public.tenant_ai_connections(tenant_id, secret_id, model, connected_by)
       values(v_tenant, v_secret, v_model, auth.uid())
       on conflict (tenant_id) do update set secret_id = excluded.secret_id, model = excluded.model,
         connected_by = excluded.connected_by, connected_at = now(), updated_at = now();
     else
       perform vault.update_secret(v_secret, trim(p_api_key), 'tms-gemini-' || v_tenant::text,
-        'Gemini API key for tenant ' || v_tenant::text, null);
+        'Gemini API key for tenant ' || v_tenant::text);
       update public.tenant_ai_connections set model = v_model, connected_by = auth.uid(), updated_at = now()
       where tenant_id = v_tenant;
     end if;

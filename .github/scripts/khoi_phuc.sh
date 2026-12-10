@@ -41,15 +41,37 @@ tables=$(psql "$TARGET_DB_URL" -tAc "select string_agg(format('%I.%I', schemanam
 } > "$W/load.sql"
 psql "$TARGET_DB_URL" -v ON_ERROR_STOP=1 -q -f "$W/load.sql" > "$W/load.log" 2>&1 || { echo "::error::Đổ dữ liệu lỗi"; grep -m5 ERROR "$W/load.log" | sed -E 's/(DETAIL|LINE).*//'; exit 1; }
 
-echo "4. Đối chiếu số dòng (Neon · đích)"
+echo "4. Đối chiếu số dòng TẤT CẢ bảng public/app (Neon · đích)"
 bad=0
-for t in tenants app_users staff_members vehicles trips trip_crew bookings seat_inventory ledger_transactions ledger_lines shipments documents file_store archive_items tenant_settings; do
-  a=$(psql "$NEON_DATABASE_URL" -tAc "select count(*) from public.$t" 2>/dev/null || echo "?")
-  b=$(psql "$TARGET_DB_URL" -tAc "select count(*) from public.$t" 2>/dev/null || echo "?")
-  echo "   $t: $a · $b"; [ "$a" = "$b" ] || bad=1
-done
+count_sql=$(psql "$NEON_DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "
+  select string_agg(
+    format('select %L as table_name, count(*)::bigint as row_count from %I.%I',
+           n.nspname || '.' || c.relname, n.nspname, c.relname),
+    ' union all ' order by n.nspname, c.relname
+  )
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'app')
+    and c.relkind in ('r', 'p')
+    and not c.relispartition
+")
+[ -n "$count_sql" ] || { echo "::error::Không lấy được danh sách bảng trên Neon"; exit 1; }
+psql "$NEON_DATABASE_URL" -At -F $'\t' -v ON_ERROR_STOP=1 -c "$count_sql" | sort > "$W/neon-counts.tsv"
+psql "$TARGET_DB_URL" -At -F $'\t' -v ON_ERROR_STOP=1 -c "$count_sql" | sort > "$W/target-counts.tsv"
+if diff -u "$W/neon-counts.tsv" "$W/target-counts.tsv"; then
+  echo "   Tất cả bảng trong public/app khớp số dòng."
+else
+  echo "::error::Có bảng thiếu hoặc lệch số dòng sau khôi phục."
+  bad=1
+fi
+
+a=$(psql "$NEON_DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "select count(*) from auth.users")
+b=$(psql "$TARGET_DB_URL" -At -v ON_ERROR_STOP=1 -c "select count(*) from auth.users")
+echo "   auth.users: Neon $a · đích $b"
+[ "$a" = "$b" ] || bad=1
+
 miss=$(psql "$TARGET_DB_URL" -tAc "select count(*) from public.app_users a where not exists (select 1 from auth.users u where u.id = a.id)")
-echo "   Người dùng chưa có tài khoản đăng nhập: $miss"
+echo "   Người dùng nghiệp vụ chưa có tài khoản đăng nhập: $miss"
 [ "$miss" = "0" ] || bad=1
 rm -rf "$W"
 [ $bad = 0 ] || { echo "::error::Dữ liệu khôi phục lệch"; exit 1; }

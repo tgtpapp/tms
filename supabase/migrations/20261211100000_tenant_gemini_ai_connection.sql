@@ -84,7 +84,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if current_setting('request.jwt.claim.role', true) <> 'service_role' then
+  if current_setting('request.jwt.claim.role', true) IS DISTINCT FROM 'service_role' then
     raise exception 'Chỉ máy chủ được đọc khóa Gemini' using errcode = '42501';
   end if;
   return query

@@ -215,5 +215,30 @@ select ok(
   and position('p_user_id = auth.uid()' in pg_get_functiondef(to_regprocedure('public.set_user_status(uuid,text)'))) > 0,
   'Không tự khóa tài khoản và không khóa chủ nhà xe cuối cùng');
 
+-- 16. Ràng buộc bucket: riêng tư, giới hạn dung lượng và MIME đúng thiết kế.
+-- Bắt được việc vô tình mở public hoặc nới định dạng/dung lượng khi sửa migration.
+select ok(exists (
+  select 1 from storage.buckets
+  where id = 'banner-designs' and not public and file_size_limit = 10485760
+    and allowed_mime_types = array['image/png']::text[]
+), 'banner-designs riêng tư, PNG, tối đa 10 MB');
+select ok(exists (
+  select 1 from storage.buckets
+  where id = 'banner-kho' and not public and file_size_limit = 5242880
+    and allowed_mime_types = array['image/webp', 'image/png', 'image/jpeg']::text[]
+), 'banner-kho riêng tư, WEBP/PNG/JPEG, tối đa 5 MB');
+select ok(exists (
+  select 1 from storage.buckets
+  where id = 'giay-to' and not public and file_size_limit = 10485760
+    and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']::text[]
+), 'giay-to riêng tư, ảnh/PDF, tối đa 10 MB');
+select ok(exists (
+  select 1 from storage.buckets
+  where id = 'gioi-thieu' and not public and file_size_limit = 104857600
+    and allowed_mime_types = array['video/mp4']::text[]
+), 'gioi-thieu riêng tư, MP4, tối đa 100 MB');
+select is((select count(*)::int from storage.buckets where id in ('banner-designs', 'banner-kho', 'giay-to', 'gioi-thieu')), 4,
+          'Đủ bốn bucket nghiệp vụ được kiểm soát cấu hình');
+
 select * from finish();
 rollback;

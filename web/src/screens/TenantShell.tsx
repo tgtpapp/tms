@@ -323,7 +323,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </div>
       <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
-      {config.aiChat && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
+      {config.aiChat && perms.hasAnywhere('ai.use') && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
     </div>
   );
 }

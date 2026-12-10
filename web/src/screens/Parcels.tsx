@@ -42,19 +42,47 @@ const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: ''
   packages: '1', unit: '', weight: '', value: '', fee: '', payer: 'nguoi_gui' as 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
 const ROUTE_KEY = 'gui_hang.tuyen';
 
-/** Thông tin chuyến in trên phiếu: biển số, lái xe 1 + SĐT */
-async function tripInfo(tripId: string | null): Promise<{ plate: string; driver: string; phone: string }> {
-  const none = { plate: '', driver: '', phone: '' };
-  if (!tripId) return none;
-  const t = (await supabase.from('trips').select('vehicle_id').eq('id', tripId).maybeSingle()).data as { vehicle_id: string | null } | null;
-  const [v, c] = await Promise.all([
-    t?.vehicle_id ? supabase.from('vehicles').select('plate').eq('id', t.vehicle_id).maybeSingle() : Promise.resolve({ data: null }),
-    supabase.from('trip_crew').select('role, staff_id').eq('trip_id', tripId).eq('active', true),
+type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
+const KHONG_CO_XE: TripInfo = { plate: '', driver: '', phone: '', departAt: null, routeId: null, direction: null };
+
+/** Xe + lái xe của một chuyến. Mọi phiếu in ra phải dùng thông tin của chính chuyến phiếu đó,
+ *  không dùng chuyến đang chọn trên form (trước đây in hàng loạt ra cùng một xe). */
+async function tripInfo(tripId: string | null): Promise<TripInfo> {
+  if (!tripId) return KHONG_CO_XE;
+  return (await tripInfoMap([tripId])).get(tripId) ?? KHONG_CO_XE;
+}
+
+/** Xe + lái xe cho nhiều chuyến trong MỘT lượt: chuyến → xe (biển số), lái xe (tên + SĐT) */
+async function tripInfoMap(tripIds: (string | null | undefined)[]): Promise<Map<string, TripInfo>> {
+  const ids = [...new Set(tripIds.filter((x): x is string => !!x))];
+  const map = new Map<string, TripInfo>();
+  if (!ids.length) return map;
+  const tr = await supabase.from('trips').select('id, vehicle_id, depart_at, route_id, direction').in('id', ids);
+  type HangChuyen = { id: string; vehicle_id: string | null; depart_at: string; route_id: string; direction: 'di' | 've' };
+  const chuyen = new Map(((tr.data ?? []) as HangChuyen[]).map((x) => [x.id, x]));
+  const xeCuaChuyen = new Map([...chuyen].map(([k, x]) => [k, x.vehicle_id]));
+  const vehicleIds = [...new Set([...xeCuaChuyen.values()].filter((x): x is string => !!x))];
+  const [vd, cr] = await Promise.all([
+    vehicleIds.length ? supabase.from('vehicles').select('id, plate').in('id', vehicleIds) : Promise.resolve({ data: [] }),
+    supabase.from('trip_crew').select('trip_id, role, staff_id').in('trip_id', ids).eq('active', true),
   ]);
-  const crew = ((c.data ?? []) as { role: string; staff_id: string }[]).sort((x, y) => x.role.localeCompare(y.role));
-  const lx = crew.find((x) => x.role.startsWith('lai_xe'));
-  const st = lx ? (await supabase.from('staff_members').select('full_name, phone').eq('id', lx.staff_id).maybeSingle()).data as { full_name: string; phone: string | null } | null : null;
-  return { plate: (v.data as { plate?: string } | null)?.plate ?? '', driver: st?.full_name ?? '', phone: st?.phone ?? '' };
+  const plateCuaXe = new Map(((vd.data ?? []) as { id: string; plate: string }[]).map((x) => [x.id, x.plate]));
+  // Lái xe 1 trước, không có thì lái xe 2 / phụ xe
+  const troop = ((cr.data ?? []) as { trip_id: string; role: string; staff_id: string }[])
+    .sort((a, b) => a.role.localeCompare(b.role));
+  const lai = new Map<string, string>();
+  for (const c of troop) if (c.role.startsWith('lai_xe') && !lai.has(c.trip_id)) lai.set(c.trip_id, c.staff_id);
+  const staffIds = [...new Set(lai.values())];
+  const sd = staffIds.length ? await supabase.from('staff_members').select('id, full_name, phone').in('id', staffIds) : { data: [] };
+  const nguoi = new Map(((sd.data ?? []) as { id: string; full_name: string; phone: string | null }[]).map((x) => [x.id, x]));
+  for (const id of ids) {
+    const vid = xeCuaChuyen.get(id);
+    const s = lai.get(id);
+    const c = chuyen.get(id);
+    map.set(id, { plate: (vid && plateCuaXe.get(vid)) || '', driver: (s && nguoi.get(s)?.full_name) || '', phone: (s && nguoi.get(s)?.phone) || '',
+      departAt: c?.depart_at ?? null, routeId: c?.route_id ?? null, direction: c?.direction ?? null });
+  }
+  return map;
 }
 
 /** Ngày / tuyến / chuyến dùng chung khi Gửi hàng nằm trong màn Bán vé (không có thì tự quản lý như cũ) */
@@ -80,7 +108,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   useEffect(() => { try { localStorage.setItem(ROUTE_KEY, rf); } catch { /* bỏ qua */ } }, [rf]);
   const [calOpen, setCalOpen] = useState(true);
   const [co, setCo] = useState<Co>({ name: ctx.tenant_name ?? '', address: '', phone: '', tax: '', logo: null });
-  const [ti, setTi] = useState({ plate: '', driver: '', phone: '' });
+  const [ti, setTi] = useState<TripInfo>(KHONG_CO_XE);
   // chữ ký của người đang lập phiếu (hồ sơ nhân viên, chưa có thì tài khoản) – tải sẵn để bản in có ngay
   const [mySign, setMySign] = useState<Sign | null>(null);
   useEffect(() => { void personSign(ctx.tenant_id, { userId: ctx.user_id }).then(setMySign); }, [ctx.tenant_id, ctx.user_id]);
@@ -88,6 +116,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const [pvOpen, setPvOpen] = useState(true);
   const formRef = useRef<HTMLFormElement>(null);
   const [plates, setPlates] = useState<Record<string, string>>({});
+  /** trip_id → xe/lái xe của chính chuyến đó (nạp 1 lượt cho cả ngày để in phiếu nào đúng xe phiếu đó) */
+  const [xeCuaPhieu, setXeCuaPhieu] = useState<Record<string, TripInfo>>({});
 
   const load = useCallback(async () => {
     const [s, t, st, r, rs, v] = await Promise.all([
@@ -108,6 +138,13 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     setPlates(Object.fromEntries(((v.data ?? []) as { id: string; plate: string }[]).map((x) => [x.id, x.plate])));
   }, [day, toast]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let on = true;
+    const ids = [...new Set(list.map((x) => x.trip_id).filter((x): x is string => !!x))];
+    if (!ids.length) { setXeCuaPhieu({}); return; }
+    void tripInfoMap(ids).then((m) => { if (on) setXeCuaPhieu(Object.fromEntries(m)); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [list]);
   // Phiếu vừa tìm được: cuộn tới và tô sáng
   useEffect(() => {
     if (!focus || !list.some((x) => x.id === focus)) return;
@@ -215,17 +252,30 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   /** Dữ liệu phiếu từ form (xem trước) hoặc phiếu đã lưu */
   const slipOf = (x: { code: string | null; trip_id: string | null; from: string; to: string; sender_name: string; sender_phone: string; receiver_name: string; receiver_phone: string;
     description: string; packages: number; weight: number | null; value: number | null; fee: number; payer: 'nguoi_gui' | 'nguoi_nhan'; cod: number; note: string; at: string },
-  info = ti): SlipData => {
+  info?: TripInfo): SlipData => {
     const t = trips.find((y) => y.id === x.trip_id) ?? null;
-    return { code: x.code, company: co, departAt: t?.depart_at ?? null, route: t ? routeName(t) : '', plate: info.plate, driver: info.driver, driverPhone: info.phone,
+    // Không truyền info ⇒ tự lấy xe/lái của đúng chuyến ghi trên phiếu (phiếu không gắn chuyến thì để trống)
+    const inf: TripInfo = info ?? xeCuaPhieu[x.trip_id ?? ''] ?? (x.trip_id === (f.trip_id || null) ? ti : KHONG_CO_XE);
+    return { code: x.code, company: co, departAt: t?.depart_at ?? inf.departAt, route: t ? routeName(t) : inf.routeId ? dirName(routes.find((r) => r.id === inf.routeId), inf.direction ?? 'di') : '', plate: inf.plate, driver: inf.driver, driverPhone: inf.phone,
       from: x.from, to: x.to, senderName: x.sender_name, senderPhone: x.sender_phone, receiverName: x.receiver_name, receiverPhone: x.receiver_phone,
       description: x.description, packages: x.packages, weight: x.weight, value: x.value, fee: x.fee, payer: x.payer, cod: x.cod, note: x.note, staff: ctx.full_name ?? '', staffSign: mySign, at: x.at };
   };
   const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
     fee: Number(f.fee) || 0, payer: f.payer, cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+  /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
+  async function printAll() {
+    const rows = routeList.filter((x) => x.status !== 'huy');
+    if (!rows.length) return toast('error', 'Không có phiếu để in');
+    const map = await tripInfoMap(rows.map((x) => x.trip_id)).catch(() => new Map<string, TripInfo>());
+    setPrinting(rows.map((s) => slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)),
+      sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
+      description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null, fee: s.fee, payer: s.fee_payer, cod: s.cod_amount,
+      note: s.note ?? '', at: new Date().toISOString() }, map.get(s.trip_id ?? '') ?? KHONG_CO_XE)));
+  }
+  /** In một phiếu: xe / lái lấy theo chuyến của chính phiếu đó */
   async function printSaved(s: Shipment) {
-    const info = await tripInfo(s.trip_id).catch(() => ({ plate: '', driver: '', phone: '' }));
+    const info = await tripInfo(s.trip_id).catch(() => KHONG_CO_XE);
     setPrinting([slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '',
       receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '', description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null,
       fee: s.fee, payer: s.fee_payer, cod: s.cod_amount, note: s.note ?? '', at: new Date().toISOString() }, info)]);
@@ -337,7 +387,9 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
           </form>
 
           <section className="card">
-            <h2>Phiếu gửi hàng ngày {fmtDate(day)} ({routeList.length})</h2>
+            <h2>Phiếu gửi hàng ngày {fmtDate(day)} ({routeList.length})
+              {routeList.length > 0 && <button type="button" className="btn small link" onClick={() => void printAll()} aria-label="In tất cả phiếu trong ngày">🖨 In tất cả</button>}
+            </h2>
             {routeList.length === 0 && <p className="muted">Chưa có phiếu.</p>}
             <ul className="list">
               {routeList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}

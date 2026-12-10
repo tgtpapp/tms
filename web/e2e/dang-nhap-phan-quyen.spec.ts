@@ -86,7 +86,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // Creative Studio: kiểm tra trực tiếp ba cỡ màn hình, không chỉ dựa vào breakpoint CSS.
   await mo(page, 'Giới thiệu nhà xe');
-  await page.getByRole('tab', { name: 'Creative Studio', exact: true }).click();
+  await page.getByRole('tab', { name: 'Thư viện ảnh nhà xe', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Thư viện ảnh nhà xe' })).toBeVisible();
   for (const width of [412, 820, 1366]) {
     await page.setViewportSize({ width, height: 900 });

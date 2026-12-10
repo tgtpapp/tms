@@ -11,7 +11,6 @@ import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao t�
 // Biểu tượng Flaticon (Uicons) dạng SVG cho 4 bộ (Tài khoản → Tùy chỉnh icon); sinh bởi scripts/gen-icon-svgs.py
 import './iconPacks.css';
 import './styles.css';
-import './enterprise.css'; // lớp giao diện Premium Enterprise dùng chung
 initPwa();
 try { sessionStorage.removeItem('tms.tai_lai_ban_moi'); } catch { /* trình duyệt chặn lưu */ }   // đã tải được tệp chính: lần sau gặp lỗi tải lại được tiếp
 installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kèm khi báo sự cố

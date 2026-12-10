@@ -196,7 +196,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
 
   function addText() {
     const id = 'text-' + crypto.randomUUID();
-    setLayers((items) => [...items, { id, text: 'Nội dung mới', x: 90, y: 500, width: 700, fontSize: 32, color: concept.ink, weight: 600, align: 'left', visible: true }]);
+    setLayers((items) => [...items, { id, text: 'Nội dung mới', x: 90, y: 500, width: 700, fontSize: 32, color: paletteColors.ink, weight: 600, align: 'left', visible: true }]);
     setSelectedId(id);
   }
 
@@ -225,7 +225,11 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       <strong>Màu nhận diện của nhà xe</strong>
       <label>Nền thiết kế <input type="color" value={paletteColors.background} onChange={(e) => setPaletteColors((p) => ({ ...p, background: e.target.value }))} /></label>
       <label>Màu nhấn <input type="color" value={paletteColors.accent} onChange={(e) => setPaletteColors((p) => ({ ...p, accent: e.target.value }))} /></label>
-      <label>Màu chữ chính <input type="color" value={paletteColors.ink} onChange={(e) => setPaletteColors((p) => ({ ...p, ink: e.target.value }))} /></label>
+      <label>Màu chữ chính <input type="color" value={paletteColors.ink} onChange={(e) => {
+        const ink = e.target.value;
+        setPaletteColors((p) => ({ ...p, ink }));
+        setLayers((current) => current.map((layer) => ['title', 'brand'].includes(layer.id) ? { ...layer, color: ink } : layer));
+      }} /></label>
       <button type="button" className="btn small" onClick={() => {
         setPaletteColors(paletteFor(concept));
         setLayers((current) => current.map((layer) => ({ ...layer, color: layer.id === 'slogan' ? concept.accent : concept.ink })));

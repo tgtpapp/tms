@@ -4,7 +4,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ACCOUNT_ID = Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '';
-const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? '';
+// Support both names already used across TMS deployments; never expose either value to the client.
+const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? Deno.env.get('CLOUDFLARE_AI_TOKEN') ?? '';
 const MODEL = '@cf/bria/remove-background';
 const BUCKET = 'company-photos';
 const MAX_BYTES = 12 * 1024 * 1024;

@@ -10,6 +10,7 @@ Deno.test('AI maps common Vietnamese business questions to fixed read-only datas
   assertEquals(detectAiResource('Có bao nhiêu lái xe?'), 'staff');
   assertEquals(detectAiResource('Đội xe hiện có bao nhiêu xe?'), 'vehicles');
   assertEquals(detectAiResource('Tháng này có bao nhiêu chuyến xe?'), 'trips');
+  assertEquals(detectAiResource('Hôm nay có bao nhiêu chuyến?'), 'trips');
   assertEquals(detectAiResource('Hướng dẫn tôi cách đổi mật khẩu'), null);
 });
 

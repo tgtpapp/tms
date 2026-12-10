@@ -9,6 +9,7 @@ select has_column('public', 'marketing_events', 'source_url', 'Lưu URL nguồn 
 select has_column('public', 'marketing_events', 'route_ids', 'Lưu tuyến liên quan');
 select has_column('public', 'marketing_events', 'research_due_on', 'Lưu ngày cần nghiên cứu');
 select has_column('public', 'marketing_events', 'demand_analysis', 'Lưu phân tích cơ hội');
+select has_column('public', 'marketing_events', 'plan_provider', 'Ghi nhận nhà cung cấp AI đã tạo ý tưởng');
 select has_column('public', 'marketing_events', 'post_draft', 'Lưu bài nháp đề xuất');
 select has_column('public', 'marketing_events', 'banner_brief', 'Lưu ý tưởng banner dạng văn bản');
 select has_column('public', 'fanpage_posts', 'event_id', 'Liên kết bài Fanpage với sự kiện');

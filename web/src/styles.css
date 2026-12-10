@@ -3569,3 +3569,35 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
     transform: none;
   }
 }
+
+
+/* Creative Studio Canvas: độc lập với Banner Designer cổ điển, responsive desktop/tablet/mobile. */
+.bc-studio { display: grid; gap: 14px; min-width: 0; }
+.bc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.bc-head h3 { margin-bottom: 4px; }
+.bc-brand { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; color: var(--muted); font-size: .85rem; }
+.bc-concepts { display: flex; gap: 8px; flex-wrap: wrap; }
+.bc-concepts button { min-height: 40px; border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.bc-concepts button.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.bc-layout { display: grid; grid-template-columns: minmax(220px, 290px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.bc-tools, .bc-workspace { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--surface); }
+.bc-tools { display: grid; gap: 9px; }
+.bc-tool-title { font-weight: 700; }
+.bc-layer { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer; }
+.bc-layer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-layer small { color: var(--muted); flex: 0 0 auto; }
+.bc-layer.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-ring); }
+.bc-properties { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 10px; }
+.bc-properties label { min-width: 0; }
+.bc-properties input[type='range'] { width: 100%; min-height: 28px; padding: 0; }
+.bc-properties input[type='color'] { width: 100%; min-height: 40px; padding: 4px; }
+.bc-properties textarea { width: 100%; resize: vertical; }
+.bc-workspace { display: grid; gap: 8px; }
+.bc-canvas { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; background: #102b4e; touch-action: none; cursor: grab; }
+.bc-canvas:active { cursor: grabbing; }
+@media (max-width: 760px) {
+  .bc-layout { grid-template-columns: minmax(0, 1fr); }
+  .bc-tools { order: 2; }
+  .bc-workspace { order: 1; }
+  .bc-head { align-items: stretch; }
+}

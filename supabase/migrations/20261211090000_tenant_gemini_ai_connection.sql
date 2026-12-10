@@ -29,10 +29,10 @@ begin
   end if;
 
   if p_action = 'status' then
+    select secret_id into v_secret from public.tenant_ai_connections where tenant_id = v_tenant;
+    if v_secret is null then return jsonb_build_object('connected', false); end if;
     return (select jsonb_build_object('connected', true, 'model', c.model, 'connected_at', c.connected_at)
-      from public.tenant_ai_connections c where c.tenant_id = v_tenant)
-      || case when exists(select 1 from public.tenant_ai_connections c where c.tenant_id = v_tenant)
-        then '{}'::jsonb else jsonb_build_object('connected', false) end;
+      from public.tenant_ai_connections c where c.tenant_id = v_tenant);
   elsif p_action = 'save' then
     if p_api_key is null or length(trim(p_api_key)) < 20 or length(trim(p_api_key)) > 256
        or trim(p_api_key) !~ '^AIza[0-9A-Za-z_-]+$' then

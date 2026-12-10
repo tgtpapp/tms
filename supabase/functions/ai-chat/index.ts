@@ -80,10 +80,31 @@ Deno.serve(async (req) => {
       .filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
-    const env = readEnv();
+    let env = readEnv();
+    const { data: tenantId, error: tenantError } = await userClient.rpc('my_tenant_id');
+    if (tenantError || typeof tenantId !== 'string' || !tenantId) {
+      throw new ReaderError(403, 'Không xác định được nhà xe hiện tại');
+    }
+    let tenantGeminiConnected = false;
+    if (SERVICE_KEY) {
+      const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      const connection = await svc.from('tenant_ai_connections').select('secret_id, model')
+        .eq('tenant_id', tenantId).maybeSingle();
+      if (connection.error) throw new ReaderError(503, 'Không đọc được cấu hình AI riêng của nhà xe');
+      if (connection.data) {
+        const secret = await svc.schema('vault').from('decrypted_secrets').select('id, decrypted_secret')
+          .eq('id', connection.data.secret_id).maybeSingle();
+        if (secret.error || !secret.data?.decrypted_secret) {
+          throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe chưa đọc được từ kho bảo mật. Hãy kết nối lại trong Cấu hình → AI & Sáng tạo.');
+        }
+        env = { ...env, aiProviders: null, geminiApiKey: String(secret.data.decrypted_secret),
+          geminiModel: String(connection.data.model), geminiBaseUrl: null };
+        tenantGeminiConnected = true;
+      }
+    }
 
     if (body && body.action === 'status') {
-      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use') });
+      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantGeminiConnected });
     }
 
     if (!allowUser(uData.user.id)) {

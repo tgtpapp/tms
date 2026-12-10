@@ -15,7 +15,7 @@ const REQUIRED: PermissionMap = {
   revenue: ['report.view', 'sell.view'],
 };
 
-function detectResource(message: string): Resource | null {
+export function detectAiResource(message: string): Resource | null {
   const s = message.toLocaleLowerCase('vi-VN').normalize('NFC');
   if (/doanh thu|tiền thu|thu tiền|doanh số|báo cáo thu|sổ thu/.test(s)) return 'revenue';
   if (/nhiên liệu|đổ dầu|tiêu hao|xăng dầu|lít dầu/.test(s)) return 'fuel';
@@ -27,7 +27,7 @@ function detectResource(message: string): Resource | null {
 }
 
 function dateWindow(message: string): { from: string; to: string } {
-  const now = new Date();
+  const now = new Date(Date.now() + 7 * 60 * 60_000); // UTC+7 để tính ngày Việt Nam
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const from = new Date(to);
   const s = message.toLocaleLowerCase('vi-VN');
@@ -50,7 +50,7 @@ export async function loadAiBusinessContext(
   message: string,
   permissions: string[],
 ): Promise<string> {
-  const resource = detectResource(message);
+  const resource = detectAiResource(message);
   if (!resource) return '';
   const allowed = REQUIRED[resource].some((p) => permissions.includes(p));
   if (!allowed) return 'Người dùng hiện không có quyền xem dữ liệu thuộc nhóm ' + resource + '. Không được suy đoán hoặc tiết lộ dữ liệu nhóm này; hướng dẫn người dùng liên hệ quản trị viên để được cấp quyền phù hợp.';

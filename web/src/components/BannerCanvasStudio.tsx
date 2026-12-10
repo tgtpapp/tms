@@ -80,7 +80,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [paletteBusy, setPaletteBusy] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('Thiết kế banner quảng bá dịch vụ vận tải hành khách, phong cách cao cấp, hiện đại.');
   const [aiBusy, setAiBusy] = useState(false);
-  const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);\n  const [aiBackground, setAiBackground] = useState<HTMLImageElement | null>(null);
+  const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);
+  const [aiBackground, setAiBackground] = useState<HTMLImageElement | null>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -285,7 +286,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       });
       if (error) throw error;
       const reply = typeof data?.reply === 'string' ? data.reply : '';
-      const match = reply.match(/\\{[\\s\\S]*\\}/);
+      const match = reply.match(/\{[\s\S]*\}/);
       if (!match) throw new Error('AI chưa trả về nội dung đúng định dạng. Hãy thử mô tả ngắn hơn.');
       const result = JSON.parse(match[0]) as Record<string, unknown>;
       const clean = (key: string, fallback: string, max: number) =>

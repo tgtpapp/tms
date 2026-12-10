@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { detectAiResource, loadAiBusinessContext } from '../../functions/_shared/ai_business_context.ts';
+import { detectAiResource, detectAiResources, loadAiBusinessContext } from '../../functions/_shared/ai_business_context.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { buildSystemPrompt, validateChatBody } from '../../functions/_shared/ai_chat.ts';
 
@@ -11,7 +11,7 @@ Deno.test('AI maps common Vietnamese business questions to fixed read-only datas
   assertEquals(detectAiResource('Đội xe hiện có bao nhiêu xe?'), 'vehicles');
   assertEquals(detectAiResource('Tháng này có bao nhiêu chuyến xe?'), 'trips');
   assertEquals(detectAiResource('Hôm nay có bao nhiêu chuyến?'), 'trips');
-  assertEquals(detectAiResource('Hướng dẫn tôi cách đổi mật khẩu'), null);
+  assertEquals(detectAiResource('Hướng dẫn tôi cách đổi mật khẩu'), null);\n  assertEquals(detectAiResources('So sánh doanh thu, số chuyến và nhiên liệu tháng này'), ['revenue', 'fuel', 'trips']);
 });
 
 Deno.test('Client cannot inject trusted TMS business context', () => {

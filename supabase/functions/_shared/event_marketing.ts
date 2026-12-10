@@ -187,3 +187,113 @@ export async function researchGroundedEvents(
   }
   return null;
 }
+
+
+export interface EventPlanInput extends EventCandidate {
+  route_names: string[];
+}
+export interface EventPlan {
+  demand_analysis: string;
+  post_idea: string;
+  post_draft: string;
+  banner_brief: string;
+}
+export interface EventPlansResult {
+  plans: EventPlan[];
+  provider: string;
+}
+
+const digits = (value: string): string[] => [...value.matchAll(/\\d{2,}/g)].map((m) => m[0]);
+
+function validEventPlans(value: unknown, events: EventPlanInput[], company: string, hotline: string | null): EventPlan[] | null {
+  if (!Array.isArray(value) || value.length !== events.length) return null;
+  const allowed = new Set(digits(JSON.stringify({ events, company, hotline })));
+  const out: EventPlan[] = [];
+  for (const item of value as Record<string, unknown>[]) {
+    const fields = ['demand_analysis', 'post_idea', 'post_draft', 'banner_brief'] as const;
+    if (!fields.every((k) => typeof item[k] === 'string')) return null;
+    const plan = Object.fromEntries(fields.map((k) => [k, String(item[k]).trim()])) as EventPlan;
+    if (plan.demand_analysis.length < 40 || plan.demand_analysis.length > 900 ||
+        plan.post_idea.length < 20 || plan.post_idea.length > 500 ||
+        plan.post_draft.length < 40 || plan.post_draft.length > 1200 ||
+        plan.banner_brief.length < 20 || plan.banner_brief.length > 500) return null;
+    const text = Object.values(plan).join(' ');
+    if (/https?:\\/\\/|www\\.|\\S+@\\S+|[#*]/i.test(text)) return null;
+    if (digits(text).some((n) => !allowed.has(n))) return null;
+    if (hotline && !plan.post_draft.includes(hotline)) return null;
+    out.push(plan);
+  }
+  return out;
+}
+
+/** Tạo phân tích cơ hội + ý tưởng bài từ sự kiện đã có nguồn; thử lần lượt các AI đã cấu hình. */
+export async function writeEventPlans(
+  providers: Provider[],
+  company: string,
+  hotline: string | null,
+  events: EventPlanInput[],
+  opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
+): Promise<EventPlansResult | null> {
+  if (!events.length) return { plans: [], provider: 'none' };
+  const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
+  const timeoutMs = opts.timeoutMs ?? 25_000;
+  const prompt = [
+    'Bạn là chuyên gia marketing cho doanh nghiệp vận tải hành khách tại Việt Nam.',
+    'Dựa CHỈ trên dữ liệu sự kiện đã được tìm kiếm và có nguồn dưới đây, hãy trả về JSON array có đúng số phần tử, theo đúng thứ tự.',
+    'Mỗi phần tử gồm demand_analysis, post_idea, post_draft, banner_brief.',
+    'Phân tích cơ hội đi lại theo tuyến liên quan, nhưng không dự báo số khách/doanh thu nếu không có dữ liệu.',
+    'Bài đăng ngắn, rõ ràng, không tự thêm giá vé, giờ chạy, khuyến mãi, số điện thoại hoặc cam kết dịch vụ.',
+    'Nếu có hotline thì phải đưa đúng hotline vào post_draft. Không chèn URL, email, hashtag hay markdown.',
+    'banner_brief chỉ là mô tả ý tưởng bằng chữ; KHÔNG tạo ảnh.',
+    'Không bịa ngày, địa điểm, số liệu. Không có thông tin thì nói rõ chưa có dữ liệu.',
+    'Doanh nghiệp: ' + company,
+    'Hotline: ' + (hotline || 'không có'),
+    'Dữ liệu sự kiện: ' + JSON.stringify(events),
+  ].join('\\n');
+  for (const p of providers) {
+    const key = nextKey(p);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response: Response;
+      if (p.type === 'gemini') {
+        const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\\/$/, '');
+        const model = p.model === 'auto' ? 'gemini-2.5-flash' : p.model;
+        response = await fetchFn(base + '/models/' + encodeURIComponent(model) + ':generateContent', {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 4096 } }),
+        });
+      } else if (p.type === 'claude') {
+        const base = (p.base_url ?? 'https://api.anthropic.com/v1').replace(/\\/$/, '');
+        response = await fetchFn(base + '/messages', {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({ model: p.model, max_tokens: 4096, temperature: 0.35, messages: [{ role: 'user', content: prompt }] }),
+        });
+      } else {
+        const base = (p.base_url ?? 'https://api.openai.com/v1').replace(/\\/$/, '');
+        response = await fetchFn(base + '/chat/completions', {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+          body: JSON.stringify({ model: p.model, temperature: 0.35, max_tokens: 4096, messages: [{ role: 'user', content: prompt }] }),
+        });
+      }
+      if (!response.ok) continue;
+      const payload = await response.json() as Record<string, any>;
+      const raw = p.type === 'gemini'
+        ? (payload?.candidates?.[0]?.content?.parts ?? []).map((x: { text?: string }) => x.text ?? '').join('')
+        : p.type === 'claude'
+          ? (payload?.content ?? []).map((x: { text?: string }) => x.text ?? '').join('')
+          : String(payload?.choices?.[0]?.message?.content ?? '');
+      const jsonText = raw.trim().replace(/^\\`\\`\\`(?:json)?\\s*/i, '').replace(/\\s*\\`\\`\\`$/, '');
+      const plans = validEventPlans(JSON.parse(jsonText), events, company, hotline);
+      if (plans) return { plans, provider: p.name ?? p.model };
+    } catch {
+      // Hết lượt, timeout hoặc nội dung không đạt kiểm tra: chuyển AI kế tiếp.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}

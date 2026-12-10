@@ -120,6 +120,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         && layout.button.top < overlay.bottom && layout.button.bottom > overlay.top;
       expect(overlap, `Nút tải ảnh bị lớp điều hướng/trợ lý che ở ${width}px`).toBe(false);
     }
+    // Chụp bố cục sau khi các toast tạo dữ liệu kiểm thử tự ẩn, tránh che nội dung.
+    await expect(page.locator('.toasts')).toBeHidden({ timeout: 8000 });
     await page.screenshot({ path: `test-results/creative-studio-${width}.png` });
   }
   // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.

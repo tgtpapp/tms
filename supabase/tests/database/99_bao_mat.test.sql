@@ -240,5 +240,27 @@ select ok(exists (
 select is((select count(*)::int from storage.buckets where id in ('banner-designs', 'banner-kho', 'giay-to', 'gioi-thieu')), 4,
           'Đủ bốn bucket nghiệp vụ được kiểm soát cấu hình');
 
+-- 17. Mọi policy Storage phải giới hạn theo tenant và chỉ áp dụng cho người dùng đã đăng nhập.
+select ok((select relrowsecurity from pg_class where oid = 'storage.objects'::regclass),
+          'Storage objects bật RLS');
+select is((select count(*)::int from pg_policies
+           where schemaname = 'storage' and tablename = 'objects'
+             and ('anon' = any(roles) or 'public' = any(roles))), 0,
+          'Không có policy Storage mở cho anon/public');
+select is((select count(*)::int from pg_policies
+           where schemaname = 'storage' and tablename = 'objects'
+             and not ('authenticated' = any(roles))), 0,
+          'Mọi policy Storage chỉ dành cho authenticated');
+select is((select count(*)::int from pg_policies
+           where schemaname = 'storage' and tablename = 'objects'
+             and cmd in ('SELECT', 'ALL', 'UPDATE', 'DELETE')
+             and coalesce(qual, '') !~ 'current_tenant_id'), 0,
+          'Mọi quyền đọc/sửa/xóa Storage đều khóa theo tenant');
+select is((select count(*)::int from pg_policies
+           where schemaname = 'storage' and tablename = 'objects'
+             and cmd in ('INSERT', 'ALL', 'UPDATE')
+             and coalesce(with_check, '') !~ 'current_tenant_id'), 0,
+          'Mọi quyền thêm/sửa Storage đều ép đúng tenant');
+
 select * from finish();
 rollback;

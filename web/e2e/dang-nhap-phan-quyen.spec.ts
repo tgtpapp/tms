@@ -87,7 +87,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Kiểm thử riêng Canvas: mở đúng module, thao tác lớp/thẻ, kiểm tra responsive và xuất PNG.
   await mo(page, 'Giới thiệu');
   await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
-  const canvas = page.getByRole('img', { name: 'Bảng thiết kế có thể kéo thả' });
+  const canvas = page.locator('canvas.bc-canvas[aria-label="Bảng thiết kế có thể kéo thả"]');
   await expect(canvas).toBeVisible();
   await expect(page.getByText('Chọn ý tưởng, kéo thả từng lớp nội dung', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Trắng xanh hiện đại' }).click();

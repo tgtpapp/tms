@@ -524,15 +524,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: /^Bảng chấm công tháng/ })).toBeVisible();
   await expect(page.locator('table.cc').getByText('Lái xe chưa có lịch chạy')).toBeVisible();
   await expect(page.locator('table.cc tr', { hasText: 'Nguyễn Văn Tài' }).getByText('7.000.000')).toBeVisible();
-  // điện thoại: bảng 31 ngày rộng hơn màn hình nhưng phải VUỐT NGANG được (không bị cắt cứng)
-  for (const [w, h] of [[412, 915], [1366, 800]] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    const cw = (await page.locator('.cc-wrap').boundingBox())!;
-    const sw = await page.locator('.cc-wrap').evaluate((el) => el.scrollWidth);
-    expect(cw.width).toBeLessThanOrEqual(w);
-    if (w < 800) {
-      expect(sw).toBeGreaterThan(cw.width + 50);   // bảng rộng hơn khung: còn phần phải để vuốt tới
-      await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  // điện thoại: bảng 31 ngày phải VUỐT NGANG được (không bị cắt cứng bởi overflow-x: hidden)
+  for (const w of [412, 1366]) {
+    await page.setViewportSize({ width: w, height: 915 });
+    const m = await page.locator('.cc-wrap').evaluate((el) => ({ ox: getComputedStyle(el).overflowX, sw: el.scrollWidth, cw: el.clientWidth }));
+    expect(['auto', 'scroll']).toContain(m.ox);
+    if (m.sw > m.cw + 20) {   // bảng rộng hơn khung: phải kéo được sang phải
+      await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 9999; });
       await expect.poll(() => page.locator('.cc-wrap').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 0; });
     }

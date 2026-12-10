@@ -143,6 +143,12 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     if (canvas.height !== H) canvas.height = H;
     ctx.fillStyle = paletteColors.background;
     ctx.fillRect(0, 0, W, H);
+    // Phông nền AI được dùng làm lớp nền; ảnh xe thật luôn được vẽ riêng phía trên.
+    if (aiBackground) {
+      const scale = Math.max(W / aiBackground.width, H / aiBackground.height);
+      const dw = aiBackground.width * scale, dh = aiBackground.height * scale;
+      ctx.drawImage(aiBackground, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
     ctx.fillStyle = paletteColors.accent;
     ctx.fillRect(0, 0, 14, H);
     ctx.globalAlpha = 0.12;

@@ -40,6 +40,8 @@ export interface ChatEnv {
   geminiModel?: string | null;
   geminiBaseUrl?: string | null;
   timeoutMs?: number;
+  /** Tenant key: do not silently switch to another model/tier. */
+  allowModelFallback?: boolean;
 }
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
@@ -308,7 +310,7 @@ export async function runAiChat(
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
-          if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
+          if (env.allowModelFallback !== false && p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
             const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
             for (const m of alts) {
               if (Date.now() - t0 > 55_000) break;

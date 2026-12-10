@@ -252,7 +252,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     };
   }
 
-  function loadSaved(value: Record<string, unknown>) {
+  async function loadSaved(value: Record<string, unknown>) {
     if (value.editor !== 'canvas-v1' || !Array.isArray(value.layers)) {
       setMessage('Thiết kế này thuộc chế độ cũ. Hãy mở bằng Banner Designer cổ điển.');
       return;
@@ -263,6 +263,21 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     if (savedPalette && isHexColor(savedPalette.background) && isHexColor(savedPalette.accent) && isHexColor(savedPalette.ink)) {
       setPaletteColors({ background: savedPalette.background, accent: savedPalette.accent, ink: savedPalette.ink });
     } else if (nextConcept) setPaletteColors(paletteFor(nextConcept));
+    const assets = value.creativeAssets && typeof value.creativeAssets === 'object'
+      ? value.creativeAssets as Record<string, unknown> : {};
+    for (const key of ['vehiclePhoto', 'aiBackground'] as const) {
+      const path = assets[key];
+      if (typeof path !== 'string') {
+        if (key === 'vehiclePhoto') { setVehiclePhoto(null); setVehiclePhotoBlob(null); }
+        else { setAiBackground(null); setAiBackgroundBlob(null); }
+        continue;
+      }
+      const signed = await supabase.storage.from('banner-designs').createSignedUrl(path, 3600);
+      if (signed.error || !signed.data?.signedUrl) throw signed.error ?? new Error('Không mở được ảnh của thiết kế đã lưu.');
+      const image = await loadImage(signed.data.signedUrl);
+      if (key === 'vehiclePhoto') setVehiclePhoto(image);
+      else setAiBackground(image);
+    }
     setLayers(value.layers as Layer[]);
     setSelectedId((value.layers as Layer[])[0]?.id ?? '');
     setMessage('Đã mở thiết kế Canvas để chỉnh sửa.');

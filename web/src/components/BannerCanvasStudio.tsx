@@ -50,7 +50,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [layers, setLayers] = useState<Layer[]>(() => makeLayers(CONCEPTS[0], ''));
   const [selectedId, setSelectedId] = useState('title');
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
-  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean; startX: number; startWidth: number } | null>(null);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -106,7 +106,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       if (line) ctx.fillText(line, layer.x, y);
       if (layer.id === selectedId) {
         const metrics = ctx.measureText(layer.text.split(/\s+/).slice(0, 5).join(' '));
-        const boxW = Math.min(layer.width, Math.max(100, metrics.width + 18));
+        const boxW = layer.width;
         ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
         ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layer.fontSize * 1.45 + 16);
         ctx.setLineDash([]); ctx.fillStyle = '#38bdf8';
@@ -133,11 +133,11 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       if (!layer.visible) continue;
       ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
       const firstLine = layer.text.split(/\s+/).slice(0, 5).join(' ');
-      const width = Math.min(layer.width, Math.max(100, ctx.measureText(firstLine).width + 18));
+      const width = layer.width;
       const height = layer.fontSize * 1.45 + 16;
       if (p.x >= layer.x - 8 && p.x <= layer.x + width + 10 && p.y >= layer.y - 8 && p.y <= layer.y + height) {
         setSelectedId(layer.id);
-        setDrag({ id: layer.id, dx: p.x - layer.x, dy: p.y - layer.y, resize: p.x >= layer.x + width - 10 && p.y >= layer.y + height - 24 });
+        setDrag({ id: layer.id, dx: p.x - layer.x, dy: p.y - layer.y, resize: p.x >= layer.x + width - 24 && p.y >= layer.y + height - 24, startX: p.x, startWidth: layer.width });
         event.currentTarget.setPointerCapture(event.pointerId);
         return;
       }
@@ -149,7 +149,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     if (!drag) return;
     const p = point(event);
     setLayers((items) => items.map((layer) => layer.id !== drag.id ? layer : drag.resize
-      ? { ...layer, width: Math.max(180, Math.min(1100, p.x - layer.x)), fontSize: Math.max(18, Math.min(120, Math.round(layer.fontSize + (p.y - layer.y - drag.dy) * 0.08))) }
+      ? { ...layer, width: Math.max(180, Math.min(1100, drag.startWidth + p.x - drag.startX)) }
       : { ...layer, x: Math.max(12, Math.min(W - 80, p.x - drag.dx)), y: Math.max(12, Math.min(H - 60, p.y - drag.dy)) }));
   }
 

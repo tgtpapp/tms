@@ -108,7 +108,7 @@ begin
   if not found then
     raise exception 'Sự kiện chưa được duyệt hoặc không tồn tại' using errcode = 'P0002';
   end if;
-  if p_scheduled_for::date >= v_event.start_date then
+  if (p_scheduled_for at time zone 'Asia/Ho_Chi_Minh')::date >= v_event.start_date then
     raise exception 'Bài cần được lên lịch trước ngày diễn ra sự kiện' using errcode = '22023';
   end if;
   insert into public.fanpage_posts (
@@ -121,3 +121,20 @@ end;
 $$;
 revoke execute on function public.create_event_fanpage_draft(uuid, text, timestamptz) from public, anon;
 grant execute on function public.create_event_fanpage_draft(uuid, text, timestamptz) to authenticated;
+
+-- Nhật ký và khóa chống chạy tìm kiếm AI lặp lại mỗi 5 phút theo lịch Fanpage.
+create table public.marketing_event_runs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id),
+  run_day date not null,
+  status text not null check (status in ('running', 'success', 'no_events', 'skipped', 'error')),
+  found_count int not null default 0 check (found_count >= 0),
+  saved_count int not null default 0 check (saved_count >= 0),
+  reason text check (reason is null or length(reason) <= 500),
+  started_at timestamptz not null default now(),
+  completed_at timestamptz,
+  unique (tenant_id, run_day)
+);
+alter table public.marketing_event_runs enable row level security;
+revoke all on public.marketing_event_runs from public, anon, authenticated;
+grant select, insert, update, delete on public.marketing_event_runs to service_role;

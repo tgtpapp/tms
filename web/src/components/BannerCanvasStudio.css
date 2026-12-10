@@ -90,3 +90,42 @@
 @media (prefers-reduced-motion: no-preference) {
   .bc-studio .bc-mobile-nav button { transition:background-color .16s ease,border-color .16s ease; }
 }
+
+
+/* Desktop: keep the layer inspector inside its grid track; never let controls
+   grow over the canvas when the available content width is constrained. */
+@media (min-width: 761px) {
+  .bc-layout {
+    grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+    align-items: start;
+    width: 100%;
+  }
+  .bc-tools {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .bc-tools > *,
+  .bc-properties,
+  .bc-properties > *,
+  .bc-layer {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .bc-tools > .btn {
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .bc-workspace {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .bc-canvas {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+  }
+}

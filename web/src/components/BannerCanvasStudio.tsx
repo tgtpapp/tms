@@ -344,7 +344,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       if (error) throw error;
       if (typeof data?.image !== 'string' || !data.image) throw new Error(data?.error || 'Nhà cung cấp chưa trả ảnh.');
       const img = await loadImage('data:image/png;base64,' + data.image);
-      setAiBackground(img);\n      setAiBackgroundBlob(await (await fetch('data:image/png;base64,' + data.image)).blob());
+      setAiBackground(img);
+      setAiBackgroundBlob(await (await fetch('data:image/png;base64,' + data.image)).blob());
       setMessage('Đã tạo nền AI. Ảnh xe thật vẫn là lớp riêng không chỉnh sửa; kiểm tra bố cục rồi mới lưu.');
     } catch (error) {
       setMessage('Không tạo được nền AI: ' + errMsg(error));
@@ -363,7 +364,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       const url = URL.createObjectURL(file);
       const img = await loadImage(url);
       URL.revokeObjectURL(url);
-      setVehiclePhoto(img);\n      setVehiclePhotoBlob(file);
+      setVehiclePhoto(img);
+      setVehiclePhotoBlob(file);
       setMessage('Đã đưa ảnh xe gốc vào Canvas. Ảnh không bị AI chỉnh sửa; nhận diện xe được giữ nguyên bằng cách dùng nguyên bản.');
     } catch {
       setMessage('Không đọc được ảnh xe. Hãy chọn tệp ảnh khác.');

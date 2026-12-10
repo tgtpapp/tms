@@ -18,6 +18,7 @@ create table public.marketing_events (
   research_provider text not null check (length(research_provider) <= 100),
   research_due_on date not null,
   demand_analysis text,
+  plan_provider text,
   post_idea text,
   post_draft text,
   banner_brief text,

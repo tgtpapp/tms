@@ -80,7 +80,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [paletteBusy, setPaletteBusy] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('Thiết kế banner quảng bá dịch vụ vận tải hành khách, phong cách cao cấp, hiện đại.');
   const [aiBusy, setAiBusy] = useState(false);
-  const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);
+  const [vehiclePhoto, setVehiclePhoto] = useState<HTMLImageElement | null>(null);\n  const [aiBackground, setAiBackground] = useState<HTMLImageElement | null>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -191,7 +191,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       }
     }
     ctx.textAlign = 'left';
-  }, [concept, layers, logo, vehiclePhoto, selectedId, paletteColors]);
+  }, [concept, layers, logo, vehiclePhoto, aiBackground, selectedId, paletteColors]);
 
   useEffect(() => { draw(); }, [draw]);
 
@@ -313,6 +313,26 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     }
   }
 
+  async function generateAiBackground() {
+    if (aiBusy || !aiPrompt.trim()) return;
+    setAiBusy(true);
+    setMessage('AI đang tạo phông nền quảng cáo…');
+    try {
+      const { data, error } = await supabase.functions.invoke('creative-image', {
+        body: { prompt: aiPrompt.trim() },
+      });
+      if (error) throw error;
+      if (typeof data?.image !== 'string' || !data.image) throw new Error(data?.error || 'Nhà cung cấp chưa trả ảnh.');
+      const img = await loadImage('data:image/png;base64,' + data.image);
+      setAiBackground(img);
+      setMessage('Đã tạo nền AI. Ảnh xe thật vẫn là lớp riêng không chỉnh sửa; kiểm tra bố cục rồi mới lưu.');
+    } catch (error) {
+      setMessage('Không tạo được nền AI: ' + errMsg(error));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function chooseVehiclePhoto(file?: File) {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
@@ -391,6 +411,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       <div className="actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" className="btn primary" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void createAiConcept()}>{aiBusy ? 'AI đang sáng tạo…' : 'AI lên ý tưởng và đưa vào Canvas'}</button>
         <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Thêm ảnh xe thật</button>
+        <button type="button" className="btn" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void generateAiBackground()}>{aiBusy ? 'Đang tạo…' : 'AI tạo phông nền'}</button>
         <input ref={photoPicker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void chooseVehiclePhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} />
       </div>
       <p className="muted small">AI dùng Gemini đã cấu hình để viết ý tưởng/nội dung. Ảnh xe được đặt nguyên bản, không thay đổi logo, màu sơn, biển số hay tem.</p>

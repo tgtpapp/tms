@@ -1008,7 +1008,8 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 .po-r { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
 .po-r > b { min-width: 140px; }
 .po-r input[type=number] { width: 80px; }
-.cc-wrap { overflow: auto; max-height: calc(100vh - 260px); background: #fff; border: 1px solid #e6e9f0; border-radius: 12px; }
+.cc-wrap { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; max-height: calc(100vh - 260px); background: #fff; border: 1px solid #e6e9f0; border-radius: 12px; }
+/* Bảng chấm công rộng hơn màn hình điện thoại: khung cuộn ngang được, cột tên nhân viên vẫn dính bên trái */
 table.cc { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .cc th, .cc td { border-right: 1px solid #eef0f5; border-bottom: 1px solid #eef0f5; text-align: center; padding: 0 2px; height: 32px; min-width: 30px; }
 .cc thead th { position: sticky; top: 0; background: #f7f9fc; z-index: 3; font-weight: 700; color: #475467; font-size: 11px; padding: 4px 2px; line-height: 1.2; }
@@ -1026,7 +1027,11 @@ table.cc { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .cc-gs span { font-weight: 500; color: #64748b; margin-left: 6px; font-size: 11px; }
 .cc-x { margin-left: 6px; font-size: 10.5px; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 1px 5px; }
 .cc-pager { justify-content: center; margin-top: 6px; }
-@media (max-width: 700px) { .cc .nm { min-width: 120px; max-width: 140px; padding: 0 6px; } .cc-wrap { max-height: none; } }
+@media (max-width: 700px) {
+  .cc .nm { min-width: 120px; max-width: 140px; padding: 0 6px; }
+  .cc-wrap { max-height: none; overflow-x: auto; }   /* điện thoại: cả bảng rộng hơn màn hình, vuốt ngang xem hết 31 ngày + cột tiền */
+  .cc-screen { min-width: 0; }                        /* thẻ chứa không được nới rộng theo bảng, nếu không cả trang bị đẩy ngang */
+}
 
 /* ---- Bảng chấm công: bố cục gọn, rõ tầng (chỉ đổi giao diện, không đổi dữ liệu/chức năng) ---- */
 /* 1) Tiêu đề + cụm nút góc phải: Kỳ lương · Xem / in · Tải Excel (CSV) · In bảng lái xe theo tuyến · Excel */
@@ -2953,7 +2958,8 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
 @media (max-width: 719px) {
   html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-trip, html[data-icon-pack='glassy']:not([data-mode='dark']) .vxs, html[data-icon-pack='glassy']:not([data-mode='dark']) .sseat, html[data-icon-pack='glassy']:not([data-mode='dark']) .dt-g { min-height: 44px; }
   html[data-icon-pack='glassy']:not([data-mode='dark']) .vx-extra .btn, html[data-icon-pack='glassy']:not([data-mode='dark']) .word-tools .wt-btn { min-height: 44px; min-width: 44px; }
-  html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-wrap, html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-mk, html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-ct { max-width: 100%; overflow-x: hidden; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .nl-mk, html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-ct { max-width: 100%; overflow-x: hidden; }
+  /* Bảng chấm công: giữ vuốt ngang (overflow-x: hidden ở đây từng làm bảng 31 ngày bị cắt cứng, không xem được ngày sau) */
 }
 
 /* ===== Menu Admin và thanh tab dưới đáy (điện thoại < 720px). Máy tính và máy tính bảng giữ menu trái. ===== */

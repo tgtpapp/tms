@@ -147,7 +147,7 @@ def main() -> None:
 
                     verified = root / f"verify-{tenant_index}-{object_index}"
                     run_storage_cp(remote_path, str(verified), target_flags)
-                    if digest(verified.read_bytes()) != item["sha256"]:
+                    if digest_file(verified) != item["sha256"]:
                         raise RuntimeError("Restored Storage object failed read-back checksum")
                     verified.unlink(missing_ok=True)
                     local.unlink(missing_ok=True)

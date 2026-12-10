@@ -5,6 +5,7 @@ import { errMsg, rpc, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { BannerSlider } from '../components/BannerSlider';
 import { BannerDesigner } from '../components/BannerDesigner';
+import { BannerCanvasStudio } from '../components/BannerCanvasStudio';
 import { CompanyPhotoLibrary } from '../components/CompanyPhotoLibrary';
 
 interface Facts {
@@ -208,7 +209,7 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
 
 export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
   const brand = useBrand();
-  const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke' | 'creative'>('gt');
+  const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke' | 'canvas' | 'creative'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
   const [err, setErr] = useState('');
 
@@ -243,12 +244,16 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
         <button type="button" role="tab" aria-selected={view === 'gt'} className={view === 'gt' ? 'on' : ''} onClick={() => setView('gt')}>Giới thiệu</button>
         <button type="button" role="tab" aria-selected={view === 'video'} className={view === 'video' ? 'on' : ''} onClick={() => setView('video')}>Video</button>
         <button type="button" role="tab" aria-selected={view === 'them'} className={view === 'them' ? 'on' : ''} onClick={() => setView('them')}>Giới thiệu thêm</button>
-        {canManage ? <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Thiết kế banner</button> : null}
-        {canManage ? <button type="button" role="tab" aria-selected={view === 'creative'} className={view === 'creative' ? 'on' : ''} onClick={() => setView('creative')}>Creative Studio</button> : null}
+        {canManage ? <>
+          <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Banner cổ điển</button>
+          <button type="button" role="tab" aria-selected={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>Creative Studio · Canvas</button>
+          <button type="button" role="tab" aria-selected={view === 'creative'} className={view === 'creative' ? 'on' : ''} onClick={() => setView('creative')}>Thư viện ảnh nhà xe</button>
+        </> : null}
       </div>
 
-      {view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} />
-        : view === 'creative' && canManage ? <CompanyPhotoLibrary tenantId={tenantId} canManage={canManage} />
+      {view === 'creative' && canManage ? <CompanyPhotoLibrary tenantId={tenantId} canManage={canManage} />
+        : view === 'canvas' && canManage ? <BannerCanvasStudio tenantId={tenantId} />
+        : view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} />
         : view === 'video' ? <VideoTab tenantId={tenantId} canManage={canManage} />
         : view === 'them' ? <ExtraTab canEdit={canManage || !!facts?.can_edit} value={facts?.extra ?? ''} onSaved={() => void reload()} />
         : <>

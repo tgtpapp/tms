@@ -90,18 +90,36 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: 'Thư viện ảnh nhà xe' })).toBeVisible();
   for (const width of [412, 820, 1366]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('button', { name: 'Chọn tối đa 10 ảnh' })).toBeVisible();
+    const uploadButton = page.getByRole('button', { name: 'Chọn tối đa 10 ảnh' });
+    await expect(uploadButton).toBeVisible();
+    await uploadButton.scrollIntoViewIfNeeded();
     const layout = await page.evaluate(() => {
       const upload = document.querySelector<HTMLElement>('.cp-upload');
+      const button = upload?.querySelector<HTMLElement>('button');
+      const rect = (el: Element | null) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
       return {
         viewport: window.innerWidth,
         document: document.documentElement.scrollWidth,
         uploadRight: upload ? upload.getBoundingClientRect().right : 0,
+        button: rect(button),
+        overlays: Array.from(document.querySelectorAll<HTMLElement>('.ai-dock, .mtab-bar'))
+          .filter((el) => getComputedStyle(el).display !== 'none')
+          .map(rect),
       };
     });
     expect(layout.document, `Creative Studio tràn ngang ở ${width}px`).toBeLessThanOrEqual(width);
     expect(layout.uploadRight, `Khu tải ảnh tràn ngang ở ${width}px`).toBeLessThanOrEqual(width + 1);
-    await page.screenshot({ path: `test-results/creative-studio-${width}.png`, fullPage: true });
+    for (const overlay of layout.overlays) {
+      if (!layout.button || !overlay) continue;
+      const overlap = layout.button.left < overlay.right && layout.button.right > overlay.left
+        && layout.button.top < overlay.bottom && layout.button.bottom > overlay.top;
+      expect(overlap, `Nút tải ảnh bị lớp điều hướng/trợ lý che ở ${width}px`).toBe(false);
+    }
+    await page.screenshot({ path: `test-results/creative-studio-${width}.png` });
   }
   // Trả viewport về điện thoại để các bước E2E hiện hữu giữ nguyên điều kiện ban đầu.
   await page.setViewportSize({ width: 393, height: 852 });

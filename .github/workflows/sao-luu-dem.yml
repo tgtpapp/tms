@@ -68,6 +68,7 @@ jobs:
             fi
           done
           echo "STORAGE_BACKUP_DIR=$STORAGE_BACKUP_DIR" >> "$GITHUB_ENV"
+          echo "STORAGE_BACKUP_METADATA_FILE=$STORAGE_BACKUP_METADATA_FILE" >> "$GITHUB_ENV"
       - name: Đóng gói, kiểm SHA-256 và lưu tệp Storage vào Drive từng nhà xe
         env:
           PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}

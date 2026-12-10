@@ -35,6 +35,10 @@ create table public.marketing_events (
   check (cardinality(route_names) > 0)
 );
 
+alter table public.marketing_events drop constraint marketing_events_status_check;
+alter table public.marketing_events add constraint marketing_events_status_check
+  check (status in ('cho_duyet', 'da_duyet', 'bo_qua', 'het_han', 'da_tao_bai'));
+
 create index marketing_events_queue_idx
   on public.marketing_events (tenant_id, status, start_date);
 create index marketing_events_due_idx

@@ -1294,7 +1294,7 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
 .rep-sum { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .rep-sum b { font-size: 1.05rem; }
 @media (max-width: 900px) and (min-width: 721px) {
-  .rep-line { grid-template-columns: minmax(0, 1fr) 70px 64px 120px 110px 32px; gap: 8px; }
+  .rep-line { gap: 8px; }   /* máy tính bảng hẹp: cột co theo tỉ lệ ở khối 17 */
 }
 @media (max-width: 720px) {
   .rep-head { display: none; }
@@ -3296,3 +3296,21 @@ html[data-mode='dark'] .bd-form, html[data-mode='dark'] .bd-preview { box-shadow
   .bd-tpls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 380px) { .bd-tpls { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== 17. Ô nhập dữ liệu trong biểu mẫu: cùng một cột thì cùng một cỡ, cân đối trên điện thoại / máy tính bảng / máy tính.
+   Trước đây ô nhập co theo nội dung (ô ngày hẹp, ô chữ rộng, ô số rất hẹp) và ô "Ghi chú" đứng một mình bỏ trống nửa hàng. ===== */
+.modal-body .form :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']) { width: 100%; }
+.form .grid2 > .span2 { grid-column: 1 / -1; }
+/* Popup "wide": đủ rộng cho bảng hạng mục trên máy tính bảng / máy tính, vẫn chừa lề trên điện thoại */
+@media (min-width: 900px) { html .modal-back > .modal.modal.wide { max-width: min(920px, calc(100vw - 32px)); } }
+/* Hạng mục sửa chữa: cột co giãn theo tỉ lệ (nội dung rộng nhất), không để cột nội dung bị bóp còn vài chục px */
+.rep-line { grid-template-columns: minmax(0, 2.4fr) minmax(64px, .8fr) minmax(56px, .6fr) minmax(104px, 1.1fr) minmax(100px, 1fr) 36px; }
+/* Bảo hành: 3 cột đều (máy tính bảng / máy tính) · 2 cột (điện thoại lớn) · 1 cột (điện thoại nhỏ) */
+.rep-warranty { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.rep-warranty > p { margin-top: 2px; }
+@media (max-width: 720px) {
+  .rep-warranty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 4 ô phụ mỗi hạng mục (người thực hiện / hoàn thành / phụ tùng cũ / kết quả): 2 cột cho đủ rộng gõ */
+  .rep-sub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 460px) { .rep-warranty { grid-template-columns: minmax(0, 1fr); } }

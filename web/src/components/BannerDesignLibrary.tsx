@@ -36,8 +36,23 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
       if (!snap) { setMessage('Chưa có ảnh xem trước để lưu.'); return; }
       const id = crypto.randomUUID();
       const path = tenantId + '/' + id + '.png';
+      const uploadedPaths = [path];
+      const creativeAssets: Record<string, string> = {};
+
       const upload = await supabase.storage.from(BUCKET).upload(path, snap.png, { contentType: 'image/png', upsert: false });
       if (upload.error) throw upload.error;
+      for (const [name, blob] of Object.entries(snap.assets ?? {})) {
+        const assetPath = tenantId + '/' + id + '-' + name + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
+        const assetUpload = await supabase.storage.from(BUCKET).upload(assetPath, blob, {
+          contentType: blob.type || 'application/octet-stream', upsert: false,
+        });
+        if (assetUpload.error) {
+          await supabase.storage.from(BUCKET).remove(uploadedPaths);
+          throw assetUpload.error;
+        }
+        uploadedPaths.push(assetPath);
+        creativeAssets[name] = assetPath;
+      }
       const insert = await supabase.from('banner_designs').insert({
         id, tenant_id: tenantId, title: snap.title.trim().slice(0, 160) || 'Banner chưa đặt tên',
         template: snap.template, palette: snap.palette, design: { ...snap.design, creativeAssets }, image_path: path,

@@ -9,7 +9,7 @@ export interface UiCfg {
   den: 'compact' | 'std' | 'roomy'; rad: 'sm' | 'md' | 'lg'; menu: 'pin' | 'auto'; out: boolean; anim: boolean;
 }
 export const ACC = [
-  { id: 'goc', name: 'Mặc định', c: '#635bff' }, { id: 'sky', name: 'Xanh biển', c: '#0ea5e9' }, { id: 'blue', name: 'Xanh dương', c: '#2563eb' },
+  { id: 'goc', name: 'Mặc định', c: '#2563eb' }, { id: 'sky', name: 'Xanh biển', c: '#0ea5e9' }, { id: 'blue', name: 'Xanh dương', c: '#2563eb' },
   { id: 'violet', name: 'Tím', c: '#7c3aed' }, { id: 'teal', name: 'Ngọc lam', c: '#0d9488' }, { id: 'emerald', name: 'Lục bảo', c: '#059669' },
   { id: 'rose', name: 'Hồng', c: '#e11d48' }, { id: 'amber', name: 'Hổ phách', c: '#d97706' }, { id: 'gold', name: 'Vàng kim', c: '#b8892e' }, { id: 'slate', name: 'Than chì', c: '#475569' },
   { id: 'nhansu', name: 'Xanh đậm', c: '#2f5bea' },

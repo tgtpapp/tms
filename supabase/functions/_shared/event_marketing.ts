@@ -155,7 +155,7 @@ export async function researchGroundedEvents(
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             tools: [{ google_search: {} }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' },
+            generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
           }),
         });
         if (!response.ok) continue;

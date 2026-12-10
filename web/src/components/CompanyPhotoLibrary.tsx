@@ -59,9 +59,13 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
     setItems(rows);
     const paths = rows.flatMap((x) => [x.original_path, x.processed_path].filter((p): p is string => !!p));
     if (!paths.length) { setUrls({}); return; }
-    const signed = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
-    if (signed.error || !signed.data) throw signed.error ?? new Error('Không tạo được liên kết xem ảnh.');
-    const byPath = new Map(signed.data.map((x) => [x.path, x.signedUrl ?? '']));
+    const signedRows: { path: string | null; signedUrl: string | null }[] = [];
+    for (let i = 0; i < paths.length; i += 100) {
+      const signed = await supabase.storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100), 3600);
+      if (signed.error || !signed.data) throw signed.error ?? new Error('Không tạo được liên kết xem ảnh.');
+      signedRows.push(...signed.data);
+    }
+    const byPath = new Map(signedRows.map((x) => [x.path, x.signedUrl ?? '']));
     const next: Record<string, { original: string; processed: string }> = {};
     for (const row of rows) {
       next[row.id] = {
@@ -134,7 +138,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
           <h3>Thư viện ảnh nhà xe</h3>
           <p className="muted small">Lưu ảnh xe nhiều góc, văn phòng, bến bãi, nội thất, tiện ích và logo. Ảnh gốc không bị ghi đè.</p>
         </div>
-        <span className="cp-count">{items.length}/100</span>
+        <span className="cp-count">{items.length} ảnh</span>
       </div>
 
       {canManage ? (
@@ -145,12 +149,12 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
               {CATEGORIES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
             </select>
           </label>
-          <button type="button" className="btn primary" disabled={busy || items.length >= 100}
+          <button type="button" className="btn primary" disabled={busy}
             onClick={() => picker.current?.click()}>
             {busy ? 'Đang tải ảnh…' : 'Chọn tối đa 10 ảnh'}
           </button>
           <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
-            disabled={busy || items.length >= 100}
+            disabled={busy}
             onChange={(e) => { void uploadBatch(e.target.files); e.currentTarget.value = ''; }} />
           <p className="muted small cp-hint">JPG / PNG / WebP · tối đa 12 MiB mỗi ảnh · lưu riêng trong tài khoản nhà xe.</p>
         </div>

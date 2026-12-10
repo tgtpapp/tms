@@ -7,7 +7,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
-import { detectAiAnalysisIntent, detectAiResources, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
+import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -98,10 +98,22 @@ Deno.serve(async (req) => {
     // Quyền ai.data.view / ai.analyze phải có ở phạm vi toàn nhà xe; không nâng quyền chi nhánh/phòng vé.
     if (input.mode !== 'messenger') {
       const resources = detectAiResources(input.message);
-      if (resources.length && !permissions.includes('ai.data.view')) {
+      const analysisIntent = detectAiAnalysisIntent(input.message);
+      const historyText = (input.history ?? []).map((turn) => turn.text).join('\n');
+      const historyHasRestrictedData =
+        detectAiResources(historyText).length > 0 &&
+        (!permissions.includes('ai.data.view') || !hasAiResourcePermissions(historyText, permissions));
+      const historyHasRestrictedAnalysis =
+        detectAiAnalysisIntent(historyText) && !permissions.includes('ai.analyze');
+      // Không cho phép dùng câu trả lời cũ trong lịch sử để vượt quyền vừa bị thu hồi.
+      if (historyHasRestrictedData || historyHasRestrictedAnalysis) input.history = [];
+
+      if (analysisIntent && !permissions.includes('ai.analyze')) {
+        input.history = [];
+        input.trustedData = 'Người dùng chưa được cấp quyền Phân tích dữ liệu qua AI. Không thực hiện phân tích, so sánh, dự báo hoặc tổng hợp dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
+      } else if (resources.length && !permissions.includes('ai.data.view')) {
+        input.history = [];
         input.trustedData = 'Người dùng chưa được cấp quyền Tra cứu dữ liệu nhà xe qua AI. Không truy vấn, suy đoán hoặc tiết lộ dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
-      } else if (resources.length && detectAiAnalysisIntent(input.message) && !permissions.includes('ai.analyze')) {
-        input.trustedData = 'Người dùng được phép tra cứu nhưng chưa được cấp quyền Phân tích dữ liệu qua AI. Không thực hiện phân tích, so sánh, dự báo hoặc tổng hợp dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
       } else {
         input.trustedData = await loadAiBusinessContext(userClient, input.message, permissions);
       }

@@ -60,7 +60,7 @@ alter table public.fanpage_posts
 alter table public.fanpage_posts
   add constraint fanpage_posts_event_fk
   foreign key (tenant_id, event_id) references public.marketing_events (tenant_id, id) on delete set null (event_id);
-create index fanpage_posts_event_idx on public.fanpage_posts (tenant_id, event_id);
+create index fanpage_posts_event_idx on public.fanpage_posts (tenant_id, event_id) where event_id is not null;\ncreate unique index fanpage_posts_event_once_idx on public.fanpage_posts (tenant_id, event_id) where event_id is not null;
 
 create function public.review_marketing_event(p_event_id uuid, p_status text)
 returns void

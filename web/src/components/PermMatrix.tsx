@@ -56,6 +56,32 @@ export function PermMatrix({ catalog, value, onChange, allowed, inherited, readO
           ))}
         </tbody>
       </table>
+      <div className="item-head" style={{ marginTop: 18 }}>
+        <h3>Quyền trợ lý AI</h3>
+        <span className="small muted">Quyền tra cứu và phân tích dữ liệu chỉ có hiệu lực khi được cấp ở phạm vi toàn nhà xe; quyền module và RLS vẫn áp dụng.</span>
+      </div>
+      <div className="table-wrap">
+        <table className="plist perm-matrix">
+          <thead><tr><th>Chức năng AI</th><th className="c">Cấp quyền</th></tr></thead>
+          <tbody>
+            {([
+              ['ai.use', 'Sử dụng Hỏi AI'],
+              ['ai.data.view', 'Tra cứu dữ liệu nhà xe'],
+              ['ai.analyze', 'Phân tích, so sánh và tổng hợp dữ liệu'],
+            ] as [string, string][]).map(([code, label]) => (
+              <tr key={code}>
+                <td>{label}</td>
+                <td className={`c${inherited?.has(code) ? (on(code) ? ' inh' : ' deny') : on(code) && inherited ? ' own' : ''}`}
+                    title={inherited?.has(code) ? (on(code) ? 'Có từ nhóm' : 'Có từ nhóm nhưng đã bỏ riêng người này') : inherited && on(code) ? 'Quyền riêng' : !allowed(code) ? 'Bạn không có quyền này nên không cấp được' : ''}>
+                  {catalog.has(code)
+                    ? <input type="checkbox" aria-label={label} checked={on(code)} disabled={!can(code)} onChange={(e) => set([code], e.target.checked)} />
+                    : <span className="muted">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

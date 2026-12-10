@@ -1380,6 +1380,9 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
 .scc-bot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 24px calc(22px + env(safe-area-inset-bottom)); }
 .scc-side { display: flex; flex-direction: column; align-items: center; gap: 4px; justify-self: center; font-size: 24px; }
 .scc-side small { font-size: 12px; }
+.scc-auto { font-size: 12px !important; padding: 6px 10px; border-radius: 16px; background: rgba(255,255,255,.15); color: #cbd5e1 !important; }
+.scc-auto.on { background: rgba(45,212,191,.2); color: #2dd4bf !important; font-weight: 700; }
+.scc-hint { text-align: center; font-size: 13px; color: #cbd5e1; padding: 4px 12px 8px; min-height: 20px; }
 .scc-shut { width: 76px; height: 76px; border-radius: 50%; border: 5px solid #14b8a6 !important; background: #fff !important; box-shadow: 0 0 0 4px #000 inset; }
 .scc-shut:active { transform: scale(.94); }
 .scc-th { position: relative; width: 46px; height: 46px; border-radius: 8px; overflow: hidden; border: 2px solid #fff; display: block; }

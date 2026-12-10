@@ -522,6 +522,14 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
   const [last, setLast] = useState('');
   const [torch, setTorch] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null);
+  // Tự chụp: khung xanh (đã nhận diện được giấy) đứng yên liên tiếp vài nhịp là chụp luôn, không cần bấm nút
+  const [autoShot, setAutoShot] = useState(() => { try { return localStorage.getItem('scan.tuChup') !== '0'; } catch { return true; } });
+  const [hold, setHold] = useState(0);   // số nhịp khung đã ổn định (0 = chưa nhận diện được)
+  const autoRef = useRef(autoShot); autoRef.current = autoShot;
+  const shotRef = useRef<((auto?: boolean) => void) | null>(null);
+  const holdRef = useRef(0), prevQ = useRef<{ q: Quad; at: number } | null>(null);
+  const shotAt = useRef(0);   // lúc chụp gần nhất (nghỉ 1,6 s để không chụp liền 2 tấm cùng tờ giấy)
+  const needChange = useRef(false);   // vừa tự chụp: phải đưa tờ giấy ra / đổi tờ khác mới tự chụp tiếp
   const close = useCallback(() => { stream.current?.getTracks().forEach((t) => t.stop()); document.body.style.overflow = ''; onClose(start); }, [onClose, start]);
   useEffect(() => {
     let alive = true, timer = 0;
@@ -545,6 +553,17 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
             const dr = detectEx(sm), q = dr.q, k0 = sm.width / v.videoWidth, sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
             const ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
             const pts = q.map(([x, y]) => [ox + x / k0 * sc, oy + y / k0 * sc]);
+            // Tự chụp: khung xanh (đã nhận diện được giấy) đứng yên 3 nhịp liên tiếp → chụp luôn, không cần bấm nút
+            const now2 = Date.now(), pv = prevQ.current;
+            const same = !!pv && now2 - pv.at < 1200 && Math.max(...q.map(([x, y], i) => Math.hypot(x - pv.q[i]![0], y - pv.q[i]![1]))) < sm.width * 0.03;
+            holdRef.current = dr.ok && q.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)) && same ? holdRef.current + 1 : 0;
+            if (holdRef.current === 0) needChange.current = false;   // khung đổi / mất khung: cho phép chụp lại
+            prevQ.current = { q, at: now2 }; setHold(holdRef.current);
+            if (autoRef.current && holdRef.current >= 3 && !needChange.current && now2 - shotAt.current > 1600) {
+              shotAt.current = now2; holdRef.current = 0; needChange.current = true;   // chụp xong: phải đổi cảnh mới chụp tấm nữa
+              try { navigator.vibrate?.(15); } catch { /* máy không rung */ }
+              shotRef.current?.();
+            }
             g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x!, y!) : g.moveTo(x!, y!))); g.closePath();
             // dò kém: khung màu cam (chưa chắc mép giấy)
             g.fillStyle = dr.ok ? 'rgba(20,184,166,.18)' : 'rgba(245,158,11,.22)'; g.fill(); g.lineWidth = 3; g.strokeStyle = dr.ok ? '#14b8a6' : '#f59e0b'; g.stroke();
@@ -556,16 +575,19 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
     }, (e: Error) => { toast('error', `Không mở được camera: ${e.name === 'NotAllowedError' ? 'bạn chưa cho phép dùng camera' : e.message}. Dùng nút Chọn ảnh có sẵn.`); close(); });
     return () => { alive = false; clearTimeout(timer); stream.current?.getTracks().forEach((t) => t.stop()); document.body.style.overflow = ''; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  function shot() {
+  function shot(manual = true) {
     const v = video.current; if (!v?.videoWidth) return;
+    if (manual) shotAt.current = Date.now();   // bấm tay thì cũng nghỉ 1,6 s trước lần tự chụp kế tiếp
     const f = cv(v.videoWidth, v.videoHeight); f.getContext('2d')!.drawImage(v, 0, 0);
     const fl = flash.current; if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
     try { navigator.vibrate?.(30); } catch { /* máy không rung */ }
     const c = fit(f, MAX);
     const auto = mode === 'don';
     onShot(c, auto); setCount((x) => x + 1); setLast(fit(c, 120).toDataURL('image/jpeg', 0.7));
+    if (!manual) toast('ok', 'Đã tự chụp khi khung nhận diện được tờ giấy');
     if (mode === 'don' && !auto) close();   // Đơn: giữ máy mở để chụp tiếp tài liệu sau (đã tự lưu, dò kém thì vẫn hiện để sửa)
   }
+  shotRef.current = () => shot(false);   // gọi từ vòng dò: không tính là bấm tay
   async function toggleTorch() {
     const tr = stream.current?.getVideoTracks()[0]; if (!tr) return;
     try { await tr.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] }); setTorch(!torch); } catch { toast('error', 'Máy này không bật được đèn flash từ trình duyệt'); }
@@ -575,10 +597,19 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
       <div className="scc-top">
         <button type="button" aria-label="Đóng máy quét" onClick={close}>✕</button><span className="grow" />
         <span className="scc-pill">{aiMode === 'auto' ? '🤖 Tự động' : '✋ Thủ công'}</span>
+        <button type="button" className={autoShot ? 'scc-auto on' : 'scc-auto'} aria-pressed={autoShot}
+                aria-label={autoShot ? 'Tắt tự chụp khi nhận diện được' : 'Bật tự chụp khi nhận diện được'}
+                title="Tự chụp khi khung nhận diện được tờ giấy"
+                onClick={() => { const v = !autoShot; setAutoShot(v); try { localStorage.setItem('scan.tuChup', v ? '1' : '0'); } catch { /* không lưu được: bỏ qua */ } holdRef.current = 0; prevQ.current = null; }}>
+          ⚡ Tự chụp {autoShot ? 'BẬT' : 'TẮT'}
+        </button>
         <button type="button" aria-label="Đèn flash" className={torch ? 'on' : ''} onClick={() => void toggleTorch()}>⚡</button>
       </div>
       <div className="scc-view"><video ref={video} playsInline muted autoPlay /><canvas ref={ov} className="scc-ov" /><div ref={flash} className="scc-flash" /></div>
       <div className="scc-modes">{([['don', 'Đơn'], ['loat', 'Hàng loạt']] as const).map(([k, l]) => <button key={k} type="button" className={mode === k ? 'on' : ''} onClick={() => onMode(k)}>{l}</button>)}</div>
+      {autoShot && <div className="scc-hint" role="status" aria-live="polite">
+        {hold >= 3 ? '📸 Đang chụp…' : hold > 0 ? 'Giữ yên, sắp tự chụp…' : 'Đưa tờ giấy vào khung — nhận diện được là tự chụp'}
+      </div>}
       <div className="scc-bot">
         <button type="button" className="scc-side" onClick={() => fileIn.current?.click()}><span aria-hidden="true">🖼</span><small>Nhập ảnh</small></button>
         <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={async (e) => {
@@ -586,7 +617,7 @@ function Camera({ mode, onMode, aiMode, onShot, onClose, start }: { mode: string
           for (const f of fs) { try { const c = await loadImage(f); onShot(c); setCount((x) => x + 1); setLast(fit(c, 120).toDataURL('image/jpeg', 0.7)); } catch { /* bỏ ảnh lỗi */ } }
           if (mode === 'don' && fs.length) close();
         }} />
-        <button type="button" className="scc-shut" aria-label="Chụp" onClick={shot} />
+        <button type="button" className="scc-shut" aria-label="Chụp" onClick={() => shot()} />
         <button type="button" className="scc-side" style={{ visibility: count ? 'visible' : 'hidden' }} onClick={close}>
           <span className="scc-th">{last && <img src={last} alt="" />}<b>{count}</b></span><small>Xong</small>
         </button>

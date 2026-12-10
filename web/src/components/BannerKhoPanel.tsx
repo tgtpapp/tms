@@ -59,17 +59,39 @@ export function BannerKhoPanel({ tenantId, rows, onChanged, onClose }: {
       setBusy('Đang tải lên…');
       const up = await supabase.storage.from(KHO_BUCKET).upload(path, blob, { contentType: 'image/webp', upsert: false });
       if (up.error) throw up.error;
-      const ins = await supabase.from('banner_kho').insert({
-        tenant_id: tenantId, slot: nextSlot, storage_path: path, is_active: true, removed: false });
-      if (ins.error) throw ins.error;
-      if (replaceSlot) {
-        // Ảnh gốc có thể chưa có dòng trong kho: upsert để tắt; ảnh tải lên thì cập nhật dòng sẵn có
-        const off = replaceSlot <= BUILTIN_SLOTS.length
-          ? await supabase.from('banner_kho').upsert(
-              { tenant_id: tenantId, slot: replaceSlot, storage_path: null, is_active: false, removed: false },
-              { onConflict: 'tenant_id,slot' })
-          : await supabase.from('banner_kho').update({ is_active: false }).eq('tenant_id', tenantId).eq('slot', replaceSlot);
-        if (off.error) throw off.error;
+      let inserted = false;
+      try {
+        const ins = await supabase.from('banner_kho').insert({
+          tenant_id: tenantId, slot: nextSlot, storage_path: path, is_active: true, removed: false });
+        if (ins.error) throw ins.error;
+        inserted = true;
+        if (replaceSlot) {
+          // Ảnh gốc có thể chưa có dòng trong kho: upsert để tắt; ảnh tải lên thì cập nhật dòng sẵn có
+          const off = replaceSlot <= BUILTIN_SLOTS.length
+            ? await supabase.from('banner_kho').upsert(
+                { tenant_id: tenantId, slot: replaceSlot, storage_path: null, is_active: false, removed: false },
+                { onConflict: 'tenant_id,slot' })
+            : await supabase.from('banner_kho').update({ is_active: false }).eq('tenant_id', tenantId).eq('slot', replaceSlot);
+          if (off.error) throw off.error;
+        }
+      } catch (e) {
+        const cleanupErrors: string[] = [];
+        let removeUploadedFile = !inserted;
+        if (inserted) {
+          const row = await supabase.from('banner_kho').delete().eq('tenant_id', tenantId).eq('slot', nextSlot);
+          if (row.error) {
+            // Giữ tệp nếu bản ghi vẫn còn, tránh để ảnh đang bật trỏ tới một tệp đã bị xóa.
+            cleanupErrors.push(`không xóa được bản ghi ảnh mới (đã giữ tệp để tránh liên kết bị hỏng): ${errMsg(row.error)}`);
+          } else {
+            removeUploadedFile = true;
+          }
+        }
+        if (removeUploadedFile) {
+          const file = await supabase.storage.from(KHO_BUCKET).remove([path]);
+          if (file.error) cleanupErrors.push(`không dọn được tệp ảnh mới: ${errMsg(file.error)}`);
+        }
+        if (cleanupErrors.length) throw new Error(`${errMsg(e)}. Cần kiểm tra dọn dẹp: ${cleanupErrors.join('; ')}`);
+        throw e;
       }
     });
   }

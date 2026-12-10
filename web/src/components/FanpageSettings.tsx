@@ -130,6 +130,47 @@ function clearDraft<V>(set: Dispatch<SetStateAction<Record<string, V>>>, id: str
 
 const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi');
 
+  const [postView, setPostView] = useState<'calendar' | 'list'>('calendar');
+  const groupedPosts = posts.reduce<Record<string, Post[]>>((groups, post) => {
+    const day = toVnInput(post.scheduled_for).slice(0, 10);
+    (groups[day] ??= []).push(post);
+    return groups;
+  }, {});
+  const postDays = Object.keys(groupedPosts).sort();
+  const renderPost = (p: Post) => {
+    const d = draftOf(p);
+    const editable = canEdit && (p.status === 'nhap' || p.status === 'da_duyet' || p.status === 'loi');
+    return (
+      <li key={p.id} className="item small">
+        <div className="item-head">
+          <span>{p.kind === 'tuan' ? 'Bài tuần' : 'Bài soạn tay'}{p.kind === 'tuan' ? (p.soan_boi === 'ai' ? ' (AI soạn, cần duyệt)' : ' (bài mẫu)') : ''} · {toVnInput(p.scheduled_for).replace('T', ' ')} · {p.photos.length} ảnh</span>
+          <span className={`badge ${p.status === 'loi' ? 'locked' : p.status === 'da_dang' ? '' : 'warn-badge'}`}>{POST_STATUS[p.status] ?? p.status}</span>
+        </div>
+        {editable ? (
+          <>
+            <textarea rows={6} maxLength={2000} value={d.content} onChange={(e) => setDraft(p, { content: e.target.value })} />
+            <input type="datetime-local" value={d.when} onChange={(e) => setDraft(p, { when: e.target.value })} />
+            {p.error && <p className="small muted">Lỗi: {p.error}</p>}
+            <div className="actions">
+              <button className="btn small primary" disabled={busy} onClick={() => void run(async () => {
+                await savePost(p, d.content, d.when, true);
+                clearDraft(setDrafts, p.id);
+              }, 'Đã duyệt bài')}>Duyệt</button>
+              <button className="btn small" disabled={busy} onClick={() => void run(async () => {
+                await savePost(p, d.content, d.when, false);
+                clearDraft(setDrafts, p.id);
+              }, 'Đã lưu nháp')}>Lưu nháp</button>
+              <button className="btn small link" disabled={busy} onClick={() => void run(() => rpc('skip_fanpage_post', { p_id: p.id }), 'Đã bỏ bài')}>Bỏ qua</button>
+            </div>
+          </>
+        ) : (
+          <p style={{ whiteSpace: 'pre-wrap' }}>{p.content}</p>
+        )}
+      </li>
+    );
+  };
+
+
   return (
     <section className="card form">
       <h2>Fanpage Facebook</h2>
@@ -229,41 +270,26 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
               })}>Gửi ngay</button>
             </div>
           )}
-          {posts.length === 0 && <p className="muted">Chưa có bài.</p>}
-          <ul className="list">
-            {posts.map((p) => {
-              const d = draftOf(p);
-              const editable = canEdit && (p.status === 'nhap' || p.status === 'da_duyet' || p.status === 'loi');
-              return (
-                <li key={p.id} className="item small">
-                  <div className="item-head">
-                    <span>{p.kind === 'tuan' ? 'Bài tuần' : 'Bài soạn tay'}{p.kind === 'tuan' ? (p.soan_boi === 'ai' ? ' (AI soạn, cần duyệt)' : ' (bài mẫu)') : ''} · {toVnInput(p.scheduled_for).replace('T', ' ')} · {p.photos.length} ảnh</span>
-                    <span className={`badge ${p.status === 'loi' ? 'locked' : p.status === 'da_dang' ? '' : 'warn-badge'}`}>{POST_STATUS[p.status] ?? p.status}</span>
-                  </div>
-                  {editable ? (
-                    <>
-                      <textarea rows={6} maxLength={2000} value={d.content} onChange={(e) => setDraft(p, { content: e.target.value })} />
-                      <input type="datetime-local" value={d.when} onChange={(e) => setDraft(p, { when: e.target.value })} />
-                      {p.error && <p className="small muted">Lỗi: {p.error}</p>}
-                      <div className="actions">
-                        <button className="btn small primary" disabled={busy} onClick={() => void run(async () => {
-                          await savePost(p, d.content, d.when, true);
-                          clearDraft(setDrafts, p.id);
-                        }, 'Đã duyệt bài')}>Duyệt</button>
-                        <button className="btn small" disabled={busy} onClick={() => void run(async () => {
-                          await savePost(p, d.content, d.when, false);
-                          clearDraft(setDrafts, p.id);
-                        }, 'Đã lưu nháp')}>Lưu nháp</button>
-                        <button className="btn small link" disabled={busy} onClick={() => void run(() => rpc('skip_fanpage_post', { p_id: p.id }), 'Đã bỏ bài')}>Bỏ qua</button>
-                      </div>
-                    </>
-                  ) : (
-                    <p style={{ whiteSpace: 'pre-wrap' }}>{p.content}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {posts.length === 0 ? <p className="muted">Chưa có bài.</p> : (
+            <>
+              <div className="actions" role="group" aria-label="Cách xem lịch bài đăng">
+                <button type="button" className={postView === 'calendar' ? 'btn small primary' : 'btn small'} aria-pressed={postView === 'calendar'} onClick={() => setPostView('calendar')}>Lịch đăng</button>
+                <button type="button" className={postView === 'list' ? 'btn small primary' : 'btn small'} aria-pressed={postView === 'list'} onClick={() => setPostView('list')}>Danh sách</button>
+              </div>
+              {postView === 'calendar' ? (
+                <div className="list">
+                  {postDays.map((day) => (
+                    <section key={day} className="item">
+                      <h4>{new Date(`${day}T00:00:00+07:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' })}</h4>
+                      <ul className="list">{groupedPosts[day]!.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for)).map(renderPost)}</ul>
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <ul className="list">{[...posts].sort((a, b) => b.scheduled_for.localeCompare(a.scheduled_for)).map(renderPost)}</ul>
+              )}
+            </>
+          )}
 
           {canEdit && (
             <>

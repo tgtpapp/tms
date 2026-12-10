@@ -5,18 +5,18 @@ export const DESIGN_W = 1200;
 export const DESIGN_H = 750;
 
 export const TEMPLATES = [
-  { id: 'gioi_thieu', name: 'Giới thiệu nhà xe' },
-  { id: 'tuyen', name: 'Quảng cáo tuyến vận tải' },
-  { id: 'phuong_tien', name: 'Giới thiệu phương tiện' },
-  { id: 'lich_chay', name: 'Thông báo lịch chạy' },
-  { id: 'chao_ngay', name: 'Chào ngày mới' },
-  { id: 'dich_vu', name: 'Quảng bá dịch vụ vận chuyển' },
-  { id: 'su_kien', name: 'Theo lễ, Tết và sự kiện' },
-  { id: 'cinematic', name: 'Điện ảnh – toàn cảnh' },
-  { id: 'split', name: 'Ảnh lớn – nội dung nổi bật' },
-  { id: 'minimal', name: 'Tối giản cao cấp' },
-  { id: 'premium', name: 'Thương hiệu sang trọng' },
-  { id: 'promo', name: 'Quảng bá dịch vụ nổi bật' },
+  { id: 'gioi_thieu', name: 'Giới thiệu nhà xe', description: 'Nhận diện thương hiệu, logo và thông điệp chính' },
+  { id: 'tuyen', name: 'Quảng cáo tuyến vận tải', description: 'Làm nổi bật điểm đi, điểm đến và tuyến xe' },
+  { id: 'phuong_tien', name: 'Giới thiệu phương tiện', description: 'Tập trung hình ảnh xe và thông tin phương tiện' },
+  { id: 'lich_chay', name: 'Thông báo lịch chạy', description: 'Thông tin tuyến, lịch và giờ khởi hành' },
+  { id: 'chao_ngay', name: 'Chào ngày mới', description: 'Lời chúc hằng ngày, thay đổi theo ngày' },
+  { id: 'dich_vu', name: 'Quảng bá dịch vụ vận chuyển', description: 'Trình bày các tiện ích và dịch vụ nhà xe' },
+  { id: 'su_kien', name: 'Theo lễ, Tết và sự kiện', description: 'Banner theo mùa, dịp lễ và chương trình đặc biệt' },
+  { id: 'cinematic', name: 'Điện ảnh – toàn cảnh', description: 'Ảnh nền tràn khung, chữ phong cách điện ảnh' },
+  { id: 'split', name: 'Ảnh lớn – nội dung nổi bật', description: 'Bố cục chia đôi, ảnh xe là điểm nhấn' },
+  { id: 'minimal', name: 'Tối giản cao cấp', description: 'Nhiều khoảng thở, tinh gọn và hiện đại' },
+  { id: 'premium', name: 'Thương hiệu sang trọng', description: 'Khung viền cao cấp, tôn vinh thương hiệu' },
+  { id: 'promo', name: 'Quảng bá dịch vụ nổi bật', description: 'Thẻ nội dung nổi bật, phù hợp ưu đãi' },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -186,9 +186,10 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, W, 400);
       ctx.fillStyle = 'rgba(0,0,0,.22)';
       ctx.fillRect(0, 400, W, H - 400);
-      para(ctx, 'TUYẾN VẬN TẢI', 60, 430, 1080, 30, 700, p.accent);
-      para(ctx, s.route.trim() || heading, 60, 478, 1080, 64, 800, p.ink, 'left', 1.15);
-      if (s.slogan.trim()) para(ctx, s.slogan, 60, 600, 1080, 28, 500, p.ink);
+      para(ctx, 'TUYẾN VẬN TẢI', 60, 420, 1080, 28, 700, p.accent);
+      let y = para(ctx, heading, 60, 466, 1080, 58, 800, p.ink, 'left', 1.12);
+      if (s.route.trim()) y = para(ctx, s.route, 60, Math.max(548, y + 14), 1080, 36, 700, p.accent);
+      if (s.slogan.trim()) para(ctx, s.slogan, 60, Math.max(604, y + 12), 1080, 26, 500, p.ink);
       bottom(p.ink, 'left', 60);
       break;
     }
@@ -213,8 +214,9 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
     case 'lich_chay': {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, 520, H);
       para(ctx, 'LỊCH CHẠY', 580, 70, 580, 34, 800, p.accent);
-      let y = para(ctx, s.route.trim() || heading, 580, 120, 580, 54, 800, p.ink, 'left', 1.15);
-      if (s.slogan.trim()) para(ctx, s.slogan, 580, y + 30, 580, 34, 500, p.ink);
+      let y = para(ctx, heading, 580, 120, 580, 54, 800, p.ink, 'left', 1.12);
+      if (s.route.trim()) y = para(ctx, 'Tuyến: ' + s.route, 580, y + 24, 580, 32, 700, p.accent);
+      if (s.slogan.trim()) para(ctx, s.slogan, 580, y + 24, 580, 30, 500, p.ink);
       bottom(p.ink, 'left', 580);
       break;
     }
@@ -222,7 +224,7 @@ export function drawDesign(ctx: CanvasRenderingContext2D, s: DesignSpec): void {
       if (s.photo) drawCover(ctx, s.photo, 0, 0, W, H);
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       ctx.fillRect(0, 0, W, H);
-      para(ctx, 'CHÀO NGÀY MỚI', 600, 200, 1080, 84, 800, p.ink, 'center');
+      para(ctx, heading, 600, 200, 1080, 84, 800, p.ink, 'center');
       para(ctx, ddmmyyyy(s.day), 600, 330, 1080, 50, 700, p.accent, 'center');
       para(ctx, s.slogan, 600, 420, 960, 36, 500, p.ink, 'center');
       drawLogo(ctx, s.logo, 56, 40, 96);

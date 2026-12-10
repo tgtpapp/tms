@@ -14,12 +14,21 @@ jobs:
     timeout-minutes: 60
     env:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       # Mã project + vùng Supabase (công khai). Đổi máy chủ: sửa 2 dòng này.
       SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
       SUPABASE_REGION: ap-southeast-1
+      SUPABASE_CLI_VERSION: 3.2.0
     steps:
       - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Kiểm tra quyền sao lưu Storage
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Thiếu secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          supabase --version
       - name: Kết nối database (Session pooler, IPv4)
         run: |
           [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "Thiếu secret SUPABASE_DB_PASSWORD"; exit 1; }
@@ -37,6 +46,33 @@ jobs:
         run: |
           pip install --quiet 'psycopg[binary]'
           python3 .github/scripts/sao_luu_dem.py
+      - name: Tải tệp từ 4 bucket riêng tư
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export STORAGE_BACKUP_DIR="$RUNNER_TEMP/tms-storage"
+          export STORAGE_BACKUP_METADATA_FILE="$RUNNER_TEMP/storage-metadata-before.json"
+          mkdir -p "$STORAGE_BACKUP_DIR"
+          # Snapshot danh sách object trước khi tải để phát hiện thay đổi đồng thời,
+          # kể cả trường hợp tệp mới có cùng dung lượng với bản cũ.
+          psql -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'updated_at', updated_at, 'size', metadata->>'size') order by bucket_id, name), '[]'::json)::text from storage.objects where bucket_id = any(array['banner-designs','banner-kho','giay-to','gioi-thieu'])" > "$STORAGE_BACKUP_METADATA_FILE"
+          for bucket in banner-designs banner-kho giay-to gioi-thieu; do
+            count=$(psql -tAc "select count(*) from storage.objects where bucket_id = '$bucket'" | tr -d '[:space:]')
+            mkdir -p "$STORAGE_BACKUP_DIR/$bucket"
+            if [ "${count:-0}" -gt 0 ]; then
+              echo "Đang tải bucket $bucket ($count object)"
+              supabase storage cp -r "ss://$bucket" "$STORAGE_BACKUP_DIR/$bucket" --experimental --remote="$SUPABASE_PROJECT_REF"
+            else
+              echo "Bucket $bucket hiện trống"
+            fi
+          done
+          echo "STORAGE_BACKUP_DIR=$STORAGE_BACKUP_DIR" >> "$GITHUB_ENV"
+          echo "STORAGE_BACKUP_METADATA_FILE=$STORAGE_BACKUP_METADATA_FILE" >> "$GITHUB_ENV"
+      - name: Đóng gói, kiểm SHA-256 và lưu tệp Storage vào Drive từng nhà xe
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: python3 .github/scripts/sao_luu_storage.py
       - name: Sao chép toàn hệ thống sang Neon (dự phòng khi Supabase hỏng)
         if: always()
         env:
@@ -73,12 +109,65 @@ jobs:
             -c "insert into auth.users select * from u on conflict (id) do update set email = excluded.email, phone = excluded.phone"
           pg_restore --clean --if-exists --no-owner --no-privileges -d "$NEON_DATABASE_URL" db.dump > restore.log 2>&1 || true
           echo "Số lỗi bỏ qua khi chép (tiện ích chỉ có ở Supabase như pg_cron): $(grep -c 'error:' restore.log || true)"
-          # Đối chiếu số dòng các bảng chính
-          bad=0
-          for t in tenants app_users staff_members vehicles trips bookings seat_inventory ledger_transactions ledger_lines shipments documents; do
-            a=$(psql -tAc "select count(*) from public.$t"); b=$(psql "$NEON_DATABASE_URL" -tAc "select count(*) from public.$t" 2>/dev/null || echo "?")
-            echo "$t: Supabase $a · Neon $b"; [ "$a" = "$b" ] || bad=1
-          done
+          # In chẩn đoán đã lược DETAIL/CONTEXT (có thể chứa dữ liệu hàng), không để lỗi bị bỏ qua mà không rõ nguyên nhân.
+          if grep -qi 'error:' restore.log; then
+            echo "::warning::Chi tiết lỗi pg_restore (đã lược dữ liệu nhạy cảm):"
+            grep -i 'error:' restore.log | sed -E 's/DETAIL:.*//I; s/CONTEXT:.*//I; s/(postgres(ql)?:\/\/)[^ ]+/\1[redacted]/g' | head -20
+          fi
+          # Đối chiếu số dòng TẤT CẢ bảng thường / partition gốc trong public và app.
+          # Dùng cùng danh sách bảng từ Supabase; bảng thiếu hoặc lỗi đọc ở Neon đều làm lần sao lưu thất bại.
+          if python3 - <<'PY'
+          import os
+          import sys
+          import psycopg
+          from psycopg import sql
+
+          source = psycopg.connect("", autocommit=True)
+          target = psycopg.connect(os.environ["NEON_DATABASE_URL"], autocommit=True)
+          try:
+              with source.cursor() as cur:
+                  cur.execute("""
+                      select n.nspname, c.relname
+                      from pg_class c
+                      join pg_namespace n on n.oid = c.relnamespace
+                      where n.nspname in ('public', 'app')
+                        and c.relkind in ('r', 'p')
+                        and not c.relispartition
+                      order by n.nspname, c.relname
+                  """)
+                  tables = cur.fetchall()
+
+              mismatches = []
+              for schema, table in tables:
+                  query = sql.SQL("select count(*) from {}.{}").format(
+                      sql.Identifier(schema), sql.Identifier(table)
+                  )
+                  try:
+                      with source.cursor() as cur:
+                          cur.execute(query)
+                          expected = cur.fetchone()[0]
+                      with target.cursor() as cur:
+                          cur.execute(query)
+                          actual = cur.fetchone()[0]
+                  except Exception as exc:
+                      mismatches.append((f"{schema}.{table}", "lỗi đọc " + type(exc).__name__))
+                      continue
+                  if expected != actual:
+                      mismatches.append((f"{schema}.{table}", f"Supabase={expected}, Neon={actual}"))
+
+              print(f"Đã đối chiếu {len(tables)} bảng public/app; số bảng lệch hoặc không đọc được: {len(mismatches)}")
+              for name, detail in mismatches:
+                  print(f"::error::{name}: {detail}")
+              sys.exit(1 if mismatches else 0)
+          finally:
+              source.close()
+              target.close()
+          PY
+          then
+            bad=0
+          else
+            bad=1
+          fi
           rm -f db.dump users.csv
           # Ghi dung lượng bản dự phòng Neon + kết quả đối chiếu (Cấu hình → Dung lượng hiện thanh sức khỏe)
           n=$(psql "$NEON_DATABASE_URL" -tAc "select pg_database_size(current_database())" 2>/dev/null || echo 0)

@@ -816,9 +816,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // In nhiệt như app cũ: lề 0 (không in ngày giờ / địa chỉ web), khổ 80mm, chiều dài vừa đúng nội dung phiếu, mỗi phiếu 1 trang
   await expect(page.getByText(/^Dài dự kiến:/)).toBeVisible();
   await page.getByRole('button', { name: 'In lại' }).click();
-  const pg = await page.evaluate(() => [...document.querySelectorAll('style')].map((x) => x.textContent ?? '').join('').match(/@page tpg0\{size:80mm (\d+)mm;margin:0\}/));
-  expect(pg).not.toBeNull();
-  const len = Number(pg![1]);
+  const pages = await page.evaluate(() => [...document.querySelectorAll('style')]
+    .flatMap((x) => [...(x.textContent ?? '').matchAll(/@page tpg0\{size:80mm (\d+)mm;margin:0\}/g)]));
+  expect(pages.length).toBeGreaterThan(0);
+  // Sau lần in tự động và bấm "In lại", có thể còn rule cũ nếu môi trường test giả lập window.print.
+  // PDF dùng rule mới nhất, vì vậy so sánh với @page cuối cùng thay vì rule đầu tiên.
+  const len = Number(pages.at(-1)![1]);
   expect(len).toBeGreaterThan(40);
   expect(len).toBeLessThan(250);                                  // không kéo giấy dài cố định
   // page.pdf() và nút "In lại" (window.print) có thể đưa viewport về 1280px (CI đo: sau đó sidebar hiện, thanh tab dưới đáy ẩn).

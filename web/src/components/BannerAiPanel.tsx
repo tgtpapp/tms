@@ -18,21 +18,28 @@ export function BannerAiPanel({ tenantId, onChanged, onClose }: { tenantId: stri
 
   const load = useCallback(async () => {
     const [st, lg] = await Promise.all([
-      supabase.from('banner_settings').select('ai_enabled, ai_monthly_cap').eq('tenant_id', tenantId).maybeSingle(),
+      supabase.rpc('banner_ai_settings_get', { p_tenant_id: tenantId }),
       supabase.from('banner_ai_log').select('id, created_at, status, run_by, slot, reason').eq('tenant_id', tenantId)
         .order('created_at', { ascending: false }).limit(10),
     ]);
-    setEnabled(!!st.data?.ai_enabled);
-    setCap(Number(st.data?.ai_monthly_cap ?? 30));
+    if (st.error) throw st.error;
+    if (lg.error) throw lg.error;
+    const settings = Array.isArray(st.data) ? st.data[0] : st.data;
+    setEnabled(!!settings?.ai_enabled);
+    setCap(Number(settings?.ai_monthly_cap ?? 30));
     setLogs((lg.data ?? []) as LogRow[]);
   }, [tenantId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load().catch((e) => setMsg(errMsg(e))); }, [load]);
 
   async function save(patch: { ai_enabled?: boolean; ai_monthly_cap?: number }) {
     setBusy('Đang lưu…'); setMsg('');
     try {
-      const r = await supabase.from('banner_settings').upsert({ tenant_id: tenantId, ...patch }, { onConflict: 'tenant_id' });
+      const r = await supabase.rpc('banner_ai_settings_set', {
+        p_tenant_id: tenantId,
+        p_ai_enabled: patch.ai_enabled ?? null,
+        p_ai_monthly_cap: patch.ai_monthly_cap ?? null,
+      });
       if (r.error) throw r.error;
       setMsg('Đã lưu.');
       await load();
@@ -56,6 +63,7 @@ export function BannerAiPanel({ tenantId, onChanged, onClose }: { tenantId: stri
   return (
     <Modal title="Ảnh AI cho banner" onClose={onClose}>
       <p className="muted small">Mỗi 24 giờ (03:00 giờ VN) hệ thống tạo 1 ảnh minh họa nếu đang bật. Giữ 10 ảnh AI gần nhất trong kho.</p>
+      <p className="muted small">Lưu ý: cần quản trị viên cấu hình nhà cung cấp AI ở máy chủ trước khi bật. Nếu chưa có cấu hình, hệ thống ghi lỗi vào nhật ký và không tạo ảnh giả.</p>
       <label className="bn-ai-row">
         <input type="checkbox" checked={enabled} disabled={!!busy} onChange={(e) => void save({ ai_enabled: e.target.checked })} />
         Tự tạo ảnh AI mỗi ngày

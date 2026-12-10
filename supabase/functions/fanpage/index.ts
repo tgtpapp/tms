@@ -477,42 +477,73 @@ function eventKey(title: string, date: string, province: string): string {
 
 /** Tìm sự kiện trước 7 ngày trên địa bàn tuyến; chỉ lưu ý tưởng chờ duyệt, không tự đăng bài/ảnh. */
 async function researchMarketingEvents(tenant: string, now = new Date()): Promise<{ found: number; saved: number; reason?: string }> {
-  const routes = await servedRoutes(tenant);
-  if (!routes.length) return { found: 0, saved: 0, reason: 'Chưa khai báo tỉnh/thành tại các điểm dừng của tuyến đang hoạt động' };
-  const result = await researchGroundedEvents(aiProviders(), routes, now);
-  if (!result) return { found: 0, saved: 0, reason: 'Chưa có Gemini Search grounding khả dụng; chưa thể xác minh sự kiện trên web' };
-  if (!result.events.length) return { found: 0, saved: 0, reason: 'Không tìm thấy sự kiện phù hợp có nguồn xác minh trong khoảng 7–14 ngày tới' };
-  const info = await tenantInfo(tenant);
-  const rows = result.events.map((e) => {
-    const routeText = e.route_names.slice(0, 3).join(', ');
-    const dateText = e.end_date && e.end_date !== e.start_date
-      ? `từ ngày ${e.start_date} đến ${e.end_date}` : `ngày ${e.start_date}`;
-    const hotline = info.hotline ? ` Hotline tư vấn: ${info.hotline}.` : '';
-    return {
-      tenant_id: tenant,
-      event_key: eventKey(e.title, e.start_date, e.province),
-      title: e.title,
-      summary: e.summary,
-      start_date: e.start_date,
-      end_date: e.end_date,
-      province: e.province,
-      venue: e.venue,
-      source_name: e.source_name,
-      source_url: e.source_url,
-      route_ids: e.route_ids,
-      route_names: e.route_names,
-      search_queries: result.queries,
-      research_provider: result.provider,
-      research_due_on: e.research_due_on,
-      demand_analysis: `Sự kiện diễn ra tại ${e.province}, trùng địa bàn phục vụ của ${e.route_names.length} tuyến: ${routeText}. Đây là cơ hội tiếp cận khách có nhu cầu di chuyển đến/khu vực sự kiện; chưa có dữ liệu lượng khách nên không dự báo số khách hoặc doanh thu.`,
-      post_idea: `Thông báo lịch sự kiện ${e.title}, gợi ý khách chủ động hỏi lịch xe trên tuyến ${routeText}; nhấn mạnh việc xác nhận giờ và chỗ với nhà xe trước khi đi.`,
-      post_draft: `${info.name} cập nhật: ${e.title} tại ${e.venue || e.province}, ${dateText}. Quý khách có nhu cầu di chuyển trên tuyến ${routeText} vui lòng liên hệ nhà xe để được tư vấn lịch chạy và chỗ còn trống trước khi khởi hành.${hotline}`,
-      banner_brief: `Ý tưởng banner (chưa tạo ảnh): chủ đề ${e.title}; hình ảnh nhận diện địa phương ${e.province}; bố cục rõ ngày tổ chức ${e.start_date}, tuyến liên quan ${routeText}; giữ nguyên logo và thông tin thương hiệu của nhà xe.`,
-    };
-  });
-  const saved = await db.from('marketing_events').upsert(rows, { onConflict: 'tenant_id,event_key', ignoreDuplicates: true }).select('id');
-  if (saved.error) throw new FanError(500, 'Không lưu được danh sách sự kiện marketing');
-  return { found: result.events.length, saved: saved.data?.length ?? 0 };
+  const runDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
+  const claim = await db.from('marketing_event_runs')
+    .insert({ tenant_id: tenant, run_day: runDay, status: 'running' }).select('id').maybeSingle();
+  if (claim.error?.code === '23505') return { found: 0, saved: 0, reason: 'Hôm nay đã kiểm tra sự kiện rồi' };
+  if (claim.error || !claim.data?.id) throw new FanError(500, 'Không tạo được lượt nghiên cứu sự kiện');
+  const runId = claim.data.id as string;
+  const finish = async (status: 'success' | 'no_events' | 'skipped' | 'error', found: number, saved: number, reason?: string) => {
+    await db.from('marketing_event_runs').update({
+      status, found_count: found, saved_count: saved, reason: reason?.slice(0, 500) ?? null, completed_at: new Date().toISOString(),
+    }).eq('tenant_id', tenant).eq('id', runId);
+  };
+  try {
+    const routes = await servedRoutes(tenant);
+    if (!routes.length) {
+      const reason = 'Chưa khai báo tỉnh/thành tại các điểm dừng của tuyến đang hoạt động';
+      await finish('skipped', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    const result = await researchGroundedEvents(aiProviders(), routes, now);
+    if (!result) {
+      const reason = 'Chưa có Gemini Search grounding khả dụng; chưa thể xác minh sự kiện trên web';
+      await finish('error', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    if (!result.events.length) {
+      const reason = 'Không tìm thấy sự kiện phù hợp có nguồn xác minh trong khoảng 7–14 ngày tới';
+      await finish('no_events', 0, 0, reason);
+      return { found: 0, saved: 0, reason };
+    }
+    const info = await tenantInfo(tenant);
+    const rows = result.events.map((e) => {
+      const routeText = e.route_names.slice(0, 3).join(', ');
+      const dateText = e.end_date && e.end_date !== e.start_date
+        ? `từ ngày ${e.start_date} đến ${e.end_date}` : `ngày ${e.start_date}`;
+      const hotline = info.hotline ? ` Hotline tư vấn: ${info.hotline}.` : '';
+      return {
+        tenant_id: tenant,
+        event_key: eventKey(e.title, e.start_date, e.province),
+        title: e.title,
+        summary: e.summary,
+        start_date: e.start_date,
+        end_date: e.end_date,
+        province: e.province,
+        venue: e.venue,
+        source_name: e.source_name,
+        source_url: e.source_url,
+        route_ids: e.route_ids,
+        route_names: e.route_names,
+        search_queries: result.queries,
+        research_provider: result.provider,
+        research_due_on: e.research_due_on,
+        demand_analysis: `Sự kiện diễn ra tại ${e.province}, trùng địa bàn phục vụ của ${e.route_names.length} tuyến: ${routeText}. Đây là cơ hội tiếp cận khách có nhu cầu di chuyển đến/khu vực sự kiện; chưa có dữ liệu lượng khách nên không dự báo số khách hoặc doanh thu.`,
+        post_idea: `Thông báo lịch sự kiện ${e.title}, gợi ý khách chủ động hỏi lịch xe trên tuyến ${routeText}; nhấn mạnh việc xác nhận giờ và chỗ với nhà xe trước khi đi.`,
+        post_draft: `${info.name} cập nhật: ${e.title} tại ${e.venue || e.province}, ${dateText}. Quý khách có nhu cầu di chuyển trên tuyến ${routeText} vui lòng liên hệ nhà xe để được tư vấn lịch chạy và chỗ còn trống trước khi khởi hành.${hotline}`,
+        banner_brief: `Ý tưởng banner (chưa tạo ảnh): chủ đề ${e.title}; hình ảnh nhận diện địa phương ${e.province}; bố cục rõ ngày tổ chức ${e.start_date}, tuyến liên quan ${routeText}; giữ nguyên logo và thông tin thương hiệu của nhà xe.`,
+      };
+    });
+    const saved = await db.from('marketing_events').upsert(rows, { onConflict: 'tenant_id,event_key', ignoreDuplicates: true }).select('id');
+    if (saved.error) throw new FanError(500, 'Không lưu được danh sách sự kiện marketing');
+    const count = saved.data?.length ?? 0;
+    await finish(count ? 'success' : 'no_events', result.events.length, count, count ? undefined : 'Các sự kiện đã có trong danh sách từ lần nghiên cứu trước');
+    return { found: result.events.length, saved: count };
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : 'Lỗi không xác định';
+    await finish('error', 0, 0, reason);
+    throw e;
+  }
 }
 
 // ------------------------------------------------------------------ ứng dụng Meta riêng của nhà xe

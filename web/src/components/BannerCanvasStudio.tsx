@@ -415,7 +415,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
         <input ref={photoPicker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void chooseVehiclePhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} />
       </div>
       <p className="muted small">AI dùng Gemini đã cấu hình để viết ý tưởng/nội dung. Ảnh xe được đặt nguyên bản, không thay đổi logo, màu sơn, biển số hay tem.</p>
-      <p className="muted small">Tạo ảnh mới / AI chỉnh sửa ảnh chưa bật: các model tạo ảnh đã kiểm tra hiện không có gói API miễn phí phù hợp; hệ thống không tự gọi dịch vụ tính phí.</p>
+      <p className="muted small">AI tạo phông nền dùng FLUX.2 Klein 4B trên Cloudflare Workers AI. Hạn mức miễn phí 10.000 Neurons/ngày; phải cấu hình tài khoản Cloudflare Workers Free. Trên gói Paid, vượt quota có thể bị tính phí. Khi hết quota trên gói Free, yêu cầu sẽ dừng. AI chỉ tạo nền, không chỉnh sửa ảnh xe thật.</p>
     </div>
     <div className="bc-layout">
       <aside className="bc-tools">

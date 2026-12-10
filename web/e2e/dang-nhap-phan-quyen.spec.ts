@@ -93,7 +93,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Trắng xanh hiện đại' }).click();
   await page.getByRole('button', { name: '＋ Thêm thẻ thông tin' }).click();
   await expect(page.getByLabel('Nội dung')).toHaveValue(/TUYẾN ĐƯỜNG/);
-  await page.getByLabel('Màu nền thẻ').toBeVisible();
+  await expect(page.getByLabel('Màu nền thẻ')).toBeVisible();
   for (const width of [412, 820, 1366]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(canvas).toBeVisible();

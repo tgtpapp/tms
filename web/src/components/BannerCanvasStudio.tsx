@@ -69,8 +69,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    canvas.width = W;
-    canvas.height = H;
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
     ctx.fillStyle = concept.background;
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = concept.accent;
@@ -131,7 +131,6 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     for (const layer of [...layers].reverse()) {
       if (!layer.visible) continue;
       ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
-      const firstLine = layer.text.split(/\s+/).slice(0, 5).join(' ');
       const width = layer.width;
       const height = layer.fontSize * 1.45 + 16;
       if (p.x >= layer.x - 8 && p.x <= layer.x + width + 10 && p.y >= layer.y - 8 && p.y <= layer.y + height) {

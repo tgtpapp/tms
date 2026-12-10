@@ -31,6 +31,13 @@ export function detectAiAnalysisIntent(message: string): boolean {
   return /phân tích|so sánh|đánh giá|xu hướng|dự báo|tối ưu|đề xuất|tổng hợp|nguyên nhân|hiệu suất|hiệu quả|xếp hạng|thống kê/.test(s);
 }
 
+/** Kiểm tra quyền module cho mọi nhóm dữ liệu được nhắc tới trong lịch sử hội thoại. */
+export function hasAiResourcePermissions(message: string, permissions: string[]): boolean {
+  return detectAiResources(message).every((resource) =>
+    REQUIRED[resource].some((permission) => permissions.includes(permission)),
+  );
+}
+
 function dateWindow(message: string): { from: string; to: string } {
   const vn = new Date(Date.now() + 7 * 60 * 60_000);
   const to = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));

@@ -238,7 +238,7 @@ select ok(exists (
     and allowed_mime_types = array['video/mp4']::text[]
 ), 'gioi-thieu riêng tư, MP4, tối đa 100 MB');
 select is((select count(*)::int from storage.buckets where id in ('banner-designs', 'banner-kho', 'giay-to', 'gioi-thieu', 'company-photos')), 5,
-          'Đủ bốn bucket nghiệp vụ được kiểm soát cấu hình');
+          'Đủ năm bucket nghiệp vụ được kiểm soát cấu hình');
 
 -- 17. Mọi policy Storage phải giới hạn theo tenant và chỉ áp dụng cho người dùng đã đăng nhập.
 select ok((select relrowsecurity from pg_class where oid = 'storage.objects'::regclass),
@@ -289,10 +289,11 @@ select ok(exists (
 ), 'Ảnh chỉ đọc/tải lên trong đúng tenant và có quyền');
 select ok(
   not has_table_privilege('authenticated', 'public.company_photo_assets', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.company_photo_assets', 'UPDATE')
   and not exists (
     select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
       and policyname like 'company_photos_obj_%' and cmd in ('UPDATE', 'DELETE', 'ALL')
-  ), 'Client không thể xóa metadata hoặc ghi đè/xóa tệp ảnh gốc');
+  ), 'Client chỉ được đọc/tải mới; không sửa/xóa metadata hoặc ghi đè/xóa tệp ảnh gốc');
 select ok(exists (
   select 1 from pg_trigger
   where tgrelid = 'public.company_photo_assets'::regclass

@@ -9,6 +9,9 @@ interface Live { trip_id: string; depart_at: string; route_id: string; direction
   at: string | null; lat: number | null; lng: number | null; speed: number | null; heading: number | null; moved_at: string | null }
 interface View { z: number; lat: number; lng: number }
 const T = 256;
+/** Nguồn ảnh nền dự phòng khi nguồn chính (VITE_MAP_TILES) không tải được.
+ *  OpenStreetMap chặn / giới hạn một số mạng, còn mạng nào cũng cần bản đồ để xem xe. */
+const FALLBACK_TILES = ['https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', 'https://tile.openstreetmap.de/{z}/{x}/{y}.png'];
 const toPx = (lat: number, lng: number, z: number) => {
   const n = T * 2 ** z, s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
   return { x: ((lng + 180) / 360) * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
@@ -120,7 +123,8 @@ export function LiveMapScreen() {
       <button type="button" className="sk-tog" onClick={() => setHide(!hide)} aria-label={hide ? 'Mở danh sách xe' : 'Thu danh sách xe'}>{hide ? '›' : '‹'}</button>
       <div className="sk-map">
         {config.mapTiles
-          ? <TileMap pts={pts} home={pts.length ? pts.map((l) => ({ lat: l.lat!, lng: l.lng! })) : stops} sel={sel} onSel={pick} onTouch={() => setHide(true)} />
+          ? <TileMap pts={pts} home={pts.length ? pts.map((l) => ({ lat: l.lat!, lng: l.lng! })) : stops} sel={sel} onSel={pick} onTouch={() => setHide(true)}
+                     tiles={config.mapTiles} />
           : <div className="lm-map lm-none muted">Chưa cài ảnh nền bản đồ (VITE_MAP_TILES)</div>}
       </div>
     </section>
@@ -128,8 +132,18 @@ export function LiveMapScreen() {
 }
 
 /** Bản đồ ảnh nền: kéo để di chuyển, chụm 2 ngón / lăn chuột / nút +− để phóng to thu nhỏ, bấm xe để bay tới */
-function TileMap({ pts, home, sel, onSel, onTouch }: { pts: Live[]; home: { lat: number; lng: number }[]; sel: string | null; onSel: (id: string) => void; onTouch: () => void }) {
+function TileMap({ pts, home, sel, onSel, onTouch, tiles: tileUrl }: { pts: Live[]; home: { lat: number; lng: number }[]; sel: string | null; onSel: (id: string) => void; onTouch: () => void; tiles: string }) {
   const box = useRef<HTMLDivElement>(null);
+  // Nguồn ảnh nền đang dùng: chính → dự phòng; hỏng hết thì báo rõ thay vì để nền trống toàn ô ảnh vỡ
+  const [srcIdx, setSrcIdx] = useState(0);
+  const [dead, setDead] = useState(false);
+  const bad = useRef(0), ok = useRef(0);   // đếm ô tải hỏng / tải được của nguồn đang dùng
+  const tmpl = srcIdx === 0 ? tileUrl : FALLBACK_TILES[srcIdx - 1]!;
+  const nextSrc = () => {
+    if (bad.current < 4 || ok.current > bad.current) return;   // lỗi lẻ tẻ: giữ nguồn cũ
+    if (srcIdx >= FALLBACK_TILES.length) setDead(true);
+    else { bad.current = 0; ok.current = 0; setSrcIdx(srcIdx + 1); }
+  };
   const [size, setSize] = useState({ w: 600, h: 500 });
   const [view, setView] = useState<View | null>(null);
   const touched = useRef(false);   // người dùng đã tự kéo / phóng: không tự canh lại nữa
@@ -181,7 +195,7 @@ function TileMap({ pts, home, sel, onSel, onTouch }: { pts: Live[]; home: { lat:
   for (let tx = Math.floor(left / T); tx <= Math.floor((left + size.w) / T); tx++)
     for (let ty = Math.floor(top / T); ty <= Math.floor((top + size.h) / T); ty++)
       if (ty >= 0 && ty < N) tiles.push({ x: tx, y: ty, k: `${v.z}/${tx}/${ty}` });
-  const src = (x: number, y: number) => config.mapTiles.replace('{z}', String(v.z)).replace('{x}', String(((x % N) + N) % N)).replace('{y}', String(y));
+  const src = (x: number, y: number) => tmpl.replace('{z}', String(v.z)).replace('{x}', String(((x % N) + N) % N)).replace('{y}', String(y));
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <div className="lm-map" ref={box}
@@ -211,7 +225,10 @@ function TileMap({ pts, home, sel, onSel, onTouch }: { pts: Live[]; home: { lat:
          }}
          onPointerUp={(e) => { ptr.current.delete(e.pointerId); begin(); }}
          onPointerCancel={(e) => { ptr.current.delete(e.pointerId); begin(); }}>
-      {tiles.map((t) => <img key={t.k} src={src(t.x, t.y)} alt="" draggable={false} style={{ left: t.x * T - left, top: t.y * T - top }} />)}
+      {tiles.map((t) => <img key={`${srcIdx}-${t.k}`} src={src(t.x, t.y)} alt="" draggable={false} style={{ left: t.x * T - left, top: t.y * T - top }}
+                      onLoad={() => { ok.current += 1; }} onError={() => { bad.current += 1; nextSrc(); }} />)}
+      {dead && <div className="lm-dead"><p>Không tải được ảnh nền bản đồ (mạng đang chặn máy chủ bản đồ).</p>
+        <p className="small">Danh sách xe bên trái vẫn dùng bình thường. Thử lại khi có mạng khác, hoặc bật 4G / tắt chặn quảng cáo cho trang này.</p></div>}
       {pts.map((l) => {
         const p = toPx(l.lat!, l.lng!, v.z);
         return (

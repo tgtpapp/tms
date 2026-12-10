@@ -56,8 +56,10 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
   // Dịch vụ tra tọa độ điểm dừng (VITE_GEOCODE_URL): trình duyệt gọi thẳng nên phải cho phép kết nối, nếu không CSP chặn mất
   try { if (geocodeUrl) geo = new URL(geocodeUrl).origin; } catch { /* sai dạng: không mở */ }
-  // Ảnh nền bản đồ (VITE_MAP_TILES) cho màn Vị trí xe
-  try { if (mapTiles) tiles = new URL(mapTiles.replace(/[{}]/g, '')).origin; } catch { /* sai dạng: không mở */ }
+  // Ảnh nền bản đồ (VITE_MAP_TILES) cho màn Vị trí xe + các nguồn dự phòng trong LiveMap.tsx
+  // (nguồn chính bị chặn thì app tự đổi nguồn; CSP phải mở sẵn cả 3, nếu không ảnh dự phòng vẫn bị chặn)
+  const TILE_HOSTS = ['https://basemaps.cartocdn.com', 'https://tile.openstreetmap.de'];
+  try { if (mapTiles) tiles = [new URL(mapTiles.replace(/[{}]/g, '')).origin, ...TILE_HOSTS].join(' '); } catch { tiles = TILE_HOSTS.join(' '); }
   // fonts.googleapis.com / fonts.gstatic.com: font chữ tự chọn trong Giao diện của tôi (Google Fonts)
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com ${sb} ${tiles}`.trimEnd(),

@@ -262,5 +262,27 @@ select is((select count(*)::int from pg_policies
              and coalesce(with_check, '') !~ 'current_tenant_id'), 0,
           'Mọi quyền thêm/sửa Storage đều ép đúng tenant');
 
+
+-- 18. Nhật ký không được lưu mã QR bí mật hoặc số định danh người đại diện.
+select ok(
+  position('to_jsonb(new) - ''scan_token''' in pg_get_functiondef('app.write_audit()'::regprocedure)) > 0
+  and position('to_jsonb(old) - ''scan_token''' in pg_get_functiondef('app.write_audit()'::regprocedure)) > 0,
+  'Audit luôn loại bỏ scan_token khỏi cả dữ liệu mới và cũ');
+select ok(exists (
+  select 1 from information_schema.triggers
+  where trigger_schema = 'public' and event_object_table = 'tenant_private'
+    and trigger_name = 'tenant_private_audit' and action_statement like '%write_audit_redacted%'
+), 'tenant_private dùng trigger nhật ký đã che dữ liệu');
+select is((select count(*)::int from public.audit_logs
+           where entity = 'transport_orders'
+             and (coalesce(detail -> 'old', '{}'::jsonb) ? 'scan_token'
+                  or coalesce(detail -> 'new', '{}'::jsonb) ? 'scan_token')), 0,
+          'Không còn bản sao scan_token trong nhật ký cũ');
+select is((select count(*)::int from public.audit_logs
+           where entity = 'tenant_private'
+             and (coalesce(detail -> 'old', '{}'::jsonb) ?| array['director_id_no', 'director_id_date', 'director_id_place']
+                  or coalesce(detail -> 'new', '{}'::jsonb) ?| array['director_id_no', 'director_id_date', 'director_id_place'])), 0,
+          'Không còn số giấy tờ người đại diện trong nhật ký cũ');
+
 select * from finish();
 rollback;

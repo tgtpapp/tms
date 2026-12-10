@@ -1,7 +1,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
-  eventResearchPrompt, researchWindow, validateGroundedEvents, researchGroundedEvents,
-  type EventCandidate, type ServedRoute,
+  eventResearchPrompt, researchWindow, validateGroundedEvents, researchGroundedEvents, writeEventPlans,
+  type EventCandidate, type ServedRoute, type EventPlanInput,
 } from '../../functions/_shared/event_marketing.ts';
 import type { Provider } from '../../functions/_shared/doc_reader.ts';
 
@@ -88,5 +88,39 @@ Deno.test('Grounded search: không có nguồn web thì không trả sự kiện
     groundingMetadata: { groundingChunks: [] },
   }] }), { status: 200 });
   const result = await researchGroundedEvents([provider], routes, now, { fetchFn: fakeFetch });
+  assertEquals(result, null);
+});
+
+const eventPlanInput: EventPlanInput = { ...candidate(), route_names: ['Biên Hòa – Đà Lạt'] };
+const validPlan = {
+  demand_analysis: 'Sự kiện nằm trên địa bàn tuyến đang phục vụ, có thể tạo thêm nhu cầu tìm hiểu chuyến đi; hiện chưa có dữ liệu để ước tính lượng khách.',
+  post_idea: 'Thông tin sự kiện địa phương và gợi ý khách chủ động xác nhận lịch xe trước chuyến đi.',
+  post_draft: 'Nhà xe cập nhật sự kiện tại Lâm Đồng. Quý khách cần đi tuyến Biên Hòa – Đà Lạt vui lòng liên hệ để xác nhận lịch chạy và chỗ còn trống.',
+  banner_brief: 'Banner giới thiệu sự kiện địa phương, làm rõ địa điểm và tuyến liên quan; giữ nguyên logo nhà xe.',
+};
+
+Deno.test('AI viết phân tích và bài đăng; provider lỗi thì chuyển AI tiếp theo', async () => {
+  const providers: Provider[] = [
+    { type: 'openai', model: 'model-a', name: 'AI A', keys: ['key-a'], base_url: 'https://ai.test/v1' },
+    { type: 'openai', model: 'model-b', name: 'AI B', keys: ['key-b'], base_url: 'https://ai.test/v1' },
+  ];
+  const seen: string[] = [];
+  const fakeFetch = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    seen.push(body.model);
+    if (body.model === 'model-a') return new Response('quota', { status: 429 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify([validPlan]) } }] }), { status: 200 });
+  };
+  const result = await writeEventPlans(providers, 'Nhà xe', null, [eventPlanInput], { fetchFn: fakeFetch });
+  assertEquals(result?.provider, 'AI B');
+  assertEquals(result?.plans[0]?.post_draft, validPlan.post_draft);
+  assertEquals(seen, ['model-a', 'model-b']);
+});
+
+Deno.test('AI marketing loại nội dung bịa số liệu hoặc thiếu hotline', async () => {
+  const provider: Provider = { type: 'openai', model: 'model-a', keys: ['key-a'], base_url: 'https://ai.test/v1' };
+  const bad = { ...validPlan, post_draft: validPlan.post_draft + ' Giảm giá 50%.' };
+  const fakeFetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify([bad]) } }] }), { status: 200 });
+  const result = await writeEventPlans([provider], 'Nhà xe', null, [eventPlanInput], { fetchFn: fakeFetch });
   assertEquals(result, null);
 });

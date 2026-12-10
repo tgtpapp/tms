@@ -1,4 +1,4 @@
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals } from 'jsr:@std/assert@1';
 import {
   eventResearchPrompt, researchWindow, validateGroundedEvents, researchGroundedEvents,
   type EventCandidate, type ServedRoute,

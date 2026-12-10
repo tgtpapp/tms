@@ -149,5 +149,5 @@ export async function loadAiBusinessContext(db: SupabaseClient, message: string,
   const resources = detectAiResources(message);
   if (!resources.length) return '';
   const parts = await Promise.all(resources.map((resource) => loadOneAiBusinessContext(db, message, permissions, resource)));
-  return parts.filter(Boolean).join('\\n\\n');
+  return parts.filter(Boolean).join('\n\n');
 }

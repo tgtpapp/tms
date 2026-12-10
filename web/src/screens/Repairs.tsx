@@ -243,7 +243,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
               <label>Loại<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Số km (Odo)<input type="number" min={0} inputMode="numeric" value={f.odo_km} onChange={(e) => setF({ ...f, odo_km: e.target.value })} /></label>
               <label>Gara / xưởng<input value={f.workshop} onChange={(e) => setF({ ...f, workshop: e.target.value })} /></label>
-              <label>Ghi chú<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+              <label className="span2">Ghi chú<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
             </div>
             <div className="rep-warranty">
               <label>Ngày bàn giao xe<input type="date" value={f.handover_on} onChange={(e) => setF({ ...f, handover_on: e.target.value })} /></label>

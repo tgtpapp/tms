@@ -218,7 +218,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
           <input value="CLOUDFLARE_ACCOUNT_ID" readOnly />
         </label>
         <label>Secret 2 · Tên biến
-          <input value="CLOUDFLARE_AI_TOKEN" readOnly />
+          <input value="CLOUDFLARE_API_TOKEN" readOnly />
         </label>
         <p className="muted small">Giá trị Account ID và API Token chỉ nhập trực tiếp tại Supabase Secrets. Không gửi token qua chat, không dán vào ô cấu hình nhà xe, không commit vào GitHub hoặc mã frontend.</p>
         <p className="muted small">Để tránh phát sinh phí, hãy kiểm tra tài khoản Cloudflare đang ở Workers Free và theo dõi mức sử dụng. Không chuyển sang gói Paid nếu chưa được chủ tài khoản đồng ý. Thiếu secrets thì chức năng tạo nền sẽ báo chưa cấu hình.</p>

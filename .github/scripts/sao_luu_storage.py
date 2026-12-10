@@ -7,6 +7,7 @@ are printed to logs.
 import base64
 import datetime as dt
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -57,10 +58,17 @@ def local_object(root: Path, bucket: str, name: str) -> Path:
     raise FileNotFoundError(f"Downloaded Storage object missing: {bucket}/{name}")
 
 
-def delete_drive_snapshot(url: str, key: str, manifest_id: str) -> bool:
+def delete_drive_snapshot(cur, tenant_id: str, url: str, key: str, manifest_id: str) -> bool:
     try:
         response = gas(url, key, {"action": "hs_get", "id": manifest_id})
         manifest = json.loads(base64.b64decode(response["data"]).decode("utf-8"))
+        if manifest.get("format") != "tms-storage-backup" or manifest.get("tenant_id") != tenant_id:
+            return False
+        expected = cur.execute(
+            "select app.backup_sig(%s, 'storage', %s)", (tenant_id, str(manifest.get("archive_sha256", "")))
+        ).fetchone()[0]
+        if not hmac.compare_digest(str(manifest.get("signature", "")), str(expected)):
+            return False
         for chunk in manifest.get("chunks", []):
             gas(url, key, {"action": "hs_del", "id": chunk["drive_id"]}, 90)
         gas(url, key, {"action": "hs_del", "id": manifest_id}, 90)
@@ -223,7 +231,7 @@ def main() -> None:
                 ).fetchall()
                 removed = 0
                 for backup_id, old_manifest_id in old:
-                    if delete_drive_snapshot(url, key, str(old_manifest_id)):
+                    if delete_drive_snapshot(cur, tid, url, key, str(old_manifest_id)):
                         cur.execute("delete from public.tenant_backups where id = %s", (backup_id,))
                         removed += 1
                 print(f"Tenant {index}: {len(manifest_objects)} object(s), {archive_size} bytes, {len(chunks)} part(s), pruned {removed}")

@@ -287,7 +287,7 @@ const pending = inbox.filter((m) => m.state === 'cho_duyet' || m.state === 'loi'
             </div>
           )}
           <h3>AI Marketing · Sự kiện theo tuyến xe</h3>
-          <p className="small muted">Tìm sự kiện trong khoảng 7–14 ngày tới trên tỉnh/thành thuộc điểm dừng tuyến đang hoạt động. Mỗi ý tưởng kèm nguồn; quản lý duyệt trước khi tạo bài nháp. Không tự đăng và không tự tạo ảnh banner.</p>
+          <p className="small muted">Tìm sự kiện trong khoảng 7–14 ngày tới trên tỉnh/thành thuộc điểm dừng tuyến đang hoạt động. Cần có Gemini Search được đánh dấu free:true trong cấu hình AI; hệ thống không tự gọi API có thể tính phí. Mỗi ý tưởng kèm nguồn; quản lý duyệt trước khi tạo bài nháp. Không tự đăng và không tự tạo ảnh banner.</p>
           {events.length === 0 ? <p className="small muted">Chưa có sự kiện chờ duyệt. Bấm “Tìm sự kiện trước 7 ngày” để kiểm tra ngay.</p> : (
             <ul className="list">
               {events.map((ev) => {

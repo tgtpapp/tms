@@ -66,7 +66,7 @@ export function BackupPanel() {
   return (
     <section className="card">
       <h2>Sao lưu &amp; khôi phục dữ liệu</h2>
-      <p className="small muted">Tự sao lưu mỗi đêm vào Google Drive (giữ 30 bản). Ảnh, tệp giấy tờ không nằm trong file sao lưu.</p>
+      <p className="small muted">Dữ liệu nghiệp vụ và tệp trong 4 kho Storage riêng tư được sao lưu tự động mỗi đêm vào Google Drive của từng nhà xe (giữ 30 bản). Bản tải về máy chỉ gồm dữ liệu nghiệp vụ.</p>
       <div className="actions">
         <button type="button" className="btn primary" disabled={!!busy} onClick={() => void download()}>Tải bản sao lưu về máy</button>
         <label className={busy ? 'btn disabled' : 'btn'}>Khôi phục từ file…
@@ -81,8 +81,8 @@ export function BackupPanel() {
         {list.map((s) => (
           <li key={s.id} className="item">
             <div className="item-head">
-              <span><b>{when(s.created_at)}</b> <span className="small muted">· {s.kind === 'dem' ? 'tự động' : 'bấm tay'}{s.row_count ? ` · ${s.row_count.toLocaleString('vi-VN')} dòng` : ''}{s.size_bytes ? ` · ${mb(s.size_bytes)}` : ''}</span></span>
-              <button type="button" className="btn small" disabled={!!busy} onClick={() => void openSaved(s)}>Khôi phục từ bản này</button>
+              <span><b>{when(s.created_at)}</b> <span className="small muted">· {s.file_name.startsWith('storage_') ? 'tệp Storage' : s.kind === 'dem' ? 'dữ liệu tự động' : 'dữ liệu bấm tay'}{s.row_count !== null ? ` · ${s.row_count.toLocaleString('vi-VN')} ${s.file_name.startsWith('storage_') ? 'tệp' : 'dòng'}` : ''}{s.size_bytes ? ` · ${mb(s.size_bytes)}` : ''}</span></span>
+              {!s.file_name.startsWith('storage_') && <button type="button" className="btn small" disabled={!!busy} onClick={() => void openSaved(s)}>Khôi phục từ bản này</button>}
             </div>
           </li>
         ))}

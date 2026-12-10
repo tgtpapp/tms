@@ -48,6 +48,24 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function layoutLayerText(ctx: CanvasRenderingContext2D, layer: Layer) {
+  const lineHeight = layer.fontSize * 1.2;
+  const lines: string[] = [];
+  for (const paragraph of layer.text.split(/\\r?\\n/)) {
+    if (!paragraph.trim()) { lines.push(''); continue; }
+    let line = '';
+    for (const word of paragraph.split(/\\s+/)) {
+      const candidate = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(candidate).width > layer.width) {
+        lines.push(line);
+        line = word;
+      } else line = candidate;
+    }
+    lines.push(line);
+  }
+  return { lines, lineHeight, height: Math.max(lineHeight, lines.length * lineHeight) };
+}
+
 export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const brand = useBrand();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -129,33 +147,25 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     for (const layer of layers) {
       if (!layer.visible) continue;
       ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
+      ctx.textAlign = layer.align;
+      ctx.textBaseline = 'top';
+      const layout = layoutLayerText(ctx, layer);
       if (layer.background) {
         ctx.fillStyle = layer.background;
         ctx.beginPath();
-        ctx.roundRect(layer.x - 16, layer.y - 12, layer.width + 32, layer.fontSize * 1.45 + 24, 16);
+        ctx.roundRect(layer.x - 16, layer.y - 12, layer.width + 32, layout.height + 24, 16);
         ctx.fill();
       }
       ctx.fillStyle = layer.color;
-      ctx.textAlign = layer.align;
-      ctx.textBaseline = 'top';
-      const words = layer.text.split(/\s+/);
-      let line = '';
-      let y = layer.y;
-      for (const word of words) {
-        const test = line ? line + ' ' + word : word;
-        if (line && ctx.measureText(test).width > layer.width) {
-          ctx.fillText(line, layer.x, y);
-          y += layer.fontSize * 1.2;
-          line = word;
-        } else line = test;
-      }
-      if (line) ctx.fillText(line, layer.x, y);
+      layout.lines.forEach((line, index) => {
+        if (line) ctx.fillText(line, layer.x, layer.y + index * layout.lineHeight);
+      });
       if (includeSelection && layer.id === selectedId) {
         const boxW = layer.width;
         ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
-        ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layer.fontSize * 1.45 + 16);
+        ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layout.height + 16);
         ctx.setLineDash([]); ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(layer.x + boxW, layer.y + layer.fontSize * 1.45, 18, 18);
+        ctx.fillRect(layer.x + boxW, layer.y + layout.height, 18, 18);
       }
     }
     ctx.textAlign = 'left';
@@ -178,7 +188,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       if (!layer.visible) continue;
       ctx.font = layer.weight + ' ' + layer.fontSize + 'px "Be Vietnam Pro", Arial, sans-serif';
       const width = layer.width;
-      const height = layer.fontSize * 1.45 + 16;
+      const height = layoutLayerText(ctx, layer).height + 16;
       if (p.x >= layer.x - 8 && p.x <= layer.x + width + 10 && p.y >= layer.y - 8 && p.y <= layer.y + height) {
         setSelectedId(layer.id);
         setDrag({ id: layer.id, dx: p.x - layer.x, dy: p.y - layer.y, resize: p.x >= layer.x + width - 24 && p.y >= layer.y + height - 24, startX: p.x, startWidth: layer.width });

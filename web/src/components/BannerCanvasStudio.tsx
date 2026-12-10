@@ -66,7 +66,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       ? { ...layer, text: brand?.name || 'TÊN NHÀ XE' } : layer));
   }, [brand?.name]);
 
-  const draw = useCallback(() => {
+  const draw = useCallback((includeSelection = true) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
@@ -105,7 +105,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
         } else line = test;
       }
       if (line) ctx.fillText(line, layer.x, y);
-      if (layer.id === selectedId) {
+      if (includeSelection && layer.id === selectedId) {
         const boxW = layer.width;
         ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
         ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layer.fontSize * 1.45 + 16);
@@ -152,10 +152,14 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       : { ...layer, x: Math.max(12, Math.min(W - 80, p.x - drag.dx)), y: Math.max(12, Math.min(H - 60, p.y - drag.dy)) }));
   }
 
-  function snapshot() {
+  async function snapshot() {
     const canvas = canvasRef.current;
     if (!canvas) return null;
-    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    // Selection handles are editor-only and must never be baked into exported/saved artwork.
+    draw(false);
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    draw();
+    return png;
   }
 
   async function getSnapshot() {

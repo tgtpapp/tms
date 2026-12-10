@@ -105,7 +105,6 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       }
       if (line) ctx.fillText(line, layer.x, y);
       if (layer.id === selectedId) {
-        const metrics = ctx.measureText(layer.text.split(/\s+/).slice(0, 5).join(' '));
         const boxW = layer.width;
         ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
         ctx.strokeRect(layer.x - 8, layer.y - 8, boxW + 16, layer.fontSize * 1.45 + 16);

@@ -70,7 +70,7 @@ Deno.test('Gộp sự kiện trùng và sắp theo ngày', () => {
 });
 
 Deno.test('Grounded search: parse JSON and accept only URL from search grounding', async () => {
-  const provider: Provider = { type: 'gemini', model: 'gemini-2.5-flash', name: 'Gemini test', keys: ['test-key'] };
+  const provider = { type: 'gemini', model: 'gemini-2.5-flash', name: 'Gemini test', keys: ['test-key'], free: true } as Provider & { free: boolean };
   const fakeFetch = async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     assertEquals(body.tools?.[0]?.google_search !== undefined, true);
@@ -88,7 +88,7 @@ Deno.test('Grounded search: parse JSON and accept only URL from search grounding
 });
 
 Deno.test('Grounded search: không có nguồn web thì không trả sự kiện', async () => {
-  const provider: Provider = { type: 'gemini', model: 'gemini-2.5-flash', keys: ['test-key'] };
+  const provider = { type: 'gemini', model: 'gemini-2.5-flash', keys: ['test-key'], free: true } as Provider & { free: boolean };
   const fakeFetch = async () => new Response(JSON.stringify({ candidates: [{
     content: { parts: [{ text: JSON.stringify([candidate()]) }] },
     groundingMetadata: { groundingChunks: [] },
@@ -107,8 +107,8 @@ const validPlan = {
 
 Deno.test('AI viết phân tích và bài đăng; provider lỗi thì chuyển AI tiếp theo', async () => {
   const providers: Provider[] = [
-    { type: 'openai', model: 'model-a', name: 'AI A', keys: ['key-a'], base_url: 'https://ai.test/v1' },
-    { type: 'openai', model: 'model-b', name: 'AI B', keys: ['key-b'], base_url: 'https://ai.test/v1' },
+    { type: 'openai', model: 'model-a', name: 'AI A', keys: ['key-a'], base_url: 'https://ai.test/v1', free: true } as Provider & { free: boolean },
+    { type: 'openai', model: 'model-b', name: 'AI B', keys: ['key-b'], base_url: 'https://ai.test/v1', free: true } as Provider & { free: boolean },
   ];
   const seen: string[] = [];
   const fakeFetch = async (_url: string, init: RequestInit) => {
@@ -124,7 +124,7 @@ Deno.test('AI viết phân tích và bài đăng; provider lỗi thì chuyển A
 });
 
 Deno.test('AI marketing loại nội dung bịa số liệu hoặc thiếu hotline', async () => {
-  const provider: Provider = { type: 'openai', model: 'model-a', keys: ['key-a'], base_url: 'https://ai.test/v1' };
+  const provider = { type: 'openai', model: 'model-a', keys: ['key-a'], base_url: 'https://ai.test/v1', free: true } as Provider & { free: boolean };
   const bad = { ...validPlan, post_draft: validPlan.post_draft + ' Giảm giá 50%.' };
   const fakeFetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify([bad]) } }] }), { status: 200 });
   const result = await writeEventPlans([provider], 'Nhà xe', null, [eventPlanInput], { fetchFn: fakeFetch });

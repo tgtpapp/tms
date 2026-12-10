@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'rea
 import { useBrand } from '../lib/brand';
 import { errMsg, supabase } from '../lib/supabase';
 import { BannerDesignLibrary } from './BannerDesignLibrary';
+import './BannerCanvasStudio.css';
 
 type Layer = {
   id: string;
@@ -74,6 +75,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [paletteColors, setPaletteColors] = useState<Palette>(() => paletteFor(CONCEPTS[0]));
   const [layers, setLayers] = useState<Layer[]>(() => makeLayers(CONCEPTS[0], ''));
   const [selectedId, setSelectedId] = useState('title');
+  const [mobilePanel, setMobilePanel] = useState<'layers' | 'design' | 'ai'>('layers');
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean; startX: number; startWidth: number } | null>(null);
   const [message, setMessage] = useState('');
@@ -405,11 +407,16 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     URL.revokeObjectURL(url);
   }
 
-  return <section className="bc-studio" aria-label="Canvas Creative Studio">
+  return <section className="bc-studio" aria-label="Canvas Creative Studio" data-mobile-panel={mobilePanel}>
     <div className="bc-head">
       <div><h3>Creative Studio · Canvas</h3><p className="muted small">Chọn ý tưởng, kéo thả từng lớp nội dung và chỉnh sửa trực tiếp trên thiết kế.</p></div>
       <span className="bc-brand">{brand?.name || 'Thương hiệu nhà xe'}</span>
     </div>
+    <nav className="bc-mobile-nav" aria-label="Công cụ Canvas trên điện thoại">
+      <button type="button" className={mobilePanel === 'layers' ? 'on' : ''} aria-pressed={mobilePanel === 'layers'} onClick={() => setMobilePanel('layers')}>Lớp & chỉnh sửa</button>
+      <button type="button" className={mobilePanel === 'design' ? 'on' : ''} aria-pressed={mobilePanel === 'design'} onClick={() => setMobilePanel('design')}>Màu & mẫu</button>
+      <button type="button" className={mobilePanel === 'ai' ? 'on' : ''} aria-pressed={mobilePanel === 'ai'} onClick={() => setMobilePanel('ai')}>Trợ lý AI</button>
+    </nav>
     <div className="bc-concepts" aria-label="Chọn concept">
       {CONCEPTS.map((item) => <button key={item.id} type="button" className={conceptId === item.id ? 'on' : ''} onClick={() => {
         setConceptId(item.id);

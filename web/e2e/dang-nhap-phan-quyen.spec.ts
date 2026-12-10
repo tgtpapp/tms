@@ -129,6 +129,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Canvas AI workflow: AI brief controls are present and can receive a photo without mutating the source.
   await mo(page, 'Giới thiệu nhà xe');
   await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
+  // Trên điện thoại, AI nằm trong tab công cụ riêng; mở tab trước khi kiểm tra các thao tác AI.
+  await page.getByRole('navigation', { name: 'Công cụ Canvas trên điện thoại' }).getByRole('button', { name: 'Trợ lý AI' }).click();
   await expect(page.getByRole('button', { name: 'AI lên ý tưởng và đưa vào Canvas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thêm ảnh xe thật' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();

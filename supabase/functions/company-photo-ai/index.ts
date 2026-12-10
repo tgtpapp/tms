@@ -5,7 +5,7 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ACCOUNT_ID = Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '';
 const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? Deno.env.get('CLOUDFLARE_AI_TOKEN') ?? '';
-const MODEL = '@cf/bria/remove-background';
+const MODEL = 'bria/remove-background';
 const BUCKET = 'company-photos';
 const MAX_BYTES = 12 * 1024 * 1024;
 const CORS = {
@@ -15,6 +15,15 @@ const CORS = {
 };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
 
 const hits = new Map<string, number[]>();
 function allow(uid: string) {
@@ -65,23 +74,48 @@ Deno.serve(async (req) => {
     if (downloadError || !original) return json(404, { error: 'Không đọc được ảnh gốc.' });
     if (original.size > MAX_BYTES) return json(413, { error: 'Ảnh vượt quá 12 MiB.' });
 
+    // Workers AI Bria RMBG nhận ảnh dưới dạng chuỗi base64 trong JSON,
+    // sau đó trả URL PNG tạm thời (không trả trực tiếp bytes ảnh trong response).
+    const imageBytes = new Uint8Array(await original.arrayBuffer());
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/${MODEL}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${API_TOKEN}`, 'Content-Type': asset.original_mime },
-      body: await original.arrayBuffer(),
+      headers: { Authorization: `Bearer ${API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: toBase64(imageBytes), preserve_alpha: true }),
       signal: AbortSignal.timeout(90_000),
     });
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 300);
+    const payload = await response.json().catch(() => null) as {
+      success?: boolean;
+      result?: { image?: string };
+      errors?: { message?: string }[];
+    } | null;
+    if (!response.ok || !payload?.success || typeof payload.result?.image !== 'string') {
+      const detail = payload?.errors?.[0]?.message;
       return json(response.status === 429 ? 429 : 502, {
-        error: response.status === 429 ? 'Cloudflare AI đã hết hạn mức hoặc đang giới hạn. Không phát sinh chuyển sang dịch vụ trả phí.' : `AI chưa xử lý được ảnh: ${detail || response.statusText}`,
+        error: response.status === 429
+          ? 'Cloudflare AI đã hết hạn mức hoặc đang giới hạn. Không phát sinh chuyển sang dịch vụ trả phí.'
+          : `AI chưa xử lý được ảnh: ${(detail || response.statusText || 'Lỗi từ Cloudflare').slice(0, 220)}`,
       });
     }
-    const output = await response.arrayBuffer();
-    if (!output.byteLength || output.byteLength > 25 * 1024 * 1024) return json(502, { error: 'Ảnh AI trả về không hợp lệ.' });
-    const contentType = response.headers.get('Content-Type') ?? '';
-    if (!contentType.includes('image/png') && !contentType.includes('application/octet-stream')) {
-      return json(502, { error: 'Nhà cung cấp không trả về PNG hợp lệ.' });
+
+    // Chỉ tải ảnh HTTPS từ miền Cloudflare do Workers AI trả về.
+    let outputUrl: URL;
+    try { outputUrl = new URL(payload.result.image); }
+    catch { return json(502, { error: 'Cloudflare AI trả về địa chỉ ảnh không hợp lệ.' }); }
+    const host = outputUrl.hostname.toLowerCase();
+    if (outputUrl.protocol !== 'https:' ||
+        !(host === 'cloudflare.com' || host.endsWith('.cloudflare.com') ||
+          host === 'aig.cloudflare.com' || host.endsWith('.aig.cloudflare.com'))) {
+      return json(502, { error: 'Địa chỉ ảnh kết quả không thuộc máy chủ Cloudflare được phép.' });
+    }
+    const imageResponse = await fetch(outputUrl, { signal: AbortSignal.timeout(60_000) });
+    if (!imageResponse.ok) return json(502, { error: 'Không tải được PNG kết quả từ Cloudflare AI.' });
+    const contentType = imageResponse.headers.get('Content-Type') ?? '';
+    if (!contentType.toLowerCase().includes('image/png')) {
+      return json(502, { error: 'Cloudflare AI không trả về ảnh PNG trong suốt hợp lệ.' });
+    }
+    const output = await imageResponse.arrayBuffer();
+    if (!output.byteLength || output.byteLength > 25 * 1024 * 1024) {
+      return json(502, { error: 'Ảnh AI trả về không hợp lệ hoặc vượt quá 25 MiB.' });
     }
 
     const processedPath = `${asset.tenant_id}/${asset.id}/processed-${Date.now()}.png`;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useBrand } from '../lib/brand';
+import { errMsg, supabase } from '../lib/supabase';
 import { BannerDesignLibrary } from './BannerDesignLibrary';
 
 type Layer = {
@@ -57,6 +58,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; resize: boolean; startX: number; startWidth: number } | null>(null);
   const [message, setMessage] = useState('');
+  const [paletteBusy, setPaletteBusy] = useState(false);
 
   useEffect(() => {
     if (!brand?.logo) { setLogo(null); return; }
@@ -69,6 +71,38 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     setLayers((current) => current.map((layer) => layer.id === 'brand' && layer.text === 'TÊN NHÀ XE'
       ? { ...layer, text: brand?.name || 'TÊN NHÀ XE' } : layer));
   }, [brand?.name]);
+
+  useEffect(() => {
+    let alive = true;
+    async function loadTenantPalette() {
+      const { data, error } = await supabase.from('tenant_settings').select('value')
+        .eq('tenant_id', tenantId).eq('key', 'creative.palette').maybeSingle();
+      if (!alive) return;
+      if (error) { setMessage('Không tải được bảng màu nhà xe: ' + errMsg(error)); return; }
+      const value = data?.value as Partial<Palette> | null;
+      if (value && isHexColor(value.background) && isHexColor(value.accent) && isHexColor(value.ink)) {
+        setPaletteColors({ background: value.background, accent: value.accent, ink: value.ink });
+      }
+    }
+    if (tenantId) void loadTenantPalette();
+    return () => { alive = false; };
+  }, [tenantId]);
+
+  async function saveTenantPalette() {
+    if (!tenantId || paletteBusy) return;
+    setPaletteBusy(true);
+    try {
+      const { error } = await supabase.from('tenant_settings').upsert({
+        tenant_id: tenantId, key: 'creative.palette', value: paletteColors,
+      }, { onConflict: 'tenant_id,key' });
+      if (error) throw error;
+      setMessage('Đã lưu bảng màu mặc định cho nhà xe này.');
+    } catch (error) {
+      setMessage('Không lưu được bảng màu: ' + errMsg(error));
+    } finally {
+      setPaletteBusy(false);
+    }
+  }
 
   const draw = useCallback((includeSelection = true) => {
     const canvas = canvasRef.current;
@@ -234,6 +268,9 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
         setPaletteColors(paletteFor(concept));
         setLayers((current) => current.map((layer) => ({ ...layer, color: layer.id === 'slogan' ? concept.accent : concept.ink })));
       }}>Đặt lại màu mẫu</button>
+      <button type="button" className="btn small primary" disabled={paletteBusy} onClick={() => void saveTenantPalette()}>
+        {paletteBusy ? 'Đang lưu…' : 'Lưu màu mặc định nhà xe'}
+      </button>
       <p className="muted small">Bảng màu được lưu cùng thiết kế của từng nhà xe; không thay đổi màu sơn, logo hay tem trên ảnh xe thật.</p>
     </div>
     <div className="bc-layout">

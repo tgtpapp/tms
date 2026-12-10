@@ -3569,3 +3569,35 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
     transform: none;
   }
 }
+
+
+/* Creative Studio · thư viện ảnh nhà xe */
+.cp-library { display: grid; gap: 14px; min-width: 0; }
+.cp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cp-head h3 { margin-bottom: 5px; }
+.cp-count { flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-size: .8rem; }
+.cp-upload { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.cp-upload label { min-width: 0; }
+.cp-upload select { width: 100%; min-width: 0; }
+.cp-hint { grid-column: 1 / -1; margin: 0; }
+.cp-ai-note { display: grid; gap: 4px; padding: 11px 12px; border: 1px solid var(--warn-line); border-radius: 11px; background: var(--warn-soft); color: var(--warn-text); font-size: .86rem; line-height: 1.45; }
+.cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cp-item { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.cp-images { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; background: var(--line); }
+.cp-image { position: relative; min-width: 0; aspect-ratio: 16 / 10; display: grid; place-items: center; overflow: hidden; background: var(--surface-2); color: var(--muted); }
+.cp-image img { width: 100%; height: 100%; object-fit: contain; }
+.cp-image small { position: absolute; left: 7px; bottom: 7px; padding: 3px 6px; border-radius: 6px; background: rgba(15, 23, 42, .76); color: #fff; font-size: 10px; }
+.cp-meta { display: grid; gap: 4px; min-width: 0; padding: 10px; }
+.cp-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-message { overflow-wrap: anywhere; }
+@media (min-width: 900px) {
+  .cp-images:has(.cp-image:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) { .cp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .cp-grid { grid-template-columns: minmax(0, 1fr); }
+  .cp-upload { grid-template-columns: minmax(0, 1fr); }
+  .cp-upload .btn { width: 100%; }
+  .cp-head { align-items: center; }
+}
+html[data-mode='dark'] .cp-ai-note { background: color-mix(in srgb, var(--warn-soft) 92%, #0b1120); }

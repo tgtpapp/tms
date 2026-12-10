@@ -5,7 +5,7 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ACCOUNT_ID = Deno.env.get('CLOUDFLARE_ACCOUNT_ID') ?? '';
 const API_TOKEN = Deno.env.get('CLOUDFLARE_API_TOKEN') ?? Deno.env.get('CLOUDFLARE_AI_TOKEN') ?? '';
-const MODEL = 'bria/remove-background';
+const MODEL = 'bria/rmbg-3.0';
 const BUCKET = 'company-photos';
 const MAX_BYTES = 12 * 1024 * 1024;
 const CORS = {
@@ -77,19 +77,21 @@ Deno.serve(async (req) => {
     // Workers AI Bria RMBG nhận ảnh dưới dạng chuỗi base64 trong JSON,
     // sau đó trả URL PNG tạm thời (không trả trực tiếp bytes ảnh trong response).
     const imageBytes = new Uint8Array(await original.arrayBuffer());
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/${MODEL}`, {
+    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${API_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: toBase64(imageBytes), preserve_alpha: true }),
+      body: JSON.stringify({ model: MODEL, input: { image: toBase64(imageBytes), preserve_alpha: true } }),
       signal: AbortSignal.timeout(90_000),
     });
     const payload = await response.json().catch(() => null) as {
       success?: boolean;
       result?: { image?: string };
       errors?: { message?: string }[];
+      messages?: { message?: string }[];
+      state?: string;
     } | null;
-    if (!response.ok || !payload?.success || typeof payload.result?.image !== 'string') {
-      const detail = payload?.errors?.[0]?.message;
+    if (!response.ok || !payload || typeof payload.result?.image !== 'string') {
+      const detail = payload?.errors?.[0]?.message ?? payload?.messages?.[0]?.message;
       return json(response.status === 429 ? 429 : 502, {
         error: response.status === 429
           ? 'Cloudflare AI đã hết hạn mức hoặc đang giới hạn. Không phát sinh chuyển sang dịch vụ trả phí.'

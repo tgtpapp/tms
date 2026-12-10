@@ -278,8 +278,9 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       const signed = await supabase.storage.from('banner-designs').createSignedUrl(path, 3600);
       if (signed.error || !signed.data?.signedUrl) throw signed.error ?? new Error('Không mở được ảnh của thiết kế đã lưu.');
       const image = await loadImage(signed.data.signedUrl);
-      if (key === 'vehiclePhoto') setVehiclePhoto(image);
-      else setAiBackground(image);
+      const assetBlob = await (await fetch(signed.data.signedUrl)).blob();
+      if (key === 'vehiclePhoto') { setVehiclePhoto(image); setVehiclePhotoBlob(assetBlob); }
+      else { setAiBackground(image); setAiBackgroundBlob(assetBlob); }
     }
     setLayers(value.layers as Layer[]);
     setSelectedId((value.layers as Layer[])[0]?.id ?? '');

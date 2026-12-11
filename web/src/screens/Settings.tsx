@@ -37,7 +37,7 @@ const DISPATCH_SETTINGS = [
 /** Cấu hình nhà xe: thông tin doanh nghiệp + thông số bán vé. */
 interface Tier { truoc_gio: number; phi_pt: number }
 
-export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage, canUseAi = false }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean; canUseAi?: boolean }) {
+export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage, canEditAi = false, canUseAi = false }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean; canEditAi?: boolean; canUseAi?: boolean }) {
   const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>('cty');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});

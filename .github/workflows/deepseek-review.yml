@@ -85,7 +85,7 @@ jobs:
             "Tập trung lỗi logic, bảo mật, phân quyền, cách ly tenant, dữ liệu, hiệu năng và kiểm thử.",
             "Viết bằng tiếng Việt. Mỗi phát hiện phải có mức độ, tệp và dòng liên quan cùng lý do.",
             "Nếu không có lỗi có thể xác minh, nói rõ không tìm thấy phát hiện có thể hành động; không bịa lỗi."
-          ].join("\\n");
+          ].join("\n");
 
           const deepseekResponse = await fetch("https://api.deepseek.com/chat/completions", {
             method: "POST",
@@ -98,7 +98,7 @@ jobs:
               model: "deepseek-flash",
               messages: [
                 { role: "system", content: systemPrompt },
-                { role: "user", content: `Rà soát diff của Pull Request #${prNumber} trong ${owner}/${repo}:\\n\\n${diff}` },
+                { role: "user", content: `Rà soát diff của Pull Request #${prNumber} trong ${owner}/${repo}:\n\n${diff}` },
               ],
               stream: false,
               thinking: { type: "disabled" },
@@ -128,7 +128,7 @@ jobs:
             "",
             "---",
             "_Automated review by DeepSeek. Human verification is still required._",
-          ].join("\\n");
+          ].join("\n");
 
           const publishResponse = await fetch(
             `${apiBase}/repos/${owner}/${repo}/pulls/${prNumber}/reviews`,

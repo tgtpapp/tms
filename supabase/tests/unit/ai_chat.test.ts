@@ -138,6 +138,21 @@ Deno.test('Khóa riêng của nhà xe: chỉ dùng đúng khóa + model đó, kh
   assertEquals(list[0]!.keys, ['AIzaTenantOnlyKey000000']);
 });
 
+Deno.test('Tenant mode thiếu khóa riêng không được fallback sang khóa dùng chung', async () => {
+  const env: ChatEnv = {
+    tenantKeyOnly: true,
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'shared-model', keys: ['AIzaSharedKey000000000'] }]),
+  };
+  assertEquals(resolveChatProviders(env), []);
+  const err = await assertRejects(
+    () => runAiChat({ model: 'gemini', message: 'Xin chào' }, env),
+    ReaderError,
+  );
+  assertEquals(err.status, 503);
+});
+
 Deno.test('Khóa riêng của nhà xe: model lỗi 404 thì báo lỗi, không tự đổi model', async () => {
   const urls: string[] = [];
   const err = await assertRejects(

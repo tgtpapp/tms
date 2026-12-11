@@ -114,9 +114,12 @@ select is((public.create_shipment(jsonb_build_object('trip_id', (select v from t
   'packages', 2, 'fee', 50000, 'fee_payer', 'nguoi_gui', 'cod_amount', 300000), 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'),
   'false', 'Nhận hàng, thu cước 50.000, thu hộ 300.000');
 select is((public.create_shipment('{}', 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'), 'true', 'Bấm 2 lần không tạo trùng');
-select throws_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+select throws_ok($ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '123', 'receiver_phone', '0922222222', 'description', 'X',
-  'fee', 1000, 'fee_payer', 'nguoi_gui'), 'tien_mat', null) $$, '22023', null, 'SĐT sai bị chặn');
+  'fee', 1000, 'fee_payer', 'nguoi_gui'), 'tien_mat', null) $, '22023', null, 'SĐT sai bị chặn');
+select throws_ok($ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu người trả cước',
+  'fee', 1000), 'tien_mat', null) $, '22023', null, 'Thiếu fee_payer: RPC bắt buộc chọn người trả cước, không mặc định Người gửi');
 select is((select sum(debit - credit) from public.ledger_lines where account = 'tien_mat')::int, 50000, 'Cước vào quỹ người nhận hàng');
 reset role;
 

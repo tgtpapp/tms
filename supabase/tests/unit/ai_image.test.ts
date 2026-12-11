@@ -18,6 +18,7 @@ Deno.test('Chuẩn hoá base64 và data URI, từ chối chuỗi rác', () => {
   assertEquals(normalizeImageBase64('data:image/png;base64,' + B64), B64);
   assertEquals(normalizeImageBase64('  ' + B64.slice(0, 40) + '  ' + B64.slice(40) + ' '), B64);
   assertEquals(normalizeImageBase64('không phải ảnh'), null);
+  assertEquals(normalizeImageBase64('A'.repeat(64)), null); // base64 hợp lệ nhưng không có chữ ký ảnh
   assertEquals(normalizeImageBase64(123), null);
 });
 

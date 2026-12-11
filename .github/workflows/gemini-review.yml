@@ -5,8 +5,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
+  issues: write
 
 concurrency:
   group: gemini-review-${{ github.event.pull_request.number }}
@@ -31,5 +32,13 @@ jobs:
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            You are the senior read-only security and code reviewer for the TMS repository.
+            Review ONLY the changes in the current pull request diff. Do not edit files, commit, push, merge, deploy, run destructive commands, or request/reveal secrets.
+            Prioritize tenant isolation, Supabase RLS and permissions, Vault/API-key handling, authentication/authorization, data integrity, migrations, and regressions.
+            For every finding, include severity (critical/high/medium/low), exact file and line, impact, and a concrete fix. Distinguish verified defects from questions needing validation.
+            Run only safe, read-only checks if useful. If no findings, say so and list residual risks and tests not performed.
+            Write the review in Vietnamese. Do not claim tests passed unless you actually ran them.

@@ -39,7 +39,7 @@ interface Route { id: string; name: string; name_ve: string | null }
 interface RouteStop { route_id: string; seq: number; stop_id: string }
 type Co = SlipData['company'];
 const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: '', receiver_name: '', receiver_phone: '', description: '',
-  packages: '1', unit: '', weight: '', value: '', fee: '', payer: 'nguoi_gui' as 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
+  packages: '1', unit: '', weight: '', value: '', fee: '', payer: '' as '' | 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
 const ROUTE_KEY = 'gui_hang.tuyen';
 
 type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
@@ -157,8 +157,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         supabase.from('tenants').select('name, address, phone, tax_code').maybeSingle(),
         ctx.tenant_id ? companyFileUrl(ctx.tenant_id, 'logo.png').catch(() => null) : Promise.resolve(null),
       ]);
-      const x = t.data as { name?: string; address?: string | null; phone?: string | null; tax_code?: string | null } | null;
-      setCo({ name: x?.name || ctx.tenant_name || '', address: x?.address ?? '', phone: x?.phone ?? '', tax: x?.tax_code ?? '', logo });
+      const x = t.data as { name?: string; address?: string | null; phone?: string | null; tax_code?: string | null } | null;      setCo({ name: x?.name || ctx.tenant_name || '', address: x?.address ?? '', phone: x?.phone ?? '', tax: x?.tax_code ?? '', logo });
     })();
   }, [ctx.tenant_id, ctx.tenant_name]);
   useEffect(() => { let on = true; void tripInfo(f.trip_id || null).then((x) => { if (on) setTi(x); }).catch(() => undefined); return () => { on = false; }; }, [f.trip_id]);
@@ -262,7 +261,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   };
   const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: Number(f.fee) || 0, payer: f.payer, cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: Number(f.fee) || 0, payer: f.payer || 'nguoi_gui', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = routeList.filter((x) => x.status !== 'huy');
@@ -317,8 +316,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
 
   const nowMs = Date.now();
   const card = (t: Trip) => (
-    <button key={t.id} type="button" style={TRIP_COLOR_VARS} className={['vx-trip tc', t.id === f.trip_id && 'on', new Date(t.depart_at).getTime() < nowMs && 'past'].filter(Boolean).join(' ')}
-            aria-label={`Chuyến ${hhmm(t.depart_at)} ${routeName(t)}`} onClick={() => pickTrip(t.id === f.trip_id ? null : t)}>
+    <button key={t.id} type="button" style={TRIP_COLOR_VARS} className={['vx-trip tc', t.id === f.trip_id && 'on', new Date(t.depart_at).getTime() < nowMs && 'past'].filter(Boolean).join(' ')}            aria-label={`Chuyến ${hhmm(t.depart_at)} ${routeName(t)}`} onClick={() => pickTrip(t.id === f.trip_id ? null : t)}>
       <span className="tc-l"><b className="vx-time">{hhmm(t.depart_at)}</b></span>
       <span className="tc-r">
         {!rfOk && <span className="vx-rname">{routeName(t)}</span>}
@@ -359,7 +357,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
                 <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} /></label>
                 <label>Giá trị khai báo (đồng)<input type="number" min={0} inputMode="numeric" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
                 <label>Người trả cước
-                  <select value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as 'nguoi_gui' | 'nguoi_nhan' })}>
+                  <select required value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+                    <option value="">Chọn người trả cước</option>
                     <option value="nguoi_gui">Người gửi (thu ngay)</option>
                     <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
                   </select>
@@ -477,8 +476,7 @@ function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: strin
           : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> phiếu · tổng cước {money(sumBy(shown.filter((x) => x.status !== 'huy'), (x) => x.fee).total)} (không tính phiếu hủy)</>
           : 'Không có'}
       </p>
-      <div className="qs-list">
-        {shown.map((x) => (
+      <div className="qs-list">        {shown.map((x) => (
           <button type="button" key={x.id} className={`qh${x.status === 'huy' ? ' x' : ''}`} onClick={() => onPick(x)}>
             <div className="qh-t"><b>{fmtDate(x.service_date)} · Mã {x.code}</b><span>{stopName(x.from_stop_id)} → {stopName(x.to_stop_id)}</span></div>
             <div className="qh-m">Gửi: <b>{x.sender_name || '—'}</b> · {x.sender_phone} → Nhận: <b>{x.receiver_name || '—'}</b> · {x.receiver_phone}</div>

@@ -48,7 +48,7 @@ begin
     if p_api_key is null
        or length(trim(p_api_key)) < 20
        or length(trim(p_api_key)) > 256
-       or trim(p_api_key) !~ '^(AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z_-]{16,})
+       or trim(p_api_key) !~ '^(AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z_-]{16,})$' then
       raise exception 'Gemini API Key không đúng định dạng (bắt đầu bằng AIza… hoặc AQ.…)' using errcode = '22023';
     end if;
     if v_model !~ '^gemini-[0-9A-Za-z.-]{1,80}$' then

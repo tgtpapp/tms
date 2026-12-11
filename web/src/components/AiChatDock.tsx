@@ -423,7 +423,8 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
             <>
               {missingGemini && (
                 <div className="ai-warn" role="status">
-                  Máy chủ chưa cấu hình khóa <b>Gemini</b> (<code>GEMINI_API_KEY</code> hoặc <code>AI_PROVIDERS</code>).
+                  Chưa có khóa <b>Gemini</b>: nhà xe chưa kết nối API Key riêng và máy chủ cũng chưa cấu hình khóa chung.
+                  Người có quyền <b>Sửa cấu hình nhà xe</b> vào <b>Cấu hình → AI &amp; Sáng tạo</b> để kết nối khóa của chính nhà xe.
                 </div>
               )}
 

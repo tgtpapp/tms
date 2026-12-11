@@ -2,13 +2,15 @@
 // - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
 // - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
 //   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
-// - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY hoặc AI_PROVIDERS mục type "gemini"); KHÔNG gửi khóa về client.
+// - Chỉ dùng Gemini API Key riêng của đúng nhà xe, đọc từ Supabase Vault qua RPC service_role; KHÔNG gửi khóa về client.
+// - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
+import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
+import { canReadTenantGeminiStatus, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -51,6 +53,24 @@ function readEnv(): ChatEnv {
   };
 }
 
+/** Đọc khóa Gemini riêng của nhà xe từ Vault; mọi lỗi hạ tầng đều fail-closed. */
+async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
+  const secret = await resolveTenantGeminiSecret(SERVICE_KEY, tenantId, async (id) => {
+    const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
+  });
+  if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
+  return {
+    ...readEnv(),
+    aiProviders: null,
+    geminiApiKey: secret.apiKey,
+    geminiModel: secret.model,
+    geminiBaseUrl: null,
+    allowModelFallback: false,
+    tenantKeyOnly: true,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Chỉ nhận phương thức POST' });
@@ -80,20 +100,47 @@ Deno.serve(async (req) => {
       .filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
-    const env = readEnv();
+
+    // Xác minh khóa mới không phụ thuộc khóa tenant hiện tại (có thể đang chưa kết nối).
+    // Chỉ người có quyền sửa cấu hình nhà xe; khóa không được ghi log, không trả lại trong phản hồi.
+    if (body && body.action === 'verify_key') {
+      const key = typeof body.apiKey === 'string' ? body.apiKey : '';
+      const model = typeof body.model === 'string' ? body.model : 'gemini-2.5-flash';
+      const verified = await verifyGeminiKey(key, model, {
+        hasSettingsEdit: permissions.includes('settings.edit'),
+        rateAllowed: allowUser(uData.user.id),
+      });
+      return json(200, verified);
+    }
+
+    // Trạng thái kết nối chỉ dành cho người được dùng AI hoặc sửa cấu hình của nhà xe.
+    // Không đọc secret Vault cho tài khoản không có quyền truy cập.
+    if (body && body.action === 'status') {
+      if (!canReadTenantGeminiStatus(permissionCodes, permissions)) {
+        throw new ReaderError(403, 'Tài khoản chưa được cấp quyền xem trạng thái Gemini.');
+      }
+    } else if (!permissionCodes.includes('ai.use')) {
+      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
+    }
+
+    const { data: tenantIdRow, error: tenantIdError } = await userClient.rpc('my_tenant_id');
+    if (tenantIdError) throw new ReaderError(503, 'Không xác định được nhà xe để sử dụng Gemini riêng.');
+    const tenantId = typeof tenantIdRow === 'string' ? tenantIdRow.trim() : '';
+    if (!tenantId) throw new ReaderError(503, 'Tài khoản chưa được gắn với nhà xe hợp lệ.');
+    const tenantEnv = await tenantChatEnv(tenantId);
+    // Tuyệt đối không đọc GEMINI_API_KEY / AI_PROVIDERS dùng chung trong luồng tenant.
+    const env: ChatEnv = tenantEnv ?? { tenantKeyOnly: true };
 
     if (body && body.action === 'status') {
-      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use') });
+      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantKey: !!tenantEnv });
     }
+    if (!tenantEnv) throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.');
 
     if (!allowUser(uData.user.id)) {
       throw new ReaderError(429, 'Bạn gửi hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
     }
 
     const input = validateChatBody(body);
-    if (!permissionCodes.includes('ai.use')) {
-      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
-    }
     // Hỏi AI chỉ truy vấn dữ liệu bằng JWT người dùng; RLS và quyền module vẫn có hiệu lực.
     // Quyền ai.data.view / ai.analyze phải có ở phạm vi toàn nhà xe; không nâng quyền chi nhánh/phòng vé.
     if (input.mode !== 'messenger') {
@@ -119,12 +166,9 @@ Deno.serve(async (req) => {
       }
     }
     // Chế độ Messenger hiện hữu: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
-    if (input.mode === 'messenger' && SERVICE_KEY) {
-      const { data: tenantId } = await userClient.rpc('my_tenant_id');
-      if (typeof tenantId === 'string' && tenantId) {
-        const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-        input.facts = await loadMessengerFacts(svc, tenantId);
-      }
+    if (input.mode === 'messenger' && SERVICE_KEY && tenantId) {
+      const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      input.facts = await loadMessengerFacts(svc, tenantId);
     }
     const result = await runAiChat(input, env);
     return json(200, result);

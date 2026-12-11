@@ -56,7 +56,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
   }
 
   async function disconnect() {
-    if (!canEdit || !window.confirm('Ngắt kết nối Gemini của nhà xe này? Hỏi AI sẽ dùng lại khóa chung nếu máy chủ có cấu hình.')) return;
+    if (!canEdit || !window.confirm('Ngắt kết nối Gemini của nhà xe này? Sau khi ngắt, Hỏi AI sẽ tạm ngừng cho đến khi nhà xe kết nối lại API Key riêng.')) return;
     setBusy(true);
     const { error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'disconnect', p_api_key: null, p_model: model });
     setBusy(false);

@@ -266,7 +266,7 @@ Deno.test('verify_key: giữ AIza cũ, nhận AQ. đúng cấu trúc và từ ch
       hasSettingsEdit: true, rateAllowed: true,
       fetchFn: (() => Promise.resolve(new Response('{}', { status: 200 }))) as typeof fetch,
     });
-    assertEquals(ok.ok, true);
+    assertEquals(ok.model, 'gemini-2.5-flash');
   }
   let calls = 0;
   const err = await assertRejects(

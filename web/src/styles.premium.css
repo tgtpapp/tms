@@ -1,0 +1,356 @@
+/* =============================================================================
+   Premium Enterprise UI — lớp hoàn thiện giao diện (CHỈ CSS)
+   
+   Nguyên tắc:
+   - Không đổi cấu trúc DOM, không đổi nghiệp vụ, không đổi phân quyền, không đổi dữ liệu.
+   - Chỉ tinh chỉnh: bảng màu trắng – xanh, typography, khoảng cách, bảng, biểu mẫu, trạng thái.
+   - Tôn trọng cơ chế theme sẵn có: html[data-mode='light'|'dark'], --primary do "Giao diện của tôi" đặt,
+     html[data-den] (mật độ), --radius / --radius-s (bo góc), --ux-font, --ux-zoom.
+   - Tắt khẩn cấp: VITE_UI_PREMIUM=0 (main.tsx không nạp tệp này) hoặc bỏ thuộc tính data-ui.
+   ============================================================================= */
+
+/* ---------- 0. Chỉ áp cho app chính (không áp cho trang in QR/lệnh độc lập) ---------- */
+html[data-ui='premium'] {
+  /* Bảng màu Premium Enterprise: trắng – xanh, viền mảnh, bóng mềm nhiều lớp */
+  --pe-navy: #0b1f3a;
+  --pe-navy-2: #12325c;
+  --pe-blue: #1d4ed8;
+  --pe-blue-soft: #eef4ff;
+  --pe-line: #e6eaf2;
+  --pe-line-strong: #d6dce8;
+  --pe-shadow-1: 0 1px 2px rgba(11, 31, 58, .05), 0 1px 3px rgba(11, 31, 58, .06);
+  --pe-shadow-2: 0 1px 2px rgba(11, 31, 58, .04), 0 8px 24px -12px rgba(11, 31, 58, .18);
+  --pe-shadow-3: 0 24px 60px -24px rgba(11, 31, 58, .28);
+  --pe-ring: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+  --pe-space: 12px;
+  --pe-radius: 12px;
+  --pe-radius-lg: 16px;
+  /* Nền trang: trắng ngà rất nhẹ, không chói, không xám bẩn */
+  --bg: #f7f9fc;
+  --surface-2: #f5f7fb;
+  --surface-2-solid: #f5f7fb;
+  --line: var(--pe-line);
+  --line-soft: #f0f3f9;
+  --input-line: var(--pe-line-strong);
+  --shadow: var(--pe-shadow-1);
+}
+
+html[data-ui='premium'][data-mode='dark'] {
+  --pe-navy: #0a1324;
+  --pe-navy-2: #0f1c33;
+  --pe-blue: #60a5fa;
+  --pe-blue-soft: #14243d;
+  --pe-line: #23304a;
+  --pe-line-strong: #2d3c58;
+  --pe-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --pe-shadow-2: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px -16px rgba(0, 0, 0, .7);
+  --pe-shadow-3: 0 26px 64px -28px rgba(0, 0, 0, .85);
+  --bg: #080f1d;
+  --surface-2: #121c30;
+  --surface-2-solid: #121c30;
+  --line-soft: #1a2540;
+}
+
+/* ---------- 1. Typography: tiêu đề chắc, nhãn rõ, số liệu thẳng hàng ---------- */
+html[data-ui='premium'] body {
+  letter-spacing: -0.005em;
+  line-height: 1.55;
+}
+html[data-ui='premium'] h1 { font-weight: 800; letter-spacing: -0.025em; }
+html[data-ui='premium'] h2 { font-weight: 750; letter-spacing: -0.018em; font-size: 1.16rem; }
+html[data-ui='premium'] h3 { font-weight: 650; letter-spacing: -0.012em; font-size: 1.02rem; }
+html[data-ui='premium'] label { font-weight: 550; letter-spacing: 0; }
+html[data-ui='premium'] .small,
+html[data-ui='premium'] small { line-height: 1.5; }
+html[data-ui='premium'] .muted { color: color-mix(in srgb, var(--muted) 92%, var(--text)); }
+
+/* ---------- 2. Khung ứng dụng: sidebar navy sâu, thanh trên trong suốt có viền mảnh ---------- */
+html[data-ui='premium'] .sidebar {
+  background:
+    radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--primary) 26%, transparent), transparent 62%),
+    linear-gradient(185deg, var(--pe-navy) 0%, var(--pe-navy-2) 100%);
+  color: rgba(255, 255, 255, .76);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06);
+}
+html[data-ui='premium'] .side-brand { padding: 20px 16px 16px; }
+html[data-ui='premium'] .side-brand b { font-weight: 750; letter-spacing: -0.01em; }
+html[data-ui='premium'] .side-brand small { letter-spacing: .02em; }
+html[data-ui='premium'] .side-group-title {
+  font-size: .66rem;
+  letter-spacing: .12em;
+  color: rgba(255, 255, 255, .38);
+  margin: 18px 10px 8px;
+}
+html[data-ui='premium'] .side-link {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, .8);
+  transition: background-color var(--ease), color var(--ease), transform var(--ease);
+}
+html[data-ui='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+html[data-ui='premium'] .side-link.on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff 8%), var(--primary));
+  color: #fff;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+html[data-ui='premium'] .topbar {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(11, 31, 58, .03);
+}
+html[data-ui='premium'] .topbar-title h1 { font-size: 1.18rem; letter-spacing: -0.022em; }
+html[data-ui='premium'] .topbar-title p { color: var(--muted); font-size: .8rem; }
+
+/* ---------- 3. Nội dung: nhịp khoảng cách thống nhất, thẻ trắng viền mảnh ---------- */
+html[data-ui='premium'] .content { gap: 18px; }
+html[data-ui='premium'] .card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--pe-radius-lg);
+  box-shadow: var(--pe-shadow-2);
+  padding: 20px;
+}
+html[data-ui='premium'] .card > h2:first-child,
+html[data-ui='premium'] .card > h3:first-child { margin-top: 0; }
+html[data-ui='premium'] .item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--pe-radius);
+  box-shadow: var(--pe-shadow-1);
+  transition: box-shadow var(--ease), border-color var(--ease), transform var(--ease);
+}
+html[data-ui='premium'] .item:hover { border-color: var(--pe-line-strong); box-shadow: var(--pe-shadow-2); }
+html[data-ui='premium'] .section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+  color: var(--text);
+}
+html[data-ui='premium'] .section-title::before {
+  content: '';
+  width: 3px;
+  height: 1em;
+  border-radius: 99px;
+  background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 40%, transparent));
+}
+
+/* ---------- 4. Biểu mẫu: nhãn gọn, ô nhập cao 44px, focus rõ, lỗi dễ thấy ---------- */
+html[data-ui='premium'] .form { gap: 14px; }
+html[data-ui='premium'] label { gap: 6px; font-size: .88rem; }
+html[data-ui='premium'] input,
+html[data-ui='premium'] select,
+html[data-ui='premium'] textarea {
+  border-radius: 10px;
+  border-color: var(--input-line);
+  background: var(--surface);
+  padding: 10px 12px;
+  transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
+}
+html[data-ui='premium'] input:hover:not(:disabled),
+html[data-ui='premium'] select:hover:not(:disabled),
+html[data-ui='premium'] textarea:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 35%, var(--input-line)); }
+html[data-ui='premium'] input:focus,
+html[data-ui='premium'] select:focus,
+html[data-ui='premium'] textarea:focus {
+  border-color: var(--primary);
+  box-shadow: var(--pe-ring);
+  background: var(--surface);
+}
+html[data-ui='premium'] input:disabled,
+html[data-ui='premium'] select:disabled,
+html[data-ui='premium'] textarea:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+html[data-ui='premium'] .grid2 { gap: 14px; }
+html[data-ui='premium'] fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--pe-radius);
+  padding: 14px;
+}
+
+/* ---------- 5. Nút: phân cấp rõ (chính / phụ / nguy hiểm / liên kết) ---------- */
+html[data-ui='premium'] .btn {
+  border-radius: 10px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  box-shadow: var(--pe-shadow-1);
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease), box-shadow var(--ease), transform 90ms ease;
+}
+html[data-ui='premium'] .btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 55%, var(--input-line)); color: var(--primary-d, var(--primary)); }
+html[data-ui='premium'] .btn:active:not(:disabled) { transform: translateY(1px); }
+html[data-ui='premium'] .btn.primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff 8%), var(--primary));
+  border-color: color-mix(in srgb, var(--primary) 80%, #000 20%);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(11, 31, 58, .12), 0 8px 18px -10px var(--primary);
+}
+html[data-ui='premium'] .btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.04); }
+html[data-ui='premium'] .btn.primary:disabled { background: var(--primary); opacity: .5; box-shadow: none; }
+html[data-ui='premium'] .btn.danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); }
+html[data-ui='premium'] .btn.danger:hover:not(:disabled) { color: #fff; background: var(--danger); border-color: var(--danger); filter: none; }
+html[data-ui='premium'] .btn.link { background: none; box-shadow: none; color: var(--primary); }
+html[data-ui='premium'] .btn:focus-visible { outline: none; box-shadow: var(--pe-ring); }
+
+/* ---------- 6. Bảng: tiêu đề dính, dòng thoáng, số canh phải, cuộn ngang an toàn ---------- */
+html[data-ui='premium'] .table-wrap,
+html[data-ui='premium'] .plist,
+html[data-ui='premium'] .import-tbl { border-radius: var(--pe-radius); }
+html[data-ui='premium'] .plist {
+  border: 1px solid var(--line);
+  box-shadow: var(--pe-shadow-1);
+  background: var(--surface);
+}
+html[data-ui='premium'] .plist th {
+  background: color-mix(in srgb, var(--surface-2-solid) 88%, var(--surface));
+  font-size: .7rem;
+  letter-spacing: .06em;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+html[data-ui='premium'] .plist th,
+html[data-ui='premium'] .plist td { padding-inline: 12px; }
+html[data-ui='premium'] .plist td { padding-block: 10px; border-bottom: 1px solid var(--line-soft); }
+html[data-ui='premium'] .plist tbody tr:last-child td { border-bottom: 0; }
+html[data-ui='premium'] .plist tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+html[data-ui='premium'] .plist tbody tr:hover td { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+html[data-ui='premium'] .plist tr.boarded td { background: color-mix(in srgb, var(--ok) 10%, var(--surface)); }
+@media (min-width: 720px) {
+  /* Bảng rộng (nhiều cột) trên desktop: cuộn trong khung, không đẩy cả trang */
+  html[data-ui='premium'] .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+}
+
+/* ---------- 7. Số liệu / KPI: nổi bật, nhãn nhỏ, không lệch hàng ---------- */
+html[data-ui='premium'] .stat-row { gap: 12px; }
+html[data-ui='premium'] .stat-row > div {
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface-2) 60%, var(--surface)));
+  border: 1px solid var(--line);
+  border-radius: var(--pe-radius);
+  box-shadow: var(--pe-shadow-1);
+  padding: 12px 14px;
+}
+html[data-ui='premium'] .stat-row b { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+html[data-ui='premium'] .stat-row small,
+html[data-ui='premium'] .stat-row span { color: var(--muted); font-size: .76rem; }
+
+/* ---------- 8. Trạng thái: nhãn, chip, phân đoạn, cảnh báo — nhất quán 1 hệ ---------- */
+html[data-ui='premium'] .badge,
+html[data-ui='premium'] .imp-st {
+  border-radius: 999px;
+  font-weight: 650;
+  padding: 3px 10px;
+  letter-spacing: .005em;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+html[data-ui='premium'] .chip {
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 4px 11px;
+}
+html[data-ui='premium'] .chip.on,
+html[data-ui='premium'] button.chip.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 6px 14px -10px var(--primary);
+}
+html[data-ui='premium'] .seg { border-radius: 12px; background: var(--surface-2); padding: 3px; }
+html[data-ui='premium'] .seg button { border-radius: 9px; }
+html[data-ui='premium'] .seg button.on { box-shadow: var(--pe-shadow-1); }
+html[data-ui='premium'] .cash-today { border-radius: var(--pe-radius); box-shadow: var(--pe-shadow-1); }
+html[data-ui='premium'] .trip-chip { border-radius: var(--pe-radius); box-shadow: var(--pe-shadow-1); }
+html[data-ui='premium'] .trip-chip.on { box-shadow: var(--pe-ring); }
+
+/* ---------- 9. Thanh tab trong màn hình + tab dưới đáy (điện thoại) ---------- */
+html[data-ui='premium'] .tabs { gap: 2px; }
+html[data-ui='premium'] .tab { font-weight: 550; }
+html[data-ui='premium'] .tab.active { font-weight: 700; }
+html[data-ui='premium'] .mtab { border-radius: 14px; }
+html[data-ui='premium'] .mtab.on { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+html[data-ui='premium'] .mtab-bar {
+  border-top-color: var(--line);
+  box-shadow: 0 -8px 24px -18px rgba(11, 31, 58, .45);
+}
+html[data-ui='premium'][data-mode='dark'] .mtab-bar { background: rgba(10, 19, 36, .95); }
+
+/* ---------- 10. Lớp nổi: hộp thoại, thông báo, trợ lý AI (chỉ tinh chỉnh bóng/bo góc) ---------- */
+html[data-ui='premium'] .modal-back { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html[data-ui='premium'] .modal,
+html[data-ui='premium'] .dialog,
+html[data-ui='premium'] [role='dialog'] {
+  border-radius: var(--pe-radius-lg);
+  box-shadow: var(--pe-shadow-3);
+}
+html[data-ui='premium'] .toast { border-radius: 12px; box-shadow: var(--pe-shadow-3); }
+html[data-ui='premium'] .ai-panel {
+  border-radius: var(--pe-radius-lg);
+  box-shadow: var(--pe-shadow-3);
+  border-color: var(--line);
+}
+
+/* ---------- 11. Responsive: điện thoại gọn, tablet 2 cột, desktop rộng thoáng ---------- */
+@media (max-width: 719px) {
+  html[data-ui='premium'] .content { padding: 14px 12px 44px; gap: 14px; }
+  html[data-ui='premium'] .card { padding: 16px; border-radius: 14px; }
+  html[data-ui='premium'] .plist th,
+  html[data-ui='premium'] .plist td { padding-inline: 10px; }
+  html[data-ui='premium'] .stat-row { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
+  /* Vùng chạm tối thiểu 44px cho thao tác chính trên điện thoại */
+  html[data-ui='premium'] .btn { min-height: 44px; }
+  html[data-ui='premium'] .btn.small { min-height: 40px; }
+}
+@media (min-width: 900px) {
+  html[data-ui='premium'] .content { max-width: 1180px; padding: 26px 32px 56px; }
+  html[data-ui='premium'] .sidebar { width: 258px; }
+  html[data-ui='premium'] .card { padding: 22px; }
+}
+@media (min-width: 1440px) {
+  html[data-ui='premium'] .content { max-width: 1320px; }
+}
+/* Tablet: 2 cột thẻ nhỏ nằm ngang cho đỡ phí chỗ trống */
+@media (min-width: 720px) and (max-width: 899px) {
+  html[data-ui='premium'] .content { padding: 18px 18px 56px; gap: 16px; }
+  html[data-ui='premium'] .stat-row { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+
+/* ---------- 12. Máy yếu / dùng ngoài trời: tắt hiệu ứng làm mờ nặng (tránh giật khi cuộn) ---------- */
+html[data-ui='premium'][data-out='1'] .topbar {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-ui='premium'][data-out='1'] .mtab-bar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--surface);
+}
+html[data-ui='premium'][data-out='1'] .card,
+html[data-ui='premium'][data-out='1'] .item { box-shadow: none; }
+
+/* ---------- 13. Mật độ do người dùng chọn (data-den) vẫn được tôn trọng ---------- */
+html[data-ui='premium'][data-den='compact'] .card { padding: 16px; }
+html[data-ui='premium'][data-den='compact'] .plist td { padding-block: 7px; }
+html[data-ui='premium'][data-den='roomy'] .card { padding: 24px; }
+html[data-ui='premium'][data-den='roomy'] .plist td { padding-block: 13px; }
+html[data-ui='premium'][data-den='roomy'] .side-link { min-height: 46px; }
+
+/* ---------- 14. In ấn: giữ nguyên bản in trắng đen hiện tại ---------- */
+@media print {
+  html[data-ui='premium'] .card,
+  html[data-ui='premium'] .item { box-shadow: none !important; }
+  html[data-ui='premium'] .topbar,
+  html[data-ui='premium'] .sidebar,
+  html[data-ui='premium'] .mtab-bar { box-shadow: none !important; }
+}
+
+/* ---------- 15. Giảm chuyển động ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui='premium'] .btn:active:not(:disabled) { transform: none; }
+}

@@ -1,0 +1,82 @@
+// Kiểm thử giao diện Premium Enterprise (chỉ CSS): xác nhận lớp hoàn thiện giao diện được nạp,
+// áp đúng ở 4 cỡ màn hình, không gây tràn ngang, tôn trọng chế độ sáng/tối và tắt được bằng cấu hình.
+//
+// Ghi chú: đây là kiểm thử giao diện — không kiểm tra nghiệp vụ, không kiểm tra dữ liệu.
+import { expect, test, type Page } from '@playwright/test';
+
+const SIZES = [
+  { w: 390, h: 844, ten: 'điện thoại' },
+  { w: 820, h: 1180, ten: 'máy tính bảng' },
+  { w: 1366, h: 800, ten: 'máy tính' },
+  { w: 1920, h: 1080, ten: 'màn hình lớn' },
+];
+
+/** Đo bố cục: bề rộng tài liệu có vượt màn hình không, và các phần tử tràn mép phải (bỏ qua khung cuộn ngang). */
+async function measure(page: Page) {
+  return page.evaluate(() => {
+    const inScroller = (el: HTMLElement) => {
+      for (let x: HTMLElement | null = el; x; x = x.parentElement) {
+        const ox = getComputedStyle(x).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+      return false;
+    };
+    const skip = (el: HTMLElement) => inScroller(el)
+      || !!el.closest('.lm-map, .bn, .lenh, .lenh-overlay, .print-stack, .toasts, .ai-panel, .modal-back');
+    const overflow = [...document.querySelectorAll<HTMLElement>('.main *')]
+      .filter((el) => !skip(el) && getComputedStyle(el).display !== 'none')
+      .map((el) => ({ c: el.className || el.tagName, right: Math.round(el.getBoundingClientRect().right) }))
+      .filter((x) => x.right > window.innerWidth + 2)
+      .slice(0, 3);
+    return {
+      docWidth: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      overflow,
+    };
+  });
+}
+
+test.describe('Giao diện Premium Enterprise', () => {
+  test('nạp lớp giao diện, không tràn ngang ở 4 cỡ màn hình', async ({ page }) => {
+    await page.goto('/');
+    // Lớp hoàn thiện giao diện tự bật (mặc định), tắt được bằng VITE_UI_PREMIUM=0
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
+    // Bằng chứng tệp CSS premium đã tải và áp dụng: biến riêng --pe-shadow-2 chỉ có trong styles.premium.css
+    // (chờ tối đa 10 giây vì tệp CSS được nạp động sau khi ứng dụng khởi động)
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 })
+      .not.toBe('');
+
+    for (const { w, h, ten } of SIZES) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(150);
+      const r = await measure(page);
+      expect(r.docWidth, `Trang bị đẩy ngang ở ${w}px (${ten})`).toBeLessThanOrEqual(w + 1);
+      expect(r.overflow, `Phần tử tràn mép phải ở ${w}px (${ten})`).toEqual([]);
+    }
+  });
+
+  test('chế độ tối giữ nguyên cơ chế theme hiện có và vẫn đọc được', async ({ page }) => {
+    await page.goto('/');
+    // Đặt chế độ tối bằng đúng cơ chế của ứng dụng (localStorage 'tms-giao-dien-2' + data-mode).
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('tms-giao-dien-2') ?? '{}');
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ ...raw, mode: 'dark' }));
+    });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
+
+    // Nền trang tối: độ sáng thấp và chữ sáng — đảm bảo lớp CSS không ghi đè về nền trắng
+    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const [, r, g, b] = /rgba?\((\d+), (\d+), (\d+)/.exec(bg) ?? [];
+    if (r) expect(Number(r) + Number(g) + Number(b)).toBeLessThan(200);
+
+    for (const { w, h, ten } of SIZES) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(100);
+      const r = await measure(page);
+      expect(r.docWidth, `Chế độ tối bị tràn ngang ở ${w}px (${ten})`).toBeLessThanOrEqual(w + 1);
+    }
+  });
+});

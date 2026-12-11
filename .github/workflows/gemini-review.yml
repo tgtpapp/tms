@@ -16,7 +16,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: gemini-review-${{ github.event.pull_request.number }}
+  group: gemini-review-${{ github.event.pull_request.number || inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
     # Chỉ chạy trên PR do chủ repository tạo từ chính repository.
     if: github.actor == 'tgtpapp' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.user.login == 'tgtpapp' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout pull request branch
         uses: actions/checkout@v4
@@ -47,15 +47,18 @@ jobs:
           github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
           workflow_name: gemini-pr-review
           gemini_model: gemini-3.5-flash-lite
-          prompt: /pr-code-review
-          extensions: |
-            [
-              "https://github.com/gemini-cli-extensions/code-review"
-            ]
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
+            Use the GitHub pull_request_read tool to inspect the PR metadata, changed files, and diff.
+            Review for correctness, security, tenant isolation, data loss, migration safety, performance, and missing tests.
+            Report only actionable findings, ordered Critical, High, Medium, Low. Include exact file and line, impact, and a concrete remediation.
+            Do not modify files, commit, push, approve, merge, or change repository settings.
+            If no actionable findings exist, state that clearly and summarize the scope actually reviewed.
+            Never reveal secrets, tokens, customer data, or environment values.
           settings: |
             {
               "model": {
-                "maxSessionTurns": 20
+                "maxSessionTurns": 12
               },
               "mcpServers": {
                 "github": {

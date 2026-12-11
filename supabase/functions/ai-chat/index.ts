@@ -9,6 +9,7 @@ import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type Cha
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
+import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -51,33 +52,22 @@ function readEnv(): ChatEnv {
   };
 }
 
-/** Đọc khóa Gemini riêng của nhà xe từ Supabase Vault bằng quyền máy chủ.
- *  Chỉ trả null khi tenant thực sự chưa có bản ghi kết nối; lỗi hạ tầng luôn fail-closed.
- *  Khóa không bao giờ trả về trình duyệt, không ghi log. */
+/** Đọc khóa Gemini riêng của nhà xe từ Vault; mọi lỗi hạ tầng đều fail-closed. */
 async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
-  if (!SERVICE_KEY) throw new ReaderError(503, 'Máy chủ chưa cấu hình quyền đọc khóa Gemini riêng.');
-  if (!tenantId) throw new ReaderError(503, 'Không xác định được nhà xe để đọc cấu hình Gemini riêng.');
-  try {
+  const secret = await resolveTenantGeminiSecret(SERVICE_KEY, tenantId, async (id) => {
     const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await svc.rpc('svc_tenant_gemini_secret', { p_tenant: tenantId });
-    if (error) throw new ReaderError(503, 'Không đọc được cấu hình Gemini riêng của nhà xe.');
-    const row = (Array.isArray(data) ? data[0] : data) as { api_key?: string; model?: string } | null;
-    if (!row) return null; // chưa kết nối: status có thể hiển thị nút kết nối; chat sẽ bị chặn bên dưới.
-    const key = typeof row.api_key === 'string' ? row.api_key.trim() : '';
-    if (!key) throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe đang thiếu hoặc không hợp lệ.');
-    return {
-      ...readEnv(),
-      aiProviders: null,
-      geminiApiKey: key,
-      geminiModel: row.model ? String(row.model) : 'gemini-2.5-flash',
-      geminiBaseUrl: null,
-      allowModelFallback: false,
-      tenantKeyOnly: true,
-    };
-  } catch (error) {
-    if (error instanceof ReaderError) throw error;
-    throw new ReaderError(503, 'Không thể đọc cấu hình Gemini riêng của nhà xe.');
-  }
+    return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
+  });
+  if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
+  return {
+    ...readEnv(),
+    aiProviders: null,
+    geminiApiKey: secret.apiKey,
+    geminiModel: secret.model,
+    geminiBaseUrl: null,
+    allowModelFallback: false,
+    tenantKeyOnly: true,
+  };
 }
 
 Deno.serve(async (req) => {

@@ -113,6 +113,16 @@ Deno.serve(async (req) => {
       return json(200, verified);
     }
 
+    // Trạng thái kết nối chỉ dành cho người được dùng AI hoặc sửa cấu hình của nhà xe.
+    // Không đọc secret Vault cho tài khoản không có quyền truy cập.
+    if (body && body.action === 'status') {
+      if (!permissionCodes.includes('ai.use') && !permissions.includes('settings.edit')) {
+        throw new ReaderError(403, 'Tài khoản chưa được cấp quyền xem trạng thái Gemini.');
+      }
+    } else if (!permissionCodes.includes('ai.use')) {
+      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
+    }
+
     const { data: tenantIdRow, error: tenantIdError } = await userClient.rpc('my_tenant_id');
     if (tenantIdError) throw new ReaderError(503, 'Không xác định được nhà xe để sử dụng Gemini riêng.');
     const tenantId = typeof tenantIdRow === 'string' ? tenantIdRow.trim() : '';
@@ -131,9 +141,6 @@ Deno.serve(async (req) => {
     }
 
     const input = validateChatBody(body);
-    if (!permissionCodes.includes('ai.use')) {
-      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
-    }
     // Hỏi AI chỉ truy vấn dữ liệu bằng JWT người dùng; RLS và quyền module vẫn có hiệu lực.
     // Quyền ai.data.view / ai.analyze phải có ở phạm vi toàn nhà xe; không nâng quyền chi nhánh/phòng vé.
     if (input.mode !== 'messenger') {

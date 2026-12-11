@@ -233,7 +233,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
       <DriveSettings />
       <AppLinkQr />
       </>}
-      {!loaded && tab !== 'cty' && tab !== 'luong' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
+      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'luong' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
       {loaded && (<>
       {tab === 'bm' && <section className="card form">
         <h2>Bảo mật đăng nhập</h2>

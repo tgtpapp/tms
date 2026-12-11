@@ -1182,12 +1182,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   for (const [w, h] of [[1366, 800], [1024, 768], [820, 1180], [412, 915]] as const) {
     await page.setViewportSize({ width: w, height: h });
     for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {
-      if (w >= 720) {
-        // máy tính / tablet: menu bên trái luôn hiện, không dùng tab Menu dưới đáy
-        await page.locator('.side-nav').getByRole('button', { name: new RegExp('^' + ten) }).first().click();
-      } else {
-        await mo(page, ten);
-      }
+      // máy tính / tablet: menu bên trái (không có tab Menu dưới đáy) · điện thoại: tab Menu dưới đáy
+      const demo = await page.evaluate(() => getComputedStyle(document.querySelector('.mtab-bar')!).display !== 'none');
+      if (demo) await mo(page, ten);
+      else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
       // chờ khung màn hình hiện xong (bảng / thẻ dữ liệu) rồi mới đo
       await page.waitForTimeout(400);
       const r = await page.evaluate(() => {

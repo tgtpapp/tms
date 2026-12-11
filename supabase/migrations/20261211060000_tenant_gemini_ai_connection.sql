@@ -57,7 +57,11 @@ begin
   end if;
 
   if p_action = 'status' then
-    select * into v_row from public.tenant_ai_connections where tenant_id = v_tenant;
+    -- Chỉ báo đã kết nối nếu bản ghi và secret trong Vault đều còn tồn tại.
+    select c.* into v_row
+      from public.tenant_ai_connections c
+      join vault.decrypted_secrets s on s.id = c.secret_id
+     where c.tenant_id = v_tenant;
     if v_row.tenant_id is null then
       return jsonb_build_object('connected', false);
     end if;

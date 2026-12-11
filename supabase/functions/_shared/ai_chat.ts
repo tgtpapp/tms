@@ -352,3 +352,40 @@ export async function runAiChat(
   }
   throw new ReaderError(502, `Gemini chưa trả lời được (${errs.join(' · ')})`);
 }
+
+/**
+ * Kiểm tra một Gemini API Key vừa nhập (trước khi lưu vào Vault của nhà xe).
+ * - Không bao giờ đưa khóa vào thông báo lỗi (chỉ nói trạng thái của Google).
+ * - `fetchFn` để kiểm thử không gọi Google thật.
+ */
+export async function verifyGeminiKey(
+  apiKey: string,
+  model: string,
+  opts: { hasSettingsEdit: boolean; rateAllowed: boolean; fetchFn?: typeof fetch; timeoutMs?: number },
+): Promise<{ ok: true; model: string }> {
+  if (!opts.hasSettingsEdit) throw new ReaderError(403, 'Cần quyền “Sửa cấu hình nhà xe” để kiểm tra API Key.');
+  const key = apiKey.trim();
+  const m = /^gemini-[0-9A-Za-z.-]{1,80}$/.test(model) ? model : 'gemini-2.5-flash';
+  if (!/^AIza[0-9A-Za-z_-]{16,}$/.test(key)) {
+    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng (bắt đầu bằng AIza…).');
+  }
+  if (!opts.rateAllowed) throw new ReaderError(429, 'Bạn kiểm tra hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
+  const fetchFn = opts.fetchFn ?? fetch;
+  const res = await fetchFn(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 1 } }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+    },
+  ).catch(() => null);
+  if (!res) throw new ReaderError(502, 'Không kết nối được Google để kiểm tra khóa.');
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    throw new ReaderError(400, 'Khóa không hợp lệ hoặc chưa bật Gemini API cho khóa này.');
+  }
+  if (res.status === 429) throw new ReaderError(429, 'Khóa hợp lệ nhưng đã hết hạn mức miễn phí của Google. Đổi khóa hoặc chờ hạn mức mới.');
+  if (res.status === 404) throw new ReaderError(400, `Khóa chưa dùng được model ${m}. Chọn model khác.`);
+  if (!res.ok) throw new ReaderError(502, `Google trả lỗi ${res.status} khi kiểm tra khóa.`);
+  return { ok: true, model: m };
+}

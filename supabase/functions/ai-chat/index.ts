@@ -5,7 +5,7 @@
 // - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY hoặc AI_PROVIDERS mục type "gemini"); KHÔNG gửi khóa về client.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { availableModels, runAiChat, validateChatBody, type ChatEnv } from '../_shared/ai_chat.ts';
+import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
@@ -116,6 +116,18 @@ Deno.serve(async (req) => {
 
     if (body && body.action === 'status') {
       return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantKey: !!tenantEnv });
+    }
+
+    // Kiểm tra khóa Gemini trước khi nhà xe lưu: gọi đúng 1 lần tới Google với khóa vừa nhập.
+    // Chỉ người có quyền sửa cấu hình nhà xe; khóa không được ghi log, không trả lại trong phản hồi.
+    if (body && body.action === 'verify_key') {
+      const key = typeof body.apiKey === 'string' ? body.apiKey : '';
+      const model = typeof body.model === 'string' ? body.model : 'gemini-2.5-flash';
+      const verified = await verifyGeminiKey(key, model, {
+        hasSettingsEdit: permissionCodes.includes('settings.edit'),
+        rateAllowed: allowUser(uData.user.id),
+      });
+      return json(200, verified);
     }
 
     if (!allowUser(uData.user.id)) {

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
+import { verifyGeminiKey } from '../lib/aiChat';
 
 type ConnectionStatus = { connected: boolean; model?: string; connected_at?: string };
 
@@ -37,13 +38,21 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
     if (!canEdit) return toast('error', 'Bạn không có quyền cấu hình AI.');
     if (!apiKey.trim()) return toast('error', 'Dán Gemini API Key trước khi lưu.');
     setBusy(true);
+    // Kiểm tra khóa với Google TRƯỚC khi lưu: khóa sai/hết hạn mức thì không lưu, nhà xe biết ngay.
+    // Khóa chỉ đi tới máy chủ của chính hệ thống rồi tới Google, không gửi nơi khác, không ghi log.
+    try {
+      await verifyGeminiKey(apiKey.trim(), model);
+    } catch (error) {
+      setBusy(false);
+      return toast('error', error instanceof Error ? error.message : 'Không kiểm tra được khóa Gemini.');
+    }
     const { data, error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'save', p_api_key: apiKey.trim(), p_model: model });
     setBusy(false);
     setApiKey('');   // không giữ khóa trong bộ nhớ trình duyệt sau khi lưu
     if (error) return toast('error', error.message);
     setStatus((data ?? { connected: true, model }) as ConnectionStatus);
     setErr('');
-    toast('ok', 'Đã lưu khóa Gemini riêng cho nhà xe này');
+    toast('ok', 'Đã kiểm tra và lưu khóa Gemini riêng cho nhà xe này');
   }
 
   async function disconnect() {

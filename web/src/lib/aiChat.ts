@@ -131,6 +131,17 @@ export async function checkAiStatus(signal?: AbortSignal): Promise<AiStatus | nu
   }
 }
 
+/** Kiểm tra Gemini API Key với Google (qua máy chủ, không gọi Google từ trình duyệt). Ném lỗi có nội dung tiếng Việt. */
+export async function verifyGeminiKey(apiKey: string, model: string): Promise<void> {
+  const res = await fetch(endpoint(), {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ action: 'verify_key', apiKey, model }),
+  });
+  const j = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null;
+  if (!res.ok || j?.ok !== true) throw new Error(j?.error || 'Không kiểm tra được khóa Gemini.');
+}
+
 async function postAiChat(body: Record<string, unknown>, signal?: AbortSignal): Promise<AiReply> {
   if (!navigator.onLine) {
     throw new Error('Thiết bị đang mất mạng. Vui lòng kết nối Internet để hỏi AI.');

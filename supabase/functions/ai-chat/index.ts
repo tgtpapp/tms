@@ -3,7 +3,7 @@
 // - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
 //   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
 // - Chỉ dùng Gemini API Key riêng của đúng nhà xe, đọc từ Supabase Vault qua RPC service_role; KHÔNG gửi khóa về client.
- // - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
+// - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../_shared/ai_chat.ts';

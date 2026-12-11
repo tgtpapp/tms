@@ -267,7 +267,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   };
   const draft = slipOf({ code: null, trip_id: shared?.tripId ?? (f.trip_id || null), from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: parseVnd(f.fee), payer: (f.payer || 'nguoi_gui') as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: parseVnd(f.fee), payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = displayedList.filter((x) => x.status !== 'huy');
@@ -297,6 +297,11 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');
       return;
     }
+    const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
+    const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
+      receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
+      weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
+      payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
     if (!f.payer) { toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước trước khi lưu phiếu.'); return; }
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
@@ -319,7 +324,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
       toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
-      if (print) setPrinting([{ ...draft, code: r.code }]);
+      if (print) setPrinting([{ ...printDraft, code: r.code }]);
       setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
       setReq(crypto.randomUUID());
       await load();

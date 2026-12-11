@@ -124,3 +124,39 @@ Deno.test('Kiểm tra validateChatBody chặn model lạ, chế độ lạ và c
   assertEquals(msgr.mode, 'messenger');
   assertEquals(msgr.facts, undefined);
 });
+
+Deno.test('Khóa riêng của nhà xe: chỉ dùng đúng khóa + model đó, không trộn AI_PROVIDERS', () => {
+  const env: ChatEnv = {
+    geminiApiKey: 'AIzaTenantOnlyKey000000',
+    geminiModel: 'gemini-2.5-flash',
+    tenantKeyOnly: true,
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'gemini-khac', keys: ['AIzaSharedKey999999999'] }]),
+  };
+  const list = resolveChatProviders(env);
+  assertEquals(list.length, 1);
+  assertEquals(list[0]!.model, 'gemini-2.5-flash');
+  assertEquals(list[0]!.keys, ['AIzaTenantOnlyKey000000']);
+});
+
+Deno.test('Khóa riêng của nhà xe: model lỗi 404 thì báo lỗi, không tự đổi model', async () => {
+  const urls: string[] = [];
+  const err = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'Xin chào' },
+      { geminiApiKey: 'AIzaTenantOnlyKey000000', geminiModel: 'gemini-2.5-flash', tenantKeyOnly: true, allowModelFallback: false, timeoutMs: 1000 },
+      (url) => { urls.push(url); return Promise.resolve(new Response(JSON.stringify({ error: { message: 'model not found' } }), { status: 404 })); },
+    ),
+    ReaderError,
+  );
+  assertEquals((err as ReaderError).status, 502);
+  assertEquals(urls.length, 1);
+});
+
+Deno.test('Không có khóa riêng: vẫn dùng cấu hình chung của máy chủ như trước', () => {
+  const list = resolveChatProviders({
+    geminiApiKey: 'AIzaServerShared0000000',
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'gemini-2.0-flash', keys: ['AIzaShared2'] }]),
+  });
+  assertEquals(list.length, 2);
+  assertEquals(list[0]!.model, 'auto');   // khóa GEMINI_API_KEY chung: chế độ tự chọn model như cũ
+});

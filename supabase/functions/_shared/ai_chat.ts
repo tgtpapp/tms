@@ -40,6 +40,11 @@ export interface ChatEnv {
   geminiModel?: string | null;
   geminiBaseUrl?: string | null;
   timeoutMs?: number;
+  /** Khóa Gemini riêng của nhà xe (đọc từ Supabase Vault phía máy chủ).
+   *  Có khóa này thì chỉ dùng đúng khóa + đúng model đó: không đổi model, không dùng khóa dùng chung. */
+  allowModelFallback?: boolean;
+  /** true: `geminiApiKey` là khóa RIÊNG của nhà xe → không trộn với AI_PROVIDERS / khóa chung. */
+  tenantKeyOnly?: boolean;
 }
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
@@ -73,8 +78,21 @@ function dedupeProviders(list: Provider[]): Provider[] {
   return out;
 }
 
-/** Lấy danh sách provider Gemini. Ưu tiên khóa riêng (GEMINI_API_KEY), sau đó gộp thêm mục type "gemini" từ AI_PROVIDERS. */
+/** Lấy danh sách provider Gemini.
+ *  - Khóa riêng của nhà xe (`tenantKeyOnly`, máy chủ nạp từ Vault): CHỈ dùng đúng khóa + model đó.
+ *  - Còn lại: ghép khóa cấu hình chung của máy chủ (GEMINI_API_KEY + AI_PROVIDERS) như trước. */
 export function resolveChatProviders(env: ChatEnv): Provider[] {
+  const tenantKeys = splitKeys(env.geminiApiKey);
+  if (env.tenantKeyOnly && tenantKeys.length) {
+    const model = (env.geminiModel ?? '').trim() || 'auto';
+    return dedupeProviders([{
+      type: 'gemini',
+      name: `gemini:${model}`,
+      model,
+      base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
+      keys: tenantKeys,
+    }]);
+  }
   const fromJson = (() => {
     try {
       return parseProviders(env.aiProviders);
@@ -307,6 +325,8 @@ export async function runAiChat(
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
+          // Model Gemini trong khóa riêng của nhà xe: giữ đúng model đã chọn, không tự đổi model
+          if (env.allowModelFallback === false) break;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
           if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
             const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);

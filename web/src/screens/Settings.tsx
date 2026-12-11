@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { VoicePhrases } from '../components/VoicePhrases';
 import { OrderRuleEditor } from '../components/OrderRuleEditor';
+import { GeminiTenantSettings } from '../components/GeminiTenantSettings';
 
 /** Cấu hình nghiệp vụ hiển thị trên màn hình. Giá trị mặc định nằm trong database. */
 const SALE_SETTINGS = [
@@ -200,6 +201,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
+      <GeminiTenantSettings canEdit={canEditFanpage} />
       <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>

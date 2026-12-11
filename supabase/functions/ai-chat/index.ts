@@ -51,6 +51,33 @@ function readEnv(): ChatEnv {
   };
 }
 
+/** Khóa Gemini riêng của từng nhà xe, đọc từ Supabase Vault bằng quyền máy chủ.
+ *  - Có kết nối: CHỈ dùng đúng khóa + đúng model của nhà xe (không đổi model, không dùng khóa chung).
+ *  - Chưa kết nối: giữ nguyên cấu hình chung của máy chủ như trước.
+ *  Khóa không bao giờ trả về trình duyệt, không ghi log. */
+async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
+  if (!SERVICE_KEY || !tenantId) return null;
+  try {
+    const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await svc.rpc('svc_tenant_gemini_secret', { p_tenant: tenantId });
+    if (error) return null;
+    const row = (Array.isArray(data) ? data[0] : data) as { api_key?: string; model?: string } | null;
+    const key = typeof row?.api_key === 'string' ? row.api_key.trim() : '';
+    if (!key) return null;
+    return {
+      ...readEnv(),
+      aiProviders: null,                            // không trộn khóa/thừa kế từ cấu hình chung
+      geminiApiKey: key,
+      geminiModel: row?.model ? String(row.model) : 'gemini-2.5-flash',
+      geminiBaseUrl: null,
+      allowModelFallback: false,                    // giữ đúng model nhà xe đã chọn
+      tenantKeyOnly: true,                          // không trộn khóa chung / khóa nhà xe khác
+    };
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Chỉ nhận phương thức POST' });
@@ -80,10 +107,15 @@ Deno.serve(async (req) => {
       .filter(Boolean);
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
-    const env = readEnv();
+    let env = readEnv();
+    // Nạp khóa Gemini riêng của nhà xe (nếu đã kết nối) trước khi trả trạng thái / trả lời
+    const { data: tenantIdRow } = await userClient.rpc('my_tenant_id');
+    const tenantId = typeof tenantIdRow === 'string' ? tenantIdRow : '';
+    const tenantEnv = await tenantChatEnv(tenantId);
+    if (tenantEnv) env = tenantEnv;
 
     if (body && body.action === 'status') {
-      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use') });
+      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantKey: !!tenantEnv });
     }
 
     if (!allowUser(uData.user.id)) {
@@ -119,12 +151,9 @@ Deno.serve(async (req) => {
       }
     }
     // Chế độ Messenger hiện hữu: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
-    if (input.mode === 'messenger' && SERVICE_KEY) {
-      const { data: tenantId } = await userClient.rpc('my_tenant_id');
-      if (typeof tenantId === 'string' && tenantId) {
-        const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-        input.facts = await loadMessengerFacts(svc, tenantId);
-      }
+    if (input.mode === 'messenger' && SERVICE_KEY && tenantId) {
+      const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      input.facts = await loadMessengerFacts(svc, tenantId);
     }
     const result = await runAiChat(input, env);
     return json(200, result);

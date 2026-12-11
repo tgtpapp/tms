@@ -873,7 +873,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('SĐT người nhận', { exact: true }).fill('0922222222');
   await page.getByLabel('Hàng gì').fill('1 thùng trái cây');
   await page.getByLabel('Đơn giá / kiện (đồng)').fill('30000');
-  // Người trả cước không còn mặc định; bài kiểm thử phải chọn rõ người gửi.
+  // Người trả cước không còn mặc định: cả hai thao tác phải bị chặn trước khi chọn.
+  await expect(page.getByRole('button', { name: 'Nhận hàng', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Nhận hàng + In K80', exact: true })).toBeDisabled();
   await page.getByLabel('Người trả cước').selectOption('nguoi_gui');
   await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('30.000');
   const pv = page.getByRole('complementary', { name: 'Xem trước phiếu K80' });

@@ -52,16 +52,17 @@ html[data-ui='premium'][data-mode='dark'] {
 }
 
 /* ---------- 1. Typography: tiêu đề chắc, nhãn rõ, số liệu thẳng hàng ---------- */
-html[data-ui='premium'] body {
-  letter-spacing: -0.005em;
-  line-height: 1.55;
-}
+/* KHÔNG đổi line-height toàn cục: làm nội dung cao hơn sẽ đẩy nút ở thanh dính đáy (Chọn ghế → Tiếp tục)
+   xuống dưới thanh tab và bị che. Chỉ tăng giãn dòng cho đoạn văn dài. */
+html[data-ui='premium'] body { letter-spacing: -0.005em; }
+html[data-ui='premium'] p,
+html[data-ui='premium'] .card > p,
+html[data-ui='premium'] .muted p { line-height: 1.6; }
 html[data-ui='premium'] h1 { font-weight: 800; letter-spacing: -0.025em; }
 html[data-ui='premium'] h2 { font-weight: 750; letter-spacing: -0.018em; font-size: 1.16rem; }
 html[data-ui='premium'] h3 { font-weight: 650; letter-spacing: -0.012em; font-size: 1.02rem; }
 html[data-ui='premium'] label { font-weight: 550; letter-spacing: 0; }
-html[data-ui='premium'] .small,
-html[data-ui='premium'] small { line-height: 1.5; }
+html[data-ui='premium'] .small, html[data-ui='premium'] small { line-height: 1.45; }
 html[data-ui='premium'] .muted { color: color-mix(in srgb, var(--muted) 92%, var(--text)); }
 
 /* ---------- 2. Khung ứng dụng: sidebar navy sâu, thanh trên trong suốt có viền mảnh ---------- */
@@ -297,14 +298,14 @@ html[data-ui='premium'] .ai-panel {
 
 /* ---------- 11. Responsive: điện thoại gọn, tablet 2 cột, desktop rộng thoáng ---------- */
 @media (max-width: 719px) {
+  /* Điện thoại: giữ nguyên chiều cao thanh trên / thanh tab như hiện tại (chỉ tinh chỉnh màu và bo góc),
+     để các thanh dính đáy (Chọn ghế · Tiếp tục) và khung cuộn không bị lệch. */
+  html[data-ui='premium'] .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
   html[data-ui='premium'] .content { padding: 14px 12px 44px; gap: 14px; }
   html[data-ui='premium'] .card { padding: 16px; border-radius: 14px; }
   html[data-ui='premium'] .plist th,
   html[data-ui='premium'] .plist td { padding-inline: 10px; }
   html[data-ui='premium'] .stat-row { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
-  /* Vùng chạm tối thiểu 44px cho thao tác chính trên điện thoại */
-  html[data-ui='premium'] .btn { min-height: 44px; }
-  html[data-ui='premium'] .btn.small { min-height: 40px; }
 }
 @media (min-width: 900px) {
   html[data-ui='premium'] .content { max-width: 1180px; padding: 26px 32px 56px; }

@@ -23,6 +23,8 @@ export interface AppConfig {
   mapTiles: string;
   /** Bật nút nổi "Hỏi AI" (mặc định bật; đặt VITE_AI_CHAT=0 để tắt nhanh khi cần rollback) */
   aiChat: boolean;
+  /** Lớp hoàn thiện giao diện Premium Enterprise (chỉ CSS, bật mặc định; đặt VITE_UI_PREMIUM=0 để tắt ngay nếu cần) */
+  uiPremium: boolean;
 }
 
 export interface ConfigResult {
@@ -47,6 +49,7 @@ const RAW = {
   VITE_GEOCODE_URL: import.meta.env.VITE_GEOCODE_URL as string | undefined,
   VITE_MAP_TILES: import.meta.env.VITE_MAP_TILES as string | undefined,
   VITE_AI_CHAT: import.meta.env.VITE_AI_CHAT as string | undefined,
+  VITE_UI_PREMIUM: import.meta.env.VITE_UI_PREMIUM as string | undefined,
 };
 
 type RawKey = keyof typeof RAW;
@@ -69,6 +72,7 @@ export function loadConfig(): ConfigResult {
     geocodeUrl: read('VITE_GEOCODE_URL', null).replace(/\/+$/, ''),
     mapTiles: read('VITE_MAP_TILES', null),
     aiChat: read('VITE_AI_CHAT', null) !== '0',
+    uiPremium: read('VITE_UI_PREMIUM', null) !== '0',
     appEnv,
     // 'same-origin': máy chủ dự phòng trên máy tính (giao diện + hệ thống cùng 1 địa chỉ, địa chỉ đổi theo tên miền / đường hầm)
     supabaseUrl: read('VITE_SUPABASE_URL', missing) === 'same-origin' ? window.location.origin : read('VITE_SUPABASE_URL', missing),

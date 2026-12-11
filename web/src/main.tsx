@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LenhUpload } from './screens/LenhUpload';
 import { initTheme } from './lib/theme';
+import { config } from './config';
 import { initExperienceMode } from './lib/experience';
 import { initPwa } from './lib/pwa';
 import { setFavicon, splashBrand } from './lib/brand';
@@ -12,6 +13,12 @@ import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao t�
 // Biểu tượng Flaticon (Uicons) dạng SVG cho 4 bộ (Tài khoản → Tùy chỉnh icon); sinh bởi scripts/gen-icon-svgs.py
 import './iconPacks.css';
 import './styles.css';
+// Lớp hoàn thiện giao diện Premium Enterprise: chỉ CSS, nạp sau styles.css để tinh chỉnh màu – khoảng cách – bảng – biểu mẫu.
+// Tắt nhanh bằng VITE_UI_PREMIUM=0 (không đổi cấu trúc DOM, không đổi nghiệp vụ).
+if (config.uiPremium) {
+  document.documentElement.dataset.ui = 'premium';
+  void import('./styles.premium.css');
+}
 initPwa();
 try { sessionStorage.removeItem('tms.tai_lai_ban_moi'); } catch { /* trình duyệt chặn lưu */ }   // đã tải được tệp chính: lần sau gặp lỗi tải lại được tiếp
 installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kèm khi báo sự cố

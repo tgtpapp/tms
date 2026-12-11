@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
   push:
+    branches: [main]
     paths-ignore: ['docs/**', '**.md']
   pull_request:
 

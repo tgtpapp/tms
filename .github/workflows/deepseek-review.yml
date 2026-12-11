@@ -24,13 +24,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Pin action to a reviewed release commit; provider outages must not block normal PR CI.
       - name: Run DeepSeek Review
-        uses: hustcer/deepseek-review@v1
+        continue-on-error: true
+        uses: hustcer/deepseek-review@eccde2e9781008d795e366b951e313e37af88dd5
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           chat-token: ${{ secrets.DEEPSEEK_API_KEY }}
-          model: deepseek-chat
-          language: Vietnamese
+          model: deepseek-v4-flash
           sys-prompt: |
             Bạn là chuyên gia rà soát mã nguồn TMS. Chỉ đọc và đánh giá diff của Pull Request.
             Không sửa tệp, không commit, không push, không merge và không yêu cầu tiết lộ secrets.

@@ -15,6 +15,8 @@ export interface AiTurn {
 
 export interface AiStatus {
   gemini: boolean;
+  /** Nhà xe đã kết nối Gemini API Key riêng chưa (không phải khóa dùng chung của máy chủ). */
+  tenantKey?: boolean;
 }
 
 export interface AiReply {
@@ -119,9 +121,9 @@ export async function checkAiStatus(signal?: AbortSignal): Promise<AiStatus | nu
       body: JSON.stringify({ action: 'status' }),
     });
     if (!res.ok) return null;
-    const j = await res.json().catch(() => null) as { available?: AiStatus } | null;
+    const j = await res.json().catch(() => null) as { available?: AiStatus; tenantKey?: boolean } | null;
     if (j?.available && typeof j.available.gemini === 'boolean') {
-      return { gemini: j.available.gemini };
+      return { gemini: j.available.gemini, tenantKey: j.tenantKey === true || j.available.tenantKey === true };
     }
     return null;
   } catch {

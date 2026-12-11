@@ -350,3 +350,129 @@ html[data-ui='premium'][data-den='roomy'] .side-link { min-height: 46px; }
 @media (prefers-reduced-motion: reduce) {
   html[data-ui='premium'] .btn:active:not(:disabled) { transform: none; }
 }
+
+
+/* ---------- 16. Chấm công: tối ưu riêng mobile / tablet / desktop ---------- */
+/* Khóa chiều rộng khung nội dung; chỉ bảng được cuộn, không đẩy toàn bộ trang sang ngang. */
+html[data-ui='premium'] .cc-screen {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html[data-ui='premium'] .cc-screen > .item-head {
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+html[data-ui='premium'] .cc-acts {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+html[data-ui='premium'] .cc-acts .cc-btn,
+html[data-ui='premium'] .cc-acts .mp-box {
+  min-height: 40px;
+}
+html[data-ui='premium'] .cc-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  background: var(--surface);
+  border-color: var(--line);
+}
+html[data-ui='premium'] table.cc {
+  width: max-content;
+  min-width: 100%;
+  color: var(--text);
+}
+html[data-ui='premium'] .cc thead th {
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-ui='premium'] .cc thead th.td {
+  background: var(--primary);
+  color: #fff;
+}
+html[data-ui='premium'] .cc .nm {
+  background: var(--surface);
+  color: var(--text);
+}
+html[data-ui='premium'] .cc thead .nm {
+  background: var(--surface-2-solid);
+}
+html[data-ui='premium'] .cc tr.cc-grp td {
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-ui='premium'] .cc td.we,
+html[data-ui='premium'] .cc thead th.we {
+  background: color-mix(in srgb, var(--danger-soft, #fee2e2) 55%, var(--surface));
+}
+html[data-ui='premium'] .cc td.hl {
+  background: color-mix(in srgb, #facc15 14%, var(--surface));
+}
+html[data-ui='premium'] .cc td.tn { color: var(--ok, #15803d); }
+html[data-ui='premium'] .cc-pb button.chip {
+  min-height: 34px;
+}
+html[data-ui='premium'] .cc-pager .btn {
+  min-height: 40px;
+  min-width: 44px;
+}
+@media (max-width: 700px) {
+  html[data-ui='premium'] .cc-screen > .item-head {
+    align-items: stretch;
+  }
+  html[data-ui='premium'] .cc-screen > .item-head h2 {
+    width: 100%;
+  }
+  html[data-ui='premium'] .cc-acts {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  html[data-ui='premium'] .cc-acts .cc-btn,
+  html[data-ui='premium'] .cc-acts .mp-box {
+    min-height: 42px;
+  }
+  html[data-ui='premium'] .cc-wrap {
+    max-height: min(68dvh, 720px);
+    touch-action: pan-x pan-y;
+  }
+  html[data-ui='premium'] .cc .nm {
+    min-width: 132px;
+    max-width: 148px;
+    padding-inline: 8px;
+  }
+  html[data-ui='premium'] .cc-pb {
+    align-items: flex-start;
+  }
+  html[data-ui='premium'] .cc-pb button.chip {
+    min-height: 36px;
+  }
+}
+@media (min-width: 701px) and (max-width: 899px) {
+  html[data-ui='premium'] .cc-wrap {
+    max-height: 62vh;
+  }
+  html[data-ui='premium'] .cc-acts {
+    justify-content: flex-start;
+  }
+  html[data-ui='premium'] .cc .nm {
+    min-width: 156px;
+    max-width: 180px;
+  }
+}
+@media (min-width: 900px) {
+  html[data-ui='premium'] .cc-wrap {
+    max-height: min(72vh, 820px);
+  }
+  html[data-ui='premium'] .cc .nm {
+    min-width: 190px;
+    max-width: 240px;
+  }
+}

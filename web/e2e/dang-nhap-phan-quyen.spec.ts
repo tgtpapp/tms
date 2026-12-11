@@ -581,11 +581,28 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('table.cc').getByText('Lái xe chưa có lịch chạy')).toBeVisible();
   await expect(page.locator('table.cc tr', { hasText: 'Nguyễn Văn Tài' }).getByText('7.000.000')).toBeVisible();
   // điện thoại: bảng 31 ngày phải VUỐT NGANG được (không bị cắt cứng bởi overflow-x: hidden)
-  for (const w of [412, 1366]) {
+  for (const w of [360, 390, 430, 820, 1366]) {
     await page.setViewportSize({ width: w, height: 915 });
-    const m = await page.locator('.cc-wrap').evaluate((el) => ({ ox: getComputedStyle(el).overflowX, sw: el.scrollWidth, cw: el.clientWidth }));
-    expect(['auto', 'scroll']).toContain(m.ox);
-    if (m.sw > m.cw + 20) {   // bảng rộng hơn khung: phải kéo được sang phải
+    const layout = await page.locator('.cc-screen').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const wrap = el.querySelector('.cc-wrap')!;
+      const wr = wrap.getBoundingClientRect();
+      return {
+        screenLeft: Math.round(r.left),
+        screenRight: Math.round(r.right),
+        wrapLeft: Math.round(wr.left),
+        wrapRight: Math.round(wr.right),
+        ox: getComputedStyle(wrap).overflowX,
+        sw: wrap.scrollWidth,
+        cw: wrap.clientWidth,
+      };
+    });
+    expect(layout.screenLeft, `Màn Chấm công lệch trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+    expect(layout.screenRight, `Màn Chấm công tràn mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    expect(layout.wrapLeft, `Khung bảng lệch trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+    expect(layout.wrapRight, `Khung bảng tràn mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    expect(['auto', 'scroll']).toContain(layout.ox);
+    if (w <= 430 && layout.sw > layout.cw + 20) {
       await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 9999; });
       await expect.poll(() => page.locator('.cc-wrap').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       await page.locator('.cc-wrap').evaluate((el) => { el.scrollLeft = 0; });

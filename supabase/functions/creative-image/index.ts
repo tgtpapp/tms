@@ -1,6 +1,7 @@
 // Edge Function: tạo nền quảng cáo bằng Cloudflare Workers AI trong hạn mức miễn phí.
  // Không xử lý ảnh xe gốc: AI chỉ tạo BACKGROUND; Canvas ghép ảnh xe gốc lên trên.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { aiErrorDetail, readAiImage } from '../_shared/ai_image.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -69,14 +70,16 @@ Deno.serve(async (req) => {
       body: form,
       signal: AbortSignal.timeout(90_000),
     });
-    const payload = await response.json().catch(() => null) as { success?: boolean; result?: { image?: string }; errors?: { message?: string }[] } | null;
-    if (!response.ok || !payload?.success || typeof payload.result?.image !== 'string') {
-      const detail = payload?.errors?.[0]?.message;
+    // Workers AI có model trả JSON (result.image base64/URL) và model trả thẳng bytes ảnh:
+    // đọc được cả hai, luôn chuẩn hoá về base64 để Canvas dùng trực tiếp.
+    const detail = response.ok ? null : aiErrorDetail(await response.clone().json().catch(() => null));
+    const image = response.ok ? await readAiImage(response) : null;
+    if (!image) {
       return json(response.status === 429 ? 429 : 502, {
-        error: detail ? `Cloudflare AI: ${detail.slice(0, 220)}` : 'Nhà cung cấp AI chưa tạo được ảnh. Ảnh xe gốc vẫn an toàn.',
+        error: detail ? `Cloudflare AI: ${detail}` : 'Nhà cung cấp AI chưa tạo được ảnh. Ảnh xe gốc vẫn an toàn.',
       });
     }
-    return json(200, { image: payload.result.image, model: MODEL, composition: 'background-only' });
+    return json(200, { image, model: MODEL, composition: 'background-only' });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Không tạo được ảnh nền.';
     return json(500, { error: message.slice(0, 240) });

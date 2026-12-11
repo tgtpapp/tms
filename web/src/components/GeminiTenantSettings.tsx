@@ -13,7 +13,7 @@ const MODELS: [string, string][] = [
   ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite'],
 ];
 
-export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
+export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: boolean; canView?: boolean }) {
   const toast = useToast();
   const [status, setStatus] = useState<ConnectionStatus | null>(null);   // null: đang đọc trạng thái
   const [err, setErr] = useState('');
@@ -29,7 +29,8 @@ export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
     if (next.model) setModel(next.model);
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  // Chỉ người có quyền AI (hoặc quyền sửa cấu hình) mới gọi đọc trạng thái — tránh lỗi quyền ở màn Cấu hình.
+  useEffect(() => { if (canView) void load(); }, [load, canView]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -72,7 +73,7 @@ export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
         {status === null ? 'Đang kiểm tra…'
           : status.connected ? <>Đã kết nối · model <b>{status.model ?? model}</b></> : 'Chưa kết nối'}
       </p>
-      <form onSubmit={(e) => void save(e)}>
+      {canView && <form onSubmit={(e) => void save(e)}>
         <label>Gemini API Key
           <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey}
             onChange={(e) => setApiKey(e.target.value)} disabled={!canEdit || busy}
@@ -89,8 +90,9 @@ export function GeminiTenantSettings({ canEdit }: { canEdit: boolean }) {
           </button>
           {status?.connected && <button type="button" className="btn" disabled={!canEdit || busy} onClick={() => void disconnect()}>Ngắt kết nối</button>}
         </div>
-      </form>
+      </form>}
       {!canEdit && <p className="muted small">Cần quyền <b>Sửa cấu hình nhà xe</b> để kết nối hoặc đổi API Key.</p>}
+      {!canView && <p className="muted small">Cần quyền <b>Sử dụng trợ lý AI</b> để xem trạng thái kết nối.</p>}
       <p className="muted small">
         Lưu ý: model đã chọn được giữ nguyên, hệ thống không tự chuyển sang model/khóa khác khi lỗi.
         Hạn mức miễn phí tùy tài khoản Google, model và khu vực; TMS không tự bật thanh toán giúp nhà xe.

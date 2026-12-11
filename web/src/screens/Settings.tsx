@@ -37,7 +37,7 @@ const DISPATCH_SETTINGS = [
 /** Cấu hình nhà xe: thông tin doanh nghiệp + thông số bán vé. */
 interface Tier { truoc_gio: number; phi_pt: number }
 
-export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean }) {
+export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage, canUseAi = false }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean; canUseAi?: boolean }) {
   const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>('cty');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});
@@ -201,7 +201,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      <GeminiTenantSettings canEdit={canEditFanpage} />
+      <GeminiTenantSettings canEdit={canEditFanpage} canView={canEditFanpage || canUseAi} />
       <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>

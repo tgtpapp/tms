@@ -224,3 +224,20 @@ Deno.test('verify_key: khóa hợp lệ → ok; Google 401/403/429/404 báo lỗ
     assertEquals(String((err as ReaderError).message).includes('AIzaFakeKeyForVerify'), false);
   }
 });
+
+Deno.test('verify_key: từ chối API Key dài hơn giới hạn trước khi gọi Google', async () => {
+  let calls = 0;
+  const err = await assertRejects(
+    () => verifyGeminiKey('AIza' + 'A'.repeat(300), 'gemini-2.5-flash', {
+      hasSettingsEdit: true,
+      rateAllowed: true,
+      fetchFn: (() => {
+        calls++;
+        return Promise.resolve(new Response('{}', { status: 200 }));
+      }) as typeof fetch,
+    }),
+    ReaderError,
+  );
+  assertEquals((err as ReaderError).status, 400);
+  assertEquals(calls, 0);
+});

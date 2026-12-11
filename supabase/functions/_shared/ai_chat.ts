@@ -371,8 +371,8 @@ export async function verifyGeminiKey(
   if (!opts.hasSettingsEdit) throw new ReaderError(403, 'Cần quyền “Sửa cấu hình nhà xe” để kiểm tra API Key.');
   const key = apiKey.trim();
   const m = /^gemini-[0-9A-Za-z.-]{1,80}$/.test(model) ? model : 'gemini-2.5-flash';
-  if (!/^AIza[0-9A-Za-z_-]{16,}$/.test(key)) {
-    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng (bắt đầu bằng AIza…).');
+  if (key.length > 256 || !/^AIza[0-9A-Za-z_-]{16,}$/.test(key)) {
+    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng hoặc vượt quá 256 ký tự.');
   }
   if (!opts.rateAllowed) throw new ReaderError(429, 'Bạn kiểm tra hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
   const fetchFn = opts.fetchFn ?? fetch;

@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       const key = typeof body.apiKey === 'string' ? body.apiKey : '';
       const model = typeof body.model === 'string' ? body.model : 'gemini-2.5-flash';
       const verified = await verifyGeminiKey(key, model, {
-        hasSettingsEdit: permissionCodes.includes('settings.edit'),
+        hasSettingsEdit: permissions.includes('settings.edit'),
         rateAllowed: allowUser(uData.user.id),
       });
       return json(200, verified);

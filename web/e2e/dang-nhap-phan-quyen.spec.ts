@@ -873,15 +873,38 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('SĐT người nhận', { exact: true }).fill('0922222222');
   await page.getByLabel('Hàng gì').fill('1 thùng trái cây');
   await page.getByLabel('Đơn giá / kiện (đồng)').fill('30000');
-  // Người trả cước không còn mặc định; bài kiểm thử phải chọn rõ người gửi.
+  // Người trả cước không còn mặc định: cả hai thao tác phải bị chặn trước khi chọn.
+  await expect(page.getByRole('button', { name: 'Nhận hàng', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Nhận hàng + In K80', exact: true })).toBeDisabled();
   await page.getByLabel('Người trả cước').selectOption('nguoi_gui');
-  await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('30000');
+  await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('30.000');
   const pv = page.getByRole('complementary', { name: 'Xem trước phiếu K80' });
   await expect(pv).toContainText('PHIẾU GỬI HÀNG');
   await expect(pv).toContainText('1 thùng trái cây');
   await expect(pv).toContainText('07:00');
   await page.evaluate(() => { window.print = () => {}; });
+  const createRequestPromise = page.waitForRequest((request) =>
+    request.url().includes('/rest/v1/rpc/create_shipment') && request.method() === 'POST');
+  const createResponsePromise = page.waitForResponse((response) =>
+    response.url().includes('/rest/v1/rpc/create_shipment') && response.request().method() === 'POST');
+  const shipmentReadPromise = page.waitForResponse((response) =>
+    response.url().includes('/rest/v1/shipments?') && response.request().method() === 'GET');
   await page.getByRole('button', { name: 'Nhận hàng + in K80' }).click();
+  const createRequest = await createRequestPromise;
+  const rpcBody = createRequest.postDataJSON() as { p?: { fee?: unknown; trip_id?: unknown } };
+  expect(rpcBody.p?.fee).toBe(30000);
+  expect(Number.isInteger(rpcBody.p?.fee)).toBe(true);
+  const createResponse = await createResponsePromise;
+  const createdRaw = await createResponse.json() as { code?: string } | { code?: string }[];
+  const created = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
+  expect(created?.code).toBeTruthy();
+  const shipmentRead = await shipmentReadPromise;
+  const savedRows = await shipmentRead.json() as { code: string; fee: number; trip_id: string | null }[];
+  const saved = savedRows.find((row) => row.code === created.code);
+  expect(saved, 'GET shipments phải trả đúng phiếu vừa tạo').toBeTruthy();
+  expect(saved?.fee).toBe(30000);
+  expect(Number.isInteger(saved?.fee)).toBe(true);
+  expect(saved?.trip_id).toBe(rpcBody.p?.trip_id);
   await expect(page.getByText(/^Đã nhận hàng, phiếu /)).toBeVisible();
   await expect(page.locator('.ve-list').getByText('PHIẾU GỬI HÀNG')).toBeVisible();
   // In nhiệt như app cũ: lề 0 (không in ngày giờ / địa chỉ web), khổ 80mm, chiều dài vừa đúng nội dung phiếu, mỗi phiếu 1 trang

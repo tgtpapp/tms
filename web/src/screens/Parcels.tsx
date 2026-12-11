@@ -30,6 +30,9 @@ const upper = (x: string) => x.toLocaleUpperCase('vi-VN');
 const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 export const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+/** Nhập tiền VND: hiển thị phân tách hàng nghìn bằng dấu chấm, lưu số nguyên. */
+const parseVnd = (value: string) => Number(value.replace(/\D/g, '')) || 0;
+const formatVndInput = (value: string) => { const digits = value.replace(/\D/g, ''); return digits ? Number(digits).toLocaleString('vi-VN') : ''; };
 /** Số tiền còn phải thu khi giao */
 export const dueOnDelivery = (s: Shipment) => (s.fee_paid_at ? 0 : s.fee) + (s.cod_collected_at ? 0 : s.cod_amount);
 
@@ -262,13 +265,14 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       from: x.from, to: x.to, senderName: x.sender_name, senderPhone: x.sender_phone, receiverName: x.receiver_name, receiverPhone: x.receiver_phone,
       description: x.description, packages: x.packages, weight: x.weight, value: x.value, fee: x.fee, payer: x.payer, cod: x.cod, note: x.note, staff: ctx.full_name ?? '', staffSign: mySign, at: x.at };
   };
-  const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
+  const draft = slipOf({ code: null, trip_id: shared ? shared.tripId : (f.trip_id || null), from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: Number(f.fee) || 0, payer: f.payer || 'nguoi_gui', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: parseVnd(f.fee), payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = displayedList.filter((x) => x.status !== 'huy');
     if (!rows.length) return toast('error', 'Không có phiếu để in');
+    if (rows.some((x) => x.fee_payer !== 'nguoi_gui' && x.fee_payer !== 'nguoi_nhan')) return toast('error', 'Có phiếu chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const map = await tripInfoMap(rows.map((x) => x.trip_id)).catch(() => new Map<string, TripInfo>());
     setPrinting(rows.map((s) => slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)),
       sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
@@ -277,6 +281,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   }
   /** In một phiếu: xe / lái lấy theo chuyến của chính phiếu đó */
   async function printSaved(s: Shipment) {
+    if (s.fee_payer !== 'nguoi_gui' && s.fee_payer !== 'nguoi_nhan') return toast('error', 'Phiếu này chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const info = await tripInfo(s.trip_id).catch(() => KHONG_CO_XE);
     setPrinting([slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '',
       receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '', description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null,
@@ -286,13 +291,27 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const stopIdOf = async (name: string) => stops.find((x) => norm(x.name) === norm(name))?.id ?? await rpc<string>('parcel_stop', { p_name: upper(name) });
   async function create(e: FormEvent | null, print: boolean) {
     e?.preventDefault();
+    // Màn Gửi hàng có thể được mở từ Bán vé: shared.tripId là lựa chọn mới nhất.
+    // Đọc trực tiếp tại thời điểm bấm Lưu để tránh state form chưa kịp đồng bộ sau khi đổi chuyến.
+    const selectedTripId = shared ? shared.tripId : (f.trip_id || null);
+    const selectedTrip = selectedTripId ? trips.find((t) => t.id === selectedTripId) : null;
+    if (selectedTripId && !selectedTrip) {
+      toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');
+      return;
+    }
+    const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
+    const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
+      receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
+      weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
+      payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
     if (!f.payer) { toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước trước khi lưu phiếu.'); return; }
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
-    if (cur) {
-      const names = ordered(cur.route_id, cur.direction).map((id) => norm(stopName(id)));
+    if (selectedTrip) {
+      const activeTrip = selectedTrip;
+      const names = ordered(activeTrip.route_id, activeTrip.direction).map((id) => norm(stopName(id)));
       const fi = names.indexOf(norm(f.from)), ti = names.indexOf(norm(f.to));
-      if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(cur.depart_at)} ${routeName(cur)}). Chọn lại chuyến đúng chiều.`);
+      if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(activeTrip.depart_at)} ${routeName(activeTrip)}). Chọn lại chuyến đúng chiều.`);
     }
     setBusy(true);
     try {
@@ -300,15 +319,15 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       const [fromId, toId] = [f.from.trim() ? await stopIdOf(f.from) : null, await stopIdOf(f.to)];
       const r = await rpc<{ code: string; repeated: boolean }>('create_shipment', {
         p: {
-          trip_id: f.trip_id || null, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
+          trip_id: selectedTripId, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
           receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
-          weight_kg: f.weight || null, declared_value: f.value || null, fee: Number(f.fee) || 0, fee_payer: f.payer, cod_amount: Number(f.cod) || 0, note: f.note,
+          weight_kg: f.weight || null, declared_value: f.value || null, fee: parseVnd(f.fee), fee_payer: f.payer, cod_amount: Number(f.cod) || 0, note: f.note,
         },
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
-      toast('ok', `Đã nhận hàng, phiếu ${r.code}${f.trip_id ? ` · đã xếp chuyến ${tripName(f.trip_id)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
-      if (print) setPrinting([{ ...draft, code: r.code }]);
-      setF({ ...EMPTY, trip_id: f.trip_id, from: f.from, to: f.to });
+      toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
+      if (print) setPrinting([{ ...printDraft, code: r.code }]);
+      setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
       setReq(crypto.randomUUID());
       await load();
     } catch (err) {
@@ -355,14 +374,17 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
                 <label>Tên người nhận<input value={f.receiver_name} onChange={(e) => setF({ ...f, receiver_name: e.target.value })} /></label>
                 <label>Hàng gì<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="vd 1 thùng trái cây" /></label>
                 <label>Số kiện<input type="number" min={1} inputMode="numeric" value={f.packages}
-                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? String((Number(e.target.value) || 0) * (Number(f.unit) || 0)) : f.fee })} /></label>
-                <label>Đơn giá / kiện (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={f.unit}
-                  onChange={(e) => setF({ ...f, unit: e.target.value, fee: e.target.value ? String((Number(f.packages) || 0) * (Number(e.target.value) || 0)) : f.fee })} /></label>
-                <label>Thành tiền (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} required /></label>
+                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? ((Number(e.target.value) || 0) * parseVnd(f.unit)).toLocaleString('vi-VN') : f.fee })} /></label>
+                <label>Đơn giá / kiện (đồng)<input type="text" inputMode="numeric" value={f.unit} placeholder="Ví dụ: 60.000"
+                  onChange={(e) => { const digits = e.target.value.replace(/\D/g, ''); setF({ ...f, unit: digits, fee: digits ? ((Number(f.packages) || 0) * Number(digits)).toLocaleString('vi-VN') : f.fee }); }}
+                  onBlur={() => setF((v) => ({ ...v, unit: formatVndInput(v.unit) }))} /></label>
+                <label>Thành tiền (đồng)<input type="text" inputMode="numeric" value={f.fee} placeholder="Ví dụ: 60.000"
+                  onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\D/g, '') })}
+                  onBlur={() => setF((v) => ({ ...v, fee: formatVndInput(v.fee) }))} required /></label>
                 <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} /></label>
                 <label>Giá trị khai báo (đồng)<input type="number" min={0} inputMode="numeric" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
                 <label>Người trả cước
-                  <select required value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+                  <select required value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })} aria-required="true">
                     <option value="">Chọn người trả cước</option>
                     <option value="nguoi_gui">Người gửi (thu ngay)</option>
                     <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
@@ -385,8 +407,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
               </aside>
             </div>
             <div className="actions">
-              <button className="btn primary" disabled={busy}>Nhận hàng</button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void create(null, true)}>Nhận hàng + in K80</button>
+              <button type="submit" className="btn primary" disabled={busy || !f.payer}>Nhận hàng</button>
+              <button type="button" className="btn" disabled={busy || !f.payer} onClick={() => void create(null, true)}>Nhận hàng + In K80</button>
             </div>
           </form>
 
@@ -507,7 +529,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
   const [v, setV] = useState({ trip: s.trip_id ?? '', receiver: s.receiver_name ?? '', method: 'tien_mat', reason: '' });
   const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
     description: s.description ?? '', packages: String(s.packages), unit: '', weight: s.weight_kg ? String(s.weight_kg) : '', fee: String(s.fee),
-    payer: s.fee_payer, cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
+    payer: (s.fee_payer || '') as '' | 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
   // Tiền chênh lệch khi lưu: đã thu cước thì thu thêm / hoàn bớt; đổi sang người gửi trả thì thu cả cước
   const edDiff = s.fee_paid_at ? (ed.payer === 'nguoi_nhan' ? -s.fee : (Number(ed.fee) || 0) - s.fee) : ed.payer === 'nguoi_gui' ? Number(ed.fee) || 0 : 0;
@@ -592,6 +614,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'sua' && (
         <form className="inline-form gh-edit" onSubmit={(e) => {
           e.preventDefault();
+          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Phiếu chưa có người trả cước hợp lệ. Vui lòng chọn Người gửi hoặc Người nhận.'); return; }
           void run(async () => rpc('update_shipment', { p_id: s.id, p_method: edDiff ? ed.method : null, p: {
             ...(stopIdOf && ed.from.trim() ? { from_stop_id: await stopIdOf(ed.from) } : {}),
             sender_name: ed.sender_name, sender_phone: ed.sender_phone, receiver_name: ed.receiver_name, receiver_phone: ed.receiver_phone,
@@ -612,7 +635,8 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
           <label>Thành tiền (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={ed.fee} onChange={(e) => setEd({ ...ed, fee: e.target.value })} required /></label>
           <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={ed.weight} onChange={(e) => setEd({ ...ed, weight: e.target.value })} /></label>
           <label>Người trả cước
-            <select value={ed.payer} onChange={(e) => setEd({ ...ed, payer: e.target.value as 'nguoi_gui' | 'nguoi_nhan' })}>
+            <select required value={ed.payer ?? ''} onChange={(e) => setEd({ ...ed, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+              <option value="">Chọn người trả cước</option>
               <option value="nguoi_gui">Người gửi</option>
               <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
             </select></label>

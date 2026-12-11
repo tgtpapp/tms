@@ -157,7 +157,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         supabase.from('tenants').select('name, address, phone, tax_code').maybeSingle(),
         ctx.tenant_id ? companyFileUrl(ctx.tenant_id, 'logo.png').catch(() => null) : Promise.resolve(null),
       ]);
-      const x = t.data as { name?: string; address?: string | null; phone?: string | null; tax_code?: string | null } | null;      setCo({ name: x?.name || ctx.tenant_name || '', address: x?.address ?? '', phone: x?.phone ?? '', tax: x?.tax_code ?? '', logo });
+      const x = t.data as { name?: string; address?: string | null; phone?: string | null; tax_code?: string | null } | null;
+      setCo({ name: x?.name || ctx.tenant_name || '', address: x?.address ?? '', phone: x?.phone ?? '', tax: x?.tax_code ?? '', logo });
     })();
   }, [ctx.tenant_id, ctx.tenant_name]);
   useEffect(() => { let on = true; void tripInfo(f.trip_id || null).then((x) => { if (on) setTi(x); }).catch(() => undefined); return () => { on = false; }; }, [f.trip_id]);
@@ -316,7 +317,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
 
   const nowMs = Date.now();
   const card = (t: Trip) => (
-    <button key={t.id} type="button" style={TRIP_COLOR_VARS} className={['vx-trip tc', t.id === f.trip_id && 'on', new Date(t.depart_at).getTime() < nowMs && 'past'].filter(Boolean).join(' ')}            aria-label={`Chuyến ${hhmm(t.depart_at)} ${routeName(t)}`} onClick={() => pickTrip(t.id === f.trip_id ? null : t)}>
+    <button key={t.id} type="button" style={TRIP_COLOR_VARS} className={['vx-trip tc', t.id === f.trip_id && 'on', new Date(t.depart_at).getTime() < nowMs && 'past'].filter(Boolean).join(' ')}
+            aria-label={`Chuyến ${hhmm(t.depart_at)} ${routeName(t)}`} onClick={() => pickTrip(t.id === f.trip_id ? null : t)}>
       <span className="tc-l"><b className="vx-time">{hhmm(t.depart_at)}</b></span>
       <span className="tc-r">
         {!rfOk && <span className="vx-rname">{routeName(t)}</span>}
@@ -476,7 +478,8 @@ function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: strin
           : shown.length ? <>Tìm thấy <b>{shown.length}{hits.length > lim ? '+' : ''}</b> phiếu · tổng cước {money(sumBy(shown.filter((x) => x.status !== 'huy'), (x) => x.fee).total)} (không tính phiếu hủy)</>
           : 'Không có'}
       </p>
-      <div className="qs-list">        {shown.map((x) => (
+      <div className="qs-list">
+        {shown.map((x) => (
           <button type="button" key={x.id} className={`qh${x.status === 'huy' ? ' x' : ''}`} onClick={() => onPick(x)}>
             <div className="qh-t"><b>{fmtDate(x.service_date)} · Mã {x.code}</b><span>{stopName(x.from_stop_id)} → {stopName(x.to_stop_id)}</span></div>
             <div className="qh-m">Gửi: <b>{x.sender_name || '—'}</b> · {x.sender_phone} → Nhận: <b>{x.receiver_name || '—'}</b> · {x.receiver_phone}</div>

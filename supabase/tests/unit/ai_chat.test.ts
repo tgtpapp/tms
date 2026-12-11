@@ -2,7 +2,7 @@
 // chỉ Gemini, ghép khóa từ env riêng + AI_PROVIDERS, chế độ messenger soạn nháp từ dữ liệu thật,
 // báo lỗi rõ khi thiếu khóa / 429 / 401 / quá giờ, không lộ khóa.
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
-import { availableModels, buildMessengerSystemPrompt, cleanMessengerDraft, resolveChatProviders, runAiChat, validateChatBody, type ChatEnv } from '../../functions/_shared/ai_chat.ts';
+import { availableModels, buildMessengerSystemPrompt, cleanMessengerDraft, resolveChatProviders, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../../functions/_shared/ai_chat.ts';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
 
 const ENV: ChatEnv = {
@@ -123,4 +123,104 @@ Deno.test('Kiểm tra validateChatBody chặn model lạ, chế độ lạ và c
   const msgr = validateChatBody({ model: 'gemini', mode: 'messenger', message: 'Hỏi giá', facts: 'giá bịa: 1đ' });
   assertEquals(msgr.mode, 'messenger');
   assertEquals(msgr.facts, undefined);
+});
+
+Deno.test('Khóa riêng của nhà xe: chỉ dùng đúng khóa + model đó, không trộn AI_PROVIDERS', () => {
+  const env: ChatEnv = {
+    geminiApiKey: 'AIzaTenantOnlyKey000000',
+    geminiModel: 'gemini-2.5-flash',
+    tenantKeyOnly: true,
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'gemini-khac', keys: ['AIzaSharedKey999999999'] }]),
+  };
+  const list = resolveChatProviders(env);
+  assertEquals(list.length, 1);
+  assertEquals(list[0]!.model, 'gemini-2.5-flash');
+  assertEquals(list[0]!.keys, ['AIzaTenantOnlyKey000000']);
+});
+
+Deno.test('Tenant mode thiếu khóa riêng không được fallback sang khóa dùng chung', async () => {
+  const env: ChatEnv = {
+    tenantKeyOnly: true,
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'shared-model', keys: ['AIzaSharedKey000000000'] }]),
+  };
+  assertEquals(resolveChatProviders(env), []);
+  const err = await assertRejects(
+    () => runAiChat({ model: 'gemini', message: 'Xin chào' }, env),
+    ReaderError,
+  );
+  assertEquals(err.status, 503);
+});
+
+Deno.test('Khóa riêng của nhà xe: model lỗi 404 thì báo lỗi, không tự đổi model', async () => {
+  const urls: string[] = [];
+  const err = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'Xin chào' },
+      { geminiApiKey: 'AIzaTenantOnlyKey000000', geminiModel: 'gemini-2.5-flash', tenantKeyOnly: true, allowModelFallback: false, timeoutMs: 1000 },
+      (url) => { urls.push(url); return Promise.resolve(new Response(JSON.stringify({ error: { message: 'model not found' } }), { status: 404 })); },
+    ),
+    ReaderError,
+  );
+  assertEquals((err as ReaderError).status, 502);
+  assertEquals(urls.length, 1);
+});
+
+Deno.test('Không có khóa riêng: vẫn dùng cấu hình chung của máy chủ như trước', () => {
+  const list = resolveChatProviders({
+    geminiApiKey: 'AIzaServerShared0000000',
+    aiProviders: JSON.stringify([{ type: 'gemini', model: 'gemini-2.0-flash', keys: ['AIzaShared2'] }]),
+  });
+  assertEquals(list.length, 2);
+  assertEquals(list[0]!.model, 'auto');   // khóa GEMINI_API_KEY chung: chế độ tự chọn model như cũ
+});
+
+// Kiểm tra API Key trước khi lưu (không gọi Google thật: fetch giả).
+Deno.test('verify_key: chặn khóa sai định dạng, không gọi Google, không lộ khóa trong lỗi', async () => {
+  const calls: string[] = [];
+  const err = await assertRejects(
+    () => verifyGeminiKey('sk-khong-phai-gemini-key-000000', 'gemini-2.5-flash', {
+      hasSettingsEdit: true,
+      rateAllowed: true,
+      fetchFn: ((input: RequestInfo | URL) => { calls.push(String(input)); return Promise.resolve(new Response('{}', { status: 200 })); }) as typeof fetch,
+    }),
+    ReaderError,
+  );
+  assertEquals((err as ReaderError).status, 400);
+  assertEquals(calls.length, 0);
+  assertEquals(String((err as ReaderError).message).includes('sk-khong-phai-gemini-key'), false);
+});
+
+Deno.test('verify_key: thiếu quyền sửa cấu hình hoặc gửi quá nhanh thì từ chối', async () => {
+  const noPerm = await assertRejects(
+    () => verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', { hasSettingsEdit: false, rateAllowed: true }),
+    ReaderError,
+  );
+  assertEquals((noPerm as ReaderError).status, 403);
+  const tooFast = await assertRejects(
+    () => verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', { hasSettingsEdit: true, rateAllowed: false }),
+    ReaderError,
+  );
+  assertEquals((tooFast as ReaderError).status, 429);
+});
+
+Deno.test('verify_key: khóa hợp lệ → ok; Google 401/403/429/404 báo lỗi đúng, không trả khóa', async () => {
+  const ok = await verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', {
+    hasSettingsEdit: true, rateAllowed: true,
+    fetchFn: (() => Promise.resolve(new Response('{}', { status: 200 }))) as typeof fetch,
+  });
+  assertEquals(ok.model, 'gemini-2.5-flash');
+
+  for (const [status, want] of [[401, 400], [403, 400], [429, 429], [404, 400], [500, 502]] as const) {
+    const err = await assertRejects(
+      () => verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', {
+        hasSettingsEdit: true, rateAllowed: true,
+        fetchFn: (() => Promise.resolve(new Response('{}', { status }))) as typeof fetch,
+      }),
+      ReaderError,
+    );
+    assertEquals((err as ReaderError).status, want, `Google ${status}`);
+    assertEquals(String((err as ReaderError).message).includes('AIzaFakeKeyForVerify'), false);
+  }
 });

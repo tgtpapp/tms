@@ -46,7 +46,7 @@ begin
     return jsonb_build_object('connected', true, 'model', v_row.model, 'connected_at', v_row.connected_at);
   elsif p_action = 'save' then
     if p_api_key is null
-       or length(trim(p_api_key)) < 20
+       or length(trim(p_api_key)) < 19
        or length(trim(p_api_key)) > 256
        or trim(p_api_key) !~ '^(AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z_-]{16,})$' then
       raise exception 'Gemini API Key không đúng định dạng (bắt đầu bằng AIza… hoặc AQ.…)' using errcode = '22023';

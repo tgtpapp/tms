@@ -17,7 +17,7 @@ type Status = 'nhan' | 'tren_xe' | 'den' | 'giao' | 'huy';
 export interface Shipment {
   id: string; code: string; trip_id: string | null; service_date: string; from_stop_id: string | null; to_stop_id: string;
   sender_name: string | null; sender_phone: string | null; receiver_name: string | null; receiver_phone: string | null; description: string | null;
-  packages: number; weight_kg: number | null; fee: number; fee_payer: 'nguoi_gui' | 'nguoi_nhan'; fee_paid_at: string | null;
+  packages: number; weight_kg: number | null; fee: number; fee_payer: 'nguoi_gui' | 'nguoi_nhan' | null; fee_paid_at: string | null;
   cod_amount: number; cod_collected_at: string | null; cod_paid_out_at: string | null; status: Status; note: string | null;
   delivered_to: string | null;
 }
@@ -262,28 +262,31 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   };
   const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: Number(f.fee) || 0, payer: f.payer || 'nguoi_gui', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: Number(f.fee) || 0, payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = routeList.filter((x) => x.status !== 'huy');
     if (!rows.length) return toast('error', 'Không có phiếu để in');
+    if (rows.some((x) => x.fee_payer !== 'nguoi_gui' && x.fee_payer !== 'nguoi_nhan')) return toast('error', 'Có phiếu chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const map = await tripInfoMap(rows.map((x) => x.trip_id)).catch(() => new Map<string, TripInfo>());
     setPrinting(rows.map((s) => slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)),
       sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
-      description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null, fee: s.fee, payer: s.fee_payer, cod: s.cod_amount,
+      description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null, fee: s.fee, payer: s.fee_payer as 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount,
       note: s.note ?? '', at: new Date().toISOString() }, map.get(s.trip_id ?? '') ?? KHONG_CO_XE)));
   }
   /** In một phiếu: xe / lái lấy theo chuyến của chính phiếu đó */
   async function printSaved(s: Shipment) {
+    if (s.fee_payer !== 'nguoi_gui' && s.fee_payer !== 'nguoi_nhan') return toast('error', 'Phiếu này chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const info = await tripInfo(s.trip_id).catch(() => KHONG_CO_XE);
     setPrinting([slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '',
       receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '', description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null,
-      fee: s.fee, payer: s.fee_payer, cod: s.cod_amount, note: s.note ?? '', at: new Date().toISOString() }, info)]);
+      fee: s.fee, payer: s.fee_payer as 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount, note: s.note ?? '', at: new Date().toISOString() }, info)]);
   }
 
   const stopIdOf = async (name: string) => stops.find((x) => norm(x.name) === norm(name))?.id ?? await rpc<string>('parcel_stop', { p_name: upper(name) });
   async function create(e: FormEvent | null, print: boolean) {
     e?.preventDefault();
+    if (f.payer !== 'nguoi_gui' && f.payer !== 'nguoi_nhan') return toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước.');
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
     if (cur) {
@@ -589,6 +592,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'sua' && (
         <form className="inline-form gh-edit" onSubmit={(e) => {
           e.preventDefault();
+          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Phiếu chưa có người trả cước hợp lệ. Vui lòng chọn Người gửi hoặc Người nhận.'); return; }
           void run(async () => rpc('update_shipment', { p_id: s.id, p_method: edDiff ? ed.method : null, p: {
             ...(stopIdOf && ed.from.trim() ? { from_stop_id: await stopIdOf(ed.from) } : {}),
             sender_name: ed.sender_name, sender_phone: ed.sender_phone, receiver_name: ed.receiver_name, receiver_phone: ed.receiver_phone,
@@ -609,7 +613,8 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
           <label>Thành tiền (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={ed.fee} onChange={(e) => setEd({ ...ed, fee: e.target.value })} required /></label>
           <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={ed.weight} onChange={(e) => setEd({ ...ed, weight: e.target.value })} /></label>
           <label>Người trả cước
-            <select value={ed.payer} onChange={(e) => setEd({ ...ed, payer: e.target.value as 'nguoi_gui' | 'nguoi_nhan' })}>
+            <select required value={ed.payer ?? ''} onChange={(e) => setEd({ ...ed, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+              <option value="">Chọn người trả cước</option>
               <option value="nguoi_gui">Người gửi</option>
               {!s.fee_paid_at && <option value="nguoi_nhan">Người nhận (thu khi giao)</option>}
             </select></label>

@@ -11,6 +11,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'p@test.local'),
   ('00000000-0000-0000-0000-0000000000b1', 'ua@test.local'),
   ('00000000-0000-0000-0000-0000000000b5', 'lx@test.local'),
+  ('00000000-0000-0000-0000-0000000000b6', 'ai-scope@test.local'),
   ('00000000-0000-0000-0000-0000000000c1', 'ub@test.local');
 
 set local role authenticated;
@@ -21,7 +22,24 @@ select lives_ok($$ select public.create_tenant('nha-xe-b', 'Nhà xe B') $$, 'T�
 reset role;
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'nha-xe-a'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b5', (select id from public.tenants where code = 'nha-xe-a'), '0900000005', 'Lái A', 'driver') $$, 'Lái xe A');
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000009', 'Chủ B', 'owner') $$, 'Chủ B');
+select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000009', 'Chủ B', 'owner') $, 'Chủ B');
+select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b6', (select id from public.tenants where code = 'nha-xe-a'), '0900000006', 'Nhân viên AI theo chi nhánh', 'driver') $, 'Tài khoản kiểm thử ai.use theo phạm vi');
+
+-- Cấp riêng ai.use ở phạm vi chi nhánh (không có settings.edit toàn nhà xe).
+insert into public.branches (tenant_id, code, name)
+select id, 'ai-test-branch', 'Chi nhánh kiểm thử AI' from public.tenants where code = 'nha-xe-a';
+insert into public.roles (tenant_id, code, name)
+select id, 'ai_scope_test', 'Kiểm thử quyền AI theo chi nhánh' from public.tenants where code = 'nha-xe-a';
+insert into public.role_permissions (tenant_id, role_id, permission_code)
+select t.id, r.id, 'ai.use'
+from public.tenants t join public.roles r on r.tenant_id = t.id and r.code = 'ai_scope_test'
+where t.code = 'nha-xe-a';
+insert into public.user_roles (tenant_id, user_id, role_id, scope_type, scope_id)
+select t.id, '00000000-0000-0000-0000-0000000000b6', r.id, 'branch', b.id
+from public.tenants t
+join public.roles r on r.tenant_id = t.id and r.code = 'ai_scope_test'
+join public.branches b on b.tenant_id = t.id and b.code = 'ai-test-branch'
+where t.code = 'nha-xe-a';
 
 -- Chủ A: chưa kết nối, lưu khóa sai định dạng bị từ chối
 set local role authenticated;
@@ -64,6 +82,19 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b5","role":"authenticated"}';
 select throws_ok($$ select public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') $$, '42501', null, 'Lái xe không xem được trạng thái');
 select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyForDriver000000000', 'gemini-2.5-flash') $$, '42501', null, 'Lái xe không lưu được khóa');
+
+-- Người chỉ có ai.use theo phạm vi chi nhánh: được xem trạng thái, không được lưu/ngắt khóa.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b6","role":"authenticated"}';
+select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
+  'Người có ai.use theo chi nhánh xem được trạng thái kết nối');
+select throws_ok($ select public.tenant_gemini_connection('save', 'AIzaFakeKeyScopedUser0000000', 'gemini-2.5-flash') $,
+  '42501', null, 'ai.use theo chi nhánh không được lưu khóa');
+select throws_ok($ select public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash') $,
+  '42501', null, 'ai.use theo chi nhánh không được ngắt khóa');
+select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
+  'Khóa vẫn kết nối sau khi người có ai.use thử ghi/ngắt');
 
 -- Nhà xe B không thấy và không ngắt được kết nối của nhà xe A
 reset role;

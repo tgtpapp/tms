@@ -80,7 +80,10 @@ begin
     -- Khóa hàng nhà xe để hai yêu cầu lưu đồng thời không cùng tạo hai secret Vault
     -- rồi bỏ sót một secret mồ côi khi UPSERT tranh chấp.
     perform id from public.tenants where id = v_tenant for update;
-    select secret_id into v_secret from public.tenant_ai_connections where tenant_id = v_tenant for update;
+    select c.secret_id into v_secret
+      from public.tenant_ai_connections c
+     where c.tenant_id = v_tenant
+       and exists (select 1 from vault.decrypted_secrets s where s.id = c.secret_id);
     if v_secret is null then
       v_secret := vault.create_secret(trim(p_api_key), 'tms-gemini-' || v_tenant::text,
         'Gemini API key cho nhà xe ' || v_tenant::text);

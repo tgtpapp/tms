@@ -265,9 +265,9 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       from: x.from, to: x.to, senderName: x.sender_name, senderPhone: x.sender_phone, receiverName: x.receiver_name, receiverPhone: x.receiver_phone,
       description: x.description, packages: x.packages, weight: x.weight, value: x.value, fee: x.fee, payer: x.payer, cod: x.cod, note: x.note, staff: ctx.full_name ?? '', staffSign: mySign, at: x.at };
   };
-  const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
+  const draft = slipOf({ code: null, trip_id: shared?.tripId ?? (f.trip_id || null), from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: parseVnd(f.fee), payer: f.payer, cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: parseVnd(f.fee), payer: (f.payer || 'nguoi_gui') as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = displayedList.filter((x) => x.status !== 'huy');
@@ -319,7 +319,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
       toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
-      if (print) setPrinting([{ ...draft, trip_id: selectedTripId, code: r.code }]);
+      if (print) setPrinting([{ ...draft, code: r.code }]);
       setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
       setReq(crypto.randomUUID());
       await load();

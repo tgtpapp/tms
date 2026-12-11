@@ -44,7 +44,10 @@ begin
   -- Đọc trạng thái: người dùng Hỏi AI cũng xem được (chỉ biết đã kết nối hay chưa, KHÔNG trả khóa).
   -- Ghi / ngắt kết nối: bắt buộc quyền sửa cấu hình nhà xe.
   if p_action = 'status' then
-    if not (app.has_permission('settings.edit', null, null) or app.has_permission('ai.use', null, null)) then
+    if not (
+      app.has_permission('settings.edit', null, null)
+      or exists (select 1 from public.my_permissions() p where p.permission_code = 'ai.use')
+    ) then
       raise exception 'Cần quyền “Sử dụng trợ lý AI” để xem trạng thái' using errcode = '42501';
     end if;
   elsif p_action not in ('save', 'disconnect') then

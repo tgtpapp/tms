@@ -3,7 +3,8 @@
 import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { imageMime, normalizeImageBase64, readAiImage } from '../../functions/_shared/ai_image.ts';
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
+// Ảnh PNG giả: 8 byte chữ ký + dữ liệu đủ lớn để giống ảnh thật (bộ đọc từ chối chuỗi quá ngắn)
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: 96 }, (_, i) => i % 256)]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 const B64 = btoa(String.fromCharCode(...PNG));
 

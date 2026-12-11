@@ -1,0 +1,40 @@
+import { ReaderError } from './doc_reader.ts';
+
+export interface TenantGeminiSecret {
+  apiKey: string;
+  model: string;
+}
+
+type SecretRpcResult = { data: unknown; error?: unknown };
+type SecretLoader = (tenantId: string) => Promise<SecretRpcResult>;
+
+/**
+ * Resolve the authenticated tenant's Gemini secret.
+ * null means the tenant has no connection row; infrastructure and malformed-secret
+ * failures throw a sanitized 503 and must never be treated as "not configured".
+ */
+export async function resolveTenantGeminiSecret(
+  serviceKey: string,
+  tenantId: string,
+  load: SecretLoader,
+): Promise<TenantGeminiSecret | null> {
+  if (!serviceKey.trim()) throw new ReaderError(503, 'Máy chủ chưa cấu hình quyền đọc khóa Gemini riêng.');
+  if (!tenantId.trim()) throw new ReaderError(503, 'Không xác định được nhà xe để đọc cấu hình Gemini riêng.');
+
+  let result: SecretRpcResult;
+  try {
+    result = await load(tenantId);
+  } catch {
+    throw new ReaderError(503, 'Không thể đọc cấu hình Gemini riêng của nhà xe.');
+  }
+  if (result.error) throw new ReaderError(503, 'Không đọc được cấu hình Gemini riêng của nhà xe.');
+
+  const row = (Array.isArray(result.data) ? result.data[0] : result.data) as
+    { api_key?: unknown; model?: unknown } | null | undefined;
+  if (!row) return null;
+
+  const apiKey = typeof row.api_key === 'string' ? row.api_key.trim() : '';
+  if (!apiKey) throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe đang thiếu hoặc không hợp lệ.');
+  const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-2.5-flash';
+  return { apiKey, model };
+}

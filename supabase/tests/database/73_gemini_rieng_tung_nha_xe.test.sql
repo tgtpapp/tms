@@ -89,9 +89,9 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b6","role":"authenticated"}';
 select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
   'Người có ai.use theo chi nhánh xem được trạng thái kết nối');
-select throws_ok($ select public.tenant_gemini_connection('save', 'AIzaFakeKeyScopedUser0000000', 'gemini-2.5-flash') $,
+select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyScopedUser0000000', 'gemini-2.5-flash') $$,
   '42501', null, 'ai.use theo chi nhánh không được lưu khóa');
-select throws_ok($ select public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash') $,
+select throws_ok($$ select public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash') $$,
   '42501', null, 'ai.use theo chi nhánh không được ngắt khóa');
 select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
   'Khóa vẫn kết nối sau khi người có ai.use thử ghi/ngắt');

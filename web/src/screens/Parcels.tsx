@@ -306,7 +306,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         },
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
-      toast('ok', `Đã nhận hàng, phiếu ${r.code}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
+      toast('ok', `Đã nhận hàng, phiếu ${r.code}${f.trip_id ? ` · đã xếp chuyến ${tripName(f.trip_id)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
       if (print) setPrinting([{ ...draft, code: r.code }]);
       setF({ ...EMPTY, trip_id: f.trip_id, from: f.from, to: f.to });
       setReq(crypto.randomUUID());

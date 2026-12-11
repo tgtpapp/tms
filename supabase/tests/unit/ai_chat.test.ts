@@ -168,7 +168,7 @@ Deno.test('verify_key: chặn khóa sai định dạng, không gọi Google, kh�
     () => verifyGeminiKey('sk-khong-phai-gemini-key-000000', 'gemini-2.5-flash', {
       hasSettingsEdit: true,
       rateAllowed: true,
-      fetchFn: (url) => { calls.push(url); return Promise.resolve(new Response('{}', { status: 200 })); },
+      fetchFn: ((input: RequestInfo | URL) => { calls.push(String(input)); return Promise.resolve(new Response('{}', { status: 200 })); }) as typeof fetch,
     }),
     ReaderError,
   );
@@ -193,7 +193,7 @@ Deno.test('verify_key: thiếu quyền sửa cấu hình hoặc gửi quá nhanh
 Deno.test('verify_key: khóa hợp lệ → ok; Google 401/403/429/404 báo lỗi đúng, không trả khóa', async () => {
   const ok = await verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', {
     hasSettingsEdit: true, rateAllowed: true,
-    fetchFn: () => Promise.resolve(new Response('{}', { status: 200 })),
+    fetchFn: (() => Promise.resolve(new Response('{}', { status: 200 }))) as typeof fetch,
   });
   assertEquals(ok.model, 'gemini-2.5-flash');
 
@@ -201,7 +201,7 @@ Deno.test('verify_key: khóa hợp lệ → ok; Google 401/403/429/404 báo lỗ
     const err = await assertRejects(
       () => verifyGeminiKey('AIzaFakeKeyForVerify00000000', 'gemini-2.5-flash', {
         hasSettingsEdit: true, rateAllowed: true,
-        fetchFn: () => Promise.resolve(new Response('{}', { status })),
+        fetchFn: (() => Promise.resolve(new Response('{}', { status }))) as typeof fetch,
       }),
       ReaderError,
     );

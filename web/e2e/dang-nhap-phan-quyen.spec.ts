@@ -873,6 +873,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('SĐT người nhận', { exact: true }).fill('0922222222');
   await page.getByLabel('Hàng gì').fill('1 thùng trái cây');
   await page.getByLabel('Đơn giá / kiện (đồng)').fill('30000');
+  // Chọn người trả cước tường minh trước khi nhận hàng và in K80.
+  await page.getByLabel('Người trả cước').selectOption('nguoi_gui');
   await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('30000');
   const pv = page.getByRole('complementary', { name: 'Xem trước phiếu K80' });
   await expect(pv).toContainText('PHIẾU GỬI HÀNG');

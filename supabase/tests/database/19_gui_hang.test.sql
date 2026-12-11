@@ -190,8 +190,26 @@ select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting(
 select is((select description || '|' || packages || '|' || fee || '|' || receiver_name from public.shipments where id = current_setting('t.p4')::uuid),
   'Bao gạo 25kg|2|50000|Cô Tư', 'Thông tin phiếu đã sửa');
 select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 35000}', 'tien_mat') ->> 'chenh_lech', '-15000', 'Giảm cước còn 35.000: hoàn bớt 15.000');
-select throws_ok($$ select public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') $$,
-  '22023', null, 'Đã thu cước thì không đổi sang người nhận trả');
+select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') ->> 'chenh_lech',
+  '-35000', 'Đã thu cước người gửi: đổi người nhận trả thì hoàn toàn bộ cước');
+select is((select fee_payer from public.shipments where id = current_setting('t.p4')::uuid), 'nguoi_nhan', 'Đã cập nhật người trả cước');
+select is((select fee_paid_at from public.shipments where id = current_setting('t.p4')::uuid), null::timestamptz, 'Đã hoàn cước thì bỏ dấu đã thu');
+select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
+  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
+  where lt.shipment_id = current_setting('t.p4')::uuid and ll.account = 'doanh_thu_hang'),
+  0, 'Doanh thu riêng phiếu 4 bằng 0 sau khi hoàn đủ cước đã thu');
+select is((select count(*)::int from public.ledger_transactions
+  where shipment_id = current_setting('t.p4')::uuid and kind = 'gui_hang_hoan_cuoc'),
+  2, 'Ghi nhận hai lần hoàn cước: hoàn chênh lệch 15.000 và hoàn phần còn lại 35.000');
+select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
+  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
+  where lt.shipment_id = current_setting('t.p4')::uuid
+    and lt.kind = 'gui_hang_hoan_cuoc' and ll.account in ('tien_mat', 'ngan_hang')),
+  50000, 'Tổng tiền hoàn của phiếu 4 đúng 50.000');
+select is((select coalesce(sum(ll.debit - ll.credit), 0)::int
+  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
+  where lt.shipment_id = current_setting('t.p4')::uuid and ll.account in ('tien_mat', 'ngan_hang')),
+  0, 'Tiền thu ròng riêng phiếu 4 bằng 0 sau khi hoàn đủ cước');
 select throws_ok($$ select public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 36000}', null) $$,
   '22023', null, 'Có tiền chênh lệch phải chọn cách thu / hoàn');
 select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
@@ -210,7 +228,7 @@ select throws_ok($$ select public.update_shipment((select id from public.shipmen
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 35000 + 25000, 'Doanh thu hàng khớp sau khi sửa');
+select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 25000, 'Doanh thu hàng khớp sau khi hoàn toàn bộ cước phiếu 4');
 select is((select sum(debit) - sum(credit) from public.ledger_lines)::int, 0, 'Sổ cái vẫn cân');
 reset role;
 set local role authenticated;

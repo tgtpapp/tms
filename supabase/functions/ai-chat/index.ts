@@ -10,7 +10,7 @@ import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type Cha
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -116,7 +116,7 @@ Deno.serve(async (req) => {
     // Trạng thái kết nối chỉ dành cho người được dùng AI hoặc sửa cấu hình của nhà xe.
     // Không đọc secret Vault cho tài khoản không có quyền truy cập.
     if (body && body.action === 'status') {
-      if (!permissionCodes.includes('ai.use') && !permissions.includes('settings.edit')) {
+      if (!canReadTenantGeminiStatus(permissionCodes, permissions)) {
         throw new ReaderError(403, 'Tài khoản chưa được cấp quyền xem trạng thái Gemini.');
       }
     } else if (!permissionCodes.includes('ai.use')) {

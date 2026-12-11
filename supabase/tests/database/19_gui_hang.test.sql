@@ -190,10 +190,12 @@ select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting(
 select is((select description || '|' || packages || '|' || fee || '|' || receiver_name from public.shipments where id = current_setting('t.p4')::uuid),
   'Bao gạo 25kg|2|50000|Cô Tư', 'Thông tin phiếu đã sửa');
 select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 35000}', 'tien_mat') ->> 'chenh_lech', '-15000', 'Giảm cước còn 35.000: hoàn bớt 15.000');
-select throws_ok($$ select public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') $$,
-  '22023', null, 'Đã thu cước thì không đổi sang người nhận trả');
 select throws_ok($$ select public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 36000}', null) $$,
   '22023', null, 'Có tiền chênh lệch phải chọn cách thu / hoàn');
+select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') ->> 'chenh_lech',
+  '-35000', 'Đã thu cước: đổi sang người nhận trả thì hoàn đủ cước đã thu');
+select is((select fee_payer || '|' || fee || '|' || (fee_paid_at is null)::text from public.shipments where id = current_setting('t.p4')::uuid),
+  'nguoi_nhan|35000|true', 'Phiếu 4 chuyển sang người nhận trả, bỏ dấu đã thu');
 select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0966666666', 'description', 'Hộp',
   'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-888888888885') $$, 'Phiếu 5: người nhận trả');
@@ -210,7 +212,7 @@ select throws_ok($$ select public.update_shipment((select id from public.shipmen
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 35000 + 25000, 'Doanh thu hàng khớp sau khi sửa');
+select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 25000, 'Doanh thu hàng khớp sau khi sửa (phiếu 4 đã hoàn cước khi chuyển sang người nhận trả)');
 select is((select sum(debit) - sum(credit) from public.ledger_lines)::int, 0, 'Sổ cái vẫn cân');
 reset role;
 set local role authenticated;

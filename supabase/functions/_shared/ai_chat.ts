@@ -83,7 +83,10 @@ function dedupeProviders(list: Provider[]): Provider[] {
  *  - Còn lại: ghép khóa cấu hình chung của máy chủ (GEMINI_API_KEY + AI_PROVIDERS) như trước. */
 export function resolveChatProviders(env: ChatEnv): Provider[] {
   const tenantKeys = splitKeys(env.geminiApiKey);
-  if (env.tenantKeyOnly && tenantKeys.length) {
+  if (env.tenantKeyOnly) {
+    // Tenant mode is fail-closed: missing/empty tenant key must never fall through
+    // to GEMINI_API_KEY or AI_PROVIDERS shared by the server.
+    if (!tenantKeys.length) return [];
     const model = (env.geminiModel ?? '').trim() || 'auto';
     return dedupeProviders([{
       type: 'gemini',

@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { VoicePhrases } from '../components/VoicePhrases';
 import { OrderRuleEditor } from '../components/OrderRuleEditor';
+import { GeminiTenantSettings } from '../components/GeminiTenantSettings';
 
 /** Cấu hình nghiệp vụ hiển thị trên màn hình. Giá trị mặc định nằm trong database. */
 const SALE_SETTINGS = [
@@ -36,8 +37,8 @@ const DISPATCH_SETTINGS = [
 /** Cấu hình nhà xe: thông tin doanh nghiệp + thông số bán vé. */
 interface Tier { truoc_gio: number; phi_pt: number }
 
-export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean }) {
-  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>('cty');   // chia thẻ cho gọn
+export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage, canEditAi = false, canUseAi = false, canViewSettings = true }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean; canEditAi?: boolean; canUseAi?: boolean; canViewSettings?: boolean }) {
+  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>(canViewSettings ? 'cty' : 'ai');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
@@ -56,8 +57,8 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
   }, [toast]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (canViewSettings) void load();
+  }, [load, canViewSettings]);
 
   async function saveSale(e: FormEvent) {
     e.preventDefault();
@@ -189,8 +190,8 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
 
 
   const TABS: { k: typeof tab; label: string; show: boolean }[] = [
-    { k: 'cty', label: 'Công ty', show: true }, { k: 'bm', label: 'Bảo mật', show: true }, { k: 'bv', label: 'Bán vé', show: true },
-    { k: 'dh', label: 'Điều hành', show: true }, { k: 'ai', label: 'AI & Sáng tạo', show: true }, { k: 'luong', label: 'Lương', show: canSalary }, { k: 'dl', label: 'Dữ liệu', show: true },
+    { k: 'cty', label: 'Công ty', show: canViewSettings }, { k: 'bm', label: 'Bảo mật', show: canViewSettings }, { k: 'bv', label: 'Bán vé', show: canViewSettings },
+    { k: 'dh', label: 'Điều hành', show: canViewSettings }, { k: 'ai', label: 'AI & Sáng tạo', show: canViewSettings || canUseAi || canEditAi }, { k: 'luong', label: 'Lương', show: canViewSettings && canSalary }, { k: 'dl', label: 'Dữ liệu', show: canViewSettings },
   ];
   return (
     <>
@@ -200,7 +201,8 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      <section className="card form">
+      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} />
+      {canViewSettings && <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>
         <div className="actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -222,16 +224,16 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         </label>
         <p className="muted small">Giá trị Account ID và API Token chỉ nhập trực tiếp tại Supabase Secrets. Không gửi token qua chat, không dán vào ô cấu hình nhà xe, không commit vào GitHub hoặc mã frontend.</p>
         <p className="muted small">Để tránh phát sinh phí, hãy kiểm tra tài khoản Cloudflare đang ở Workers Free và theo dõi mức sử dụng. Không chuyển sang gói Paid nếu chưa được chủ tài khoản đồng ý. Thiếu secrets thì chức năng tạo nền sẽ báo chưa cấu hình.</p>
-      </section>
+      </section>}
       </>}
-      {tab === 'cty' && <>
+      {tab === 'cty' && canViewSettings && <>
       <CompanyInfo tenantId={tenantId} />
       <ZaloSettings />
       <FanpageSettings canEdit={canEditFanpage} />
       <DriveSettings />
       <AppLinkQr />
       </>}
-      {!loaded && tab !== 'cty' && tab !== 'luong' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
+      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'luong' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
       {loaded && (<>
       {tab === 'bm' && <section className="card form">
         <h2>Bảo mật đăng nhập</h2>

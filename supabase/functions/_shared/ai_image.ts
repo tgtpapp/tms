@@ -68,7 +68,12 @@ export function normalizeImageBase64(value: unknown): string | null {
   text = text.replace(/\s+/g, '');
   const maxEncodedLength = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4;
   if (text.length < 64 || text.length > maxEncodedLength || text.length % 4 !== 0 || !BASE64.test(text)) return null;
-  if (bytesFromBase64(text).length > MAX_IMAGE_BYTES) return null;
+  try {
+    const bytes = bytesFromBase64(text);
+    if (bytes.length > MAX_IMAGE_BYTES || !imageMime(bytes)) return null;
+  } catch {
+    return null;
+  }
   return text;
 }
 

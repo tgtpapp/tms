@@ -286,13 +286,22 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const stopIdOf = async (name: string) => stops.find((x) => norm(x.name) === norm(name))?.id ?? await rpc<string>('parcel_stop', { p_name: upper(name) });
   async function create(e: FormEvent | null, print: boolean) {
     e?.preventDefault();
+    // Màn Gửi hàng có thể được mở từ Bán vé: shared.tripId là lựa chọn mới nhất.
+    // Đọc trực tiếp tại thời điểm bấm Lưu để tránh state form chưa kịp đồng bộ sau khi đổi chuyến.
+    const selectedTripId = shared?.tripId ?? (f.trip_id || null);
+    const selectedTrip = selectedTripId ? trips.find((t) => t.id === selectedTripId) : null;
+    if (selectedTripId && !selectedTrip) {
+      toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');
+      return;
+    }
     if (!f.payer) { toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước trước khi lưu phiếu.'); return; }
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
-    if (cur) {
-      const names = ordered(cur.route_id, cur.direction).map((id) => norm(stopName(id)));
+    if (selectedTrip) {
+      const activeTrip = selectedTrip;
+      const names = ordered(activeTrip.route_id, activeTrip.direction).map((id) => norm(stopName(id)));
       const fi = names.indexOf(norm(f.from)), ti = names.indexOf(norm(f.to));
-      if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(cur.depart_at)} ${routeName(cur)}). Chọn lại chuyến đúng chiều.`);
+      if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(activeTrip.depart_at)} ${routeName(activeTrip)}). Chọn lại chuyến đúng chiều.`);
     }
     setBusy(true);
     try {
@@ -300,15 +309,15 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       const [fromId, toId] = [f.from.trim() ? await stopIdOf(f.from) : null, await stopIdOf(f.to)];
       const r = await rpc<{ code: string; repeated: boolean }>('create_shipment', {
         p: {
-          trip_id: f.trip_id || null, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
+          trip_id: selectedTripId, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
           receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
           weight_kg: f.weight || null, declared_value: f.value || null, fee: Number(f.fee) || 0, fee_payer: f.payer, cod_amount: Number(f.cod) || 0, note: f.note,
         },
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
-      toast('ok', `Đã nhận hàng, phiếu ${r.code}${f.trip_id ? ` · đã xếp chuyến ${tripName(f.trip_id)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
-      if (print) setPrinting([{ ...draft, code: r.code }]);
-      setF({ ...EMPTY, trip_id: f.trip_id, from: f.from, to: f.to });
+      toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
+      if (print) setPrinting([{ ...draft, trip_id: selectedTripId, code: r.code }]);
+      setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
       setReq(crypto.randomUUID());
       await load();
     } catch (err) {

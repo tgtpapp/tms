@@ -1,0 +1,40 @@
+name: DeepSeek AI Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: deepseek-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  code-review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Pin action to a reviewed release commit; provider outages must not block normal PR CI.
+      - name: Run DeepSeek Review
+        continue-on-error: true
+        uses: hustcer/deepseek-review@eccde2e9781008d795e366b951e313e37af88dd5
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          chat-token: ${{ secrets.DEEPSEEK_API_KEY }}
+          model: deepseek-v4-flash
+          sys-prompt: |
+            Bạn là chuyên gia rà soát mã nguồn TMS. Chỉ đọc và đánh giá diff của Pull Request.
+            Không sửa tệp, không commit, không push, không merge và không yêu cầu tiết lộ secrets.
+            Báo cáo bằng tiếng Việt: lỗi logic/cú pháp, lỗ hổng bảo mật/phân quyền,
+            nguy cơ ảnh hưởng dữ liệu/tenant, hiệu năng và kiểm thử còn thiếu.
+            Nêu đường dẫn tệp và dòng liên quan; không chắc chắn thì ghi rõ cần xác minh.

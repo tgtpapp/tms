@@ -1183,7 +1183,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await page.setViewportSize({ width: w, height: h });
     for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {
       // máy tính / tablet: menu bên trái (không có tab Menu dưới đáy) · điện thoại: tab Menu dưới đáy
-      const demo = await page.evaluate(() => getComputedStyle(document.querySelector('.mtab-bar')!).display !== 'none');
+      const demo = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
       if (demo) await mo(page, ten);
       else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
       // chờ khung màn hình hiện xong (bảng / thẻ dữ liệu) rồi mới đo

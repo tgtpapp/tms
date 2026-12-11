@@ -38,3 +38,11 @@ export async function resolveTenantGeminiSecret(
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-2.5-flash';
   return { apiKey, model };
 }
+
+/** Status visibility: ai.use may be scoped; settings.edit must be tenant-wide. */
+export function canReadTenantGeminiStatus(
+  permissionCodes: readonly string[],
+  tenantPermissionCodes: readonly string[],
+): boolean {
+  return permissionCodes.includes('ai.use') || tenantPermissionCodes.includes('settings.edit');
+}

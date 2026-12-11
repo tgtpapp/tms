@@ -136,5 +136,12 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
 select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected',
   'false', 'Vault secret bị mất thì trạng thái phải báo chưa kết nối');
+select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantBRestored000000', 'gemini-2.5-flash-lite') ->> 'connected',
+  'true', 'Kết nối lại sẽ tự tạo secret Vault mới nếu secret cũ đã mất');
+reset role;
+set local role service_role;
+select is((select api_key from public.svc_tenant_gemini_secret(
+  (select id from public.tenants where code = 'nha-xe-b'))),
+  'AIzaFakeKeyForTenantBRestored000000', 'Secret mới được lưu và máy chủ đọc lại được');
 select * from finish();
 rollback;

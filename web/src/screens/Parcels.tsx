@@ -265,7 +265,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       from: x.from, to: x.to, senderName: x.sender_name, senderPhone: x.sender_phone, receiverName: x.receiver_name, receiverPhone: x.receiver_phone,
       description: x.description, packages: x.packages, weight: x.weight, value: x.value, fee: x.fee, payer: x.payer, cod: x.cod, note: x.note, staff: ctx.full_name ?? '', staffSign: mySign, at: x.at };
   };
-  const draft = slipOf({ code: null, trip_id: shared?.tripId ?? (f.trip_id || null), from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
+  const draft = slipOf({ code: null, trip_id: shared ? shared.tripId : (f.trip_id || null), from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
     fee: parseVnd(f.fee), payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
@@ -293,7 +293,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     e?.preventDefault();
     // Màn Gửi hàng có thể được mở từ Bán vé: shared.tripId là lựa chọn mới nhất.
     // Đọc trực tiếp tại thời điểm bấm Lưu để tránh state form chưa kịp đồng bộ sau khi đổi chuyến.
-    const selectedTripId = shared?.tripId ?? (f.trip_id || null);
+    const selectedTripId = shared ? shared.tripId : (f.trip_id || null);
     const selectedTrip = selectedTripId ? trips.find((t) => t.id === selectedTripId) : null;
     if (selectedTripId && !selectedTrip) {
       toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');

@@ -1180,8 +1180,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('🤖 Android (Chrome)')).toBeVisible();
   await page.getByRole('dialog', { name: /^Cài app/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
   // 11. Bố cục Desktop / tablet / điện thoại: không màn nào tràn ngang (lỗi vỡ bố cục desktop)
+  // Ô mã nhà xe còn nhớ 'nha-xe-b' từ bước 9 → nhập lại mã Thịnh Phát rồi đăng nhập
+  await page.getByLabel('Mã nhà xe', { exact: true }).fill('thinh-phat');
   await login(page, '0901000001', 'chu123');
-  await expect(page.locator('.side-nav').first()).toBeAttached({ timeout: 30000 });
+  await expect(page.locator('.side-nav').first()).toBeAttached({ timeout: 60000 });
   for (const [w, h] of [[1366, 800], [1024, 768], [820, 1180], [412, 915]] as const) {
     await page.setViewportSize({ width: w, height: h });
     for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {

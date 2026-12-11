@@ -1181,6 +1181,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('dialog', { name: /^Cài app/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
   // 11. Bố cục Desktop / tablet / điện thoại: không màn nào tràn ngang (lỗi vỡ bố cục desktop)
   await login(page, '0901000001', 'chu123');
+  await expect(page.locator('.side-nav').first()).toBeAttached({ timeout: 30000 });
   for (const [w, h] of [[1366, 800], [1024, 768], [820, 1180], [412, 915]] as const) {
     await page.setViewportSize({ width: w, height: h });
     for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {

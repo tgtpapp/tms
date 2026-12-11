@@ -30,6 +30,9 @@ const upper = (x: string) => x.toLocaleUpperCase('vi-VN');
 const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 export const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+/** Nhập tiền VND: hiển thị phân tách hàng nghìn bằng dấu chấm, lưu số nguyên. */
+const parseVnd = (value: string) => Number(value.replace(/\\D/g, '')) || 0;
+const formatVndInput = (value: string) => { const digits = value.replace(/\\D/g, ''); return digits ? Number(digits).toLocaleString('vi-VN') : ''; };
 /** Số tiền còn phải thu khi giao */
 export const dueOnDelivery = (s: Shipment) => (s.fee_paid_at ? 0 : s.fee) + (s.cod_collected_at ? 0 : s.cod_amount);
 
@@ -264,7 +267,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   };
   const draft = slipOf({ code: null, trip_id: f.trip_id || null, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone, receiver_name: f.receiver_name,
     receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1, weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null,
-    fee: Number(f.fee) || 0, payer: f.payer || 'nguoi_gui', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
+    fee: parseVnd(f.fee), payer: f.payer, cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
     const rows = displayedList.filter((x) => x.status !== 'huy');
@@ -311,11 +314,11 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         p: {
           trip_id: selectedTripId, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
           receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
-          weight_kg: f.weight || null, declared_value: f.value || null, fee: Number(f.fee) || 0, fee_payer: f.payer, cod_amount: Number(f.cod) || 0, note: f.note,
+          weight_kg: f.weight || null, declared_value: f.value || null, fee: parseVnd(f.fee), fee_payer: f.payer, cod_amount: Number(f.cod) || 0, note: f.note,
         },
         p_method: f.payer === 'nguoi_gui' ? f.method : null, p_request_id: req,
       });
-      toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && Number(f.fee) ? ` · thu cước ${money(Number(f.fee))}` : ''}`);
+      toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
       if (print) setPrinting([{ ...draft, trip_id: selectedTripId, code: r.code }]);
       setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
       setReq(crypto.randomUUID());
@@ -364,14 +367,14 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
                 <label>Tên người nhận<input value={f.receiver_name} onChange={(e) => setF({ ...f, receiver_name: e.target.value })} /></label>
                 <label>Hàng gì<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="vd 1 thùng trái cây" /></label>
                 <label>Số kiện<input type="number" min={1} inputMode="numeric" value={f.packages}
-                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? String((Number(e.target.value) || 0) * (Number(f.unit) || 0)) : f.fee })} /></label>
-                <label>Đơn giá / kiện (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={f.unit}
-                  onChange={(e) => setF({ ...f, unit: e.target.value, fee: e.target.value ? String((Number(f.packages) || 0) * (Number(e.target.value) || 0)) : f.fee })} /></label>
-                <label>Thành tiền (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} required /></label>
+                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? (Number(e.target.value) > 0 ? (Number(e.target.value) * parseVnd(f.unit)).toLocaleString('vi-VN') : '0') : f.fee })} /></label>
+                <label>Đơn giá / kiện (đồng)<input type="text" inputMode="numeric" value={f.unit} placeholder="Ví dụ: 60.000"
+                  onChange={(e) => { const unit = formatVndInput(e.target.value); setF({ ...f, unit, fee: unit ? ((Number(f.packages) || 0) * parseVnd(unit)).toLocaleString('vi-VN') : f.fee }); }} /></label>
+                <label>Thành tiền (đồng)<input type="text" inputMode="numeric" value={f.fee} placeholder="Ví dụ: 60.000" onChange={(e) => setF({ ...f, fee: formatVndInput(e.target.value) })} required /></label>
                 <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} /></label>
                 <label>Giá trị khai báo (đồng)<input type="number" min={0} inputMode="numeric" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
                 <label>Người trả cước
-                  <select required value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+                  <select required value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })} aria-required="true">
                     <option value="">Chọn người trả cước</option>
                     <option value="nguoi_gui">Người gửi (thu ngay)</option>
                     <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
@@ -394,8 +397,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
               </aside>
             </div>
             <div className="actions">
-              <button className="btn primary" disabled={busy}>Nhận hàng</button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void create(null, true)}>Nhận hàng + in K80</button>
+              <button type="submit" className="btn primary" disabled={busy || !f.payer}>Nhận hàng</button>
+              <button type="button" className="btn" disabled={busy || !f.payer} onClick={() => void create(null, true)}>Nhận hàng + In K80</button>
             </div>
           </form>
 

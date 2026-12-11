@@ -31,8 +31,8 @@ const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 export const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
 /** Nhập tiền VND: hiển thị phân tách hàng nghìn bằng dấu chấm, lưu số nguyên. */
-const parseVnd = (value: string) => Number(value.replace(/\\D/g, '')) || 0;
-const formatVndInput = (value: string) => { const digits = value.replace(/\\D/g, ''); return digits ? Number(digits).toLocaleString('vi-VN') : ''; };
+const parseVnd = (value: string) => Number(value.replace(/\D/g, '')) || 0;
+const formatVndInput = (value: string) => { const digits = value.replace(/\D/g, ''); return digits ? Number(digits).toLocaleString('vi-VN') : ''; };
 /** Số tiền còn phải thu khi giao */
 export const dueOnDelivery = (s: Shipment) => (s.fee_paid_at ? 0 : s.fee) + (s.cod_collected_at ? 0 : s.cod_amount);
 
@@ -367,10 +367,13 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
                 <label>Tên người nhận<input value={f.receiver_name} onChange={(e) => setF({ ...f, receiver_name: e.target.value })} /></label>
                 <label>Hàng gì<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="vd 1 thùng trái cây" /></label>
                 <label>Số kiện<input type="number" min={1} inputMode="numeric" value={f.packages}
-                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? (Number(e.target.value) > 0 ? (Number(e.target.value) * parseVnd(f.unit)).toLocaleString('vi-VN') : '0') : f.fee })} /></label>
+                  onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? ((Number(e.target.value) || 0) * parseVnd(f.unit)).toLocaleString('vi-VN') : f.fee })} /></label>
                 <label>Đơn giá / kiện (đồng)<input type="text" inputMode="numeric" value={f.unit} placeholder="Ví dụ: 60.000"
-                  onChange={(e) => { const unit = formatVndInput(e.target.value); setF({ ...f, unit, fee: unit ? ((Number(f.packages) || 0) * parseVnd(unit)).toLocaleString('vi-VN') : f.fee }); }} /></label>
-                <label>Thành tiền (đồng)<input type="text" inputMode="numeric" value={f.fee} placeholder="Ví dụ: 60.000" onChange={(e) => setF({ ...f, fee: formatVndInput(e.target.value) })} required /></label>
+                  onChange={(e) => { const digits = e.target.value.replace(/\D/g, ''); setF({ ...f, unit: digits, fee: digits ? ((Number(f.packages) || 0) * Number(digits)).toLocaleString('vi-VN') : f.fee }); }}
+                  onBlur={() => setF((v) => ({ ...v, unit: formatVndInput(v.unit) }))} /></label>
+                <label>Thành tiền (đồng)<input type="text" inputMode="numeric" value={f.fee} placeholder="Ví dụ: 60.000"
+                  onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\D/g, '') })}
+                  onBlur={() => setF((v) => ({ ...v, fee: formatVndInput(v.fee) }))} required /></label>
                 <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} /></label>
                 <label>Giá trị khai báo (đồng)<input type="number" min={0} inputMode="numeric" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
                 <label>Người trả cước

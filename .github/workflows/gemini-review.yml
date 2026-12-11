@@ -49,14 +49,11 @@ jobs:
           workflow_name: gemini-pr-review
           gemini_model: gemini-3.5-flash-lite
           upload_artifacts: true
-          prompt: |
-            Review pull request #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
-            Use the GitHub pull_request_read tool to inspect the PR metadata, changed files, and diff.
-            Review for correctness, security, tenant isolation, data loss, migration safety, performance, and missing tests.
-            Report only actionable findings, ordered Critical, High, Medium, Low. Include exact file and line, impact, and a concrete remediation.
-            Do not modify files, commit, push, approve, merge, or change repository settings.
-            If no actionable findings exist, state that clearly and summarize the scope actually reviewed.
-            Never reveal secrets, tokens, customer data, or environment values.
+          extensions: |
+            [
+              "https://github.com/gemini-cli-extensions/code-review"
+            ]
+          prompt: /pr-code-review
           settings: |
             {
               "model": {
@@ -89,7 +86,11 @@ jobs:
             }
 
       - name: Fail if Gemini did not return a review summary
-        if: steps.gemini_review.outputs.summary == ''
+        if: always()
+        env:
+          GEMINI_SUMMARY: ${{ steps.gemini_review.outputs.summary }}
         run: |
-          echo "::error::Gemini CLI returned no review summary; do not treat this run as a successful review."
-          exit 1
+          if [ -z "$GEMINI_SUMMARY" ]; then
+            echo "::error::Gemini CLI returned no review summary; do not treat this run as a successful review."
+            exit 1
+          fi

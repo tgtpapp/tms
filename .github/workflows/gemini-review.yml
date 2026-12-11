@@ -34,6 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Gemini PR review
+        id: gemini_review
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,6 +48,7 @@ jobs:
           github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
           workflow_name: gemini-pr-review
           gemini_model: gemini-3.5-flash-lite
+          upload_artifacts: true
           prompt: |
             Review pull request #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
             Use the GitHub pull_request_read tool to inspect the PR metadata, changed files, and diff.
@@ -91,3 +93,9 @@ jobs:
                 ]
               }
             }
+
+      - name: Fail if Gemini did not return a review summary
+        if: steps.gemini_review.outputs.summary == ''
+        run: |
+          echo "::error::Gemini CLI returned no review summary; do not treat this run as a successful review."
+          exit 1

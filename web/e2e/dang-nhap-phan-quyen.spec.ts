@@ -1202,5 +1202,54 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('dialog', { name: /^Cài app/ })).toBeVisible();
   await expect(page.getByText('🤖 Android (Chrome)')).toBeVisible();
   await page.getByRole('dialog', { name: /^Cài app/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
+// 11. Bố cục Desktop / tablet / điện thoại: không màn nào tràn ngang (lỗi vỡ bố cục desktop)
+  // Ô mã nhà xe còn nhớ 'nha-xe-b' từ bước 9 → nhập lại mã Thịnh Phát rồi đăng nhập
+  await page.getByLabel('Mã nhà xe', { exact: true }).fill('thinh-phat');
+  await login(page, '0901000001', 'chu123');
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await expect(page.locator('.side-nav').first()).toBeAttached({ timeout: 60000 });
+  for (const [w, h] of [[1366, 800], [1024, 768], [820, 1180], [412, 915]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {
+      // máy tính / tablet: menu bên trái (không có tab Menu dưới đáy) · điện thoại: tab Menu dưới đáy
+      const demo = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (demo) await mo(page, ten);
+      else {
+        // menu bên trái có thể đang tự thu gọn (tự ẩn) → bấm thẳng vào nút trong DOM
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      // chờ khung màn hình hiện xong (bảng / thẻ dữ liệu) rồi mới đo
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const de = document.documentElement;
+        const rong = de.scrollWidth - window.innerWidth;
+        // phần tử tràn ngang do bố cục (bỏ qua phần tử trang trí cho phép tràn: bản đồ, banner, khung in, lớp phủ)
+        // bỏ qua phần tử nằm trong khung được phép cuộn ngang (dải tab, bảng, bản đồ, banner, khung in…)
+        const ok = (el: HTMLElement) => {
+          if (el.closest('.lm-map, .bn, .lenh, .lenh-overlay, .print-stack, .toasts, .ai-panel, .modal-back')) return true;
+          for (let x: HTMLElement | null = el; x; x = x.parentElement) {
+            const ox = getComputedStyle(x).overflowX;
+            if (ox === 'auto' || ox === 'scroll') return true;
+          }
+          return false;
+        };
+        const xau = Array.from(document.querySelectorAll<HTMLElement>('.main *'))
+          .filter((el) => !ok(el) && getComputedStyle(el).display !== 'none')
+          .map((el) => ({ c: el.className || el.tagName, p: Math.round(el.getBoundingClientRect().right) }))
+          .filter((x) => x.p > window.innerWidth + 2)
+          .slice(0, 3);
+        return { rong, xau };
+      });
+      expect(r.rong, `Trang bị đẩy ngang ${r.rong}px ở ${w}px · ${ten}`).toBeLessThanOrEqual(1);
+      expect(r.xau, `Phần tử tràn ngang ở ${w}px · ${ten}`).toEqual([]);
+    }
+    await page.screenshot({ path: `test-results/bo-cuc-${w}.png` });
+  }
+
+
   expect(cspBlocked, 'CSP chặn nhầm').toEqual([]);
 });

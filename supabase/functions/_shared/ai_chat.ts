@@ -40,6 +40,11 @@ export interface ChatEnv {
   geminiModel?: string | null;
   geminiBaseUrl?: string | null;
   timeoutMs?: number;
+  /** Khóa Gemini riêng của nhà xe (đọc từ Supabase Vault phía máy chủ).
+   *  Có khóa này thì chỉ dùng đúng khóa + đúng model đó: không đổi model, không dùng khóa dùng chung. */
+  allowModelFallback?: boolean;
+  /** true: `geminiApiKey` là khóa RIÊNG của nhà xe → không trộn với AI_PROVIDERS / khóa chung. */
+  tenantKeyOnly?: boolean;
 }
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
@@ -73,8 +78,24 @@ function dedupeProviders(list: Provider[]): Provider[] {
   return out;
 }
 
-/** Lấy danh sách provider Gemini. Ưu tiên khóa riêng (GEMINI_API_KEY), sau đó gộp thêm mục type "gemini" từ AI_PROVIDERS. */
+/** Lấy danh sách provider Gemini.
+ *  - Khóa riêng của nhà xe (`tenantKeyOnly`, máy chủ nạp từ Vault): CHỈ dùng đúng khóa + model đó.
+ *  - Còn lại: ghép khóa cấu hình chung của máy chủ (GEMINI_API_KEY + AI_PROVIDERS) như trước. */
 export function resolveChatProviders(env: ChatEnv): Provider[] {
+  const tenantKeys = splitKeys(env.geminiApiKey);
+  if (env.tenantKeyOnly) {
+    // Tenant mode is fail-closed: missing/empty tenant key must never fall through
+    // to GEMINI_API_KEY or AI_PROVIDERS shared by the server.
+    if (!tenantKeys.length) return [];
+    const model = (env.geminiModel ?? '').trim() || 'auto';
+    return dedupeProviders([{
+      type: 'gemini',
+      name: `gemini:${model}`,
+      model,
+      base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
+      keys: tenantKeys,
+    }]);
+  }
   const fromJson = (() => {
     try {
       return parseProviders(env.aiProviders);
@@ -307,6 +328,8 @@ export async function runAiChat(
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
+          // Model Gemini trong khóa riêng của nhà xe: giữ đúng model đã chọn, không tự đổi model
+          if (env.allowModelFallback === false) break;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
           if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {
             const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
@@ -331,4 +354,41 @@ export async function runAiChat(
     }
   }
   throw new ReaderError(502, `Gemini chưa trả lời được (${errs.join(' · ')})`);
+}
+
+/**
+ * Kiểm tra một Gemini API Key vừa nhập (trước khi lưu vào Vault của nhà xe).
+ * - Không bao giờ đưa khóa vào thông báo lỗi (chỉ nói trạng thái của Google).
+ * - `fetchFn` để kiểm thử không gọi Google thật.
+ */
+export async function verifyGeminiKey(
+  apiKey: string,
+  model: string,
+  opts: { hasSettingsEdit: boolean; rateAllowed: boolean; fetchFn?: typeof fetch; timeoutMs?: number },
+): Promise<{ ok: true; model: string }> {
+  if (!opts.hasSettingsEdit) throw new ReaderError(403, 'Cần quyền “Sửa cấu hình nhà xe” để kiểm tra API Key.');
+  const key = apiKey.trim();
+  const m = /^gemini-[0-9A-Za-z.-]{1,80}$/.test(model) ? model : 'gemini-2.5-flash';
+  if (!/^AIza[0-9A-Za-z_-]{16,}$/.test(key)) {
+    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng (bắt đầu bằng AIza…).');
+  }
+  if (!opts.rateAllowed) throw new ReaderError(429, 'Bạn kiểm tra hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
+  const fetchFn = opts.fetchFn ?? fetch;
+  const res = await fetchFn(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 1 } }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+    },
+  ).catch(() => null);
+  if (!res) throw new ReaderError(502, 'Không kết nối được Google để kiểm tra khóa.');
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    throw new ReaderError(400, 'Khóa không hợp lệ hoặc chưa bật Gemini API cho khóa này.');
+  }
+  if (res.status === 429) throw new ReaderError(429, 'Khóa hợp lệ nhưng đã hết hạn mức miễn phí của Google. Đổi khóa hoặc chờ hạn mức mới.');
+  if (res.status === 404) throw new ReaderError(400, `Khóa chưa dùng được model ${m}. Chọn model khác.`);
+  if (!res.ok) throw new ReaderError(502, `Google trả lỗi ${res.status} khi kiểm tra khóa.`);
+  return { ok: true, model: m };
 }

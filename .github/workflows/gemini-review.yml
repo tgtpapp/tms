@@ -12,7 +12,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: write
   issues: write
 
 concurrency:
@@ -97,6 +97,10 @@ jobs:
         run: |
           if [ -z "$GEMINI_SUMMARY" ] || printf '%s' "$GEMINI_SUMMARY" | jq -e 'type == "object" and .response == ""' >/dev/null 2>&1; then
             echo "::error::Gemini CLI returned no usable review response; do not treat this run as a successful review."
+            exit 1
+          fi
+          if printf '%s' "$GEMINI_SUMMARY" | grep -Eq 'AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}'; then
+            echo "::error::Gemini review output appears to contain a credential; refusing to publish it."
             exit 1
           fi
 

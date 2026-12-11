@@ -24,7 +24,7 @@ jobs:
     # Chỉ chạy trên PR do chủ repository tạo từ chính repository.
     if: github.actor == 'tgtpapp' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.user.login == 'tgtpapp' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout pull request branch
         uses: actions/checkout@v4
@@ -60,7 +60,7 @@ jobs:
           settings: |
             {
               "model": {
-                "maxSessionTurns": 12
+                "maxSessionTurns": 30
               },
               "mcpServers": {
                 "github": {
@@ -84,13 +84,7 @@ jobs:
                 }
               },
               "tools": {
-                "core": [
-                  "run_shell_command(cat)",
-                  "run_shell_command(echo)",
-                  "run_shell_command(grep)",
-                  "run_shell_command(head)",
-                  "run_shell_command(tail)"
-                ]
+                "core": []
               }
             }
 

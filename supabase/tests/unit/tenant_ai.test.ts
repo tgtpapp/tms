@@ -57,5 +57,5 @@ Deno.test('Tenant secret resolver: đọc đúng khóa/model từ row Vault, m�
   const defaultModel = await resolveTenantGeminiSecret('service-role', 'tenant-b', async () => ({
     data: { api_key: 'AIzaTenantB000000000000', model: null },
   }));
-  assertEquals(defaultModel?.model, 'gemini-2.5-flash');
+  assertEquals(defaultModel?.model, 'gemini-3.5-flash-lite');
 });

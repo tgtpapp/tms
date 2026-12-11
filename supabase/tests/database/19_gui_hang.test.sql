@@ -254,8 +254,28 @@ select is((select status from public.shipments where request_id = '88888888-8888
 select is((select service_date from public.shipments where request_id = '88888888-8888-8888-8888-888888888899'), app.local_today() + 2, 'Ngày của phiếu theo chuyến mới');
 select throws_ok($$ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-888888888899'), (select v from t.ids where k = 'T3')) $$,
   '22023', null, 'Dời vào đúng chuyến đang ở: báo lỗi');
-select throws_ok($$ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-888888888899'), gen_random_uuid()) $$,
+select throws_ok($ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-888888888899'), gen_random_uuid()) $,
   'P0002', null, 'Chuyến không có: không tìm thấy');
+
+-- Phiếu chưa xếp chuyến: khi chọn chuyến sau đó phải tự chuyển sang trạng thái Đã lên xe.
+select lives_ok($ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0977777777',
+  'description', 'Thùng xếp sau', 'fee', 15000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-8888888888a2') $,
+  'Tạo phiếu chưa có chuyến');
+select lives_ok($ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  (select v from t.ids where k = 'T1')) $, 'Chọn chuyến sau: tự xếp phiếu lên xe');
+select is((select trip_id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  (select v from t.ids where k = 'T1'), 'Phiếu nhận đúng chuyến vừa chọn');
+select is((select status from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  'tren_xe', 'Chọn chuyến là tự chuyển trạng thái Đã lên xe');
+select is((select service_date from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  app.local_today() + 1, 'Ngày phiếu đồng bộ theo chuyến');
+select lives_ok($ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  (select v from t.ids where k = 'T3')) $, 'Đổi chuyến: cập nhật sang chuyến mới');
+select is((select trip_id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  (select v from t.ids where k = 'T3'), 'Phiếu cập nhật đúng chuyến mới');
+select is((select status from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
+  'tren_xe', 'Đổi chuyến vẫn giữ trạng thái Đã lên xe');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b5","role":"authenticated"}';

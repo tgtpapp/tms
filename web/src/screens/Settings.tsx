@@ -201,7 +201,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      <GeminiTenantSettings canEdit={canEditFanpage} canView={canEditFanpage || canUseAi} />
+      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} />
       <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>

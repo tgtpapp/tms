@@ -37,15 +37,21 @@ select throws_ok($$ select public.tenant_gemini_connection('xoa_het', null, 'gem
 -- Chủ A kết nối khóa riêng
 select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantA000000000', 'gemini-2.5-flash') ->> 'model',
   'gemini-2.5-flash', 'Lưu khóa riêng của nhà xe A');
+reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 1, 'Có đúng 1 kết nối');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true', 'Trạng thái: đã kết nối');
 -- Không trả khóa ra ngoài ở bất kỳ trường nào
 select ok(position('AIzaFakeKeyForTenantA000000000' in public.tenant_gemini_connection('status', null, 'gemini-2.5-flash')::text) = 0,
   'Trạng thái không chứa khóa');
-select ok((select position('AIzaFakeKeyForTenantA000000000' in coalesce(detail::text, '')) from public.audit_logs
+reset role;
+select ok((select position('AIzaFakeKeyForTenantA000000000' in coalesce(string_agg(detail::text, ' '), '')) from public.audit_logs
             where action = 'tenant_gemini_connect') = 0, 'Nhật ký không ghi khóa');
 select is((select detail ->> 'model' from public.audit_logs where action = 'tenant_gemini_connect'), 'gemini-2.5-flash',
   'Nhật ký chỉ ghi model');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 -- Trình duyệt không đọc được bảng/bí mật
 select throws_ok($$ select * from public.tenant_ai_connections $$, '42501', null, 'Không đọc thẳng được bảng kết nối');
 select throws_ok($$ select * from vault.secrets $$, '42501', null, 'Không đọc thẳng được Vault');
@@ -87,7 +93,7 @@ select is(public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash'
 reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 1, 'Chỉ còn kết nối của nhà xe B');
 select is((select count(*)::int from vault.secrets where name like 'tms-gemini-%'), 1, 'Đã xóa bí mật của A trong Vault');
-select ok((select position('AIza' in coalesce(detail::text, '')) from public.audit_logs
-            where action = 'tenant_gemini_disconnect') is null, 'Nhật ký ngắt kết nối không ghi khóa');
+select ok((select position('AIza' in coalesce(string_agg(detail::text, ' '), '')) from public.audit_logs
+            where action = 'tenant_gemini_disconnect') = 0, 'Nhật ký ngắt kết nối không ghi khóa');
 select * from finish();
 rollback;

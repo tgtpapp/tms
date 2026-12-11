@@ -24,14 +24,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Pin action to a reviewed release commit; provider outages must not block normal PR CI.
+      - name: Validate DeepSeek API secret
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::error::Missing DEEPSEEK_API_KEY repository secret; DeepSeek review cannot run."
+            exit 1
+          fi
+
+      # Keep the review result truthful: provider/API failures must fail this review job,
+      # never be converted into a green check without an actual review.
       - name: Run DeepSeek Review
-        continue-on-error: true
         uses: hustcer/deepseek-review@eccde2e9781008d795e366b951e313e37af88dd5
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           chat-token: ${{ secrets.DEEPSEEK_API_KEY }}
-          model: deepseek-v4-flash
+          model: deepseek-flash
           sys-prompt: |
             Bạn là chuyên gia rà soát mã nguồn TMS. Chỉ đọc và đánh giá diff của Pull Request.
             Không sửa tệp, không commit, không push, không merge và không yêu cầu tiết lộ secrets.

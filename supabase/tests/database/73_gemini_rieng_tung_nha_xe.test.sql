@@ -22,8 +22,8 @@ select lives_ok($$ select public.create_tenant('nha-xe-b', 'Nhà xe B') $$, 'T�
 reset role;
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'nha-xe-a'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b5', (select id from public.tenants where code = 'nha-xe-a'), '0900000005', 'Lái A', 'driver') $$, 'Lái xe A');
-select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000009', 'Chủ B', 'owner') $, 'Chủ B');
-select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b6', (select id from public.tenants where code = 'nha-xe-a'), '0900000006', 'Nhân viên AI theo chi nhánh', 'driver') $, 'Tài khoản kiểm thử ai.use theo phạm vi');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000009', 'Chủ B', 'owner') $$, 'Chủ B');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b6', (select id from public.tenants where code = 'nha-xe-a'), '0900000006', 'Nhân viên AI theo chi nhánh', 'driver') $$, 'Tài khoản kiểm thử ai.use theo phạm vi');
 
 -- Cấp riêng ai.use ở phạm vi chi nhánh (không có settings.edit toàn nhà xe).
 insert into public.branches (tenant_id, code, name)

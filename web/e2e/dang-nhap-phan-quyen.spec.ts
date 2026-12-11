@@ -1204,7 +1204,15 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         const de = document.documentElement;
         const rong = de.scrollWidth - window.innerWidth;
         // phần tử tràn ngang do bố cục (bỏ qua phần tử trang trí cho phép tràn: bản đồ, banner, khung in, lớp phủ)
-        const ok = (el: HTMLElement) => el.closest('.lm-map, .bn, .lenh, .lenh-overlay, .print-stack, .toasts, .ai-panel, .modal-back, .scc, .cc-wrap, .table-wrap, .doc-big-pages, .sk-list, .scn-stage');
+        // bỏ qua phần tử nằm trong khung được phép cuộn ngang (dải tab, bảng, bản đồ, banner, khung in…)
+        const ok = (el: HTMLElement) => {
+          if (el.closest('.lm-map, .bn, .lenh, .lenh-overlay, .print-stack, .toasts, .ai-panel, .modal-back')) return true;
+          for (let x: HTMLElement | null = el; x; x = x.parentElement) {
+            const ox = getComputedStyle(x).overflowX;
+            if (ox === 'auto' || ox === 'scroll') return true;
+          }
+          return false;
+        };
         const xau = Array.from(document.querySelectorAll<HTMLElement>('.main *'))
           .filter((el) => !ok(el) && getComputedStyle(el).display !== 'none')
           .map((el) => ({ c: el.className || el.tagName, p: Math.round(el.getBoundingClientRect().right) }))

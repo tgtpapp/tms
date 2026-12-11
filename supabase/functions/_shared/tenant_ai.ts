@@ -35,7 +35,7 @@ export async function resolveTenantGeminiSecret(
 
   const apiKey = typeof row.api_key === 'string' ? row.api_key.trim() : '';
   if (!apiKey) throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe đang thiếu hoặc không hợp lệ.');
-  const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-2.5-flash';
+  const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-3.5-flash-lite';
   return { apiKey, model };
 }
 

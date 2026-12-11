@@ -126,5 +126,15 @@ select is((select count(*)::int from public.tenant_ai_connections), 1, 'Chỉ c�
 select is((select count(*)::int from vault.secrets where name like 'tms-gemini-%'), 1, 'Đã xóa bí mật của A trong Vault');
 select ok((select position('AIza' in coalesce(string_agg(detail::text, ' '), '')) from public.audit_logs
             where action = 'tenant_gemini_disconnect') = 0, 'Nhật ký ngắt kết nối không ghi khóa');
+
+-- Nếu secret bị xóa ngoài luồng quản lý, trạng thái không được báo đã kết nối giả.
+reset role;
+delete from vault.secrets
+ where id = (select secret_id from public.tenant_ai_connections c
+             join public.tenants t on t.id = c.tenant_id where t.code = 'nha-xe-b');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected',
+  'false', 'Vault secret bị mất thì trạng thái phải báo chưa kết nối');
 select * from finish();
 rollback;

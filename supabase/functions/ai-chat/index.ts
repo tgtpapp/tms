@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
     // Chỉ người có quyền sửa cấu hình nhà xe; khóa không được ghi log, không trả lại trong phản hồi.
     if (body && body.action === 'verify_key') {
       const key = typeof body.apiKey === 'string' ? body.apiKey : '';
-      const model = typeof body.model === 'string' ? body.model : 'gemini-2.5-flash';
+      const model = typeof body.model === 'string' ? body.model : 'gemini-3.8-flash';
       const verified = await verifyGeminiKey(key, model, {
         hasSettingsEdit: permissions.includes('settings.edit'),
         rateAllowed: allowUser(uData.user.id),

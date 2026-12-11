@@ -10,8 +10,8 @@ import { verifyGeminiKey } from '../lib/aiChat';
 type ConnectionStatus = { connected: boolean; model?: string; connected_at?: string };
 
 const MODELS: [string, string][] = [
-  ['gemini-2.5-flash', 'Gemini 2.5 Flash'],
-  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite'],
+  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
 ];
 
 export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: boolean; canView?: boolean }) {

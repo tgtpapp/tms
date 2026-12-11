@@ -1,11 +1,8 @@
 // Đọc kết quả tạo ảnh của Cloudflare Workers AI.
-// Model ảnh hiện có hai kiểu trả về:
-//  - Ảnh nhị phân trực tiếp (Content-Type: image/*, ví dụ FLUX.2 qua multipart) → trả về base64.
-//  - JSON { success, result: { image: '<base64 | data URI | https URL>' } } (ví dụ các model cũ/Bria).
-// Hàm dưới đây chấp nhận cả hai để không phụ thuộc vào một model cụ thể, và luôn trả về base64 thuần.
-
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
-
+// Model ảnh trả về bytes trực tiếp hoặc JSON chứa base64/data URI.
+// Không tải URL do payload cung cấp: tránh SSRF và không cần thiết với API Workers AI.
+export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function base64FromBytes(bytes: Uint8Array): string {
@@ -24,6 +21,43 @@ function bytesFromBase64(text: string): Uint8Array {
   return bytes;
 }
 
+/** Đọc stream với giới hạn cứng; không cấp phát toàn bộ response trước khi kiểm tra kích thước. */
+async function readLimitedBytes(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!response.body) return new Uint8Array();
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
+
 /** Chuẩn hoá chuỗi ảnh base64/data URI thành base64 thuần (bỏ tiền tố, kiểm tra hợp lệ). */
 export function normalizeImageBase64(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -32,12 +66,13 @@ export function normalizeImageBase64(value: unknown): string | null {
   const dataUri = /^data:image\/[a-z0-9.+-]+;base64,(.*)$/i.exec(text);
   if (dataUri) text = dataUri[1];
   text = text.replace(/\s+/g, '');
-  if (text.length < 64 || text.length % 4 !== 0 || !BASE64.test(text)) return null;
+  const maxEncodedLength = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4;
+  if (text.length < 64 || text.length > maxEncodedLength || text.length % 4 !== 0 || !BASE64.test(text)) return null;
   if (bytesFromBase64(text).length > MAX_IMAGE_BYTES) return null;
   return text;
 }
 
-/** Nhận dạng ảnh theo chữ ký nhị phân (PNG / JPEG / WebP) để chắc chắn không trả nhầm dữ liệu khác. */
+/** Nhận dạng ảnh theo chữ ký nhị phân (PNG / JPEG / WebP). */
 export function imageMime(bytes: Uint8Array): string | null {
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
   if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
@@ -47,20 +82,28 @@ export function imageMime(bytes: Uint8Array): string | null {
 
 /**
  * Đọc phản hồi của Workers AI thành ảnh base64.
- * Trả `null` khi phản hồi không chứa ảnh (lỗi model, JSON thiếu `result.image`, dữ liệu quá lớn).
+ * Trả null nếu không có ảnh, payload chỉ chứa URL, hoặc dữ liệu vượt giới hạn.
  */
 export async function readAiImage(response: Response): Promise<string | null> {
   const type = (response.headers.get('content-type') ?? '').toLowerCase();
-  // 1. Nhị phân: model trả thẳng bytes ảnh (không phải JSON)
   if (type.startsWith('image/') || (!type.includes('json') && type !== 'text/plain')) {
-    const raw = new Uint8Array(await response.arrayBuffer());
-    if (raw.length > MAX_IMAGE_BYTES || !imageMime(raw)) return null;
+    const raw = await readLimitedBytes(response, MAX_IMAGE_BYTES);
+    if (!raw || !imageMime(raw)) return null;
     return base64FromBytes(raw);
   }
-  // 2. JSON: base64, data URI hoặc URL ảnh tạm
-  const payload = await response.json().catch(() => null) as
-    { success?: boolean; result?: { image?: unknown } | string; image?: unknown; errors?: { message?: string }[] } | null;
+
+  const jsonBytes = await readLimitedBytes(response, MAX_JSON_BYTES);
+  if (!jsonBytes?.length) return null;
+  const payload = (() => {
+    try {
+      return JSON.parse(new TextDecoder().decode(jsonBytes)) as
+        { success?: boolean; result?: { image?: unknown } | string; image?: unknown } | null;
+    } catch {
+      return null;
+    }
+  })();
   if (!payload) return null;
+
   const result = payload.result;
   const candidates: unknown[] = [
     typeof result === 'string' ? result : result?.image,
@@ -68,14 +111,9 @@ export async function readAiImage(response: Response): Promise<string | null> {
   ];
   for (const value of candidates) {
     if (typeof value !== 'string') continue;
-    if (/^https:\/\//i.test(value)) {
-      const downloaded = await fetch(value, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
-      if (downloaded?.ok) {
-        const raw = new Uint8Array(await downloaded.arrayBuffer());
-        if (raw.length <= MAX_IMAGE_BYTES && imageMime(raw)) return base64FromBytes(raw);
-      }
-      continue;
-    }
+    // Không fetch URL do nhà cung cấp trả về: scheme HTTPS không ngăn SSRF,
+    // redirect hoặc response lớn; API Workers AI hỗ trợ trả ảnh dạng base64/bytes.
+    if (/^https?:\/\//i.test(value)) continue;
     const clean = normalizeImageBase64(value);
     if (clean) return clean;
   }

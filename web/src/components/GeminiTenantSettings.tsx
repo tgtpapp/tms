@@ -86,7 +86,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
         <label>Gemini API Key
           <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey}
             onChange={(e) => setApiKey(e.target.value)} disabled={!canEdit || busy}
-            placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza…'} />
+            placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza… hoặc AQ.…'} />
         </label>
         <label>Model dùng cho Hỏi AI
           <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy}>

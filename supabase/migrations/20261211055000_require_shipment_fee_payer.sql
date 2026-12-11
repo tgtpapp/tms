@@ -1,5 +1,5 @@
--- Khi nhân viên chọn chuyến ngay lúc nhận hàng, phiếu được gắn đúng chuyến và chuyển trạng thái Đã lên xe ngay.
--- Không chọn chuyến thì phiếu vẫn ở trạng thái Đã nhận, chờ xếp xe sau.
+-- Bắt buộc chỉ rõ người trả cước ở tầng database; không tự mặc định Người gửi nếu RPC thiếu fee_payer.
+-- Giữ nguyên quy tắc gắn chuyến và trạng thái nhận hàng đã được thiết lập trước đó.
 create or replace function public.create_shipment(p jsonb, p_method text, p_request_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql

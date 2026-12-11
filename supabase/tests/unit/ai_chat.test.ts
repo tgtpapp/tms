@@ -241,3 +241,41 @@ Deno.test('verify_key: từ chối API Key dài hơn giới hạn trước khi g
   assertEquals((err as ReaderError).status, 400);
   assertEquals(calls, 0);
 });
+
+
+Deno.test('verify_key: chấp nhận định dạng API Key Gemini mới AQ. qua Google', async () => {
+  let called = false;
+  const key = 'AQ.' + 'A'.repeat(50);
+  const ok = await verifyGeminiKey(key, 'gemini-2.5-flash', {
+    hasSettingsEdit: true, rateAllowed: true,
+    fetchFn: ((input: RequestInfo | URL, init?: RequestInit) => {
+      called = true;
+      assertStringIncludes(String(input), 'generativelanguage.googleapis.com');
+      const headers = new Headers(init?.headers);
+      assertEquals(headers.get('x-goog-api-key'), key);
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }) as typeof fetch,
+  });
+  assertEquals(called, true);
+  assertEquals(ok.model, 'gemini-2.5-flash');
+});
+
+Deno.test('verify_key: giữ AIza cũ, nhận AQ. đúng cấu trúc và từ chối AQ. sai', async () => {
+  for (const key of ['AIza' + 'A'.repeat(20), 'AQ.' + 'B'.repeat(50)]) {
+    const ok = await verifyGeminiKey(key, 'gemini-2.5-flash', {
+      hasSettingsEdit: true, rateAllowed: true,
+      fetchFn: (() => Promise.resolve(new Response('{}', { status: 200 }))) as typeof fetch,
+    });
+    assertEquals(ok.ok, true);
+  }
+  let calls = 0;
+  const err = await assertRejects(
+    () => verifyGeminiKey('AQ.' + 'x'.repeat(5), 'gemini-2.5-flash', {
+      hasSettingsEdit: true, rateAllowed: true,
+      fetchFn: (() => { calls++; return Promise.resolve(new Response('{}', { status: 200 })); }) as typeof fetch,
+    }),
+    ReaderError,
+  );
+  assertEquals(err.status, 400);
+  assertEquals(calls, 0);
+});

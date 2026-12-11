@@ -297,7 +297,9 @@ export async function runAiChat(
 ): Promise<ChatResult> {
   const providers = resolveChatProviders(env);
   if (!providers.length) {
-    throw new ReaderError(503, 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).');
+    throw new ReaderError(503, env.tenantKeyOnly
+      ? 'Nhà xe chưa kết nối Gemini API Key riêng.'
+      : 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).');
   }
 
   const rawTimeout = Number(env.timeoutMs ?? 0) || 30_000;

@@ -200,7 +200,12 @@ select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
   0, 'Doanh thu riêng phiếu 4 bằng 0 sau khi hoàn đủ cước đã thu');
 select is((select count(*)::int from public.ledger_transactions
   where shipment_id = current_setting('t.p4')::uuid and kind = 'gui_hang_hoan_cuoc'),
-  1, 'Chỉ ghi một giao dịch hoàn cước cho phiếu 4');
+  2, 'Ghi nhận hai lần hoàn cước: hoàn chênh lệch 15.000 và hoàn phần còn lại 35.000');
+select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
+  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
+  where lt.shipment_id = current_setting('t.p4')::uuid
+    and lt.kind = 'gui_hang_hoan_cuoc' and ll.account in ('tien_mat', 'ngan_hang')),
+  50000, 'Tổng tiền hoàn của phiếu 4 đúng 50.000');
 select is((select coalesce(sum(ll.debit - ll.credit), 0)::int
   from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
   where lt.shipment_id = current_setting('t.p4')::uuid and ll.account in ('tien_mat', 'ngan_hang')),

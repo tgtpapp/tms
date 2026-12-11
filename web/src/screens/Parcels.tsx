@@ -396,7 +396,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
             </h2>
             {displayedList.length === 0 && <p className="muted">{f.trip_id ? 'Chuyến này chưa có phiếu gửi hàng.' : 'Chưa có phiếu.'}</p>}
             <ul className="list">
-              {displayedList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
+              {displayedList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} vehiclePlate={xeCuaPhieu[s.trip_id ?? '']?.plate ?? ''} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
             </ul>
           </section>
     </>
@@ -497,9 +497,9 @@ function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: strin
 }
 
 /** Một phiếu: dùng ở màn Gửi hàng và màn lái xe (manage = false: chỉ báo đến, giao hàng) */
-export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank }: {
+export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate }: {
   s: Shipment; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
-  reload: () => Promise<void>; manage: boolean; onPrint?: () => void;
+  reload: () => Promise<void>; manage: boolean; onPrint?: () => void; vehiclePlate?: string;
   hl?: boolean;
 }) {
   const toast = useToast();
@@ -533,7 +533,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
           <div className="small">Nhận: {s.receiver_name ?? ''} {s.receiver_phone && <a href={`tel:${s.receiver_phone}`}>{s.receiver_phone}</a>} · Gửi: {s.sender_name ?? ''} {s.sender_phone && <a href={`tel:${s.sender_phone}`}>{s.sender_phone}</a>}</div>
           <div className="small muted">
             Cước {money(s.fee)} ({s.fee_paid_at ? 'đã thu' : 'người nhận trả'}){s.cod_amount ? ` · Thu hộ ${money(s.cod_amount)}${s.cod_paid_out_at ? ' (đã trả người gửi)' : s.cod_collected_at ? ' (đã thu, chưa trả người gửi)' : ''}` : ''}
-            {s.trip_id ? ` · Chuyến ${tripName(s.trip_id)}` : ''}{s.delivered_to ? ` · Giao cho ${s.delivered_to}` : ''}
+            {s.trip_id ? ` · Chuyến ${tripName(s.trip_id)}${vehiclePlate ? ` · Xe ${vehiclePlate}` : ''}` : ''}{s.delivered_to ? ` · Giao cho ${s.delivered_to}` : ''}
           </div>
         </div>
         {s.status !== 'giao' && s.status !== 'huy' && (

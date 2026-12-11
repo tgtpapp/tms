@@ -1190,7 +1190,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         return !!bar && getComputedStyle(bar).display !== 'none';
       });
       if (demo) await mo(page, ten);
-      else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
+      else {
+        // menu bên trái có thể đang tự thu gọn (tự ẩn) → bấm thẳng vào nút trong DOM
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
       // chờ khung màn hình hiện xong (bảng / thẻ dữ liệu) rồi mới đo
       await page.waitForTimeout(400);
       const r = await page.evaluate(() => {

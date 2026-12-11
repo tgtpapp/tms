@@ -1177,5 +1177,31 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('dialog', { name: /^Cài app/ })).toBeVisible();
   await expect(page.getByText('🤖 Android (Chrome)')).toBeVisible();
   await page.getByRole('dialog', { name: /^Cài app/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
+  // 11. Bố cục Desktop / tablet / điện thoại: không màn nào tràn ngang (lỗi vỡ bố cục desktop)
+  await login(page, '0901000001', 'chu123');
+  for (const [w, h] of [[1366, 800], [1024, 768], [820, 1180], [412, 915]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Điều hành', 'Bán vé', 'Cấu hình']) {
+      await mo(page, ten);
+      // chờ khung màn hình hiện xong (bảng / thẻ dữ liệu) rồi mới đo
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const de = document.documentElement;
+        const rong = de.scrollWidth - window.innerWidth;
+        // phần tử tràn ngang do bố cục (bỏ qua phần tử trang trí cho phép tràn: bản đồ, banner, khung in, lớp phủ)
+        const ok = (el: HTMLElement) => el.closest('.lm-map, .bn, .lenh, .lenh-overlay, .print-stack, .toasts, .ai-panel, .modal-back, .scc, .cc-wrap, .table-wrap, .doc-big-pages, .sk-list, .scn-stage');
+        const xau = Array.from(document.querySelectorAll<HTMLElement>('.main *'))
+          .filter((el) => !ok(el) && getComputedStyle(el).display !== 'none')
+          .map((el) => ({ c: el.className || el.tagName, p: Math.round(el.getBoundingClientRect().right) }))
+          .filter((x) => x.p > window.innerWidth + 2)
+          .slice(0, 3);
+        return { rong, xau };
+      });
+      expect(r.rong, `Trang bị đẩy ngang ${r.rong}px ở ${w}px · ${ten}`).toBeLessThanOrEqual(1);
+      expect(r.xau, `Phần tử tràn ngang ở ${w}px · ${ten}`).toEqual([]);
+    }
+    await page.screenshot({ path: `test-results/bo-cuc-${w}.png` });
+  }
+
   expect(cspBlocked, 'CSP chặn nhầm').toEqual([]);
 });

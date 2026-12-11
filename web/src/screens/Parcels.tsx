@@ -272,6 +272,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   async function printAll() {
     const rows = displayedList.filter((x) => x.status !== 'huy');
     if (!rows.length) return toast('error', 'Không có phiếu để in');
+    if (rows.some((x) => x.fee_payer !== 'nguoi_gui' && x.fee_payer !== 'nguoi_nhan')) return toast('error', 'Có phiếu chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const map = await tripInfoMap(rows.map((x) => x.trip_id)).catch(() => new Map<string, TripInfo>());
     setPrinting(rows.map((s) => slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)),
       sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
@@ -280,6 +281,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   }
   /** In một phiếu: xe / lái lấy theo chuyến của chính phiếu đó */
   async function printSaved(s: Shipment) {
+    if (s.fee_payer !== 'nguoi_gui' && s.fee_payer !== 'nguoi_nhan') return toast('error', 'Phiếu này chưa xác định người trả cước. Vui lòng sửa phiếu trước khi in.');
     const info = await tripInfo(s.trip_id).catch(() => KHONG_CO_XE);
     setPrinting([slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '',
       receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '', description: s.description ?? '', packages: s.packages, weight: s.weight_kg, value: null,
@@ -527,7 +529,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
   const [v, setV] = useState({ trip: s.trip_id ?? '', receiver: s.receiver_name ?? '', method: 'tien_mat', reason: '' });
   const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
     description: s.description ?? '', packages: String(s.packages), unit: '', weight: s.weight_kg ? String(s.weight_kg) : '', fee: String(s.fee),
-    payer: s.fee_payer, cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
+    payer: (s.fee_payer || '') as '' | 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
   // Tiền chênh lệch khi lưu: đã thu cước thì thu thêm / hoàn bớt; đổi sang người gửi trả thì thu cả cước
   const edDiff = s.fee_paid_at ? (ed.payer === 'nguoi_nhan' ? -s.fee : (Number(ed.fee) || 0) - s.fee) : ed.payer === 'nguoi_gui' ? Number(ed.fee) || 0 : 0;
@@ -612,6 +614,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'sua' && (
         <form className="inline-form gh-edit" onSubmit={(e) => {
           e.preventDefault();
+          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Phiếu chưa có người trả cước hợp lệ. Vui lòng chọn Người gửi hoặc Người nhận.'); return; }
           void run(async () => rpc('update_shipment', { p_id: s.id, p_method: edDiff ? ed.method : null, p: {
             ...(stopIdOf && ed.from.trim() ? { from_stop_id: await stopIdOf(ed.from) } : {}),
             sender_name: ed.sender_name, sender_phone: ed.sender_phone, receiver_name: ed.receiver_name, receiver_phone: ed.receiver_phone,
@@ -632,7 +635,8 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
           <label>Thành tiền (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={ed.fee} onChange={(e) => setEd({ ...ed, fee: e.target.value })} required /></label>
           <label>Cân nặng (kg)<input type="number" min={0} step="0.1" inputMode="decimal" value={ed.weight} onChange={(e) => setEd({ ...ed, weight: e.target.value })} /></label>
           <label>Người trả cước
-            <select value={ed.payer} onChange={(e) => setEd({ ...ed, payer: e.target.value as 'nguoi_gui' | 'nguoi_nhan' })}>
+            <select required value={ed.payer ?? ''} onChange={(e) => setEd({ ...ed, payer: e.target.value as '' | 'nguoi_gui' | 'nguoi_nhan' })}>
+              <option value="">Chọn người trả cước</option>
               <option value="nguoi_gui">Người gửi</option>
               <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
             </select></label>

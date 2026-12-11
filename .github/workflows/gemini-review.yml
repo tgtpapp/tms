@@ -16,29 +16,69 @@ concurrency:
 jobs:
   gemini-cli:
     # Chỉ chạy trên PR do chủ repository tạo từ chính repository.
-    # Không chạy theo issue_comment để tránh lệnh từ bình luận kích hoạt AI có quyền ghi.
     if: github.event.pull_request.user.login == 'tgtpapp' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - name: Checkout pull request branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           repository: ${{ github.repository }}
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Run Gemini CLI
+      - name: Run Gemini PR review
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: "true"
+          ISSUE_TITLE: ${{ github.event.pull_request.title }}
+          ISSUE_BODY: ${{ github.event.pull_request.body }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          prompt: |
-            You are the senior read-only security and code reviewer for the TMS repository.
-            Review ONLY the changes in the current pull request diff. Do not edit files, commit, push, merge, deploy, run destructive commands, or request/reveal secrets.
-            Prioritize tenant isolation, Supabase RLS and permissions, Vault/API-key handling, authentication/authorization, data integrity, migrations, and regressions.
-            For every finding, include severity (critical/high/medium/low), exact file and line, impact, and a concrete fix. Distinguish verified defects from questions needing validation.
-            Run only safe, read-only checks if useful. If no findings, say so and list residual risks and tests not performed.
-            Write the review in Vietnamese. Do not claim tests passed unless you actually ran them.
+          github_pr_number: ${{ github.event.pull_request.number }}
+          workflow_name: gemini-pr-review
+          gemini_model: gemini-2.5-flash
+          prompt: /pr-code-review
+          extensions: |
+            [
+              "https://github.com/gemini-cli-extensions/code-review"
+            ]
+          settings: |
+            {
+              "model": {
+                "maxSessionTurns": 20
+              },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": [
+                    "run",
+                    "-i",
+                    "--rm",
+                    "-e",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN",
+                    "ghcr.io/github/github-mcp-server:v0.27.0"
+                  ],
+                  "includeTools": [
+                    "add_comment_to_pending_review",
+                    "pull_request_read",
+                    "pull_request_review_write"
+                  ],
+                  "env": {
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+                  }
+                }
+              },
+              "tools": {
+                "core": [
+                  "run_shell_command(cat)",
+                  "run_shell_command(echo)",
+                  "run_shell_command(grep)",
+                  "run_shell_command(head)",
+                  "run_shell_command(tail)"
+                ]
+              }
+            }

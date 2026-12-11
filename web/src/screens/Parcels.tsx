@@ -240,6 +240,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       return fi >= 0 && ti >= 0 && fi < ti;
     });
   }, [list, rfOk, trips, ordered]);
+  // Khi đã chọn chuyến/giờ/xe, chỉ hiển thị phiếu gắn đúng trip_id đó; không trộn các chuyến khác cùng tuyến.
+  const displayedList = useMemo(() => f.trip_id ? routeList.filter((x) => x.trip_id === f.trip_id) : routeList, [routeList, f.trip_id]);
   // Phiếu vừa chọn từ ô tìm kiếm nằm ở tuyến khác → chuyển sang tuyến của phiếu để thấy phiếu
   useEffect(() => {
     if (!focus || routeList.some((x) => x.id === focus)) return;
@@ -265,7 +267,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     fee: Number(f.fee) || 0, payer: f.payer, cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() });
   /** In cả ngày: mỗi phiếu in đúng xe / lái xe của chuyến chứa phiếu đó */
   async function printAll() {
-    const rows = routeList.filter((x) => x.status !== 'huy');
+    const rows = displayedList.filter((x) => x.status !== 'huy');
     if (!rows.length) return toast('error', 'Không có phiếu để in');
     const map = await tripInfoMap(rows.map((x) => x.trip_id)).catch(() => new Map<string, TripInfo>());
     setPrinting(rows.map((s) => slipOf({ code: s.code, trip_id: s.trip_id, from: upper(stopName(s.from_stop_id)), to: upper(stopName(s.to_stop_id)),
@@ -387,12 +389,12 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
           </form>
 
           <section className="card">
-            <h2>Phiếu gửi hàng ngày {fmtDate(day)} ({routeList.length})
-              {routeList.length > 0 && <button type="button" className="btn small link" onClick={() => void printAll()} aria-label="In tất cả phiếu trong ngày">🖨 In tất cả</button>}
+            <h2>{cur ? <>Phiếu gửi hàng chuyến {hhmm(cur.depart_at)} · {routeName(cur)} · Xe {ti.plate || 'chưa gán xe'} ngày {fmtDate(day)} ({displayedList.length})</> : <>Phiếu gửi hàng ngày {fmtDate(day)} ({displayedList.length})</>}
+              {displayedList.length > 0 && <button type="button" className="btn small link" onClick={() => void printAll()} aria-label={cur ? 'In tất cả phiếu của chuyến đang chọn' : 'In tất cả phiếu trong danh sách'}>🖨 In tất cả</button>}
             </h2>
-            {routeList.length === 0 && <p className="muted">Chưa có phiếu.</p>}
+            {displayedList.length === 0 && <p className="muted">{f.trip_id ? 'Chuyến này chưa có phiếu gửi hàng.' : 'Chưa có phiếu.'}</p>}
             <ul className="list">
-              {routeList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
+              {displayedList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
             </ul>
           </section>
     </>

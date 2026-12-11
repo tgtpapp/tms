@@ -17,7 +17,7 @@ type Status = 'nhan' | 'tren_xe' | 'den' | 'giao' | 'huy';
 export interface Shipment {
   id: string; code: string; trip_id: string | null; service_date: string; from_stop_id: string | null; to_stop_id: string;
   sender_name: string | null; sender_phone: string | null; receiver_name: string | null; receiver_phone: string | null; description: string | null;
-  packages: number; weight_kg: number | null; fee: number; fee_payer: 'nguoi_gui' | 'nguoi_nhan' | null; fee_paid_at: string | null;
+  packages: number; weight_kg: number | null; fee: number; fee_payer: 'nguoi_gui' | 'nguoi_nhan'; fee_paid_at: string | null;
   cod_amount: number; cod_collected_at: string | null; cod_paid_out_at: string | null; status: Status; note: string | null;
   delivered_to: string | null;
 }
@@ -507,7 +507,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
   const [v, setV] = useState({ trip: s.trip_id ?? '', receiver: s.receiver_name ?? '', method: 'tien_mat', reason: '' });
   const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
     description: s.description ?? '', packages: String(s.packages), unit: '', weight: s.weight_kg ? String(s.weight_kg) : '', fee: String(s.fee),
-    payer: s.fee_payer, cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
+    payer: (s.fee_payer || '') as '' | 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
   // Tiền chênh lệch khi lưu: đã thu cước thì thu thêm / hoàn bớt; đổi sang người gửi trả thì thu cả cước
   const edDiff = s.fee_paid_at ? (Number(ed.fee) || 0) - s.fee : ed.payer === 'nguoi_gui' ? Number(ed.fee) || 0 : 0;

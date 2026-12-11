@@ -510,7 +510,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
     payer: s.fee_payer, cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
   // Tiền chênh lệch khi lưu: đã thu cước thì thu thêm / hoàn bớt; đổi sang người gửi trả thì thu cả cước
-  const edDiff = s.fee_paid_at ? (Number(ed.fee) || 0) - s.fee : ed.payer === 'nguoi_gui' ? Number(ed.fee) || 0 : 0;
+  const edDiff = s.fee_paid_at ? (ed.payer === 'nguoi_nhan' ? -s.fee : (Number(ed.fee) || 0) - s.fee) : ed.payer === 'nguoi_gui' ? Number(ed.fee) || 0 : 0;
   const due = dueOnDelivery(s);
   async function run(fn: () => Promise<unknown>, ok: string) {
     try {
@@ -614,7 +614,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
           <label>Người trả cước
             <select value={ed.payer} onChange={(e) => setEd({ ...ed, payer: e.target.value as 'nguoi_gui' | 'nguoi_nhan' })}>
               <option value="nguoi_gui">Người gửi</option>
-              {!s.fee_paid_at && <option value="nguoi_nhan">Người nhận (thu khi giao)</option>}
+              <option value="nguoi_nhan">Người nhận (thu khi giao)</option>
             </select></label>
           <label>Thu hộ (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={ed.cod} onChange={(e) => setEd({ ...ed, cod: e.target.value })} /></label>
           <label>Ghi chú<input value={ed.note} onChange={(e) => setEd({ ...ed, note: e.target.value })} /></label>

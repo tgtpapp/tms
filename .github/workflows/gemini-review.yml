@@ -58,7 +58,7 @@ jobs:
             - mcp_github_pull_request_review_write
             - mcp_github_add_comment_to_pending_review
             First call mcp_github_pull_request_read with method "get", owner "tgtpapp", repo "tms", pullNumber ${{ github.event.pull_request.number || inputs.pr_number }}.
-            Record the returned head.sha. Then call pull_request_read with method "get_files" and "get_diff" for the same PR.
+            Record the returned head.sha. Then call mcp_github_pull_request_read with method "get_files" and "get_diff" for the same PR.
             Read relevant changed files with mcp_github_get_file_contents using owner, repo, path and sha equal to the PR head SHA.
             Review only actionable correctness, security, tenant isolation, migration/data safety, performance, and missing-test issues. Do not invent findings.
             If a finding exists, create a pending review using mcp_github_pull_request_review_write with method "create", owner, repo, pullNumber, and commitID equal to the recorded head SHA; omit event.

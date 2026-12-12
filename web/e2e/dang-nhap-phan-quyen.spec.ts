@@ -1562,9 +1562,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
   )).toBe('#080f1d');
   for (const ten of ['Điều hành', 'Bán vé', 'Xe']) {
+    // Đặt viewport mobile trước khi điều hướng: helper mo() chọn tab Menu dưới đáy.
+    await page.setViewportSize({ width: 390, height: 844 });
     await mo(page, ten);
     await expect(page.locator('.main')).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
     await choThongBaoTuAn(page);
     const darkAudit = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,

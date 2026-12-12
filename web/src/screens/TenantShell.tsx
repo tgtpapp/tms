@@ -226,7 +226,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
     { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
     { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
-    { key: 'ai-center', label: 'AI Command Center', icon: 'brain', group: 'Quản trị', show: isAdmin || perms.has('settings.edit') },
+    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isAdmin || perms.has('settings.edit') },
     { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
     { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
     { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },

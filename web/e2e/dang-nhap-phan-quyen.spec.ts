@@ -1640,6 +1640,52 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     else (el as HTMLElement).dataset.mode = mode;
   }, premiumOriginalMode);
 
+  // 12e. Audit các module còn lại trên mobile và desktop; chỉ kiểm tra giao diện, không sửa nghiệp vụ.
+  const otherModules: [string, string][] = [
+    ['Việc của tôi', 'viec-cua-toi'],
+    ['Hợp đồng', 'hop-dong'],
+    ['Tuyến', 'tuyen'],
+    ['Giám sát ATGT', 'giam-sat-atgt'],
+    ['Giới thiệu nhà xe', 'gioi-thieu'],
+    ['Báo cáo', 'bao-cao'],
+    ['Km xe', 'km-xe'],
+    ['Chi nhánh & phòng vé', 'chi-nhanh'],
+    ['Văn bản', 'van-ban'],
+    ['Lưu trữ hồ sơ', 'luu-tru'],
+    ['Scan tài liệu', 'scan-tai-lieu'],
+    ['Người dùng', 'nguoi-dung'],
+    ['Vai trò', 'vai-tro'],
+    ['Cấu hình', 'cau-hinh'],
+    ['Giải trí', 'giai-tri'],
+    ['Tài khoản của tôi', 'tai-khoan'],
+    ['Báo sự cố', 'bao-su-co'],
+  ];
+  for (const [ten, slug] of otherModules) {
+    const available = await page.locator('.side-nav button.side-link', { hasText: ten }).count();
+    if (!available) continue; // Bỏ qua module bị ẩn đúng theo quyền của tài khoản kiểm thử.
+    for (const [w, h] of [[390, 844], [1366, 800]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      if (w < 900) await mo(page, ten);
+      else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
+      await expect(page.locator('.main')).toBeVisible();
+      await expect(page.getByText('Đang mở màn hình…', { exact: true })).toHaveCount(0, { timeout: 20000 });
+      await page.waitForTimeout(300);
+      const audit = await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('.main .card');
+        return {
+          width: document.documentElement.scrollWidth,
+          cardRadius: card ? getComputedStyle(card).borderRadius : null,
+          content: !!document.querySelector('.main .content'),
+        };
+      });
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.content, `Không có vùng nội dung Premium ${ten}`).toBe(true);
+      if (audit.cardRadius) expect(parseFloat(audit.cardRadius), `Thẻ ${ten} chưa nhận bo góc Premium`).toBeGreaterThanOrEqual(10);
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-module-${slug}-${w}.png` });
+    }
+  }
+
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
   await expect.poll(() => page.evaluate(() =>

@@ -1,10 +1,10 @@
 import './AICommandCenter.css';
 
 const capabilities = [
-  { icon: 'fi-rr-users', title: 'Đội ngũ AI', description: 'Quản lý hồ sơ, vai trò, chuyên môn và phạm vi công việc của từng nhân viên AI.' },
-  { icon: 'fi-rr-settings', title: 'Điều phối nhiệm vụ', description: 'Tiếp nhận, phân công, theo dõi tiến độ và lưu lại kết quả của từng nhiệm vụ.' },
-  { icon: 'fi-rr-headset', title: 'Phòng thảo luận', description: 'Nền tảng để các nhân viên AI trao đổi, phản biện và phối hợp theo nhiệm vụ.' },
-  { icon: 'fi-rr-shield-check', title: 'Giám sát & phê duyệt', description: 'Mọi hành động quan trọng đều có nhật ký và chờ người có thẩm quyền phê duyệt.' },
+  { title: 'Đội ngũ AI', description: 'Quản lý hồ sơ, vai trò, chuyên môn và phạm vi công việc của từng nhân viên AI.' },
+  { title: 'Điều phối nhiệm vụ', description: 'Tiếp nhận, phân công, theo dõi tiến độ và lưu lại kết quả của từng nhiệm vụ.' },
+  { title: 'Phòng thảo luận', description: 'Nền tảng để các nhân viên AI trao đổi, phản biện và phối hợp theo nhiệm vụ.' },
+  { title: 'Giám sát & phê duyệt', description: 'Mọi hành động quan trọng đều có nhật ký và chờ người có thẩm quyền phê duyệt.' },
 ];
 
 export function AICommandCenterScreen() {
@@ -53,7 +53,7 @@ export function AICommandCenterScreen() {
         <div className="tms-ai-capabilities">
           {capabilities.map((item, index) => (
             <article className="tms-ai-capability" key={item.title}>
-              <span className="tms-ai-capability-icon"><i className={`fi ${item.icon}`} aria-hidden="true" /></span>
+              <span className="tms-ai-capability-icon" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
               <span className="tms-ai-capability-index">0{index + 1}</span>
               <h3>{item.title}</h3>
               <p>{item.description}</p>
@@ -64,7 +64,7 @@ export function AICommandCenterScreen() {
       </section>
 
       <aside className="tms-ai-governance">
-        <span className="tms-ai-governance-icon"><i className="fi fi-rr-shield-check" aria-hidden="true" /></span>
+        <span className="tms-ai-governance-icon" aria-hidden="true">✓</span>
         <div>
           <h2>Nguyên tắc vận hành cốt lõi</h2>
           <p>AI đề xuất và thực hiện trong phạm vi được cấp. Người quản trị TMS giữ quyền giám sát, dừng nhiệm vụ và phê duyệt cuối cùng. Không tự ý ghi dữ liệu nghiệp vụ, thay đổi quyền hoặc triển khai hệ thống.</p>

@@ -20,6 +20,7 @@ type Layer = {
 
 type Concept = { id: string; name: string; background: string; accent: string; ink: string; title: string; slogan: string };
 type Palette = { background: string; accent: string; ink: string };
+type LibraryPhoto = { id: string; category: string; original_path: string; original_mime: string; original_size: number; original_name: string; url: string };
 const paletteFor = (concept: Concept): Palette => ({ background: concept.background, accent: concept.accent, ink: concept.ink });
 const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -87,6 +88,9 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const [vehiclePhotoBlob, setVehiclePhotoBlob] = useState<Blob | null>(null);
   const [aiBackgroundBlob, setAiBackgroundBlob] = useState<Blob | null>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
+  const [photoLibraryOpen, setPhotoLibraryOpen] = useState(false);
+  const [photoLibraryLoading, setPhotoLibraryLoading] = useState(false);
+  const [photoLibraryAssets, setPhotoLibraryAssets] = useState<LibraryPhoto[]>([]);
 
   useEffect(() => {
     if (!brand?.logo) { setLogo(null); return; }
@@ -382,6 +386,47 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     }
   }
 
+  async function openPhotoLibrary() {
+    setPhotoLibraryOpen(true);
+    setPhotoLibraryLoading(true);
+    setMessage('Đang tải ảnh từ thư viện nhà xe…');
+    try {
+      const { data, error } = await supabase.from('company_photo_assets')
+        .select('id,category,original_path,original_mime,original_size,original_name')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100);
+      if (error) throw error;
+      const rows = (data ?? []) as Omit<LibraryPhoto, 'url'>[];
+      if (!rows.length) {
+        setPhotoLibraryAssets([]);
+        setMessage('Thư viện chưa có ảnh. Hãy tải ảnh trong tab Thư viện ảnh nhà xe trước.');
+        return;
+      }
+      const signed = await supabase.storage.from('company-photos').createSignedUrls(rows.map((x) => x.original_path), 3600);
+      if (signed.error || !signed.data) throw signed.error ?? new Error('Không tạo được liên kết xem ảnh.');
+      const byPath = new Map(signed.data.map((x) => [x.path, x.signedUrl ?? '']));
+      setPhotoLibraryAssets(rows.map((x) => ({ ...x, url: byPath.get(x.original_path) ?? '' })).filter((x) => !!x.url));
+      setMessage('Chọn ảnh gốc muốn đưa vào Canvas. Ảnh sẽ được dùng nguyên bản.');
+    } catch (error) {
+      setMessage('Không tải được thư viện ảnh: ' + errMsg(error));
+    } finally {
+      setPhotoLibraryLoading(false);
+    }
+  }
+
+  async function choosePhotoFromLibrary(item: LibraryPhoto) {
+    try {
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error('Không tải được ảnh đã chọn. Hãy đóng cửa sổ và mở thư viện lại.');
+      const blob = await response.blob();
+      if (!blob.size || blob.size > 12 * 1024 * 1024) throw new Error('Ảnh không hợp lệ hoặc vượt quá 12 MiB.');
+      const file = new File([blob], item.original_name, { type: item.original_mime });
+      await chooseVehiclePhoto(file);
+      setPhotoLibraryOpen(false);
+    } catch (error) {
+      setMessage('Không dùng được ảnh trong thư viện: ' + errMsg(error));
+    }
+  }
+
   function addText() {
     const id = 'text-' + crypto.randomUUID();
     setLayers((items) => [...items, { id, text: 'Nội dung mới', x: 90, y: 500, width: 700, fontSize: 32, color: paletteColors.ink, weight: 600, align: 'left', visible: true }]);
@@ -447,7 +492,8 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       <textarea rows={2} value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="Mô tả banner anh muốn…" />
       <div className="actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" className="btn primary" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void createAiConcept()}>{aiBusy ? 'AI đang sáng tạo…' : 'AI lên ý tưởng và đưa vào Canvas'}</button>
-        <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Thêm ảnh xe thật</button>
+        <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Tải ảnh xe từ thiết bị</button>
+        <button type="button" className="btn" disabled={photoLibraryLoading} onClick={() => void openPhotoLibrary()}>{photoLibraryLoading ? 'Đang tải thư viện…' : 'Chọn ảnh từ thư viện nhà xe'}</button>
         <button type="button" className="btn" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void generateAiBackground()}>{aiBusy ? 'Đang tạo…' : 'AI tạo phông nền'}</button>
         <input ref={photoPicker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void chooseVehiclePhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} />
       </div>
@@ -484,5 +530,23 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
         <BannerDesignLibrary tenantId={tenantId} getSnapshot={getSnapshot} onLoad={loadSaved} />
       </div>
     </div>
+    {photoLibraryOpen ? <div className="bc-photo-picker-backdrop">
+      <section className="bc-photo-picker" role="dialog" aria-modal="true" aria-labelledby="bc-photo-picker-title">
+        <div className="bc-photo-picker-head">
+          <div><h4 id="bc-photo-picker-title">Chọn ảnh từ thư viện nhà xe</h4><p className="muted small">Chỉ lấy ảnh gốc của đúng nhà xe đang đăng nhập; không chỉnh sửa ảnh trong bước chọn.</p></div>
+          <button type="button" className="btn small" onClick={() => setPhotoLibraryOpen(false)}>Đóng</button>
+        </div>
+        {photoLibraryLoading ? <p className="muted small">Đang tải ảnh…</p>
+          : photoLibraryAssets.length ? <div className="bc-photo-picker-grid">
+            {photoLibraryAssets.map((item) => <article className="bc-photo-picker-card" key={item.id}>
+              <img src={item.url} alt={item.original_name} loading="lazy" />
+              <b title={item.original_name}>{item.original_name}</b>
+              <span className="muted small">{item.category} · {(item.original_size / 1024 / 1024).toFixed(1)} MB</span>
+              <button type="button" className="btn small primary" onClick={() => void choosePhotoFromLibrary(item)}>Dùng ảnh này</button>
+            </article>)}
+          </div> : <p className="muted small">Chưa có ảnh để chọn. Tải ảnh thật lên trong tab “Thư viện ảnh nhà xe”.</p>}
+        <p className="muted small" role="status">{photoLibraryLoading ? '' : message}</p>
+      </section>
+    </div> : null}
   </section>;
 }

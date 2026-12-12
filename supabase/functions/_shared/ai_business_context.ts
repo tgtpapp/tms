@@ -9,6 +9,19 @@ const REQUIRED: Record<Resource, string[]> = {
   repairs: ['repair.view'], fuel: ['fuel.view'], revenue: ['report.view', 'sell.view'],
 };
 
+/**
+ * Câu hỏi dạng TỔNG HỢP CÔNG VIỆC của nhà xe ("hôm nay có việc gì", "tổng hợp công việc tuần này",
+ * "báo cáo tổng quan", "tình hình hoạt động") là loại câu quản lý hay dùng nhất nhưng trước đây
+ * không khớp từ khoá nào ⇒ máy chủ không truy vấn dữ liệu và AI trả lời chung chung (Issue #278).
+ *
+ * Cách sửa: nhận diện ý định tổng hợp rồi gom ĐÚNG các nhóm dữ liệu vận hành cần cho một bản tổng hợp.
+ * Quyền vẫn kiểm tra riêng cho từng nhóm như cũ (không nới quyền, không đọc thêm nhóm ngoài phạm vi).
+ */
+const WORK_SUMMARY_INTENT =
+  /tổng hợp|tổng quan|tổng thể|toàn cảnh|báo cáo nhanh|việc gì|việc cần|việc đang|cần làm|cần xử lý|đầu việc|tình hình|kế hoạch|nhắc việc|hôm nay (có )?(những )?gì/;
+/** Các nhóm dữ liệu vận hành tạo nên một bản tổng hợp công việc của nhà xe. */
+const WORK_SUMMARY_RESOURCES: Resource[] = ['trips', 'repairs', 'fuel'];
+
 export function detectAiResources(message: string): Resource[] {
   const s = message.toLocaleLowerCase('vi-VN').normalize('NFC');
   const found: Resource[] = [];
@@ -18,6 +31,12 @@ export function detectAiResources(message: string): Resource[] {
   if (/nhân viên|lái xe|tài xế|nhân sự/.test(s)) found.push('staff');
   if (/xe nào|đội xe|danh sách xe|bao nhiêu xe|số xe|phương tiện/.test(s)) found.push('vehicles');
   if (/chuyến|lượt chạy|điều hành/.test(s)) found.push('trips');
+
+  // Câu tổng hợp công việc: chuyến (việc điều hành), sửa chữa (xe đang làm) và nhiên liệu (chờ duyệt).
+  // Chỉ thêm nhóm CHƯA có để không lặp; quyền từng nhóm vẫn kiểm tra riêng ở loadOneAiBusinessContext.
+  if (WORK_SUMMARY_INTENT.test(s)) {
+    for (const r of WORK_SUMMARY_RESOURCES) if (!found.includes(r)) found.push(r);
+  }
   return found;
 }
 

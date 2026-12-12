@@ -38,6 +38,7 @@ async function measure(page: Page) {
 
 test.describe('Giao diện Premium Enterprise', () => {
   test('nạp lớp giao diện, không tràn ngang ở 4 cỡ màn hình', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tms.experience-mode', 'premium'));
     await page.goto('/');
     // Lớp hoàn thiện giao diện tự bật (mặc định), tắt được bằng VITE_UI_PREMIUM=0
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
@@ -57,6 +58,7 @@ test.describe('Giao diện Premium Enterprise', () => {
   });
 
   test('chế độ tối giữ nguyên cơ chế theme hiện có và vẫn đọc được', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tms.experience-mode', 'premium'));
     await page.goto('/');
     // Đặt chế độ tối bằng đúng cơ chế của ứng dụng (localStorage 'tms-giao-dien-2' + data-mode).
     await page.evaluate(() => {

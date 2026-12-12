@@ -1276,3 +1276,11 @@ html[data-ui='premium'][data-experience='premium'] .vxs-tag {
   background: var(--primary-soft);
   color: var(--primary-d, var(--primary));
 }
+
+/* ---------- 23. Nhận diện nhà xe: bảo đảm tương phản chữ trên sidebar Premium ---------- */
+html[data-ui='premium'][data-experience='premium'] .sidebar .side-brand b {
+  color: #fff;
+}
+html[data-ui='premium'][data-experience='premium'] .sidebar .side-brand small {
+  color: rgba(255, 255, 255, .72);
+}

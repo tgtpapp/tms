@@ -204,11 +204,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(sau.anhGocDo, 'góc đỏ của ảnh gốc phải xuất hiện đúng vị trí').toBe('229,57,53');
   expect(sau.anhNenXanh, 'nền xanh của ảnh gốc được giữ nguyên').toBe('30,136,229');
   expect(truoc.anhGocDo, 'trước khi chèn, điểm này chưa có ảnh').not.toBe(sau.anhGocDo);
-  // Ảnh không bị kéo giãn/phủ kín khung: phần dưới khung và vùng ngoài khung giữ nguyên màu như trước khi chèn.
-  expect(sau.khungTrang, 'phần khung dưới ảnh giữ nguyên nền khung').toBe(truoc.khungTrang);
+  // Ảnh không bị kéo giãn phủ kín khung: phần dưới khung vẫn là nền khung sáng (khung chỉ vẽ khi đã có ảnh,
+  // nên so với ảnh chứ không so với trạng thái trước khi chèn) và khác hẳn màu ảnh.
+  const kenh = sau.khungTrang.split(',').map(Number);
+  expect(Math.min(...kenh), `nền khung phải sáng, nhận được ${sau.khungTrang}`).toBeGreaterThan(200);
+  expect(sau.khungTrang, 'phần khung dưới ảnh không bị ảnh phủ').not.toBe(sau.anhNenXanh);
+  // Vùng ngoài khung ảnh xe không bị ảnh làm thay đổi.
   expect(sau.ngoaiKhung, 'ngoài khung ảnh xe giữ nguyên nền banner').toBe(truoc.ngoaiKhung);
-  // Chứng minh phép so có tác dụng: khung trắng khác màu ảnh (không phải hằng số trùng nhau).
-  expect(sau.khungTrang).not.toBe(sau.anhNenXanh);
   await page.screenshot({ path: 'test-results/canvas-da-chen-anh.png' });
   // d) Mở lại thư viện: liên kết xem ảnh được tạo mới mỗi lần mở (không dùng lại liên kết cũ đã hết hạn).
   await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();

@@ -28,12 +28,13 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    // Dùng nhãn hiển thị bên trong nút, không dùng accessible name của cả nút:
-    // một số mục (ví dụ Nhiên liệu) có badge số chờ duyệt làm accessible name dài hơn.
+    // So khớp đúng nhãn hiển thị, bỏ qua badge số có thể xuất hiện trên accessible name của nút.
     const label = page.locator('section.adm-grp:not([aria-label="Thường dùng"]) .adm-lbl')
-      .getByText(new RegExp('^' + name.replace(/[.*+?^$()|[\]\\\\]/g, '\\\\    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name, exact: true }).first();
+      .filter({ hasText: new RegExp('^' + name + '$') });
+    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"]) button.adm-row')
+      .filter({ has: label }).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
-    await target.click();') + '
+    await target.click();
     return;
   }
   const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();

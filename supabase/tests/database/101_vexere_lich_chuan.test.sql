@@ -90,8 +90,9 @@ select is((select count(*)::int from public.trip_crew where trip_id = (select v 
   'Không mất / nhân đôi tổ lái khi dời giờ');
 
 -- ---------------------------------------------------------------- 2) Ngoài lô nhập vẫn khóa
-select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)',
-    (select v from t.ids where k = 'T6'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2')),
+-- (truyền lý do như thao tác thật để đi qua bước cảnh báo hồ sơ, tới bước ghi chuyến)
+select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, %L)',
+    (select v from t.ids where k = 'T6'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2'), 'x'),
   '42501', null, 'Ngoài nhập lịch: chuyến đã xuất bến vẫn khóa sửa');
 
 -- ---------------------------------------------------------------- 3) Gỡ xe chồng giờ CHỈ trong p_scope, và chỉ chuyến CHƯA xuất bến
@@ -146,6 +147,8 @@ select throws_ok(format('select public.import_schedule(%L, %L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T16'), 'vehicle_id', null, 'driver1', null)),
     'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[]),
   'P0002', null, 'Nhà xe B không nhập lịch vào chuyến của nhà xe A');
+-- đọc bằng quyền nền tảng (RLS của nhà xe B che mất chuyến của A)
+reset role;
 select is((select vehicle_id from public.trips where tenant_id = (select v from t.ids where k = 'A') and id = (select v from t.ids where k = 'T16')),
   (select v from t.ids where k = 'X2'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
 

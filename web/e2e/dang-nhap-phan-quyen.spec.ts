@@ -47,9 +47,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic vẫn dùng được khi người dùng chủ động chọn.
+  // Classic là mặc định trên thiết bị chưa từng chọn phong cách; Premium chỉ bật khi người dùng chủ động chọn.
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'");
   await page.goto('/');
 
@@ -1326,5 +1326,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+  // Reload đưa người dùng về màn mặc định; quay lại đúng màn cài đặt trước khi so sánh hình học.
+  await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });

@@ -164,6 +164,11 @@ async function postAiChat(body: Record<string, unknown>, signal?: AbortSignal): 
     if (res.status === 404) {
       throw new Error('Máy chủ chưa triển khai hàm ai-chat. Vui lòng deploy Supabase Edge Function ai-chat.');
     }
+    // 502/503/504 = nhà cung cấp AI chưa trả lời được (hết hạn mức, quá giờ, khóa/nhà xe chưa cấu hình):
+    // nói rõ đây là lỗi phía nhà cung cấp để người dùng không tưởng phần mềm hỏng.
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && data?.error) {
+      throw new Error(`${data.error} (lỗi từ nhà cung cấp AI, không phải dữ liệu của nhà xe bị mất)`);
+    }
     throw new Error(data?.error || `Máy chủ AI báo lỗi (HTTP ${res.status}).`);
   }
   if (!data?.reply) {

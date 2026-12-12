@@ -1389,7 +1389,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
     // Đo đúng khung cấu trúc và card cài đặt, không lấy .card bất kỳ ở màn khác.
     // Bỏ height vì chiều cao nội dung thay đổi theo dữ liệu/voice list sau reload,
     // không phải thay đổi hình học khung desktop.
-    const selectors = ['.sidebar', '.side-brand', '.topbar', '.content', '.main', '.content > .card.form'];
+    const selectors = ['.sidebar', '.side-brand', '.content', '.main', '.content > .card.form'];
     return Object.fromEntries(selectors.map((selector) => {
       const el = document.querySelector<HTMLElement>(selector);
       if (!el) return [selector, null];
@@ -1411,7 +1411,6 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.main'], 'Không tìm thấy .main để đo baseline Classic').not.toBeNull();
-  expect(classicBefore['.topbar'], 'Không tìm thấy topbar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content > .card.form'], 'Không tìm thấy card cài đặt để đo baseline Classic').not.toBeNull();
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
 

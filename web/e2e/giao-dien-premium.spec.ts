@@ -79,4 +79,33 @@ test.describe('Giao diện Premium Enterprise', () => {
       expect(r.docWidth, `Chế độ tối bị tràn ngang ở ${w}px (${ten})`).toBeLessThanOrEqual(w + 1);
     }
   });
+  
+  test('Classic desktop không nhận Premium CSS; chuyển mode và tải lại vẫn đúng', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('tms.experience-mode', 'classic'));
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+    await expect.poll(() => page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+    )).toBe('');
+
+    // Chuyển thuộc tính experience mô phỏng hành vi setExperienceMode; Premium chỉ bật khi đúng mode.
+    await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'premium'; });
+    await expect.poll(() => page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+    )).not.toBe('');
+
+    await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+    await expect.poll(() => page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+    )).toBe('');
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+    await expect.poll(() => page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+    )).toBe('');
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
+  });
+
 });

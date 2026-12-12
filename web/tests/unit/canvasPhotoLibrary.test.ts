@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   LIBRARY_TEXT, PHOTO_LIBRARY_BUCKET, PHOTO_LIBRARY_LIMIT, PHOTO_LIBRARY_MAX_BYTES,
   isSameTenant, isStaleLinkStatus, joinSignedUrls, libraryStatus,
-  selectErrorMessage, pickTenantAssets, resolveDownloadedPhotoMime, validatePhotoFile,
+  selectErrorMessage, pickTenantAssets, resolveDownloadedPhotoMime, sniffPhotoMime, validatePhotoFile,
   type LibraryAsset,
 } from '../../src/lib/photoLibrary.ts';
 
@@ -43,8 +43,10 @@ async function downloadPickedPhoto(
   const response = await fetchImpl(photo.url);
   if (!response.ok) return { ok: false, message: selectErrorMessage(response.status) };
   const blob = await response.blob();
-  const actualMime = resolveDownloadedPhotoMime(response.headers.get('content-type'), blob.type);
-  if (!actualMime) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
+  const declaredMime = resolveDownloadedPhotoMime(response.headers.get('content-type'), blob.type);
+  if (!declaredMime) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
+  const actualMime = sniffPhotoMime(new Uint8Array(await blob.arrayBuffer()));
+  if (!actualMime || actualMime !== declaredMime) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
   const check = validatePhotoFile({ type: actualMime, size: blob.size });
   if (!check.ok) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
   const file = new File([blob], photo.original_name, { type: actualMime });
@@ -131,6 +133,10 @@ test('MIME thực tế của response/Blob thắng metadata; PDF giả PNG phả
   assert.equal(resolveDownloadedPhotoMime('image/png; charset=binary', 'image/png'), 'image/png');
   assert.equal(resolveDownloadedPhotoMime(null, ''), null, 'MIME thực tế bị thiếu thì từ chối');
   assert.equal(resolveDownloadedPhotoMime('image/jpeg', 'image/jpeg'), 'image/jpeg');
+  assert.equal(sniffPhotoMime(new Uint8Array(PNG_1x1)), 'image/png');
+  assert.equal(sniffPhotoMime(new Uint8Array([0x25, 0x50, 0x44, 0x46])), null, 'PDF bytes không được nhận là ảnh');
+  const spoofed = await downloadPickedPhoto(photo, async () => stubResponse(Buffer.from('%PDF-1.7'), 200, 'image/png'));
+  assert.equal(spoofed.ok, false, 'Content-Type và Blob.type giả PNG không thể hợp thức hóa nội dung PDF');
 });
 
 test('chọn ảnh thành công: tải về đúng bytes, tạo tệp đúng tên/kiểu và sẵn sàng chèn vào Canvas', async () => {
@@ -168,6 +174,7 @@ test('BannerCanvasStudio dùng logic dùng chung và vẫn vẽ ảnh lên canva
   assert.match(src, /joinSignedUrls\(/, 'ghép liên kết xem ảnh bằng hàm dùng chung (đã kiểm thử ở trên)');
   assert.match(src, /selectErrorMessage\(/, 'báo lỗi hết hạn/thất bại bằng hàm dùng chung');
   assert.match(src, /validatePhotoFile\(/, 'kiểm tệp bằng hàm dùng chung');
+  assert.match(src, /sniffPhotoMime\(bytes\)/, 'đối chiếu MIME với chữ ký nhị phân của nội dung');
   assert.match(src, /setVehiclePhoto\(img\)/, 'ảnh chọn xong được đưa vào trạng thái vẽ canvas');
   assert.match(src, /ctx\.drawImage\(vehiclePhoto/, 'ảnh xe thật được vẽ lên canvas (nguyên bản)');
   assert.match(src, /if \(selected\) setPhotoLibraryOpen\(false\)/, 'chỉ đóng hộp chọn khi ảnh đã vào Canvas thành công');

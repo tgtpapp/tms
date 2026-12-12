@@ -28,7 +28,7 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name, exact: false }).first();
+    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name, exact: true }).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
     await target.click();
     return;

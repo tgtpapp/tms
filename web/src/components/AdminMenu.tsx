@@ -6,8 +6,6 @@ import { Avatar } from './StaffAvatar';
 import { NotifyBell } from './NotifyBell';
 import { Chevron, MenuIcon } from './MenuIcon';
 
-declare const __APP_BUILD__: string;
-
 export function AdminMenu({ shown, current, userId, tenantName, fullName, avatarUrl, isAdmin, isDriver, canViewAll, fuelWait, onOpen, onScan }: {
   shown: MenuItemIn[];
   current: string;
@@ -62,7 +60,6 @@ export function AdminMenu({ shown, current, userId, tenantName, fullName, avatar
         </section>
       ))}
 
-      <p className="adm-ver">Phiên bản {__APP_BUILD__}</p>
     </div>
   );
 }

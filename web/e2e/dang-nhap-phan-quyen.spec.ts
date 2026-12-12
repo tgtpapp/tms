@@ -172,14 +172,25 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(photoLibraryDialog.locator('.bc-photo-picker-card')).toContainText('xe-thu-vien.png');
   expect(await theAnh.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
   await page.screenshot({ path: 'test-results/canvas-thu-vien-anh.png' });
-  // Điểm ảnh trước khi chèn: ảnh chưa có nên đây là nền trắng của khung ảnh xe.
-  const docAnhXe = () => page.evaluate(() => {
+  // Đọc màu tại các điểm cố định trên canvas (toạ độ nội bộ 1200×750).
+  // Ảnh 320×200 được vẽ trong khung 450×390 tại (700,215): rộng 450, cao ~281, nên vùng dưới y≈551 là khung trắng.
+  const docMau = (diem: Record<string, [number, number]>) => page.evaluate((pts) => {
     const c = document.querySelector<HTMLCanvasElement>('canvas.bc-canvas')!;
     const g = c.getContext('2d')!;
-    const d = g.getImageData(720, 300, 1, 1).data;
-    return `${d[0]},${d[1]},${d[2]}`;
-  });
-  const truoc = await docAnhXe();
+    const out: Record<string, string> = {};
+    for (const [ten, [x, y]] of Object.entries(pts)) {
+      const d = g.getImageData(x, y, 1, 1).data;
+      out[ten] = `${d[0]},${d[1]},${d[2]}`;
+    }
+    return out;
+  }, diem);
+  const DIEM = {
+    anhGocDo: [720, 300] as [number, number],      // góc đỏ của ảnh 320×200 sau khi co vào khung
+    anhNenXanh: [925, 400] as [number, number],    // giữa ảnh (nền xanh)
+    khungTrang: [900, 580] as [number, number],    // trong khung trắng nhưng dưới ảnh
+    ngoaiKhung: [500, 400] as [number, number],    // ngoài khung ảnh xe
+  };
+  const truoc = await docMau(DIEM);
   await photoLibraryDialog.getByRole('button', { name: 'Dùng ảnh này' }).click();
   // Chèn thành công ⇒ hộp chọn tự đóng và báo rõ ảnh đã vào Canvas.
   await expect(photoLibraryDialog).toBeHidden({ timeout: 20000 });
@@ -188,28 +199,16 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(xacNhan).toBeAttached();
   await expect(xacNhan).toContainText('Ảnh không bị AI chỉnh sửa');
   await page.screenshot({ path: 'test-results/canvas-dien-thoai-sau-khi-chen.png' });
-  const sau = await docAnhXe();
-  expect(sau, 'điểm ảnh trên canvas phải đổi vì ảnh xe đã được vẽ vào').not.toBe(truoc);
-  // Ảnh 320×200 tỉ lệ 1,6 → vẽ trong khung 450×390 ⇒ rộng 450, cao ~281, đặt giữa khung.
-  const vungAnh = await page.evaluate(() => {
-    const c = document.querySelector<HTMLCanvasElement>('canvas.bc-canvas')!;
-    const g = c.getContext('2d')!;
-    const mau = (x: number, y: number) => { const d = g.getImageData(x, y, 1, 1).data; return `${d[0]},${d[1]},${d[2]}`; };
-    return {
-      goc: mau(720, 300), giua: mau(925, 400),
-      // Dải dưới của khung trắng, nằm ngoài ảnh 320×200 nhưng vẫn bên trong card.
-      trongKhung: mau(900, 580),
-      // Điểm ngoài card ảnh xe, trên nền banner ban đầu.
-      ngoaiKhung: mau(500, 400),
-    };
-  });
-  expect(vungAnh.goc, 'góc đỏ của ảnh gốc phải xuất hiện nguyên vị trí tương đối').toBe('229,57,53');
-  expect(vungAnh.giua, 'phần nền xanh của ảnh gốc được giữ nguyên').toBe('30,136,229');
-  // Khung trắng dùng alpha 0.96 trên nền gốc; kiểm đúng dải dưới card nhưng ngoài ảnh.
-  const mauNen = truoc.split(',').map(Number);
-  const mauKhung = mauNen.map((channel) => Math.round(255 * 0.96 + channel * 0.04)).join(',');
-  expect(vungAnh.trongKhung, 'dải dưới card vẫn là nền trắng của khung, ảnh không phủ kín card').toBe(mauKhung);
-  expect(vungAnh.ngoaiKhung, 'ngoài card ảnh xe giữ nguyên nền banner').toBe(truoc);
+  const sau = await docMau(DIEM);
+  // Ảnh gốc được vẽ nguyên bản đúng vị trí: góc đỏ và nền xanh của ảnh xuất hiện trên canvas.
+  expect(sau.anhGocDo, 'góc đỏ của ảnh gốc phải xuất hiện đúng vị trí').toBe('229,57,53');
+  expect(sau.anhNenXanh, 'nền xanh của ảnh gốc được giữ nguyên').toBe('30,136,229');
+  expect(truoc.anhGocDo, 'trước khi chèn, điểm này chưa có ảnh').not.toBe(sau.anhGocDo);
+  // Ảnh không bị kéo giãn/phủ kín khung: phần dưới khung và vùng ngoài khung giữ nguyên màu như trước khi chèn.
+  expect(sau.khungTrang, 'phần khung dưới ảnh giữ nguyên nền khung').toBe(truoc.khungTrang);
+  expect(sau.ngoaiKhung, 'ngoài khung ảnh xe giữ nguyên nền banner').toBe(truoc.ngoaiKhung);
+  // Chứng minh phép so có tác dụng: khung trắng khác màu ảnh (không phải hằng số trùng nhau).
+  expect(sau.khungTrang).not.toBe(sau.anhNenXanh);
   await page.screenshot({ path: 'test-results/canvas-da-chen-anh.png' });
   // d) Mở lại thư viện: liên kết xem ảnh được tạo mới mỗi lần mở (không dùng lại liên kết cũ đã hết hạn).
   await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();

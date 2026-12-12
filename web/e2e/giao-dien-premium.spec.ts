@@ -38,7 +38,7 @@ async function measure(page: Page) {
 
 test.describe('Giao diện Premium Enterprise', () => {
   test('nạp lớp giao diện, không tràn ngang ở 4 cỡ màn hình', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('tms.experience-mode', 'premium'));
+    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.classic-default-rollout-v1', '1'); });
     await page.goto('/');
     // Lớp hoàn thiện giao diện tự bật (mặc định), tắt được bằng VITE_UI_PREMIUM=0
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
@@ -58,7 +58,7 @@ test.describe('Giao diện Premium Enterprise', () => {
   });
 
   test('chế độ tối giữ nguyên cơ chế theme hiện có và vẫn đọc được', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('tms.experience-mode', 'premium'));
+    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.classic-default-rollout-v1', '1'); });
     await page.goto('/');
     // Đặt chế độ tối bằng đúng cơ chế của ứng dụng (localStorage 'tms-giao-dien-2' + data-mode).
     await page.evaluate(() => {
@@ -82,6 +82,17 @@ test.describe('Giao diện Premium Enterprise', () => {
     }
   });
   
+  test('thiết bị đã lưu Premium từ phiên bản cũ được chuyển về Classic một lần', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('tms.experience-mode', 'premium');
+      localStorage.removeItem('tms.classic-default-rollout-v1');
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.experience-mode'))).toBe('classic');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.classic-default-rollout-v1'))).toBe('1');
+  });
+
   test('Classic desktop không nhận Premium CSS; chuyển mode và tải lại vẫn đúng', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.setItem('tms.experience-mode', 'classic'));

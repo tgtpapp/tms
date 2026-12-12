@@ -28,11 +28,10 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    // Chỉ khớp nhãn menu; badge chờ duyệt nằm ngoài .adm-lbl.
-    const label = page.locator('section.adm-grp:not([aria-label="Thường dùng"]) .adm-lbl')
-      .filter({ hasText: new RegExp('^' + name + '$') });
-    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"]) button.adm-row')
-      .filter({ has: label }).first();
+    // Tìm theo nhãn riêng; không dùng accessible name toàn nút vì badge có thể bổ sung nội dung.
+    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
+    const label = groups.locator('.adm-lbl').getByText(name, { exact: true });
+    const target = groups.locator('button.adm-row').filter({ has: label }).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
     await target.click();
     return;

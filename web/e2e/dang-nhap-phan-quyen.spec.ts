@@ -480,6 +480,41 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('NHÂN SỰ ĐANG LÀM VIỆC')).toBeVisible();
   await page.getByRole('tab', { name: 'Sơ đồ tổ chức', exact: true }).click();
   await expect(page.locator('.nsx-tree').getByText('Nguyễn Văn Tài')).toBeVisible();
+  // Audit giao diện Premium thật trong module Nhân sự (không chỉ kiểm tra CSS toàn cục).
+  // Bật lớp Premium trực tiếp trên phiên E2E hiện tại để giữ nguyên phiên đăng nhập và dữ liệu kiểm thử.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'premium'; });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
+  for (const [width, height] of [[390, 844], [820, 1180], [1366, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(120);
+    const layout = await page.evaluate(() => {
+      const visible = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el || getComputedStyle(el).display === 'none') return null;
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+      };
+      return {
+        viewport: window.innerWidth,
+        document: document.documentElement.scrollWidth,
+        moduleTabs: visible('.nsx-mtabs'),
+        staffFilters: visible('.nsx-chips'),
+        orgChart: visible('.nsx-tree'),
+        activeTab: document.querySelector<HTMLElement>('.nsx-mtabs [aria-selected="true"]')?.innerText ?? '',
+      };
+    });
+    expect(layout.document, `Nhân sự Premium tràn ngang ở ${width}px`).toBeLessThanOrEqual(width + 1);
+    for (const [name, rect] of [['tab module', layout.moduleTabs], ['lọc chức vụ', layout.staffFilters], ['sơ đồ tổ chức', layout.orgChart]] as const) {
+      if (!rect) continue;
+      expect(rect.left, `${name} vượt mép trái ở ${width}px`).toBeGreaterThanOrEqual(-1);
+      expect(rect.right, `${name} vượt mép phải ở ${width}px`).toBeLessThanOrEqual(width + 1);
+    }
+    expect(layout.activeTab).toContain('Sơ đồ tổ chức');
+    await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
+  }
+  // Trả Classic ngay sau audit để các bước E2E tiếp theo không bị ảnh hưởng.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+  await page.setViewportSize({ width: 393, height: 852 });
   // Chọn kiểu sơ đồ → Áp dụng (lưu cho cả nhà xe) → Về tự động
   await page.getByRole('button', { name: '⚙ Chọn kiểu sơ đồ' }).click();
   await page.getByRole('button', { name: 'Chức vụ', exact: true }).click();

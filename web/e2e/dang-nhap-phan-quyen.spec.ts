@@ -1558,14 +1558,68 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }
 
-  // 12c. Audit Dark Mode Premium trên các module vận hành, bán vé và xe ở mobile.
-  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
+  // 12c. Audit Premium cho Nhiên liệu, Sửa chữa và Vị trí xe: đủ mobile/tablet/desktop.
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
+      const mobileNav = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (mobileNav) await mo(page, ten);
+      else {
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      await expect(page.locator('.main')).toBeVisible();
+      await choThongBaoTuAn(page);
+      const audit = await page.evaluate((moduleName) => {
+        const root = moduleName === 'Vị trí xe' ? document.querySelector<HTMLElement>('.lm-page') : document.querySelector<HTMLElement>('.main');
+        const r = root?.getBoundingClientRect();
+        return {
+          width: document.documentElement.scrollWidth,
+          root: r ? { left: Math.round(r.left), right: Math.round(r.right) } : null,
+          mapRadius: document.querySelector<HTMLElement>('.lm-page') ? getComputedStyle(document.querySelector<HTMLElement>('.lm-page')!).borderRadius : null,
+        };
+      }, ten);
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.root, `Không tìm thấy vùng nội dung Premium ${ten}`).not.toBeNull();
+      if (audit.root) {
+        expect(audit.root.left, `Premium ${ten} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+        expect(audit.root.right, `Premium ${ten} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      }
+      if (ten === 'Vị trí xe') {
+        await expect(page.locator('.lm-page')).toBeVisible();
+        expect(audit.mapRadius, 'Khung bản đồ phải nhận style Premium').toBe('16px');
+      }
+      if (ten === 'Nhiên liệu') {
+        const fuelBar = page.locator('.fuel-bar').first();
+        if (await fuelBar.count()) {
+          expect(await fuelBar.evaluate((el) => getComputedStyle(el).backgroundColor), 'Thanh nhiên liệu phải nhận nền Premium').not.toBe('rgba(0, 0, 0, 0)');
+        }
+      }
+      if (ten === 'Sửa chữa' && w === 390) {
+        await page.getByRole('button', { name: '+ Phiếu sửa chữa', exact: true }).click();
+        const warranty = page.locator('.rep-warranty');
+        const sub = page.locator('.rep-sub').first();
+        await expect(warranty).toBeVisible();
+        await expect(sub).toBeVisible();
+        expect(await warranty.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối bảo hành phải nhận style Premium').toBe('13px');
+        expect(await sub.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối chi tiết sửa chữa phải nhận style Premium').toBe('12px');
+        await page.getByRole('button', { name: 'Thôi', exact: true }).click();
+      }
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-${ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-${w}.png` });
+    }
+  }
+
+  // 12d. Audit Dark Mode Premium trên các module vận hành, bán vé, xe, nhiên liệu, sửa chữa và vị trí xe ở mobile.\n  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
   const premiumOriginalMode = await page.locator('html').getAttribute('data-mode');
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
   await expect.poll(() => page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
   )).toBe('#080f1d');
-  for (const ten of ['Điều hành', 'Bán vé', 'Xe']) {
+  for (const ten of ['Điều hành', 'Bán vé', 'Xe', 'Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
     // Đặt viewport mobile trước khi điều hướng: helper mo() chọn tab Menu dưới đáy.
     await page.setViewportSize({ width: 390, height: 844 });
     await mo(page, ten);
@@ -1577,7 +1631,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     }));
     expect(darkAudit.background, `Premium Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
     expect(darkAudit.width, `Premium Dark Mode ${ten} tràn ngang`).toBeLessThanOrEqual(391);
-    await page.screenshot({ path: `test-results/premium-dark-${ten === 'Điều hành' ? 'dieu-hanh' : ten === 'Bán vé' ? 'ban-ve' : 'xe'}-390.png` });
+    await page.screenshot({ path: `test-results/premium-dark-${ten === 'Điều hành' ? 'dieu-hanh' : ten === 'Bán vé' ? 'ban-ve' : ten === 'Xe' ? 'xe' : ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-390.png` });
   }
   await page.locator('html').evaluate((el, mode) => {
     if (mode === null) delete (el as HTMLElement).dataset.mode;

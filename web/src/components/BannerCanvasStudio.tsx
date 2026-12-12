@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useBrand } from '../lib/brand';
 import { errMsg, supabase } from '../lib/supabase';
+import {
+  LIBRARY_TEXT, PHOTO_FETCH_TIMEOUT_MS, PHOTO_LIBRARY_BUCKET, PHOTO_LIBRARY_LIMIT,
+  PHOTO_LIBRARY_URL_TTL_SECONDS, joinSignedUrls, libraryStatus, selectErrorMessage,
+  validatePhotoFile, type LibraryAsset, type LibraryPhoto,
+} from '../lib/photoLibrary';
 import { BannerDesignLibrary } from './BannerDesignLibrary';
 import './BannerCanvasStudio.css';
 
@@ -20,7 +25,6 @@ type Layer = {
 
 type Concept = { id: string; name: string; background: string; accent: string; ink: string; title: string; slogan: string };
 type Palette = { background: string; accent: string; ink: string };
-type LibraryPhoto = { id: string; category: string; original_path: string; original_mime: string; original_size: number; original_name: string; url: string };
 const paletteFor = (concept: Concept): Palette => ({ background: concept.background, accent: concept.accent, ink: concept.ink });
 const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -371,8 +375,9 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
 
   async function chooseVehiclePhoto(file?: File): Promise<boolean> {
     if (!file) return false;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
-      setMessage('Ảnh xe chỉ nhận JPG, PNG, WebP và tối đa 12 MiB.');
+    const check = validatePhotoFile(file);
+    if (!check.ok) {
+      setMessage(check.message);
       return false;
     }
     try {
@@ -396,20 +401,22 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     setMessage('Đang tải ảnh từ thư viện nhà xe…');
     try {
       const { data, error } = await supabase.from('company_photo_assets')
-        .select('id,category,original_path,original_mime,original_size,original_name')
-        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100);
+        .select('id,tenant_id,category,original_path,original_mime,original_size,original_name')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(PHOTO_LIBRARY_LIMIT);
       if (error) throw error;
-      const rows = (data ?? []) as Omit<LibraryPhoto, 'url'>[];
+      const rows = (data ?? []) as LibraryAsset[];
       if (!rows.length) {
         setPhotoLibraryAssets([]);
-        setMessage('Thư viện chưa có ảnh. Hãy tải ảnh trong tab Thư viện ảnh nhà xe trước.');
+        setMessage(LIBRARY_TEXT.empty);
         return;
       }
-      const signed = await supabase.storage.from('company-photos').createSignedUrls(rows.map((x) => x.original_path), 3600);
-      if (signed.error || !signed.data) throw signed.error ?? new Error('Không tạo được liên kết xem ảnh.');
-      const byPath = new Map(signed.data.map((x) => [x.path, x.signedUrl ?? '']));
-      setPhotoLibraryAssets(rows.map((x) => ({ ...x, url: byPath.get(x.original_path) ?? '' })).filter((x) => !!x.url));
-      setMessage('Chọn ảnh gốc muốn đưa vào Canvas. Ảnh sẽ được dùng nguyên bản.');
+      const signed = await supabase.storage.from(PHOTO_LIBRARY_BUCKET)
+        .createSignedUrls(rows.map((x) => x.original_path), PHOTO_LIBRARY_URL_TTL_SECONDS);
+      if (signed.error || !signed.data) throw signed.error ?? new Error(LIBRARY_TEXT.signedUrlFailed);
+      // Chỉ giữ ảnh thuộc đúng nhà xe đang đăng nhập (RLS đã lọc; đây là lớp phòng thủ thứ hai).
+      const { photos, missing } = joinSignedUrls(rows, signed.data, tenantId);
+      setPhotoLibraryAssets(photos);
+      setMessage(libraryStatus(rows.length, missing));
     } catch (error) {
       setMessage('Không tải được thư viện ảnh: ' + errMsg(error));
     } finally {
@@ -420,17 +427,23 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   async function choosePhotoFromLibrary(item: LibraryPhoto) {
     if (photoSelectingId) return;
     setPhotoSelectingId(item.id);
+    // Chặn treo khi mạng chậm: luôn kết thúc sau PHOTO_FETCH_TIMEOUT_MS.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PHOTO_FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(item.url);
-      if (!response.ok) throw new Error('Không tải được ảnh đã chọn. Hãy đóng cửa sổ và mở thư viện lại.');
+      const response = await fetch(item.url, { signal: controller.signal });
+      if (!response.ok) throw new Error(selectErrorMessage(response.status));
       const blob = await response.blob();
-      if (!blob.size || blob.size > 12 * 1024 * 1024) throw new Error('Ảnh không hợp lệ hoặc vượt quá 12 MiB.');
+      const check = validatePhotoFile({ type: item.original_mime || blob.type, size: blob.size });
+      if (!check.ok) throw new Error(LIBRARY_TEXT.tooBigOrEmpty);
       const file = new File([blob], item.original_name, { type: item.original_mime });
       const selected = await chooseVehiclePhoto(file);
       if (selected) setPhotoLibraryOpen(false);
     } catch (error) {
-      setMessage('Không dùng được ảnh trong thư viện: ' + errMsg(error));
+      const timedOut = controller.signal.aborted;
+      setMessage('Không dùng được ảnh trong thư viện: ' + (timedOut ? LIBRARY_TEXT.timeout : errMsg(error)));
     } finally {
+      clearTimeout(timer);
       setPhotoSelectingId(null);
     }
   }
@@ -552,7 +565,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
               <span className="muted small">{item.category} · {(item.original_size / 1024 / 1024).toFixed(1)} MB</span>
               <button type="button" className="btn small primary" disabled={!!photoSelectingId} onClick={() => void choosePhotoFromLibrary(item)}>{photoSelectingId === item.id ? 'Đang nạp ảnh…' : 'Dùng ảnh này'}</button>
             </article>)}
-          </div> : <p className="muted small">Chưa có ảnh để chọn. Tải ảnh thật lên trong tab “Thư viện ảnh nhà xe”.</p>}
+          </div> : <p className="muted small">{LIBRARY_TEXT.emptyPicker}</p>}
         <p className="muted small" role="status">{photoLibraryLoading ? '' : message}</p>
       </section>
     </div> : null}

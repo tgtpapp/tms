@@ -500,7 +500,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       <textarea rows={2} value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="Mô tả banner anh muốn…" />
       <div className="actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" className="btn primary" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void createAiConcept()}>{aiBusy ? 'AI đang sáng tạo…' : 'AI lên ý tưởng và đưa vào Canvas'}</button>
-        <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Tải ảnh xe từ thiết bị</button>
+        <button type="button" className="btn" onClick={() => photoPicker.current?.click()}>Thêm ảnh xe thật</button>
         <button type="button" className="btn" disabled={photoLibraryLoading} onClick={() => void openPhotoLibrary()}>{photoLibraryLoading ? 'Đang tải thư viện…' : 'Chọn ảnh từ thư viện nhà xe'}</button>
         <button type="button" className="btn" disabled={aiBusy || !aiPrompt.trim()} onClick={() => void generateAiBackground()}>{aiBusy ? 'Đang tạo…' : 'AI tạo phông nền'}</button>
         <input ref={photoPicker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void chooseVehiclePhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} />

@@ -10,7 +10,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'Nhiên liệu & vận hành xe', keys: ['fuel', 'km', 'repairs', 'reports'] },
   { title: 'Danh mục & chi nhánh', keys: ['branches', 'routes', 'vehicles', 'safety', 'gioithieu'] },
   { title: 'Nhân sự & người dùng', keys: ['staff', 'users', 'roles'] },
-  { title: 'Văn bản, hồ sơ & cấu hình', keys: ['docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri'] },
+  { title: 'Văn bản, hồ sơ & cấu hình', keys: ['docs', 'archive', 'scan', 'settings', 'audit', 'ai-center', 'account', 'giaitri'] },
 ];
 const KHAC = 'Khác';
 

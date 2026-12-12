@@ -1471,6 +1471,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await typeItem.getByRole('button', { name: /Tầng 1 hàng 1 cột 1: ghế/ }).click();
   await typeItem.getByRole('button', { name: 'Lưu sơ đồ', exact: true }).click();
   await expect(typeItem).toContainText('4 ghế');
+  // Đóng panel trước vòng responsive; nếu giữ mở thì nút đổi nhãn thành "Đóng"
+  // và lần audit kế tiếp không thể mở bằng nút "Sơ đồ ghế".
+  await typeItem.getByRole('button', { name: 'Đóng', exact: true }).click();
   for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
     const mobileNav = await page.evaluate(() => {

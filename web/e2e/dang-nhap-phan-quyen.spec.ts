@@ -1446,6 +1446,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       }
       await expect(page.locator('.main')).toBeVisible();
       await page.waitForTimeout(350);
+      if (w >= 900) {
+        const brandNameColor = await page.locator('.side-brand b').evaluate((el) => getComputedStyle(el).color);
+        expect(brandNameColor, 'Tên nhà xe trên sidebar Premium phải có tương phản trắng').toBe('rgb(255, 255, 255)');
+      }
       const audit = await page.evaluate((moduleName) => {
         const rect = (selector: string) => {
           const el = document.querySelector<HTMLElement>(selector);
@@ -1658,4 +1662,3 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });
-

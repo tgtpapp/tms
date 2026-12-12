@@ -12,7 +12,7 @@
     "test:ui": "playwright test",
     "build:ext": "node scripts/build-extension.mjs",
     "build:zip": "node scripts/build-extension-zip.mjs",
-    "test:unit": "node --test tests/unit/figures.test.ts tests/unit/adminMenu.test.ts tests/unit/lunar.test.ts tests/unit/bannerPick.test.ts tests/unit/bannerInfo.test.ts tests/unit/bannerAi.test.ts tests/unit/bannerDesign.test.ts tests/unit/bannerProvider.test.ts"
+    "test:unit": "node --test tests/unit/figures.test.ts tests/unit/adminMenu.test.ts tests/unit/lunar.test.ts tests/unit/bannerPick.test.ts tests/unit/bannerInfo.test.ts tests/unit/bannerAi.test.ts tests/unit/bannerDesign.test.ts tests/unit/bannerProvider.test.ts tests/unit/canvasPhotoLibrary.test.ts"
   },
   "dependencies": {
     "@flaticon/flaticon-uicons": "^3.3.1",

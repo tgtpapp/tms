@@ -133,10 +133,89 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('button', { name: 'AI lên ý tưởng và đưa vào Canvas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thêm ảnh xe thật' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' })).toBeVisible();
-  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
   const photoLibraryDialog = page.getByRole('dialog', { name: 'Chọn ảnh từ thư viện nhà xe' });
+  const libraryStatus = photoLibraryDialog.getByRole('status');
+
+  // a) Thư viện còn rỗng: mở được, báo rõ chưa có ảnh, không treo.
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
   await expect(photoLibraryDialog).toBeVisible();
-  await expect(photoLibraryDialog.getByRole('status')).toContainText('Thư viện chưa có ảnh', { timeout: 10000 });
+  await expect(libraryStatus).toContainText('Thư viện chưa có ảnh', { timeout: 10000 });
+  await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
+  await expect(photoLibraryDialog).toBeHidden();
+
+  // b) Tải một ảnh thật lên Thư viện ảnh nhà xe (luồng tải ảnh hiện có, không đổi).
+  await page.getByRole('tab', { name: 'Thư viện ảnh nhà xe', exact: true }).click();
+  // Ảnh 320×200 có mảng màu lớn để đọc lại đúng điểm ảnh trên canvas sau khi chèn.
+  const anhXe = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 200;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#1e88e5'; g.fillRect(0, 0, 320, 200);
+    g.fillStyle = '#e53935'; g.fillRect(0, 0, 40, 40);
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  // Nút "Chọn tối đa 10 ảnh" chỉ mở hộp chọn tệp của máy; đưa tệp vào thẳng ô nhập tệp ẩn của thư viện.
+  await page.locator('.cp-upload input[type=file]').setInputFiles(
+    { name: 'xe-thu-vien.png', mimeType: 'image/png', buffer: Buffer.from(anhXe, 'base64') });
+  await expect(page.getByText('Đã lưu 1 ảnh gốc. Ảnh gốc được giữ nguyên.')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.cp-item')).toHaveCount(1);
+  await expect(page.locator('.cp-item img')).toHaveAttribute('src', /.+/);
+
+  // c) Canvas: ảnh của đúng nhà xe hiện trong hộp chọn, chọn được và chèn nguyên bản vào Canvas.
+  await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Công cụ Canvas trên điện thoại' }).getByRole('button', { name: 'Trợ lý AI' }).click();
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
+  await expect(photoLibraryDialog).toBeVisible();
+  await expect(photoLibraryDialog.locator('.bc-photo-picker-card')).toHaveCount(1, { timeout: 15000 });
+  // Hiển thị đúng ảnh: liên kết xem ảnh của Storage là liên kết có chữ ký, và ảnh tải được thật.
+  const theAnh = photoLibraryDialog.locator('.bc-photo-picker-card img');
+  await expect(theAnh).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/company-photos\//);
+  await expect(photoLibraryDialog.locator('.bc-photo-picker-card')).toContainText('xe-thu-vien.png');
+  expect(await theAnh.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await page.screenshot({ path: 'test-results/canvas-thu-vien-anh.png' });
+  // Đọc màu tại các điểm cố định trên canvas (toạ độ nội bộ 1200×750).
+  // Ảnh 320×200 được vẽ trong khung 450×390 tại (700,215): rộng 450, cao ~281, nên vùng dưới y≈551 là khung trắng.
+  const docMau = (diem: Record<string, [number, number]>) => page.evaluate((pts) => {
+    const c = document.querySelector<HTMLCanvasElement>('canvas.bc-canvas')!;
+    const g = c.getContext('2d')!;
+    const out: Record<string, string> = {};
+    for (const [ten, [x, y]] of Object.entries(pts)) {
+      const d = g.getImageData(x, y, 1, 1).data;
+      out[ten] = `${d[0]},${d[1]},${d[2]}`;
+    }
+    return out;
+  }, diem);
+  const DIEM = {
+    anhGocDo: [720, 300] as [number, number],      // góc đỏ của ảnh 320×200 sau khi co vào khung
+    anhNenXanh: [925, 400] as [number, number],    // giữa ảnh (nền xanh)
+    khungTrang: [900, 580] as [number, number],    // trong khung trắng nhưng dưới ảnh
+    ngoaiKhung: [500, 400] as [number, number],    // ngoài khung ảnh xe
+  };
+  const truoc = await docMau(DIEM);
+  await photoLibraryDialog.getByRole('button', { name: 'Dùng ảnh này' }).click();
+  // Chèn thành công ⇒ hộp chọn tự đóng và báo rõ ảnh đã vào Canvas.
+  await expect(photoLibraryDialog).toBeHidden({ timeout: 20000 });
+  // Câu xác nhận nằm trong panel công cụ (trên điện thoại panel này đang thu gọn) → kiểm nội dung, không đòi hiện.
+  const xacNhan = page.getByText(/Đã đưa ảnh xe gốc vào Canvas/).first();
+  await expect(xacNhan).toBeAttached();
+  await expect(xacNhan).toContainText('Ảnh không bị AI chỉnh sửa');
+  await page.screenshot({ path: 'test-results/canvas-dien-thoai-sau-khi-chen.png' });
+  const sau = await docMau(DIEM);
+  // Ảnh gốc được vẽ nguyên bản đúng vị trí: góc đỏ và nền xanh của ảnh xuất hiện trên canvas.
+  expect(sau.anhGocDo, 'góc đỏ của ảnh gốc phải xuất hiện đúng vị trí').toBe('229,57,53');
+  expect(sau.anhNenXanh, 'nền xanh của ảnh gốc được giữ nguyên').toBe('30,136,229');
+  expect(truoc.anhGocDo, 'trước khi chèn, điểm này chưa có ảnh').not.toBe(sau.anhGocDo);
+  // Ảnh không bị kéo giãn phủ kín khung: phần dưới khung vẫn là nền khung sáng (khung chỉ vẽ khi đã có ảnh,
+  // nên so với ảnh chứ không so với trạng thái trước khi chèn) và khác hẳn màu ảnh.
+  const kenh = sau.khungTrang.split(',').map(Number);
+  expect(Math.min(...kenh), `nền khung phải sáng, nhận được ${sau.khungTrang}`).toBeGreaterThan(200);
+  expect(sau.khungTrang, 'phần khung dưới ảnh không bị ảnh phủ').not.toBe(sau.anhNenXanh);
+  // Vùng ngoài khung ảnh xe không bị ảnh làm thay đổi.
+  expect(sau.ngoaiKhung, 'ngoài khung ảnh xe giữ nguyên nền banner').toBe(truoc.ngoaiKhung);
+  await page.screenshot({ path: 'test-results/canvas-da-chen-anh.png' });
+  // d) Mở lại thư viện: liên kết xem ảnh được tạo mới mỗi lần mở (không dùng lại liên kết cũ đã hết hạn).
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
+  await expect(photoLibraryDialog.locator('.bc-photo-picker-card')).toHaveCount(1, { timeout: 15000 });
+  await expect(photoLibraryDialog.locator('.bc-photo-picker-card img')).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/company-photos\//);
   await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
@@ -1214,6 +1293,20 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText(/^Nhà xe B · Chủ nhà xe B$/)).toBeVisible();
   await mo(page, 'Chi nhánh & phòng vé');
   await expect(page.getByRole('heading', { name: 'Chi nhánh (0)' })).toBeVisible();
+  // 8b. Cách ly thư viện ảnh: nhà xe B không thấy ảnh của Thịnh Phát và Canvas của B không chọn được ảnh đó.
+  await mo(page, 'Giới thiệu nhà xe');
+  await page.getByRole('tab', { name: 'Thư viện ảnh nhà xe', exact: true }).click();
+  await expect(page.getByText('Chưa có ảnh nào. Tải ảnh thật của nhà xe lên để dùng trong banner và infographic.')).toBeVisible();
+  await expect(page.locator('.cp-item')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Creative Studio · Canvas', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Công cụ Canvas trên điện thoại' }).getByRole('button', { name: 'Trợ lý AI' }).click();
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
+  const pickerB = page.getByRole('dialog', { name: 'Chọn ảnh từ thư viện nhà xe' });
+  await expect(pickerB).toBeVisible();
+  await expect(pickerB.getByRole('status')).toContainText('Thư viện chưa có ảnh', { timeout: 10000 });
+  await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
+  await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
+  await pickerB.getByRole('button', { name: 'Đóng' }).click();
 
   // 9. Máy nhớ mã nhà xe: đăng xuất ra vẫn hiện sẵn mã nha-xe-b
   await mo(page, 'Tài khoản của tôi');

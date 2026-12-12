@@ -113,7 +113,7 @@ export function CompanyPhotoLibrary({ tenantId, canManage }: {
         const inserted = await supabase.from('company_photo_assets').insert({
           id, tenant_id: tenantId, category, original_path: path,
           original_mime: file.type, original_size: file.size,
-          original_name: file.name.replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 180) || 'Ảnh tải lên',
+          original_name: file.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 180) || 'Ảnh tải lên',
           processing_status: 'original',
         });
         if (inserted.error) throw inserted.error;

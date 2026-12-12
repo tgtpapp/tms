@@ -34,11 +34,18 @@ async function moMenu(page: Page) {
   await menu.click();
 }
 
-/** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
+/** Mở một mục menu. Dùng Menu dưới đáy khi thanh điều hướng thực sự hiển thị; tablet/desktop dùng sidebar. */
 async function mo(page: Page, name: string) {
-  await moMenu(page);
-  // Chỉ tìm trong các nhóm cố định (bỏ nhóm "Thường dùng" lặp lại mục). Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
-  await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
+  const menuDuoi = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
+  if (await menuDuoi.isVisible().catch(() => false)) {
+    await moMenu(page);
+    await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: name, exact: false }).first().click();
+    return;
+  }
+  // Ở tablet, thanh điều hướng dưới đáy có thể bị ẩn trong khi sidebar vẫn hiển thị.
+  const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
+  await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
+  await sideLink.click();
 }
 
 async function login(page: Page, phone: string, password: string) {

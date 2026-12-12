@@ -510,6 +510,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(rect.right, `${name} vượt mép phải ở ${width}px`).toBeLessThanOrEqual(width + 1);
     }
     expect(layout.activeTab).toContain('Sơ đồ tổ chức');
+    const orgNode = page.locator('.nsx-node').first();
+    await expect(orgNode).toBeVisible();
+    expect(await orgNode.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
   // Trả Classic ngay sau audit để các bước E2E tiếp theo không bị ảnh hưởng.
@@ -1445,6 +1448,17 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         expect(box.right, `Premium ${ten} ${selector} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
       }
       await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
+      if (ten === 'Điều hành') {
+        const routeCard = page.locator('.rc-card').first();
+        if (await routeCard.count()) {
+          expect(await routeCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ tuyến phải nhận style Premium').toBe('15px');
+        }
+      } else {
+        const salesTab = page.locator('.vx-tabs > button').first();
+        if (await salesTab.count()) {
+          expect(await salesTab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'Tab bán vé phải nhận style Premium').toBe('9px');
+        }
+      }
     }
   }
   // 12b. Audit Premium module Xe: tạo loại xe E2E trong Supabase local, vẽ sơ đồ ghế và kiểm tra responsive.
@@ -1509,6 +1523,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(box.right, `Premium Xe ${name} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
     }
     await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
+    expect(await item.locator('.seat-grid .seat').first().evaluate((el) => getComputedStyle(el).borderRadius), 'Ô ghế phải nhận style Premium').toBe('9px');
     await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
     await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }

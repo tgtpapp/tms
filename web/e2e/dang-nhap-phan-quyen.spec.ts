@@ -23,10 +23,10 @@ async function moMenu(page: Page) {
   await menu.click();
 }
 
-/** Mở một mục menu. Mobile dùng thanh điều hướng dưới đáy; tablet/desktop dùng sidebar. */
+/** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  const nav = page.locator('.mtab-bar');
-  if (await nav.isVisible().catch(() => false)) {
+  const isMobile = await page.evaluate(() => window.innerWidth < 720);
+  if (isMobile) {
     await moMenu(page);
     const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name, exact: false }).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();

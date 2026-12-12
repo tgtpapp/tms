@@ -1269,3 +1269,61 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   expect(cspBlocked, 'CSP chặn nhầm').toEqual([]);
 });
+
+
+/**
+ * Kiểm tra hồi quy Classic trên Chromium desktop sau khi kịch bản mobile tạo tài khoản chủ nhà xe.
+ * Test được chạy riêng trong project desktop, phụ thuộc project mobile để dùng tài khoản E2E vừa tạo.
+ */
+test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình học @classic-desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/');
+  await login(page, '0901000001', 'chu123');
+
+  await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
+
+  const classicButton = page.getByRole('button', { name: 'Classic · Giao diện hiện tại', exact: true });
+  const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
+  const measure = async () => page.evaluate(() => {
+    const selectors = ['.sidebar', '.topbar', '.content', '.main', '.card'];
+    return Object.fromEntries(selectors.map((selector) => {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (!el) return [selector, null];
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return [selector, {
+        x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100,
+        width: Math.round(r.width * 100) / 100, height: Math.round(r.height * 100) / 100,
+        display: s.display, position: s.position, padding: s.padding,
+        gap: s.gap, maxWidth: s.maxWidth, gridTemplateColumns: s.gridTemplateColumns,
+      }];
+    }));
+  });
+
+  await classicButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  const classicBefore = await measure();
+  expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.main'], 'Không tìm thấy .main để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.card'], 'Không tìm thấy .card để đo baseline Classic').not.toBeNull();
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+
+  await premiumButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
+
+  await classicButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+  const classicAfter = await measure();
+  expect(classicAfter, 'Hình học Classic thay đổi sau khi chuyển qua lại Premium').toEqual(classicBefore);
+
+  await page.screenshot({ path: 'test-results/classic-desktop-1366.png', fullPage: true });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+  expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
+});

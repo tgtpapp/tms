@@ -1447,6 +1447,68 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
     }
   }
+  // 12b. Audit Premium module Xe: tạo loại xe E2E trong Supabase local, vẽ sơ đồ ghế và kiểm tra responsive.
+  // Kịch bản CI dùng database local được tạo mới; không chạm dữ liệu production.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mo(page, 'Xe');
+  await expect(page.getByRole('heading', { name: /^Xe \(/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thêm loại xe', exact: true })).toBeVisible();
+  const typeForm = page.locator('form.card.form').filter({ has: page.getByRole('heading', { name: 'Thêm loại xe', exact: true }) });
+  await typeForm.getByLabel('Mã loại xe').fill('E2E-PREMIUM');
+  await typeForm.getByLabel('Tên loại xe').fill('E2E Premium 4 chỗ');
+  await typeForm.getByLabel('Chỗ ngồi').fill('4');
+  await typeForm.getByRole('button', { name: 'Thêm loại xe', exact: true }).click();
+  const typeItem = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
+  await expect(typeItem).toBeVisible();
+  await typeItem.getByRole('button', { name: 'Sơ đồ ghế', exact: true }).click();
+  await typeItem.getByRole('button', { name: 'Sửa sơ đồ', exact: true }).click();
+  await typeItem.getByLabel('Số hàng').fill('2');
+  await typeItem.getByLabel('Số cột').fill('3');
+  await typeItem.getByLabel('Cột lối đi').fill('2');
+  await typeItem.getByRole('button', { name: 'Tạo nhanh', exact: true }).click();
+  await typeItem.getByRole('button', { name: 'Ưu tiên', exact: true }).click();
+  await typeItem.getByRole('button', { name: /Tầng 1 hàng 1 cột 1: ghế/ }).click();
+  await typeItem.getByRole('button', { name: 'Lưu sơ đồ', exact: true }).click();
+  await expect(typeItem).toContainText('4 ghế');
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    const mobileNav = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('.mtab-bar');
+      return !!bar && getComputedStyle(bar).display !== 'none';
+    });
+    if (mobileNav) await mo(page, 'Xe');
+    else await page.locator('.side-nav button.side-link', { hasText: 'Xe' }).first().evaluate((el: HTMLElement) => el.click());
+    await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
+    const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
+    await expect(item).toBeVisible();
+    await item.getByRole('button', { name: 'Sơ đồ ghế', exact: true }).click();
+    const audit = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+      };
+      return {
+        documentWidth: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+        addVehicle: rect('.content > form.card.form'),
+        vehicleTypes: rect('.content > section.card'),
+        seatGrid: rect('.seat-grid'),
+        seat: rect('.seat-grid .seat'),
+      };
+    });
+    expect(audit.documentWidth, `Premium Xe tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    for (const [name, box] of Object.entries(audit)) {
+      if (!box || typeof box !== 'object' || !('left' in box)) continue;
+      expect(box.left, `Premium Xe ${name} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+      expect(box.right, `Premium Xe ${name} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    }
+    await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
+    await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
+  }
+
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
   await expect.poll(() => page.evaluate(() =>

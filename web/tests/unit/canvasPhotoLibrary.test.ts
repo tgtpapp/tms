@@ -116,7 +116,7 @@ test('tải ảnh thất bại hoặc ảnh không hợp lệ: báo lỗi rõ, k
   const empty = await downloadPickedPhoto(photo, async () => stubResponse(Buffer.alloc(0), 200));
   assert.equal(!empty.ok && empty.message, LIBRARY_TEXT.tooBigOrEmpty, 'tệp rỗng không được đưa vào Canvas');
 
-  const wrongType = await downloadPickedPhoto({ ...photo, original_mime: 'application/pdf' }, async () => stubResponse(PNG_1x1, 200));
+  const wrongType = await downloadPickedPhoto(photo, async () => stubResponse(PNG_1x1, 200, 'application/pdf'));
   assert.equal(wrongType.ok, false, 'chỉ nhận JPG/PNG/WebP');
 });
 

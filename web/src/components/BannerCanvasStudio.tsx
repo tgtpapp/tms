@@ -3,7 +3,7 @@ import { useBrand } from '../lib/brand';
 import { errMsg, supabase } from '../lib/supabase';
 import {
   LIBRARY_TEXT, PHOTO_FETCH_TIMEOUT_MS, PHOTO_LIBRARY_BUCKET, PHOTO_LIBRARY_LIMIT,
-  PHOTO_LIBRARY_URL_TTL_SECONDS, joinSignedUrls, libraryStatus, selectErrorMessage,
+  PHOTO_LIBRARY_URL_TTL_SECONDS, joinSignedUrls, libraryStatus, resolveDownloadedPhotoMime, selectErrorMessage,
   validatePhotoFile, type LibraryAsset, type LibraryPhoto,
 } from '../lib/photoLibrary';
 import { BannerDesignLibrary } from './BannerDesignLibrary';
@@ -434,9 +434,12 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       const response = await fetch(item.url, { signal: controller.signal });
       if (!response.ok) throw new Error(selectErrorMessage(response.status));
       const blob = await response.blob();
-      const check = validatePhotoFile({ type: item.original_mime || blob.type, size: blob.size });
+      // Chỉ tin MIME thực tế của response/Blob; original_mime trong metadata không dùng để xác thực.
+      const actualMime = resolveDownloadedPhotoMime(response.headers.get('content-type'), blob.type);
+      if (!actualMime) throw new Error(LIBRARY_TEXT.tooBigOrEmpty);
+      const check = validatePhotoFile({ type: actualMime, size: blob.size });
       if (!check.ok) throw new Error(LIBRARY_TEXT.tooBigOrEmpty);
-      const file = new File([blob], item.original_name, { type: item.original_mime });
+      const file = new File([blob], item.original_name, { type: actualMime });
       const selected = await chooseVehiclePhoto(file);
       if (selected) setPhotoLibraryOpen(false);
     } catch (error) {

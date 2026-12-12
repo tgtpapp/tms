@@ -75,6 +75,21 @@ export function isStaleLinkStatus(status: number): boolean {
   return status === 400 || status === 401 || status === 403 || status === 404;
 }
 
+/**
+ * MIME lấy từ phản hồi tải xuống, không lấy từ metadata của thư viện.
+ * Nếu cả Content-Type và Blob.type có giá trị thì chúng phải khớp nhau.
+ */
+export function resolveDownloadedPhotoMime(
+  responseContentType: string | null | undefined,
+  blobType: string | null | undefined,
+): string | null {
+  const responseMime = (responseContentType ?? '').split(';', 1)[0]!.trim().toLowerCase();
+  const actualBlobMime = (blobType ?? '').split(';', 1)[0]!.trim().toLowerCase();
+  if (!(PHOTO_LIBRARY_MIME as readonly string[]).includes(actualBlobMime)) return null;
+  if (responseMime && responseMime !== actualBlobMime) return null;
+  return actualBlobMime;
+}
+
 /** Kiểm tra tệp trước khi đưa vào Canvas (dùng chung cho tệp từ máy và ảnh tải từ thư viện). */
 export function validatePhotoFile(file: { type: string; size: number } | null | undefined): { ok: true } | { ok: false; message: string } {
   if (!file || !file.size) return { ok: false, message: 'Ảnh rỗng hoặc không đọc được. Hãy chọn ảnh khác.' };

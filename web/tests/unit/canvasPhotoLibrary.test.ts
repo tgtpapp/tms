@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   LIBRARY_TEXT, PHOTO_LIBRARY_BUCKET, PHOTO_LIBRARY_LIMIT, PHOTO_LIBRARY_MAX_BYTES,
   isSameTenant, isStaleLinkStatus, joinSignedUrls, libraryStatus,
-  selectErrorMessage, pickTenantAssets, validatePhotoFile,
+  selectErrorMessage, pickTenantAssets, resolveDownloadedPhotoMime, validatePhotoFile,
   type LibraryAsset,
 } from '../../src/lib/photoLibrary.ts';
 
@@ -28,8 +28,8 @@ const PNG_1x1 = Buffer.from(
 );
 
 /** Mô phỏng phản hồi Storage: trả Blob theo bytes + mã HTTP. */
-function stubResponse(bytes: Buffer, status = 200): Response {
-  return new Response(bytes, { status, headers: { 'content-type': 'image/png' } });
+function stubResponse(bytes: Buffer, status = 200, mime = 'image/png'): Response {
+  return new Response(bytes, { status, headers: { 'content-type': mime } });
 }
 
 /**
@@ -43,9 +43,11 @@ async function downloadPickedPhoto(
   const response = await fetchImpl(photo.url);
   if (!response.ok) return { ok: false, message: selectErrorMessage(response.status) };
   const blob = await response.blob();
-  const check = validatePhotoFile({ type: photo.original_mime || blob.type, size: blob.size });
+  const actualMime = resolveDownloadedPhotoMime(response.headers.get('content-type'), blob.type);
+  if (!actualMime) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
+  const check = validatePhotoFile({ type: actualMime, size: blob.size });
   if (!check.ok) return { ok: false, message: LIBRARY_TEXT.tooBigOrEmpty };
-  const file = new File([blob], photo.original_name, { type: photo.original_mime });
+  const file = new File([blob], photo.original_name, { type: actualMime });
   const fileCheck = validatePhotoFile(file);
   if (!fileCheck.ok) return { ok: false, message: fileCheck.message };
   return { ok: true, file };
@@ -116,6 +118,19 @@ test('tải ảnh thất bại hoặc ảnh không hợp lệ: báo lỗi rõ, k
 
   const wrongType = await downloadPickedPhoto({ ...photo, original_mime: 'application/pdf' }, async () => stubResponse(PNG_1x1, 200));
   assert.equal(wrongType.ok, false, 'chỉ nhận JPG/PNG/WebP');
+});
+
+test('MIME thực tế của response/Blob thắng metadata; PDF giả PNG phải bị từ chối', async () => {
+  const photo = { url: 'https://storage.local/a1?token=t', original_name: 'xe.png', original_mime: 'image/png' };
+  const pdf = await downloadPickedPhoto(photo, async () => stubResponse(PNG_1x1, 200, 'application/pdf'));
+  assert.equal(pdf.ok, false, 'metadata khai báo PNG không thể hợp thức hóa response PDF');
+  assert.equal(!pdf.ok && pdf.message, LIBRARY_TEXT.tooBigOrEmpty);
+
+  assert.equal(resolveDownloadedPhotoMime('application/pdf', 'application/pdf'), null);
+  assert.equal(resolveDownloadedPhotoMime('application/pdf', 'image/png'), null, 'Content-Type và Blob.type không khớp thì từ chối');
+  assert.equal(resolveDownloadedPhotoMime('image/png; charset=binary', 'image/png'), 'image/png');
+  assert.equal(resolveDownloadedPhotoMime(null, ''), null, 'MIME thực tế bị thiếu thì từ chối');
+  assert.equal(resolveDownloadedPhotoMime('image/jpeg', 'image/jpeg'), 'image/jpeg');
 });
 
 test('chọn ảnh thành công: tải về đúng bytes, tạo tệp đúng tên/kiểu và sẵn sàng chèn vào Canvas', async () => {

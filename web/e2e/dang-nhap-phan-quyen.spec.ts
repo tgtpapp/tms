@@ -1467,7 +1467,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await typeItem.getByLabel('Số cột').fill('3');
   await typeItem.getByLabel('Cột lối đi').fill('2');
   await typeItem.getByRole('button', { name: 'Tạo nhanh', exact: true }).click();
-  await typeItem.getByRole('button', { name: 'Ưu tiên', exact: true }).click();
+  await typeItem.getByRole('button', { name: 'Chỗ ưu tiên', exact: true }).click();
   await typeItem.getByRole('button', { name: /Tầng 1 hàng 1 cột 1: ghế/ }).click();
   await typeItem.getByRole('button', { name: 'Lưu sơ đồ', exact: true }).click();
   await expect(typeItem).toContainText('4 ghế');

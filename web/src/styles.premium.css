@@ -476,3 +476,61 @@ html[data-ui='premium'][data-experience='premium'] .cc-pager .btn {
     max-width: 240px;
   }
 }
+
+
+/* ---------- 17. Khung trang Premium: khóa tràn ngang và tránh cắt tab/nội dung ---------- */
+/* Premium được phép hoàn thiện bố cục riêng; Classic không khớp selector data-experience này. */
+html[data-ui='premium'][data-experience='premium'] body {
+  background: var(--bg);
+}
+@media (min-width: 900px) {
+  html[data-ui='premium'][data-experience='premium'] .main {
+    flex: 1 1 auto;
+    width: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html[data-ui='premium'][data-experience='premium'] .content {
+    width: 100%;
+    max-width: 1320px;
+    min-width: 0;
+    box-sizing: border-box;
+    align-self: stretch;
+    margin-inline: auto;
+  }
+  html[data-ui='premium'][data-experience='premium'] .content > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html[data-ui='premium'][data-experience='premium'] .content .tabs,
+  html[data-ui='premium'][data-experience='premium'] .content .nsx-mtabs,
+  html[data-ui='premium'][data-experience='premium'] .content [role='tablist'] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    justify-content: flex-start;
+    scroll-margin-inline: 0;
+  }
+}
+@media (max-width: 899px) {
+  html[data-ui='premium'][data-experience='premium'] .main,
+  html[data-ui='premium'][data-experience='premium'] .content {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html[data-ui='premium'][data-experience='premium'] .content > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html[data-ui='premium'][data-experience='premium'] .content .tabs,
+  html[data-ui='premium'][data-experience='premium'] .content .nsx-mtabs,
+  html[data-ui='premium'][data-experience='premium'] .content [role='tablist'] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}

@@ -1306,6 +1306,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await measure();
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.topbar'], 'Không tìm thấy topbar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.main'], 'Không tìm thấy .main để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.card'], 'Không tìm thấy .card để đo baseline Classic').not.toBeNull();

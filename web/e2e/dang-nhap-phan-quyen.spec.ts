@@ -1554,6 +1554,31 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }
 
+  // 12c. Audit Dark Mode Premium trên các module vận hành, bán vé và xe ở mobile.
+  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
+  const premiumOriginalMode = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  )).toBe('#080f1d');
+  for (const ten of ['Điều hành', 'Bán vé', 'Xe']) {
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await choThongBaoTuAn(page);
+    const darkAudit = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+    }));
+    expect(darkAudit.background, `Premium Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkAudit.width, `Premium Dark Mode ${ten} tràn ngang`).toBeLessThanOrEqual(391);
+    await page.screenshot({ path: `test-results/premium-dark-${ten === 'Điều hành' ? 'dieu-hanh' : ten === 'Bán vé' ? 'ban-ve' : 'xe'}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, premiumOriginalMode);
+
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
   await expect.poll(() => page.evaluate(() =>

@@ -1510,6 +1510,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     }
     await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
     await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
+    await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }
 
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.

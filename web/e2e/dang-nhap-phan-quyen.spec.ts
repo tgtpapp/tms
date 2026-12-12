@@ -1478,7 +1478,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       return !!bar && getComputedStyle(bar).display !== 'none';
     });
     if (mobileNav) await mo(page, 'Xe');
-    else await page.locator('.side-nav button.side-link').getByRole('button', { name: 'Xe', exact: true }).evaluate((el: HTMLElement) => el.click());
+    else await page.locator('.side-nav button.side-link').evaluateAll((els) => { const el = els.find((node) => node.querySelector('span')?.textContent?.trim() === 'Xe'); if (!el) throw new Error('Không tìm thấy mục menu Xe trong sidebar'); (el as HTMLButtonElement).click(); });
     await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
     const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
     await expect(item).toBeVisible();

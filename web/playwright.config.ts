@@ -12,7 +12,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'dien-thoai', use: { ...devices['Pixel 7'] } },
+    { name: 'dien-thoai', use: { ...devices['Pixel 7'] }, grepInvert: /@classic-desktop/ },
+    { name: 'chromium-desktop-classic', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } }, testMatch: /dang-nhap-phan-quyen\\.spec\\.ts/, grep: /@classic-desktop/, dependencies: ['dien-thoai'] },
   ],
   webServer: {
     command: 'npx vite preview --port 4173 --strictPort --host 127.0.0.1',

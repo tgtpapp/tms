@@ -90,6 +90,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   const photoPicker = useRef<HTMLInputElement>(null);
   const [photoLibraryOpen, setPhotoLibraryOpen] = useState(false);
   const [photoLibraryLoading, setPhotoLibraryLoading] = useState(false);
+  const [photoSelectingId, setPhotoSelectingId] = useState<string | null>(null);
   const [photoLibraryAssets, setPhotoLibraryAssets] = useState<LibraryPhoto[]>([]);
 
   useEffect(() => {
@@ -368,11 +369,11 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
     }
   }
 
-  async function chooseVehiclePhoto(file?: File) {
-    if (!file) return;
+  async function chooseVehiclePhoto(file?: File): Promise<boolean> {
+    if (!file) return false;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
       setMessage('Ảnh xe chỉ nhận JPG, PNG, WebP và tối đa 12 MiB.');
-      return;
+      return false;
     }
     try {
       const url = URL.createObjectURL(file);
@@ -381,13 +382,16 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
       setVehiclePhoto(img);
       setVehiclePhotoBlob(file);
       setMessage('Đã đưa ảnh xe gốc vào Canvas. Ảnh không bị AI chỉnh sửa; nhận diện xe được giữ nguyên bằng cách dùng nguyên bản.');
+      return true;
     } catch {
       setMessage('Không đọc được ảnh xe. Hãy chọn tệp ảnh khác.');
+      return false;
     }
   }
 
   async function openPhotoLibrary() {
     setPhotoLibraryOpen(true);
+    setPhotoLibraryAssets([]);
     setPhotoLibraryLoading(true);
     setMessage('Đang tải ảnh từ thư viện nhà xe…');
     try {
@@ -414,16 +418,20 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
   }
 
   async function choosePhotoFromLibrary(item: LibraryPhoto) {
+    if (photoSelectingId) return;
+    setPhotoSelectingId(item.id);
     try {
       const response = await fetch(item.url);
       if (!response.ok) throw new Error('Không tải được ảnh đã chọn. Hãy đóng cửa sổ và mở thư viện lại.');
       const blob = await response.blob();
       if (!blob.size || blob.size > 12 * 1024 * 1024) throw new Error('Ảnh không hợp lệ hoặc vượt quá 12 MiB.');
       const file = new File([blob], item.original_name, { type: item.original_mime });
-      await chooseVehiclePhoto(file);
-      setPhotoLibraryOpen(false);
+      const selected = await chooseVehiclePhoto(file);
+      if (selected) setPhotoLibraryOpen(false);
     } catch (error) {
       setMessage('Không dùng được ảnh trong thư viện: ' + errMsg(error));
+    } finally {
+      setPhotoSelectingId(null);
     }
   }
 
@@ -542,7 +550,7 @@ export function BannerCanvasStudio({ tenantId }: { tenantId: string }) {
               <img src={item.url} alt={item.original_name} loading="lazy" />
               <b title={item.original_name}>{item.original_name}</b>
               <span className="muted small">{item.category} · {(item.original_size / 1024 / 1024).toFixed(1)} MB</span>
-              <button type="button" className="btn small primary" onClick={() => void choosePhotoFromLibrary(item)}>Dùng ảnh này</button>
+              <button type="button" className="btn small primary" disabled={!!photoSelectingId} onClick={() => void choosePhotoFromLibrary(item)}>{photoSelectingId === item.id ? 'Đang nạp ảnh…' : 'Dùng ảnh này'}</button>
             </article>)}
           </div> : <p className="muted small">Chưa có ảnh để chọn. Tải ảnh thật lên trong tab “Thư viện ảnh nhà xe”.</p>}
         <p className="muted small" role="status">{photoLibraryLoading ? '' : message}</p>

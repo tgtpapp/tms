@@ -510,9 +510,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(rect.right, `${name} vượt mép phải ở ${width}px`).toBeLessThanOrEqual(width + 1);
     }
     expect(layout.activeTab).toContain('Sơ đồ tổ chức');
-    const orgNode = page.locator('.nsx-node').first();
-    await expect(orgNode).toBeVisible();
-    expect(await orgNode.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
+    // Dữ liệu kiểm thử có thể không có hàng lãnh đạo; kiểm tra thẻ nhóm nếu không có nút lãnh đạo.
+    const orgCard = page.locator('.nsx-node, .nsx-dcol2').first();
+    await expect(orgCard).toBeVisible();
+    expect(await orgCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
   // Trả Classic ngay sau audit để các bước E2E tiếp theo không bị ảnh hưởng.

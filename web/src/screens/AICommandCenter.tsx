@@ -2,8 +2,8 @@ import './AICommandCenter.css';
 
 const capabilities = [
   { icon: 'fi-rr-users', title: 'Đội ngũ AI', description: 'Quản lý hồ sơ, vai trò, chuyên môn và phạm vi công việc của từng nhân viên AI.' },
-  { icon: 'fi-rr-list-check', title: 'Điều phối nhiệm vụ', description: 'Tiếp nhận, phân công, theo dõi tiến độ và lưu lại kết quả của từng nhiệm vụ.' },
-  { icon: 'fi-rr-comments', title: 'Phòng thảo luận', description: 'Nền tảng để các nhân viên AI trao đổi, phản biện và phối hợp theo nhiệm vụ.' },
+  { icon: 'fi-rr-settings', title: 'Điều phối nhiệm vụ', description: 'Tiếp nhận, phân công, theo dõi tiến độ và lưu lại kết quả của từng nhiệm vụ.' },
+  { icon: 'fi-rr-headset', title: 'Phòng thảo luận', description: 'Nền tảng để các nhân viên AI trao đổi, phản biện và phối hợp theo nhiệm vụ.' },
   { icon: 'fi-rr-shield-check', title: 'Giám sát & phê duyệt', description: 'Mọi hành động quan trọng đều có nhật ký và chờ người có thẩm quyền phê duyệt.' },
 ];
 
@@ -12,7 +12,7 @@ export function AICommandCenterScreen() {
     <section className="tms-ai-center" aria-labelledby="tms-ai-center-title">
       <header className="tms-ai-hero">
         <div className="tms-ai-hero-copy">
-          <span className="tms-ai-eyebrow"><i className="fi fi-rr-command" aria-hidden="true" /> TMS INTELLIGENCE</span>
+          <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>
           <h1 id="tms-ai-center-title">AI Command Center</h1>
           <p>Trung tâm chỉ huy và giám sát lực lượng AI trong hệ thống TMS.</p>
           <div className="tms-ai-state"><span className="tms-ai-state-dot" /> Đang ở giai đoạn khởi tạo nền tảng</div>
@@ -20,7 +20,7 @@ export function AICommandCenterScreen() {
         <div className="tms-ai-orbit" aria-hidden="true">
           <div className="tms-ai-orbit-ring tms-ai-orbit-ring-a" />
           <div className="tms-ai-orbit-ring tms-ai-orbit-ring-b" />
-          <div className="tms-ai-orbit-core"><i className="fi fi-rr-brain-circuit" /></div>
+          <div className="tms-ai-orbit-core">AI</div>
           <span className="tms-ai-orbit-node tms-ai-orbit-node-a" />
           <span className="tms-ai-orbit-node tms-ai-orbit-node-b" />
           <span className="tms-ai-orbit-node tms-ai-orbit-node-c" />
@@ -64,7 +64,7 @@ export function AICommandCenterScreen() {
       </section>
 
       <aside className="tms-ai-governance">
-        <span className="tms-ai-governance-icon"><i className="fi fi-rr-user-shield" aria-hidden="true" /></span>
+        <span className="tms-ai-governance-icon"><i className="fi fi-rr-shield-check" aria-hidden="true" /></span>
         <div>
           <h2>Nguyên tắc vận hành cốt lõi</h2>
           <p>AI đề xuất và thực hiện trong phạm vi được cấp. Người quản trị TMS giữ quyền giám sát, dừng nhiệm vụ và phê duyệt cuối cùng. Không tự ý ghi dữ liệu nghiệp vụ, thay đổi quyền hoặc triển khai hệ thống.</p>

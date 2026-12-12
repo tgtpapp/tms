@@ -133,6 +133,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('button', { name: 'AI lên ý tưởng và đưa vào Canvas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thêm ảnh xe thật' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' })).toBeVisible();
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();
+  const photoLibraryDialog = page.getByRole('dialog', { name: 'Chọn ảnh từ thư viện nhà xe' });
+  await expect(photoLibraryDialog).toBeVisible();
+  await expect(photoLibraryDialog.getByRole('status')).toContainText('Thư viện chưa có ảnh', { timeout: 10000 });
+  await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
   await mo(page, 'Người dùng');

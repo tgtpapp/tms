@@ -1287,7 +1287,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   const classicButton = page.getByRole('button', { name: 'Classic · Giao diện hiện tại', exact: true });
   const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
   const measure = async () => page.evaluate(() => {
-    const selectors = ['.sidebar', '.topbar', '.content', '.main', '.card'];
+    const selectors = ['.sidebar', '.side-brand', '.content', '.main', '.card'];
     return Object.fromEntries(selectors.map((selector) => {
       const el = document.querySelector<HTMLElement>(selector);
       if (!el) return [selector, null];
@@ -1306,7 +1306,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await measure();
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
-  expect(classicBefore['.topbar'], 'Không tìm thấy topbar để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.main'], 'Không tìm thấy .main để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.card'], 'Không tìm thấy .card để đo baseline Classic').not.toBeNull();

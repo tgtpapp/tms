@@ -183,7 +183,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await photoLibraryDialog.getByRole('button', { name: 'Dùng ảnh này' }).click();
   // Chèn thành công ⇒ hộp chọn tự đóng và báo rõ ảnh đã vào Canvas.
   await expect(photoLibraryDialog).toBeHidden({ timeout: 20000 });
-  await expect(page.getByText(/Đã đưa ảnh xe gốc vào Canvas/)).toBeVisible();
+  // Câu xác nhận nằm trong panel công cụ (trên điện thoại panel này đang thu gọn) → kiểm nội dung, không đòi hiện.
+  const xacNhan = page.getByText(/Đã đưa ảnh xe gốc vào Canvas/).first();
+  await expect(xacNhan).toBeAttached();
+  await expect(xacNhan).toContainText('Ảnh không bị AI chỉnh sửa');
+  await page.screenshot({ path: 'test-results/canvas-dien-thoai-sau-khi-chen.png' });
   const sau = await docAnhXe();
   expect(sau, 'điểm ảnh trên canvas phải đổi vì ảnh xe đã được vẽ vào').not.toBe(truoc);
   // Ảnh 320×200 tỉ lệ 1,6 → vẽ trong khung 450×390 ⇒ rộng 450, cao ~281, đặt giữa khung.

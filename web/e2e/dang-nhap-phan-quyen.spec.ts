@@ -31,7 +31,9 @@ async function mo(page: Page, name: string) {
     // Lọc theo text bên trong nút; locator lồng phải được tạo tương đối với từng nút.
     // hasText dùng chuỗi con nên vẫn khớp khi nút có badge số liệu đi kèm.
     const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
-    const target = groups.locator('button.adm-row').filter({ hasText: name }).first();
+    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+    const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
     await target.click();
     return;

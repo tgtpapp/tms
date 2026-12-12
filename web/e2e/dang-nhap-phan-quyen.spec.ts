@@ -1660,11 +1660,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     ['Giải trí', 'giai-tri'],
     ['Tài khoản của tôi', 'tai-khoan'],
     ['Báo sự cố', 'bao-su-co'],
+    ['Nhật ký', 'nhat-ky'],
   ];
   for (const [ten, slug] of otherModules) {
     const available = await page.locator('.side-nav button.side-link', { hasText: ten }).count();
     if (!available) continue; // Bỏ qua module bị ẩn đúng theo quyền của tài khoản kiểm thử.
-    for (const [w, h] of [[390, 844], [1366, 800]] as const) {
+    for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
       await page.setViewportSize({ width: w, height: h });
       if (w < 900) await mo(page, ten);
       else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
@@ -1701,6 +1702,31 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       }
     }
   }
+
+  // 12f. Dark Mode cho toàn bộ module nghiệp vụ/quản trị mà tài khoản kiểm thử được cấp quyền.
+  const darkModeBeforeRemaining = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
+  for (const [ten, slug] of otherModules) {
+    if (!(await page.locator('.side-nav button.side-link', { hasText: ten }).count())) continue;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    const darkState = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+      surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
+    }));
+    expect(darkState.bg, `Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkState.surface, `Surface Dark Mode chưa có cho ${ten}`).not.toBe('');
+    expect(darkState.width, `Dark Mode ${ten} tràn ngang mobile`).toBeLessThanOrEqual(391);
+    await choThongBaoTuAn(page);
+    await page.screenshot({ path: `test-results/premium-dark-module-${slug}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, darkModeBeforeRemaining);
 
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });

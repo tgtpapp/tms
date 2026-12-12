@@ -93,8 +93,10 @@ export function pairTimeChanges(input: {
 }): Map<number, SyncTrip> {
   const { items, trips, resolveRoute } = input;
   const used = new Set(input.exactTripIds ?? []);
-  const groups = new Map<string, { adds: number[]; left: SyncTrip[] }>();
-  const keyOf = (routeId: string, dir: string) => `${routeId}|${dir}`;
+  // Ghép độc lập theo TUYẾN + CHIỀU + NGÀY. Không được trộn chuyến giữa các ngày:
+  // nếu nhập nhiều ngày, ghép chung có thể dời nhầm chuyến ngày mai sang hôm nay.
+  const groups = new Map<string, { routeId: string; dir: 'di' | 've'; ngay: string; adds: number[]; left: SyncTrip[] }>();
+  const keyOf = (routeId: string, dir: string, ngay: string) => `${routeId}|${dir}|${ngay}`;
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!;
@@ -102,15 +104,14 @@ export function pairTimeChanges(input: {
     if (!route?.id) continue;
     const same = trips.filter((t) => t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && t.service_date === it.ngay);
     if (same.some((t) => hhmm(t.depart_at) === it.gio)) continue;   // đã khớp đúng giờ
-    const k = keyOf(route.id, route.dir);
-    const g = groups.get(k) ?? { adds: [], left: [] };
+    const k = keyOf(route.id, route.dir, it.ngay);
+    const g = groups.get(k) ?? { routeId: route.id, dir: route.dir, ngay: it.ngay, adds: [], left: [] };
     g.adds.push(i);
     groups.set(k, g);
   }
   for (const g of groups.values()) {
-    const k = [...groups.keys()].find((x) => groups.get(x) === g)!;
-    const [routeId, dir] = k.split('|');
-    g.left = trips.filter((t) => t.status === 'mo' && t.route_id === routeId && t.direction === dir && !used.has(t.id));
+    g.left = trips.filter((t) => t.status === 'mo' && t.route_id === g.routeId && t.direction === g.dir
+      && t.service_date === g.ngay && !used.has(t.id));
   }
 
   const out = new Map<number, SyncTrip>();

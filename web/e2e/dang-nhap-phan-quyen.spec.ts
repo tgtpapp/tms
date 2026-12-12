@@ -1401,6 +1401,60 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
 
 
+  // 12. Audit Premium thực tế cho Điều hành và Bán vé: không chỉ kiểm tra CSS toàn cục.
+  // Bật Premium trực tiếp như trạng thái đã chọn trong tài khoản; không ghi đè cấu hình người dùng.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'premium'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+  )).not.toBe('');
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Điều hành', 'Bán vé']) {
+      const mobileNav = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (mobileNav) await mo(page, ten);
+      else {
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      await expect(page.locator('.main')).toBeVisible();
+      await page.waitForTimeout(350);
+      const audit = await page.evaluate((moduleName) => {
+        const rect = (selector: string) => {
+          const el = document.querySelector<HTMLElement>(selector);
+          if (!el || getComputedStyle(el).display === 'none') return null;
+          const r = el.getBoundingClientRect();
+          return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+        };
+        const selectors = moduleName === 'Điều hành'
+          ? ['.dh-day', '.rc-list', '.tt-wrap']
+          : ['.dv-sbar', '.vx-trips', '.vx-left', '.vx-right', '.vx-tabs'];
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+          regions: Object.fromEntries(selectors.map((s) => [s, rect(s)])),
+          activeHeading: document.querySelector<HTMLElement>('.topbar-title h1')?.innerText ?? '',
+        };
+      }, ten);
+      expect(audit.documentWidth, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      for (const [selector, box] of Object.entries(audit.regions)) {
+        if (!box) continue;
+        expect(box.left, `Premium ${ten} ${selector} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+        expect(box.right, `Premium ${ten} ${selector} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      }
+      await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
+    }
+  }
+  // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+  )).toBe('');
+  await page.setViewportSize({ width: 393, height: 852 });
+
+
   expect(cspBlocked, 'CSP chặn nhầm').toEqual([]);
 });
 

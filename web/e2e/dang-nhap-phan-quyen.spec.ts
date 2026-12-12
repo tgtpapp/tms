@@ -14,35 +14,25 @@ async function choThongBaoTuAn(page: Page) {
   await expect(page.locator('.toasts .toast')).toHaveCount(0, { timeout: 7000 });
 }
 
-/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+/** Mở tab Menu dưới đáy bằng selector cấu trúc ổn định; tên accessible của navigation có thể thay đổi theo markup. */
 async function moMenu(page: Page) {
-  const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
-  await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
-    const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
-    const dom = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.mtab-bar');
-      const side = document.querySelector<HTMLElement>('.sidebar');
-      const an = nav ? nav.closest('[aria-hidden="true"],[inert]') : null;
-      return {
-        w: window.innerWidth, navCo: !!nav, navDisplay: nav ? getComputedStyle(nav).display : '-',
-        navVis: nav ? getComputedStyle(nav).visibility : '-', navAnCha: !!an,
-        sideDisplay: side ? getComputedStyle(side).display : '-', bodyClass: document.body.className,
-      };
-    }).catch((e: unknown) => ({ loi: String(e) }));
-    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề: ${tieu.slice(0, 8).join(' | ') || '(không có)'}. DOM: ${JSON.stringify(dom)}`);
-  });
+  const nav = page.locator('.mtab-bar');
+  await expect(nav, 'Thanh điều hướng dưới đáy phải hiển thị trên mobile').toBeVisible();
+  const menu = nav.locator('button.mtab').filter({ hasText: /^Menu$/ }).first();
+  await expect(menu, 'Không tìm thấy nút Menu trong thanh điều hướng mobile').toBeVisible();
   await menu.click();
 }
 
-/** Mở một mục menu. Dùng Menu dưới đáy khi thanh điều hướng thực sự hiển thị; tablet/desktop dùng sidebar. */
+/** Mở một mục menu. Mobile dùng thanh điều hướng dưới đáy; tablet/desktop dùng sidebar. */
 async function mo(page: Page, name: string) {
-  const menuDuoi = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
-  if (await menuDuoi.isVisible().catch(() => false)) {
+  const nav = page.locator('.mtab-bar');
+  if (await nav.isVisible().catch(() => false)) {
     await moMenu(page);
-    await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: name, exact: false }).first().click();
+    const target = page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name, exact: false }).first();
+    await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
+    await target.click();
     return;
   }
-  // Ở tablet, thanh điều hướng dưới đáy có thể bị ẩn trong khi sidebar vẫn hiển thị.
   const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
   await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
   await sideLink.click();

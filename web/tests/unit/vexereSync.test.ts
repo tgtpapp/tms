@@ -77,6 +77,19 @@ test('nhiều chuyến cùng tuyến đổi giờ: ghép theo thứ tự giờ, 
   assert.equal(byTrip.get('b')!.gio, '07:15', 'chuyến 07:00 → 07:15');
 });
 
+test('không ghép nhầm chuyến giữa hai ngày khi nhập lịch nhiều ngày', () => {
+  const ngaySau = '2026-12-13';
+  // Giờ của chuyến ngày sau sớm hơn ngày trước: nếu gom nhóm không có ngày, sort giờ sẽ ghép chéo.
+  const items = [item({ ngay: NGAY, gio: '06:30' }), item({ ngay: ngaySau, gio: '07:30' })];
+  const trips = [
+    trip({ id: 'ngay-truoc', service_date: NGAY, depart_at: `${NGAY}T07:00:00+07:00`, arrive_at: `${NGAY}T09:50:00+07:00` }),
+    trip({ id: 'ngay-sau', service_date: ngaySau, depart_at: `${ngaySau}T06:00:00+07:00`, arrive_at: `${ngaySau}T08:50:00+07:00` }),
+  ];
+  const pair = pairTimeChanges({ items, trips, resolveRoute });
+  assert.equal(pair.get(0)!.id, 'ngay-truoc', 'dòng ngày trước chỉ ghép với chuyến ngày trước');
+  assert.equal(pair.get(1)!.id, 'ngay-sau', 'dòng ngày sau chỉ ghép với chuyến ngày sau');
+});
+
 test('cách ly tuyến: chỉ đụng chuyến của tuyến có trong lịch, gửi đúng phạm vi để gỡ xe / lái chồng giờ', () => {
   const khac = trip({ id: 'x', route_id: R2, direction: 'di', depart_at: `${NGAY}T16:00:00+07:00` });
   const plan = planScheduleSync({ ...base, items: [item({ bks: '60F-007.86', lai: 'Nguyễn Hữu Phước' })], trips: [trip(), khac], crew: [crew()] });

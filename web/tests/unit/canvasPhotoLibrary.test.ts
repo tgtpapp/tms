@@ -158,3 +158,17 @@ test('BannerCanvasStudio dùng logic dùng chung và vẫn vẽ ảnh lên canva
   assert.match(src, /if \(selected\) setPhotoLibraryOpen\(false\)/, 'chỉ đóng hộp chọn khi ảnh đã vào Canvas thành công');
   assert.doesNotMatch(src, /service_role|SERVICE_ROLE/, 'giao diện không dùng khóa đặc quyền');
 });
+
+test('tên ảnh được giữ nguyên khi tải lên (không xoá nhầm chữ trong tên)', () => {
+  // Lỗi thật phát hiện qua E2E: biểu thức lọc ký tự điều khiển bị escape thừa một lớp
+  // (/[\\u0000-\\u001f\\u007f]/) nên xoá mọi chữ "u" → "xe-thu-vien.png" thành "xe-th-vien.png".
+  const src = readFileSync(new URL('../../src/components/CompanyPhotoLibrary.tsx', import.meta.url), 'utf8');
+  const match = src.match(/original_name: file\.name\.replace\(\/(\[[^\/]*\])\/g, ''\)/);
+  assert.ok(match, 'phải tìm thấy biểu thức làm sạch tên tệp');
+  // eslint-disable-next-line no-new-func
+  const clean = new RegExp(match![1]!, 'g');
+  const names = ['xe-thu-vien.png', 'Xe giường nằm (mặt trước).jpg', 'bus-u-2.webp', 'ảnh-đẹp.png'];
+  for (const name of names) assert.equal(name.replace(clean, ''), name, `tên "${name}" phải giữ nguyên`);
+  // Ký tự điều khiển vẫn phải bị bỏ (không nới lỏng việc làm sạch).
+  assert.equal('xe\u0000thu\u001f.png'.replace(clean, ''), 'xethu.png');
+});

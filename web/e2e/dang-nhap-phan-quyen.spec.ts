@@ -197,18 +197,19 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const mau = (x: number, y: number) => { const d = g.getImageData(x, y, 1, 1).data; return `${d[0]},${d[1]},${d[2]}`; };
     return {
       goc: mau(720, 300), giua: mau(925, 400),
-      // Điểm nằm trong khung ảnh xe nhưng ngoài vùng ảnh 320×200 được vẽ (khoảng trắng trên/dưới).
-      trongKhung: mau(720, 650),
-      // Điểm ngoài khung ảnh xe (bên trái khung) — không được đổi sang màu ảnh.
+      // Dải dưới của khung trắng, nằm ngoài ảnh 320×200 nhưng vẫn bên trong card.
+      trongKhung: mau(900, 580),
+      // Điểm ngoài card ảnh xe, trên nền banner ban đầu.
       ngoaiKhung: mau(500, 400),
     };
   });
   expect(vungAnh.goc, 'góc đỏ của ảnh gốc phải xuất hiện nguyên vị trí tương đối').toBe('229,57,53');
   expect(vungAnh.giua, 'phần nền xanh của ảnh gốc được giữ nguyên').toBe('30,136,229');
-  // Đọc nền khung ảnh ngay sau khi chèn (vùng dưới ảnh) để so: ảnh không bị kéo giãn hết khung.
-  expect(vungAnh.trongKhung, 'phần khung không có ảnh giữ nền khung, không bị ảnh phủ kín').toBe(truoc);
-  expect(vungAnh.ngoaiKhung, 'ngoài khung ảnh xe là nền banner, không phải ảnh').not.toBe('229,57,53');
-  expect(vungAnh.ngoaiKhung, 'ngoài khung ảnh xe không lấy màu xanh của ảnh').not.toBe('30,136,229');
+  // Khung trắng dùng alpha 0.96 trên nền gốc; kiểm đúng dải dưới card nhưng ngoài ảnh.
+  const mauNen = truoc.split(',').map(Number);
+  const mauKhung = mauNen.map((channel) => Math.round(255 * 0.96 + channel * 0.04)).join(',');
+  expect(vungAnh.trongKhung, 'dải dưới card vẫn là nền trắng của khung, ảnh không phủ kín card').toBe(mauKhung);
+  expect(vungAnh.ngoaiKhung, 'ngoài card ảnh xe giữ nguyên nền banner').toBe(truoc);
   await page.screenshot({ path: 'test-results/canvas-da-chen-anh.png' });
   // d) Mở lại thư viện: liên kết xem ảnh được tạo mới mỗi lần mở (không dùng lại liên kết cũ đã hết hạn).
   await page.getByRole('button', { name: 'Chọn ảnh từ thư viện nhà xe' }).click();

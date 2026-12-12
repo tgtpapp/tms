@@ -129,3 +129,71 @@
     height: auto;
   }
 }
+
+
+/* Chọn ảnh gốc trực tiếp từ thư viện ảnh nhà xe. */
+.bc-photo-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(10 24 40 / 58%);
+}
+.bc-photo-picker {
+  width: min(920px, 100%);
+  max-height: min(84vh, 780px);
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--bc-line);
+  border-radius: 18px;
+  background: var(--bc-surface);
+  color: var(--bc-ink);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 24%);
+}
+.bc-photo-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.bc-photo-picker-head h4 { margin: 0 0 5px; font-size: 18px; }
+.bc-photo-picker-head p { margin: 0; }
+.bc-photo-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.bc-photo-picker-card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--bc-line);
+  border-radius: 12px;
+  background: var(--bc-surface);
+}
+.bc-photo-picker-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--surface-2, #eef2f7);
+}
+.bc-photo-picker-card b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.bc-photo-picker-card .btn { width: 100%; min-height: 42px; }
+@media (max-width: 560px) {
+  .bc-photo-picker-backdrop { padding: 8px; }
+  .bc-photo-picker { max-height: 90vh; padding: 12px; border-radius: 14px; }
+  .bc-photo-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bc-photo-picker-card { padding: 7px; }
+}

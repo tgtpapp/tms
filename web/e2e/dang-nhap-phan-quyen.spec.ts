@@ -9,12 +9,12 @@ async function pickDay(page: Page, iso: string) {
   await btn.click();
 }
 
-/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
 /** Chờ thông báo tự ẩn để ảnh nghiệm thu không bị che; không thay đổi hành vi thông báo của ứng dụng. */
 async function choThongBaoTuAn(page: Page) {
   await expect(page.locator('.toasts .toast')).toHaveCount(0, { timeout: 7000 });
 }
 
+/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
 async function moMenu(page: Page) {
   const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
   await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {

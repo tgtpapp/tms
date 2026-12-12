@@ -517,6 +517,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
   // Audit thêm Dark Mode ở mobile: kiểm tra token nền tối thật sự được áp dụng và không tràn ngang.
+  const originalMode = await page.locator('html').getAttribute('data-mode');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('html').evaluate((el) => {
     (el as HTMLElement).dataset.mode = 'dark';
@@ -524,11 +525,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'Nhân sự Premium Dark Mode không được tràn ngang').toBeLessThanOrEqual(391);
   await page.screenshot({ path: 'test-results/premium-nhan-su-dark-390.png' });
-  // Trả lại chế độ Classic và theme ban đầu để các bước E2E tiếp theo không bị ảnh hưởng.
-  await page.locator('html').evaluate((el) => {
-    delete (el as HTMLElement).dataset.experience;
-    delete (el as HTMLElement).dataset.mode;
-  });
+  // Trả lại Classic và đúng theme ban đầu để các bước E2E tiếp theo không bị ảnh hưởng.
+  await page.locator('html').evaluate((el, mode) => {
+    (el as HTMLElement).dataset.experience = 'classic';
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, originalMode);
   await page.setViewportSize({ width: 393, height: 852 });
   // Chọn kiểu sơ đồ → Áp dụng (lưu cho cả nhà xe) → Về tự động
   await page.getByRole('button', { name: '⚙ Chọn kiểu sơ đồ' }).click();

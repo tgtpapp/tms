@@ -28,8 +28,6 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    // Lọc theo text bên trong nút; locator lồng phải được tạo tương đối với từng nút.
-    // hasText dùng chuỗi con nên vẫn khớp khi nút có badge số liệu đi kèm.
     const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
     // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
     const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');

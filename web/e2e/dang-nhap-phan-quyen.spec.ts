@@ -1613,7 +1613,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     }
   }
 
-  // 12d. Audit Dark Mode Premium trên các module vận hành, bán vé, xe, nhiên liệu, sửa chữa và vị trí xe ở mobile.\n  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
+  // 12d. Audit Dark Mode Premium trên các module vận hành, bán vé, xe, nhiên liệu, sửa chữa và vị trí xe ở mobile.
+  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
   const premiumOriginalMode = await page.locator('html').getAttribute('data-mode');
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
   await expect.poll(() => page.evaluate(() =>

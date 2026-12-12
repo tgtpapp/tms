@@ -1573,6 +1573,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       }
       await expect(page.locator('.main')).toBeVisible();
       await choThongBaoTuAn(page);
+      if (ten === 'Vị trí xe') await expect(page.locator('.lm-page')).toBeVisible({ timeout: 15000 });
       const audit = await page.evaluate((moduleName) => {
         const root = moduleName === 'Vị trí xe' ? document.querySelector<HTMLElement>('.lm-page') : document.querySelector<HTMLElement>('.main');
         const r = root?.getBoundingClientRect();

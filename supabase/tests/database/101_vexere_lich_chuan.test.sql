@@ -94,29 +94,49 @@ select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)
     (select v from t.ids where k = 'T6'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2')),
   '42501', null, 'Ngoài nhập lịch: chuyến đã xuất bến vẫn khóa sửa');
 
--- ---------------------------------------------------------------- 3) Gỡ xe / lái chồng giờ: chỉ chuyến CHƯA xuất bến, chỉ trong p_scope
--- Chuyến 06:30 (đã xuất bến) đang giữ X1; thêm chuyến 07:00 chưa xuất bến cũng giữ X1 (dữ liệu cũ chồng giờ).
+-- ---------------------------------------------------------------- 3) Gỡ xe chồng giờ CHỈ trong p_scope, và chỉ chuyến CHƯA xuất bến
+-- T6 (06:30–09:30, đã xuất bến) giữ X1. Chuyến T7 (07:00–10:00, chưa xuất bến) giữ X2.
 reset role;
 insert into public.trips (tenant_id, route_id, direction, service_date, depart_at, arrive_at, vehicle_id, status)
 values ((select v from t.ids where k = 'A'), (select v from t.ids where k = 'R'), 'di', app.local_today() + 3,
         (app.local_today() + 3 + time '07:00') at time zone 'Asia/Ho_Chi_Minh',
         (app.local_today() + 3 + time '10:00') at time zone 'Asia/Ho_Chi_Minh',
-        (select v from t.ids where k = 'X1'), 'mo');
+        (select v from t.ids where k = 'X2'), 'mo');
 insert into t.ids select 'T7', id from public.trips where service_date = app.local_today() + 3
   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '07:00';
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
--- Nhập lịch cho chuyến 16:00 dùng X1; p_scope có tuyến HN-VT
-select is((select bool_and((e ->> 'ok')::boolean) from jsonb_array_elements(
-    public.import_schedule(jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T16'),
-      'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))),
+-- (a) KHÔNG gửi p_scope: Vexere dời T16 sang 08:00–11:00 và gán X2 (X2 đang ở T7 chồng giờ) ⇒ dòng báo lỗi
+select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
+    public.import_schedule(jsonb_build_array(jsonb_build_object(
+      'trip_id', (select v from t.ids where k = 'T16'),
+      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+      'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+      'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')), 'lịch Vexere')) e),
+  false, 'Không có p_scope: xe chồng giờ ở chuyến khác thì không tự gỡ (báo lỗi dòng đó)');
+select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
+  '16:00', 'Dòng lỗi được trả lại giờ cũ (không đổi nửa vời)');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')), (select v from t.ids where k = 'X2'),
+  'Dòng lỗi không gỡ xe của chuyến khác');
+
+-- (b) CÓ p_scope: gỡ X2 khỏi T7 (chưa xuất bến, cùng tuyến đã đọc) rồi xếp X2 cho T16
+select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
+    public.import_schedule(jsonb_build_array(jsonb_build_object(
+      'trip_id', (select v from t.ids where k = 'T16'),
+      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+      'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+      'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
       'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[])) e),
-  true, 'Nhập lịch có p_scope: xếp được chuyến trong lô');
+  true, 'Có p_scope: xếp được (đã gỡ xe chồng giờ)');
+select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
+  '08:00', 'Chuyến dời theo giờ Vexere');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')), null,
-  'Gỡ xe chồng giờ ở chuyến CHƯA xuất bến (đúng Vexere là chuẩn)');
+  'Gỡ xe chồng giờ ở chuyến CHƯA xuất bến (Vexere là chuẩn)');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')), (select v from t.ids where k = 'X1'),
   'KHÔNG gỡ xe của chuyến ĐÃ xuất bến (giữ lịch sử)');
+select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
+  '06:30', 'Chuyến đã xuất bến giữ giờ đã nhập từ Vexere ở mục 1');
 
 -- ---------------------------------------------------------------- 4) Cách ly nhà xe
 reset role;
@@ -127,7 +147,7 @@ select throws_ok(format('select public.import_schedule(%L, %L, %L)',
     'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[]),
   'P0002', null, 'Nhà xe B không nhập lịch vào chuyến của nhà xe A');
 select is((select vehicle_id from public.trips where tenant_id = (select v from t.ids where k = 'A') and id = (select v from t.ids where k = 'T16')),
-  (select v from t.ids where k = 'X1'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
+  (select v from t.ids where k = 'X2'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
 
 select * from finish();
 rollback;

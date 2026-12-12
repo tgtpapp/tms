@@ -1326,5 +1326,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+  // Reload đưa người dùng về màn mặc định; quay lại đúng màn cài đặt trước khi so sánh hình học.
+  await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });

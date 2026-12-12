@@ -1386,7 +1386,10 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   const classicButton = page.getByRole('button', { name: 'Classic · Giao diện hiện tại', exact: true });
   const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
   const measure = async () => page.evaluate(() => {
-    const selectors = ['.sidebar', '.side-brand', '.content', '.main', '.card'];
+    // Đo đúng khung cấu trúc và card cài đặt, không lấy .card bất kỳ ở màn khác.
+    // Bỏ height vì chiều cao nội dung thay đổi theo dữ liệu/voice list sau reload,
+    // không phải thay đổi hình học khung desktop.
+    const selectors = ['.sidebar', '.side-brand', '.topbar', '.content', '.main', '.content > .card.form'];
     return Object.fromEntries(selectors.map((selector) => {
       const el = document.querySelector<HTMLElement>(selector);
       if (!el) return [selector, null];
@@ -1394,7 +1397,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
       const s = getComputedStyle(el);
       return [selector, {
         x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100,
-        width: Math.round(r.width * 100) / 100, height: Math.round(r.height * 100) / 100,
+        width: Math.round(r.width * 100) / 100,
         display: s.display, position: s.position, padding: s.padding,
         gap: s.gap, maxWidth: s.maxWidth, gridTemplateColumns: s.gridTemplateColumns,
       }];
@@ -1408,7 +1411,8 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.main'], 'Không tìm thấy .main để đo baseline Classic').not.toBeNull();
-  expect(classicBefore['.card'], 'Không tìm thấy .card để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.topbar'], 'Không tìm thấy topbar để đo baseline Classic').not.toBeNull();
+  expect(classicBefore['.content > .card.form'], 'Không tìm thấy card cài đặt để đo baseline Classic').not.toBeNull();
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
 
   await premiumButton.click();
@@ -1429,5 +1433,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
   await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
+  await expect(page.locator('.content > .card.form')).toBeVisible();
+  await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });

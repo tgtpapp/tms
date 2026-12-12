@@ -1535,3 +1535,94 @@ html[data-ui='premium'][data-experience='premium'] .gt-hero {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 27. Chuẩn hóa trạng thái dùng chung cho bảng, biểu mẫu và hộp thoại trên toàn bộ module. */
+html[data-ui='premium'][data-experience='premium'] .main,
+html[data-ui='premium'][data-experience='premium'] .main .content,
+html[data-ui='premium'][data-experience='premium'] .main .card,
+html[data-ui='premium'][data-experience='premium'] .main form,
+html[data-ui='premium'][data-experience='premium'] .main fieldset {
+  min-width: 0;
+}
+html[data-ui='premium'][data-experience='premium'] .main .card {
+  border-color: var(--line);
+  border-radius: 15px;
+  box-shadow: var(--pe-shadow-1);
+}
+html[data-ui='premium'][data-experience='premium'] .main input:not([type='checkbox']):not([type='radio']),
+html[data-ui='premium'][data-experience='premium'] .main select,
+html[data-ui='premium'][data-experience='premium'] .main textarea {
+  max-width: 100%;
+  border-color: var(--line);
+  border-radius: 10px;
+  background-color: var(--surface);
+  color: var(--text);
+}
+html[data-ui='premium'][data-experience='premium'] .main input:focus-visible,
+html[data-ui='premium'][data-experience='premium'] .main select:focus-visible,
+html[data-ui='premium'][data-experience='premium'] .main textarea:focus-visible,
+html[data-ui='premium'][data-experience='premium'] .main button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+html[data-ui='premium'][data-experience='premium'] .main table {
+  border-color: var(--line);
+}
+html[data-ui='premium'][data-experience='premium'] .main th {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--line);
+}
+html[data-ui='premium'][data-experience='premium'] .main td {
+  border-color: var(--line-soft);
+}
+html[data-ui='premium'][data-experience='premium'] .main [role='dialog'],
+html[data-ui='premium'][data-experience='premium'] .main dialog,
+html[data-ui='premium'][data-experience='premium'] .main .modal,
+html[data-ui='premium'][data-experience='premium'] .main .drawer {
+  max-width: min(96vw, 760px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--pe-shadow-3);
+}
+html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empty, .no-data, .no-results) {
+  border: 1px dashed var(--line);
+  border-radius: 13px;
+  color: var(--muted);
+  background: var(--surface-2);
+}
+@media (max-width: 900px) {
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap,
+  html[data-ui='premium'][data-experience='premium'] .main .table-responsive,
+  html[data-ui='premium'][data-experience='premium'] .main .overflow-x-auto,
+  html[data-ui='premium'][data-experience='premium'] .main .data-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main table {
+    min-width: 620px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .card {
+    border-radius: 12px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main :is(.toolbar, .filters, .filter-bar, .actions, .form-actions) {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main :is(input, select, textarea) {
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  html[data-ui='premium'][data-experience='premium'] .main .content {
+    padding-inline: 12px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .card {
+    padding: clamp(12px, 3.5vw, 16px);
+  }
+}

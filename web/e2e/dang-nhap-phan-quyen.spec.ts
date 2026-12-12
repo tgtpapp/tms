@@ -10,6 +10,11 @@ async function pickDay(page: Page, iso: string) {
 }
 
 /** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+/** Chờ thông báo tự ẩn để ảnh nghiệm thu không bị che; không thay đổi hành vi thông báo của ứng dụng. */
+async function choThongBaoTuAn(page: Page) {
+  await expect(page.locator('.toasts .toast')).toHaveCount(0, { timeout: 7000 });
+}
+
 async function moMenu(page: Page) {
   const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
   await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
@@ -514,6 +519,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const orgCard = page.locator('.nsx-node, .nsx-dcol2').first();
     await expect(orgCard).toBeVisible();
     expect(await orgCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
+    await choThongBaoTuAn(page);
+
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
   // Audit thêm Dark Mode ở mobile: kiểm tra token nền tối thật sự được áp dụng và không tràn ngang.
@@ -524,6 +531,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'Nhân sự Premium Dark Mode không được tràn ngang').toBeLessThanOrEqual(391);
+  await choThongBaoTuAn(page);
   await page.screenshot({ path: 'test-results/premium-nhan-su-dark-390.png' });
   // Trả lại Classic và đúng theme ban đầu để các bước E2E tiếp theo không bị ảnh hưởng.
   await page.locator('html').evaluate((el, mode) => {
@@ -1461,6 +1469,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         expect(box.left, `Premium ${ten} ${selector} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
         expect(box.right, `Premium ${ten} ${selector} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
       }
+      await choThongBaoTuAn(page);
+
       await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
       if (ten === 'Điều hành') {
         const routeCard = page.locator('.rc-card').first();
@@ -1538,6 +1548,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     }
     await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
     expect(await item.locator('.seat-grid .seat').first().evaluate((el) => getComputedStyle(el).borderRadius), 'Ô ghế phải nhận style Premium').toBe('9px');
+    await choThongBaoTuAn(page);
+
     await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
     await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }
@@ -1620,3 +1632,4 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });
+

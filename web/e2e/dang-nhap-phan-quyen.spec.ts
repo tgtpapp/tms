@@ -1643,6 +1643,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 12e. Audit các module còn lại trên mobile và desktop; chỉ kiểm tra giao diện, không sửa nghiệp vụ.
   const otherModules: [string, string][] = [
     ['Việc của tôi', 'viec-cua-toi'],
+    ['Lái xe & nhân viên', 'lai-xe-nhan-vien'],
     ['Hợp đồng', 'hop-dong'],
     ['Tuyến', 'tuyen'],
     ['Giám sát ATGT', 'giam-sat-atgt'],
@@ -1683,6 +1684,21 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       if (audit.cardRadius) expect(parseFloat(audit.cardRadius), `Thẻ ${ten} chưa nhận bo góc Premium`).toBeGreaterThanOrEqual(10);
       await choThongBaoTuAn(page);
       await page.screenshot({ path: `test-results/premium-module-${slug}-${w}.png` });
+      if (ten === 'Lái xe & nhân viên') {
+        for (const [tabName, selector, tabSlug] of [
+          ['Hợp đồng lao động', '.hd-bar', 'hop-dong-lao-dong'],
+          ['Bảng chấm công', '.cc-screen', 'bang-cham-cong'],
+        ] as const) {
+          const tab = page.getByRole('tab', { name: tabName, exact: true });
+          if (await tab.count()) {
+            await tab.click();
+            await expect(page.locator(selector)).toBeVisible({ timeout: 15000 });
+            const width = await page.evaluate(() => document.documentElement.scrollWidth);
+            expect(width, `Premium ${tabName} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+            await page.screenshot({ path: `test-results/premium-module-${tabSlug}-${w}.png` });
+          }
+        }
+      }
     }
   }
 

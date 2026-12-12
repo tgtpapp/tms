@@ -12,9 +12,10 @@ import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } f
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
 import { norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, type Parsed } from '../lib/scheduleImport';
+import { moveTimes, pairTimeChanges } from '../lib/vexereSync';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
-interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; vehicle_id: string | null; status: string;
+interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
   departed_at: string | null; edit_unlocked_at: string | null }
 interface Crew { trip_id: string; role: 'lai_xe_1' | 'lai_xe_2' | 'phu_xe'; staff_id: string; active: boolean }
 interface Veh { id: string; plate: string; is_active: boolean }
@@ -28,6 +29,8 @@ interface Row {
   curV: string; curE: string; same: boolean; ok: boolean; st: string; tone: 'ok' | 'warn' | 'bad' | 'muted';
   /** del: giờ không có tài xế → xóa (hủy) chuyến; reopen: chuyến đã xóa trước đó, nay có tài xế → khôi phục rồi cập nhật */
   del?: boolean; reopen?: Trip | null;
+  /** đổi giờ theo Vexere: chuyến cũ được dời sang giờ mới (giữ vé) thay vì tạo chuyến mới */
+  doiGio?: { trip: Trip; gio_cu: string };
 }
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -77,7 +80,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   useEffect(() => {
     if (!days.length) return;
     void (async () => {
-      const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id, status, departed_at, edit_unlocked_at')
+      const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, arrive_at, vehicle_id, status, departed_at, edit_unlocked_at')
         .in('service_date', days).in('status', ['mo', 'huy']);
       const all = (t.data ?? []) as Trip[];
       const list = all.filter((x) => x.status === 'mo');
@@ -164,9 +167,34 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
       return r;
     });
+    // Vexere đổi giờ (chưa có chuyến đúng giờ mới): ghép với chuyến cũ cùng tuyến / chiều để DỜI GIỜ, giữ vé.
+    // Chỉ ghép khi số dòng và số chuyến còn lại bằng nhau (lệch số lượng thì không đoán).
+    const exactIds = new Set(out.map((r) => r.trip?.id).filter(Boolean) as string[]);
+    const doiGio = pairTimeChanges({
+      items: P.items.map((x) => ({ ...x, ngay: x.ngay || day })),
+      trips: trips.map((t) => ({ ...t, direction: t.direction as 'di' | 've', status: t.status as 'mo' | 'huy' })),
+      resolveRoute: (tuyen) => resolveRoute(tuyen) as { id: string | null; dir: 'di' | 've' } | null,
+      exactTripIds: exactIds,
+    });
+    for (let i = 0; i < out.length; i++) {
+      const r = out[i]!;
+      if (r.trip || !r.ok || !r.route?.id) continue;
+      const t = doiGio.get(i);
+      if (!t) continue;
+      const tripGoc = trips.find((x) => x.id === t.id) ?? null;
+      r.trip = tripGoc;
+      r.doiGio = tripGoc ? { trip: tripGoc, gio_cu: hhmm(tripGoc.depart_at) } : undefined;
+      r.same = false;
+      r.ok = true;
+      r.tone = 'warn';
+      const khoa = !!(t.departed_at && !t.edit_unlocked_at);
+      r.st = `Vexere đổi giờ ${hhmm(t.depart_at)} → ${r.gio}: dời chuyến này (giữ vé)`
+        + (khoa ? ', chuyến đã xuất bến vẫn đổi theo Vexere' : '');
+    }
     // Chuyến của ngày này (tuyến có trong lịch dán) mà lịch dán không có, chưa xếp xe và lái xe (vd chuyến tự tạo theo lịch chạy):
     // xóa luôn để lịch trong app khớp đúng lịch Vexere. Chuyến đã xếp xe / lái, đã xuất bến, đã có vé / hàng thì giữ.
     const used = new Set(out.map((r) => r.trip?.id).filter(Boolean));
+    for (const r of out) if (r.doiGio) used.add(r.doiGio.trip.id);
     const keys = new Set(out.filter((r) => r.ngay === day && r.route?.id).map((r) => `${r.route!.id}|${r.route!.dir}`));
     for (const t of trips) {
       if (t.service_date !== day || used.has(t.id) || !keys.has(`${t.route_id}|${t.direction}`)) continue;
@@ -313,8 +341,16 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (plan.length) {
       setBusy(`Đang xếp xe + lái xe ${plan.length} chuyến…`);
       try {
+        // Vexere là chuẩn: gửi kèm GIỜ MỚI (kể cả chuyến đã qua giờ / đã khóa sửa — cờ nhập lịch cho phép)
+        // và p_scope = các tuyến đã đọc, để hàm SQL gỡ xe / lái đang chồng giờ ở chuyến khác cùng tuyến.
+        const doiGioTheoChuyen = new Map(sel.filter((r) => r.doiGio).map((r) => [r.doiGio!.trip.id, { ngay: r.ngay, gio: r.gio, trip: r.doiGio!.trip }]));
+        const rowsRpc = plan.map(({ trip_id, vehicle_id, driver1 }) => {
+          const dg = doiGioTheoChuyen.get(trip_id);
+          return dg ? { trip_id, vehicle_id, driver1, ...moveTimes(dg.trip, dg.ngay, dg.gio) } : { trip_id, vehicle_id, driver1 };
+        });
+        const scope = [...new Set(sel.map((r) => r.route?.id).filter(Boolean) as string[])];
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src });
+          { p_rows: rowsRpc, p_src: src, ...(scope.length ? { p_scope: scope } : {}) });
         for (const x of res) {
           const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }

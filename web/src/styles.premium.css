@@ -1664,6 +1664,13 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
 }
 
 
+/* Chừa vùng cuộn cuối trang để nút Hỏi AI không che nội dung cuối trên mobile. */
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] .main {
+    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+}
+
 /* Tránh nút Hỏi AI đè lên thanh điều hướng cố định trên điện thoại. */
 @media (max-width: 719px) {
   html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big) .ai-dock {
@@ -1678,4 +1685,27 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
   html[data-ui='premium'][data-experience='premium'] .ai-panel {
     max-height: calc(100dvh - 150px - env(safe-area-inset-bottom));
   }
+}
+
+
+/* Vé & Hàng: bỏ nền màu chuyển sắc trên thẻ chuyến, giữ nội dung và trạng thái. */
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc {
+  background: transparent;
+  border-color: var(--line);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-l,
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-r {
+  background: transparent;
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .vx-time {
+  color: var(--text);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.past .vx-time {
+  color: #dc2626;
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc:hover {
+  background: var(--surface-2);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.on {
+  border-color: var(--primary);
 }

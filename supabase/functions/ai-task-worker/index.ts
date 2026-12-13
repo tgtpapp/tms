@@ -141,6 +141,22 @@ Deno.serve(async (req) => {
 
     const secret = await loadTenantSecret(tenantId);
     if (!secret) throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng.');
+
+    // Re-authorize immediately before execution to catch capability/permission revocation
+    // that happened after the initial queue claim.
+    const { data: latestAuthorization, error: latestAuthorizationError } = await user.rpc('ai_task_worker_authorize', {
+      p_task: taskId,
+    });
+    if (latestAuthorizationError || !latestAuthorization) {
+      throw new ReaderError(403, 'Quyền thực thi đã thay đổi sau khi nhận nhiệm vụ.');
+    }
+    const latest = latestAuthorization as AuthorizedTask;
+    const originalCaps = [...(task.capabilities ?? [])].sort().join('|');
+    const latestCaps = [...(latest.capabilities ?? [])].sort().join('|');
+    if (latest.tenant_id !== tenantId || latest.agent_id !== task.agent_id || latestCaps !== originalCaps) {
+      throw new ReaderError(403, 'Phạm vi nghiệp vụ đã thay đổi; Worker không tiếp tục nhiệm vụ.');
+    }
+
     const { data: started, error: startError } = await service.rpc('ai_task_worker_start', {
       p_tenant: tenantId, p_task: taskId, p_token: claimToken,
     });

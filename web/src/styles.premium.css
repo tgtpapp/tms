@@ -1924,6 +1924,8 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs::-webkit-
 html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button {
   min-height: 42px;
   padding: 0 16px;
+  /* Chỉ dùng border-bottom, không dùng pseudo-element: tránh đụng ::before/::after
+     mà ứng dụng đã dùng cho nút, và vẫn đúng là "underline navigation". */
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -2429,6 +2431,14 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     letter-spacing: .1em;
     color: rgba(148, 163, 184, .75);
   }
+  /* Nút ghim: giữ luôn hiển thị. Nếu ẩn khi menu thu gọn (như CSS gốc) thì người dùng
+     không còn đường mở lại menu bằng bàn phím / con trỏ ngoài vùng rê chuột. */
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-pin {
+    display: inline-flex;
+    margin: 10px auto 6px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .side-brand { position: relative; padding: 16px 12px 10px; }
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-brand { padding: 14px 0 10px; }
   html[data-ui='premium'][data-experience='premium'] .side-nav {
     padding: 4px 8px 12px;
     scrollbar-width: none;                    /* ẩn thanh cuộn, vẫn cuộn được */
@@ -2446,42 +2456,16 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
   }
 }
 
-/* ---------- 22.1 Thu gọn: chỉ icon, tooltip khi rê chuột ----------
-   Ở chế độ thu gọn (.shell.unpinned, ≤1200px) nhãn bị ẩn. Dùng `title` sẵn có trên
-   nút để hiện tên chức năng; bổ sung tooltip CSS cho mục không có title. */
-@media (min-width: 900px) and (max-width: 1200px) {
+/* ---------- 22.1 Thu gọn: chỉ icon ----------
+   Nhãn menu bị ẩn khi thu gọn. Tên chức năng hiện nhờ `title` sẵn có trên nút (trình duyệt
+   tự hiện tooltip) — không sinh pseudo-element để tránh đụng ::before/::after của app. */
+@media (min-width: 900px) {
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar { background: #0f172a; }
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .side-link {
     justify-content: center;
     padding: 0;
+    overflow: hidden;
   }
-  /* Tooltip: hiện tên chức năng bên phải icon khi rê chuột mà menu đang thu gọn */
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-link::after {
-    content: attr(data-ten);
-    position: absolute;
-    left: calc(100% + 8px);
-    top: 50%;
-    transform: translateY(-50%) scale(.96);
-    padding: 5px 9px;
-    border-radius: 7px;
-    background: #0b1120;
-    color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, .12);
-    box-shadow: 0 6px 18px rgba(2, 6, 23, .45);
-    font-size: .76rem;
-    font-weight: 600;
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 120ms ease, transform 120ms ease;
-    z-index: 60;
-  }
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-link:hover::after,
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-link:focus-visible::after {
-    opacity: 1;
-    transform: translateY(-50%) scale(1);
-  }
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-link { overflow: visible; }
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .side-group-title { visibility: hidden; height: 10px; margin: 4px 0; }
 }
 

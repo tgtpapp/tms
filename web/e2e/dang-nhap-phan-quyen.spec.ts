@@ -1752,7 +1752,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
-  const classicButton = page.getByRole('button', { name: 'Classic · Giao diện hiện tại', exact: true });
+  const classicButton = page.getByRole('button', { name: /^Classic · Giao diện hiện tại/ });
   const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
   const measure = async () => page.evaluate(() => {
     // Đo đúng khung cấu trúc và card cài đặt, không lấy .card bất kỳ ở màn khác.
@@ -1989,7 +1989,9 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
     const on = document.querySelector<HTMLElement>('.side-link.on');
     const onIcon = on?.querySelector<HTMLElement>('.fi');
     const nav = document.querySelector<HTMLElement>('.side-nav');
-    const label = document.querySelector<HTMLElement>('.side-link > span');
+    // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
+    const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
+      .find((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none');
     const cs = (el: Element | null | undefined) => (el ? getComputedStyle(el) : null);
     return {
       iconBg: icon ? cs(icon)!.backgroundColor : '',
@@ -2083,11 +2085,16 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   const beforePreset = await page.locator('.ux-pre.on > b').first().textContent();
   const otherCard = page.locator('.ux-pre').nth(1);
   const otherName = await otherCard.locator('> b').textContent();
+  expect(otherName, 'Chọn nhầm thẻ đang được chọn sẵn').not.toBe(beforePreset);
   await otherCard.click();
   await expect(otherCard).toHaveClass(/on/);
+  await expect(otherCard).toHaveAttribute('aria-checked', 'true');
   expect(await page.locator('.ux-pre.on').count(), 'Chọn theme mới phải bỏ chọn theme cũ').toBe(1);
   expect(await page.locator('.ux-pre.on > b').first().textContent()).not.toBe(beforePreset);
-  await expect(page.getByText('Đã lưu giao diện', { exact: false })).toBeVisible().catch(() => undefined);
+  await choThongBaoTuAn(page);
+  // Trả về theme ban đầu để các bước sau (kể cả test hình học Classic) không bị lệch.
+  await page.locator('.ux-pre').first().click();
+  await choThongBaoTuAn(page);
 
   // ---- 5. Tải lại trang: cấu hình được giữ ----
   await page.reload();
@@ -2095,6 +2102,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await mo(page, 'Tài khoản của tôi');
   await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
+  await expect(page.locator('.ux-pre.on')).toHaveCount(1);
 
   // ---- 6. Light/Dark: chuyển bằng đúng control của ứng dụng ----
   const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -2115,13 +2123,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   });
   await page.locator('.ux-pre').first().focus();
   expect(focusRing.outlineStyle, 'Theme Card không có focus ring').not.toBe('none');
-  const hoverBg = await page.evaluate(() => {
-    const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
-    if (!link) return '';
-    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    return getComputedStyle(link).backgroundColor;
-  });
-  expect(hoverBg).toBeDefined();
+  // Hover thật (CSS :hover không kích hoạt bằng dispatchEvent)
+  const hoverLink = page.locator('.side-link:not(.on)').first();
+  await hoverLink.hover();
+  await page.waitForTimeout(180);
+  const hoverBg = await hoverLink.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(hoverBg.replace(/\s/g, ''), `Hover mục menu không đổi nền (đang ${hoverBg})`).not.toBe('rgba(0,0,0,0)');
 
   // ---- 8. Responsive: 4 → 2 → 1–2 cột; không tràn ngang ----
   const colsAt = async (w: number, h: number) => {
@@ -2183,24 +2190,35 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
 
   // ---- 9. Sidebar mở rộng/thu gọn + tooltip khi thu gọn ----
   await page.setViewportSize({ width: 1366, height: 900 });
+  await page.waitForTimeout(200);
   const toggle = page.locator('.side-pin');
-  if (await toggle.count()) {
-    await toggle.click();
-    await page.waitForTimeout(300);
-    const collapsed = await page.evaluate(() => ({
-      unpinned: document.querySelector('.shell')?.classList.contains('unpinned') ?? false,
-      tooltipLabel: document.querySelector<HTMLElement>('.side-link')?.dataset.ten ?? '',
-      hasTooltipContent: !!getComputedStyle(document.querySelector<HTMLElement>('.side-link')!, '::after').content,
-    }));
-    if (collapsed.unpinned) {
-      expect(collapsed.tooltipLabel.length, 'Mục menu thiếu tên cho tooltip khi thu gọn').toBeGreaterThan(1);
-      expect(collapsed.hasTooltipContent, 'Không sinh tooltip khi thu gọn').toBe(true);
-    }
-    await shot('premium-collapsed');
-    await toggle.click();
-    await page.waitForTimeout(250);
-  }
+  await expect(toggle, 'Không thấy nút ghim menu').toBeVisible();
+  await toggle.click();
+  await page.waitForTimeout(320);
+  const collapsed = await page.evaluate(() => {
+    const shell = document.querySelector('.shell');
+    const link = document.querySelector<HTMLElement>('.side-link');
+    const pin = document.querySelector<HTMLElement>('.side-pin');
+    return {
+      unpinned: shell?.classList.contains('unpinned') ?? false,
+      tooltipLabel: link?.dataset.ten ?? '',
+      tooltipTitle: link?.getAttribute('title') ?? '',
+      pinVisible: pin ? getComputedStyle(pin).display !== 'none' : false,
+    };
+  });
+  expect(collapsed.unpinned, 'Bấm ghim nhưng menu không thu gọn').toBe(true);
+  expect(collapsed.tooltipLabel.length, 'Mục menu thiếu tên cho tooltip khi thu gọn').toBeGreaterThan(1);
+  // Có tên chức năng cho tooltip: qua data-ten (dựng tooltip) hoặc title sẵn có của nút
+  expect((collapsed.tooltipTitle || collapsed.tooltipLabel).length, 'Không có tên chức năng cho tooltip').toBeGreaterThan(1);
+  expect(collapsed.pinVisible, 'Nút ghim bị ẩn khi thu gọn ⇒ không mở lại được').toBe(true);
+  await shot('premium-collapsed');
+  // Mở lại: rê chuột vào thanh bên rồi bấm ghim
+  await page.locator('.sidebar').hover();
+  await page.waitForTimeout(260);
+  await toggle.click();
+  await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.querySelector('.shell')?.classList.contains('unpinned')), 'Không mở lại được sidebar').toBe(false);
+  await page.mouse.move(640, 400);
 
   // ---- 10. Không hồi quy Classic: đổi về Classic, hình thức cũ trở lại ----
   await page.getByRole('button', { name: /Classic · Giao diện hiện tại/ }).click();

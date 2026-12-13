@@ -237,14 +237,19 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_count integer;
 begin
-  update public.ai_tasks
+  update public.ai_tasks t
      set execution_state = 'running', status = 'dang_chay',
-         progress = greatest(coalesce(progress, 0), 5),
-         started_at = coalesce(started_at, now()),
+         progress = greatest(coalesce(t.progress, 0), 5),
+         started_at = coalesce(t.started_at, now()),
          last_heartbeat_at = now(), lease_expires_at = now() + interval '90 seconds'
-   where tenant_id = p_tenant and id = p_task
-     and execution_state = 'claimed' and claim_token = p_token
-     and lease_expires_at > now() and status <> 'huy';
+   where t.tenant_id = p_tenant and t.id = p_task
+     and t.execution_state = 'claimed' and t.claim_token = p_token
+     and t.lease_expires_at > now() and t.status <> 'huy'
+     and exists (
+       select 1 from public.ai_agents a
+        where a.tenant_id = p_tenant and a.id = t.agent_id
+          and a.status = 'hoat_dong' and a.revoked_at is null
+     );
   get diagnostics v_count = row_count;
   if v_count <> 1 then return false; end if;
   insert into public.ai_activity_log (tenant_id, task_id, level, message)
@@ -264,12 +269,17 @@ begin
   if p_progress is null or p_progress not between 1 and 99 then
     raise exception 'Tiến độ Worker không hợp lệ' using errcode = '22023';
   end if;
-  update public.ai_tasks
-     set progress = greatest(coalesce(progress, 0), p_progress),
+  update public.ai_tasks t
+     set progress = greatest(coalesce(t.progress, 0), p_progress),
          last_heartbeat_at = now(), lease_expires_at = now() + interval '90 seconds'
-   where tenant_id = p_tenant and id = p_task
-     and execution_state = 'running' and claim_token = p_token
-     and lease_expires_at > now() and status <> 'huy';
+   where t.tenant_id = p_tenant and t.id = p_task
+     and t.execution_state = 'running' and t.claim_token = p_token
+     and t.lease_expires_at > now() and t.status <> 'huy'
+     and exists (
+       select 1 from public.ai_agents a
+        where a.tenant_id = p_tenant and a.id = t.agent_id
+          and a.status = 'hoat_dong' and a.revoked_at is null
+     );
   get diagnostics v_count = row_count;
   return v_count = 1;
 end;
@@ -300,6 +310,11 @@ begin
    where t.tenant_id = p_tenant and t.id = p_task
      and t.execution_state = 'running' and t.claim_token = p_token
      and t.lease_expires_at > now()
+     and exists (
+       select 1 from public.ai_agents a
+        where a.tenant_id = p_tenant and a.id = t.agent_id
+          and a.status = 'hoat_dong' and a.revoked_at is null
+     )
    for update;
   if not found then
     raise exception 'Claim đã hết hạn, bị hủy hoặc đã được Worker khác tiếp nhận'

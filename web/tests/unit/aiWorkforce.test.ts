@@ -100,3 +100,13 @@ test('không có khóa bí mật nào trong lớp dữ liệu', async () => {
   assert.doesNotMatch(src, /service_role|SERVICE_ROLE_KEY/, 'không được dùng khóa service_role ở client');
   assert.doesNotMatch(src, /sk-[A-Za-z0-9]{20,}/);
 });
+
+
+test('quyền quản lý AI Workforce dùng mã ai.agent.edit đồng bộ backend', async () => {
+  const { capabilitiesFrom } = await import('../../src/lib/aiWorkforceLogic.ts');
+  const requested: string[] = [];
+  const caps = capabilitiesFrom((perm) => { requested.push(perm); return perm === 'ai.agent.edit'; });
+  assert.ok(requested.includes('ai.agent.edit'));
+  assert.ok(!requested.includes('ai.agent.manage'));
+  assert.equal(caps.manage, true);
+});

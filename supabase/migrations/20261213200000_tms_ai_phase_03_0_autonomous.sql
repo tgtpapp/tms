@@ -399,17 +399,37 @@ language plpgsql stable security definer set search_path = ''
 as $$
 begin
   if p_detector = 'bao_duong_qua_han' then
-    -- Xe đã chạy quá ngưỡng km kể từ lần bảo dưỡng gần nhất (dữ liệu thật)
+    -- Xe đã chạy quá ngưỡng km kể từ lần bảo dưỡng GẦN NHẤT (dữ liệu thật).
+    -- KHÔNG dùng public.vehicle_maintenance() vì hàm đó lọc theo app.current_tenant_id()
+    -- của PHIÊN, sai khi giám sát chạy cho nhà xe khác hoặc chạy nền.
     return query
-      select 'vehicle'::text, m.vehicle_id,
+      with lan_cuoi as (
+        select r.tenant_id, r.vehicle_id, r.repaired_on, r.odo_km, r.code,
+               row_number() over (partition by r.tenant_id, r.vehicle_id
+                                  order by r.repaired_on desc, r.created_at desc) as rn
+          from public.repair_orders r
+         where r.tenant_id = p_tenant and r.kind = 'bao_duong'
+      ),
+      km_da_chay as (
+        select k.vehicle_id, sum(k.km) as km
+          from public.vehicle_km k
+          join lan_cuoi l on l.tenant_id = k.tenant_id and l.vehicle_id = k.vehicle_id
+                         and l.rn = 1
+         where k.tenant_id = p_tenant and k.run_date > l.repaired_on
+         group by k.vehicle_id
+      )
+      select 'vehicle'::text, v.id,
              format('Xe %s đã chạy %s km kể từ lần bảo dưỡng cuối (%s)',
-                    v.plate, round(m.km_since)::text, coalesce(m.last_on::text, 'chưa có')),
-             jsonb_build_object('km_since', m.km_since, 'last_on', m.last_on,
-                                'last_odo', m.last_odo, 'nguong_km', p_threshold),
+                    v.plate, round(coalesce(km.km, 0))::text, coalesce(l.repaired_on::text, 'chưa có')),
+             jsonb_build_object('km_since', coalesce(km.km, 0), 'last_on', l.repaired_on,
+                                'last_odo', l.odo_km, 'nguong_km', p_threshold),
              'Lên kế hoạch bảo dưỡng cho xe này'::text
-        from public.vehicle_maintenance() m
-        join public.vehicles v on v.tenant_id = p_tenant and v.id = m.vehicle_id
-       where m.km_since is not null and m.km_since >= p_threshold;
+        from lan_cuoi l
+        join public.vehicles v on v.tenant_id = l.tenant_id and v.id = l.vehicle_id
+        left join km_da_chay km on km.vehicle_id = l.vehicle_id
+       where l.rn = 1
+         and v.is_active and v.retired_on is null
+         and coalesce(km.km, 0) >= p_threshold;
   elsif p_detector = 'giay_to_sap_het_han' then
     -- Giấy tờ của xe còn hiệu lực và sắp hết hạn trong ngưỡng ngày
     return query
@@ -436,7 +456,7 @@ begin
         left join lateral (
           select max(k.run_date) as ngay from public.vehicle_km k
            where k.tenant_id = v.tenant_id and k.vehicle_id = v.id) last_km on true
-       where v.tenant_id = p_tenant and v.is_active
+       where v.tenant_id = p_tenant and v.is_active and v.retired_on is null
          and (last_km.ngay is null or last_km.ngay < current_date - p_threshold);
   elsif p_detector = 'chuyen_thieu_xe_lai' then
     -- Chuyến đã lên lịch trong ngưỡng ngày nhưng thiếu xe hoặc thiếu lái.

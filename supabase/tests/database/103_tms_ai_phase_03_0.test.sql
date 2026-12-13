@@ -37,6 +37,12 @@ select t.id, '51B-30002', vt.id from public.tenants t
   join public.vehicle_types vt on vt.tenant_id = t.id and vt.code = 'T30'
  where t.code = 'p30-a';
 
+-- Lần bảo dưỡng gần nhất của xe 1: cách đây 10 ngày ⇒ km sau mốc này là km_since
+insert into public.repair_orders (tenant_id, code, vehicle_id, repaired_on, odo_km, kind, workshop)
+select t.id, 'PSX310001', v.id, current_date - 10, 100000, 'bao_duong', 'Gara kiểm thử'
+  from public.tenants t join public.vehicles v on v.tenant_id = t.id and v.plate = '51B-30001'
+ where t.code = 'p30-a';
+
 -- Xe 1 chạy nhiều km (để cảnh báo bảo dưỡng), xe 2 không chạy (để cảnh báo không chạy)
 insert into public.vehicle_km (tenant_id, vehicle_id, run_date, km)
 select t.id, v.id, current_date - 1, 900

@@ -1805,3 +1805,156 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });
+
+// =====================================================================
+// Bố cục Premium desktop: đo DIỆN TÍCH THẬT ở 4 cỡ màn hình.
+// Chạy ở đây (cuối kịch bản) vì đã có dữ liệu thật + đã đăng nhập; spec riêng sẽ chạy
+// trước bước khởi tạo hệ thống và luôn thấy màn "Khởi tạo".
+// Không kiểm "CSS không lỗi" — kiểm bằng số đo và chụp ảnh làm bằng chứng.
+// =====================================================================
+test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/1600/1920', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await login(page, '0901000001', 'chu123');
+
+  const sizes = [
+    { w: 1366, h: 768, ten: '1366x768' },
+    { w: 1440, h: 900, ten: '1440x900' },
+    { w: 1600, h: 900, ten: '1600x900' },
+    { w: 1920, h: 1080, ten: '1920x1080' },
+  ];
+
+  /** Đo mức dùng bề rộng: khung nội dung so với vùng còn lại sau sidebar. */
+  async function measureUse() {
+    return page.evaluate(() => {
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      const box = (el: HTMLElement | null) => (el ? el.getBoundingClientRect() : null);
+      const main = box(q('.main'));
+      const content = box(q('.content'));
+      const avail = main ? main.width : window.innerWidth;
+      const nested = [...document.querySelectorAll<HTMLElement>('.content *')]
+        .filter((el) => {
+          const s = getComputedStyle(el);
+          return ((s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 8)
+            || ((s.overflowX === 'auto' || s.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 8);
+        })
+        .map((el) => String(el.className || el.tagName)).slice(0, 6);
+      return {
+        contentW: content ? Math.round(content.width) : 0,
+        availW: Math.round(avail),
+        ratio: content && avail > 0 ? content.width / avail : 0,
+        gutterL: content && main ? Math.round(content.left - main.left) : 0,
+        gutterR: content && main ? Math.round(main.right - content.right) : 0,
+        nested,
+      };
+    });
+  }
+
+  // Bật Premium bằng đúng cơ chế của ứng dụng (Tài khoản của tôi → Giao diện).
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  const premiumBtn = page.getByRole('button', { name: /Premium/i }).first();
+  await premiumBtn.click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 }).not.toBe('');
+
+  // ---- 1. Khung nội dung chung: không bó hẹp giữa màn hình ----
+  const widthReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(200);
+    const m = await measureUse();
+    widthReport[ten] = m;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Trang bị đẩy ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Khung nội dung chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng khả dụng ở ${ten} (${m.contentW}/${m.availW}px)`).toBeGreaterThan(0.88);
+    const waste = (m.gutterL + m.gutterR) / Math.max(1, m.availW);
+    expect(waste, `Lãng phí ${(waste * 100).toFixed(1)}% bề rộng ở ${ten} (trái ${m.gutterL}px, phải ${m.gutterR}px)`).toBeLessThanOrEqual(0.12);
+    if (w === 1920) expect(m.contentW, 'Khung ở 1920px phải rộng hơn hẳn 1320px cũ').toBeGreaterThan(1400);
+    await page.screenshot({ path: `test-results/premium-bocuc-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do be rong:', JSON.stringify(widthReport));
+
+  // ---- 2. Dashboard: KPI thành hàng, vùng phân tích + cảnh báo chia cột ----
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mo(page, 'Tổng quan');
+  await expect(page.locator('.tms-db')).toBeVisible();
+  const dashReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(240);
+    const m = await measureUse();
+    const d = await page.evaluate(() => {
+      const kpis = document.querySelector<HTMLElement>('.tms-db-kpis');
+      const grid = document.querySelector<HTMLElement>('.tms-db-grid');
+      const root = document.querySelector<HTMLElement>('.tms-db');
+      const cards = [...document.querySelectorAll<HTMLElement>('.tms-db-kpi')].map((c) => Math.round(c.getBoundingClientRect().width));
+      return {
+        width: root ? Math.round(root.getBoundingClientRect().width) : 0,
+        kpiCols: kpis ? getComputedStyle(kpis).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        kpiWidths: cards,
+        gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+      };
+    });
+    dashReport[ten] = { ...m, ...d };
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Dashboard tràn ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Dashboard chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng ở ${ten}`).toBeGreaterThan(0.88);
+    expect(d.kpiCols, `KPI chỉ có ${d.kpiCols} cột ở ${ten}`).toBeGreaterThanOrEqual(4);
+    for (const cw of d.kpiWidths) {
+      expect(cw, `Thẻ KPI hẹp bất thường ở ${ten}: ${cw}px`).toBeGreaterThanOrEqual(120);
+      expect(cw, `Thẻ KPI dài bất thường ở ${ten}: ${cw}px`).toBeLessThan(d.width * 0.62);
+    }
+    if (w >= 1180) expect(d.gridCols, `Vùng phân tích không chia 2 cột ở ${ten}`).toBeGreaterThanOrEqual(2);
+    await page.screenshot({ path: `test-results/dashboard-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do Dashboard:', JSON.stringify(dashReport));
+
+  // ---- 3. Điều hành: bảng xếp chuyến dùng hết khung, chỉ một vùng cuộn ----
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mo(page, 'Điều hành');
+  await expect(page.getByRole('heading', { name: /Chuyến ngày/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Dạng bảng', exact: true }).click();
+  await expect(page.locator('.dh-grid')).toBeVisible();
+
+  const boardReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(240);
+    const m = await measureUse();
+    const b = await page.evaluate(() => {
+      const wrap = document.querySelector<HTMLElement>('.dh-grid-wrap');
+      const grid = document.querySelector<HTMLElement>('.dh-grid');
+      if (!wrap || !grid) return null;
+      return {
+        wrapW: Math.round(wrap.getBoundingClientRect().width),
+        gridW: Math.round(grid.getBoundingClientRect().width),
+        rows: grid.querySelectorAll('tbody tr').length,
+        canScrollY: wrap.scrollHeight > wrap.clientHeight + 8,
+        wrapOverflowY: getComputedStyle(wrap).overflowY,
+        stickyHead: getComputedStyle(grid.querySelector('thead th')!).position,
+      };
+    });
+    boardReport[ten] = { ...m, board: b };
+    expect(b, `Không đo được bảng xếp chuyến ở ${ten}`).not.toBeNull();
+    if (!b) continue;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Điều hành tràn ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Điều hành chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng ở ${ten}`).toBeGreaterThan(0.9);
+    if (w >= 1200) {
+      expect(b.gridW, `Bảng hẹp hơn khung ở ${ten}: ${b.gridW}/${b.wrapW}px`).toBeGreaterThanOrEqual(b.wrapW - 4);
+      expect(b.gridW).toBeLessThanOrEqual(b.wrapW + 4);
+      expect(b.stickyHead, `Tiêu đề cột không dính ở ${ten}`).toBe('sticky');
+    }
+    if (b.rows > 8 && b.canScrollY) {
+      expect(b.wrapOverflowY, 'Vùng cuộn bảng phải là auto').toMatch(/auto|scroll/);
+      const inner = m.nested.filter((c) => !/dh-grid-wrap|dh-rail|table-wrap/.test(c));
+      expect(inner, `Có thanh cuộn lồng ngoài bảng ở ${ten}: ${inner.join(', ')}`).toEqual([]);
+    }
+    await page.screenshot({ path: `test-results/dieu-hanh-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do Dieu hanh:', JSON.stringify(boardReport));
+
+  // Trả lại Classic để các bước sau không bị ảnh hưởng.
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('button', { name: /Classic/i }).first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+});

@@ -2130,12 +2130,15 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
 
   // ---- 6. Light/Dark: chuyển bằng đúng control của ứng dụng ----
   const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await page.getByRole('radio', { name: /Tối/ }).click();
+  // Nhắm đúng nhóm "Chế độ hiển thị": theme card cũng là role=radio và vài tên chứa "Tối"
+  // (vd "Than chì · Tối giản, nền tối") nên /Tối/ sẽ khớp 2 phần tử → strict mode lỗi.
+  const modeGroup = page.getByRole('radiogroup', { name: 'Chế độ hiển thị' });
+  await modeGroup.getByRole('radio', { name: /Tối/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bgDark, 'Dark Mode không đổi nền').not.toBe(bgLight);
   await shot('premium-dark');
-  await page.getByRole('radio', { name: /Sáng/ }).click();
+  await modeGroup.getByRole('radio', { name: /Sáng/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
 
   // ---- 7. Hover / focus / active ----

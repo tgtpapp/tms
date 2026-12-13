@@ -59,7 +59,7 @@ insert into public.ai_tasks (id, tenant_id, agent_id, title, status, created_by)
   ('20000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code='ai-test-b'), '10000000-0000-0000-0000-0000000000b1', 'Task B', 'cho_giao', '00000000-0000-0000-0000-0000000000c1');
 insert into public.ai_approvals (id, tenant_id, agent_id, task_id, action, requested_by) values
   ('30000000-0000-0000-0000-0000000000a1', (select id from public.tenants where code='ai-test-a'), '10000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-0000000000a1', 'Self approval test', '00000000-0000-0000-0000-0000000000b1'),
-  ('30000000-0000-0000-0000-0000000000a2', (select id from public.tenants where code='ai-test-a'), '10000000-0000-0000-0000-0000000000a1', null, 'Approval by another user', '00000000-0000-0000-0000-0000000000b2'),
+  ('30000000-0000-0000-0000-0000000000a2', (select id from public.tenants where code='ai-test-a'), '10000000-0000-0000-0000-0000000000a1', null, 'Approval by another user', '00000000-0000-0000-0000-0000000000b1'),
   ('30000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code='ai-test-b'), '10000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-0000000000b1', 'Tenant B approval', '00000000-0000-0000-0000-0000000000c1');
 insert into public.ai_activity_log (tenant_id, agent_id, task_id, message, actor_id)
 values ((select id from public.tenants where code='ai-test-a'), '10000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-0000000000a1', 'Seed activity A', '00000000-0000-0000-0000-0000000000b1');

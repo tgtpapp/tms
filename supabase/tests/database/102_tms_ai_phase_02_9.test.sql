@@ -127,11 +127,7 @@ select lives_ok(
        1, 'Giới hạn giờ lái', 'Không xếp lái quá 10 giờ trong 24 giờ liên tục.') $$,
   'Thêm được đoạn văn thứ hai');
 
--- Tài liệu thật sự KHÔNG có nội dung (content rỗng, chưa có đoạn văn)
-select lives_ok(
-  $$ select public.ai_kb_document_create('tai-lieu-rong', 'Tài liệu chưa có nội dung',
-       'quy_dinh_noi_bo', 'tham_khao') $$,
-  'Tạo được tài liệu chưa có nội dung ở trạng thái nháp');
+-- Tài liệu 'tai-lieu-rong' đã tạo ở mục 2 (content rỗng, chưa có đoạn văn)
 select throws_ok(
   $$ select public.ai_kb_document_publish((select id from public.ai_kb_documents where code = 'tai-lieu-rong')) $$,
   '22023', null, 'Không xuất bản được tài liệu chưa có nội dung');

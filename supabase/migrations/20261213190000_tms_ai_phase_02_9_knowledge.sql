@@ -324,7 +324,9 @@ create policy ai_kb_access_log_select on public.ai_kb_access_log for select to a
 -- ---------------------------------------------------------------------
 create function public.ai_kb_search(p_query text, p_limit int default 20)
 returns jsonb
-language plpgsql stable security definer set search_path = ''
+-- volatile vì hàm GHI lịch sử truy cập (ai_kb_access_log) ở cuối mỗi lần tìm.
+-- Khai báo stable sẽ bị PostgreSQL chặn: 'INSERT is not allowed in a non-volatile function'.
+language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_tenant uuid := app.current_tenant_id();

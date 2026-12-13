@@ -161,12 +161,15 @@ Deno.serve(async (req) => {
       p_tenant: tenantId, p_task: taskId, p_token: claimToken,
     });
     if (startError || started !== true) {
-      throw new ReaderError(409, 'Lease thực thi đã hết hạn hoặc nhiệm vụ đã bị dừng.');
+      throw new ReaderError(503, 'Lease thực thi đã hết hạn hoặc agent đang tạm dừng; nhiệm vụ sẽ được thử lại.');
     }
 
-    await service.rpc('ai_task_worker_heartbeat', {
+    const { data: initialHeartbeat, error: initialHeartbeatError } = await service.rpc('ai_task_worker_heartbeat', {
       p_tenant: tenantId, p_task: taskId, p_token: claimToken, p_progress: 20,
     });
+    if (initialHeartbeatError || initialHeartbeat !== true) {
+      throw new ReaderError(503, 'Worker mất lease trước khi nạp dữ liệu; nhiệm vụ sẽ được thử lại.');
+    }
 
     const readCapabilities = capabilities.filter((cap) => cap.chi_doc);
     const readPermissions = [...new Set(readCapabilities
@@ -175,6 +178,13 @@ Deno.serve(async (req) => {
     const trustedData = readPermissions.length
       ? await loadAiBusinessContext(user, task.task_title, readPermissions)
       : 'Nhân viên AI không được cấp quyền đọc dữ liệu nghiệp vụ cho nhiệm vụ này. Không suy đoán hoặc tiết lộ dữ liệu.';
+
+    const { data: contextHeartbeat, error: contextHeartbeatError } = await service.rpc('ai_task_worker_heartbeat', {
+      p_tenant: tenantId, p_task: taskId, p_token: claimToken, p_progress: 40,
+    });
+    if (contextHeartbeatError || contextHeartbeat !== true) {
+      throw new ReaderError(503, 'Worker mất lease sau khi nạp dữ liệu; nhiệm vụ sẽ được thử lại.');
+    }
 
     const writeCapabilities = capabilities.filter((cap) => !cap.chi_doc);
     const requiresApproval = writeCapabilities.length > 0 || ACTION_INTENT.test(task.task_title);
@@ -235,7 +245,7 @@ Deno.serve(async (req) => {
       p_approval_impact: approvalImpact,
     });
     if (completeError || !(completed as { succeeded?: boolean } | null)?.succeeded) {
-      throw new ReaderError(409, 'Không thể ghi kết quả vì lease đã hết hạn hoặc nhiệm vụ đã bị dừng.');
+      throw new ReaderError(503, 'Không thể ghi kết quả do lease hết hạn hoặc agent đã tạm dừng; nhiệm vụ sẽ được thử lại.');
     }
     claimToken = '';
     return json(200, { ok: true, task_id: taskId, result: resultPayload, approval_id: (completed as { approval_id?: string }).approval_id ?? null });

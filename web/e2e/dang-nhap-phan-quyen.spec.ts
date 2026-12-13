@@ -2114,9 +2114,6 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(await page.locator('.ux-pre.on').count(), 'Chọn theme mới phải bỏ chọn theme cũ').toBe(1);
   expect(await page.locator('.ux-pre.on > b').first().textContent()).not.toBe(beforePreset);
   await choThongBaoTuAn(page);
-  // Trả về theme ban đầu để các bước sau (kể cả test hình học Classic) không bị lệch.
-  await page.locator('.ux-pre').first().click();
-  await choThongBaoTuAn(page);
 
   // ---- 5. Tải lại trang: cấu hình được giữ ----
   await page.reload();
@@ -2125,6 +2122,11 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
   await expect(page.locator('.ux-pre.on')).toHaveCount(1);
+  // Trả về theme ban đầu ĐÚNG LÚC NÀY (sau khi đã kiểm việc lưu) để test hình học
+  // Classic chạy sau không bị lệch vì theme khác.
+  await page.locator('.ux-pre', { hasText: beforePreset ?? '' }).first().click();
+  await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(beforePreset));
+  await choThongBaoTuAn(page);
 
   // ---- 6. Light/Dark: chuyển bằng đúng control của ứng dụng ----
   const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

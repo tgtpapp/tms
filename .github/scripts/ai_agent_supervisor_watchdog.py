@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 API = "https://api.github.com"
 TOKEN = os.environ["GITHUB_TOKEN"]
 REPO = os.environ["GITHUB_REPOSITORY"]
-SELF_CHECK = "TMS AI Agent Supervisor Watchdog"
+SELF_CHECK_NAMES = ("TMS AI Agent Supervisor Watchdog", "Inspect open agent work")
 
 def api(path):
     request = urllib.request.Request(API + path, headers={
@@ -22,6 +22,9 @@ def api(path):
         detail = exc.read(500).decode("utf-8", "replace")
         raise RuntimeError(f"GitHub API {path} returned HTTP {exc.code}: {detail}") from exc
 
+def is_self_check(name):
+    return any(marker.casefold() in (name or "").casefold() for marker in SELF_CHECK_NAMES)
+
 def latest_by(items, key, timestamp):
     """Keep the newest attempt for each check/status context, ignoring stale attempts."""
     latest = {}
@@ -35,15 +38,15 @@ def latest_by(items, key, timestamp):
     return [entry[1] for entry in latest.values()]
 
 def evaluate_health(check_runs, statuses, combined_state):
-    # Exclude this watchdog itself: otherwise its in-progress/failure state
-    # makes every PR look unhealthy, including the PR that contains this fix.
+    # Exclude this watchdog job and its status context. Otherwise its own
+    # in-progress/failure result makes every PR appear unhealthy.
     relevant_checks = [
         x for x in latest_by(check_runs, "name", "started_at")
-        if x.get("name") != SELF_CHECK
+        if not is_self_check(x.get("name"))
     ]
     relevant_statuses = [
         x for x in latest_by(statuses, "context", "updated_at")
-        if x.get("context") != SELF_CHECK
+        if not is_self_check(x.get("context"))
     ]
     states = [x.get("conclusion") or x.get("status") for x in relevant_checks]
     status_states = [x.get("state") for x in relevant_statuses]

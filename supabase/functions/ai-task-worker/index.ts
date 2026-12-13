@@ -36,7 +36,7 @@ type Claim = {
   max_attempts?: number;
 };
 
-const ACTION_INTENT = /\b(thực hiện|cập nhật|sửa|xóa|xoá|hủy|huỷ|điều phối|xếp xe|gửi|thanh toán|tạo|ghi nhận|phê duyệt|thay đổi|lưu|chốt)\b/i;
+const ACTION_INTENT = /(thực hiện|cập nhật|sửa|xóa|xoá|hủy|huỷ|điều phối|xếp xe|gửi|thanh toán|tạo|ghi nhận|phê duyệt|thay đổi|lưu|chốt)/i;
 
 function safeError(error: unknown): { message: string; retryable: boolean } {
   if (error instanceof ReaderError) {

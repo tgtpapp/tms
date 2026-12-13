@@ -1852,10 +1852,15 @@ html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.on {
      - và màn Cài đặt đó ở Giao diện Classic vẫn giữ nguyên như cũ.
    Không đổi bất kỳ logic JS/TS nào: chỉ CSS + vài lớp bọc/aria.
    ===================================================================== */
-html[data-ui='premium'][data-experience='premium'] .ux-page {
+/* Token khai báo trên .content:has(> .ux-page) — tức tổ tiên chung của CẢ khung nội dung
+   và thanh tab (thanh tab là ANH EM của .ux-page, không phải con). Nếu khai báo trên
+   .ux-page thì var(--ux-accent) trong quy tắc của thanh tab không giải được. */
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) {
   --ux-accent: #059669;              /* màu nhấn của trang cài đặt */
   --ux-ink: #0f172a;
   --ux-line: color-mix(in srgb, var(--line) 78%, transparent);
+}
+html[data-ui='premium'][data-experience='premium'] .ux-page {
   max-width: 1100px;
   margin-inline: auto;
   display: flex;

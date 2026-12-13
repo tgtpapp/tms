@@ -1,0 +1,256 @@
+-- =====================================================================
+-- TMS AI – PHASE 03.0 behavior tests (pgTAP)
+-- Giám sát tự động: quy tắc có ngưỡng, cảnh báo từ dữ liệu THẬT, chống trùng,
+-- dừng khẩn cấp, phân quyền, cách ly nhà xe, không ghi dữ liệu nghiệp vụ.
+-- =====================================================================
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000a1', 'p30@test.local'),
+  ('00000000-0000-0000-0000-0000000000b1', 'owner-a30@test.local'),
+  ('00000000-0000-0000-0000-0000000000b2', 'viewer-a30@test.local'),
+  ('00000000-0000-0000-0000-0000000000c1', 'owner-b30@test.local');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo hệ thống');
+select lives_ok($$ select public.create_tenant('p30-a', 'Nhà xe A 03.0') $$, 'Tạo nhà xe A');
+select lives_ok($$ select public.create_tenant('p30-b', 'Nhà xe B 03.0') $$, 'Tạo nhà xe B');
+reset role;
+
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'p30-a'), '0900003001', 'Chủ A', 'owner') $$, 'Chủ A');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'p30-b'), '0900003002', 'Chủ B', 'owner') $$, 'Chủ B');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select id from public.tenants where code = 'p30-a'), '0900003003', 'Xem A', 'driver') $$, 'Nhân viên xem A');
+
+-- ------------------------------------------------------------------ Dữ liệu nghiệp vụ THẬT để giám sát có cái phát hiện
+set local role service_role;
+insert into public.vehicle_types (tenant_id, code, name, reg_seats, reg_berths)
+select id, 'T30', 'Xe 30 chỗ kiểm thử', 30, 0 from public.tenants where code = 'p30-a';
+insert into public.vehicles (tenant_id, plate, vehicle_type_id)
+select t.id, '51B-30001', vt.id from public.tenants t
+  join public.vehicle_types vt on vt.tenant_id = t.id and vt.code = 'T30'
+ where t.code = 'p30-a';
+insert into public.vehicles (tenant_id, plate, vehicle_type_id)
+select t.id, '51B-30002', vt.id from public.tenants t
+  join public.vehicle_types vt on vt.tenant_id = t.id and vt.code = 'T30'
+ where t.code = 'p30-a';
+
+-- Xe 1 chạy nhiều km (để cảnh báo bảo dưỡng), xe 2 không chạy (để cảnh báo không chạy)
+insert into public.vehicle_km (tenant_id, vehicle_id, run_date, km)
+select t.id, v.id, current_date - 1, 900
+  from public.tenants t join public.vehicles v on v.tenant_id = t.id and v.plate = '51B-30001'
+ where t.code = 'p30-a';
+insert into public.vehicle_km (tenant_id, vehicle_id, run_date, km)
+select t.id, v.id, current_date, 900
+  from public.tenants t join public.vehicles v on v.tenant_id = t.id and v.plate = '51B-30001'
+ where t.code = 'p30-a';
+reset role;
+
+-- ------------------------------------------------------------------ 1. Cấu trúc & mặc định từ chối
+select has_table('public', 'ai_ops_rules', 'Bảng quy tắc giám sát tồn tại');
+select has_table('public', 'ai_ops_alerts', 'Bảng cảnh báo tồn tại');
+select has_table('public', 'ai_ops_settings', 'Bảng cấu hình giám sát tồn tại');
+select has_table('public', 'ai_ops_runs', 'Bảng lịch sử chạy tồn tại');
+select is((select relrowsecurity from pg_class where oid = 'public.ai_ops_alerts'::regclass), true, 'RLS bật trên cảnh báo');
+select ok(not has_table_privilege('authenticated', 'public.ai_ops_rules', 'INSERT')
+      and not has_table_privilege('authenticated', 'public.ai_ops_alerts', 'INSERT')
+      and not has_table_privilege('authenticated', 'public.ai_ops_alerts', 'UPDATE'),
+  'Trình duyệt không ghi trực tiếp được quy tắc / cảnh báo');
+select ok(not has_table_privilege('anon', 'public.ai_ops_alerts', 'SELECT'),
+  'anon không đọc được cảnh báo');
+select ok(not has_function_privilege('anon', 'public.ai_ops_run(uuid,boolean)', 'EXECUTE'),
+  'anon không chạy được giám sát');
+select is(
+  (select array(select rp.permission_code from public.role_permissions rp
+                 join public.roles r on r.tenant_id = rp.tenant_id and r.id = rp.role_id
+                where rp.permission_code like 'ai.ops.%' and r.code not in ('owner','admin'))),
+  '{}'::text[], 'Ba mã quyền ai.ops.* chỉ cấp cho owner/admin');
+
+-- ------------------------------------------------------------------ 2. Quản lý quy tắc
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+
+select lives_ok(
+  $$ select public.ai_ops_rule_upsert('bao_duong_xe', 'Bảo dưỡng quá hạn km',
+       'bao_duong_qua_han', 'nghiem_trong', 1000, 24, true) $$,
+  'Chủ A tạo được quy tắc bảo dưỡng');
+select is((select enabled from public.ai_ops_rules where code = 'bao_duong_xe'), true,
+  'Quy tắc được bật');
+select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_xe'), false,
+  'Tự động thực hiện MẶC ĐỊNH TẮT');
+
+select throws_ok(
+  $$ select public.ai_ops_rule_upsert('sai_detector', 'Quy tắc sai', 'khong_ton_tai') $$,
+  '22023', null, 'Bộ phát hiện không hợp lệ bị từ chối');
+select throws_ok(
+  $$ select public.ai_ops_rule_upsert('sai_nguong', 'Quy tắc sai ngưỡng', 'xe_khong_chay', 'thap', 99999) $$,
+  '22023', null, 'Ngưỡng ngoài khoảng bị từ chối');
+select throws_ok(
+  $$ select public.ai_ops_rule_upsert('sai_muc', 'Quy tắc sai mức', 'xe_khong_chay', 'khong_hop_le') $$,
+  '22023', null, 'Mức nghiêm trọng không hợp lệ bị từ chối');
+select throws_ok(
+  $$ select public.ai_ops_rule_upsert('Sai Mã', 'Quy tắc sai mã', 'xe_khong_chay') $$,
+  '22023', null, 'Mã quy tắc sai định dạng bị từ chối');
+
+-- ------------------------------------------------------------------ 3. Chạy giám sát trên dữ liệu thật
+select lives_ok(
+  $$ select public.ai_ops_run(null, true) $$, 'Chạy thử (dry-run) không lỗi');
+select is(
+  (public.ai_ops_run(null, true)->>'created')::int, 0,
+  'Dry-run không tạo cảnh báo thật');
+
+select lives_ok($$ select public.ai_ops_run() $$, 'Chủ A chạy giám sát thật');
+select cmp_ok((select count(*)::int from public.ai_ops_alerts), '>', 0,
+  'Giám sát tạo được cảnh báo từ dữ liệu thật (xe chạy quá ngưỡng km)');
+select is(
+  (select subject_kind from public.ai_ops_alerts limit 1), 'vehicle',
+  'Cảnh báo trỏ đúng đối tượng là xe');
+select isnt(
+  (select evidence->>'km_since' from public.ai_ops_alerts limit 1), null,
+  'Cảnh báo có căn cứ số liệu thật (km_since)');
+select isnt(
+  (select suggestion from public.ai_ops_alerts limit 1), null,
+  'Cảnh báo có đề xuất xử lý');
+select is(
+  (select severity from public.ai_ops_alerts limit 1), 'nghiem_trong',
+  'Mức nghiêm trọng lấy theo cấu hình quy tắc');
+
+select cmp_ok((select count(*)::int from public.ai_ops_runs where status = 'xong'), '>', 0,
+  'Lịch sử chạy ghi lại lần chạy thành công');
+select cmp_ok((select rules_checked from public.ai_ops_runs order by started_at desc limit 1), '>', 0,
+  'Lịch sử chạy ghi số quy tắc đã kiểm');
+
+-- ------------------------------------------------------------------ 4. Chống trùng
+reset role;
+select set_config('t30.alerts_truoc', (select count(*)::text from public.ai_ops_alerts), true);
+set local role authenticated;
+select lives_ok($$ select public.ai_ops_run() $$, 'Chạy giám sát lần hai');
+select is(
+  (select count(*)::int from public.ai_ops_alerts),
+  current_setting('t30.alerts_truoc')::int,
+  'Chạy lần hai KHÔNG tạo cảnh báo trùng (còn trong thời gian chống lặp)');
+select cmp_ok(
+  (select alerts_suppressed from public.ai_ops_runs order by started_at desc limit 1), '>', 0,
+  'Lịch sử chạy ghi nhận số cảnh báo bị bỏ qua vì chống lặp');
+
+-- ------------------------------------------------------------------ 5. Dừng khẩn cấp
+select throws_ok(
+  $$ select public.ai_ops_emergency_stop(true) $$,
+  '22023', null, 'Bật dừng khẩn cấp không có lý do bị từ chối');
+select lives_ok(
+  $$ select public.ai_ops_emergency_stop(true, 'Sự cố dữ liệu, tạm dừng giám sát') $$,
+  'Chủ A bật được dừng khẩn cấp');
+select is((public.ai_ops_settings_get()->>'emergency_stop')::boolean, true,
+  'Cấu hình ghi nhận đang dừng khẩn cấp');
+select is(
+  public.ai_ops_run()->>'status', 'dung_khan_cap',
+  'Đang dừng khẩn cấp thì chạy giám sát bị chặn ngay');
+select is(
+  (select count(*)::int from public.ai_ops_runs where status = 'dung_khan_cap'), 1::int,
+  'Lịch sử ghi lại lần chạy bị chặn bởi dừng khẩn cấp');
+
+select lives_ok($$ select public.ai_ops_emergency_stop(false) $$, 'Chủ A tắt được dừng khẩn cấp');
+select is((public.ai_ops_settings_get()->>'emergency_stop')::boolean, false,
+  'Cấu hình ghi nhận đã tắt dừng khẩn cấp');
+
+-- ------------------------------------------------------------------ 6. Phân quyền
+reset role;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+select throws_ok(
+  $$ select public.ai_ops_rule_upsert('truyen_thong', 'Quy tắc lậu', 'xe_khong_chay') $$,
+  '42501', null, 'Người chỉ có ai.use KHÔNG tạo được quy tắc');
+select throws_ok($$ select public.ai_ops_run() $$, '42501', null,
+  'Người chỉ có ai.use KHÔNG chạy được giám sát');
+select throws_ok(
+  $$ select public.ai_ops_emergency_stop(true, 'Thử trái quyền') $$,
+  '42501', null, 'Người chỉ có ai.use KHÔNG bật được dừng khẩn cấp');
+
+-- ------------------------------------------------------------------ 7. Tự động thực hiện cần quyền riêng + không đụng dữ liệu nghiệp vụ
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+reset role;
+select set_config('t30.km_truoc', (select count(*)::text from public.vehicle_km), true);
+select set_config('t30.veh_truoc', (select count(*)::text from public.vehicles), true);
+set local role authenticated;
+
+select lives_ok(
+  $$ select public.ai_ops_rule_set_auto((select id from public.ai_ops_rules where code = 'bao_duong_xe'), true) $$,
+  'Chủ A bật được tự động thực hiện cho quy tắc');
+select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_xe'), true,
+  'Quy tắc đã bật tự động');
+
+-- Chạy lại: tự động chỉ TẠO NHIỆM VỤ AI, không sửa dữ liệu nghiệp vụ
+reset role;
+select set_config('t30.km_truoc2', (select count(*)::text from public.vehicle_km), true);
+set local role authenticated;
+select lives_ok($$ select public.ai_ops_run() $$, 'Chạy giám sát với quy tắc tự động bật');
+reset role;
+select is((select count(*)::int from public.vehicle_km), current_setting('t30.km_truoc2')::int,
+  'Giám sát KHÔNG ghi vào bảng km xe (không đụng dữ liệu nghiệp vụ)');
+select is((select count(*)::int from public.vehicles), current_setting('t30.veh_truoc')::int,
+  'Giám sát KHÔNG ghi vào bảng xe');
+
+-- ------------------------------------------------------------------ 8. Xử lý cảnh báo
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(
+  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'dang_xu_ly') $$,
+  'Chuyển cảnh báo sang đang xử lý');
+select is((select status from public.ai_ops_alerts limit 1), 'dang_xu_ly', 'Trạng thái đã đổi');
+select lives_ok(
+  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'da_xu_ly') $$,
+  'Chuyển cảnh báo sang đã xử lý');
+select throws_ok(
+  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'dang_xu_ly') $$,
+  'P0002', null, 'Cảnh báo đã xử lý xong không cập nhật lại được');
+select throws_ok(
+  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'khong_hop_le') $$,
+  '22023', null, 'Trạng thái cảnh báo không hợp lệ bị từ chối');
+
+-- ------------------------------------------------------------------ 9. Cách ly chéo nhà xe
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select is((select count(*)::int from public.ai_ops_rules), 0::int,
+  'Chủ B KHÔNG thấy quy tắc của nhà xe A');
+select is((select count(*)::int from public.ai_ops_alerts), 0::int,
+  'Chủ B KHÔNG thấy cảnh báo của nhà xe A');
+select is((select count(*)::int from public.ai_ops_runs), 0::int,
+  'Chủ B KHÔNG thấy lịch sử chạy của nhà xe A');
+
+reset role;
+select set_config('t30.rule_a', (select id::text from public.ai_ops_rules
+  where tenant_id = (select id from public.tenants where code = 'p30-a') limit 1), true);
+select set_config('t30.alert_a', (select id::text from public.ai_ops_alerts
+  where tenant_id = (select id from public.tenants where code = 'p30-a') limit 1), true);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select throws_ok(
+  format($$ select public.ai_ops_rule_set_auto(%L::uuid, true) $$, current_setting('t30.rule_a')),
+  'P0002', null, 'Chủ B KHÔNG bật tự động được cho quy tắc của A');
+select throws_ok(
+  format($$ select public.ai_ops_alert_update(%L::uuid, 'da_xu_ly') $$, current_setting('t30.alert_a')),
+  'P0002', null, 'Chủ B KHÔNG xử lý được cảnh báo của A');
+
+-- Chủ B chạy giám sát: không thấy dữ liệu của A nên không sinh cảnh báo nào
+select lives_ok($$ select public.ai_ops_run() $$, 'Chủ B chạy được giám sát cho nhà xe mình');
+select is((select count(*)::int from public.ai_ops_alerts), 0::int,
+  'Chạy giám sát ở nhà xe B KHÔNG phát hiện vấn đề từ dữ liệu của nhà xe A');
+
+-- ------------------------------------------------------------------ 10. Bất biến & ghi trực tiếp
+set local role service_role;
+select throws_ok($$ delete from public.ai_ops_runs $$, '42501', null,
+  'Lịch sử chạy giám sát không xoá được kể cả với service_role');
+select throws_ok(
+  $$ update public.ai_ops_alerts set subject_id = gen_random_uuid() $$,
+  '42501', null, 'Không đổi được đối tượng của cảnh báo');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(
+  $$ insert into public.ai_ops_alerts (tenant_id, rule_id, subject_kind, subject_id, severity, title)
+     values (app.current_tenant_id(), gen_random_uuid(), 'vehicle', gen_random_uuid(), 'thap', 'Chèn trực tiếp') $$,
+  '42501', null, 'Trình duyệt không chèn trực tiếp được cảnh báo');
+
+select * from finish();
+rollback;

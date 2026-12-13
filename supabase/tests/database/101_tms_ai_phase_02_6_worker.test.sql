@@ -56,6 +56,11 @@ select ok(not has_function_privilege('anon', 'public.ai_task_worker_succeed(uuid
 select set_config('p26.token_success',
   (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, 'test-worker-1')->>'claim_token'), true);
 select is(
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, 'duplicate-worker')->>'reason'),
+  'already_claimed', 'Hai Worker không thể claim trùng một lease còn hiệu lực');
+select ok(has_function_privilege('service_role', 'public.ai_task_worker_claim(uuid,uuid,text)', 'EXECUTE'),
+  'Service role có quyền gọi RPC claim nội bộ');
+select is(
   (public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, current_setting('p26.token_success')::uuid))::text,
   'true', 'Worker claim hợp lệ chuyển sang running');
 select is(
@@ -77,6 +82,27 @@ select is(
 select is(
   (select attempt_count from public.ai_tasks where id=current_setting('p26.task_success')::uuid),
   1, 'Claim tăng attempt count đúng một lần');
+
+-- Lease hết hạn được reclaim; token cũ không còn quyền ghi kết quả.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.task_lease',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Kiểm tra reclaim lease')->>'id'), true);
+reset role;
+set local role service_role;
+select set_config('p26.token_lease_old',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_lease')::uuid, 'test-worker-old')->>'claim_token'), true);
+update public.ai_tasks set lease_expires_at = now() - interval '1 second'
+ where id=current_setting('p26.task_lease')::uuid;
+select set_config('p26.token_lease_new',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_lease')::uuid, 'test-worker-new')->>'claim_token'), true);
+select is(
+  (public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_lease')::uuid, current_setting('p26.token_lease_old')::uuid))::text,
+  'false', 'Token lease cũ bị vô hiệu sau reclaim');
+select is(
+  (public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_lease')::uuid, current_setting('p26.token_lease_new')::uuid))::text,
+  'true', 'Worker mới nhận được lease đã hết hạn');
 
 -- Task có capability ghi phải tạo approval, nhưng không tự chạy thao tác ghi.
 reset role;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '../lib/toast';
 import type { Permissions } from '../lib/permissions';
 import {
-  assignTask, cancelTask, decideApproval, realDeps, setAgentStatus,
+  assignTask, cancelTask, decideApproval, realDeps, runTask, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
@@ -16,7 +16,7 @@ const TASK_LABEL: Record<string, string> = {
 const APPROVAL_LABEL: Record<string, string> = {
   cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', het_han: 'Hết hạn',
 };
-const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp' };
+const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp', thu_hoi: 'Đã thu hồi quyền' };
 
 /** Nhãn tiếng Việt cho từng tình trạng backend — KHÔNG gộp "lỗi quyền" với "chưa có". */
 const PROBE_LABEL: Record<string, string> = {
@@ -245,11 +245,35 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   async function submitAssign() {
     if (!assign) return;
     setBusy(true);
-    const r = await assignTask(assign.agent.id, assign.title, assign.agent.scope ?? undefined);
+    // Không truyền toàn bộ scope của agent: mặc định Worker chỉ nhận nghiệp vụ đọc.
+    // Nghiệp vụ ghi chỉ được yêu cầu rõ ràng và sẽ tạo hàng chờ phê duyệt.
+    const assigned = await assignTask(assign.agent.id, assign.title);
+    if (!assigned.ok) {
+      setBusy(false);
+      return toast('error', assigned.message);
+    }
+    const agentName = assign.agent.name;
+    setAssign(null);
+    const executed = await runTask(assigned.data.id);
+    setBusy(false);
+    if (!executed.ok) {
+      toast('error', `Đã giao cho ${agentName}, nhưng Worker chưa hoàn tất: ${executed.message}`);
+    } else if (executed.data.approval_id) {
+      toast('ok', 'AI đã lập đề xuất. Đề xuất đang chờ người có thẩm quyền xem xét.');
+    } else {
+      toast('ok', `AI đã hoàn tất nhiệm vụ cho ${agentName}`);
+    }
+    void load(true);
+  }
+
+  async function executeTask(t: AiTask) {
+    setBusy(true);
+    const r = await runTask(t.id);
     setBusy(false);
     if (!r.ok) return toast('error', r.message);
-    toast('ok', `Đã giao nhiệm vụ cho ${assign.agent.name}`);
-    setAssign(null);
+    toast('ok', r.data.approval_id
+      ? 'AI đã lập đề xuất, đang chờ người có thẩm quyền xem xét.'
+      : 'AI đã hoàn tất nhiệm vụ.');
     void load(true);
   }
 
@@ -383,6 +407,9 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                         <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
                         <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
                         <td>
+                          {t.status === 'cho_giao' && (!t.retry_after || new Date(t.retry_after).getTime() <= Date.now()) && canAttempt(can, 'assign').allowed && (
+                            <button className="btn small" type="button" disabled={busy} onClick={() => void executeTask(t)}>Chạy</button>
+                          )}
                           {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (
                             <button className="btn small" type="button" disabled={busy} onClick={() => void stopTask(t)}>Dừng</button>
                           )}

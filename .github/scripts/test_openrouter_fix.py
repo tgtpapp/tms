@@ -104,7 +104,11 @@ class MainTests(unittest.TestCase):
 
     def test_forces_free_router_and_sanitizes_output(self):
         client = self.run_main()
-        self.assertEqual(client.chat.completions.create.call_args.kwargs["model"], "openrouter/free")
+        request = client.chat.completions.create.call_args.kwargs
+        self.assertEqual(request["model"], "openrouter/free")
+        self.assertNotIn("models", request, "Never provide paid-model fallback candidates")
+        MODULE.OpenAI.assert_called_once()
+        self.assertEqual(MODULE.OpenAI.call_args.kwargs["max_retries"], 2)
         self.assertEqual(self.target.read_text(encoding="utf-8"), "updated\n")
         self.assertEqual(self.output.read_text(encoding="utf-8"), "actual_model=provider/model\n")
 
@@ -125,10 +129,18 @@ class MainTests(unittest.TestCase):
             self.run_main(content="  ")
         self.assertEqual(self.target.read_text(encoding="utf-8"), "original\n")
 
-    def test_api_error_does_not_overwrite_target(self):
-        with self.assertRaisesRegex(RuntimeError, "provider unavailable"):
-            self.run_main(api_error=RuntimeError("provider unavailable"))
-        self.assertEqual(self.target.read_text(encoding="utf-8"), "original\n")
+    def test_retryable_provider_failures_never_overwrite_target(self):
+        failures = [
+            RuntimeError("429 Too Many Requests"),
+            RuntimeError("503 Service Unavailable"),
+            TimeoutError("provider request timed out"),
+        ]
+        for failure in failures:
+            with self.subTest(failure=str(failure)):
+                self.target.write_text("original\n", encoding="utf-8")
+                with self.assertRaises(type(failure)):
+                    self.run_main(api_error=failure)
+                self.assertEqual(self.target.read_text(encoding="utf-8"), "original\n")
 
     def test_missing_api_key_fails_closed(self):
         with patch.dict(os.environ, {"TARGET_FILE": "README.md", "INSTRUCTION": "test"}, clear=True), patch.object(MODULE, "OpenAI") as client:

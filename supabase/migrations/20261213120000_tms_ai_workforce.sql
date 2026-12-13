@@ -94,6 +94,20 @@ create table public.ai_activity_log (
 create index ai_activity_log_tenant_created_idx on public.ai_activity_log (tenant_id, created_at desc);
 create index ai_activity_log_tenant_agent_idx on public.ai_activity_log (tenant_id, agent_id, created_at desc);
 
+-- Activity history is append-only even for service_role; no UPDATE/DELETE path.
+create function app.ai_activity_log_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  raise exception 'Nhật ký AI Workforce là bất biến' using errcode = '42501';
+end;
+$;
+create trigger ai_activity_log_immutable
+  before update or delete on public.ai_activity_log
+  for each row execute function app.ai_activity_log_immutable();
+
 -- Explicitly closed by default; browser receives read-only access.
 alter table public.ai_agents enable row level security;
 alter table public.ai_tasks enable row level security;
@@ -109,17 +123,17 @@ grant all on public.ai_agents, public.ai_tasks, public.ai_approvals, public.ai_a
 grant usage, select on sequence public.ai_activity_log_id_seq to service_role;
 
 create policy ai_agents_select on public.ai_agents for select to authenticated
-  using (tenant_id = app.current_tenant_id() and app.has_permission('settings.view'));
+  using (tenant_id = app.current_tenant_id() and app.has_permission('ai.use'));
 create policy ai_tasks_select on public.ai_tasks for select to authenticated
-  using (tenant_id = app.current_tenant_id() and app.has_permission('settings.view'));
+  using (tenant_id = app.current_tenant_id() and app.has_permission('ai.use'));
 create policy ai_approvals_select on public.ai_approvals for select to authenticated
-  using (tenant_id = app.current_tenant_id() and app.has_permission('settings.view'));
+  using (tenant_id = app.current_tenant_id() and app.has_permission('ai.use'));
 create policy ai_activity_log_select on public.ai_activity_log for select to authenticated
-  using (tenant_id = app.current_tenant_id() and app.has_permission('settings.view'));
+  using (tenant_id = app.current_tenant_id() and app.has_permission('ai.use'));
 
 -- Shared server-side authorization guard. No tenant/user identifier is accepted
 -- from the caller; it is derived from the verified Supabase session.
-create function app.ai_require_manager()
+create function app.ai_require_permission(p_permission text)
 returns uuid
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -130,15 +144,15 @@ begin
     raise exception 'Chưa đăng nhập hoặc phiên không thuộc nhà xe đang hoạt động'
       using errcode = '42501';
   end if;
-  if not app.has_permission('settings.edit') then
-    raise exception 'Không có quyền quản lý AI Workforce'
+  if p_permission not in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')
+     or not app.has_permission(p_permission) then
+    raise exception 'Không có quyền thực hiện thao tác AI Workforce'
       using errcode = '42501';
   end if;
   return v_tenant;
 end;
 $$;
-revoke execute on function app.ai_require_manager() from public, anon;
-grant execute on function app.ai_require_manager() to authenticated;
+revoke all on function app.ai_require_permission(text) from public, anon, authenticated;
 
 -- Change agent status. The target agent is always constrained to caller tenant.
 create function public.ai_agent_set_status(p_agent uuid, p_status text)
@@ -146,7 +160,7 @@ returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_tenant uuid := app.ai_require_manager();
+  v_tenant uuid := app.ai_require_permission('ai.agent.edit');
   v_name text;
 begin
   if p_agent is null or p_status is null or p_status not in ('hoat_dong', 'tam_dung') then
@@ -174,7 +188,7 @@ returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_tenant uuid := app.ai_require_manager();
+  v_tenant uuid := app.ai_require_permission('ai.task.assign');
   v_task uuid;
   v_name text;
 begin
@@ -205,7 +219,7 @@ returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_tenant uuid := app.ai_require_manager();
+  v_tenant uuid := app.ai_require_permission('ai.task.assign');
   v_agent uuid;
 begin
   if p_task is null then
@@ -238,7 +252,7 @@ returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_tenant uuid := app.ai_require_manager();
+  v_tenant uuid := app.ai_require_permission('ai.task.approve');
   v_agent uuid;
   v_task uuid;
   v_requester uuid;

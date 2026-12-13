@@ -60,7 +60,7 @@ from public.tenants t join public.roles r on r.tenant_id = t.id and r.code = 'ai
 where t.code = 'p27-a';
 
 -- ------------------------------------------------------------------ 1. Danh mục nghiệp vụ neo vào quyền thật
-select cmp_ok((select count(*)::int from public.ai_capabilities), '>=', 13, 'Có danh mục nghiệp vụ AI');
+select cmp_ok((select count(*)::int from public.ai_capabilities), '>=', 12, 'Có danh mục nghiệp vụ AI; capability gửi trả lời khách chưa được khai báo khi chưa có quyền phù hợp');
 select is(
   (select array(select c.code from public.ai_capabilities c
                  where not exists (select 1 from public.permissions p where p.code = c.permission_code))),
@@ -131,6 +131,7 @@ select lives_ok(
   'Chủ A (toàn quyền) cấp được vị trí nhân sự');
 
 reset role;
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
 select throws_ok(
   $$ select public.ai_agent_create('nhan_su_b4', 'Nhân sự b4', 'nhan_su') $$,
@@ -205,7 +206,10 @@ select throws_ok(
   '22023', null, 'Không mở rộng được nghiệp vụ ngoài vị trí');
 
 -- ------------------------------------------------------------------ 6. Mặc định từ chối theo vai trò
+-- reset role đưa về quyền quản trị của tiến trình; PHẢI vào lại vai authenticated
+-- thì RLS và kiểm quyền mới có hiệu lực.
 reset role;
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
 select isnt(public.ai_workforce_agent_contracts(), null, 'Người có ai.use đọc được hợp đồng nhân viên AI');
 select throws_ok(

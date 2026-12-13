@@ -28,7 +28,9 @@
 --    không phát minh quyền mới, không nới rộng quyền nào.
 -- ---------------------------------------------------------------------
 create table public.ai_capabilities (
-  code        text primary key check (code ~ '^[a-z][a-z0-9_]{2,59}$'),
+  -- Quy ước hệ thống: 'module.action' (một dấu chấm), không kết thúc bằng '.manage'
+  code        text primary key
+    check (code ~ '^[a-z][a-z0-9_]{2,40}\.[a-z][a-z0-9_]{1,20}$'),
   nhom        text not null check (nhom in (
                 'dieu_hanh', 'phuong_tien', 'tai_chinh', 'nhan_su',
                 'khach_hang', 'phan_tich', 'khac')),

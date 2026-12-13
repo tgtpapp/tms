@@ -55,7 +55,7 @@ insert into public.ai_capabilities (code, nhom, name, mo_ta, permission_code, ch
   ('staff.read',       'nhan_su',    'Xem hồ sơ nhân sự',               'Đọc hồ sơ nhân sự, bằng lái, giấy tờ',                   'staff.view',      true),
   ('staff.update',     'nhan_su',    'Cập nhật hồ sơ nhân sự',          'Sửa thông tin nhân sự, giấy tờ',                         'staff.edit',      false),
   ('report.build',     'phan_tich',  'Tổng hợp báo cáo quản trị',       'Tổng hợp số liệu thành báo cáo',                         'report.view',     true),
-  ('audit.read',       'phan_tich',  'Đọc nhật ký thao tác',            'Tra cứu nhật ký của nhà xe',                             'audit.read',      true)
+  ('audit.read',       'phan_tich',  'Đọc nhật ký thao tác',            'Tra cứu nhật ký của nhà xe',                             'audit.view',      true)
 on conflict (code) do nothing;
 
 -- Nghiệp vụ khai báo mã quyền không tồn tại ⇒ migration phải đỏ, không được đoán.

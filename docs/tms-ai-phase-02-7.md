@@ -33,7 +33,7 @@ Mỗi nghiệp vụ khoá ngoại vào **mã quyền có thật** trong `public.
 | `staff.update` | nhân sự | `staff.edit` | |
 
 | `report.build` | phân tích | `report.view` | ✓ |
-| `audit.read` | phân tích | `audit.read` | ✓ |
+| `audit.read` | phân tích | `audit.view` | ✓ |
 
 Migration có khối kiểm: nếu bất kỳ `permission_code` nào không tồn tại, migration **đỏ ngay** thay vì tạo dữ liệu hỏng.
 

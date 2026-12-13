@@ -19,13 +19,16 @@ def resolve_target_file(raw_path: str) -> Path:
         raise ValueError("Đường dẫn phải nằm bên trong repository.") from exc
     if not candidate.is_file():
         raise FileNotFoundError(f"Không tìm thấy file thường: {raw_path}")
-    parts = relative.parts
+    parts = {part.lower() for part in relative.parts}
     if ".git" in parts or ".github" in parts:
         raise ValueError("Không cho phép sửa nội dung trong .git hoặc .github.")
-    if candidate.name.lower() in {".env", ".env.local", ".env.production"}:
+    if any(part.startswith(".env") for part in parts):
         raise ValueError("Không cho phép sửa file môi trường.")
-    if any(part.lower() in {"secrets", "credentials"} for part in parts):
+    if parts & {"secrets", "credentials", ".ssh"}:
         raise ValueError("Không cho phép sửa thư mục bí mật/credentials.")
+    filename = candidate.name.lower()
+    if filename.startswith(("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")) or filename.endswith((".pem", ".key", ".p12", ".pfx")):
+        raise ValueError("Không cho phép sửa file khóa/chứng chỉ.")
     return candidate
 
 
@@ -87,7 +90,6 @@ def main() -> None:
     model_candidate = model_lines[0] if model_lines else ""
     clean_model = re.sub(r"[^A-Za-z0-9._:/-]", "", model_candidate).strip() or "unknown"
     print(f"Router: {FREE_ROUTER}")
-    # Chỉ log giá trị đã làm sạch; phản hồi API không được phép tạo log giả.
     print(f"Model thực tế được OpenRouter chọn: {clean_model}")
     print(f"Đã cập nhật {path.relative_to(Path.cwd())}.")
 

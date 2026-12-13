@@ -120,7 +120,7 @@ create table public.ai_kb_documents (
   trust         text not null default 'chua_xac_minh'
                 check (trust in ('chinh_thuc', 'tham_khao', 'chua_xac_minh')),
   -- Mã quyền cần có để ĐỌC tài liệu này (khoá ngoại thật, không phải chuỗi tự do)
-  -- null = mọi người trong nhà xe có ai.use đều đọc được
+  -- null = mọi người trong nhà xe có ai.kb.read đều đọc được
   permission_code text references public.permissions (code),
   -- Phạm vi hẹp hơn: chỉ một chi nhánh. null = toàn nhà xe.
   branch_id     uuid,
@@ -271,7 +271,7 @@ revoke all on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_access_l
   from public, anon, authenticated;
 grant select on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_citations
   to authenticated;
--- Người dùng được đọc nhật ký của NHÀ XE MÌNH qua RLS (tenant + ai.use) để kiểm toán
+-- Người dùng được đọc nhật ký của NHÀ XE MÌNH qua RLS (tenant + ai.kb.read) để kiểm toán
 -- "ai đã tra cứu tài liệu gì". Không mở INSERT cho authenticated: nhật ký chỉ do
 -- các hàm security definer ghi, tránh trình duyệt tự tạo vết giả.
 grant select on public.ai_kb_access_log to authenticated;
@@ -280,41 +280,51 @@ grant all on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_citations
   to service_role;
 grant usage, select on sequence public.ai_kb_access_log_id_seq to service_role;
 
+-- ---------------------------------------------------------------- Quyền ĐỌC kho tri thức
+-- `ai.use` là quyền CÓ SẴN từ trước (dùng trợ lý AI + cấu hình Gemini) và KHÔNG
+-- phù hợp để làm điều kiện đọc kho tri thức: cấp nó cho lái xe/bán vé sẽ mở luôn
+-- các bảng AI khác và làm hỏng test phân quyền sẵn có (73_gemini_rieng_tung_nha_xe).
+-- Tách riêng `ai.kb.read` cho đúng phạm vi: chỉ đọc tài liệu tri thức.
+insert into public.permissions (code, module, name)
+values ('ai.kb.read', 'ai', 'Đọc kho tri thức TMS')
+on conflict (code) do update set module = excluded.module, name = excluded.name;
+
 -- ---------------------------------------------------------------- Cấp quyền dùng AI
--- Tra cứu kho tri thức là nhu cầu của MỌI nhân viên (quy trình xếp xe, hướng dẫn bán vé,
--- quy định nội bộ). Trước đây `ai.use` chỉ cấp cho owner/admin nên nhân viên thường
--- không đọc được cả tài liệu KHÔNG giới hạn quyền.
+-- Tra cứu kho tri thức là nhu cầu của nhân viên nghiệp vụ (quy trình xếp xe, hướng dẫn
+-- bán vé, quy định nội bộ). Cấp `ai.kb.read` (KHÔNG cấp `ai.use` — quyền đó gắn với
+-- cấu hình trợ lý AI và mở thêm bảng khác). Lái xe cố ý KHÔNG cấp: họ dùng app lái xe
+-- riêng, và test 73_gemini_rieng_tung_nha_xe khẳng định lái xe không xem được cấu hình AI.
 --
 -- Vì sao dùng TRIGGER chứ không phải một câu INSERT: migration này chạy TRƯỚC khi
 -- nhà xe được tạo (create_tenant → app.seed_system_roles). Một câu INSERT ở đây chỉ
 -- cấp cho nhà xe đã tồn tại, tức là không cấp cho ai cả. Trigger bảo đảm mọi vai trò
 -- được tạo về sau đều nhận đúng quyền.
 -- Quyền GHI (ai.kb.edit, ai.agent.edit, ai.task.assign, ai.task.approve) vẫn CHỈ owner/admin.
-create function app.ai_grant_use_on_role()
+create function app.ai_grant_kb_read_on_role()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   if new.code in ('branch_manager', 'office_manager', 'seller', 'dispatcher',
-                  'accountant', 'driver', 'staff')
-     and exists (select 1 from public.permissions p where p.code = 'ai.use') then
+                  'accountant', 'staff')
+     and exists (select 1 from public.permissions p where p.code = 'ai.kb.read') then
     insert into public.role_permissions (tenant_id, role_id, permission_code)
-    values (new.tenant_id, new.id, 'ai.use')
+    values (new.tenant_id, new.id, 'ai.kb.read')
     on conflict do nothing;
   end if;
   return new;
 end;
 $$;
-revoke all on function app.ai_grant_use_on_role() from public, anon, authenticated;
-create trigger roles_grant_ai_use after insert on public.roles
-  for each row execute function app.ai_grant_use_on_role();
+revoke all on function app.ai_grant_kb_read_on_role() from public, anon, authenticated;
+create trigger roles_grant_ai_kb_read after insert on public.roles
+  for each row execute function app.ai_grant_kb_read_on_role();
 
 -- Nhà xe đã tồn tại trước migration này (nếu có) cũng được cấp bù
 insert into public.role_permissions (tenant_id, role_id, permission_code)
-select r.tenant_id, r.id, 'ai.use'
+select r.tenant_id, r.id, 'ai.kb.read'
   from public.roles r
  where r.code in ('branch_manager', 'office_manager', 'seller', 'dispatcher',
-                  'accountant', 'driver', 'staff')
-   and exists (select 1 from public.permissions p where p.code = 'ai.use')
+                  'accountant', 'staff')
+   and exists (select 1 from public.permissions p where p.code = 'ai.kb.read')
 on conflict do nothing;
 
 -- Người dùng chỉ thấy tài liệu mà mình có quyền đọc
@@ -323,7 +333,7 @@ returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select p_tenant = app.current_tenant_id()
-     and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false)
+     and coalesce(app.is_tenant_admin() or app.has_permission('ai.kb.read'), false)
      and (
        p_permission is null
        or app.is_tenant_admin()
@@ -332,7 +342,7 @@ as $$
      and (
        p_branch is null
        or app.is_tenant_admin()
-       or app.has_permission('ai.use', p_branch)
+       or app.has_permission('ai.kb.read', p_branch)
      )
 $$;
 revoke all on function app.ai_kb_can_read(uuid, text, uuid) from public, anon;
@@ -362,7 +372,7 @@ create policy ai_kb_citations_select on public.ai_kb_citations for select to aut
 
 create policy ai_kb_access_log_select on public.ai_kb_access_log for select to authenticated
   using (tenant_id = app.current_tenant_id()
-         and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false));
+         and coalesce(app.is_tenant_admin() or app.has_permission('ai.kb.read'), false));
 -- Bất biến: không ai được sửa/xoá nhật ký (trigger đã chặn; thiếu policy ghi là cố ý)
 
 -- ---------------------------------------------------------------------
@@ -388,7 +398,7 @@ begin
     raise exception 'Chưa đăng nhập hoặc phiên không thuộc nhà xe đang hoạt động'
       using errcode = '42501';
   end if;
-  if not (app.is_tenant_admin() or app.has_permission('ai.use')) then
+  if not (app.is_tenant_admin() or app.has_permission('ai.kb.read')) then
     raise exception 'Không có quyền tra cứu kho tri thức' using errcode = '42501';
   end if;
   if v_q is null then
@@ -676,7 +686,7 @@ begin
   if auth.uid() is null or v_tenant is null then
     raise exception 'Chưa đăng nhập' using errcode = '42501';
   end if;
-  if not (app.is_tenant_admin() or app.has_permission('ai.use')) then
+  if not (app.is_tenant_admin() or app.has_permission('ai.kb.read')) then
     raise exception 'Không có quyền trích dẫn kho tri thức' using errcode = '42501';
   end if;
   if p_quote is null or length(trim(p_quote)) not between 1 and 2000 then

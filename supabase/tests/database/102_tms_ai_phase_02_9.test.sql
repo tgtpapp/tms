@@ -184,6 +184,18 @@ select is(
 select is(
   (select count(*)::int from public.ai_kb_documents where code = 'quy-trinh-xep-xe'), 1::int,
   'Người bán vé đọc được tài liệu không giới hạn quyền');
+-- Quyền đọc tri thức phải là mã RIÊNG, không dùng chung ai.use (quyền đó gắn với
+-- cấu hình trợ lý AI; dùng chung sẽ mở nhầm bảng khác cho lái xe/bán vé)
+select ok(
+  exists (select 1 from public.role_permissions rp join public.roles r
+            on r.id = rp.role_id and r.tenant_id = rp.tenant_id
+           where r.code = 'seller' and rp.permission_code = 'ai.kb.read'),
+  'Người bán vé có ai.kb.read (đọc tri thức)');
+select ok(
+  not exists (select 1 from public.role_permissions rp join public.roles r
+                on r.id = rp.role_id and r.tenant_id = rp.tenant_id
+               where r.code = 'seller' and rp.permission_code in ('ai.kb.edit','ai.use')),
+  'Người bán vé KHÔNG có ai.kb.edit, và KHÔNG được cấp ai.use qua đường tri thức');
 
 -- Chủ A thấy tài liệu report.view
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';

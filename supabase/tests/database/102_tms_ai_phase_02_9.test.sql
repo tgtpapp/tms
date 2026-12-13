@@ -143,6 +143,10 @@ select cmp_ok(
 select is(
   jsonb_array_length(public.ai_kb_search('zzz_khong_ton_tai_zzz')), 0,
   'Từ khoá không khớp trả về rỗng, không bịa kết quả');
+-- Người dùng gõ không dấu vẫn phải tìm được tài liệu có dấu
+select cmp_ok(
+  jsonb_array_length(public.ai_kb_search('xep xe')), '>', 0,
+  'Tìm kiếm không dấu vẫn khớp tài liệu có dấu (bỏ dấu hai phía)');
 select throws_ok($$ select public.ai_kb_search('   ') $$, '22023', null,
   'Từ khoá rỗng bị từ chối');
 select cmp_ok(

@@ -148,23 +148,15 @@ create index ai_kb_documents_tenant_idx on public.ai_kb_documents (tenant_id, st
 create index ai_kb_documents_cat_idx on public.ai_kb_documents (tenant_id, category_code);
 create index ai_kb_documents_branch_idx on public.ai_kb_documents (tenant_id, branch_id);
 
--- Chỉ mục tìm kiếm: vector hoá tiêu đề + nội dung, bỏ dấu tiếng Việt nếu có unaccent
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'unaccent') then
-    execute $sql$
-      create index ai_kb_documents_fts_idx on public.ai_kb_documents
-        using gin (to_tsvector('simple', extensions.unaccent(title || ' ' || content)))
-    $sql$;
-  else
-    execute $sql$
-      create index ai_kb_documents_fts_idx on public.ai_kb_documents
-        using gin (to_tsvector('simple', title || ' ' || content))
-    $sql$;
-  end if;
-exception when duplicate_table or duplicate_object then null;
-end;
-$$;
+-- Chỉ mục tìm kiếm.
+-- LƯU Ý: extensions.unaccent() KHÔNG phải IMMUTABLE nên Postgres từ chối dùng nó
+-- trong biểu thức index (42P17). Vì vậy chỉ mục dựng trên cột generated
+-- `tsv` (chỉ to_tsvector, IMMUTABLE). Việc bỏ dấu tiếng Việt được xử lý ở phía
+-- truy vấn: câu hỏi được bỏ dấu TRƯỚC khi tạo tsquery, còn tài liệu lưu nguyên dấu.
+alter table public.ai_kb_documents
+  add column if not exists tsv tsvector
+    generated always as (to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(content, ''))) stored;
+create index if not exists ai_kb_documents_fts_idx on public.ai_kb_documents using gin (tsv);
 
 create trigger ai_kb_documents_touch before update on public.ai_kb_documents
   for each row execute function app.touch_updated_at();
@@ -207,22 +199,10 @@ create table public.ai_kb_chunks (
   foreign key (tenant_id, document_id) references public.ai_kb_documents (tenant_id, id) on delete cascade
 );
 create index ai_kb_chunks_doc_idx on public.ai_kb_chunks (tenant_id, document_id, seq);
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'unaccent') then
-    execute $sql$
-      create index ai_kb_chunks_fts_idx on public.ai_kb_chunks
-        using gin (to_tsvector('simple', extensions.unaccent(coalesce(heading,'') || ' ' || body)))
-    $sql$;
-  else
-    execute $sql$
-      create index ai_kb_chunks_fts_idx on public.ai_kb_chunks
-        using gin (to_tsvector('simple', coalesce(heading,'') || ' ' || body))
-    $sql$;
-  end if;
-exception when duplicate_table or duplicate_object then null;
-end;
-$$;
+alter table public.ai_kb_chunks
+  add column if not exists tsv tsvector
+    generated always as (to_tsvector('simple', coalesce(heading, '') || ' ' || coalesce(body, ''))) stored;
+create index if not exists ai_kb_chunks_fts_idx on public.ai_kb_chunks using gin (tsv);
 
 -- ---------------------------------------------------------------------
 -- 4. Nhật ký truy cập tri thức (yêu cầu 02.9.9)
@@ -344,6 +324,7 @@ declare
   v_limit  int  := least(greatest(coalesce(p_limit, 20), 1), 50);
   v_q      text := nullif(trim(coalesce(p_query, '')), '');
   v_tsq    tsquery;
+  v_tsq_kd tsquery;
   v_rows   jsonb;
 begin
   if auth.uid() is null or v_tenant is null then
@@ -357,11 +338,18 @@ begin
     raise exception 'Thiếu từ khoá tra cứu' using errcode = '22023';
   end if;
 
-  -- Truy vấn toàn văn; nếu chỉ mục bỏ dấu thì tra cứu cũng bỏ dấu cho khớp
+  -- Chỉ mục lưu NGUYÊN DẤU (vì unaccent không IMMUTABLE). Để tra cứu được khi
+  -- người dùng gõ không dấu, ta thử CẢ HAI dạng truy vấn và hợp kết quả:
+  --   (a) nguyên dấu như người dùng gõ
+  --   (b) đã bỏ dấu
+  -- Nếu chỉ có (a) thì gõ "xep xe" sẽ không khớp tài liệu "xếp xe".
+  v_tsq_kd := plainto_tsquery('simple', v_q);
   if exists (select 1 from pg_extension where extname = 'unaccent') then
-    execute 'select plainto_tsquery(''simple'', extensions.unaccent($1))' into v_tsq using v_q;
+    execute 'select plainto_tsquery(''simple'', extensions.unaccent($1))' into v_tsq;
+    -- Hợp hai tsquery bằng OR để khớp cả hai cách gõ
+    v_tsq := v_tsq || v_tsq_kd;
   else
-    v_tsq := plainto_tsquery('simple', v_q);
+    v_tsq := v_tsq_kd;
   end if;
 
   select coalesce(jsonb_agg(x order by r desc, t), '[]'::jsonb) into v_rows
@@ -376,19 +364,9 @@ begin
              'category', d.category_code,
              'document_code', d.code,
              'version', d.version,
-             'hang', round(ts_rank(
-                 to_tsvector('simple',
-                   case when exists (select 1 from pg_extension where extname = 'unaccent')
-                        then extensions.unaccent(coalesce(c.heading,'') || ' ' || c.body)
-                        else coalesce(c.heading,'') || ' ' || c.body end),
-                 v_tsq)::numeric, 4)
+             'hang', round(ts_rank(c.tsv, v_tsq)::numeric, 4)
            ) as x,
-           ts_rank(
-             to_tsvector('simple',
-               case when exists (select 1 from pg_extension where extname = 'unaccent')
-                    then extensions.unaccent(coalesce(c.heading,'') || ' ' || c.body)
-                    else coalesce(c.heading,'') || ' ' || c.body end),
-             v_tsq) as r,
+           ts_rank(c.tsv, v_tsq) as r,
            d.title as t
       from public.ai_kb_chunks c
       join public.ai_kb_documents d
@@ -396,10 +374,7 @@ begin
      where c.tenant_id = v_tenant
        and d.status = 'hieu_luc'
        and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)
-       and to_tsvector('simple',
-             case when exists (select 1 from pg_extension where extname = 'unaccent')
-                  then extensions.unaccent(coalesce(c.heading,'') || ' ' || c.body)
-                  else coalesce(c.heading,'') || ' ' || c.body end) @@ v_tsq
+       and c.tsv @@ v_tsq
      order by r desc, t
      limit v_limit
   ) s;

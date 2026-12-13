@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 API = "https://api.github.com"
 TOKEN = os.environ["GITHUB_TOKEN"]
 REPO = os.environ["GITHUB_REPOSITORY"]
+SELF_CHECK_NAMES = ("TMS AI Agent Supervisor Watchdog", "Inspect open agent work")
 
 def api(path):
     request = urllib.request.Request(API + path, headers={
@@ -21,6 +22,45 @@ def api(path):
         detail = exc.read(500).decode("utf-8", "replace")
         raise RuntimeError(f"GitHub API {path} returned HTTP {exc.code}: {detail}") from exc
 
+def is_self_check(name):
+    return any(marker.casefold() in (name or "").casefold() for marker in SELF_CHECK_NAMES)
+
+def latest_by(items, key, timestamp):
+    """Keep the newest attempt for each check/status context, ignoring stale attempts."""
+    latest = {}
+    for item in items:
+        name = item.get(key) or ""
+        if not name:
+            continue
+        stamp = item.get(timestamp) or item.get("created_at") or ""
+        if name not in latest or stamp > latest[name][0]:
+            latest[name] = (stamp, item)
+    return [entry[1] for entry in latest.values()]
+
+def evaluate_health(check_runs, statuses, combined_state):
+    # Exclude this watchdog job and its status context. Otherwise its own
+    # in-progress/failure result makes every PR appear unhealthy.
+    relevant_checks = [
+        x for x in latest_by(check_runs, "name", "started_at")
+        if not is_self_check(x.get("name"))
+    ]
+    relevant_statuses = [
+        x for x in latest_by(statuses, "context", "updated_at")
+        if not is_self_check(x.get("context"))
+    ]
+    states = [x.get("conclusion") or x.get("status") for x in relevant_checks]
+    status_states = [x.get("state") for x in relevant_statuses]
+    all_states = states + status_states
+    if any(x in ("failure", "cancelled", "timed_out", "error") for x in all_states):
+        return "FAILED"
+    if any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in all_states):
+        return "IN_PROGRESS"
+    if all_states and all(x in ("success", "skipped", "neutral") for x in all_states):
+        return "CHECKS_GREEN"
+    if not all_states and combined_state == "success":
+        return "CHECKS_GREEN"
+    return "CHECKS_UNKNOWN"
+
 def main():
     prs = api(f"/repos/{REPO}/pulls?state=open&per_page=100")
     now = datetime.now(timezone.utc)
@@ -29,16 +69,7 @@ def main():
         sha = pr["head"]["sha"]
         status = api(f"/repos/{REPO}/commits/{sha}/status")
         checks = api(f"/repos/{REPO}/commits/{sha}/check-runs?per_page=100")
-        states = [x.get("conclusion") or x.get("status") for x in checks.get("check_runs", [])]
-        combined = status.get("state", "pending")
-        if combined == "failure" or any(x in ("failure", "cancelled", "timed_out") for x in states):
-            health = "FAILED"
-        elif combined == "pending" or any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in states):
-            health = "IN_PROGRESS"
-        elif combined == "success" and all(x in ("success", "skipped", "neutral") for x in states):
-            health = "CHECKS_GREEN"
-        else:
-            health = "CHECKS_UNKNOWN"
+        health = evaluate_health(checks.get("check_runs", []), status.get("statuses", []), status.get("state", "pending"))
         age = round((now - datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00"))).total_seconds()/3600, 1)
         rows.append({
             "number": pr["number"], "title": pr["title"], "url": pr["html_url"],

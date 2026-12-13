@@ -127,6 +127,36 @@ select throws_ok(
     current_setting('p26.task_lease'), current_setting('p26.token_lease_new')),
   'P0002', null, 'Worker cũ không thể ghi kết quả sau khi task đã hủy');
 
+-- Tạm dừng agent trong khi chạy: Worker không được commit kết quả sau khi trạng thái đổi.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.task_paused',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Kiểm tra tạm dừng agent')->>'id'), true);
+reset role;
+set local role service_role;
+select set_config('p26.token_paused',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_paused')::uuid, 'test-worker-paused')->>'claim_token'), true);
+select public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_paused')::uuid, current_setting('p26.token_paused')::uuid);
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok(
+  format($ select public.ai_agent_set_status(%L::uuid, 'tam_dung') $, current_setting('p26.agent_read')),
+  'Quản lý tạm dừng được agent đang chạy');
+reset role;
+set local role service_role;
+select throws_ok(
+  format($ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $,
+    current_setting('p26.task_paused'), current_setting('p26.token_paused')),
+  'P0002', null, 'Agent đã tạm dừng không thể ghi kết quả');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok(
+  format($ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $, current_setting('p26.agent_read')),
+  'Quản lý kích hoạt lại agent sau kiểm thử');
+
 -- Task có capability ghi phải tạo approval, nhưng không tự chạy thao tác ghi.
 reset role;
 set local role authenticated;

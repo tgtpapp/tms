@@ -1,0 +1,33 @@
+name: TMS AI Agent Supervisor Watchdog
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: tms-ai-agent-supervisor-watchdog
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: Inspect open agent work
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit open pull requests and CI
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 .github/scripts/ai_agent_supervisor_watchdog.py

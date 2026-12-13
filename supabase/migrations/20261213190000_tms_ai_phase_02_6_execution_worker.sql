@@ -141,7 +141,7 @@ revoke all on function public.ai_task_worker_authorize(uuid) from public, anon;
 grant execute on function public.ai_task_worker_authorize(uuid) to authenticated;
 
 -- The following RPCs are internal to the Edge Function and executable only by service_role.
-create or replace function app.ai_task_worker_claim(
+create or replace function public.ai_task_worker_claim(
   p_tenant uuid,
   p_task uuid,
   p_worker_id text
@@ -231,7 +231,7 @@ begin
 end;
 $$;
 
-create or replace function app.ai_task_worker_start(p_tenant uuid, p_task uuid, p_token uuid)
+create or replace function public.ai_task_worker_start(p_tenant uuid, p_task uuid, p_token uuid)
 returns boolean
 language plpgsql security definer set search_path = ''
 as $$
@@ -253,7 +253,7 @@ begin
 end;
 $$;
 
-create or replace function app.ai_task_worker_heartbeat(
+create or replace function public.ai_task_worker_heartbeat(
   p_tenant uuid, p_task uuid, p_token uuid, p_progress integer
 )
 returns boolean
@@ -275,7 +275,7 @@ begin
 end;
 $$;
 
-create or replace function app.ai_task_worker_succeed(
+create or replace function public.ai_task_worker_succeed(
   p_tenant uuid, p_task uuid, p_token uuid, p_result jsonb,
   p_requires_approval boolean default false,
   p_approval_action text default null,
@@ -332,7 +332,7 @@ begin
 end;
 $$;
 
-create or replace function app.ai_task_worker_fail(
+create or replace function public.ai_task_worker_fail(
   p_tenant uuid, p_task uuid, p_token uuid, p_error text, p_retryable boolean default true
 )
 returns jsonb
@@ -374,17 +374,17 @@ begin
 end;
 $$;
 
-revoke all on function app.ai_task_worker_claim(uuid, uuid, text),
-  app.ai_task_worker_start(uuid, uuid, uuid),
-  app.ai_task_worker_heartbeat(uuid, uuid, uuid, integer),
-  app.ai_task_worker_succeed(uuid, uuid, uuid, jsonb, boolean, text, text),
-  app.ai_task_worker_fail(uuid, uuid, uuid, text, boolean)
+revoke all on function public.ai_task_worker_claim(uuid, uuid, text),
+  public.ai_task_worker_start(uuid, uuid, uuid),
+  public.ai_task_worker_heartbeat(uuid, uuid, uuid, integer),
+  public.ai_task_worker_succeed(uuid, uuid, uuid, jsonb, boolean, text, text),
+  public.ai_task_worker_fail(uuid, uuid, uuid, text, boolean)
 from public, anon, authenticated;
-grant execute on function app.ai_task_worker_claim(uuid, uuid, text),
-  app.ai_task_worker_start(uuid, uuid, uuid),
-  app.ai_task_worker_heartbeat(uuid, uuid, uuid, integer),
-  app.ai_task_worker_succeed(uuid, uuid, uuid, jsonb, boolean, text, text),
-  app.ai_task_worker_fail(uuid, uuid, uuid, text, boolean)
+grant execute on function public.ai_task_worker_claim(uuid, uuid, text),
+  public.ai_task_worker_start(uuid, uuid, uuid),
+  public.ai_task_worker_heartbeat(uuid, uuid, uuid, integer),
+  public.ai_task_worker_succeed(uuid, uuid, uuid, jsonb, boolean, text, text),
+  public.ai_task_worker_fail(uuid, uuid, uuid, text, boolean)
 to service_role;
 
 comment on column public.ai_tasks.execution_state is

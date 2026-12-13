@@ -21,6 +21,18 @@ def api(path):
         detail = exc.read(500).decode("utf-8", "replace")
         raise RuntimeError(f"GitHub API {path} returned HTTP {exc.code}: {detail}") from exc
 
+def latest_by(items, key, timestamp):
+    """Keep the newest attempt for each check/status context, ignoring stale attempts."""
+    latest = {}
+    for item in items:
+        name = item.get(key) or ""
+        if not name:
+            continue
+        stamp = item.get(timestamp) or item.get("created_at") or ""
+        if name not in latest or stamp > latest[name][0]:
+            latest[name] = (stamp, item)
+    return [entry[1] for entry in latest.values()]
+
 def main():
     prs = api(f"/repos/{REPO}/pulls?state=open&per_page=100")
     now = datetime.now(timezone.utc)
@@ -29,13 +41,20 @@ def main():
         sha = pr["head"]["sha"]
         status = api(f"/repos/{REPO}/commits/{sha}/status")
         checks = api(f"/repos/{REPO}/commits/{sha}/check-runs?per_page=100")
-        states = [x.get("conclusion") or x.get("status") for x in checks.get("check_runs", [])]
-        combined = status.get("state", "pending")
-        if combined == "failure" or any(x in ("failure", "cancelled", "timed_out") for x in states):
+        # GitHub retains old failed/cancelled attempts after a successful rerun.
+        # Evaluate only the newest check run per name and newest commit status per context.
+        check_runs = latest_by(checks.get("check_runs", []), "name", "started_at")
+        commit_statuses = latest_by(status.get("statuses", []), "context", "updated_at")
+        states = [x.get("conclusion") or x.get("status") for x in check_runs]
+        status_states = [x.get("state") for x in commit_statuses]
+        all_states = states + status_states
+        if any(x in ("failure", "cancelled", "timed_out", "error") for x in all_states):
             health = "FAILED"
-        elif combined == "pending" or any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in states):
+        elif any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in all_states):
             health = "IN_PROGRESS"
-        elif combined == "success" and all(x in ("success", "skipped", "neutral") for x in states):
+        elif all_states and all(x in ("success", "skipped", "neutral") for x in all_states):
+            health = "CHECKS_GREEN"
+        elif not all_states and status.get("state") == "success":
             health = "CHECKS_GREEN"
         else:
             health = "CHECKS_UNKNOWN"

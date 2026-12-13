@@ -300,3 +300,19 @@ grant execute on function public.ai_agent_set_status(uuid, text),
   public.ai_task_cancel(uuid, text),
   public.ai_approval_decide(uuid, boolean, text)
   to authenticated;
+
+-- Register the least-privilege permissions and grant them only to tenant owners/admins.
+insert into public.permissions (code, module, name) values
+  ('ai.agent.edit', 'ai', 'AI Workforce: Quản lý nhân viên AI'),
+  ('ai.task.assign', 'ai', 'AI Workforce: Giao và hủy nhiệm vụ'),
+  ('ai.task.approve', 'ai', 'AI Workforce: Phê duyệt nhiệm vụ')
+on conflict (code) do update
+  set module = excluded.module, name = excluded.name;
+
+insert into public.role_permissions (tenant_id, role_id, permission_code)
+select r.tenant_id, r.id, p.code
+from public.roles r
+cross join public.permissions p
+where r.code in ('owner', 'admin')
+  and p.code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')
+on conflict do nothing;

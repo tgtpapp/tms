@@ -1780,6 +1780,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   const classicBefore = await measure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
@@ -1790,12 +1791,14 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await premiumButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
 
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
   await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
   const classicAfter = await measure();

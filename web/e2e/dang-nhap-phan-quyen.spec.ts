@@ -2284,18 +2284,27 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classic = await page.evaluate(() => {
     const icon = document.querySelector<HTMLElement>('.side-link .fi');
-    const card = document.querySelector<HTMLElement>('.ux-page > .item-head')?.closest('.card');
+    const pres = document.querySelector<HTMLElement>('.ux-pres');
+    const pre = document.querySelector<HTMLElement>('.ux-pre');
     return {
       iconBg: icon ? getComputedStyle(icon).backgroundColor : '',
-      cardBorder: card ? getComputedStyle(card).borderTopWidth : '',
-      presCols: (() => {
-        const g = document.querySelector<HTMLElement>('.ux-pres');
-        return g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+      iconRadius: icon ? getComputedStyle(icon).borderRadius : '',
+      // .ux-pres vốn 4 cột ở CẢ hai giao diện; khác biệt Premium là gap 16px (Classic 10px),
+      // viền 2px màu nhấn và dấu tích ::after.
+      presGap: pres ? getComputedStyle(pres).gap : '',
+      preBorderW: pre ? getComputedStyle(pre).borderTopWidth : '',
+      checkMark: pre ? getComputedStyle(pre, '::after').content : '',
+      accentToken: (() => {
+        const c = document.querySelector<HTMLElement>('.content');
+        return c ? getComputedStyle(c).getPropertyValue('--ux-accent').trim() : '';
       })(),
     };
   });
-  // Classic: icon lại có ô nền màu, khung card có viền, theme card không bị ép 4 cột
-  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
-  expect(classic.presCols, 'Classic bị ảnh hưởng: lưới theme đổi số cột').not.toBe(4);
+  // Classic phải quay lại đúng hình thức cũ: icon có ô nền, bo góc; không còn dấu hiệu Premium.
+  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất ô nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
+  expect(classic.iconRadius, 'Classic bị ảnh hưởng: icon mất bo góc').not.toBe('0px');
+  expect(classic.presGap, `Classic bị ảnh hưởng: gap lưới theme = ${classic.presGap} (Classic là 10px)`).toBe('10px');
+  expect(classic.preBorderW, 'Classic bị ảnh hưởng: theme card bị đổi viền').toBe('1px');
+  expect(classic.accentToken, 'Classic bị ảnh hưởng: còn token --ux-accent của Premium').toBe('');
   await page.screenshot({ path: 'test-results/ux-classic-desktop.png', fullPage: false });
 });

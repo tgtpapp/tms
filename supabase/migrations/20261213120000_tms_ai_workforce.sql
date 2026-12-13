@@ -99,11 +99,11 @@ create function app.ai_activity_log_immutable()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   raise exception 'Nhật ký AI Workforce là bất biến' using errcode = '42501';
 end;
-$;
+$$;
 create trigger ai_activity_log_immutable
   before update or delete on public.ai_activity_log
   for each row execute function app.ai_activity_log_immutable();

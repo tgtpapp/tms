@@ -53,9 +53,17 @@ select lives_ok(
   format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_success')),
   'Người có quyền và đúng tenant được authorize task');
 select set_config('p26.task_out_of_scope',
-  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Yêu cầu ngoài phạm vi', array['vehicle.maintain'])->>'id'), true);
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Yêu cầu ngoài phạm vi')->>'id'), true);
+reset role;
+set local role service_role;
+update public.ai_tasks
+   set scope = array['vehicle.maintain']
+ where id = current_setting('p26.task_out_of_scope')::uuid;
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
 select throws_ok(
-  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_out_of_scope')),
+  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_out_of_scope')),
   '42501', null, 'Agent không thể thực thi capability chưa được cấp');
 select is(
   (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),

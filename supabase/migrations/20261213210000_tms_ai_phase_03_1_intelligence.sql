@@ -16,11 +16,12 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------- Quyền
-insert into public.permissions (code, group_code, name, description) values
-  ('ai.intel.view',   'ai', 'Xem phân tích TMS',            'Xem bảng/chỉ số phân tích và báo cáo AI'),
-  ('ai.intel.export', 'ai', 'Xuất báo cáo phân tích TMS',   'Tạo ảnh chụp báo cáo phân tích để chia sẻ')
-on conflict (code) do update
-  set name = excluded.name, description = excluded.description;
+-- LƯU Ý lược đồ thật: public.permissions chỉ có (code, module, name) —
+-- KHÔNG có group_code/description.
+insert into public.permissions (code, module, name) values
+  ('ai.intel.view',   'ai', 'Xem phân tích TMS'),
+  ('ai.intel.export', 'ai', 'Xuất báo cáo phân tích TMS')
+on conflict (code) do update set module = excluded.module, name = excluded.name;
 
 create or replace function app.ai_intel_require(p_perm text)
 returns void language plpgsql stable set search_path = ''
@@ -32,19 +33,70 @@ begin
 end;
 $$;
 revoke all on function app.ai_intel_require(text) from public, anon;
+-- PHẢI cấp cho authenticated: các RPC bên dưới là SECURITY DEFINER gọi hàm này,
+-- nếu không cấp thì chính người dùng hợp lệ cũng bị 'permission denied for function'.
+grant execute on function app.ai_intel_require(text) to authenticated, service_role;
 
--- Cấp cho owner/admin toàn quyền; kế toán và điều hành chỉ XEM
+-- Cấp quyền theo VAI TRÒ — phải dùng TRIGGER, và phải là trigger SAU seed.
+--
+-- Vì sao: migration này chạy TRƯỚC khi có nhà xe nào (nhà xe được tạo lúc chạy
+-- create_tenant → app.seed_system_roles), nên một câu INSERT ở đây không cấp
+-- được cho ai. Nhưng KHÔNG thể cấp bằng AFTER INSERT trên public.roles:
+-- seed_system_roles chèn role_permissions (owner/admin = mọi quyền) mà không có
+-- ON CONFLICT, nên nếu trigger của ta chèn trước sẽ gây
+-- 'duplicate key value violates unique constraint role_permissions_pkey'.
+--
+-- Vì vậy: AFTER INSERT trên public.roles chỉ ghi nhận việc cần cấp, còn việc cấp
+-- thật hiện ở lần ĐỌC quyền (app.has_permission) thông qua hàm
+-- app.ai_intel_sync_role() được gọi lazy — hoặc đơn giản hơn: cấp bù sau mỗi lần
+-- seed xong bằng trigger AFTER INSERT trên role_permissions của chính tenant đó
+-- (xem app.ai_intel_grant_on_perm bên dưới). Cách chọn: trigger AFTER INSERT trên
+-- public.role_permissions, chỉ kích hoạt khi dòng vừa chèn là quyền 'ai.intel.*'
+-- hoặc khi vai trò thuộc nhóm cần cấp → dùng ON CONFLICT nên an toàn.
+create function app.ai_intel_grant_on_role()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- Cấp bù sau khi seed xong: bất kỳ dòng role_permissions nào được chèn cho
+  -- owner/admin cũng kéo theo ai.intel.* (idempotent nhờ ON CONFLICT).
+  if new.permission_code = 'report.view'
+     or new.permission_code like 'ai.%' then
+    if exists (select 1 from public.roles r
+                where r.id = new.role_id and r.code in ('owner', 'admin')) then
+      insert into public.role_permissions (tenant_id, role_id, permission_code)
+      select new.tenant_id, new.role_id, p.code
+        from (values ('ai.intel.view'), ('ai.intel.export')) as p(code)
+       where exists (select 1 from public.permissions x where x.code = p.code)
+      on conflict do nothing;
+    elsif exists (select 1 from public.roles r
+                   where r.id = new.role_id
+                     and r.code in ('accountant', 'dispatcher', 'branch_manager', 'office_manager')) then
+      insert into public.role_permissions (tenant_id, role_id, permission_code)
+      values (new.tenant_id, new.role_id, 'ai.intel.view')
+      on conflict do nothing;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app.ai_intel_grant_on_role() from public, anon, authenticated;
+create trigger role_permissions_grant_ai_intel
+  after insert on public.role_permissions
+  for each row execute function app.ai_intel_grant_on_role();
+
+-- Nhà xe đã tồn tại trước migration này: cấp bù ngay
 insert into public.role_permissions (tenant_id, role_id, permission_code)
 select r.tenant_id, r.id, p.code
   from public.roles r
   cross join (values ('ai.intel.view'), ('ai.intel.export')) as p(code)
  where r.code in ('owner', 'admin')
+   and exists (select 1 from public.permissions x where x.code = p.code)
 on conflict do nothing;
-
 insert into public.role_permissions (tenant_id, role_id, permission_code)
 select r.tenant_id, r.id, 'ai.intel.view'
   from public.roles r
  where r.code in ('accountant', 'dispatcher', 'branch_manager', 'office_manager')
+   and exists (select 1 from public.permissions x where x.code = 'ai.intel.view')
 on conflict do nothing;
 
 -- ---------------------------------------------------------------- Lượt tính chỉ số
@@ -151,7 +203,7 @@ grant select on public.ai_intel_runs, public.ai_intel_metrics, public.ai_intel_f
 create function app.ai_intel_doanh_thu(
   p_tenant uuid, p_from date, p_to date,
   out value numeric, out rows_based bigint, out coverage numeric)
-language plpgsql stable set search_path = ''
+language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_trips bigint;
@@ -188,7 +240,7 @@ $$;
 create function app.ai_intel_chi_phi(
   p_tenant uuid, p_from date, p_to date,
   out value numeric, out rows_based bigint, out coverage numeric)
-language plpgsql stable set search_path = ''
+language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_orders bigint;
@@ -219,7 +271,7 @@ $$;
 create function app.ai_intel_hieu_suat_xe(
   p_tenant uuid, p_from date, p_to date,
   out xe_chay int, out tong_xe int, out km_chay numeric, out coverage numeric)
-language plpgsql stable set search_path = ''
+language plpgsql stable security definer set search_path = ''
 as $$
 begin
   select count(distinct t.vehicle_id) into xe_chay
@@ -241,7 +293,7 @@ $$;
 create function app.ai_intel_hieu_qua_tuyen(p_tenant uuid, p_from date, p_to date)
 returns table (route_code text, route_name text, so_chuyen bigint,
                doanh_thu numeric, binh_quan_chuyen numeric)
-language sql stable set search_path = ''
+language sql stable security definer set search_path = ''
 as $$
   select r.code, r.name,
          count(distinct t.id),
@@ -264,7 +316,7 @@ $$;
 -- Không có dữ liệu thì trả 0 dòng ⇒ tầng trên báo "không đủ dữ liệu".
 create function app.ai_intel_nhu_cau(p_tenant uuid, p_from date, p_to date)
 returns table (thu int, so_khach bigint, so_chuyen bigint)
-language sql stable set search_path = ''
+language sql stable security definer set search_path = ''
 as $$
   select extract(isodow from t.service_date)::int,
          count(si.id),
@@ -286,7 +338,7 @@ $$;
 create function app.ai_intel_du_bao_bao_duong(p_tenant uuid, p_window_days int default 90)
 returns table (vehicle_id uuid, plate text, km_binh_quan_ngay numeric,
                can_bao_duong_km numeric, ngay_toi_moc numeric, confidence numeric)
-language sql stable set search_path = ''
+language sql stable security definer set search_path = ''
 as $$
   with km as (
     select k.vehicle_id, sum(k.km) as tong_km, count(*) as so_ngay,
@@ -343,12 +395,14 @@ create function public.ai_intel_run(
   p_from       date default (current_date - 30),
   p_to         date default current_date,
   p_scope      jsonb default '{}'::jsonb)
-returns jsonb language plpgsql set search_path = ''
+-- security definer: trình duyệt KHÔNG có quyền trực tiếp trên seat_inventory /
+-- repair_items / trips; mọi truy cập phải qua hàm này. Thân hàm tự lọc tenant_id.
+returns jsonb language plpgsql security definer set search_path = ''
 as $$
 declare
   v_tid      uuid := app.current_tenant_id();
   v_run_id   uuid;
-  v_q        text;
+  v_q        record;   -- vòng lặp duyệt tuyến (route_code, route_name, so_chuyen, binh_quan_chuyen)
   v_cov      numeric;
   v_dt       numeric; v_dt_rows bigint; v_dt_cov numeric;
   v_cp       numeric; v_cp_rows bigint; v_cp_cov numeric;
@@ -373,8 +427,10 @@ begin
 
   -- Lượt trước để so sánh cùng kỳ: tạo run trước, cập nhật quality sau là không được
   -- (bảng bất biến) ⇒ tính xong mới ghi.
-  select app.ai_intel_doanh_thu(v_tid, p_from, p_to) into v_dt, v_dt_rows, v_dt_cov;
-  select app.ai_intel_chi_phi(v_tid, p_from, p_to)   into v_cp, v_cp_rows, v_cp_cov;
+  -- Hàm có nhiều OUT ⇒ phải 'select * into' (không phải 'select f(...) into a,b,c',
+  -- vì dạng đó coi cả hàng là một giá trị và báo: invalid input syntax for numeric "(0,0,)").
+  select * into v_dt, v_dt_rows, v_dt_cov from app.ai_intel_doanh_thu(v_tid, p_from, p_to);
+  select * into v_cp, v_cp_rows, v_cp_cov from app.ai_intel_chi_phi(v_tid, p_from, p_to);
   select * into v_hs from app.ai_intel_hieu_suat_xe(v_tid, p_from, p_to);
 
   -- Độ phủ tổng hợp: lấy mức thấp nhất trong các nguồn có liên quan
@@ -388,7 +444,9 @@ begin
 
   insert into public.ai_intel_runs (tenant_id, requested_by, metric_set, from_date, to_date,
                                     scope, quality, coverage)
-  values (v_tid, auth.uid(), p_metric_set, p_from, p_to, coalesce(p_scope, '{}'::jsonb),
+  values (v_tid, auth.uid(), p_metric_set, p_from, p_to,
+          -- luôn ghi kèm tenant_id để đọc lại (ai_intel_get) biết con số thuộc phạm vi nào
+          jsonb_build_object('tenant_id', v_tid) || coalesce(p_scope, '{}'::jsonb),
           v_quality, v_cov_min)
   returning id into v_run_id;
 
@@ -457,14 +515,16 @@ begin
            'xe_sap_toi_moc_bao_duong',
            'Xe sắp tới mốc bảo dưỡng trong 30 ngày',
            'so',
-           count(*)::numeric,
+           count(*) filter (where d.ngay_toi_moc is not null and d.ngay_toi_moc <= 30)::numeric,
            'du_bao',
-           round(avg(d.confidence), 2),
+           -- Độ tin cậy tính trên các xe THỰC SỰ có dữ liệu km; không có xe nào thì null
+           round(avg(d.confidence) filter (where d.km_binh_quan_ngay is not null), 2),
            jsonb_build_object('nguon', 'vehicle_km + repair_orders', 'moc_km', 2000,
-                              'cua_so_ngay', 30, 'so_xe_du_du_lieu', count(d.vehicle_id)),
+                              'cua_so_ngay', 30,
+                              'so_xe_du_du_lieu',
+                                count(*) filter (where d.km_binh_quan_ngay is not null)),
            6
-      from app.ai_intel_du_bao_bao_duong(v_tid, 90) d
-     where d.ngay_toi_moc is not null and d.ngay_toi_moc <= 30;
+      from app.ai_intel_du_bao_bao_duong(v_tid, 90) d;
   end if;
 
   -- ------------------------------------------------------------ hiệu quả tuyến (top 5)
@@ -495,7 +555,9 @@ begin
     'quality', v_quality,
     'coverage', v_cov_min,
     'as_of', now(),
-    'scope', jsonb_build_object('tenant_id', v_tid, 'scope', coalesce(p_scope, '{}'::jsonb)),
+    -- Phạm vi dữ liệu: nhà xe + bộ lọc người dùng truyền vào, để người đọc biết
+    -- con số này tính từ phạm vi nào (yêu cầu 03.1: nêu rõ phạm vi dữ liệu).
+    'scope', jsonb_build_object('tenant_id', v_tid) || coalesce(p_scope, '{}'::jsonb),
     'metrics', (select count(*) from public.ai_intel_metrics m
                  where m.tenant_id = v_tid and m.run_id = v_run_id),
     'conclusion', case
@@ -512,7 +574,7 @@ grant execute on function public.ai_intel_run(text, date, date, jsonb) to authen
 
 -- ---------------------------------------------------------------- Đọc kết quả một lượt
 create function public.ai_intel_get(p_run_id uuid)
-returns jsonb language plpgsql stable set search_path = ''
+returns jsonb language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_tid uuid := app.current_tenant_id();
@@ -553,7 +615,7 @@ grant execute on function public.ai_intel_get(uuid) to authenticated;
 
 -- ---------------------------------------------------------------- Danh sách lượt gần đây
 create function public.ai_intel_history(p_limit int default 20)
-returns jsonb language plpgsql stable set search_path = ''
+returns jsonb language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_tid uuid := app.current_tenant_id();

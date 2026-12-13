@@ -51,8 +51,8 @@ select is(
   public.ai_intel_run('doanh_thu', current_date - 30, current_date)->>'quality',
   'khong_du_du_lieu',
   'Nhà xe chưa có chuyến ⇒ chất lượng dữ liệu là khong_du_du_lieu');
-select like(
-  public.ai_intel_run('tong_quan')->>'conclusion', 'KHÔNG KẾT LUẬN%',
+select ok(
+  (public.ai_intel_run('tong_quan')->>'conclusion') like 'KHÔNG KẾT LUẬN%',
   'Chưa có dữ liệu ⇒ trả lời KHÔNG KẾT LUẬN rõ ràng');
 select is(
   (select m.value from public.ai_intel_metrics m
@@ -104,42 +104,52 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 
+-- Mỗi lần gọi ai_intel_run tạo MỘT lượt mới ⇒ phải bám đúng run_id của lượt đó,
+-- không đọc 'order by id desc limit 1' (mơ hồ, các lượt chồng nhau).
+reset role;
+select set_config('t31.r1', (public.ai_intel_run('doanh_thu', current_date - 7, current_date)->>'run_id'), true);
+select set_config('t31.r2', (public.ai_intel_run('tong_quan', current_date - 7, current_date)->>'run_id'), true);
+set local role authenticated;
+
+select isnt(current_setting('t31.r1'), null, 'Kết quả kèm run_id');
 select is(
-  (public.ai_intel_run('doanh_thu', current_date - 7, current_date)->'scope'->>'tenant_id') is not null,
+  (public.ai_intel_get(current_setting('t31.r1')::uuid)->'scope'->>'tenant_id') is not null,
   true, 'Kết quả kèm phạm vi dữ liệu (tenant_id)');
+select isnt(public.ai_intel_get(current_setting('t31.r1')::uuid)->>'as_of', null,
+  'Kết quả kèm thời điểm tính');
 select is(
-  public.ai_intel_run('doanh_thu', current_date - 7, current_date)->>'as_of' is not null,
-  true, 'Kết quả kèm thời điểm tính');
+  (select value from public.ai_intel_metrics
+    where run_id = current_setting('t31.r1')::uuid and metric = 'doanh_thu'),
+  250000::numeric, 'Doanh thu tính đúng từ vé đã thu tiền (THỰC TẾ)');
 select is(
-  (select m.value from public.ai_intel_metrics m
-    where m.metric = 'doanh_thu' order by m.id desc limit 1), 250000::numeric,
-  'Doanh thu tính đúng từ vé đã thu tiền (THỰC TẾ)');
+  (select quality from public.ai_intel_metrics
+    where run_id = current_setting('t31.r1')::uuid and metric = 'doanh_thu'),
+  'thuc_te', 'Doanh thu gắn nhãn thuc_te');
 select is(
-  (select m.quality from public.ai_intel_metrics m
-    where m.metric = 'doanh_thu' order by m.id desc limit 1), 'thuc_te',
-  'Doanh thu gắn nhãn thuc_te');
+  (select quality from public.ai_intel_metrics
+    where run_id = current_setting('t31.r2')::uuid and metric = 'lai_gop'),
+  'uoc_tinh', 'Lãi gộp gắn nhãn uoc_tinh (không có chi phí nhiên liệu/lương)');
 select is(
-  (select m.quality from public.ai_intel_metrics m
-    where m.metric = 'lai_gop' order by m.id desc limit 1), 'uoc_tinh',
-  'Lãi gộp gắn nhãn uoc_tinh (không có chi phí nhiên liệu/lương)');
-select is(
-  (select m.quality from public.ai_intel_metrics m
-    where m.metric = 'xe_sap_toi_moc_bao_duong' order by m.id desc limit 1), 'du_bao',
-  'Chỉ số bảo dưỡng gắn nhãn du_bao');
+  (select quality from public.ai_intel_metrics
+    where run_id = current_setting('t31.r2')::uuid and metric = 'xe_sap_toi_moc_bao_duong'),
+  'du_bao', 'Chỉ số bảo dưỡng gắn nhãn du_bao');
 select isnt(
-  (select m.confidence from public.ai_intel_metrics m
-    where m.metric = 'xe_sap_toi_moc_bao_duong' order by m.id desc limit 1), null,
-  'Dự báo có độ tin cậy đo được từ số ngày dữ liệu');
+  (select confidence from public.ai_intel_metrics
+    where run_id = current_setting('t31.r2')::uuid and metric = 'xe_sap_toi_moc_bao_duong'),
+  null, 'Dự báo có độ tin cậy đo được từ số ngày dữ liệu');
 select is(
-  (select m.basis->>'nguon' from public.ai_intel_metrics m
-    where m.metric = 'doanh_thu' order by m.id desc limit 1),
+  (select basis->>'nguon' from public.ai_intel_metrics
+    where run_id = current_setting('t31.r1')::uuid and metric = 'doanh_thu'),
   'seat_inventory.status=da_tt', 'Mỗi chỉ số ghi rõ bảng nguồn');
 
-select cmp_ok((select count(*)::int from public.ai_intel_factors), '>', 0,
+select cmp_ok(
+  (select count(*)::int from public.ai_intel_factors
+    where run_id = current_setting('t31.r2')::uuid), '>', 0,
   'Có yếu tố ảnh hưởng kèm số liệu');
-select is(
-  (select f.factor from public.ai_intel_factors order by f.id desc limit 1),
-  'chi_phi_tren_dau_xe', 'Yếu tố ảnh hưởng chi phí theo đầu xe được tính');
+select ok(
+  exists (select 1 from public.ai_intel_factors
+           where run_id = current_setting('t31.r2')::uuid and factor = 'chi_phi_tren_dau_xe'),
+  'Yếu tố ảnh hưởng chi phí theo đầu xe được tính');
 
 -- Hiệu quả tuyến
 select lives_ok(

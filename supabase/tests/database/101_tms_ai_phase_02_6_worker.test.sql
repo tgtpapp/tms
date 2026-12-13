@@ -17,8 +17,8 @@ select lives_ok($$ select public.create_tenant('p26-b', 'Nhà xe B 02.6') $$, 'T
 reset role;
 
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d1', (select id from public.tenants where code='p26-a'), '0900002601', 'Chủ A', 'owner') $$, 'Đăng ký chủ A');
-select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d2', (select id from public.tenants where code='p26-b'), '0900002602', 'Chủ B', 'owner') $, 'Đăng ký chủ B');
-select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d3', (select id from public.tenants where code='p26-a'), '0900002603', 'Điều phối giới hạn', 'driver') $, 'Đăng ký điều phối giới hạn');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d2', (select id from public.tenants where code='p26-b'), '0900002602', 'Chủ B', 'owner')$$, 'Đăng ký chủ B');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d3', (select id from public.tenants where code='p26-a'), '0900002603', 'Điều phối giới hạn', 'driver')$$, 'Đăng ký điều phối giới hạn');
 insert into public.roles (tenant_id, code, name)
 select id, 'ai_dieu_phoi_han_che', 'Điều phối chỉ xem chuyến' from public.tenants where code='p26-a';
 insert into public.role_permissions (tenant_id, role_id, permission_code)
@@ -63,7 +63,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
 select throws_ok(
-  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_out_of_scope')),
+  format($$ select public.ai_task_worker_authorize(%L::uuid)$$, current_setting('p26.task_out_of_scope')),
   '42501', null, 'Agent không thể thực thi capability chưa được cấp');
 select is(
   (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),

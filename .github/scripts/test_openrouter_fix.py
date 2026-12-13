@@ -69,6 +69,16 @@ class ResolveTargetFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "bí mật/credentials"):
                 MODULE.resolve_target_file("credentials/notes.txt")
 
+    def test_rejects_nested_env_and_private_key_files(self):
+        (self.root / "config").mkdir()
+        (self.root / "config" / ".env.production.local").write_text("x", encoding="utf-8")
+        (self.root / "server.pem").write_text("x", encoding="utf-8")
+        with patch("pathlib.Path.cwd", return_value=self.root):
+            with self.assertRaisesRegex(ValueError, "file môi trường"):
+                MODULE.resolve_target_file("config/.env.production.local")
+            with self.assertRaisesRegex(ValueError, "khóa/chứng chỉ"):
+                MODULE.resolve_target_file("server.pem")
+
 
 class MainTests(unittest.TestCase):
     def setUp(self):

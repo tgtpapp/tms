@@ -1662,3 +1662,20 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
     text-overflow: ellipsis;
   }
 }
+
+
+/* Tránh nút Hỏi AI đè lên thanh điều hướng cố định trên điện thoại. */
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big) .ai-dock {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock {
+    bottom: calc(126px + env(safe-area-inset-bottom));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock {
+    bottom: calc(300px + env(safe-area-inset-bottom));
+  }
+  html[data-ui='premium'][data-experience='premium'] .ai-panel {
+    max-height: calc(100dvh - 150px - env(safe-area-inset-bottom));
+  }
+}

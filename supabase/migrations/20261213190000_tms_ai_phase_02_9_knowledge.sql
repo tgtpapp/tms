@@ -294,34 +294,24 @@ grant execute on function app.ai_kb_can_read(uuid, text, uuid) to authenticated,
 -- Dùng điều kiện TRỰC TIẾP trong policy (không bọc qua hàm riêng) để tầng kiểm tra
 -- bảo mật toàn hệ thống (99_bao_mat) xác minh được policy có lọc theo nhà xe.
 create policy ai_kb_documents_select on public.ai_kb_documents for select to authenticated
-  using (
-    tenant_id = app.current_tenant_id()
-    and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false)
-    and (permission_code is null or app.is_tenant_admin() or app.has_permission(permission_code))
-    and (branch_id is null or app.is_tenant_admin() or app.has_permission('ai.use', branch_id))
-  );
+  using (tenant_id = app.current_tenant_id()
+         and app.ai_kb_can_read(tenant_id, permission_code, branch_id));
 
 create policy ai_kb_chunks_select on public.ai_kb_chunks for select to authenticated
-  using (
-    tenant_id = app.current_tenant_id()
-    and exists (select 1 from public.ai_kb_documents d
-                 where d.tenant_id = app.current_tenant_id()
-                   and d.id = ai_kb_chunks.document_id
-                   and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false)
-                   and (d.permission_code is null or app.is_tenant_admin() or app.has_permission(d.permission_code))
-                   and (d.branch_id is null or app.is_tenant_admin() or app.has_permission('ai.use', d.branch_id)))
-  );
+  using (tenant_id = app.current_tenant_id()
+         and exists (select 1 from public.ai_kb_documents d
+                      where d.tenant_id = ai_kb_chunks.tenant_id
+                        and d.id = ai_kb_chunks.document_id
+                        and d.tenant_id = app.current_tenant_id()
+                        and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
 
 create policy ai_kb_citations_select on public.ai_kb_citations for select to authenticated
-  using (
-    tenant_id = app.current_tenant_id()
-    and exists (select 1 from public.ai_kb_documents d
-                 where d.tenant_id = app.current_tenant_id()
-                   and d.id = ai_kb_citations.document_id
-                   and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false)
-                   and (d.permission_code is null or app.is_tenant_admin() or app.has_permission(d.permission_code))
-                   and (d.branch_id is null or app.is_tenant_admin() or app.has_permission('ai.use', d.branch_id)))
-  );
+  using (tenant_id = app.current_tenant_id()
+         and exists (select 1 from public.ai_kb_documents d
+                      where d.tenant_id = ai_kb_citations.tenant_id
+                        and d.id = ai_kb_citations.document_id
+                        and d.tenant_id = app.current_tenant_id()
+                        and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
 
 create policy ai_kb_access_log_select on public.ai_kb_access_log for select to authenticated
   using (tenant_id = app.current_tenant_id()

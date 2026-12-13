@@ -80,6 +80,12 @@ select lives_ok(
        'Báo cáo doanh thu lấy từ sổ cái, không tính vé giữ chỗ.') $$,
   'Tạo tài liệu giới hạn quyền đọc');
 
+-- Tài liệu rỗng để kiểm tra quy tắc không cho xuất bản khi chưa có nội dung
+select lives_ok(
+  $ select public.ai_kb_document_create('tai-lieu-rong', 'Tài liệu chưa có nội dung',
+       'quy_dinh_noi_bo', 'tham_khao', null, null, '') $,
+  'Tạo được tài liệu nháp rỗng để kiểm tra xuất bản');
+
 -- Mã trùng → phiên bản 2
 select is(
   (select version from public.ai_kb_documents where code = 'huong-dan-tms-ve' order by version desc limit 1),

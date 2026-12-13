@@ -1869,7 +1869,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page {
 }
 
 /* ---------- 21.1 Tiêu đề trang + tab dạng underline ---------- */
-html[data-ui='premium'][data-experience='premium'] .ux-page > .card.form {
+html[data-ui='premium'][data-experience='premium'] .card.form.ux-page {
   border: 0;
   box-shadow: none;
   background: none;
@@ -1910,7 +1910,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .item-head > .btn:ho
 }
 
 /* Tab: underline navigation, chữ gọn, khoảng cách đều */
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs {
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs {
   gap: 0;
   margin: 6px 0 4px;
   border-bottom: 1px solid var(--ux-line);
@@ -1920,8 +1920,8 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs {
   background: var(--bg);
   scrollbar-width: none;
 }
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs::-webkit-scrollbar { display: none; }
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button {
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs::-webkit-scrollbar { display: none; }
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs > button {
   min-height: 42px;
   padding: 0 16px;
   /* Chỉ dùng border-bottom, không dùng pseudo-element: tránh đụng ::before/::after
@@ -1937,17 +1937,17 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button 
   white-space: nowrap;
   transition: color 160ms ease, border-color 160ms ease;
 }
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button:hover { color: var(--text); }
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button:focus-visible {
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs > button:hover { color: var(--text); }
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs > button:focus-visible {
   outline: 2px solid var(--ux-accent);
   outline-offset: -2px;
   border-radius: 6px;
 }
-html[data-ui='premium'][data-experience='premium'] .ux-page .nsx-mtabs > button.on {
+html[data-ui='premium'][data-experience='premium'] .content:has(> .ux-page) .nsx-mtabs > button.on {
   color: var(--ux-ink);
   border-bottom-color: var(--ux-accent);
 }
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .ux-page .nsx-mtabs > button.on {
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .content:has(> .ux-page) .nsx-mtabs > button.on {
   color: var(--text);
 }
 

@@ -8,7 +8,7 @@ import { supabase } from './supabase';
 import { config } from '../config';
 import {
   TBL, RPC, toFailure, buildProbe, isNetworkError, probeRpcFromCatalog, probeTableFromCatalog,
-  listRpcsFromSpec, listTablesFromSpec, REQUIRED_TABLES, REQUIRED_RPCS,
+  listRpcsFromSpec, listTablesFromSpec, buildCatalogHeaders, REQUIRED_TABLES, REQUIRED_RPCS,
   type CatalogResult, type OpenApiSpec,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
@@ -33,22 +33,18 @@ async function loadCatalog(): Promise<CatalogResult> {
     return { ok: false, status: 'unknown_check', detail: 'Chưa cấu hình địa chỉ máy chủ.' };
   }
   try {
-    // PostgREST filters the OpenAPI catalog by the caller role. Include the
-    // signed-in user's access token; an apikey-only request is evaluated as anon
-    // and can falsely report authenticated RPCs as unavailable.
+    // Không có phiên thì dừng, không gửi request catalog dưới vai trò anon.
     const { data: authData, error: authError } = await supabase.auth.getSession();
     if (authError || !authData.session?.access_token) {
       return { ok: false, status: 'permission_error', detail: 'Không tìm thấy phiên đăng nhập để kiểm tra quyền AI Workforce.' };
     }
     const res = await fetch(`${base}/rest/v1/`, {
       method: 'GET',
-      headers: {
-        ...(config.supabasePublishableKey ? { apikey: config.supabasePublishableKey } : {}),
-        Authorization: `Bearer ${authData.session.access_token}`,
-      },
+      headers: buildCatalogHeaders(config.supabasePublishableKey, authData.session.access_token),
     });
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, status: 'permission_error', detail: `Máy chủ từ chối đọc catalog (HTTP ${res.status}).` };
+      // HTTP 401/403 của catalog không chứng minh từng RPC thiếu quyền.
+      return { ok: false, status: 'unknown_check', detail: `Catalog PostgREST không cho phép đọc (HTTP ${res.status}); chưa đủ căn cứ kết luận RPC thiếu quyền.` };
     }
     if (!res.ok) {
       return { ok: false, status: 'server_error', detail: `Máy chủ trả HTTP ${res.status} khi đọc catalog.` };

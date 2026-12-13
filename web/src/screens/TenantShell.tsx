@@ -46,13 +46,14 @@ const TripsScreen = lazy(() => import('./Trips').then((m) => ({ default: m.Trips
 const UsersScreen = lazy(() => import('./Users').then((m) => ({ default: m.UsersScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const VehiclesScreen = lazy(() => import('./Vehicles').then((m) => ({ default: m.VehiclesScreen })));   // màn nạp khi mở, không nạp cùng lúc
 const SupportScreen = lazy(() => import('./Support').then((m) => ({ default: m.SupportScreen })));   // màn nạp khi mở, không nạp cùng lúc
+const AICommandCenterScreen = lazy(() => import('./AICommandCenter').then((m) => ({ default: m.AICommandCenterScreen })));
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
 import { DashboardScreen } from './Dashboard';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
-type Tab = 'dash' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'dash' | 'ai-center' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -237,6 +238,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
     { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
     { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
+    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isAdmin || perms.hasAnywhere('ai.use') },
     { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
     { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
     { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },
@@ -328,6 +330,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'roles' && <RolesScreen perms={perms} />}
           {tab === 'settings' && <SettingsScreen tenantId={ctx.tenant_id ?? ''} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} canSalary={perms.has('salary.view')} canArchive={perms.has('archive.add')} canEditFanpage={perms.has('settings.edit')} canEditAi={perms.has('settings.edit', null, null)} canUseAi={perms.hasAnywhere('ai.use')} canViewSettings={perms.has('settings.view')} />}
           {tab === 'audit' && <AuditScreen />}
+          {tab === 'ai-center' && <AICommandCenterScreen perms={perms} />}
           {tab === 'account' && <AccountScreen ctx={ctx} canManage={perms.has('staff.edit')} />}
           {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} lastKey={lastScreen || undefined}
                                                prefill={report || undefined} onPrefillUsed={clearReport} />}

@@ -72,6 +72,10 @@ const capabilities = [
   { title: 'Phòng thảo luận', description: 'Nền tảng để các nhân viên AI trao đổi, phản biện và phối hợp theo nhiệm vụ.' },
   { title: 'Giám sát & phê duyệt', description: 'Mọi hành động quan trọng đều có nhật ký và chờ người có thẩm quyền phê duyệt.' },
 ];
+// Khử trùng lặp theo tên để một phân hệ không xuất hiện hai lần trên giao diện.
+const uniqueCapabilities = capabilities.filter((item, index, all) =>
+  all.findIndex((candidate) => candidate.title === item.title) === index
+);
 
 /** Câu tóm tắt: "2/8 sẵn sàng · 5 chưa tạo · 1 thiếu quyền" */
 function probeSummary(probes: BackendProbe[]): string {
@@ -93,7 +97,7 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
           <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>
           <h1>AI Command Center</h1>
           <p>Trung tâm chỉ huy và giám sát lực lượng AI trong hệ thống TMS.</p>
-          <div className="tms-ai-state"><span className="tms-ai-state-dot tms-ai-state-dot-warn" /> Máy chủ AI Workforce chưa sẵn sàng</div>
+          <div className="tms-ai-state"><span className="tms-ai-state-dot tms-ai-state-dot-warn" /> {probes.some((p) => p.status === 'unknown_check') ? 'Chưa xác minh đầy đủ trạng thái AI Workforce' : 'Máy chủ AI Workforce chưa sẵn sàng'}</div>
         </div>
         <div className="tms-ai-orbit" aria-hidden="true">
           <div className="tms-ai-orbit-ring tms-ai-orbit-ring-a" />
@@ -127,8 +131,12 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
         <p className="tms-ai-probe-summary">{probeSummary(probes)}</p>
         <StateBox
           kind="not_ready"
-          title="Giao diện đã sẵn sàng, đang chờ Backend API Phase 02.4"
-          detail="Trang này không hiển thị dữ liệu mẫu. Khi migration và các hàm RPC của Phase 02.4 được triển khai, danh sách nhân viên AI, nhiệm vụ, nhật ký và hàng đợi phê duyệt sẽ tự xuất hiện ở đây — không cần sửa giao diện."
+          title={probes.some((p) => p.status === 'unknown_check')
+            ? 'Chưa thể xác minh đầy đủ Backend API Phase 02.4'
+            : 'Giao diện đã sẵn sàng, đang chờ Backend API Phase 02.4'}
+          detail={probes.some((p) => p.status === 'unknown_check')
+            ? 'Một hoặc nhiều mục chưa thể xác minh từ catalog máy chủ. Điều này chưa chứng minh bảng hoặc RPC bị thiếu hay tài khoản thiếu quyền. Kiểm tra cấu hình PostgREST và thử lại; hệ thống không hiển thị dữ liệu mẫu.'
+            : 'Trang này không hiển thị dữ liệu mẫu. Khi migration và các hàm RPC của Phase 02.4 được triển khai, danh sách nhân viên AI, nhiệm vụ, nhật ký và hàng đợi phê duyệt sẽ tự xuất hiện ở đây — không cần sửa giao diện.'}
         />
       </section>
 
@@ -138,7 +146,7 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
           <span className="tms-ai-tag">PHASE 01 · FOUNDATION</span>
         </div>
         <div className="tms-ai-capabilities">
-          {capabilities.map((item, index) => (
+          {uniqueCapabilities.map((item, index) => (
             <article className="tms-ai-capability" key={item.title}>
               <span className="tms-ai-capability-icon" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
               <span className="tms-ai-capability-index">0{index + 1}</span>

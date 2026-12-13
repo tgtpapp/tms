@@ -9,7 +9,7 @@ for i in 1 2 3; do
   if [ "$mode" = "db" ]; then
     supabase db start && exit 0
   else
-    supabase start -x studio,imgproxy,logflare,vector && exit 0
+    supabase start -x studio,imgproxy,logflare,vector 2>&1 | tee -a /tmp/supabase-start.log && exit 0
   fi
   echo "::warning::Khởi động Supabase lần $i chưa được, dọn và thử lại"
   supabase stop --no-backup || true

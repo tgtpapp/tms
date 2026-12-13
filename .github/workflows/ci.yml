@@ -95,7 +95,14 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        run: .github/scripts/supabase-start.sh full
+        run: |
+          .github/scripts/supabase-start.sh full || {
+            echo "::error::DIAG start.log (tail 40)"
+            tail -n 40 /tmp/supabase-start.log 2>/dev/null || true
+            echo "::error::DIAG docker ps"
+            docker ps -a --format '{{.Names}} {{.Status}}' | head -20 || true
+            exit 1
+          }
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)

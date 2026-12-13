@@ -11,11 +11,6 @@ on:
         description: "Mô tả lỗi hoặc yêu cầu sửa code"
         required: true
         type: string
-      model:
-        description: "Model OpenRouter"
-        required: false
-        default: "deepseek/deepseek-r1:free"
-        type: string
 
 permissions:
   contents: write
@@ -48,7 +43,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TARGET_FILE: ${{ inputs.target_file }}
           INSTRUCTION: ${{ inputs.instruction }}
-          MODEL_NAME: ${{ inputs.model }}
+          MODEL_NAME: openrouter/free
         run: python .github/scripts/openrouter_fix.py
 
       - name: Create Pull Request
@@ -60,4 +55,4 @@ jobs:
           body: |
             Pull Request được tạo tự động qua OpenRouter.
             - **File đã sửa:** `${{ inputs.target_file }}`
-            - **Model:** `${{ inputs.model }}`
+            - **Model:** `openrouter/free`

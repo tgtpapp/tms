@@ -292,19 +292,24 @@ revoke all on function app.ai_kb_can_read(uuid, text, uuid) from public, anon;
 grant execute on function app.ai_kb_can_read(uuid, text, uuid) to authenticated, service_role;
 
 create policy ai_kb_documents_select on public.ai_kb_documents for select to authenticated
-  using (app.ai_kb_can_read(tenant_id, permission_code, branch_id));
+  using (tenant_id = app.current_tenant_id()
+         and app.ai_kb_can_read(tenant_id, permission_code, branch_id));
 
 create policy ai_kb_chunks_select on public.ai_kb_chunks for select to authenticated
-  using (exists (select 1 from public.ai_kb_documents d
-                  where d.tenant_id = ai_kb_chunks.tenant_id
-                    and d.id = ai_kb_chunks.document_id
-                    and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
+  using (tenant_id = app.current_tenant_id()
+         and exists (select 1 from public.ai_kb_documents d
+                      where d.tenant_id = ai_kb_chunks.tenant_id
+                        and d.id = ai_kb_chunks.document_id
+                        and d.tenant_id = app.current_tenant_id()
+                        and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
 
 create policy ai_kb_citations_select on public.ai_kb_citations for select to authenticated
-  using (exists (select 1 from public.ai_kb_documents d
-                  where d.tenant_id = ai_kb_citations.tenant_id
-                    and d.id = ai_kb_citations.document_id
-                    and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
+  using (tenant_id = app.current_tenant_id()
+         and exists (select 1 from public.ai_kb_documents d
+                      where d.tenant_id = ai_kb_citations.tenant_id
+                        and d.id = ai_kb_citations.document_id
+                        and d.tenant_id = app.current_tenant_id()
+                        and app.ai_kb_can_read(d.tenant_id, d.permission_code, d.branch_id)));
 
 create policy ai_kb_access_log_select on public.ai_kb_access_log for select to authenticated
   using (tenant_id = app.current_tenant_id()
@@ -345,7 +350,7 @@ begin
   -- Nếu chỉ có (a) thì gõ "xep xe" sẽ không khớp tài liệu "xếp xe".
   v_tsq_kd := plainto_tsquery('simple', v_q);
   if exists (select 1 from pg_extension where extname = 'unaccent') then
-    execute 'select plainto_tsquery(''simple'', extensions.unaccent($1))' into v_tsq;
+    execute 'select plainto_tsquery(''simple'', extensions.unaccent($1))' into v_tsq using v_q;
     -- Hợp hai tsquery bằng OR để khớp cả hai cách gõ
     v_tsq := v_tsq || v_tsq_kd;
   else

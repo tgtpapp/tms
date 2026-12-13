@@ -74,15 +74,15 @@ select ok(has_function_privilege('authenticated', 'public.ai_agent_set_status(uu
   and has_function_privilege('authenticated', 'public.ai_approval_decide(uuid,boolean,text)', 'EXECUTE'),
   'authenticated gọi được RPC có guard phía máy chủ');
 
--- SECURITY DEFINER routines must be hardened and must delegate to the common authorization guard.
+-- SECURITY DEFINER routines must be hardened and each RPC must enforce its own permission.
 select ok(exists (select 1 from pg_proc where oid = 'app.ai_require_permission(text)'::regprocedure
   and prosecdef and coalesce(array_to_string(proconfig, ','), '') like '%search_path=""%'),
   'Guard dùng SECURITY DEFINER và search_path rỗng');
-select ok(position('auth.uid()' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0
-  and position('app.current_tenant_id()' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0
-  and position('app.has_permission' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0,
-  'Guard lấy danh tính từ phiên và kiểm tra quyền theo thao tác');
-select ok(position('app.ai_require_manager' in pg_get_functiondef('public.ai_agent_set_status(uuid,text)'::regprocedure)) > 0
+select ok(position('auth.uid()' in pg_get_functiondef('app.ai_require_permission(text)'::regprocedure)) > 0
+  and position('app.current_tenant_id()' in pg_get_functiondef('app.ai_require_permission(text)'::regprocedure)) > 0
+  and position('app.has_permission' in pg_get_functiondef('app.ai_require_permission(text)'::regprocedure)) > 0,
+  'Guard lấy danh tính từ phiên và kiểm tra quyền được truyền bởi RPC');
+select ok(position('app.ai_require_permission' in pg_get_functiondef('public.ai_agent_set_status(uuid,text)'::regprocedure)) > 0
   and position('ai.agent.edit' in pg_get_functiondef('public.ai_agent_set_status(uuid,text)'::regprocedure)) > 0
   and position('app.ai_require_permission' in pg_get_functiondef('public.ai_task_assign(uuid,text,text[])'::regprocedure)) > 0
   and position('ai.task.assign' in pg_get_functiondef('public.ai_task_assign(uuid,text,text[])'::regprocedure)) > 0
@@ -91,10 +91,11 @@ select ok(position('app.ai_require_manager' in pg_get_functiondef('public.ai_age
   and position('app.ai_require_permission' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0
   and position('ai.task.approve' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0,
   'Mỗi RPC gọi guard với mã quyền riêng');
+select ok(not has_function_privilege('authenticated', 'app.ai_require_permission(text)', 'EXECUTE'),
+  'Client không thể gọi trực tiếp hàm guard nội bộ');
 select ok(exists (select 1 from pg_trigger where tgrelid = 'public.ai_activity_log'::regclass
   and tgname = 'ai_activity_log_immutable' and not tgisinternal),
   'Nhật ký có trigger chặn UPDATE/DELETE kể cả service_role');
-
 select ok(position('requested_by' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0
   and position('auth.uid()' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0,
   'Người gửi yêu cầu không thể tự phê duyệt');

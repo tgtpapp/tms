@@ -2035,7 +2035,9 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
 
   // ---- 2. Thanh tab: underline, active #059669 ----
   const tabInfo = await page.evaluate(() => {
-    const t = document.querySelector<HTMLElement>('.ux-page .nsx-mtabs > button.on');
+    // .ux-page bọc TRONG .card (component render <section class="card form ux-page">), nên
+    // tablist nằm NGOÀI .ux-page — không dùng .ux-page làm tiền tố.
+    const t = document.querySelector<HTMLElement>('.nsx-mtabs[aria-label="Tài khoản của tôi"] > button.on');
     const s = t ? getComputedStyle(t) : null;
     // Màu nhấn của trang là token riêng --ux-accent (#059669), có thể bị chính sách
     // người dùng chuyển sang màu nhấn khác — kiểm theo token, không so cứng RGB.

@@ -133,7 +133,9 @@ select is(
 
 select cmp_ok((select count(*)::int from public.ai_ops_runs where status = 'xong'), '>', 0,
   'Lịch sử chạy ghi lại lần chạy thành công');
-select cmp_ok((select rules_checked from public.ai_ops_runs order by started_at desc limit 1), '>', 0,
+-- now() cố định trong transaction ⇒ mọi lượt chạy có started_at GIỐNG NHAU, nên
+-- 'order by started_at desc' không xác định được lượt mới nhất. Dùng max() thay vì phụ thuộc thứ tự.
+select cmp_ok((select max(rules_checked) from public.ai_ops_runs), '>', 0,
   'Lịch sử chạy ghi số quy tắc đã kiểm');
 
 -- ------------------------------------------------------------------ 4. Chống trùng
@@ -149,11 +151,26 @@ select is(
 reset role;
 select set_config('t30.run3', (public.ai_ops_run()->>'suppressed'), true);
 set local role authenticated;
-select is(current_setting('t30.run3')::int, 1,
-  'Lần chạy thứ ba bỏ qua đúng 1 cảnh báo đang trong thời gian chống lặp');
-select is(
-  (select alerts_suppressed from public.ai_ops_runs
-    where status = 'xong' order by started_at desc, id desc limit 1), 1,
+-- Số cảnh báo bị bỏ qua = số cảnh báo đang còn hiệu lực (chưa xử lý, còn trong
+-- cooldown). Đếm từ dữ liệu thật thay vì tin vào hằng số 1: số này phụ thuộc dữ liệu
+-- mẫu của bài kiểm thử, nên viết cứng 1 là bài test tự mâu thuẫn khi dữ liệu đổi.
+reset role;
+select set_config('t30.cho_bo_qua',
+  (select count(*)::text from public.ai_ops_alerts
+    where status in ('moi', 'dang_xu_ly')
+      and created_at > now() - make_interval(hours => 24)), true);
+set local role authenticated;
+select is(current_setting('t30.run3')::int, current_setting('t30.cho_bo_qua')::int,
+  'Lần chạy thứ ba bỏ qua đúng số cảnh báo đang trong thời gian chống lặp');
+-- Và lịch sử chạy phải ghi LẠI đúng con số đó. now() cố định trong transaction ⇒
+-- started_at của mọi lượt GIỐNG NHAU, nên KHÔNG được dựa vào order by thời gian;
+-- lượt chạy thứ ba là lượt duy nhất không tạo cảnh báo mới.
+-- Lượt thứ hai VÀ lượt thứ ba đều không tạo cảnh báo mới, nên có thể có nhiều lượt
+-- thoả điều kiện; kiểm tra sự tồn tại của bản ghi ghi đúng con số, không đếm số lượt.
+select ok(
+  exists (select 1 from public.ai_ops_runs
+           where status = 'xong' and alerts_created = 0
+             and alerts_suppressed = current_setting('t30.cho_bo_qua')::int),
   'Lịch sử chạy ghi nhận số cảnh báo bị bỏ qua vì chống lặp');
 
 -- ------------------------------------------------------------------ 5. Dừng khẩn cấp

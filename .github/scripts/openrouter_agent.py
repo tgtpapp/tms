@@ -55,7 +55,7 @@ def validate_changed_paths(paths: Iterable[str]) -> list[str]:
             raise ValueError(f"Agent attempted to modify its own controller: {raw}")
         if raw.startswith(".github/workflows/"):
             raise ValueError(f"Agent may not modify GitHub workflows: {raw}")
-        if path.name.lower().endswith((".pem", ".key", ".p12", ".pfx")):
+        if ".ssh" in parts or path.name.lower().startswith(("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")) or path.name.lower().endswith((".pem", ".key", ".p12", ".pfx")):
             raise ValueError(f"Agent attempted to modify a key/certificate file: {raw}")
         accepted.append(raw)
     return accepted

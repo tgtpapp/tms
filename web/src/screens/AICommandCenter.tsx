@@ -16,7 +16,7 @@ const TASK_LABEL: Record<string, string> = {
 const APPROVAL_LABEL: Record<string, string> = {
   cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', het_han: 'Hết hạn',
 };
-const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp' };
+const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp', thu_hoi: 'Đã thu hồi quyền' };
 
 /** Nhãn tiếng Việt cho từng tình trạng backend — KHÔNG gộp "lỗi quyền" với "chưa có". */
 const PROBE_LABEL: Record<string, string> = {

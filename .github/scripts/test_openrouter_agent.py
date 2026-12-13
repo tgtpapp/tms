@@ -53,6 +53,17 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 MODULE.validate_changed_paths([path])
 
+    def test_parses_spaces_and_quotes_without_loss(self):
+        raw = " M docs/file with spaces.md" + chr(0) + '?? docs/a"quote".md' + chr(0)
+        self.assertEqual(
+            MODULE.parse_porcelain_paths(raw),
+            ["docs/file with spaces.md", 'docs/a"quote".md'],
+        )
+
+    def test_rejects_rename_records(self):
+        with self.assertRaisesRegex(RuntimeError, "rename/copy"):
+            MODULE.parse_porcelain_paths("R  new-name.md" + chr(0) + "old-name.md" + chr(0))
+
 
 if __name__ == "__main__":
     unittest.main()

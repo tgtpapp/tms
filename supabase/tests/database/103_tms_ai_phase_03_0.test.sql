@@ -103,9 +103,17 @@ select throws_ok(
 -- ------------------------------------------------------------------ 3. Chạy giám sát trên dữ liệu thật
 select lives_ok(
   $$ select public.ai_ops_run(null, true) $$, 'Chạy thử (dry-run) không lỗi');
+-- Dry-run phải báo ĐÚNG số cảnh báo SẼ tạo nhưng KHÔNG ghi gì vào bảng
+reset role;
+select set_config('t30.alerts_goc', (select count(*)::text from public.ai_ops_alerts), true);
+set local role authenticated;
 select is(
-  (public.ai_ops_run(null, true)->>'created')::int, 0,
-  'Dry-run không tạo cảnh báo thật');
+  (public.ai_ops_run(null, true)->>'created')::int, 1,
+  'Dry-run báo trước số cảnh báo sẽ tạo');
+reset role;
+select is(
+  (select count(*)::int from public.ai_ops_alerts), current_setting('t30.alerts_goc')::int,
+  'Dry-run KHÔNG ghi cảnh báo nào xuống bảng');
 
 select lives_ok($$ select public.ai_ops_run() $$, 'Chủ A chạy giám sát thật');
 select cmp_ok((select count(*)::int from public.ai_ops_alerts), '>', 0,
@@ -137,8 +145,15 @@ select is(
   (select count(*)::int from public.ai_ops_alerts),
   current_setting('t30.alerts_truoc')::int,
   'Chạy lần hai KHÔNG tạo cảnh báo trùng (còn trong thời gian chống lặp)');
-select cmp_ok(
-  (select alerts_suppressed from public.ai_ops_runs order by started_at desc limit 1), '>', 0,
+-- Lấy kết quả CÙNG một lần chạy cho cả hai kiểm tra (tránh mỗi lần gọi tạo một lượt mới)
+reset role;
+select set_config('t30.run3', (public.ai_ops_run()->>'suppressed'), true);
+set local role authenticated;
+select is(current_setting('t30.run3')::int, 1,
+  'Lần chạy thứ ba bỏ qua đúng 1 cảnh báo đang trong thời gian chống lặp');
+select is(
+  (select alerts_suppressed from public.ai_ops_runs
+    where status = 'xong' order by started_at desc, id desc limit 1), 1,
   'Lịch sử chạy ghi nhận số cảnh báo bị bỏ qua vì chống lặp');
 
 -- ------------------------------------------------------------------ 5. Dừng khẩn cấp

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 API = "https://api.github.com"
 TOKEN = os.environ["GITHUB_TOKEN"]
 REPO = os.environ["GITHUB_REPOSITORY"]
+SELF_CHECK = "TMS AI Agent Supervisor Watchdog"
 
 def api(path):
     request = urllib.request.Request(API + path, headers={
@@ -33,6 +34,30 @@ def latest_by(items, key, timestamp):
             latest[name] = (stamp, item)
     return [entry[1] for entry in latest.values()]
 
+def evaluate_health(check_runs, statuses, combined_state):
+    # Exclude this watchdog itself: otherwise its in-progress/failure state
+    # makes every PR look unhealthy, including the PR that contains this fix.
+    relevant_checks = [
+        x for x in latest_by(check_runs, "name", "started_at")
+        if x.get("name") != SELF_CHECK
+    ]
+    relevant_statuses = [
+        x for x in latest_by(statuses, "context", "updated_at")
+        if x.get("context") != SELF_CHECK
+    ]
+    states = [x.get("conclusion") or x.get("status") for x in relevant_checks]
+    status_states = [x.get("state") for x in relevant_statuses]
+    all_states = states + status_states
+    if any(x in ("failure", "cancelled", "timed_out", "error") for x in all_states):
+        return "FAILED"
+    if any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in all_states):
+        return "IN_PROGRESS"
+    if all_states and all(x in ("success", "skipped", "neutral") for x in all_states):
+        return "CHECKS_GREEN"
+    if not all_states and combined_state == "success":
+        return "CHECKS_GREEN"
+    return "CHECKS_UNKNOWN"
+
 def main():
     prs = api(f"/repos/{REPO}/pulls?state=open&per_page=100")
     now = datetime.now(timezone.utc)
@@ -41,23 +66,7 @@ def main():
         sha = pr["head"]["sha"]
         status = api(f"/repos/{REPO}/commits/{sha}/status")
         checks = api(f"/repos/{REPO}/commits/{sha}/check-runs?per_page=100")
-        # GitHub retains old failed/cancelled attempts after a successful rerun.
-        # Evaluate only the newest check run per name and newest commit status per context.
-        check_runs = latest_by(checks.get("check_runs", []), "name", "started_at")
-        commit_statuses = latest_by(status.get("statuses", []), "context", "updated_at")
-        states = [x.get("conclusion") or x.get("status") for x in check_runs]
-        status_states = [x.get("state") for x in commit_statuses]
-        all_states = states + status_states
-        if any(x in ("failure", "cancelled", "timed_out", "error") for x in all_states):
-            health = "FAILED"
-        elif any(x in ("queued", "in_progress", "pending", "waiting", "requested") for x in all_states):
-            health = "IN_PROGRESS"
-        elif all_states and all(x in ("success", "skipped", "neutral") for x in all_states):
-            health = "CHECKS_GREEN"
-        elif not all_states and status.get("state") == "success":
-            health = "CHECKS_GREEN"
-        else:
-            health = "CHECKS_UNKNOWN"
+        health = evaluate_health(checks.get("check_runs", []), status.get("statuses", []), status.get("state", "pending"))
         age = round((now - datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00"))).total_seconds()/3600, 1)
         rows.append({
             "number": pr["number"], "title": pr["title"], "url": pr["html_url"],

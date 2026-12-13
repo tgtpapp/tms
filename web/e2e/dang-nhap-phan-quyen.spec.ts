@@ -9,33 +9,37 @@ async function pickDay(page: Page, iso: string) {
   await btn.click();
 }
 
-/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+/** Chờ thông báo tự ẩn để ảnh nghiệm thu không bị che; không thay đổi hành vi thông báo của ứng dụng. */
+async function choThongBaoTuAn(page: Page) {
+  await expect(page.locator('.toasts .toast')).toHaveCount(0, { timeout: 7000 });
+}
+
+/** Mở tab Menu dưới đáy bằng selector cấu trúc ổn định; tên accessible của navigation có thể thay đổi theo markup. */
 async function moMenu(page: Page) {
-  const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
-  await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
-    const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
-    const dom = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.mtab-bar');
-      const side = document.querySelector<HTMLElement>('.sidebar');
-      const an = nav ? nav.closest('[aria-hidden="true"],[inert]') : null;
-      return {
-        w: window.innerWidth, navCo: !!nav, navDisplay: nav ? getComputedStyle(nav).display : '-',
-        navVis: nav ? getComputedStyle(nav).visibility : '-', navAnCha: !!an,
-        sideDisplay: side ? getComputedStyle(side).display : '-', bodyClass: document.body.className,
-      };
-    }).catch((e: unknown) => ({ loi: String(e) }));
-    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề: ${tieu.slice(0, 8).join(' | ') || '(không có)'}. DOM: ${JSON.stringify(dom)}`);
-  });
+  const nav = page.locator('.mtab-bar');
+  await expect(nav, 'Thanh điều hướng dưới đáy phải hiển thị trên mobile').toBeVisible();
+  const menu = nav.locator('button.mtab').filter({ hasText: /^Menu$/ }).first();
+  await expect(menu, 'Không tìm thấy nút Menu trong thanh điều hướng mobile').toBeVisible();
   await menu.click();
 }
 
-/** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
+/** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  await moMenu(page);
-  // Chỉ tìm trong các nhóm cố định (bỏ nhóm "Thường dùng" lặp lại mục). Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
-  await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
+  const isMobile = await page.evaluate(() => window.innerWidth < 720);
+  if (isMobile) {
+    await moMenu(page);
+    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
+    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+    const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
+    await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
+    await target.click();
+    return;
+  }
+  const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
+  await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
+  await sideLink.click();
 }
-
 async function login(page: Page, phone: string, password: string) {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
@@ -510,10 +514,30 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(rect.right, `${name} vượt mép phải ở ${width}px`).toBeLessThanOrEqual(width + 1);
     }
     expect(layout.activeTab).toContain('Sơ đồ tổ chức');
+    // Dữ liệu kiểm thử có thể không có hàng lãnh đạo; kiểm tra thẻ nhóm nếu không có nút lãnh đạo.
+    const orgCard = page.locator('.nsx-node, .nsx-dcol2').first();
+    await expect(orgCard).toBeVisible();
+    expect(await orgCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
+    await choThongBaoTuAn(page);
+
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
-  // Trả Classic ngay sau audit để các bước E2E tiếp theo không bị ảnh hưởng.
-  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+  // Audit thêm Dark Mode ở mobile: kiểm tra token nền tối thật sự được áp dụng và không tràn ngang.
+  const originalMode = await page.locator('html').getAttribute('data-mode');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('html').evaluate((el) => {
+    (el as HTMLElement).dataset.mode = 'dark';
+  });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'Nhân sự Premium Dark Mode không được tràn ngang').toBeLessThanOrEqual(391);
+  await choThongBaoTuAn(page);
+  await page.screenshot({ path: 'test-results/premium-nhan-su-dark-390.png' });
+  // Trả lại Classic và đúng theme ban đầu để các bước E2E tiếp theo không bị ảnh hưởng.
+  await page.locator('html').evaluate((el, mode) => {
+    (el as HTMLElement).dataset.experience = 'classic';
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, originalMode);
   await page.setViewportSize({ width: 393, height: 852 });
   // Chọn kiểu sơ đồ → Áp dụng (lưu cho cả nhà xe) → Về tự động
   await page.getByRole('button', { name: '⚙ Chọn kiểu sơ đồ' }).click();
@@ -1421,6 +1445,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       }
       await expect(page.locator('.main')).toBeVisible();
       await page.waitForTimeout(350);
+      if (w >= 900) {
+        const brandNameColor = await page.locator('.side-brand b').evaluate((el) => getComputedStyle(el).color);
+        expect(brandNameColor, 'Tên nhà xe trên sidebar Premium phải có tương phản trắng').toBe('rgb(255, 255, 255)');
+      }
       const audit = await page.evaluate((moduleName) => {
         const rect = (selector: string) => {
           const el = document.querySelector<HTMLElement>(selector);
@@ -1444,7 +1472,20 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         expect(box.left, `Premium ${ten} ${selector} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
         expect(box.right, `Premium ${ten} ${selector} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
       }
+      await choThongBaoTuAn(page);
+
       await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
+      if (ten === 'Điều hành') {
+        const routeCard = page.locator('.rc-card').first();
+        if (await routeCard.count()) {
+          expect(await routeCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ tuyến phải nhận style Premium').toBe('15px');
+        }
+      } else {
+        const salesTab = page.locator('.vx-tabs > button').first();
+        if (await salesTab.count()) {
+          expect(await salesTab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'Tab bán vé phải nhận style Premium').toBe('9px');
+        }
+      }
     }
   }
   // 12b. Audit Premium module Xe: tạo loại xe E2E trong Supabase local, vẽ sơ đồ ghế và kiểm tra responsive.
@@ -1509,9 +1550,182 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(box.right, `Premium Xe ${name} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
     }
     await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
+    expect(await item.locator('.seat-grid .seat').first().evaluate((el) => getComputedStyle(el).borderRadius), 'Ô ghế phải nhận style Premium').toBe('9px');
+    await choThongBaoTuAn(page);
+
     await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
     await item.getByRole('button', { name: 'Đóng', exact: true }).click();
   }
+
+  // 12c. Audit Premium cho Nhiên liệu, Sửa chữa và Vị trí xe: đủ mobile/tablet/desktop.
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
+      const mobileNav = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (mobileNav) await mo(page, ten);
+      else {
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      await expect(page.locator('.main')).toBeVisible();
+      await choThongBaoTuAn(page);
+      if (ten === 'Vị trí xe') await expect(page.locator('.lm-page')).toBeVisible({ timeout: 15000 });
+      const audit = await page.evaluate((moduleName) => {
+        const root = moduleName === 'Vị trí xe' ? document.querySelector<HTMLElement>('.lm-page') : document.querySelector<HTMLElement>('.main');
+        const r = root?.getBoundingClientRect();
+        return {
+          width: document.documentElement.scrollWidth,
+          root: r ? { left: Math.round(r.left), right: Math.round(r.right) } : null,
+          mapRadius: document.querySelector<HTMLElement>('.lm-page') ? getComputedStyle(document.querySelector<HTMLElement>('.lm-page')!).borderRadius : null,
+        };
+      }, ten);
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.root, `Không tìm thấy vùng nội dung Premium ${ten}`).not.toBeNull();
+      if (audit.root) {
+        expect(audit.root.left, `Premium ${ten} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+        expect(audit.root.right, `Premium ${ten} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      }
+      if (ten === 'Vị trí xe') {
+        await expect(page.locator('.lm-page')).toBeVisible();
+        expect(audit.mapRadius, 'Khung bản đồ phải nhận style Premium').toBe('16px');
+      }
+      if (ten === 'Nhiên liệu') {
+        const fuelBar = page.locator('.fuel-bar').first();
+        if (await fuelBar.count()) {
+          expect(await fuelBar.evaluate((el) => getComputedStyle(el).backgroundColor), 'Thanh nhiên liệu phải nhận nền Premium').not.toBe('rgba(0, 0, 0, 0)');
+        }
+      }
+      if (ten === 'Sửa chữa' && w === 390) {
+        await page.getByRole('button', { name: '+ Phiếu sửa chữa', exact: true }).click();
+        const warranty = page.locator('.rep-warranty');
+        const sub = page.locator('.rep-sub').first();
+        await expect(warranty).toBeVisible();
+        await expect(sub).toBeVisible();
+        expect(await warranty.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối bảo hành phải nhận style Premium').toBe('13px');
+        expect(await sub.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối chi tiết sửa chữa phải nhận style Premium').toBe('12px');
+        await page.getByRole('button', { name: 'Thôi', exact: true }).click();
+      }
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-${ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-${w}.png` });
+    }
+  }
+
+  // 12d. Audit Dark Mode Premium trên các module vận hành, bán vé, xe, nhiên liệu, sửa chữa và vị trí xe ở mobile.
+  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
+  const premiumOriginalMode = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  )).toBe('#080f1d');
+  for (const ten of ['Điều hành', 'Bán vé', 'Xe', 'Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
+    // Đặt viewport mobile trước khi điều hướng: helper mo() chọn tab Menu dưới đáy.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    await choThongBaoTuAn(page);
+    const darkAudit = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+    }));
+    expect(darkAudit.background, `Premium Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkAudit.width, `Premium Dark Mode ${ten} tràn ngang`).toBeLessThanOrEqual(391);
+    await page.screenshot({ path: `test-results/premium-dark-${ten === 'Điều hành' ? 'dieu-hanh' : ten === 'Bán vé' ? 'ban-ve' : ten === 'Xe' ? 'xe' : ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, premiumOriginalMode);
+
+  // 12e. Audit các module còn lại trên mobile và desktop; chỉ kiểm tra giao diện, không sửa nghiệp vụ.
+  const otherModules: [string, string][] = [
+    ['Việc của tôi', 'viec-cua-toi'],
+    ['Lái xe & nhân viên', 'lai-xe-nhan-vien'],
+    ['Hợp đồng', 'hop-dong'],
+    ['Tuyến', 'tuyen'],
+    ['Giám sát ATGT', 'giam-sat-atgt'],
+    ['Giới thiệu nhà xe', 'gioi-thieu'],
+    ['Báo cáo', 'bao-cao'],
+    ['Km xe', 'km-xe'],
+    ['Chi nhánh & phòng vé', 'chi-nhanh'],
+    ['Văn bản', 'van-ban'],
+    ['Lưu trữ hồ sơ', 'luu-tru'],
+    ['Scan tài liệu', 'scan-tai-lieu'],
+    ['Người dùng', 'nguoi-dung'],
+    ['Vai trò', 'vai-tro'],
+    ['Cấu hình', 'cau-hinh'],
+    ['Giải trí', 'giai-tri'],
+    ['Tài khoản của tôi', 'tai-khoan'],
+    ['Báo sự cố', 'bao-su-co'],
+    ['Nhật ký', 'nhat-ky'],
+  ];
+  for (const [ten, slug] of otherModules) {
+    const available = await page.locator('.side-nav button.side-link', { hasText: ten }).count();
+    if (!available) continue; // Bỏ qua module bị ẩn đúng theo quyền của tài khoản kiểm thử.
+    for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      if (w < 900) await mo(page, ten);
+      else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
+      await expect(page.locator('.main')).toBeVisible();
+      await expect(page.getByText('Đang mở màn hình…', { exact: true })).toHaveCount(0, { timeout: 20000 });
+      await page.waitForTimeout(300);
+      const audit = await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('.main .card');
+        return {
+          width: document.documentElement.scrollWidth,
+          cardRadius: card ? getComputedStyle(card).borderRadius : null,
+          content: !!document.querySelector('.main .content'),
+        };
+      });
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.content, `Không có vùng nội dung Premium ${ten}`).toBe(true);
+      if (audit.cardRadius) expect(parseFloat(audit.cardRadius), `Thẻ ${ten} chưa nhận bo góc Premium`).toBeGreaterThanOrEqual(10);
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-module-${slug}-${w}.png` });
+      if (ten === 'Lái xe & nhân viên') {
+        for (const [tabName, selector, tabSlug] of [
+          ['Hợp đồng lao động', '.hd-bar', 'hop-dong-lao-dong'],
+          ['Bảng chấm công', '.cc-screen', 'bang-cham-cong'],
+        ] as const) {
+          const tab = page.getByRole('tab', { name: tabName, exact: true });
+          if (await tab.count()) {
+            await tab.click();
+            await expect(page.locator(selector)).toBeVisible({ timeout: 15000 });
+            const width = await page.evaluate(() => document.documentElement.scrollWidth);
+            expect(width, `Premium ${tabName} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+            await page.screenshot({ path: `test-results/premium-module-${tabSlug}-${w}.png` });
+          }
+        }
+      }
+    }
+  }
+
+  // 12f. Dark Mode cho toàn bộ module nghiệp vụ/quản trị mà tài khoản kiểm thử được cấp quyền.
+  const darkModeBeforeRemaining = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
+  for (const [ten, slug] of otherModules) {
+    if (!(await page.locator('.side-nav button.side-link', { hasText: ten }).count())) continue;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    const darkState = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+      surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
+    }));
+    expect(darkState.bg, `Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkState.surface, `Surface Dark Mode chưa có cho ${ten}`).not.toBe('');
+    expect(darkState.width, `Dark Mode ${ten} tràn ngang mobile`).toBeLessThanOrEqual(391);
+    await choThongBaoTuAn(page);
+    await page.screenshot({ path: `test-results/premium-dark-module-${slug}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, darkModeBeforeRemaining);
 
   // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
   await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });

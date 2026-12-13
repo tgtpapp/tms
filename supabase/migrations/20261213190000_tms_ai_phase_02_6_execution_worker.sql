@@ -119,7 +119,8 @@ begin
        and c.chi_doc
        and app.ai_agent_can(v_agent.id, c.code);
   else
-    v_requested := v_task.scope;
+    select coalesce(array_agg(distinct x order by x), '{}') into v_requested
+      from unnest(v_task.scope) x;
   end if;
 
   select string_agg(x, ', ') into v_bad

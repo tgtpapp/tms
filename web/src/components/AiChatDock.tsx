@@ -97,6 +97,14 @@ function SparkIcon({ size = 17 }: { size?: number }) {
 
 export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: string; screenLabel: string; tenantName: string }) {
   const [open, setOpen] = useState(false);
+  // Màn khác (vd Dashboard Premium) nhờ mở/đóng khung chat có sẵn bằng sự kiện, không dựng lại chat.
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    const onToggle = () => setOpen((v) => !v);
+    window.addEventListener('tms:mo-hoi-ai', onOpen);
+    window.addEventListener('tms:doi-hoi-ai', onToggle);
+    return () => { window.removeEventListener('tms:mo-hoi-ai', onOpen); window.removeEventListener('tms:doi-hoi-ai', onToggle); };
+  }, []);
   const [tab, setTabState] = useState<AiTab>(() => getSavedAiTab());
   const [sendCtx, setSendCtxState] = useState<boolean>(() => getSavedSendCtx());
   const [draft, setDraft] = useState('');

@@ -49,9 +49,10 @@ const SupportScreen = lazy(() => import('./Support').then((m) => ({ default: m.S
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
+import { DashboardScreen } from './Dashboard';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
-type Tab = 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'dash' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -71,8 +72,16 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Menu trái máy tính: ghim (luôn mở) hoặc tự thu gọn thành cột biểu tượng, rê chuột vào thì mở
   const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem('menu.ghim') !== '0'; } catch { return true; } });
   const setPinned = (v: boolean) => { setPinnedState(v); try { localStorage.setItem('menu.ghim', v ? '1' : '0'); } catch { /* bỏ qua */ } };
-  // Giao diện của tôi đổi kiểu menu trái → cập nhật ngay
-  useEffect(() => { const on = () => { try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ } }; window.addEventListener('tms-ui', on); return () => window.removeEventListener('tms-ui', on); }, []);
+  // Trải nghiệm Premium là lớp tùy chọn; Classic giữ nguyên menu gốc.
+  const [isPremiumExperience, setIsPremiumExperience] = useState(() => document.documentElement.dataset.experience === 'premium');
+  // Giao diện của tôi đổi kiểu menu trái → cập nhật ngay.
+  useEffect(() => {
+    const onUi = () => { try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ } };
+    const onExperience = () => setIsPremiumExperience(document.documentElement.dataset.experience === 'premium');
+    window.addEventListener('tms-ui', onUi);
+    window.addEventListener('tms-experience', onExperience);
+    return () => { window.removeEventListener('tms-ui', onUi); window.removeEventListener('tms-experience', onExperience); };
+  }, []);
   const [tab, setTab] = useState<Tab | null>(null);
   const [isCrew, setIsCrew] = useState(false);   // tài khoản gắn với hồ sơ lái xe / phụ xe / nhân viên
   const [isDriver, setIsDriver] = useState(false);   // hồ sơ là lái xe: có mục Việc của tôi
@@ -198,6 +207,9 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
 
   const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
   const tabs: { key: Tab; label: string; icon: string; group: string; show: boolean }[] = [
+    // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
+    // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
+    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
     { key: 'driver', label: 'Việc của tôi', icon: 'marker', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
     { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
     { key: 'charters', label: 'Hợp đồng', icon: 'document', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
@@ -254,7 +266,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
         </div>
         <nav className="side-nav" aria-label="Mục chính">
           {/* Điện thoại: quét mã QR trên máy tính để máy tính đăng nhập (như Zalo) */}
-          <button type="button" className="side-link side-qr-m" style={{ ['--ic' as string]: '#0f766e' }}
+          <button type="button" className="side-link side-qr-m" data-ten="Quét QR" style={{ ['--ic' as string]: '#0f766e' }}
                   onClick={() => window.dispatchEvent(new Event('tms-qr-scan'))}>
             <i className="fi fi-rr-qrcode" aria-hidden="true" /><span>Quét QR</span>
           </button>
@@ -263,7 +275,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
               <div className="side-group-title">{g}</div>
               {shown.filter((t) => t.group === g).map((t) => (
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
-                        aria-current={tab === t.key ? 'page' : undefined} title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
+                        aria-current={tab === t.key ? 'page' : undefined} data-ten={t.label}
+                        title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
                         style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ...glassyVars(t.group) }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />
@@ -286,6 +299,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                                         isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
                                         onOpen={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }}
                                         onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}
+          {tab === 'dash' && <DashboardScreen perms={perms} fullName={ctx.full_name} tenantName={ctx.tenant_name} />}
           {tab === 'driver' && <DriverScreen admin={isAdmin} tenantId={ctx.tenant_id} staffId={myStaff} shareFiles={share?.to === 'driver' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'vitri' && <LiveMapScreen />}
           {tab === 'parcels' && <ParcelsScreen ctx={ctx} />}

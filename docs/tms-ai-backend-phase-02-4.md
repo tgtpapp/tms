@@ -27,6 +27,15 @@ Các RPC tương thích trực tiếp với frontend Phase 02.5:
 - `service_role` chỉ dành cho worker/server đáng tin cậy; tuyệt đối không đưa khóa này vào trình duyệt.
 - Migration chỉ tạo cấu trúc và RPC. Nó không tạo agent mẫu, không thực thi task, không tự phê duyệt, không chọn/thêm AI provider và không chạy trên production.
 
+### Ma trận quyền
+
+- Đọc dữ liệu Workforce: `ai.use`.
+- Bật/tạm dừng nhân viên AI: `ai.agent.edit`.
+- Giao/hủy nhiệm vụ: `ai.task.assign`.
+- Phê duyệt/từ chối: `ai.task.approve`.
+
+Ba quyền thao tác được đăng ký trong migration và chỉ cấp mặc định cho vai trò `owner` / `admin`; guard nội bộ không cho client gọi trực tiếp.
+
 ## Kiểm thử
 
 Chạy bộ pgTAP cùng database test của repository:
@@ -55,9 +64,12 @@ drop function if exists public.ai_task_cancel(uuid, text);
 drop function if exists public.ai_task_assign(uuid, text, text[]);
 drop function if exists public.ai_agent_set_status(uuid, text);
 drop function if exists app.ai_require_permission(text);
+drop function if exists app.ai_activity_log_immutable();
 drop table if exists public.ai_activity_log;
 drop table if exists public.ai_approvals;
 drop table if exists public.ai_tasks;
 drop table if exists public.ai_agents;
+delete from public.role_permissions where permission_code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve');
+delete from public.permissions where code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve');
 commit;
 ```

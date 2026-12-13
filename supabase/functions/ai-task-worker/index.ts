@@ -1,6 +1,6 @@
 // TMS AI Phase 02.6 — real, tenant-scoped task execution through the existing Gemini connection.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { ReaderError, type TenantGeminiSecret } from '../_shared/doc_reader.ts';
+import { ReaderError } from '../_shared/doc_reader.ts';
 import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { runAiChat, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';

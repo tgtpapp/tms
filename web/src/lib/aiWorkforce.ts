@@ -119,7 +119,7 @@ export async function listAgents(): Promise<WorkforceResult<AiAgent[]>> {
 
 export async function listTasks(agentId?: string): Promise<WorkforceResult<AiTask[]>> {
   let q = supabase.from(TBL.tasks)
-    .select('id, agent_id, title, status, progress, result, error, created_at, finished_at')
+    .select('id, agent_id, title, status, progress, result, error, created_at, finished_at, execution_state, attempt_count, max_attempts, retry_after')
     .order('created_at', { ascending: false }).limit(200);
   if (agentId) q = q.eq('agent_id', agentId);
   const { data, error } = await q;

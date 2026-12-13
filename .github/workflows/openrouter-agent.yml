@@ -96,5 +96,6 @@ jobs:
           ISSUE_TITLE: ${{ steps.task.outputs.issue_title }}
         run: |
           set -euo pipefail
+          gh auth setup-git
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
           gh pr create             --draft             --base main             --head "$AGENT_BRANCH"             --title "OpenHands Agent: #$ISSUE_NUMBER - $ISSUE_TITLE"             --body "Tự động thực hiện bởi OpenHands + OpenRouter Free Models Router.\n\n- Issue: #$ISSUE_NUMBER\n- Router: openrouter/free (chỉ router miễn phí, không cấu hình danh sách fallback trả phí).\n- Agent không được cấp GitHub token trong lúc đọc/sửa code.\n- CI và ChatGPT review độc lập trước khi xem xét merge.\n- Không tự merge hoặc deploy."

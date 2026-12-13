@@ -50,10 +50,7 @@ jobs:
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
           extra = sys.argv[3].strip()
-          body = (
-              f"# Issue #{sys.argv[1] if False else ''}\n"
-              f"## {issue['title']}\n\n{issue.get('body') or ''}\n"
-          )
+          body = f"## {issue['title']}\\n\\n{issue.get('body') or ''}\\n"
           if extra:
               body += f"\n## Yêu cầu bổ sung của chủ dự án\n{extra}\n"
           path.write_text(body, encoding="utf-8")
@@ -98,4 +95,18 @@ jobs:
           set -euo pipefail
           gh auth setup-git
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
-          gh pr create             --draft             --base main             --head "$AGENT_BRANCH"             --title "OpenHands Agent: #$ISSUE_NUMBER - $ISSUE_TITLE"             --body "Tự động thực hiện bởi OpenHands + OpenRouter Free Models Router.\n\n- Issue: #$ISSUE_NUMBER\n- Router: openrouter/free (chỉ router miễn phí, không cấu hình danh sách fallback trả phí).\n- Agent không được cấp GitHub token trong lúc đọc/sửa code.\n- CI và ChatGPT review độc lập trước khi xem xét merge.\n- Không tự merge hoặc deploy."
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+Tự động thực hiện bởi OpenHands + OpenRouter Free Models Router.
+
+- Issue: #$ISSUE_NUMBER
+- Router: openrouter/free (chỉ router miễn phí; không cấu hình model fallback trả phí).
+- Agent không được cấp GitHub token trong lúc đọc/sửa code.
+- CI và ChatGPT review độc lập trước khi xem xét merge.
+- Không tự merge hoặc deploy.
+EOF
+          gh pr create \
+            --draft \
+            --base main \
+            --head "$AGENT_BRANCH" \
+            --title "OpenHands Agent: #$ISSUE_NUMBER - $ISSUE_TITLE" \
+            --body-file "$RUNNER_TEMP/pr-body.md"

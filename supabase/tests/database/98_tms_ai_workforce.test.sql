@@ -33,6 +33,17 @@ select ok(not has_table_privilege('anon', 'public.ai_agents', 'SELECT')
   and not has_table_privilege('anon', 'public.ai_activity_log', 'SELECT'),
   'anon không có quyền đọc AI Workforce');
 
+-- New action permissions exist and are granted to tenant owner/admin roles only.
+select ok((select count(*) = 3 from public.permissions
+  where code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')),
+  'Ba mã quyền AI Workforce được đăng ký');
+select ok(not exists (
+  select 1 from public.role_permissions rp
+  join public.roles r on r.tenant_id = rp.tenant_id and r.id = rp.role_id
+  where rp.permission_code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')
+    and r.code not in ('owner', 'admin')
+), 'Ba mã quyền quản trị không tự cấp cho vai trò nghiệp vụ khác');
+
 -- Tenant RLS is explicit on every table and never grants cross-tenant visibility.
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'ai_agents'
   and policyname = 'ai_agents_select' and 'authenticated' = any(roles)

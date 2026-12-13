@@ -49,7 +49,7 @@ def validate_changed_paths(paths: Iterable[str]) -> list[str]:
         parts = {part.lower() for part in path.parts}
         if path.is_absolute() or ".." in path.parts:
             raise ValueError(f"Agent produced an unsafe path: {raw}")
-        if parts & FORBIDDEN_PARTS:
+        if parts & FORBIDDEN_PARTS or any(part.startswith('.env') for part in parts):
             raise ValueError(f"Agent attempted to modify a protected path: {raw}")
         if raw in FORBIDDEN_EXACT:
             raise ValueError(f"Agent attempted to modify its own controller: {raw}")

@@ -42,6 +42,13 @@ MANDATORY ENGINEERING RULES:
 """
 
 
+def validate_model(model: str) -> str:
+    """Allow only OpenRouter's free router; never accept a paid model or fallback."""
+    if model != MODEL_DEFAULT:
+        raise ValueError(f"Only the free router is allowed: {MODEL_DEFAULT}")
+    return model
+
+
 def validate_changed_paths(paths: Iterable[str]) -> list[str]:
     accepted: list[str] = []
     for raw in paths:
@@ -78,10 +85,7 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
     from openhands.tools.file_editor import FileEditorTool
     from openhands.tools.terminal import TerminalTool
 
-    if not model.startswith("openrouter/"):
-        raise ValueError("OpenHands model must use the OpenRouter LiteLLM provider prefix.")
-    if model != MODEL_DEFAULT:
-        raise ValueError(f"Only the free router is allowed: {MODEL_DEFAULT}")
+    model = validate_model(model)
 
     llm = LLM(
         model=model,

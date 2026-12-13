@@ -56,18 +56,33 @@ def validate_changed_paths(paths: Iterable[str]) -> list[str]:
         parts = {part.lower() for part in path.parts}
         if path.is_absolute() or ".." in path.parts:
             raise ValueError(f"Agent produced an unsafe path: {raw}")
-        if parts & FORBIDDEN_PARTS or any(part.startswith('.env') for part in parts):
+        if parts & FORBIDDEN_PARTS or any(part.startswith(".env") for part in parts):
             raise ValueError(f"Agent attempted to modify a protected path: {raw}")
         if raw in FORBIDDEN_EXACT:
             raise ValueError(f"Agent attempted to modify its own controller: {raw}")
-        # The autonomous agent must not modify CI, workflow, backup, security, or
-        # other automation scripts. Such changes require a separate human-reviewed PR.
         if path.parts and path.parts[0].lower() == ".github":
             raise ValueError(f"Agent may not modify repository automation: {raw}")
         if ".ssh" in parts or path.name.lower().startswith(("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")) or path.name.lower().endswith((".pem", ".key", ".p12", ".pfx")):
             raise ValueError(f"Agent attempted to modify a key/certificate file: {raw}")
         accepted.append(raw)
     return accepted
+
+
+def parse_porcelain_paths(status: str) -> list[str]:
+    """Parse git status --porcelain=v1 -z without lossy quote handling."""
+    records = status.split("\0")
+    paths: list[str] = []
+    index = 0
+    while index < len(records) and records[index]:
+        record = records[index]
+        if len(record) < 4:
+            raise ValueError("Git returned an invalid porcelain status record.")
+        status_code = record[:2]
+        if "R" in status_code or "C" in status_code:
+            raise RuntimeError("Không chấp nhận rename/copy trong phiên agent; cần review thủ công.")
+        paths.append(record[3:])
+        index += 1
+    return paths
 
 
 def git(*args: str, capture: bool = True) -> str:
@@ -81,33 +96,29 @@ def git(*args: str, capture: bool = True) -> str:
     return result.stdout.strip() if capture else ""
 
 
+def git_nul_paths(*args: str) -> list[str]:
+    result = subprocess.run(
+        ["git", *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
+
+
 def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
-    # Imports are deferred so policy tests can run without installing OpenHands.
     from openhands.sdk import Agent, Conversation, LLM, Tool
     from openhands.tools.file_editor import FileEditorTool
     from openhands.tools.terminal import TerminalTool
 
     model = validate_model(model)
+    llm = LLM(model=model, api_key=api_key, base_url="https://openrouter.ai/api/v1")
+    agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
 
-    llm = LLM(
-        model=model,
-        api_key=api_key,
-        base_url="https://openrouter.ai/api/v1",
-    )
-    agent = Agent(
-        llm=llm,
-        tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)],
-    )
-
-    # Never let shell/file tools inherit the provider key.
     os.environ.pop("OPENROUTER_API_KEY", None)
     os.environ.pop("GITHUB_TOKEN", None)
     os.environ.pop("GH_TOKEN", None)
-    conversation = Conversation(
-        agent=agent,
-        workspace=str(repo_root),
-        max_iteration_per_run=35,
-    )
+    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=35)
     try:
         conversation.send_message(build_task(task))
         conversation.run()
@@ -135,21 +146,20 @@ def main() -> int:
     git("checkout", "-b", branch)
     run_agent(repo_root, task, api_key, model)
 
-    changed = git("status", "--porcelain")
-    if not changed:
+    status_result = subprocess.run(
+        ["git", "status", "--porcelain=v1", "-z"],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    changed_paths = parse_porcelain_paths(status_result.stdout.decode("utf-8", "surrogateescape"))
+    if not changed_paths:
         raise RuntimeError("Agent không tạo thay đổi; không tạo Pull Request.")
-    changed_paths = []
-    for line in changed.splitlines():
-        # porcelain v1: status columns followed by path; rename paths are rejected below.
-        path = line[3:]
-        if " -> " in path:
-            raise RuntimeError("Không chấp nhận rename trong phiên agent; cần review thủ công.")
-        changed_paths.append(path)
     validate_changed_paths(changed_paths)
 
     git("add", "-A")
     git("diff", "--cached", "--check")
-    staged = git("diff", "--cached", "--name-only").splitlines()
+    staged = git_nul_paths("diff", "--cached", "--name-only", "-z")
     validate_changed_paths(staged)
     if not staged:
         raise RuntimeError("Không có thay đổi hợp lệ để commit.")
@@ -167,6 +177,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
-        # Do not dump environment, request payloads, or exception objects that may contain credentials.
         print(f"OpenHands agent failed: {type(exc).__name__}: {str(exc)[:500]}", file=sys.stderr)
         raise SystemExit(1)

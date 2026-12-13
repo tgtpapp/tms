@@ -1,6 +1,8 @@
 name: OpenRouter OpenHands Coding Agent
 
 on:
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -23,6 +25,9 @@ concurrency:
 
 jobs:
   coding-agent:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request == null && github.event.comment.body == '/openrouter' && github.event.comment.user.login == github.repository_owner)
     name: OpenHands coding agent (OpenRouter Free)
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -38,7 +43,7 @@ jobs:
         id: task
         env:
           GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional_instructions }}
         run: |
           set -euo pipefail
@@ -75,7 +80,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENHANDS_MODEL: openrouter/openrouter/free
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-issue-${{ inputs.issue_number }}-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
         run: python .github/scripts/openrouter_agent.py
 
       - name: Verify application code
@@ -88,8 +93,8 @@ jobs:
       - name: Publish Draft Pull Request
         env:
           GH_TOKEN: ${{ github.token }}
-          AGENT_BRANCH: ai/openhands-issue-${{ inputs.issue_number }}-${{ github.run_number }}
-          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           ISSUE_TITLE: ${{ steps.task.outputs.issue_title }}
         run: |
           set -euo pipefail

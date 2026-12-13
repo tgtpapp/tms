@@ -34,8 +34,13 @@ select lives_ok(
 select set_config('p26.task_success',
   (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Tổng hợp tình hình chuyến hôm nay')->>'id'), true);
 select lives_ok(
-  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_success')),
+  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_success')),
   'Người có quyền và đúng tenant được authorize task');
+select set_config('p26.task_out_of_scope',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Yêu cầu ngoài phạm vi', array['vehicle.maintain'])->>'id'), true);
+select throws_ok(
+  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_out_of_scope')),
+  '42501', null, 'Agent không thể thực thi capability chưa được cấp');
 select is(
   (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),
   current_setting('p26.tenant'), 'Authorize chỉ trả tenant của phiên đăng nhập');
@@ -103,6 +108,24 @@ select is(
 select is(
   (public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_lease')::uuid, current_setting('p26.token_lease_new')::uuid))::text,
   'true', 'Worker mới nhận được lease đã hết hạn');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok(
+  format($ select public.ai_task_cancel(%L::uuid, 'Hủy trong khi Worker đang chạy') $, current_setting('p26.task_lease')),
+  'Người quản lý hủy được task đang chạy');
+reset role;
+set local role service_role;
+select is(
+  (select execution_state from public.ai_tasks where id=current_setting('p26.task_lease')::uuid),
+  'cancelled', 'Hủy task đang chạy đồng bộ worker state');
+select is(
+  (select claim_token from public.ai_tasks where id=current_setting('p26.task_lease')::uuid)::text,
+  null, 'Hủy task đang chạy vô hiệu hóa claim token');
+select throws_ok(
+  format($ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $,
+    current_setting('p26.task_lease'), current_setting('p26.token_lease_new')),
+  'P0002', null, 'Worker cũ không thể ghi kết quả sau khi task đã hủy');
 
 -- Task có capability ghi phải tạo approval, nhưng không tự chạy thao tác ghi.
 reset role;
@@ -146,6 +169,12 @@ select is(
 select is(
   (select execution_state from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
   'queued', 'Retry đưa task về queue');
+select is(
+  (select progress from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
+  0, 'Retry đặt lại tiến độ để không giữ số phần trăm cũ');
+select ok(
+  (select retry_after > now() from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
+  'Retry có backoff trước khi chạy lại');
 update public.ai_tasks set retry_after = now() - interval '1 second' where id=current_setting('p26.task_retry')::uuid;
 select set_config('p26.token_retry2',
   (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, 'test-worker-4')->>'claim_token'), true);

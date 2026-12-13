@@ -34,8 +34,14 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             MODULE.validate_changed_paths([".github/workflows/ci.yml"])
 
     def test_rejects_controller_self_modification(self):
-        with self.assertRaises(ValueError):
-            MODULE.validate_changed_paths([".github/scripts/openrouter_agent.py"])
+        for path in [
+            ".github/scripts/openrouter_agent.py",
+            ".github/scripts/openrouter_fix.py",
+            ".github/scripts/khoi_phuc.sh",
+            ".github/workflows/ci.yml",
+        ]:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                MODULE.validate_changed_paths([path])
 
     def test_rejects_secrets_and_environment_paths(self):
         for path in [".env", "config/.env.production", "config/.env.production.local", "secrets/token.txt", "credentials/key.json", "id_rsa"]:

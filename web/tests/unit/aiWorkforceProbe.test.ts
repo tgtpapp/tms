@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REQUIRED_COUNT, REQUIRED_RPCS, REQUIRED_TABLES, RPC, TBL,
-  allReady, buildProbe, canAttempt, capabilitiesFrom, classifyProbe,
+  allReady, buildProbe, buildCatalogHeaders, canAttempt, capabilitiesFrom, classifyProbe,
   listRpcsFromSpec, listTablesFromSpec, probeRpcFromCatalog, probeTableFromCatalog, summarizeProbes,
   type BackendProbe, type CatalogResult, type WorkforceDeps, runWorkforceLoad,
 } from '../../src/lib/aiWorkforceLogic.ts';
@@ -28,6 +28,19 @@ const fullCatalog: CatalogResult = {
   rpcs: REQUIRED_RPCS.map((r) => r.name),
   tables: REQUIRED_TABLES.map((t) => t.name),
 };
+
+// ------------------------------------------------------------------ 0. Xác thực catalog theo phiên đăng nhập
+
+test('catalog dùng publishable key và JWT phiên đăng nhập nếu có', () => {
+  assert.deepEqual(buildCatalogHeaders('sb_publishable_test', 'user.jwt.token'), {
+    apikey: 'sb_publishable_test',
+    Authorization: 'Bearer user.jwt.token',
+  });
+  assert.deepEqual(buildCatalogHeaders('sb_publishable_test', null), {
+    apikey: 'sb_publishable_test',
+  });
+  assert.deepEqual(buildCatalogHeaders(null, null), {});
+});
 
 // ------------------------------------------------------------------ 1. Đọc catalog (không gọi hàm)
 
@@ -76,10 +89,11 @@ test('RPC không tồn tại ⇒ missing', () => {
 
 // ------------------------------------------------------------------ 3. Không đọc được catalog
 
-test('catalog bị từ chối quyền ⇒ permission_error cho mọi RPC (không đoán là missing)', () => {
-  const cat: CatalogResult = { ok: false, status: 'permission_error', detail: 'HTTP 403' };
+test('catalog HTTP 403 ⇒ unknown_check, không kết luận RPC thiếu quyền hoặc missing', () => {
+  // HTTP 403 chỉ cho biết không đọc được OpenAPI catalog; không chứng minh quyền gọi từng RPC.
+  const cat: CatalogResult = { ok: false, status: 'unknown_check', detail: 'HTTP 403' };
   const p = probeRpcFromCatalog({ name: 'ai_task_assign', note: '' }, cat);
-  assert.equal(p.status, 'permission_error');
+  assert.equal(p.status, 'unknown_check');
   assert.equal(p.ready, false);
 });
 

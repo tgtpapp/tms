@@ -397,6 +397,14 @@ export function listTablesFromSpec(spec: OpenApiSpec): string[] {
  * Catalog chỉ nói SỰ TỒN TẠI. Quyền gọi là chuyện của người dùng và do server quyết định
  * lúc thao tác thật (xem `canAttempt` bên dưới) — KHÔNG suy ra quyền từ việc dò.
  */
+/** Tạo header đọc PostgREST catalog theo đúng phiên đăng nhập hiện tại. */
+export function buildCatalogHeaders(publishableKey?: string | null, accessToken?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (publishableKey) headers.apikey = publishableKey;
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  return headers;
+}
+
 export function probeRpcFromCatalog(target: { name: string; note: string }, catalog: CatalogResult): BackendProbe {
   if (!catalog.ok) {
     return { name: target.name, kind: 'rpc', status: catalog.status, ready: false, note: target.note, detail: catalog.detail };

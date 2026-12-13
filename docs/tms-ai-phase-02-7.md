@@ -9,13 +9,13 @@ Phase 02.7 **mở rộng**, không thay thế:
 
 | Đối tượng 02.4 | Phase 02.7 làm gì |
 | --- | --- |
-| `ai_agents` | thêm 5 cột (`capabilities`, `template_code`, `revoked_at/by/reason`, `created_by`), thêm trạng thái `thu_hoi`. Không xoá cột nào. |
+| `ai_agents` | thêm 6 cột (`capabilities`, `template_code`, `revoked_at`, `revoked_by`, `revoked_reason`, `created_by`), thêm trạng thái `thu_hoi`. Không xoá cột nào. |
 | `ai_tasks`, `ai_approvals`, `ai_activity_log` | không đổi |
 | `ai_agent_set_status` | giữ chữ ký, thân hàm kiểm thu hồi **trước** khi ghi |
 | `ai_task_assign`, `ai_task_cancel`, `ai_approval_decide` | không đổi |
 | `scope text[]` | giữ nguyên, được ghi song song với `capabilities` để Command Center không vỡ |
 
-## 2. Danh mục nghiệp vụ (13)
+## 2. Danh mục nghiệp vụ (12)
 
 Mỗi nghiệp vụ khoá ngoại vào **mã quyền có thật** trong `public.permissions`. Không thêm quyền mới.
 
@@ -31,7 +31,7 @@ Mỗi nghiệp vụ khoá ngoại vào **mã quyền có thật** trong `public.
 | `cash.reconcile` | tài chính | `report.view` | ✓ |
 | `staff.read` | nhân sự | `staff.view` | ✓ |
 | `staff.update` | nhân sự | `staff.edit` | |
-| `customer.reply` | khách hàng | `ticket.sell` | |
+
 | `report.build` | phân tích | `report.view` | ✓ |
 | `audit.read` | phân tích | `audit.read` | ✓ |
 
@@ -46,7 +46,7 @@ Migration có khối kiểm: nếu bất kỳ `permission_code` nào không tồ
 | `quan_ly_phuong_tien` | AI quản lý phương tiện | `vehicle.read`, `vehicle.maintain` |
 | `ke_toan` | AI kế toán | `cash.read`, `cash.reconcile`, `report.build` |
 | `nhan_su` | AI nhân sự | `staff.read`, `staff.update` |
-| `cham_soc_khach_hang` | AI chăm sóc khách hàng | `trip.read`, `customer.reply` |
+| `cham_soc_khach_hang` | AI chăm sóc khách hàng | `trip.read` |
 | `phan_tich_bao_cao` | AI phân tích và báo cáo quản trị | `report.build`, `trip.read`, `cash.read`, `vehicle.read`, `audit.read` |
 
 ## 4. RPC mới
@@ -97,7 +97,7 @@ supabase db push --db-url "$SUPABASE_DB_URL"
 
 ```sql
 -- Danh mục đã nạp
-select count(*) from public.ai_capabilities;          -- ≥ 13
+select count(*) from public.ai_capabilities;          -- ≥ 12
 select count(*) from public.ai_role_templates;        -- 7
 -- Không nghiệp vụ nào trỏ tới quyền không tồn tại
 select c.code from public.ai_capabilities c
@@ -183,4 +183,5 @@ supabase migration repair --status reverted 20261213180000
 
 - **Chưa có giao diện.** Màn hình tạo nhân viên AI cần cập nhật `AICommandCenter.tsx`, để PR frontend riêng.
 - **BLOCKED (02.7.6):** báo cáo tiến độ / kết quả do agent tự thực thi phụ thuộc Worker Phase 02.6 chưa tồn tại. Phase 02.7 đã chuẩn bị schema (`ai_tasks.progress/result/error`), quyền (`service_role`) và luồng ghi, nhưng không tự ghi kết quả.
+- Chưa khai báo capability gửi/trả lời khách hàng: quyền cũ `ticket.sell` đã bị migration phân quyền thay bằng `sell.*`; không có quyền nghiệp vụ chuyên biệt để ánh xạ an toàn. Vị trí chăm sóc khách hàng hiện chỉ được tra cứu chuyến (`trip.read`), không được gửi phản hồi.
 - `ai_agents.created_by` **không** có khoá ngoại tới `auth.users`: agent do hệ thống/migration tạo có `created_by = null` là hợp lệ.

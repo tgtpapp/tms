@@ -61,8 +61,8 @@ jobs:
       - name: Kiểm tra cú pháp script và test an toàn OpenRouter
         run: |
           bash -n .github/scripts/khoi_phuc.sh
-          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py .github/scripts/openrouter_fix.py .github/scripts/test_openrouter_fix.py
-          python3 -m unittest discover -s .github/scripts -p 'test_openrouter_fix.py' -v
+          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py .github/scripts/openrouter_fix.py .github/scripts/test_openrouter_fix.py .github/scripts/openrouter_agent.py .github/scripts/test_openrouter_agent.py
+          python3 -m unittest discover -s .github/scripts -p 'test_openrouter_*.py' -v
       - uses: actions/setup-node@v4
         with:
           node-version: 22

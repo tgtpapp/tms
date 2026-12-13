@@ -53,7 +53,7 @@ export type BackendProbe = {
 
 // ---------------------------------------------------------------- Kiểu dữ liệu (khớp thiết kế 02.4 đề xuất)
 
-export type AgentStatus = 'hoat_dong' | 'tam_dung' | 'nhap';
+export type AgentStatus = 'hoat_dong' | 'tam_dung' | 'nhap' | 'thu_hoi';
 
 export type AiAgent = {
   id: string;

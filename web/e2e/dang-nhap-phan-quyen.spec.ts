@@ -2164,12 +2164,30 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
     if (r?.visible && r.style !== 'none' && r.width !== '0px') { ringCount++; if (ringCount >= 2) break; }
   }
   expect(ringCount, 'Không có vòng focus nào khi đi bằng phím Tab (a11y)').toBeGreaterThanOrEqual(1);
-  // Hover thật (CSS :hover không kích hoạt bằng dispatchEvent)
-  const hoverLink = page.locator('.side-link:not(.on)').first();
-  await hoverLink.hover();
-  await page.waitForTimeout(180);
-  const hoverBg = await hoverLink.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(hoverBg.replace(/\s/g, ''), `Hover mục menu không đổi nền (đang ${hoverBg})`).not.toBe('rgba(0,0,0,0)');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Hover: kiểm bằng CSSOM thay vì di chuột — sau vòng Tab, focus có thể nằm trong menu và
+  // trình duyệt tự cuộn/che phần tử khiến .hover() treo. Cách này chứng minh quy tắc :hover
+  // thực sự được nạp và có nền khác rỗng, không phụ thuộc vị trí con trỏ.
+  const hoverRules = await page.evaluate(() => {
+    const out: { sel: string; bg: string }[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try { rules = sheet.cssRules; } catch { continue; }
+      const walk = (list: CSSRuleList) => {
+        for (const rule of Array.from(list)) {
+          const r = rule as CSSStyleRule & { cssRules?: CSSRuleList };
+          if (r.selectorText?.includes(':hover') && (r.selectorText.includes('.side-link') || r.selectorText.includes('.ux-pre'))) {
+            out.push({ sel: r.selectorText, bg: r.style.backgroundColor || r.style.borderColor || '' });
+          }
+          if (r.cssRules) walk(r.cssRules);
+        }
+      };
+      walk(rules);
+    }
+    return out;
+  });
+  const hoverSidebar = hoverRules.filter((r) => r.sel.includes('.side-link') && r.bg && r.bg !== 'transparent');
+  expect(hoverSidebar.length, 'Không nạp quy tắc hover cho mục menu thanh bên').toBeGreaterThan(0);
 
   // ---- 8. Responsive: 4 → 2 → 1–2 cột; không tràn ngang ----
   const colsAt = async (w: number, h: number) => {

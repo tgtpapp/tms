@@ -60,8 +60,10 @@ def validate_changed_paths(paths: Iterable[str]) -> list[str]:
             raise ValueError(f"Agent attempted to modify a protected path: {raw}")
         if raw in FORBIDDEN_EXACT:
             raise ValueError(f"Agent attempted to modify its own controller: {raw}")
-        if raw.startswith(".github/workflows/"):
-            raise ValueError(f"Agent may not modify GitHub workflows: {raw}")
+        # The autonomous agent must not modify CI, workflow, backup, security, or
+        # other automation scripts. Such changes require a separate human-reviewed PR.
+        if path.parts and path.parts[0].lower() == ".github":
+            raise ValueError(f"Agent may not modify repository automation: {raw}")
         if ".ssh" in parts or path.name.lower().startswith(("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")) or path.name.lower().endswith((".pem", ".key", ".p12", ".pfx")):
             raise ValueError(f"Agent attempted to modify a key/certificate file: {raw}")
         accepted.append(raw)

@@ -1,0 +1,151 @@
+-- TMS AI Phase 02.6 — Agent Execution Worker database contract.
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000d1', 'owner-a26@test.local'),
+  ('00000000-0000-0000-0000-0000000000d2', 'owner-b26@test.local');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo platform');
+select lives_ok($$ select public.create_tenant('p26-a', 'Nhà xe A 02.6') $$, 'Tạo nhà xe A');
+select lives_ok($$ select public.create_tenant('p26-b', 'Nhà xe B 02.6') $$, 'Tạo nhà xe B');
+reset role;
+
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d1', (select id from public.tenants where code='p26-a'), '0900002601', 'Chủ A', 'owner') $$, 'Đăng ký chủ A');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d2', (select id from public.tenants where code='p26-b'), '0900002602', 'Chủ B', 'owner') $$, 'Đăng ký chủ B');
+
+-- Chủ A tạo hai nhân viên AI: một chỉ đọc và một có nghiệp vụ ghi cần duyệt.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.tenant', (select id::text from public.tenants where code='p26-a'), true);
+select set_config('p26.agent_read', (public.ai_agent_create('p26_read', 'AI Điều hành', 'dieu_hanh_van_tai')->>'id'), true);
+select lives_ok(
+  format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $$, current_setting('p26.agent_read')),
+  'Kích hoạt AI chỉ đọc');
+select set_config('p26.agent_write', (public.ai_agent_create('p26_dispatch', 'AI Điều phối', 'dieu_phoi_xe_lai')->>'id'), true);
+select lives_ok(
+  format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $$, current_setting('p26.agent_write')),
+  'Kích hoạt AI điều phối');
+
+-- Tạo task đọc và xác minh bằng JWT chủ A.
+select set_config('p26.task_success',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Tổng hợp tình hình chuyến hôm nay')->>'id'), true);
+select lives_ok(
+  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_success')),
+  'Người có quyền và đúng tenant được authorize task');
+select is(
+  (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),
+  current_setting('p26.tenant'), 'Authorize chỉ trả tenant của phiên đăng nhập');
+
+-- Chủ B không thể authorize task của A.
+reset role;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d2","role":"authenticated"}';
+select throws_ok(
+  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_success')),
+  'P0002', null, 'Không thể authorize task chéo tenant');
+
+-- Service role chỉ: claim -> start -> heartbeat -> succeed.
+set local role service_role;
+select ok(not has_function_privilege('authenticated', 'public.ai_task_worker_claim(uuid,uuid,text)', 'EXECUTE'),
+  'Authenticated không gọi trực tiếp được RPC claim nội bộ');
+select ok(not has_function_privilege('anon', 'public.ai_task_worker_succeed(uuid,uuid,uuid,jsonb,boolean,text,text)', 'EXECUTE'),
+  'Anon không gọi được RPC hoàn tất nội bộ');
+select set_config('p26.token_success',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, 'test-worker-1')->>'claim_token'), true);
+select is(
+  (public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, current_setting('p26.token_success')::uuid))::text,
+  'true', 'Worker claim hợp lệ chuyển sang running');
+select is(
+  (public.ai_task_worker_heartbeat(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, current_setting('p26.token_success')::uuid, 60))::text,
+  'true', 'Heartbeat cập nhật tiến độ');
+select is(
+  (public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, current_setting('p26.task_success')::uuid, current_setting('p26.token_success')::uuid,
+    '{"reply":"Báo cáo đã tổng hợp","execution_mode":"read_only_assistance"}'::jsonb)->>'succeeded'),
+  'true', 'Worker lưu kết quả thật');
+select is(
+  (select status from public.ai_tasks where id=current_setting('p26.task_success')::uuid),
+  'xong', 'Task hoàn tất theo trạng thái UI cũ');
+select is(
+  (select execution_state from public.ai_tasks where id=current_setting('p26.task_success')::uuid),
+  'succeeded', 'Execution state chuyển succeeded');
+select is(
+  (select progress from public.ai_tasks where id=current_setting('p26.task_success')::uuid),
+  100, 'Task hoàn tất ở 100 phần trăm');
+select is(
+  (select attempt_count from public.ai_tasks where id=current_setting('p26.task_success')::uuid),
+  1, 'Claim tăng attempt count đúng một lần');
+
+-- Task có capability ghi phải tạo approval, nhưng không tự chạy thao tác ghi.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.task_approval',
+  (public.ai_task_assign(current_setting('p26.agent_write')::uuid, 'Điều phối xe cho chuyến', array['dispatch.assign'])->>'id'), true);
+reset role;
+set local role service_role;
+select set_config('p26.token_approval',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_approval')::uuid, 'test-worker-2')->>'claim_token'), true);
+select lives_ok(
+  $$ select public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_approval')::uuid, current_setting('p26.token_approval')::uuid) $$,
+  'Task có nghiệp vụ ghi bắt đầu được');
+select is(
+  (public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, current_setting('p26.task_approval')::uuid, current_setting('p26.token_approval')::uuid,
+    '{"reply":"Đề xuất xếp xe; chưa thay đổi dữ liệu","execution_mode":"proposal_requires_human_review"}'::jsonb,
+    true, 'Xem xét đề xuất điều phối xe', 'AI chưa thực hiện thay đổi dữ liệu') ->>'succeeded'),
+  'true', 'Worker lưu bản đề xuất và không tự thực hiện');
+select is(
+  (select count(*)::int from public.ai_approvals where task_id=current_setting('p26.task_approval')::uuid and status='cho_duyet'),
+  1, 'Có đúng một yêu cầu phê duyệt cho đề xuất ghi');
+select is(
+  (select requested_by from public.ai_approvals where task_id=current_setting('p26.task_approval')::uuid),
+  '00000000-0000-0000-0000-0000000000d1'::uuid, 'Yêu cầu phê duyệt gắn với người giao task');
+
+-- Failure retry: retryable lỗi quay về queue; non-retryable lỗi kết thúc.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.task_retry',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Kiểm tra retry worker')->>'id'), true);
+reset role;
+set local role service_role;
+select set_config('p26.token_retry1',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, 'test-worker-3')->>'claim_token'), true);
+select public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, current_setting('p26.token_retry1')::uuid);
+select is(
+  (public.ai_task_worker_fail(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, current_setting('p26.token_retry1')::uuid, 'Tạm thời quá tải', true)->>'retry_scheduled'),
+  'true', 'Lỗi tạm thời được xếp retry');
+select is(
+  (select execution_state from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
+  'queued', 'Retry đưa task về queue');
+update public.ai_tasks set retry_after = now() - interval '1 second' where id=current_setting('p26.task_retry')::uuid;
+select set_config('p26.token_retry2',
+  (public.ai_task_worker_claim(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, 'test-worker-4')->>'claim_token'), true);
+select public.ai_task_worker_start(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, current_setting('p26.token_retry2')::uuid);
+select is(
+  (public.ai_task_worker_fail(current_setting('p26.tenant')::uuid, current_setting('p26.task_retry')::uuid, current_setting('p26.token_retry2')::uuid, 'Lỗi cấu hình', false)->>'retry_scheduled'),
+  'false', 'Lỗi không retry kết thúc task');
+select is(
+  (select execution_state from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
+  'failed', 'Task lỗi chuyển failed');
+select is(
+  (select status from public.ai_tasks where id=current_setting('p26.task_retry')::uuid),
+  'loi', 'Task lỗi giữ trạng thái tương thích UI');
+
+-- Cancel via existing RPC synchronizes worker state and invalidates the lease.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select set_config('p26.task_cancel',
+  (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Dừng nhiệm vụ kiểm thử')->>'id'), true);
+select lives_ok(
+  format($$ select public.ai_task_cancel(%L::uuid, 'Người quản lý dừng') $$, current_setting('p26.task_cancel')),
+  'Người quản lý hủy được task');
+select is(
+  (select execution_state from public.ai_tasks where id=current_setting('p26.task_cancel')::uuid),
+  'cancelled', 'Trigger đồng bộ hủy task vào worker state');
+
+select * from finish();
+rollback;

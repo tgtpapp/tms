@@ -15,9 +15,11 @@
 --
 -- Mã quyền dùng ở đây (đã có trong public.permissions từ 20261210230904_phan_quyen_ai.sql):
 --   ai.use          — xem nhân viên AI, nhiệm vụ, hàng đợi phê duyệt, nhật ký
---   ai.agent.manage — quản lý nhân viên AI (bật/tạm dừng, giao & hủy nhiệm vụ)
---   ai.task.approve — phê duyệt yêu cầu
--- Ba mã này bổ sung ở cuối tệp và KHÔNG tự cấp cho nhóm nào ngoài owner/admin.
+--   ai.agent.edit   — tạo, bật/tạm dừng nhân viên AI
+--   ai.task.assign  — giao & hủy nhiệm vụ, tạo yêu cầu phê duyệt
+--   ai.task.approve — phê duyệt / từ chối yêu cầu
+-- Ba mã mới bổ sung ở cuối tệp và KHÔNG tự cấp cho nhóm nào ngoài owner/admin.
+-- Lưu ý: quy ước hệ thống CẤM mã quyền kết thúc bằng '.manage' (xem test 30).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -426,7 +428,7 @@ $$;
 -- 8. RPC GHI — mọi kiểm tra quyền nằm ở SERVER
 -- ---------------------------------------------------------------------
 
--- 8.1 Tạo nhân viên AI (cần ai.agent.manage)
+-- 8.1 Tạo nhân viên AI (cần ai.agent.edit)
 create function public.ai_agent_create(p_code text, p_name text, p_mo_ta text default null, p_nhiem_vu text[] default '{}')
 returns uuid
 language plpgsql
@@ -440,8 +442,8 @@ begin
   if v_tid is null then
     raise exception 'Chưa đăng nhập hoặc nhà xe không hoạt động' using errcode = '42501';
   end if;
-  if not app.has_permission('ai.agent.manage') then
-    raise exception 'Cần quyền quản lý nhân viên AI' using errcode = '42501';
+  if not app.has_permission('ai.agent.edit') then
+    raise exception 'Cần quyền tạo hoặc đổi trạng thái nhân viên AI' using errcode = '42501';
   end if;
   if p_code is null or p_code !~ '^[a-z0-9_]{2,40}$' then
     raise exception 'Mã nhân viên AI không hợp lệ (a-z, 0-9, _ ; 2–40 ký tự)' using errcode = '22023';
@@ -457,7 +459,7 @@ begin
 end;
 $$;
 
--- 8.2 Đổi trạng thái nhân viên AI (cần ai.agent.manage)
+-- 8.2 Đổi trạng thái nhân viên AI (cần ai.agent.edit)
 create function public.ai_agent_set_status(p_agent uuid, p_status text)
 returns void
 language plpgsql
@@ -468,8 +470,8 @@ declare
   v_tid uuid := app.current_tenant_id();
   v_name text;
 begin
-  if v_tid is null or not app.has_permission('ai.agent.manage') then
-    raise exception 'Cần quyền quản lý nhân viên AI' using errcode = '42501';
+  if v_tid is null or not app.has_permission('ai.agent.edit') then
+    raise exception 'Cần quyền tạo hoặc đổi trạng thái nhân viên AI' using errcode = '42501';
   end if;
   if p_status is null or p_status not in ('nhap', 'hoat_dong', 'tam_dung') then
     raise exception 'Trạng thái nhân viên AI không hợp lệ' using errcode = '22023';
@@ -486,7 +488,7 @@ begin
 end;
 $$;
 
--- 8.3 Giao nhiệm vụ (cần ai.agent.manage)
+-- 8.3 Giao nhiệm vụ (cần ai.task.assign)
 create function public.ai_task_assign(
   p_agent uuid, p_title text, p_kind text default 'khac',
   p_mo_ta text default null, p_uu_tien smallint default 3, p_han_chot timestamptz default null
@@ -501,8 +503,8 @@ declare
   v_agent public.ai_agents;
   v_id uuid;
 begin
-  if v_tid is null or not app.has_permission('ai.agent.manage') then
-    raise exception 'Cần quyền quản lý nhân viên AI để giao nhiệm vụ' using errcode = '42501';
+  if v_tid is null or not app.has_permission('ai.task.assign') then
+    raise exception 'Cần quyền giao nhiệm vụ AI' using errcode = '42501';
   end if;
   if p_title is null or length(trim(p_title)) < 3 then
     raise exception 'Tiêu đề nhiệm vụ phải có ít nhất 3 ký tự' using errcode = '22023';
@@ -535,7 +537,7 @@ begin
 end;
 $$;
 
--- 8.4 Hủy nhiệm vụ (cần ai.agent.manage) — bắt buộc lý do
+-- 8.4 Hủy nhiệm vụ (cần ai.task.assign) — bắt buộc lý do
 create function public.ai_task_cancel(p_task uuid, p_reason text)
 returns void
 language plpgsql
@@ -546,8 +548,8 @@ declare
   v_tid uuid := app.current_tenant_id();
   v_task public.ai_tasks;
 begin
-  if v_tid is null or not app.has_permission('ai.agent.manage') then
-    raise exception 'Cần quyền quản lý nhân viên AI để hủy nhiệm vụ' using errcode = '42501';
+  if v_tid is null or not app.has_permission('ai.task.assign') then
+    raise exception 'Cần quyền hủy nhiệm vụ AI' using errcode = '42501';
   end if;
   if p_reason is null or length(trim(p_reason)) < 3 then
     raise exception 'Phải ghi lý do hủy (ít nhất 3 ký tự)' using errcode = '22023';
@@ -632,7 +634,7 @@ begin
 end;
 $$;
 
--- 8.6 Tạo yêu cầu phê duyệt (cần ai.agent.manage)
+-- 8.6 Tạo yêu cầu phê duyệt (cần ai.task.assign)
 create function public.ai_approval_request(
   p_tieu_de text, p_noi_dung text default null,
   p_task uuid default null, p_uu_tien smallint default 3, p_han_xu_ly timestamptz default null
@@ -647,8 +649,8 @@ declare
   v_task public.ai_tasks;
   v_id uuid;
 begin
-  if v_tid is null or not app.has_permission('ai.agent.manage') then
-    raise exception 'Cần quyền quản lý nhân viên AI để tạo yêu cầu phê duyệt' using errcode = '42501';
+  if v_tid is null or not app.has_permission('ai.task.assign') then
+    raise exception 'Cần quyền tạo yêu cầu phê duyệt AI' using errcode = '42501';
   end if;
   if p_tieu_de is null or length(trim(p_tieu_de)) < 3 then
     raise exception 'Tiêu đề yêu cầu phải có ít nhất 3 ký tự' using errcode = '22023';
@@ -719,8 +721,9 @@ to service_role;
 -- 10. Bổ sung mã quyền mới (KHÔNG tự cấp cho nhóm nào ngoài owner/admin)
 -- ---------------------------------------------------------------------
 insert into public.permissions (code, module, name) values
-  ('ai.agent.manage', 'ai', 'Quản lý nhân viên AI (bật/tạm dừng, giao & hủy nhiệm vụ)'),
-  ('ai.task.approve', 'ai', 'Phê duyệt yêu cầu của nhân viên AI')
+  ('ai.agent.edit',   'ai', 'Tạo và bật/tạm dừng nhân viên AI'),
+  ('ai.task.assign',  'ai', 'Giao và hủy nhiệm vụ cho nhân viên AI'),
+  ('ai.task.approve', 'ai', 'Phê duyệt / từ chối yêu cầu của nhân viên AI')
 on conflict (code) do update set module = excluded.module, name = excluded.name;
 
 -- Giữ nguyên nguyên tắc hiện hữu: chỉ Chủ nhà xe và Quản trị có toàn bộ quyền.
@@ -730,7 +733,7 @@ select r.tenant_id, r.id, p.code
 from public.roles r
 cross join public.permissions p
 where r.code in ('owner', 'admin')
-  and p.code in ('ai.agent.manage', 'ai.task.approve')
+  and p.code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------

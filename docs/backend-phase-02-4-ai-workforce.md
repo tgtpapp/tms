@@ -11,7 +11,7 @@ không Edge Function, không đổi kiến trúc hiện hữu.
 | Bảng mới | `ai_task_kinds`, `ai_agents`, `ai_tasks`, `ai_approvals`, `ai_activity_log` |
 | RPC đọc | `ai_workforce_list_agents()`, `ai_workforce_list_tasks(p_status)`, `ai_workforce_list_approvals(p_status)`, `ai_workforce_list_activity(p_limit)` |
 | RPC ghi | `ai_agent_create`, `ai_agent_set_status`, `ai_task_assign`, `ai_task_cancel`, `ai_approval_request`, `ai_approval_decide` |
-| Mã quyền mới | `ai.agent.manage`, `ai.task.approve` (dùng lại `ai.use` đã có) |
+| Mã quyền mới | `ai.agent.edit`, `ai.task.assign`, `ai.task.approve` (dùng lại `ai.use` đã có) |
 | Trigger | `ai_agents_check_kinds`, `ai_agent_immutable_cols`, `ai_activity_log_immutable`, `ai_approvals_guard_status`, `touch_updated_at`, `write_audit` |
 | Kiểm thử | `supabase/tests/database/74_ai_workforce_phase_02_4.test.sql` (pgTAP) |
 
@@ -40,12 +40,17 @@ Phase 02.5 / 02.6.
 | Thao tác | Mã quyền | Ai được cấp mặc định |
 | --- | --- | --- |
 | Xem nhân viên / nhiệm vụ / phê duyệt / nhật ký | `ai.use` | owner, admin (đã cấp từ trước) |
-| Tạo & tạm dừng nhân viên AI, giao & hủy nhiệm vụ, tạo yêu cầu phê duyệt | `ai.agent.manage` | owner, admin |
+| Tạo, bật / tạm dừng nhân viên AI | `ai.agent.edit` | owner, admin |
+| Giao & hủy nhiệm vụ, tạo yêu cầu phê duyệt | `ai.task.assign` | owner, admin |
 | Duyệt / từ chối yêu cầu | `ai.task.approve` | owner, admin |
 
-Hai mã mới **chỉ** cấp cho `owner` và `admin`; không cấp cho nhóm nghiệp vụ nào khác. Quản
-trị nhà xe có thể tự tạo vai trò tuỳ biến và gán `ai.agent.manage` mà **không** gán
-`ai.task.approve` — hai quyền tách rời để nguyên tắc "người tạo không tự duyệt" khả thi.
+Ba mã mới **chỉ** cấp cho `owner` và `admin`; không cấp cho nhóm nghiệp vụ nào khác. Quản
+trị nhà xe có thể tự tạo vai trò tuỳ biến và gán `ai.agent.edit` + `ai.task.assign` mà
+**không** gán `ai.task.approve` — các quyền tách rời để nguyên tắc "người tạo không tự duyệt"
+khả thi.
+
+> Quy ước hệ thống: mã quyền **không** kết thúc bằng `.manage` (kiểm bằng
+> `supabase/tests/database/30_phan_quyen_o.test.sql`), nên dùng `.edit` / `.assign` / `.approve`.
 
 ## 3. Luồng trạng thái
 
@@ -87,7 +92,7 @@ psql "$SUPABASE_DB_URL" -c "\d public.ai_agents"
 psql "$SUPABASE_DB_URL" -c "select code, module, name from public.permissions where code like 'ai.%';"
 psql "$SUPABASE_DB_URL" -c "select r.code, rp.permission_code
   from public.role_permissions rp join public.roles r on r.tenant_id = rp.tenant_id and r.id = rp.role_id
-  where rp.permission_code in ('ai.agent.manage','ai.task.approve') order by 1,2;"
+  where rp.permission_code in ('ai.agent.edit','ai.task.assign','ai.task.approve') order by 1,2;"
 ```
 
 ### 4.3 Sau khi chạy — kiểm chứng nhanh bằng SQL
@@ -148,8 +153,10 @@ drop function if exists app.ai_agents_check_kinds();
 drop function if exists app.ai_log(uuid, text, text, text, uuid, uuid, uuid);
 
 -- 4) Mã quyền mới (giữ lại ai.use / ai.data.view / ai.analyze vì chúng có trước phase này)
-delete from public.role_permissions where permission_code in ('ai.agent.manage', 'ai.task.approve');
-delete from public.permissions where code in ('ai.agent.manage', 'ai.task.approve');
+delete from public.role_permissions
+ where permission_code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve');
+delete from public.permissions
+ where code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve');
 
 commit;
 ```
@@ -167,7 +174,7 @@ supabase migration repair --status reverted 20261227090000
 | pgTAP | `supabase/tests/database/74_ai_workforce_phase_02_4.test.sql` | Cấu trúc bảng, RLS bật, mặc định từ chối, ma trận quyền, chéo nhà xe 2 chiều, anon/không JWT, bất biến nhật ký, không tự nâng quyền |
 
 Hai nhà xe A/B với 6 loại tài khoản: super admin, chủ A, quản trị A, nhân viên chỉ `ai.use`,
-nhân viên có `ai.agent.manage` nhưng **không** `ai.task.approve`, chủ B. Test khẳng định:
+nhân viên có `ai.agent.edit` + `ai.task.assign` nhưng **không** `ai.task.approve`, chủ B. Test khẳng định:
 
 - Client không đọc được dữ liệu nhà xe khác ở **cả** tầng RPC **và** tầng bảng.
 - Bốn thao tác ghi chéo nhà xe (đổi trạng thái, hủy, duyệt, giao việc) đều bị `P0002`.

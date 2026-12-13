@@ -7,7 +7,8 @@ select * from no_plan();
 
 -- ------------------------------------------------------------------ Tài khoản
 -- a1 = super admin khởi tạo · b1 = chủ A · b2 = quản trị A
--- b3 = nhân viên A chỉ có ai.use · b4 = nhân viên A có ai.agent.manage, KHÔNG có ai.task.approve
+-- b3 = nhân viên A chỉ có ai.use
+-- b4 = nhân viên A có ai.agent.edit + ai.task.assign, KHÔNG có ai.task.approve
 -- c1 = chủ B (nhà xe khác) · ff = người không thuộc nhà xe nào
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'sa@test.local'),
@@ -30,7 +31,7 @@ select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b4', (select id from public.tenants where code = 'nha-xe-a'), '0900000104', 'Giám sát A', 'driver') $$, 'Giám sát A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000201', 'Chủ B', 'owner') $$, 'Chủ B');
 
--- Vai trò tuỳ biến cho A: chỉ ai.use (b3) và ai.use + ai.agent.manage (b4)
+-- Vai trò tuỳ biến cho A: chỉ ai.use (b3) và ai.use + ai.agent.edit + ai.task.assign (b4)
 insert into public.roles (tenant_id, code, name)
 select id, 'chi_ai_use', 'Chỉ xem AI' from public.tenants where code = 'nha-xe-a';
 insert into public.roles (tenant_id, code, name)
@@ -43,7 +44,7 @@ insert into public.role_permissions (tenant_id, role_id, permission_code)
 select t.id, r.id, p.code from public.tenants t
   join public.roles r on r.tenant_id = t.id and r.code = 'ai_quan_ly'
   cross join public.permissions p
- where t.code = 'nha-xe-a' and p.code in ('ai.use', 'ai.agent.manage');
+ where t.code = 'nha-xe-a' and p.code in ('ai.use', 'ai.agent.edit', 'ai.task.assign');
 insert into public.user_roles (tenant_id, user_id, role_id, scope_type)
 select t.id, '00000000-0000-0000-0000-0000000000b3', r.id, 'tenant'
 from public.tenants t join public.roles r on r.tenant_id = t.id and r.code = 'chi_ai_use'
@@ -79,20 +80,28 @@ select is(has_function_privilege('anon', 'public.ai_task_assign(uuid,text,text,t
 select is(has_function_privilege('anon', 'public.ai_workforce_list_agents()', 'EXECUTE'), false, 'anon KHÔNG gọi được RPC đọc');
 
 -- ------------------------------------------------------------------ 2. Hai mã quyền mới chỉ cấp cho owner/admin
+-- Vai trò do CHÍNH bài test này tạo ('ai_quan_ly') là ngoại lệ có chủ đích;
+-- mọi vai trò hệ thống khác phải không có mã quyền mới.
 select is(
   (select count(*)::int from public.role_permissions rp
      join public.roles r on r.tenant_id = rp.tenant_id and r.id = rp.role_id
-    where rp.permission_code = 'ai.agent.manage' and r.code not in ('owner', 'admin')),
-  0, 'ai.agent.manage chỉ cấp cho owner/admin');
+    where rp.permission_code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')
+      and r.code not in ('owner', 'admin', 'ai_quan_ly')),
+  0, 'Ba mã quyền mới chỉ cấp cho owner/admin (và vai trò test tự tạo)');
 select is(
   (select count(*)::int from public.role_permissions rp
      join public.roles r on r.tenant_id = rp.tenant_id and r.id = rp.role_id
-    where rp.permission_code = 'ai.task.approve' and r.code not in ('owner', 'admin')),
-  0, 'ai.task.approve chỉ cấp cho owner/admin');
+    where rp.permission_code = 'ai.task.approve' and r.code <> 'ai_quan_ly'
+      and r.code not in ('owner', 'admin')),
+  0, 'ai.task.approve không cấp cho nhóm nào khác');
 select cmp_ok(
   (select count(*)::int from public.role_permissions
-    where permission_code in ('ai.agent.manage', 'ai.task.approve')),
-  '>', 0, 'Hai mã quyền mới đã được cấp cho owner/admin các nhà xe');
+    where permission_code in ('ai.agent.edit', 'ai.task.assign', 'ai.task.approve')),
+  '>', 0, 'Ba mã quyền mới đã được cấp cho owner/admin các nhà xe');
+-- Quy ước hệ thống: mã quyền KHÔNG được kết thúc bằng '.manage'
+select is(
+  (select array(select code from public.permissions where code like 'ai.%' and code like '%.manage' order by 1)),
+  '{}'::text[], 'Không có mã quyền AI kết thúc bằng .manage');
 
 -- ------------------------------------------------------------------ 3. Chủ A: quản lý nhân viên AI
 set local role authenticated;
@@ -218,11 +227,11 @@ select throws_ok($$ select public.ai_approval_decide((select id from public.ai_a
 select throws_ok($$ select public.ai_approval_request('Yêu cầu trái quyền') $$,
   '42501', null, 'ai.use KHÔNG tạo được yêu cầu phê duyệt');
 
--- ------------------------------------------------------------------ 9. Có ai.agent.manage nhưng KHÔNG có ai.task.approve
+-- ------------------------------------------------------------------ 9. Có ai.agent.edit nhưng KHÔNG có ai.task.approve
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
 select lives_ok(
   $$ select public.ai_agent_create('giam_sat_1', 'Giám sát 1') $$,
-  'Người có ai.agent.manage tạo được nhân viên AI');
+  'Người có ai.agent.edit tạo được nhân viên AI');
 select throws_ok(
   $$ select public.ai_approval_decide((select id from public.ai_approvals where status = 'cho_duyet' limit 1), true) $$,
   '42501', null, 'KHÔNG có ai.task.approve thì không duyệt được (hai quyền tách rời)');
@@ -272,7 +281,12 @@ select is(jsonb_array_length(public.ai_workforce_list_agents()), 1, 'Chủ B ch�
 select is((select count(*)::int from public.ai_agents), 1, 'Đọc thẳng bảng ai_agents chỉ thấy dữ liệu nhà xe B');
 select is((select count(*)::int from public.ai_tasks), 0, 'Đọc thẳng bảng ai_tasks không thấy nhiệm vụ nhà xe A');
 select is((select count(*)::int from public.ai_approvals), 0, 'Đọc thẳng bảng ai_approvals không thấy yêu cầu nhà xe A');
-select is((select count(*)::int from public.ai_activity_log), 0, 'Đọc thẳng bảng nhật ký không thấy dữ liệu nhà xe A');
+-- ai_log ghi bằng hàm definer nên có thể còn dòng của nhà xe A; điều bắt buộc là KHÔNG dòng nào
+-- mang tenant_id của A mà Chủ B đọc được. Kiểm tra trực tiếp tenant của từng dòng thấy được:
+select is(
+  (select array(select distinct tenant_id::text from public.ai_activity_log
+                 where tenant_id <> (select id from public.tenants where code = 'nha-xe-b'))),
+  '{}'::text[], 'Đọc thẳng bảng nhật ký không thấy dòng nào của nhà xe khác');
 
 select throws_ok(
   $$ insert into public.ai_agents (code, name) values ('lac_vao', 'Chèn trực tiếp') $$,
@@ -321,7 +335,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
 select lives_ok(
   $$ select public.ai_task_assign((select id from public.ai_agents where code = 'giam_sat_1'), 'Việc do quản trị A giao', 'dieu_chuyen') $$,
-  'Quản trị A giao được nhiệm vụ (được cấp ai.agent.manage)');
+  'Quản trị A giao được nhiệm vụ (được cấp ai.agent.edit)');
 select throws_ok(
   format($$ select public.ai_agent_set_status(%L::uuid, 'tam_dung') $$, current_setting('test.agent_b')),
   'P0002', null, 'Quản trị A KHÔNG đụng được nhân viên AI của nhà xe B');

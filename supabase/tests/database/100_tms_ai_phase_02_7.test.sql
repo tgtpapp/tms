@@ -60,7 +60,7 @@ from public.tenants t join public.roles r on r.tenant_id = t.id and r.code = 'ai
 where t.code = 'p27-a';
 
 -- ------------------------------------------------------------------ 1. Danh mục nghiệp vụ neo vào quyền thật
-select cmp_ok((select count(*)::int from public.ai_capabilities), '>=', 13, 'Có danh mục nghiệp vụ AI');
+select cmp_ok((select count(*)::int from public.ai_capabilities), '>=', 12, 'Có danh mục nghiệp vụ AI; capability gửi trả lời khách chưa được khai báo khi chưa có quyền phù hợp');
 select is(
   (select array(select c.code from public.ai_capabilities c
                  where not exists (select 1 from public.permissions p where p.code = c.permission_code))),

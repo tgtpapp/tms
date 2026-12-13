@@ -82,8 +82,8 @@ select lives_ok(
 
 -- Tài liệu rỗng để kiểm tra quy tắc không cho xuất bản khi chưa có nội dung
 select lives_ok(
-  $ select public.ai_kb_document_create('tai-lieu-rong', 'Tài liệu chưa có nội dung',
-       'quy_dinh_noi_bo', 'tham_khao', null, null, '') $,
+  $q$ select public.ai_kb_document_create('tai-lieu-rong', 'Tài liệu chưa có nội dung',
+       'quy_dinh_noi_bo', 'tham_khao', null, null, '') $q$,
   'Tạo được tài liệu nháp rỗng để kiểm tra xuất bản');
 
 -- Mã trùng → phiên bản 2

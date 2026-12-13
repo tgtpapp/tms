@@ -73,6 +73,8 @@ Deno.serve(async (req) => {
     }
     const auth = req.headers.get('Authorization') ?? '';
     if (!auth.startsWith('Bearer ')) throw new ReaderError(401, 'Vui lòng đăng nhập để chạy nhiệm vụ AI.');
+    const accessToken = auth.slice('Bearer '.length).trim();
+    if (!accessToken) throw new ReaderError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     taskId = typeof body?.task_id === 'string' ? body.task_id.trim() : '';
@@ -84,7 +86,7 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: auth } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: userData, error: userError } = await user.auth.getUser();
+    const { data: userData, error: userError } = await user.auth.getUser(accessToken);
     if (userError || !userData.user) throw new ReaderError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
 
     const { data: permissionRows, error: permissionError } = await user.rpc('my_permissions');

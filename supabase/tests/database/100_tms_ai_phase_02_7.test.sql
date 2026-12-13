@@ -131,6 +131,7 @@ select lives_ok(
   'Chủ A (toàn quyền) cấp được vị trí nhân sự');
 
 reset role;
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
 select throws_ok(
   $$ select public.ai_agent_create('nhan_su_b4', 'Nhân sự b4', 'nhan_su') $$,
@@ -205,7 +206,10 @@ select throws_ok(
   '22023', null, 'Không mở rộng được nghiệp vụ ngoài vị trí');
 
 -- ------------------------------------------------------------------ 6. Mặc định từ chối theo vai trò
+-- reset role đưa về quyền quản trị của tiến trình; PHẢI vào lại vai authenticated
+-- thì RLS và kiểm quyền mới có hiệu lực.
 reset role;
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
 select isnt(public.ai_workforce_agent_contracts(), null, 'Người có ai.use đọc được hợp đồng nhân viên AI');
 select throws_ok(

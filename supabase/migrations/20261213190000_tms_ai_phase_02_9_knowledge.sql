@@ -57,17 +57,23 @@ $$;
 revoke all on function app.ai_kb_require_edit() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
--- 0b. Bật tiếng Việt không dấu cho tìm kiếm (unaccent là extension chuẩn, có sẵn
---    trong image Supabase). Nếu môi trường không có, tìm kiếm vẫn chạy nhưng
---    không bỏ dấu được — migration không được đỏ vì lý do đó.
+-- 0c. Bỏ dấu tiếng Việt cho chỉ mục tìm kiếm.
+--    extensions.unaccent() KHÔNG phải IMMUTABLE (tra từ điển lúc chạy) nên
+--    Postgres không cho dùng trong cột generated / biểu thức index (42P17).
+--    Ở đây tự viết hàm bỏ dấu bằng translate(): hoàn toàn tất định với mọi
+--    đầu vào ⇒ IMMUTABLE thật, không phụ thuộc extension nào có mặt hay không.
+--    Nhờ vậy TÀI LIỆU và TỪ KHOÁ đều được bỏ dấu ⇒ gõ "xep xe" tìm được "xếp xe".
 -- ---------------------------------------------------------------------
-do $$
-begin
-  create extension if not exists unaccent with schema extensions;
-exception when others then
-  raise notice 'unaccent không khả dụng, tìm kiếm sẽ phân biệt dấu: %', sqlerrm;
-end;
+create or replace function app.bo_dau(p_text text)
+returns text
+language sql immutable parallel safe set search_path = ''
+as $$
+  -- Bỏ dấu tiếng Việt bằng chuỗi replace() tất định ⇒ IMMUTABLE thật,
+  -- không phụ thuộc extension unaccent (không có sẵn ở mọi môi trường).
+  select replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(lower(coalesce(p_text, '')), 'à', 'a'), 'À', 'a'), 'á', 'a'), 'Á', 'a'), 'ạ', 'a'), 'Ạ', 'a'), 'ả', 'a'), 'Ả', 'a'), 'ã', 'a'), 'Ã', 'a'), 'â', 'a'), 'Â', 'a'), 'ầ', 'a'), 'Ầ', 'a'), 'ấ', 'a'), 'Ấ', 'a'), 'ậ', 'a'), 'Ậ', 'a'), 'ẩ', 'a'), 'Ẩ', 'a'), 'ẫ', 'a'), 'Ẫ', 'a'), 'ă', 'a'), 'Ă', 'a'), 'ằ', 'a'), 'Ằ', 'a'), 'ắ', 'a'), 'Ắ', 'a'), 'ặ', 'a'), 'Ặ', 'a'), 'ẳ', 'a'), 'Ẳ', 'a'), 'ẵ', 'a'), 'Ẵ', 'a'), 'è', 'e'), 'È', 'e'), 'é', 'e'), 'É', 'e'), 'ẹ', 'e'), 'Ẹ', 'e'), 'ẻ', 'e'), 'Ẻ', 'e'), 'ẽ', 'e'), 'Ẽ', 'e'), 'ê', 'e'), 'Ê', 'e'), 'ề', 'e'), 'Ề', 'e'), 'ế', 'e'), 'Ế', 'e'), 'ệ', 'e'), 'Ệ', 'e'), 'ể', 'e'), 'Ể', 'e'), 'ễ', 'e'), 'Ễ', 'e'), 'ì', 'i'), 'Ì', 'i'), 'í', 'i'), 'Í', 'i'), 'ị', 'i'), 'Ị', 'i'), 'ỉ', 'i'), 'Ỉ', 'i'), 'ĩ', 'i'), 'Ĩ', 'i'), 'ò', 'o'), 'Ò', 'o'), 'ó', 'o'), 'Ó', 'o'), 'ọ', 'o'), 'Ọ', 'o'), 'ỏ', 'o'), 'Ỏ', 'o'), 'õ', 'o'), 'Õ', 'o'), 'ô', 'o'), 'Ô', 'o'), 'ồ', 'o'), 'Ồ', 'o'), 'ố', 'o'), 'Ố', 'o'), 'ộ', 'o'), 'Ộ', 'o'), 'ổ', 'o'), 'Ổ', 'o'), 'ỗ', 'o'), 'Ỗ', 'o'), 'ơ', 'o'), 'Ơ', 'o'), 'ờ', 'o'), 'Ờ', 'o'), 'ớ', 'o'), 'Ớ', 'o'), 'ợ', 'o'), 'Ợ', 'o'), 'ở', 'o'), 'Ở', 'o'), 'ỡ', 'o'), 'Ỡ', 'o'), 'ù', 'u'), 'Ù', 'u'), 'ú', 'u'), 'Ú', 'u'), 'ụ', 'u'), 'Ụ', 'u'), 'ủ', 'u'), 'Ủ', 'u'), 'ũ', 'u'), 'Ũ', 'u'), 'ư', 'u'), 'Ư', 'u'), 'ừ', 'u'), 'Ừ', 'u'), 'ứ', 'u'), 'Ứ', 'u'), 'ự', 'u'), 'Ự', 'u'), 'ử', 'u'), 'Ử', 'u'), 'ữ', 'u'), 'Ữ', 'u'), 'ỳ', 'y'), 'Ỳ', 'y'), 'ý', 'y'), 'Ý', 'y'), 'ỵ', 'y'), 'Ỵ', 'y'), 'ỷ', 'y'), 'Ỷ', 'y'), 'ỹ', 'y'), 'Ỹ', 'y'), 'đ', 'd'), 'Đ', 'd');
 $$;
+revoke all on function app.bo_dau(text) from public, anon;
+grant execute on function app.bo_dau(text) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------
 -- 1. Phân loại tài liệu (danh mục dùng chung — không phải nội dung doanh nghiệp)
@@ -155,7 +161,7 @@ create index ai_kb_documents_branch_idx on public.ai_kb_documents (tenant_id, br
 -- truy vấn: câu hỏi được bỏ dấu TRƯỚC khi tạo tsquery, còn tài liệu lưu nguyên dấu.
 alter table public.ai_kb_documents
   add column if not exists tsv tsvector
-    generated always as (to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(content, ''))) stored;
+    generated always as (to_tsvector('simple', app.bo_dau(coalesce(title, '') || ' ' || coalesce(content, '')))) stored;
 create index if not exists ai_kb_documents_fts_idx on public.ai_kb_documents using gin (tsv);
 
 create trigger ai_kb_documents_touch before update on public.ai_kb_documents
@@ -201,7 +207,7 @@ create table public.ai_kb_chunks (
 create index ai_kb_chunks_doc_idx on public.ai_kb_chunks (tenant_id, document_id, seq);
 alter table public.ai_kb_chunks
   add column if not exists tsv tsvector
-    generated always as (to_tsvector('simple', coalesce(heading, '') || ' ' || coalesce(body, ''))) stored;
+    generated always as (to_tsvector('simple', app.bo_dau(coalesce(heading, '') || ' ' || coalesce(body, '')))) stored;
 create index if not exists ai_kb_chunks_fts_idx on public.ai_kb_chunks using gin (tsv);
 
 -- ---------------------------------------------------------------------
@@ -265,10 +271,51 @@ revoke all on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_access_l
   from public, anon, authenticated;
 grant select on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_citations
   to authenticated;
+-- Người dùng được đọc nhật ký của NHÀ XE MÌNH qua RLS (tenant + ai.use) để kiểm toán
+-- "ai đã tra cứu tài liệu gì". Không mở INSERT cho authenticated: nhật ký chỉ do
+-- các hàm security definer ghi, tránh trình duyệt tự tạo vết giả.
+grant select on public.ai_kb_access_log to authenticated;
 grant select, insert on public.ai_kb_access_log to service_role;
 grant all on public.ai_kb_documents, public.ai_kb_chunks, public.ai_kb_citations
   to service_role;
 grant usage, select on sequence public.ai_kb_access_log_id_seq to service_role;
+
+-- ---------------------------------------------------------------- Cấp quyền dùng AI
+-- Tra cứu kho tri thức là nhu cầu của MỌI nhân viên (quy trình xếp xe, hướng dẫn bán vé,
+-- quy định nội bộ). Trước đây `ai.use` chỉ cấp cho owner/admin nên nhân viên thường
+-- không đọc được cả tài liệu KHÔNG giới hạn quyền.
+--
+-- Vì sao dùng TRIGGER chứ không phải một câu INSERT: migration này chạy TRƯỚC khi
+-- nhà xe được tạo (create_tenant → app.seed_system_roles). Một câu INSERT ở đây chỉ
+-- cấp cho nhà xe đã tồn tại, tức là không cấp cho ai cả. Trigger bảo đảm mọi vai trò
+-- được tạo về sau đều nhận đúng quyền.
+-- Quyền GHI (ai.kb.edit, ai.agent.edit, ai.task.assign, ai.task.approve) vẫn CHỈ owner/admin.
+create function app.ai_grant_use_on_role()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.code in ('branch_manager', 'office_manager', 'seller', 'dispatcher',
+                  'accountant', 'driver', 'staff')
+     and exists (select 1 from public.permissions p where p.code = 'ai.use') then
+    insert into public.role_permissions (tenant_id, role_id, permission_code)
+    values (new.tenant_id, new.id, 'ai.use')
+    on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app.ai_grant_use_on_role() from public, anon, authenticated;
+create trigger roles_grant_ai_use after insert on public.roles
+  for each row execute function app.ai_grant_use_on_role();
+
+-- Nhà xe đã tồn tại trước migration này (nếu có) cũng được cấp bù
+insert into public.role_permissions (tenant_id, role_id, permission_code)
+select r.tenant_id, r.id, 'ai.use'
+  from public.roles r
+ where r.code in ('branch_manager', 'office_manager', 'seller', 'dispatcher',
+                  'accountant', 'driver', 'staff')
+   and exists (select 1 from public.permissions p where p.code = 'ai.use')
+on conflict do nothing;
 
 -- Người dùng chỉ thấy tài liệu mà mình có quyền đọc
 create function app.ai_kb_can_read(p_tenant uuid, p_permission text, p_branch uuid)
@@ -316,6 +363,7 @@ create policy ai_kb_citations_select on public.ai_kb_citations for select to aut
 create policy ai_kb_access_log_select on public.ai_kb_access_log for select to authenticated
   using (tenant_id = app.current_tenant_id()
          and coalesce(app.is_tenant_admin() or app.has_permission('ai.use'), false));
+-- Bất biến: không ai được sửa/xoá nhật ký (trigger đã chặn; thiếu policy ghi là cố ý)
 
 -- ---------------------------------------------------------------------
 -- 7. Tìm kiếm có kiểm quyền (yêu cầu 02.9.2, 02.9.3, 02.9.5)
@@ -347,19 +395,11 @@ begin
     raise exception 'Thiếu từ khoá tra cứu' using errcode = '22023';
   end if;
 
-  -- Chỉ mục lưu NGUYÊN DẤU (vì unaccent không IMMUTABLE). Để tra cứu được khi
-  -- người dùng gõ không dấu, ta thử CẢ HAI dạng truy vấn và hợp kết quả:
-  --   (a) nguyên dấu như người dùng gõ
-  --   (b) đã bỏ dấu
-  -- Nếu chỉ có (a) thì gõ "xep xe" sẽ không khớp tài liệu "xếp xe".
-  v_tsq_kd := plainto_tsquery('simple', v_q);
-  if exists (select 1 from pg_extension where extname = 'unaccent') then
-    execute 'select plainto_tsquery(''simple'', extensions.unaccent($1))' into v_tsq using v_q;
-    -- Hợp hai tsquery bằng OR để khớp cả hai cách gõ
-    v_tsq := v_tsq || v_tsq_kd;
-  else
-    v_tsq := v_tsq_kd;
-  end if;
+  -- Chỉ mục `tsv` ĐÃ bỏ dấu (dùng app.bo_dau, xem mục 0c) nên từ khoá cũng phải
+  -- bỏ dấu. Hợp thêm dạng nguyên dấu để trường hợp môi trường không có unaccent
+  -- vẫn tìm được khi gõ đúng dấu.
+  v_tsq_kd := plainto_tsquery('simple', app.bo_dau(v_q));
+  v_tsq    := plainto_tsquery('simple', v_q) || v_tsq_kd;
 
   select coalesce(jsonb_agg(x order by r desc, t), '[]'::jsonb) into v_rows
   from (

@@ -110,6 +110,7 @@ select throws_ok(
 
 -- ------------------------------------------------------------------ 3. Bán vé KHÔNG đặt được mức đọc vượt quyền mình
 reset role;
+set local role authenticated;   -- reset role đưa về superuser ⇒ phải vào lại vai để RLS có hiệu lực
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
 select throws_ok(
   $$ select public.ai_kb_document_create('tai-lieu-seller', 'Tài liệu của người bán vé',
@@ -175,6 +176,7 @@ select isnt(
 -- Người bán vé tìm "doanh thu": tài liệu report.view chưa xuất bản nên không lộ;
 -- kiểm tra trực tiếp tầng bảng cũng không thấy.
 reset role;
+set local role authenticated;   -- reset role đưa về superuser ⇒ phải vào lại vai để RLS có hiệu lực
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
 select is(
   (select count(*)::int from public.ai_kb_documents where code = 'bao-cao-doanh-thu'), 0::int,
@@ -201,8 +203,9 @@ select is(
   (select trust from public.ai_kb_citations limit 1), 'chinh_thuc',
   'Trích dẫn ghi lại đúng mức tin cậy của tài liệu nguồn');
 select is(
-  (select left(quote, 14) from public.ai_kb_citations limit 1), 'Không xếp lái',
-  'Trích dẫn lưu nguyên văn đoạn được dẫn');
+  (select quote from public.ai_kb_citations limit 1),
+  'Không xếp lái quá 10 giờ trong 24 giờ liên tục.',
+  'Trích dẫn lưu NGUYÊN VĂN đoạn được dẫn (không cắt, không viết lại)');
 
 select throws_ok(
   $$ select public.ai_kb_cite(null,
@@ -211,6 +214,7 @@ select throws_ok(
 
 -- Người bán vé không trích dẫn được tài liệu giới hạn quyền
 reset role;
+set local role authenticated;   -- reset role đưa về superuser ⇒ phải vào lại vai để RLS có hiệu lực
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
 select ok(
   app.ai_kb_can_read((select tenant_id from public.ai_kb_documents where code = 'bao-cao-doanh-thu'),

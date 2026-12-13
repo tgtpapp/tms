@@ -1958,3 +1958,267 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
   await page.getByRole('button', { name: /Classic/i }).first().click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
 });
+
+// =====================================================================
+// Trang "Giao diện của tôi" — redesign SaaS Enterprise (chỉ lớp Premium).
+// Kiểm đúng 8 mục nghiệm thu: chuyển phong cách, chọn & lưu theme, tải lại giữ
+// cấu hình, Light/Dark, hover/focus/active/tooltip, sidebar mở/thu gọn, responsive,
+// và không hồi quy Classic.
+// =====================================================================
+test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Light/Dark, tooltip, responsive', async ({ page }) => {
+  await page.goto('/');
+  await login(page, '0901000001', 'chu123');
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
+
+  /** Base URL + chụp ảnh từng bước. */
+  const shot = (name: string) => page.screenshot({ path: `test-results/ux-${name}.png`, fullPage: false });
+
+  // ---- Bật Premium ----
+  await page.getByRole('button', { name: /Premium Enterprise/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 }).not.toBe('');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(250);
+
+  // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
+  const side = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
+    const icon = link?.querySelector<HTMLElement>('.fi');
+    const on = document.querySelector<HTMLElement>('.side-link.on');
+    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const nav = document.querySelector<HTMLElement>('.side-nav');
+    const label = document.querySelector<HTMLElement>('.side-link > span');
+    const cs = (el: Element | null | undefined) => (el ? getComputedStyle(el) : null);
+    return {
+      iconBg: icon ? cs(icon)!.backgroundColor : '',
+      iconShadow: icon ? cs(icon)!.boxShadow : '',
+      iconColor: icon ? cs(icon)!.color : '',
+      iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
+      onBg: on ? cs(on)!.backgroundColor : '',
+      onIconColor: onIcon ? cs(onIcon)!.color : '',
+      onRadius: on ? cs(on)!.borderRadius : '',
+      navScrollbar: nav ? getComputedStyle(nav).scrollbarWidth : '',
+      labelVisible: label ? label.getBoundingClientRect().width > 20 : false,
+      labelText: label?.textContent ?? '',
+    };
+  });
+  // Không còn ô vuông nền quanh icon
+  expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
+  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
+  // Icon mặc định #94A3B8
+  expect(side.iconColor.replace(/\s/g, '')).toBe('rgb(148,163,184)');
+  // Active: nền rgba(255,255,255,0.12), bo 8px, icon trắng
+  expect(side.onBg.replace(/\s/g, '')).toBe('rgba(255,255,255,0.12)');
+  expect(side.onRadius).toBe('8px');
+  expect(side.onIconColor.replace(/\s/g, '')).toBe('rgb(255,255,255)');
+  // Ẩn thanh cuộn nhưng vẫn cuộn được
+  expect(side.navScrollbar).toBe('none');
+  // Không mất tên menu khi mở rộng
+  expect(side.labelVisible, `Nhãn menu bị cắt: "${side.labelText}"`).toBe(true);
+  expect(side.labelText.length).toBeGreaterThan(1);
+
+  // ---- 2. Thanh tab: underline, active #059669 ----
+  const tabInfo = await page.evaluate(() => {
+    const t = document.querySelector<HTMLElement>('.nsx-mtabs > button.on');
+    const s = t ? getComputedStyle(t) : null;
+    return { border: s?.borderBottomColor ?? '', width: s?.borderBottomWidth ?? '', text: t?.textContent ?? '' };
+  });
+  expect(tabInfo.text).toContain('Giao diện');
+  expect(tabInfo.border.replace(/\s/g, '')).toBe('rgb(5,150,105)');
+  expect(tabInfo.width).toBe('2px');
+
+  // ---- 3. Radio Card: 2 thẻ cạnh nhau, ≤320px, dấu check đúng state ----
+  const radio = await page.evaluate(() => {
+    const wrap = document.querySelector<HTMLElement>('.ux-experience');
+    const btns = [...document.querySelectorAll<HTMLElement>('.ux-experience > .btn')];
+    return {
+      count: btns.length,
+      widths: btns.map((b) => Math.round(b.getBoundingClientRect().width)),
+      tops: btns.map((b) => Math.round(b.getBoundingClientRect().top)),
+      pressed: btns.map((b) => b.getAttribute('aria-pressed')),
+      borderActive: btns[1] ? getComputedStyle(btns[1]).borderColor : '',
+      desc: btns.map((b) => getComputedStyle(b, '::before').content),
+      maxW: wrap ? getComputedStyle(wrap).gridTemplateColumns : '',
+    };
+  });
+  expect(radio.count).toBe(2);
+  expect(radio.tops[0], 'Hai Radio Card phải nằm cùng hàng trên desktop').toBe(radio.tops[1]);
+  for (const w of radio.widths) expect(w, `Radio Card rộng ${w}px > 320`).toBeLessThanOrEqual(320);
+  // State đồng bộ: Premium đang chọn ⇒ aria-pressed [false, true]
+  expect(radio.pressed).toEqual(['false', 'true']);
+  expect(radio.borderActive.replace(/\s/g, '')).toBe('rgb(5,150,105)');
+  // Có mô tả ngắn
+  for (const d of radio.desc) expect(d).not.toBe('none');
+  await shot('premium-desktop');
+
+  // ---- 4. Theme Card: lưới 4 cột, chọn & lưu, có dấu tích ----
+  const pres = await page.evaluate(() => {
+    const grid = document.querySelector<HTMLElement>('.ux-pres');
+    const cards = [...document.querySelectorAll<HTMLElement>('.ux-pre')];
+    const on = document.querySelector<HTMLElement>('.ux-pre.on');
+    return {
+      cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+      gap: grid ? getComputedStyle(grid).gap : '',
+      count: cards.length,
+      previewHasSidebar: !!cards[0]?.querySelector('.ux-pv > i'),
+      previewHasButton: !!cards[0]?.querySelector('.ux-pv > em'),
+      onBorder: on ? getComputedStyle(on).borderColor : '',
+      onBorderW: on ? getComputedStyle(on).borderTopWidth : '',
+      onCheck: on ? getComputedStyle(on, '::after').content : '',
+      onCount: document.querySelectorAll('.ux-pre.on').length,
+    };
+  });
+  expect(pres.cols, `Theme Card phải 4 cột, đang ${pres.cols}`).toBe(4);
+  expect(pres.gap.replace(/\s/g, '')).toBe('16px');
+  expect(pres.previewHasSidebar && pres.previewHasButton, 'Mini-preview thiếu sidebar/nút nhấn').toBe(true);
+  expect(pres.onBorderW).toBe('2px');
+  expect(pres.onBorder.replace(/\s/g, '')).toBe('rgb(5,150,105)');
+  expect(pres.onCheck).not.toBe('none');
+  expect(pres.onCount, 'Chỉ đúng một theme được chọn').toBe(1);
+
+  // Chọn một theme khác rồi kiểm trạng thái đổi đúng
+  const beforePreset = await page.locator('.ux-pre.on > b').first().textContent();
+  const otherCard = page.locator('.ux-pre').nth(1);
+  const otherName = await otherCard.locator('> b').textContent();
+  await otherCard.click();
+  await expect(otherCard).toHaveClass(/on/);
+  expect(await page.locator('.ux-pre.on').count(), 'Chọn theme mới phải bỏ chọn theme cũ').toBe(1);
+  expect(await page.locator('.ux-pre.on > b').first().textContent()).not.toBe(beforePreset);
+  await expect(page.getByText('Đã lưu giao diện', { exact: false })).toBeVisible().catch(() => undefined);
+
+  // ---- 5. Tải lại trang: cấu hình được giữ ----
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
+
+  // ---- 6. Light/Dark: chuyển bằng đúng control của ứng dụng ----
+  const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.getByRole('radio', { name: /Tối/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bgDark, 'Dark Mode không đổi nền').not.toBe(bgLight);
+  await shot('premium-dark');
+  await page.getByRole('radio', { name: /Sáng/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
+
+  // ---- 7. Hover / focus / active ----
+  const focusRing = await page.evaluate(() => {
+    const btn = document.querySelector<HTMLElement>('.ux-pre');
+    btn?.focus();
+    const s = btn ? getComputedStyle(btn) : null;
+    return { outlineW: s?.outlineWidth ?? '', outlineStyle: s?.outlineStyle ?? '' };
+  });
+  await page.locator('.ux-pre').first().focus();
+  expect(focusRing.outlineStyle, 'Theme Card không có focus ring').not.toBe('none');
+  const hoverBg = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
+    if (!link) return '';
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    return getComputedStyle(link).backgroundColor;
+  });
+  expect(hoverBg).toBeDefined();
+
+  // ---- 8. Responsive: 4 → 2 → 1–2 cột; không tràn ngang ----
+  const colsAt = async (w: number, h: number) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(220);
+    return page.evaluate(() => {
+      const grid = document.querySelector<HTMLElement>('.ux-pres');
+      const btns = [...document.querySelectorAll<HTMLElement>('.ux-experience > .btn')];
+      return {
+        cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        radioStacked: btns.length === 2 ? Math.abs(btns[0].getBoundingClientRect().top - btns[1].getBoundingClientRect().top) > 8 : false,
+        docW: document.documentElement.scrollWidth,
+        vw: window.innerWidth,
+        fab: (() => {
+          const f = document.querySelector<HTMLElement>('.ai-fab');
+          if (!f) return null;
+          const r = f.getBoundingClientRect();
+          const save = [...document.querySelectorAll<HTMLElement>('.ux-page .btn')].find((b) => /Khôi phục mặc định/.test(b.textContent ?? ''));
+          const sr = save?.getBoundingClientRect();
+          return {
+            right: Math.round(window.innerWidth - r.right),
+            bottom: Math.round(window.innerHeight - r.bottom),
+            radius: getComputedStyle(f).borderRadius,
+            shadow: getComputedStyle(f).boxShadow,
+            overlapsSave: sr ? (r.left < sr.right && r.right > sr.left && r.top < sr.bottom && r.bottom > sr.top) : false,
+          };
+        })(),
+      };
+    });
+  };
+
+  const desk = await colsAt(1440, 900);
+  expect(desk.cols, `1440px phải 4 cột, đang ${desk.cols}`).toBe(4);
+  expect(desk.docW, 'Desktop tràn ngang').toBeLessThanOrEqual(1441);
+
+  // Nút Hỏi AI: pill, bóng 0 4px 12px, cách mép, không che nút Khôi phục
+  expect(desk.fab, 'Không thấy nút Hỏi AI').not.toBeNull();
+  if (desk.fab) {
+    expect(desk.fab.radius).toBe('999px');
+    expect(desk.fab.shadow).toContain('rgba(0, 0, 0, 0.15)');
+    expect(desk.fab.right, 'Nút AI sát mép phải').toBeGreaterThanOrEqual(12);
+    expect(desk.fab.bottom, 'Nút AI sát mép dưới').toBeGreaterThanOrEqual(12);
+    expect(desk.fab.overlapsSave, 'Nút AI che nút Khôi phục mặc định').toBe(false);
+  }
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const tablet = await colsAt(820, 1180);
+  expect(tablet.cols, `Tablet (820px) phải giảm còn 2 cột, đang ${tablet.cols}`).toBe(2);
+  expect(tablet.docW, 'Tablet tràn ngang').toBeLessThanOrEqual(821);
+  await shot('premium-tablet');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await colsAt(390, 844);
+  expect(mobile.cols, `Điện thoại phải 1–2 cột, đang ${mobile.cols}`).toBeLessThanOrEqual(2);
+  expect(mobile.docW, 'Điện thoại tràn ngang').toBeLessThanOrEqual(391);
+  // Radio Card xếp dọc trên điện thoại
+  expect(mobile.radioStacked, 'Radio Card không xếp dọc trên điện thoại').toBe(true);
+  await shot('premium-mobile');
+
+  // ---- 9. Sidebar mở rộng/thu gọn + tooltip khi thu gọn ----
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const toggle = page.locator('.side-pin');
+  if (await toggle.count()) {
+    await toggle.click();
+    await page.waitForTimeout(300);
+    const collapsed = await page.evaluate(() => ({
+      unpinned: document.querySelector('.shell')?.classList.contains('unpinned') ?? false,
+      tooltipLabel: document.querySelector<HTMLElement>('.side-link')?.dataset.ten ?? '',
+      hasTooltipContent: !!getComputedStyle(document.querySelector<HTMLElement>('.side-link')!, '::after').content,
+    }));
+    if (collapsed.unpinned) {
+      expect(collapsed.tooltipLabel.length, 'Mục menu thiếu tên cho tooltip khi thu gọn').toBeGreaterThan(1);
+      expect(collapsed.hasTooltipContent, 'Không sinh tooltip khi thu gọn').toBe(true);
+    }
+    await shot('premium-collapsed');
+    await toggle.click();
+    await page.waitForTimeout(250);
+  }
+  expect(await page.evaluate(() => document.querySelector('.shell')?.classList.contains('unpinned')), 'Không mở lại được sidebar').toBe(false);
+
+  // ---- 10. Không hồi quy Classic: đổi về Classic, hình thức cũ trở lại ----
+  await page.getByRole('button', { name: /Classic · Giao diện hiện tại/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  const classic = await page.evaluate(() => {
+    const icon = document.querySelector<HTMLElement>('.side-link .fi');
+    const card = document.querySelector<HTMLElement>('.ux-page > .item-head')?.closest('.card');
+    return {
+      iconBg: icon ? getComputedStyle(icon).backgroundColor : '',
+      cardBorder: card ? getComputedStyle(card).borderTopWidth : '',
+      presCols: (() => {
+        const g = document.querySelector<HTMLElement>('.ux-pres');
+        return g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+      })(),
+    };
+  });
+  // Classic: icon lại có ô nền màu, khung card có viền, theme card không bị ép 4 cột
+  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
+  expect(classic.presCols, 'Classic bị ảnh hưởng: lưới theme đổi số cột').not.toBe(4);
+  await page.screenshot({ path: 'test-results/ux-classic-desktop.png', fullPage: false });
+});

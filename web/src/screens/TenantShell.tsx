@@ -267,7 +267,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
               <div className="side-group-title">{g}</div>
               {shown.filter((t) => t.group === g).map((t) => (
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
-                        aria-current={tab === t.key ? 'page' : undefined} title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
+                        aria-current={tab === t.key ? 'page' : undefined} data-ten={t.label}
+                        title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
                         style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ...glassyVars(t.group) }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />

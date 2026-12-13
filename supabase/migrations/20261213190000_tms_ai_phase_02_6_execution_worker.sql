@@ -359,6 +359,8 @@ begin
      set status = case when v_retry then 'cho_giao' else 'loi' end,
          execution_state = case when v_retry then 'queued' else 'failed' end,
          error = left(trim(coalesce(p_error, 'Lỗi thực thi không xác định')), 1000),
+         progress = case when v_retry then 0 else coalesce(progress, 0) end,
+         started_at = case when v_retry then null else started_at end,
          finished_at = case when v_retry then null else now() end,
          retry_after = case when v_retry then now() + make_interval(secs => v_delay) else null end,
          claim_token = null, lease_expires_at = null, worker_id = null

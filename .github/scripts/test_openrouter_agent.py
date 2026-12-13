@@ -30,7 +30,7 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             MODULE.validate_changed_paths([".github/scripts/openrouter_agent.py"])
 
     def test_rejects_secrets_and_environment_paths(self):
-        for path in [".env", "config/.env.production", "secrets/token.txt", "credentials/key.json", "id_rsa"]:
+        for path in [".env", "config/.env.production", "config/.env.production.local", "secrets/token.txt", "credentials/key.json", "id_rsa"]:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 MODULE.validate_changed_paths([path])
 

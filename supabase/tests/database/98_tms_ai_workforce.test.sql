@@ -36,8 +36,8 @@ select ok(not has_table_privilege('anon', 'public.ai_agents', 'SELECT')
 -- Tenant RLS is explicit on every table and never grants cross-tenant visibility.
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'ai_agents'
   and policyname = 'ai_agents_select' and 'authenticated' = any(roles)
-  and coalesce(qual, '') like '%current_tenant_id%' and coalesce(qual, '') like '%settings.view%'),
-  'ai_agents chỉ đọc trong tenant hiện tại và có settings.view');
+  and coalesce(qual, '') like '%current_tenant_id%' and coalesce(qual, '') like '%ai.use%'),
+  'ai_agents chỉ đọc trong tenant hiện tại và có ai.use');
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'ai_tasks'
   and policyname = 'ai_tasks_select' and coalesce(qual, '') like '%current_tenant_id%'),
   'ai_tasks lọc tenant hiện tại');
@@ -75,18 +75,26 @@ select ok(has_function_privilege('authenticated', 'public.ai_agent_set_status(uu
   'authenticated gọi được RPC có guard phía máy chủ');
 
 -- SECURITY DEFINER routines must be hardened and must delegate to the common authorization guard.
-select ok(exists (select 1 from pg_proc where oid = 'app.ai_require_manager()'::regprocedure
+select ok(exists (select 1 from pg_proc where oid = 'app.ai_require_permission(text)'::regprocedure
   and prosecdef and coalesce(array_to_string(proconfig, ','), '') like '%search_path=""%'),
   'Guard dùng SECURITY DEFINER và search_path rỗng');
 select ok(position('auth.uid()' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0
   and position('app.current_tenant_id()' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0
   and position('app.has_permission' in pg_get_functiondef('app.ai_require_manager()'::regprocedure)) > 0,
-  'Guard lấy danh tính từ phiên và yêu cầu settings.edit');
+  'Guard lấy danh tính từ phiên và kiểm tra quyền theo thao tác');
 select ok(position('app.ai_require_manager' in pg_get_functiondef('public.ai_agent_set_status(uuid,text)'::regprocedure)) > 0
-  and position('app.ai_require_manager' in pg_get_functiondef('public.ai_task_assign(uuid,text,text[])'::regprocedure)) > 0
-  and position('app.ai_require_manager' in pg_get_functiondef('public.ai_task_cancel(uuid,text)'::regprocedure)) > 0
-  and position('app.ai_require_manager' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0,
-  'Mọi RPC ghi đều gọi chung guard quyền và tenant');
+  and position('ai.agent.edit' in pg_get_functiondef('public.ai_agent_set_status(uuid,text)'::regprocedure)) > 0
+  and position('app.ai_require_permission' in pg_get_functiondef('public.ai_task_assign(uuid,text,text[])'::regprocedure)) > 0
+  and position('ai.task.assign' in pg_get_functiondef('public.ai_task_assign(uuid,text,text[])'::regprocedure)) > 0
+  and position('app.ai_require_permission' in pg_get_functiondef('public.ai_task_cancel(uuid,text)'::regprocedure)) > 0
+  and position('ai.task.assign' in pg_get_functiondef('public.ai_task_cancel(uuid,text)'::regprocedure)) > 0
+  and position('app.ai_require_permission' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0
+  and position('ai.task.approve' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0,
+  'Mỗi RPC gọi guard với mã quyền riêng');
+select ok(exists (select 1 from pg_trigger where tgrelid = 'public.ai_activity_log'::regclass
+  and tgname = 'ai_activity_log_immutable' and not tgisinternal),
+  'Nhật ký có trigger chặn UPDATE/DELETE kể cả service_role');
+
 select ok(position('requested_by' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0
   and position('auth.uid()' in pg_get_functiondef('public.ai_approval_decide(uuid,boolean,text)'::regprocedure)) > 0,
   'Người gửi yêu cầu không thể tự phê duyệt');

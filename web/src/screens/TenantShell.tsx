@@ -72,8 +72,17 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Menu trái máy tính: ghim (luôn mở) hoặc tự thu gọn thành cột biểu tượng, rê chuột vào thì mở
   const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem('menu.ghim') !== '0'; } catch { return true; } });
   const setPinned = (v: boolean) => { setPinnedState(v); try { localStorage.setItem('menu.ghim', v ? '1' : '0'); } catch { /* bỏ qua */ } };
-  // Giao diện của tôi đổi kiểu menu trái → cập nhật ngay
-  useEffect(() => { const on = () => { try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ } }; window.addEventListener('tms-ui', on); return () => window.removeEventListener('tms-ui', on); }, []);
+  // Trải nghiệm Premium là lớp tùy chọn; Classic giữ nguyên menu gốc.
+  const [isPremiumExperience, setIsPremiumExperience] = useState(() => document.documentElement.dataset.experience === 'premium');
+  // Giao diện của tôi đổi kiểu menu trái / trải nghiệm → cập nhật ngay, không cần tải lại.
+  useEffect(() => {
+    const on = () => {
+      try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ }
+      setIsPremiumExperience(document.documentElement.dataset.experience === 'premium');
+    };
+    window.addEventListener('tms-ui', on);
+    return () => window.removeEventListener('tms-ui', on);
+  }, []);
   const [tab, setTab] = useState<Tab | null>(null);
   const [isCrew, setIsCrew] = useState(false);   // tài khoản gắn với hồ sơ lái xe / phụ xe / nhân viên
   const [isDriver, setIsDriver] = useState(false);   // hồ sơ là lái xe: có mục Việc của tôi
@@ -201,7 +210,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const tabs: { key: Tab; label: string; icon: string; group: string; show: boolean }[] = [
     // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
     // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
-    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: true },
+    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
     { key: 'driver', label: 'Việc của tôi', icon: 'marker', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
     { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
     { key: 'charters', label: 'Hợp đồng', icon: 'document', group: 'Bán vé & điều hành', show: perms.has('charter.view') },

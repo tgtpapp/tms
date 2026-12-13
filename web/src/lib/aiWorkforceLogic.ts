@@ -114,6 +114,8 @@ export const TBL = {
   tasks: 'ai_tasks',
   approvals: 'ai_approvals',
   activity: 'ai_activity_log',
+  capabilities: 'ai_capabilities',
+  roleTemplates: 'ai_role_templates',
 } as const;
 
 /**
@@ -135,6 +137,7 @@ export const RPC = {
   assignTask: 'ai_task_assign',
   cancelTask: 'ai_task_cancel',
   decideApproval: 'ai_approval_decide',
+  authorizeWorker: 'ai_task_worker_authorize',
 } as const;
 
 /**
@@ -146,6 +149,8 @@ export const REQUIRED_TABLES: { name: string; note: string }[] = [
   { name: TBL.tasks, note: 'Nhiệm vụ được giao' },
   { name: TBL.approvals, note: 'Yêu cầu chờ con người phê duyệt' },
   { name: TBL.activity, note: 'Nhật ký hoạt động của AI' },
+  { name: TBL.capabilities, note: 'Danh mục nghiệp vụ AI được cấp' },
+  { name: TBL.roleTemplates, note: 'Danh mục vị trí nhân viên AI' },
 ];
 
 export const REQUIRED_RPCS: { name: string; note: string }[] = [
@@ -153,6 +158,7 @@ export const REQUIRED_RPCS: { name: string; note: string }[] = [
   { name: RPC.assignTask, note: 'Giao nhiệm vụ' },
   { name: RPC.cancelTask, note: 'Dừng nhiệm vụ' },
   { name: RPC.decideApproval, note: 'Phê duyệt / từ chối' },
+  { name: RPC.authorizeWorker, note: 'Xác minh quyền trước khi Worker nhận nhiệm vụ' },
 ];
 
 /** Tổng số đối tượng bắt buộc (bảng + RPC). */

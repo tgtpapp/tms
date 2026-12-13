@@ -15,6 +15,14 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
         self.assertIn("Do not", task)
         self.assertIn("Do not add or switch TMS runtime AI providers", task)
 
+    def test_allows_only_openrouter_free_router(self):
+        self.assertEqual(MODULE.validate_model("openrouter/openrouter/free"), MODULE.MODEL_DEFAULT)
+
+    def test_rejects_paid_or_unapproved_models(self):
+        for model in ["openrouter/anthropic/claude-3.7-sonnet", "openrouter/openai/gpt-4.1", "anthropic/claude-sonnet", "openrouter/free"]:
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                MODULE.validate_model(model)
+
     def test_accepts_normal_source_paths(self):
         self.assertEqual(
             MODULE.validate_changed_paths(["web/src/lib/example.ts", "docs/example.md"]),

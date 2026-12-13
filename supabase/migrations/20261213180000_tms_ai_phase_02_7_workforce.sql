@@ -54,9 +54,8 @@ insert into public.ai_capabilities (code, nhom, name, mo_ta, permission_code, ch
   ('cash.reconcile',   'tai_chinh',  'Đối soát tiền',                   'Đối soát doanh thu, đối chiếu sổ quỹ',                   'report.view',     true),
   ('staff.read',       'nhan_su',    'Xem hồ sơ nhân sự',               'Đọc hồ sơ nhân sự, bằng lái, giấy tờ',                   'staff.view',      true),
   ('staff.update',     'nhan_su',    'Cập nhật hồ sơ nhân sự',          'Sửa thông tin nhân sự, giấy tờ',                         'staff.edit',      false),
-  ('customer.reply',   'khach_hang', 'Trả lời khách hàng',              'Soạn và gửi trả lời khách qua kênh được cấp',            'ticket.sell',     false),
   ('report.build',     'phan_tich',  'Tổng hợp báo cáo quản trị',       'Tổng hợp số liệu thành báo cáo',                         'report.view',     true),
-  ('audit.read',       'phan_tich',  'Đọc nhật ký thao tác',            'Tra cứu nhật ký của nhà xe',                             'audit.read',      true)
+  ('audit.read',       'phan_tich',  'Đọc nhật ký thao tác',            'Tra cứu nhật ký của nhà xe',                             'audit.view',      true)
 on conflict (code) do nothing;
 
 -- Nghiệp vụ khai báo mã quyền không tồn tại ⇒ migration phải đỏ, không được đoán.
@@ -111,8 +110,8 @@ insert into public.ai_role_templates (code, name, mo_ta, capabilities, sort) val
    'Theo dõi hồ sơ nhân sự, hạn bằng lái và giấy tờ hành nghề.',
    array['staff.read', 'staff.update'], 50),
   ('cham_soc_khach_hang', 'AI chăm sóc khách hàng',
-   'Soạn trả lời khách hàng dựa trên dữ liệu chuyến và vé thật của nhà xe.',
-   array['trip.read', 'customer.reply'], 60),
+   'Tra cứu thông tin chuyến; chưa được gửi trả lời vì hệ thống chưa có quyền nghiệp vụ phù hợp.',
+   array['trip.read'], 60),
   ('phan_tich_bao_cao', 'AI phân tích và báo cáo quản trị',
    'Tổng hợp số liệu quản trị từ dữ liệu thật; không kết luận khi thiếu dữ liệu.',
    array['report.build', 'trip.read', 'cash.read', 'vehicle.read', 'audit.read'], 70)

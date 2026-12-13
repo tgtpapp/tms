@@ -88,8 +88,8 @@ create table public.ai_activity_log (
   message     text not null check (length(trim(message)) between 1 and 4000),
   actor_id    uuid references auth.users (id) on delete set null,
   created_at  timestamptz not null default now(),
-  foreign key (tenant_id, agent_id) references public.ai_agents (tenant_id, id) on delete set null,
-  foreign key (tenant_id, task_id) references public.ai_tasks (tenant_id, id) on delete set null
+  foreign key (tenant_id, agent_id) references public.ai_agents (tenant_id, id) on delete restrict,
+  foreign key (tenant_id, task_id) references public.ai_tasks (tenant_id, id) on delete restrict
 );
 create index ai_activity_log_tenant_created_idx on public.ai_activity_log (tenant_id, created_at desc);
 create index ai_activity_log_tenant_agent_idx on public.ai_activity_log (tenant_id, agent_id, created_at desc);
@@ -138,7 +138,7 @@ begin
 end;
 $$;
 revoke execute on function app.ai_require_manager() from public, anon;
-grant execute on function app.ai_require_manager() to authenticated, service_role;
+grant execute on function app.ai_require_manager() to authenticated;
 
 -- Change agent status. The target agent is always constrained to caller tenant.
 create function public.ai_agent_set_status(p_agent uuid, p_status text)
@@ -149,7 +149,7 @@ declare
   v_tenant uuid := app.ai_require_manager();
   v_name text;
 begin
-  if p_agent is null or p_status not in ('hoat_dong', 'tam_dung') then
+  if p_agent is null or p_status is null or p_status not in ('hoat_dong', 'tam_dung') then
     raise exception 'Dữ liệu trạng thái nhân viên AI không hợp lệ' using errcode = '22023';
   end if;
 
@@ -285,4 +285,4 @@ grant execute on function public.ai_agent_set_status(uuid, text),
   public.ai_task_assign(uuid, text, text[]),
   public.ai_task_cancel(uuid, text),
   public.ai_approval_decide(uuid, boolean, text)
-  to authenticated, service_role;
+  to authenticated;

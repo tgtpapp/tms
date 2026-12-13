@@ -74,14 +74,13 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const setPinned = (v: boolean) => { setPinnedState(v); try { localStorage.setItem('menu.ghim', v ? '1' : '0'); } catch { /* bỏ qua */ } };
   // Trải nghiệm Premium là lớp tùy chọn; Classic giữ nguyên menu gốc.
   const [isPremiumExperience, setIsPremiumExperience] = useState(() => document.documentElement.dataset.experience === 'premium');
-  // Giao diện của tôi đổi kiểu menu trái / trải nghiệm → cập nhật ngay, không cần tải lại.
+  // Giao diện của tôi đổi kiểu menu trái → cập nhật ngay.
   useEffect(() => {
-    const on = () => {
-      try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ }
-      setIsPremiumExperience(document.documentElement.dataset.experience === 'premium');
-    };
-    window.addEventListener('tms-ui', on);
-    return () => window.removeEventListener('tms-ui', on);
+    const onUi = () => { try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ } };
+    const onExperience = () => setIsPremiumExperience(document.documentElement.dataset.experience === 'premium');
+    window.addEventListener('tms-ui', onUi);
+    window.addEventListener('tms-experience', onExperience);
+    return () => { window.removeEventListener('tms-ui', onUi); window.removeEventListener('tms-experience', onExperience); };
   }, []);
   const [tab, setTab] = useState<Tab | null>(null);
   const [isCrew, setIsCrew] = useState(false);   // tài khoản gắn với hồ sơ lái xe / phụ xe / nhân viên

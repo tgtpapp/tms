@@ -407,7 +407,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                         <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
                         <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
                         <td>
-                          {t.status === 'cho_giao' && canAttempt(can, 'assign').allowed && (
+                          {t.status === 'cho_giao' && (!t.retry_after || new Date(t.retry_after).getTime() <= Date.now()) && canAttempt(can, 'assign').allowed && (
                             <button className="btn small" type="button" disabled={busy} onClick={() => void executeTask(t)}>Chạy</button>
                           )}
                           {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (

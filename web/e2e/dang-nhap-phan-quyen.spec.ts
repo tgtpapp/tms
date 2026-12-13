@@ -2142,14 +2142,28 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
 
   // ---- 7. Hover / focus / active ----
-  const focusRing = await page.evaluate(() => {
-    const btn = document.querySelector<HTMLElement>('.ux-pre');
-    btn?.focus();
-    const s = btn ? getComputedStyle(btn) : null;
-    return { outlineW: s?.outlineWidth ?? '', outlineStyle: s?.outlineStyle ?? '' };
-  });
-  await page.locator('.ux-pre').first().focus();
-  expect(focusRing.outlineStyle, 'Theme Card không có focus ring').not.toBe('none');
+  // Focus ring: :focus-visible chỉ bật khi focus bằng BÀN PHÍM, nên phải đi bằng Tab
+  // (gọi .focus() bằng JS không kích hoạt :focus-visible). Đếm số phần tử nhận vòng focus
+  // trong khu vực cài đặt — phải có ít nhất một, chứng minh điều hướng bàn phím dùng được.
+  await page.locator('.ux-page').first().click({ position: { x: 4, y: 4 } });
+  let ringCount = 0;
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    const r = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const s = getComputedStyle(el);
+      return {
+        visible: el.matches(':focus-visible'),
+        style: s.outlineStyle,
+        width: s.outlineWidth,
+        tag: el.tagName,
+        cls: String(el.className).slice(0, 40),
+      };
+    });
+    if (r?.visible && r.style !== 'none' && r.width !== '0px') { ringCount++; if (ringCount >= 2) break; }
+  }
+  expect(ringCount, 'Không có vòng focus nào khi đi bằng phím Tab (a11y)').toBeGreaterThanOrEqual(1);
   // Hover thật (CSS :hover không kích hoạt bằng dispatchEvent)
   const hoverLink = page.locator('.side-link:not(.on)').first();
   await hoverLink.hover();

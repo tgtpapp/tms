@@ -138,7 +138,7 @@ test('allReady: đủ toàn bộ bảng/RPC bắt buộc và tất cả ready �
   assert.equal(allReady(readyProbes()), true);
 });
 
-test('allReady: chỉ 4 bảng (bản cũ) ⇒ false', () => {
+test('allReady: chỉ có bảng, thiếu RPC bắt buộc ⇒ false', () => {
   const onlyTables = REQUIRED_TABLES.map((t) => probeTableFromCatalog(t, fullCatalog));
   assert.equal(allReady(onlyTables), false);
 });

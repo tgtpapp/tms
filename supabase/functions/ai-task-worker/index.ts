@@ -113,14 +113,17 @@ Deno.serve(async (req) => {
     tenantId = task.tenant_id;
     if (!tenantId || task.task_id !== taskId) throw new ReaderError(403, 'Không xác minh được phạm vi nhà xe của nhiệm vụ.');
 
-    const { data: capabilityRows, error: capabilityError } = await user
-      .from('ai_capabilities')
-      .select('code,name,mo_ta,permission_code,chi_doc')
-      .in('code', task.capabilities ?? []);
-    if (capabilityError) throw new ReaderError(503, 'Không đọc được danh mục nghiệp vụ AI đã cấp.');
-    const capabilities = (capabilityRows ?? []) as CapabilityRow[];
-    if (capabilities.length !== (task.capabilities ?? []).length) {
-      throw new ReaderError(403, 'Danh mục nghiệp vụ AI không khớp với quyền đã xác minh.');
+    let capabilities: CapabilityRow[] = [];
+    if ((task.capabilities ?? []).length > 0) {
+      const { data: capabilityRows, error: capabilityError } = await user
+        .from('ai_capabilities')
+        .select('code,name,mo_ta,permission_code,chi_doc')
+        .in('code', task.capabilities);
+      if (capabilityError) throw new ReaderError(503, 'Không đọc được danh mục nghiệp vụ AI đã cấp.');
+      capabilities = (capabilityRows ?? []) as CapabilityRow[];
+      if (capabilities.length !== task.capabilities.length) {
+        throw new ReaderError(403, 'Danh mục nghiệp vụ AI không khớp với quyền đã xác minh.');
+      }
     }
 
     service = createClient(SUPABASE_URL, SERVICE_KEY, {

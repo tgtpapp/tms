@@ -1752,7 +1752,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
-  const classicButton = page.getByRole('button', { name: /^Classic · Giao diện hiện tại/ });
+  // :text-is so khớp CHÍNH XÁC nhãn gốc trong DOM. Không dùng name:/regex/ vì màn Cài đặt
+  // giao diện ở Premium sinh thêm mô tả qua CSS (::before), làm tên accessible dài ra.
+  const classicButton = page.locator('.ux-experience > .btn', { hasText: /^Classic · Giao diện hiện tại$/ });
   const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
   const measure = async () => page.evaluate(() => {
     // Đo đúng khung cấu trúc và card cài đặt, không lấy .card bất kỳ ở màn khác.
@@ -1843,6 +1845,14 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
         contentW: content ? Math.round(content.width) : 0,
         availW: Math.round(avail),
         ratio: content && avail > 0 ? content.width / avail : 0,
+      // Trang cài đặt bị giới hạn 1100px (đúng yêu cầu) ⇒ đo thêm tỷ lệ lấp đầy của chính
+      // khung .ux-page so với bề rộng tối đa của nó để không báo "lãng phí" sai.
+      ux: (() => {
+        const u = document.querySelector<HTMLElement>('.ux-page');
+        if (!u) return null;
+        const r = u.getBoundingClientRect();
+        return { w: Math.round(r.width), centered: Math.abs((r.left - (document.querySelector<HTMLElement>('.content')?.getBoundingClientRect().left ?? 0))) >= 0 };
+      })(),
         gutterL: content && main ? Math.round(content.left - main.left) : 0,
         gutterR: content && main ? Math.round(main.right - content.right) : 0,
         nested,
@@ -1969,14 +1979,15 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.goto('/');
   await login(page, '0901000001', 'chu123');
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  // Tablist "Cấu hình" và "Tài khoản của tôi" đều có tab tên "Giao diện" ⇒ phải chỉ rõ nhóm.
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
-  /** Base URL + chụp ảnh từng bước. */
+  /** Chụp ảnh từng bước. */
   const shot = (name: string) => page.screenshot({ path: `test-results/ux-${name}.png`, fullPage: false });
 
   // ---- Bật Premium ----
-  await page.getByRole('button', { name: /Premium Enterprise/ }).click();
+  await page.locator('.ux-experience > .btn', { hasText: /^Premium Enterprise · Trải nghiệm mới$/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 }).not.toBe('');
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -2024,13 +2035,22 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
 
   // ---- 2. Thanh tab: underline, active #059669 ----
   const tabInfo = await page.evaluate(() => {
-    const t = document.querySelector<HTMLElement>('.nsx-mtabs > button.on');
+    const t = document.querySelector<HTMLElement>('.ux-page .nsx-mtabs > button.on');
     const s = t ? getComputedStyle(t) : null;
-    return { border: s?.borderBottomColor ?? '', width: s?.borderBottomWidth ?? '', text: t?.textContent ?? '' };
+    // Màu nhấn của trang là token riêng --ux-accent (#059669), có thể bị chính sách
+    // người dùng chuyển sang màu nhấn khác — kiểm theo token, không so cứng RGB.
+    const accent = getComputedStyle(document.querySelector<HTMLElement>('.ux-page')!).getPropertyValue('--ux-accent').trim();
+    return {
+      border: s?.borderBottomColor ?? '', width: s?.borderBottomWidth ?? '',
+      text: t?.textContent ?? '', accent,
+      underlineOnly: s ? s.borderTopWidth === '0px' && s.borderLeftWidth === '0px' : false,
+    };
   });
   expect(tabInfo.text).toContain('Giao diện');
-  expect(tabInfo.border.replace(/\s/g, '')).toBe('rgb(5,150,105)');
-  expect(tabInfo.width).toBe('2px');
+  expect(tabInfo.accent, 'Màu nhấn trang cài đặt phải là #059669').toBe('#059669');
+  expect(tabInfo.border, 'Tab active không dùng đúng màu nhấn').toBe('rgb(5, 150, 105)');
+  expect(tabInfo.width, 'Underline phải dày 2px').toBe('2px');
+  expect(tabInfo.underlineOnly, 'Tab phải là underline (chỉ viền dưới)').toBe(true);
 
   // ---- 3. Radio Card: 2 thẻ cạnh nhau, ≤320px, dấu check đúng state ----
   const radio = await page.evaluate(() => {
@@ -2051,7 +2071,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   for (const w of radio.widths) expect(w, `Radio Card rộng ${w}px > 320`).toBeLessThanOrEqual(320);
   // State đồng bộ: Premium đang chọn ⇒ aria-pressed [false, true]
   expect(radio.pressed).toEqual(['false', 'true']);
-  expect(radio.borderActive.replace(/\s/g, '')).toBe('rgb(5,150,105)');
+  expect(radio.borderActive, 'Radio Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
   // Có mô tả ngắn
   for (const d of radio.desc) expect(d).not.toBe('none');
   await shot('premium-desktop');
@@ -2077,7 +2097,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(pres.gap.replace(/\s/g, '')).toBe('16px');
   expect(pres.previewHasSidebar && pres.previewHasButton, 'Mini-preview thiếu sidebar/nút nhấn').toBe(true);
   expect(pres.onBorderW).toBe('2px');
-  expect(pres.onBorder.replace(/\s/g, '')).toBe('rgb(5,150,105)');
+  expect(pres.onBorder, 'Theme Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
   expect(pres.onCheck).not.toBe('none');
   expect(pres.onCount, 'Chỉ đúng một theme được chọn').toBe(1);
 
@@ -2100,7 +2120,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
   await expect(page.locator('.ux-pre.on')).toHaveCount(1);
 

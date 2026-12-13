@@ -85,6 +85,7 @@ declare
   v_requested text[];
   v_allowed text[];
   v_bad text;
+  v_explicit boolean;
 begin
   if auth.uid() is null or not app.has_permission('ai.use') then
     raise exception 'Không có quyền sử dụng AI Workforce' using errcode = '42501';
@@ -108,12 +109,15 @@ begin
     raise exception 'Nhân viên AI không hoạt động hoặc đã bị thu hồi quyền' using errcode = '42501';
   end if;
 
-  -- No explicit task scope means read-only capabilities by default.
+  -- No explicit task scope means only read-only capabilities that THIS caller can use.
   -- Write capabilities must be named explicitly and will create a human approval request.
-  if coalesce(cardinality(v_task.scope), 0) = 0 then
+  v_explicit := coalesce(cardinality(v_task.scope), 0) > 0;
+  if not v_explicit then
     select coalesce(array_agg(c.code order by c.code), '{}') into v_requested
       from public.ai_capabilities c
-     where c.code = any(v_agent.capabilities) and c.chi_doc;
+     where c.code = any(v_agent.capabilities)
+       and c.chi_doc
+       and app.ai_agent_can(v_agent.id, c.code);
   else
     v_requested := v_task.scope;
   end if;
@@ -131,7 +135,7 @@ begin
     from unnest(coalesce(v_requested, '{}')) x
    where app.ai_agent_can(v_agent.id, x);
 
-  if cardinality(v_allowed) <> cardinality(coalesce(v_requested, '{}')) then
+  if v_explicit and cardinality(v_allowed) <> cardinality(coalesce(v_requested, '{}')) then
     raise exception 'Người giao nhiệm vụ không có đủ quyền cho phạm vi AI được yêu cầu'
       using errcode = '42501';
   end if;

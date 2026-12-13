@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       target_file:
-        description: "Đường dẫn file cần sửa (ví dụ: src/app.js)"
+        description: "Đường dẫn file cần sửa (ví dụ: web/src/example.ts)"
         required: true
         type: string
       instruction:
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       model:
-        description: "Model miễn phí trên OpenRouter"
+        description: "Model OpenRouter"
         required: false
         default: "deepseek/deepseek-r1:free"
         type: string
@@ -21,12 +21,19 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: openrouter-ai-pr-${{ github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   create-ai-pr:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -34,7 +41,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install OpenAI SDK
-        run: pip install --upgrade openai
+        run: pip install --disable-pip-version-check --no-cache-dir openai
 
       - name: Run OpenRouter code edit
         env:
@@ -47,10 +54,10 @@ jobs:
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@v7
         with:
-          commit-message: "fix(ai): update ${{ inputs.target_file }}"
+          commit-message: "fix(ai): update requested file"
           branch: "ai-fix/${{ github.run_number }}"
           title: "AI Fix: ${{ inputs.target_file }}"
           body: |
-            Pull Request được tạo tự động qua **OpenRouter** (`${{ inputs.model }}`).
+            Pull Request được tạo tự động qua OpenRouter.
             - **File đã sửa:** `${{ inputs.target_file }}`
-            - **Yêu cầu:** ${{ inputs.instruction }}
+            - **Model:** `${{ inputs.model }}`

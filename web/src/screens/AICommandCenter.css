@@ -160,3 +160,4 @@ html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
 .tms-ai-probe-dot-server_error{background:#d64545}
 .tms-ai-probe-kind{padding:1px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted);font-size:.66rem;font-weight:700;text-transform:uppercase}
 .tms-ai-probe-summary{margin:0;font-size:.78rem;color:var(--muted)}
+.tms-ai-probe-dot-unknown_check{background:#8b93a1}

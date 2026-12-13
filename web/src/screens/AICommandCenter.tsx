@@ -5,16 +5,8 @@ import {
   assignTask, cancelTask, decideApproval, realDeps, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
-import { runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
+import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
 import './AICommandCenter.css';
-
-/** Quyền Phase 02.4 dùng cho khu vực này. Chưa có trên máy chủ thì chỉ hiện chế độ chỉ đọc. */
-const P = {
-  view: 'ai.use',
-  manage: 'ai.agent.manage',
-  assign: 'ai.task.assign',
-  approve: 'ai.task.approve',
-} as const;
 
 type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
 
@@ -33,11 +25,13 @@ const PROBE_LABEL: Record<string, string> = {
   permission_error: 'Thiếu quyền',
   network_error: 'Mất kết nối',
   server_error: 'Lỗi máy chủ',
+  unknown_check: 'Chưa xác minh được',
 };
 function probeTone(s: string): 'ok' | 'warn' | 'bad' | 'muted' {
   if (s === 'ready') return 'ok';
   if (s === 'missing') return 'warn';
   if (s === 'permission_error' || s === 'server_error') return 'bad';
+  if (s === 'unknown_check') return 'muted';
   return 'muted';
 }
 
@@ -87,6 +81,7 @@ function probeSummary(probes: BackendProbe[]): string {
   if (n.permission_error) parts.push(`${n.permission_error} thiếu quyền`);
   if (n.network_error) parts.push(`${n.network_error} mất kết nối`);
   if (n.server_error) parts.push(`${n.server_error} lỗi máy chủ`);
+  if (n.unknown_check) parts.push(`${n.unknown_check} chưa xác minh được`);
   return parts.join(' · ');
 }
 
@@ -191,11 +186,9 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   const [decide, setDecide] = useState<{ row: AiApproval; approve: boolean; note: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const can = useMemo(() => ({
-    manage: !!perms?.hasAnywhere(P.manage),
-    assign: !!perms?.hasAnywhere(P.assign),
-    approve: !!perms?.hasAnywhere(P.approve),
-  }), [perms]);
+  // Quyền thao tác của CHÍNH tài khoản này — tách hẳn khỏi tình trạng backend.
+  // Người chỉ có quyền xem vẫn thấy trạng thái backend bình thường, chỉ không bấm được nút.
+  const can = useMemo(() => capabilitiesFrom((code) => !!perms?.hasAnywhere(code)), [perms]);
 
   // ---- Dò backend, rồi nạp dữ liệu nếu có.
   // Toàn bộ nhánh lỗi (mạng, quyền, thiếu bảng/RPC, máy chủ lỗi) đã được xử lý trong
@@ -347,8 +340,8 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                       {a.description && <p className="tms-ai-card-desc">{a.description}</p>}
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setSelected(a)}>Hồ sơ</button>
-                        {can.assign && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })}>Giao việc</button>}
-                        {can.manage && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)}>
+                        {canAttempt(can, 'assign').allowed && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })} title={canAttempt(can, 'assign').reason}>Giao việc</button>}
+                        {canAttempt(can, 'manage').allowed && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={canAttempt(can, 'manage').reason}>
                           {a.status === 'hoat_dong' ? 'Tạm dừng' : 'Kích hoạt'}
                         </button>}
                       </div>
@@ -382,7 +375,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                         <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
                         <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
                         <td>
-                          {(t.status === 'dang_chay' || t.status === 'cho_giao') && can.assign && (
+                          {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (
                             <button className="btn small" type="button" disabled={busy} onClick={() => void stopTask(t)}>Dừng</button>
                           )}
                         </td>
@@ -407,7 +400,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
             </select>
             <button className="btn small" type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Đang tải…' : '↻ Làm mới'}</button>
           </div>
-          {!can.approve && <p className="tms-ai-hint">Bạn chỉ xem được hàng đợi. Cần quyền phê duyệt để thao tác.</p>}
+          {!canAttempt(can, 'approve').allowed && <p className="tms-ai-hint">{canAttempt(can, 'approve').reason} Bạn vẫn xem được hàng đợi.</p>}
           {approvals.length === 0 ? <StateBox kind="empty" title="Không có yêu cầu nào" detail="Hành động nhạy cảm của AI sẽ dừng ở đây chờ người có thẩm quyền quyết định." />
             : (
               <div className="tms-ai-approvals">
@@ -421,7 +414,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                       <Badge tone={statusTone(a.status)}>{APPROVAL_LABEL[a.status] ?? a.status}</Badge>
                     </div>
                     {a.impact && <p className="tms-ai-impact">Tác động: {a.impact}</p>}
-                    {a.status === 'cho_duyet' && can.approve && (
+                    {a.status === 'cho_duyet' && canAttempt(can, 'approve').allowed && (
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setDecide({ row: a, approve: true, note: '' })}>Phê duyệt</button>
                         <button className="btn small" type="button" onClick={() => setDecide({ row: a, approve: false, note: '' })}>Từ chối</button>

@@ -5,8 +5,11 @@
 // Quyền do DATABASE quyết định; lớp này chỉ trình bày lỗi cho đúng nghĩa.
 
 import { supabase } from './supabase';
+import { config } from '../config';
 import {
-  TBL, RPC, toFailure, buildProbe, REQUIRED_TABLES, REQUIRED_RPCS,
+  TBL, RPC, toFailure, buildProbe, isNetworkError, probeRpcFromCatalog, probeTableFromCatalog,
+  listRpcsFromSpec, listTablesFromSpec, REQUIRED_TABLES, REQUIRED_RPCS,
+  type CatalogResult, type OpenApiSpec,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
@@ -15,59 +18,76 @@ export * from './aiWorkforceLogic';
 
 // ---------------------------------------------------------------- Dò Backend đã sẵn sàng chưa
 
-/** Kiểm tra một bảng: truy vấn nhẹ (head + limit 0) — chỉ cần biết có đọc được hay không. */
-async function probeTable(name: string) {
-  const { error } = await supabase.from(name).select('*', { head: true, count: 'exact' }).limit(0);
-  return error ? { kind: 'error' as const, message: error.message, code: error.code } : { kind: 'ok' as const };
-}
-
 /**
- * Kiểm tra một RPC có tồn tại và GỌI ĐƯỢC hay không.
+ * Đọc catalog của PostgREST: `GET {supabaseUrl}/rest/v1/` trả OpenAPI mô tả các bảng và RPC
+ * mà API công bố. ĐÂY LÀ THAO TÁC CHỈ ĐỌC — không thực thi hàm nào.
  *
- * Cách làm: gọi bằng tham số rỗng. Ba kết quả có thể xảy ra và phải phân biệt:
- *  - máy chủ báo "function does not exist"            → chưa triển khai (missing)
- *  - máy chủ báo thiếu tham số / sai kiểu tham số     → hàm CÓ, chỉ là mình gọi sai hình thức
- *    ⇒ coi như 'ok' (tồn tại), vì ta chỉ cần biết nó có mặt.
- *  - máy chủ báo không có quyền                       → permission_error
- * Không truyền dữ liệu thật: tham số rỗng nên nếu hàm có thực thi thì cũng bị chính nó từ chối.
+ * Vì sao không dùng `supabase.rpc(name)` để dò (lỗi đã sửa):
+ *  - RPC ghi dữ liệu có thể chạy thật nếu mọi tham số có giá trị mặc định;
+ *  - "hàm có nhưng thiếu tham số" và "hàm không có" đều trả lỗi, chỉ khác câu chữ ⇒ dễ nhận nhầm;
+ *  - không tách được "tồn tại" với "tài khoản này có quyền gọi".
  */
-async function probeRpc(name: string) {
-  const { error } = await supabase.rpc(name);
-  if (!error) return { kind: 'ok' as const };
-  const msg = error.message ?? '';
-  const code = error.code ?? '';
-  // Hàm CÓ nhưng gọi thiếu tham số ⇒ Postgres báo 42883 kèm "No function matches the given name and argument types".
-  // Trường hợp này KHÁC "function ... does not exist": phân biệt bằng chữ "matches the given name".
-  if (/no function matches the given name/i.test(msg)) return { kind: 'ok' as const };
-  return { kind: 'error' as const, message: msg, code };
+async function loadCatalog(): Promise<CatalogResult> {
+  const base = config.supabaseUrl.replace(/\/$/, '');
+  if (!base || base.includes('cau-hinh-thieu')) {
+    return { ok: false, status: 'unknown_check', detail: 'Chưa cấu hình địa chỉ máy chủ.' };
+  }
+  try {
+    const res = await fetch(`${base}/rest/v1/`, {
+      method: 'GET',
+      headers: config.supabasePublishableKey ? { apikey: config.supabasePublishableKey } : {},
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, status: 'permission_error', detail: `Máy chủ từ chối đọc catalog (HTTP ${res.status}).` };
+    }
+    if (!res.ok) {
+      return { ok: false, status: 'server_error', detail: `Máy chủ trả HTTP ${res.status} khi đọc catalog.` };
+    }
+    const spec = (await res.json()) as OpenApiSpec;
+    return { ok: true, rpcs: listRpcsFromSpec(spec), tables: listTablesFromSpec(spec) };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return {
+      ok: false,
+      status: isNetworkError(msg) ? 'network_error' : 'unknown_check',
+      detail: `Không đọc được catalog: ${msg}`,
+    };
+  }
 }
 
 /**
- * Dò TOÀN BỘ bảng + RPC bắt buộc của AI Workforce (danh mục ở `REQUIRED_TABLES` / `REQUIRED_RPCS`).
+ * Dò toàn bộ bảng + RPC bắt buộc của AI Workforce.
  *
- * Không bao giờ ném ra: lỗi mạng được bắt và ghi thành trạng thái 'network_error' cho từng đối tượng,
- * để giao diện báo đúng thay vì một Promise rejection không xử lý.
+ * - RPC: dựa HOÀN TOÀN vào catalog (`/rest/v1/`), không gọi hàm. Catalog nói sự tồn tại;
+ *   quyền gọi là chuyện của từng người dùng, do server quyết định lúc thao tác thật.
+ * - Bảng: đọc thử bằng truy vấn rỗng (`head` + `limit 0`) — chỉ đọc, và cho biết đúng
+ *   "tài khoản này có đọc được bảng hay không" (RLS áp dụng), khác với "bảng có tồn tại".
+ *   Đọc thử bị chặn quyền ⇒ ghi `permission_error`, không phải `missing`.
+ *
+ * Không bao giờ ném: mọi lỗi được ghi thành trạng thái của từng đối tượng.
  */
 export async function probeBackend(): Promise<BackendProbe[]> {
+  const catalog = await loadCatalog();
   const out: BackendProbe[] = [];
 
   for (const t of REQUIRED_TABLES) {
     try {
-      out.push(buildProbe(t, 'table', await probeTable(t.name)));
+      const { error } = await supabase.from(t.name).select('*', { head: true, count: 'exact' }).limit(0);
+      if (!error) {
+        out.push({ name: t.name, kind: 'table', status: 'ready', ready: true, note: t.note });
+        continue;
+      }
+      // Bảng đọc được nhưng bị chặn quyền ⇒ vẫn là "có tồn tại", chỉ thiếu quyền
+      const p = buildProbe(t, 'table', { kind: 'error', message: error.message, code: error.code });
+      out.push(p);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      out.push(buildProbe(t, 'table', { kind: 'error', message: msg }));
+      // Đọc thử ném ra (mạng): dùng catalog làm nguồn thứ hai thay vì đoán
+      out.push(probeTableFromCatalog(t, catalog.ok ? catalog : { ok: false, status: isNetworkError(msg) ? 'network_error' : 'unknown_check', detail: msg }));
     }
   }
 
-  for (const r of REQUIRED_RPCS) {
-    try {
-      out.push(buildProbe(r, 'rpc', await probeRpc(r.name)));
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      out.push(buildProbe(r, 'rpc', { kind: 'error', message: msg }));
-    }
-  }
+  for (const r of REQUIRED_RPCS) out.push(probeRpcFromCatalog(r, catalog));
 
   return out;
 }

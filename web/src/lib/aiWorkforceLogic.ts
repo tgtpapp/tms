@@ -29,7 +29,13 @@ export type WorkforceResult<T> =
  *  - network_error    : không liên lạc được máy chủ
  *  - server_error     : máy chủ trả lỗi khác (không xác định)
  */
-export type ProbeStatus = 'ready' | 'missing' | 'permission_error' | 'network_error' | 'server_error';
+export type ProbeStatus =
+  | 'ready'            // có tồn tại (và với bảng: đọc được bằng quyền hiện tại)
+  | 'missing'          // máy chủ chưa tạo
+  | 'permission_error' // có tồn tại nhưng tài khoản không có quyền
+  | 'network_error'    // không liên lạc được máy chủ
+  | 'server_error'     // máy chủ trả lỗi khác
+  | 'unknown_check';   // KHÔNG đủ khả năng xác minh (không được coi là ready, cũng không phải hỏng)
 
 /** Trạng thái một bảng/RPC mà Phase 02.5 cần. */
 export type BackendProbe = {
@@ -203,7 +209,7 @@ export function allReady(probes: BackendProbe[]): boolean {
 
 /** Đếm theo trạng thái để giao diện tóm tắt ("2 bảng thiếu, 1 lỗi quyền"). */
 export function summarizeProbes(probes: BackendProbe[]): Record<ProbeStatus, number> {
-  const out: Record<ProbeStatus, number> = { ready: 0, missing: 0, permission_error: 0, network_error: 0, server_error: 0 };
+  const out: Record<ProbeStatus, number> = { ready: 0, missing: 0, permission_error: 0, network_error: 0, server_error: 0, unknown_check: 0 };
   for (const p of probes) out[p.status] += 1;
   return out;
 }
@@ -232,6 +238,10 @@ export function classifyProbe(attempt: ProbeAttempt): { status: ProbeStatus; det
   }
   if (isDenied(msg) || code === '42501' || code === 'PGRST301') {
     return { status: 'permission_error', detail: msg };
+  }
+  // Không đọc được catalog (PostgREST tắt openapi, trình duyệt chặn, CORS…) ⇒ chưa xác minh được.
+  if (code === 'PGRST_UNVERIFIED' || /không xác minh/i.test(msg)) {
+    return { status: 'unknown_check', detail: msg };
   }
   if (isNetworkError(msg) || code === '' && /fetch|network/i.test(msg)) {
     return { status: 'network_error', detail: msg };
@@ -340,4 +350,118 @@ export async function runWorkforceLoad(deps: WorkforceDeps, approvalFilter: Appr
     return { probes, ready: true, data, error: first.message, errorCode: first.code };
   }
   return { probes, ready: true, data, error: null, errorCode: null };
+}
+
+// ---------------------------------------------------------------- Đọc catalog schema (KHÔNG gọi hàm)
+
+/**
+ * Hình dạng tối thiểu của tài liệu OpenAPI do PostgREST sinh ở `GET /rest/v1/`.
+ * Chỉ cần hai nhánh: `paths` (RPC) và `definitions` (bảng).
+ */
+export type OpenApiSpec = {
+  paths?: Record<string, unknown>;
+  definitions?: Record<string, unknown>;
+  components?: { schemas?: Record<string, unknown> };
+};
+
+/** Kết quả đọc catalog: hoặc đọc được (biết chính xác có gì), hoặc lý do không đọc được. */
+export type CatalogResult =
+  | { ok: true; rpcs: string[]; tables: string[] }
+  | { ok: false; status: ProbeStatus; detail: string };
+
+/** Đường dẫn RPC trong OpenAPI của PostgREST: `/rpc/<tên_hàm>`. */
+export function listRpcsFromSpec(spec: OpenApiSpec): string[] {
+  const out: string[] = [];
+  for (const path of Object.keys(spec.paths ?? {})) {
+    const m = /^\/rpc\/([^/?#]+)$/.exec(path);
+    if (m) out.push(decodeURIComponent(m[1]));
+  }
+  return out.sort();
+}
+
+/** Tên bảng: PostgREST khai ở `definitions` (v10+) hoặc `components.schemas` (v11+). */
+export function listTablesFromSpec(spec: OpenApiSpec): string[] {
+  const fromDefs = Object.keys(spec.definitions ?? {});
+  const fromComp = Object.keys(spec.components?.schemas ?? {});
+  return [...new Set([...fromDefs, ...fromComp])].sort();
+}
+
+/**
+ * Dựng BackendProbe cho một RPC **chỉ dựa trên catalog**, không gọi hàm.
+ *
+ * Vì sao không gọi `supabase.rpc(name)` để dò (lỗi của bản trước):
+ *  - RPC ghi dữ liệu có thể THỰC THI thật nếu mọi tham số đều có giá trị mặc định;
+ *  - không phân biệt được "hàm có, thiếu tham số" với "hàm không có" nếu chỉ đọc câu lỗi;
+ *  - trộn lẫn "hàm tồn tại" với "tài khoản này được gọi hay không".
+ *
+ * Catalog chỉ nói SỰ TỒN TẠI. Quyền gọi là chuyện của người dùng và do server quyết định
+ * lúc thao tác thật (xem `canAttempt` bên dưới) — KHÔNG suy ra quyền từ việc dò.
+ */
+export function probeRpcFromCatalog(target: { name: string; note: string }, catalog: CatalogResult): BackendProbe {
+  if (!catalog.ok) {
+    return { name: target.name, kind: 'rpc', status: catalog.status, ready: false, note: target.note, detail: catalog.detail };
+  }
+  const exists = catalog.rpcs.includes(target.name);
+  return {
+    name: target.name, kind: 'rpc',
+    status: exists ? 'ready' : 'missing',
+    ready: exists,
+    note: target.note,
+    detail: exists ? undefined : `Không thấy /rpc/${target.name} trong catalog của máy chủ`,
+  };
+}
+
+/** Dựng BackendProbe cho một bảng từ catalog (dùng khi không muốn/không thể đọc thử bảng). */
+export function probeTableFromCatalog(target: { name: string; note: string }, catalog: CatalogResult): BackendProbe {
+  if (!catalog.ok) {
+    return { name: target.name, kind: 'table', status: catalog.status, ready: false, note: target.note, detail: catalog.detail };
+  }
+  const exists = catalog.tables.includes(target.name);
+  return {
+    name: target.name, kind: 'table',
+    status: exists ? 'ready' : 'missing',
+    ready: exists,
+    note: target.note,
+    detail: exists ? undefined : `Không thấy bảng ${target.name} trong catalog của máy chủ`,
+  };
+}
+
+// ---------------------------------------------------------------- Tách "backend sẵn sàng" khỏi "quyền của tôi"
+
+/**
+ * Quyền thao tác của NGƯỜI DÙNG, tách khỏi tình trạng backend.
+ *
+ * Lỗi bản trước: gộp chung. Người chỉ có quyền xem bị báo "backend hỏng" chỉ vì không có
+ * quyền quản lý/phê duyệt. Nay:
+ *  - `backendReady` : máy chủ có đủ bảng + RPC (đúng/sai như nhau với mọi người dùng).
+ *  - `canX`         : quyền của chính tài khoản đang đăng nhập, lấy từ `my_permissions`.
+ * Quyền ở đây chỉ dùng để ẩn/hiện nút; server vẫn là nơi quyết định cuối cùng.
+ */
+export type Capabilities = {
+  view: boolean;
+  manage: boolean;
+  assign: boolean;
+  approve: boolean;
+};
+
+export function capabilitiesFrom(has: (perm: string) => boolean): Capabilities {
+  return {
+    view: has('ai.use'),
+    manage: has('ai.agent.manage'),
+    assign: has('ai.task.assign'),
+    approve: has('ai.task.approve'),
+  };
+}
+
+/**
+ * Người dùng có được phép BẤM nút này không — chỉ là ẩn/hiện ở giao diện.
+ * Trả kèm lý do để giao diện nói rõ thay vì im lặng.
+ */
+export function canAttempt(caps: Capabilities, action: keyof Capabilities): { allowed: boolean; reason?: string } {
+  if (!caps.view) return { allowed: false, reason: 'Bạn chưa được cấp quyền dùng AI.' };
+  if (action === 'view') return { allowed: true };
+  if (action === 'manage' && !caps.manage) return { allowed: false, reason: 'Bạn không có quyền quản lý nhân viên AI.' };
+  if (action === 'assign' && !caps.assign) return { allowed: false, reason: 'Bạn không có quyền giao nhiệm vụ.' };
+  if (action === 'approve' && !caps.approve) return { allowed: false, reason: 'Bạn không có quyền phê duyệt.' };
+  return { allowed: true };
 }

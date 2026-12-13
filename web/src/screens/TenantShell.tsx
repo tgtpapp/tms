@@ -49,9 +49,10 @@ const SupportScreen = lazy(() => import('./Support').then((m) => ({ default: m.S
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
 import { AiChatDock } from '../components/AiChatDock';
+import { DashboardScreen } from './Dashboard';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
-type Tab = 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type Tab = 'dash' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -198,6 +199,9 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
 
   const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
   const tabs: { key: Tab; label: string; icon: string; group: string; show: boolean }[] = [
+    // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
+    // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
+    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: true },
     { key: 'driver', label: 'Việc của tôi', icon: 'marker', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
     { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
     { key: 'charters', label: 'Hợp đồng', icon: 'document', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
@@ -286,6 +290,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                                         isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
                                         onOpen={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }}
                                         onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}
+          {tab === 'dash' && <DashboardScreen perms={perms} fullName={ctx.full_name} tenantName={ctx.tenant_name} />}
           {tab === 'driver' && <DriverScreen admin={isAdmin} tenantId={ctx.tenant_id} staffId={myStaff} shareFiles={share?.to === 'driver' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'vitri' && <LiveMapScreen />}
           {tab === 'parcels' && <ParcelsScreen ctx={ctx} />}

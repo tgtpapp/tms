@@ -1709,3 +1709,108 @@ html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc:hover {
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.on {
   border-color: var(--primary);
 }
+
+/* =====================================================================
+   20. Tận dụng bề rộng desktop (Premium chỉ)
+   ---------------------------------------------------------------------
+   Vấn đề đo được ở 1366/1440/1600/1920: khung nội dung bị chặn ở 1320px nên
+   trên màn 1920 còn ~600px trống (sidebar 258px + 1320px + lề). Với màn điều
+   hành (bảng/lưới nhiều cột, sơ đồ ghế) đó là lãng phí thật.
+
+   Cách sửa: cho khung rộng dần THEO BỀ RỘNG THẬT, nhưng chỉ những màn cần
+   nhiều chỗ mới nới hết — màn đọc/soạn thảo giữ bề rộng dễ đọc.
+   Chỉ áp cho Premium; Classic giữ nguyên tuyệt đối.
+   ===================================================================== */
+@media (min-width: 1200px) {
+  html[data-ui='premium'][data-experience='premium'] .content { max-width: 1480px; }
+}
+@media (min-width: 1600px) {
+  html[data-ui='premium'][data-experience='premium'] .content { max-width: 1720px; }
+}
+@media (min-width: 1840px) {
+  html[data-ui='premium'][data-experience='premium'] .content { max-width: 1900px; }
+}
+
+/* Màn điều hành & bảng nhiều cột: dùng hết bề rộng khung (không chừa lề thừa) */
+@media (min-width: 1200px) {
+  html[data-ui='premium'][data-experience='premium'] .content:has(> .card .dh-filter),
+  html[data-ui='premium'][data-experience='premium'] .content:has(> .card .dh-grid),
+  html[data-ui='premium'][data-experience='premium'] .content:has(> .card .rc-list) {
+    max-width: none;
+  }
+}
+
+/* ---------- 20.1 Điều hành xe: hàng công cụ gọn, không rớt dòng ---------- */
+@media (min-width: 900px) {
+  html[data-ui='premium'][data-experience='premium'] .dh-day { gap: 10px; }
+  html[data-ui='premium'][data-experience='premium'] .dh-actions { gap: 8px; }
+  /* Ba tầng công cụ (ngày / nút chính / lọc) xếp thành một khối sát nhau thay vì
+     mỗi tầng chiếm một dòng cao — giảm khoảng trống dọc vô ích. */
+  html[data-ui='premium'][data-experience='premium'] .dh-filter { margin: 10px 0 10px; gap: 6px; }
+  html[data-ui='premium'][data-experience='premium'] .dh-bar { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+  html[data-ui='premium'][data-experience='premium'] .dh-rail { padding-bottom: 2px; }
+}
+
+/* ---------- 20.2 Điều hành dạng bảng: bảng là vùng cuộn DUY NHẤT ---------- */
+@media (min-width: 1200px) {
+  /* Bảng xếp chuyến theo tuyến × giờ: cho cao hơn và tự cuộn dọc bên trong,
+     thay vì để cả trang cuộn rất dài rồi lại có thanh cuộn ngang riêng. */
+  html[data-ui='premium'][data-experience='premium'] .dh-grid-wrap {
+    overflow: auto;
+    max-height: calc(100vh - 300px);
+    min-height: 260px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s, 10px);
+    overscroll-behavior: contain;
+  }
+  html[data-ui='premium'][data-experience='premium'] .dh-grid { border: 0; }
+  /* Tiêu đề cột dính khi cuộn trong bảng — luôn biết đang xem giờ nào. */
+  html[data-ui='premium'][data-experience='premium'] .dh-grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2-solid, var(--surface-2));
+  }
+  html[data-ui='premium'][data-experience='premium'] .dh-grid tbody th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface-2-solid, var(--surface-2));
+  }
+  /* Cột giờ rộng theo bề rộng thật: màn càng lớn, ô chuyến càng thoáng. */
+  html[data-ui='premium'][data-experience='premium'] .dh-grid thead th { min-width: 150px; }
+}
+@media (min-width: 1600px) {
+  html[data-ui='premium'][data-experience='premium'] .dh-grid thead th { min-width: 178px; }
+}
+
+/* ---------- 20.3 Dạng thẻ tuyến: nhiều cột hơn trên màn rộng ---------- */
+@media (min-width: 1200px) {
+  html[data-ui='premium'][data-experience='premium'] .rc-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+}
+@media (min-width: 1600px) {
+  html[data-ui='premium'][data-experience='premium'] .rc-list {
+    grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  }
+  /* Ô chuyến trong thẻ tuyến: rộng hơn ⇒ tên lái / biển số không bị cắt. */
+  html[data-ui='premium'][data-experience='premium'] .rc-grid { gap: 6px; }
+}
+
+/* ---------- 20.4 Kiểm soát thanh cuộn lồng nhau ---------- */
+@media (min-width: 900px) {
+  /* Toàn trang cuộn; các khối bên trong không tự tạo thanh cuộn dọc thứ hai. */
+  html[data-ui='premium'][data-experience='premium'] .content { overflow: visible; }
+  /* Ngoại lệ có chủ đích: bảng xếp chuyến (20.2) và dải lọc ngang. */
+  html[data-ui='premium'][data-experience='premium'] .dh-rail { overscroll-behavior-x: contain; }
+}
+
+/* ---------- 20.5 Bảng dữ liệu rộng: cột co giãn theo bề rộng ---------- */
+@media (min-width: 1200px) {
+  html[data-ui='premium'][data-experience='premium'] .plist { width: 100%; }
+  html[data-ui='premium'][data-experience='premium'] .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+}

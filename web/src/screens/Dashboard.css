@@ -1,0 +1,260 @@
+/* =====================================================================
+   Dashboard Premium Enterprise — CSS riêng của màn hình.
+   Chỉ nạp khi màn Dashboard được mở (import trong Dashboard.tsx), nên KHÔNG
+   ảnh hưởng module khác và KHÔNG ghi đè toàn cục.
+
+   Quy ước:
+   - Chỉ dùng design token sẵn có của ứng dụng (--primary, --surface, --line,
+     --text, --muted, --radius, --shadow…). Không đặt màu tuỳ tiện.
+   - Mọi selector đều nằm dưới `.tms-db` ⇒ không rò rỉ ra ngoài màn hình này.
+   - Desktop dùng không gian theo mức quan trọng: KPI trải hết bề rộng, vùng
+     phân tích chia 2 cột (nội dung chính rộng 2 phần, cảnh báo 1 phần).
+   ===================================================================== */
+
+.tms-db {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* ── A. Header ─────────────────────────────────────────────────────── */
+.tms-db-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--primary-soft) 100%);
+  box-shadow: var(--shadow);
+}
+.tms-db-head-main { min-width: 0; }
+.tms-db-hello { margin: 0 0 2px; color: var(--muted); font-size: .9rem; }
+.tms-db-hello b { color: var(--text); }
+.tms-db-head h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 1rem + .8vw, 1.7rem);
+  letter-spacing: -.02em;
+}
+.tms-db-date { margin: 4px 0 0; color: var(--muted); font-size: .86rem; }
+.tms-db-clock { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.tms-db-synced { color: var(--muted); }
+
+.tms-db-head-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.tms-db-period {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.tms-db-period button {
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+.tms-db-period button:hover { color: var(--text); }
+.tms-db-period button.on { background: var(--primary); color: #fff; }
+
+.tms-db-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: .82rem;
+  font-weight: 650;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.tms-db-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.tms-db-status.has { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn-text); }
+.tms-db-status.has .tms-db-status-dot { background: var(--warn-text); }
+
+/* ── B. KPI ────────────────────────────────────────────────────────── */
+.tms-db-kpis {
+  display: grid;
+  /* Tự dàn theo bề rộng thật: điện thoại 1–2 cột, tablet 3, desktop 4–6. */
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 12px;
+}
+.tms-db-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 15px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.tms-db-kpi-l { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.tms-db-kpi-v {
+  font-size: clamp(1.3rem, 1rem + .9vw, 1.72rem);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tms-db-kpi-n { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+/* KPI quan trọng nhất (doanh thu) nổi bật hơn: nền nhấn + chữ lớn hơn. */
+.tms-db-kpi.hero {
+  grid-column: span 2;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-d, #1d4ed8) 100%);
+  border-color: transparent;
+  color: #fff;
+}
+.tms-db-kpi.hero .tms-db-kpi-l { color: rgba(255, 255, 255, .82); }
+.tms-db-kpi.hero .tms-db-kpi-n { color: rgba(255, 255, 255, .78); }
+.tms-db-kpi.hero .tms-db-kpi-v { font-size: clamp(1.55rem, 1.1rem + 1.3vw, 2.15rem); }
+
+/* ── C/D. Lưới phân tích + cảnh báo ────────────────────────────────── */
+.tms-db-grid {
+  display: grid;
+  gap: 16px;
+  /* Mặc định (điện thoại): một cột. Desktop nới ở media query bên dưới. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.tms-db-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.tms-db-sec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tms-db-sechead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tms-db-sechead h2 { margin: 0; font-size: 1.02rem; }
+.tms-db-sechead span { color: var(--muted); font-size: .82rem; }
+
+.tms-db-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+  min-width: 0;
+}
+.tms-db-phead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.tms-db-phead h3 { margin: 0; font-size: .95rem; }
+.tms-db-legend { color: var(--muted); font-size: .76rem; }
+
+/* Hai thẻ cạnh nhau: trên desktop rộng đặt ngang, hẹp thì tự xuống dòng. */
+.tms-db-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 12px; }
+
+/* Biểu đồ */
+.tms-db-chart .tms-db-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.tms-db-line { fill: none; stroke: var(--primary); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.tms-db-area { opacity: .16; }
+.tms-db-stop-a { stop-color: var(--primary); stop-opacity: .85; }
+.tms-db-stop-b { stop-color: var(--primary); stop-opacity: 0; }
+.tms-db-dot { fill: var(--primary); stroke: var(--surface); stroke-width: 1.4; }
+.tms-db-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .74rem; margin-top: 4px; }
+
+/* Xếp hạng */
+.tms-db-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; }
+.tms-db-rank-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tms-db-rank-n { font-size: .87rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tms-db-rank-top b { font-size: .87rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tms-db-bar { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin: 4px 0 2px; }
+.tms-db-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--primary-d, #1d4ed8)); }
+.tms-db-rank-s { color: var(--muted); font-size: .74rem; }
+
+/* Danh sách số liệu đơn giản */
+.tms-db-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tms-db-facts li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft, var(--line)); font-size: .87rem; }
+.tms-db-facts li:last-child { border-bottom: 0; }
+.tms-db-facts span { color: var(--muted); }
+.tms-db-facts b { font-variant-numeric: tabular-nums; }
+
+/* Cảnh báo */
+.tms-db-alerts { position: static; }
+.tms-db-pill { background: var(--primary); color: #fff; border-radius: 999px; font-size: .74rem; font-weight: 700; padding: 2px 9px; }
+.tms-db-alist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tms-db-alist li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: var(--radius-s, 10px);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.tms-db-alist b { display: block; font-size: .85rem; }
+.tms-db-alist small { color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.tms-db-adot { font-size: .6rem; line-height: 1.5; }
+.tms-db-acount { font-weight: 800; font-variant-numeric: tabular-nums; font-size: .9rem; white-space: nowrap; }
+.tms-db-alist li.tone-bad { border-color: var(--danger, #b42318); background: var(--danger-soft, #fef3f2); }
+.tms-db-alist li.tone-bad .tms-db-adot { color: var(--danger, #b42318); }
+.tms-db-alist li.tone-warn { border-color: var(--warn-line); background: var(--warn-soft); }
+.tms-db-alist li.tone-warn .tms-db-adot { color: var(--warn-text); }
+.tms-db-alist li.tone-info .tms-db-adot { color: var(--primary); }
+
+/* AI điều hành */
+.tms-db-ai { background: linear-gradient(135deg, var(--surface) 0%, var(--primary-soft) 100%); }
+.tms-db-ai-lead { margin: 0 0 10px; color: var(--muted); font-size: .85rem; line-height: 1.55; }
+.tms-db-ai-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.tms-db-ai-hint { margin: 9px 0 0; color: var(--muted); font-size: .74rem; }
+
+/* Trạng thái rỗng / ghi chú */
+.tms-db-empty { color: var(--muted); font-size: .85rem; margin: 6px 0; }
+.tms-db-ok { color: var(--ok); font-size: .88rem; font-weight: 600; margin: 6px 0; }
+.tms-db-note { margin: 8px 0 0; font-size: .8rem; color: var(--muted); }
+.tms-db-note.denied { color: var(--warn-text); }
+.tms-db-note.network, .tms-db-note.error { color: var(--danger, #b42318); }
+.tms-db-denied { border-color: var(--warn-line); background: var(--warn-soft); }
+.tms-db-denied h2 { margin: 0 0 6px; font-size: 1rem; color: var(--warn-text); }
+.tms-db-denied p { margin: 0; color: var(--muted); font-size: .87rem; }
+
+/* ── Responsive theo bề rộng THẬT ──────────────────────────────────── */
+/* Tablet ngang trở lên: KPI gọn hơn, hero chiếm 2 ô. */
+@media (min-width: 900px) {
+  .tms-db-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+  .tms-db-head { padding: 24px 26px; }
+}
+
+/* Desktop: chia 2 cột nội dung/cảnh báo; cảnh báo dính khi cuộn (không tạo thanh cuộn lồng). */
+@media (min-width: 1180px) {
+  .tms-db-grid { grid-template-columns: minmax(0, 2.15fr) minmax(300px, 1fr); align-items: start; }
+  .tms-db-aside { position: sticky; top: 12px; }
+  .tms-db-chart .tms-db-svg { max-height: 230px; }
+}
+
+/* Màn rất rộng (1600/1920): cho vùng phân tích thêm chỗ, KPI trải đều hơn. */
+@media (min-width: 1560px) {
+  .tms-db { gap: 20px; }
+  .tms-db-kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .tms-db-kpi { padding: 18px 19px; }
+  .tms-db-grid { grid-template-columns: minmax(0, 2.4fr) minmax(330px, 1fr); gap: 20px; }
+  .tms-db-panel { padding: 18px 20px; }
+  .tms-db-chart .tms-db-svg { max-height: 260px; }
+}
+
+/* Máy in: bỏ nền nhấn, giữ số liệu đọc được trên giấy trắng. */
+@media print {
+  .tms-db-head { background: #fff; box-shadow: none; }
+  .tms-db-kpi, .tms-db-panel { box-shadow: none; border-color: #ccc; }
+  .tms-db-kpi.hero { background: #fff; color: #000; }
+  .tms-db-kpi.hero .tms-db-kpi-l, .tms-db-kpi.hero .tms-db-kpi-n { color: #444; }
+  .tms-db-period, .tms-db-ai-acts { display: none; }
+}
+
+/* Người dùng chọn giảm chuyển động: bỏ mọi hiệu ứng chuyển. */
+@media (prefers-reduced-motion: reduce) {
+  .tms-db-period button { transition: none; }
+}

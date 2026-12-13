@@ -4,11 +4,12 @@ create extension if not exists pgtap with schema extensions;
 select * from no_plan();
 
 insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000d0', 'platform-a26@test.local'),
   ('00000000-0000-0000-0000-0000000000d1', 'owner-a26@test.local'),
   ('00000000-0000-0000-0000-0000000000d2', 'owner-b26@test.local');
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d0","role":"authenticated"}';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo platform');
 select lives_ok($$ select public.create_tenant('p26-a', 'Nhà xe A 02.6') $$, 'Tạo nhà xe A');
 select lives_ok($$ select public.create_tenant('p26-b', 'Nhà xe B 02.6') $$, 'Tạo nhà xe B');
@@ -34,12 +35,12 @@ select lives_ok(
 select set_config('p26.task_success',
   (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Tổng hợp tình hình chuyến hôm nay')->>'id'), true);
 select lives_ok(
-  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_success')),
+  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_success')),
   'Người có quyền và đúng tenant được authorize task');
 select set_config('p26.task_out_of_scope',
   (public.ai_task_assign(current_setting('p26.agent_read')::uuid, 'Yêu cầu ngoài phạm vi', array['vehicle.maintain'])->>'id'), true);
 select throws_ok(
-  format($ select public.ai_task_worker_authorize(%L::uuid) $, current_setting('p26.task_out_of_scope')),
+  format($$ select public.ai_task_worker_authorize(%L::uuid) $$, current_setting('p26.task_out_of_scope')),
   '42501', null, 'Agent không thể thực thi capability chưa được cấp');
 select is(
   (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),
@@ -112,7 +113,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
 select lives_ok(
-  format($ select public.ai_task_cancel(%L::uuid, 'Hủy trong khi Worker đang chạy') $, current_setting('p26.task_lease')),
+  format($$ select public.ai_task_cancel(%L::uuid, 'Hủy trong khi Worker đang chạy') $$, current_setting('p26.task_lease')),
   'Người quản lý hủy được task đang chạy');
 reset role;
 set local role service_role;
@@ -123,7 +124,7 @@ select is(
   (select claim_token from public.ai_tasks where id=current_setting('p26.task_lease')::uuid)::text,
   null, 'Hủy task đang chạy vô hiệu hóa claim token');
 select throws_ok(
-  format($ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $,
+  format($$ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $$,
     current_setting('p26.task_lease'), current_setting('p26.token_lease_new')),
   'P0002', null, 'Worker cũ không thể ghi kết quả sau khi task đã hủy');
 
@@ -142,19 +143,19 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
 select lives_ok(
-  format($ select public.ai_agent_set_status(%L::uuid, 'tam_dung') $, current_setting('p26.agent_read')),
+  format($$ select public.ai_agent_set_status(%L::uuid, 'tam_dung') $$, current_setting('p26.agent_read')),
   'Quản lý tạm dừng được agent đang chạy');
 reset role;
 set local role service_role;
 select throws_ok(
-  format($ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $,
+  format($$ select public.ai_task_worker_succeed(current_setting('p26.tenant')::uuid, %L::uuid, %L::uuid, '{"reply":"late"}'::jsonb) $$,
     current_setting('p26.task_paused'), current_setting('p26.token_paused')),
   'P0002', null, 'Agent đã tạm dừng không thể ghi kết quả');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
 select lives_ok(
-  format($ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $, current_setting('p26.agent_read')),
+  format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $$, current_setting('p26.agent_read')),
   'Quản lý kích hoạt lại agent sau kiểm thử');
 
 -- Task có capability ghi phải tạo approval, nhưng không tự chạy thao tác ghi.

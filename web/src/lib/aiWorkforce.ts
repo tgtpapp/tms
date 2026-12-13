@@ -186,3 +186,32 @@ export async function decideApproval(id: string, approve: boolean, note?: string
   if (error) return toFailure(error, approve ? 'phê duyệt' : 'từ chối');
   return { ok: true, data: null };
 }
+
+
+/** Gọi Edge Function Worker thật; mọi quyền và tenant được xác minh lại ở server. */
+export async function runTask(taskId: string): Promise<WorkforceResult<{
+  task_id: string;
+  result: unknown;
+  approval_id: string | null;
+}>> {
+  if (!taskId.trim()) return { ok: false, code: 'invalid', message: 'Thiếu mã nhiệm vụ.' };
+  const { data, error } = await supabase.functions.invoke('ai-task-worker', {
+    body: { task_id: taskId },
+  });
+  if (error) return toFailure(error, 'thực thi nhiệm vụ AI');
+  if (!data || data.ok !== true || typeof data.task_id !== 'string') {
+    return {
+      ok: false,
+      code: 'unknown',
+      message: typeof data?.error === 'string' ? data.error : 'Worker chưa xác nhận hoàn tất nhiệm vụ.',
+    };
+  }
+  return {
+    ok: true,
+    data: {
+      task_id: data.task_id,
+      result: data.result,
+      approval_id: typeof data.approval_id === 'string' ? data.approval_id : null,
+    },
+  };
+}

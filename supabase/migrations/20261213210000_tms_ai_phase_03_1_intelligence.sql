@@ -296,6 +296,24 @@ as $$
        and k.run_date >= current_date - p_window_days
      group by k.vehicle_id
   ),
+  -- Km kể từ lần bảo dưỡng gần nhất. KHÔNG dùng public.vehicle_maintenance() vì
+  -- hàm đó lọc theo app.current_tenant_id() của phiên (sai khi tính cho nhà xe khác).
+  lan_cuoi as (
+    select r.vehicle_id, r.repaired_on, r.odo_km
+      from (select r.*, row_number() over (partition by r.vehicle_id
+                                           order by r.repaired_on desc, r.created_at desc) as rn
+              from public.repair_orders r
+             where r.tenant_id = p_tenant and r.kind = 'bao_duong') r
+     where r.rn = 1
+  ),
+  km_since as (
+    select l.vehicle_id,
+           coalesce(sum(k.km) filter (where k.run_date > l.repaired_on), 0) as km
+      from lan_cuoi l
+      left join public.vehicle_km k
+             on k.tenant_id = p_tenant and k.vehicle_id = l.vehicle_id
+     group by l.vehicle_id
+  ),
   bq as (
     select km.vehicle_id,
            case when km.so_ngay = 0 then null
@@ -306,15 +324,16 @@ as $$
   select v.id, v.plate,
          bq.km_ngay,
          case when coalesce(bq.km_ngay, 0) <= 0 then null
-              else round(2000 - (coalesce(m.km_since, 0)), 2) end as can_bao_duong_km,
+              else round(2000 - (coalesce(m.km, 0)), 2) end as can_bao_duong_km,
          case when coalesce(bq.km_ngay, 0) <= 0 then null
-              else round((2000 - coalesce(m.km_since, 0)) / bq.km_ngay, 1) end as ngay_toi_moc,
+              else round((2000 - coalesce(m.km, 0)) / bq.km_ngay, 1) end as ngay_toi_moc,
          -- 0..100: 90 ngày dữ liệu = tin cậy cao; dưới 7 ngày = rất thấp
          round(least(100, 100.0 * least(coalesce(bq.so_ngay, 0), 90) / 90), 2) as confidence
     from public.vehicles v
     left join bq on bq.vehicle_id = v.id
-    left join public.vehicle_maintenance() m on m.vehicle_id = v.id
-   where v.tenant_id = p_tenant and v.is_active
+    left join lan_cuoi lc on lc.vehicle_id = v.id
+    left join km_since m on m.vehicle_id = v.id
+   where v.tenant_id = p_tenant and v.is_active and v.retired_on is null
    order by 6 desc nulls last, v.plate;
 $$;
 

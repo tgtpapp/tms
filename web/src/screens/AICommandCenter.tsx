@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '../lib/toast';
 import type { Permissions } from '../lib/permissions';
 import {
-  allReady, assignTask, cancelTask, decideApproval, listActivity, listAgents, listApprovals,
-  listTasks, probeBackend, setAgentStatus,
+  assignTask, cancelTask, decideApproval, realDeps, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
+import { runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
 import './AICommandCenter.css';
 
 /** Quyền Phase 02.4 dùng cho khu vực này. Chưa có trên máy chủ thì chỉ hiện chế độ chỉ đọc. */
@@ -25,6 +25,21 @@ const APPROVAL_LABEL: Record<string, string> = {
   cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', het_han: 'Hết hạn',
 };
 const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp' };
+
+/** Nhãn tiếng Việt cho từng tình trạng backend — KHÔNG gộp "lỗi quyền" với "chưa có". */
+const PROBE_LABEL: Record<string, string> = {
+  ready: 'Sẵn sàng',
+  missing: 'Chưa tạo',
+  permission_error: 'Thiếu quyền',
+  network_error: 'Mất kết nối',
+  server_error: 'Lỗi máy chủ',
+};
+function probeTone(s: string): 'ok' | 'warn' | 'bad' | 'muted' {
+  if (s === 'ready') return 'ok';
+  if (s === 'missing') return 'warn';
+  if (s === 'permission_error' || s === 'server_error') return 'bad';
+  return 'muted';
+}
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN') : '—');
 
@@ -64,6 +79,17 @@ const capabilities = [
   { title: 'Giám sát & phê duyệt', description: 'Mọi hành động quan trọng đều có nhật ký và chờ người có thẩm quyền phê duyệt.' },
 ];
 
+/** Câu tóm tắt: "2/8 sẵn sàng · 5 chưa tạo · 1 thiếu quyền" */
+function probeSummary(probes: BackendProbe[]): string {
+  const n = summarizeProbes(probes);
+  const parts = [`${n.ready}/${probes.length} sẵn sàng`];
+  if (n.missing) parts.push(`${n.missing} chưa tạo`);
+  if (n.permission_error) parts.push(`${n.permission_error} thiếu quyền`);
+  if (n.network_error) parts.push(`${n.network_error} mất kết nối`);
+  if (n.server_error) parts.push(`${n.server_error} lỗi máy chủ`);
+  return parts.join(' · ');
+}
+
 function NotReadyView({ probes }: { probes: BackendProbe[] }) {
   return (
     <>
@@ -94,14 +120,16 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
         </div>
         <div className="tms-ai-probes">
           {probes.map((p) => (
-            <div key={p.name} className="tms-ai-probe">
-              <span className={`tms-ai-probe-dot ${p.ready ? 'is-ok' : 'is-missing'}`} aria-hidden="true" />
+            <div key={`${p.kind}:${p.name}`} className="tms-ai-probe" title={p.detail ?? undefined}>
+              <span className={`tms-ai-probe-dot tms-ai-probe-dot-${p.status}`} aria-hidden="true" />
               <code>{p.name}</code>
+              <span className="tms-ai-probe-kind">{p.kind === 'rpc' ? 'RPC' : 'bảng'}</span>
               <span className="tms-ai-probe-note">{p.note}</span>
-              <Badge tone={p.ready ? 'ok' : 'warn'}>{p.ready ? 'Sẵn sàng' : 'Chưa có'}</Badge>
+              <Badge tone={probeTone(p.status)}>{PROBE_LABEL[p.status]}</Badge>
             </div>
           ))}
         </div>
+        <p className="tms-ai-probe-summary">{probeSummary(probes)}</p>
         <StateBox
           kind="not_ready"
           title="Giao diện đã sẵn sàng, đang chờ Backend API Phase 02.4"
@@ -153,6 +181,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   const [activity, setActivity] = useState<AiActivity[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
@@ -168,30 +197,31 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
     approve: !!perms?.hasAnywhere(P.approve),
   }), [perms]);
 
-  // ---- Dò backend, rồi nạp dữ liệu nếu có
+  // ---- Dò backend, rồi nạp dữ liệu nếu có.
+  // Toàn bộ nhánh lỗi (mạng, quyền, thiếu bảng/RPC, máy chủ lỗi) đã được xử lý trong
+  // runWorkforceLoad(); hàm đó KHÔNG BAO GIỜ ném ra nên `void load()` không tạo Promise
+  // rejection nào. Chỗ này vẫn bọc try/catch lần cuối để một lỗi bất ngờ của React/hạ tầng
+  // không làm trắng màn hình.
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     setError(null);
     try {
-      const pr = await probeBackend();
-      setProbes(pr);
-      if (!allReady(pr)) {
-        setReady(false);
-        setProbing(false);
-        setLoading(false);
-        return;
+      const r = await runWorkforceLoad(realDeps, approvalFilter);
+      setProbes(r.probes);
+      setReady(r.ready);
+      if (r.data) {
+        setAgents(r.data.agents);
+        setTasks(r.data.tasks);
+        setApprovals(r.data.approvals);
+        setActivity(r.data.activity);
       }
-      setReady(true);
-      const [a, t, ap, ac] = await Promise.all([listAgents(), listTasks(), listApprovals(approvalFilter), listActivity()]);
-      const firstErr = [a, t, ap, ac].find((r) => !r.ok);
-      if (firstErr && !firstErr.ok) {
-        // Có bảng nhưng bị chặn quyền: nói đúng là "không có quyền", không phải "hỏng"
-        setError(firstErr.message);
-      }
-      if (a.ok) setAgents(a.data);
-      if (t.ok) setTasks(t.data);
-      if (ap.ok) setApprovals(ap.data);
-      if (ac.ok) setActivity(ac.data);
+      setError(r.error);
+      setErrorCode(r.errorCode);
+    } catch (e) {
+      // Không nên xảy ra, nhưng phải có nhánh cuối để không bao giờ có rejection không xử lý.
+      setReady(false);
+      setError(e instanceof Error ? e.message : 'Không tải được AI Workforce.');
+      setErrorCode('unknown');
     } finally {
       setProbing(false);
       setLoading(false);
@@ -285,7 +315,14 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
         ))}
       </div>
 
-      {error && <StateBox kind="error" title="Không tải được dữ liệu" detail={error} action={<button className="btn small" type="button" onClick={() => void load()}>Thử lại</button>} />}
+      {error && (
+        <StateBox
+          kind="error"
+          title={errorCode === 'denied' ? 'Thiếu quyền' : errorCode === 'network' ? 'Mất kết nối' : 'Không tải được dữ liệu'}
+          detail={error}
+          action={<button className="btn small" type="button" onClick={() => void load()}>Thử lại</button>}
+        />
+      )}
 
       {tab === 'doi' && (
         <>

@@ -151,3 +151,12 @@ html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
   .tms-ai-toolbar{flex-direction:column;align-items:stretch}
   .tms-ai-search,.tms-ai-toolbar select{width:100%}
 }
+
+/* Trạng thái dò backend: phân biệt 5 tình trạng (không gộp "thiếu quyền" với "chưa tạo") */
+.tms-ai-probe-dot-ready{background:#1a9c62}
+.tms-ai-probe-dot-missing{background:#d69b37}
+.tms-ai-probe-dot-permission_error{background:#d64545}
+.tms-ai-probe-dot-network_error{background:#8b93a1}
+.tms-ai-probe-dot-server_error{background:#d64545}
+.tms-ai-probe-kind{padding:1px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted);font-size:.66rem;font-weight:700;text-transform:uppercase}
+.tms-ai-probe-summary{margin:0;font-size:.78rem;color:var(--muted)}

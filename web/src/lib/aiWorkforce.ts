@@ -6,33 +6,80 @@
 
 import { supabase } from './supabase';
 import {
-  TBL, RPC, toFailure, isMissingRelation,
+  TBL, RPC, toFailure, buildProbe, REQUIRED_TABLES, REQUIRED_RPCS,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
-  type ApprovalStatus, type BackendProbe, type WorkforceResult,
+  type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
 
 export * from './aiWorkforceLogic';
 
 // ---------------------------------------------------------------- Dò Backend đã sẵn sàng chưa
 
+/** Kiểm tra một bảng: truy vấn nhẹ (head + limit 0) — chỉ cần biết có đọc được hay không. */
+async function probeTable(name: string) {
+  const { error } = await supabase.from(name).select('*', { head: true, count: 'exact' }).limit(0);
+  return error ? { kind: 'error' as const, message: error.message, code: error.code } : { kind: 'ok' as const };
+}
+
 /**
- * Kiểm tra thật từng bảng cần dùng bằng truy vấn nhẹ (head + count).
- * Không bịa kết quả: chỉ dựa vào việc máy chủ trả dữ liệu hay báo thiếu bảng.
+ * Kiểm tra một RPC có tồn tại và GỌI ĐƯỢC hay không.
+ *
+ * Cách làm: gọi bằng tham số rỗng. Ba kết quả có thể xảy ra và phải phân biệt:
+ *  - máy chủ báo "function does not exist"            → chưa triển khai (missing)
+ *  - máy chủ báo thiếu tham số / sai kiểu tham số     → hàm CÓ, chỉ là mình gọi sai hình thức
+ *    ⇒ coi như 'ok' (tồn tại), vì ta chỉ cần biết nó có mặt.
+ *  - máy chủ báo không có quyền                       → permission_error
+ * Không truyền dữ liệu thật: tham số rỗng nên nếu hàm có thực thi thì cũng bị chính nó từ chối.
+ */
+async function probeRpc(name: string) {
+  const { error } = await supabase.rpc(name);
+  if (!error) return { kind: 'ok' as const };
+  const msg = error.message ?? '';
+  const code = error.code ?? '';
+  // Hàm CÓ nhưng gọi thiếu tham số ⇒ Postgres báo 42883 kèm "No function matches the given name and argument types".
+  // Trường hợp này KHÁC "function ... does not exist": phân biệt bằng chữ "matches the given name".
+  if (/no function matches the given name/i.test(msg)) return { kind: 'ok' as const };
+  return { kind: 'error' as const, message: msg, code };
+}
+
+/**
+ * Dò TOÀN BỘ bảng + RPC bắt buộc của AI Workforce (danh mục ở `REQUIRED_TABLES` / `REQUIRED_RPCS`).
+ *
+ * Không bao giờ ném ra: lỗi mạng được bắt và ghi thành trạng thái 'network_error' cho từng đối tượng,
+ * để giao diện báo đúng thay vì một Promise rejection không xử lý.
  */
 export async function probeBackend(): Promise<BackendProbe[]> {
-  const tables: { name: string; note: string }[] = [
-    { name: TBL.agents, note: 'Danh mục nhân viên AI' },
-    { name: TBL.tasks, note: 'Nhiệm vụ được giao' },
-    { name: TBL.approvals, note: 'Yêu cầu chờ con người phê duyệt' },
-    { name: TBL.activity, note: 'Nhật ký hoạt động của AI' },
-  ];
   const out: BackendProbe[] = [];
-  for (const t of tables) {
-    const { error } = await supabase.from(t.name).select('*', { head: true, count: 'exact' }).limit(0);
-    out.push({ name: t.name, kind: 'table', ready: !error || !isMissingRelation(error.message), note: t.note });
+
+  for (const t of REQUIRED_TABLES) {
+    try {
+      out.push(buildProbe(t, 'table', await probeTable(t.name)));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      out.push(buildProbe(t, 'table', { kind: 'error', message: msg }));
+    }
   }
+
+  for (const r of REQUIRED_RPCS) {
+    try {
+      out.push(buildProbe(r, 'rpc', await probeRpc(r.name)));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      out.push(buildProbe(r, 'rpc', { kind: 'error', message: msg }));
+    }
+  }
+
   return out;
 }
+
+/** Bộ phụ thuộc thật cho lớp điều phối (dùng trong component và test tích hợp). */
+export const realDeps: WorkforceDeps = {
+  probe: probeBackend,
+  listAgents,
+  listTasks: () => listTasks(),
+  listApprovals,
+  listActivity: () => listActivity(),
+};
 
 // ---------------------------------------------------------------- Đọc dữ liệu
 

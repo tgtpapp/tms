@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allReady, isDenied, isMissingRelation, toFailure, TBL, RPC } from '../../src/lib/aiWorkforceLogic.ts';
+import { allReady, isDenied, isMissingRelation, toFailure, TBL, RPC, REQUIRED_TABLES, REQUIRED_RPCS } from '../../src/lib/aiWorkforceLogic.ts';
 
 test('nhận ra bảng/hàm chưa tồn tại trên máy chủ', () => {
   assert.equal(isMissingRelation('relation "public.ai_agents" does not exist'), true);
@@ -67,12 +67,19 @@ test('lỗi lạ ⇒ unknown nhưng vẫn giữ thông điệp gốc để soát
   assert.equal(r.message, 'some unexpected server error');
 });
 
-test('allReady: chỉ true khi MỌI bảng đều sẵn sàng', () => {
-  const ok = [{ name: TBL.agents, kind: 'table' as const, ready: true, note: '' }];
-  const missing = [...ok, { name: TBL.tasks, kind: 'table' as const, ready: false, note: '' }];
-  assert.equal(allReady(ok), true);
-  assert.equal(allReady(missing), false);
+test('allReady: chỉ true khi ĐỦ mọi bảng + RPC và đều sẵn sàng', () => {
+  // Bản trước chỉ xét 4 bảng nên một mảng 1 bảng cũng trả true — đó là lỗi đã sửa.
+  const oneTable = [{ name: TBL.agents, kind: 'table' as const, status: 'ready' as const, ready: true, note: '' }];
+  assert.equal(allReady(oneTable), false, 'thiếu bảng/RPC thì chưa sẵn sàng');
   assert.equal(allReady([]), false, 'chưa dò được gì thì không coi là sẵn sàng');
+  // Đủ danh mục mới được true — kiểm chi tiết ở aiWorkforceProbe.test.ts
+  const full = [
+    ...REQUIRED_TABLES.map((t) => ({ name: t.name, kind: 'table' as const, status: 'ready' as const, ready: true, note: t.note })),
+    ...REQUIRED_RPCS.map((r) => ({ name: r.name, kind: 'rpc' as const, status: 'ready' as const, ready: true, note: r.note })),
+  ];
+  assert.equal(allReady(full), true);
+  assert.equal(allReady(full.map((x, i) => (i === 0 ? { ...x, status: 'permission_error' as const, ready: false } : x))), false,
+    'một đối tượng lỗi quyền thì không sẵn sàng');
 });
 
 test('tên bảng/RPC khai báo một chỗ, không rải rác', () => {

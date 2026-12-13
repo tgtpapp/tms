@@ -18,6 +18,17 @@ alter table public.ai_tasks
   add column if not exists retry_after timestamptz,
   add column if not exists idempotency_key text;
 
+-- Backfill the worker state for tasks created before Phase 02.6.
+update public.ai_tasks
+   set execution_state = case status
+     when 'xong' then 'succeeded'
+     when 'loi' then 'failed'
+     when 'huy' then 'cancelled'
+     when 'dang_chay' then 'running'
+     when 'cho_duyet' then 'succeeded'
+     else 'queued'
+   end;
+
 create index if not exists ai_tasks_execution_queue_idx
   on public.ai_tasks (tenant_id, execution_state, retry_after, created_at)
   where execution_state in ('queued','claimed','running');

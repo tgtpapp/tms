@@ -42,7 +42,7 @@ def main() -> None:
         model=model_name,
         messages=[
             {"role": "system", "content": "Bạn là lập trình viên sửa code. Trả về TOÀN BỘ nội dung file đã sửa, không giải thích và không bọc trong markdown."},
-            {"role": "user", "content": f"Yêu cầu sửa:\\n{instruction}\\n\\nNội dung file hiện tại:\\n{original_code}"},
+            {"role": "user", "content": f"Yêu cầu sửa:\n{instruction}\n\nNội dung file hiện tại:\n{original_code}"},
         ],
     )
     if not response.choices:
@@ -52,12 +52,12 @@ def main() -> None:
     if content.startswith("```"):
         lines = content.splitlines()
         if len(lines) >= 2 and lines[-1].strip() == "```":
-            content = "\\n".join(lines[1:-1]).strip()
+            content = "\n".join(lines[1:-1]).strip()
     if not content:
         raise ValueError("Model trả về nội dung rỗng, hủy ghi file.")
     if content == original_code.strip():
         raise ValueError("Model không tạo ra thay đổi nào; hủy tạo PR.")
-    path.write_text(content + "\\n", encoding="utf-8")
+    path.write_text(content + "\n", encoding="utf-8")
     print(f"Đã cập nhật {path.relative_to(Path.cwd())} bằng model {model_name}.")
 
 

@@ -23,7 +23,7 @@ MODEL_DEFAULT = "openrouter/openrouter/free"
 def build_task(issue_text: str) -> str:
     return f"""You are an autonomous senior software engineer working in the checked-out TMS repository.
 
-Read CLAUDE.md first and obey it. Then inspect the relevant architecture and implement the GitHub Issue below end-to-end. You may read and modify multiple relevant source files, run commands and tests, and make a local git commit.
+Read CLAUDE.md first and obey it. Then inspect the relevant architecture and implement the GitHub Issue below end-to-end. You may read and modify multiple relevant source files, run commands and tests. Do not create a git commit; the wrapper validates and commits the final diff.
 
 ISSUE AND TASK:
 {issue_text}

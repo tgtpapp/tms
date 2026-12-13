@@ -6,7 +6,8 @@ select * from no_plan();
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000d0', 'platform-a26@test.local'),
   ('00000000-0000-0000-0000-0000000000d1', 'owner-a26@test.local'),
-  ('00000000-0000-0000-0000-0000000000d2', 'owner-b26@test.local');
+  ('00000000-0000-0000-0000-0000000000d2', 'owner-b26@test.local'),
+  ('00000000-0000-0000-0000-0000000000d3', 'dispatch-limited26@test.local');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d0","role":"authenticated"}';
@@ -16,7 +17,21 @@ select lives_ok($$ select public.create_tenant('p26-b', 'Nhà xe B 02.6') $$, 'T
 reset role;
 
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d1', (select id from public.tenants where code='p26-a'), '0900002601', 'Chủ A', 'owner') $$, 'Đăng ký chủ A');
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d2', (select id from public.tenants where code='p26-b'), '0900002602', 'Chủ B', 'owner') $$, 'Đăng ký chủ B');
+select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d2', (select id from public.tenants where code='p26-b'), '0900002602', 'Chủ B', 'owner') $, 'Đăng ký chủ B');
+select lives_ok($ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000d3', (select id from public.tenants where code='p26-a'), '0900002603', 'Điều phối giới hạn', 'driver') $, 'Đăng ký điều phối giới hạn');
+insert into public.roles (tenant_id, code, name)
+select id, 'ai_dieu_phoi_han_che', 'Điều phối chỉ xem chuyến' from public.tenants where code='p26-a';
+insert into public.role_permissions (tenant_id, role_id, permission_code)
+select t.id, r.id, p.code
+  from public.tenants t
+  join public.roles r on r.tenant_id=t.id and r.code='ai_dieu_phoi_han_che'
+  join public.permissions p on p.code in ('ai.use','ai.task.assign','trip.view')
+ where t.code='p26-a';
+insert into public.user_roles (tenant_id, user_id, role_id, scope_type)
+select t.id, '00000000-0000-0000-0000-0000000000d3', r.id, 'tenant'
+  from public.tenants t
+  join public.roles r on r.tenant_id=t.id and r.code='ai_dieu_phoi_han_che'
+ where t.code='p26-a';
 
 -- Chủ A tạo hai nhân viên AI: một chỉ đọc và một có nghiệp vụ ghi cần duyệt.
 set local role authenticated;
@@ -45,6 +60,15 @@ select throws_ok(
 select is(
   (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->>'tenant_id'),
   current_setting('p26.tenant'), 'Authorize chỉ trả tenant của phiên đăng nhập');
+
+-- Người giao có ít quyền hơn agent: mặc định chỉ nhận đúng capability đọc được phép.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d3","role":"authenticated"}';
+select is(
+  (public.ai_task_worker_authorize(current_setting('p26.task_success')::uuid)->'capabilities'),
+  '["dispatch.read","trip.read"]'::jsonb,
+  'Mặc định chỉ cấp capability đọc mà người gọi có quyền; không yêu cầu toàn bộ quyền của agent');
 
 -- Chủ B không thể authorize task của A.
 reset role;

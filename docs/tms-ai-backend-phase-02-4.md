@@ -19,8 +19,9 @@ Các RPC tương thích trực tiếp với frontend Phase 02.5:
 ## Kiểm soát an toàn
 
 - Mọi bảng bật RLS. `anon` không có quyền; `authenticated` chỉ có SELECT.
-- Mọi ghi từ trình duyệt phải qua RPC có `SECURITY DEFINER`, `search_path = ''`, xác thực `auth.uid()`, tenant hiện tại và quyền `settings.edit`.
-- RLS đọc yêu cầu `settings.view` và tenant hiện tại.
+- Mọi ghi từ trình duyệt phải qua RPC có `SECURITY DEFINER`, `search_path = ''`, xác thực `auth.uid()`, tenant hiện tại và quyền riêng theo thao tác (`ai.agent.edit`, `ai.task.assign`, `ai.task.approve`).
+- RLS đọc yêu cầu `ai.use` và tenant hiện tại.
+- `ai_activity_log` là append-only: trigger chặn UPDATE/DELETE kể cả đối với `service_role`.
 - Khóa ngoại kép `(tenant_id, id)` ngăn liên kết agent/task chéo nhà xe.
 - Người gửi yêu cầu phê duyệt không thể tự phê duyệt.
 - `service_role` chỉ dành cho worker/server đáng tin cậy; tuyệt đối không đưa khóa này vào trình duyệt.
@@ -53,7 +54,7 @@ drop function if exists public.ai_approval_decide(uuid, boolean, text);
 drop function if exists public.ai_task_cancel(uuid, text);
 drop function if exists public.ai_task_assign(uuid, text, text[]);
 drop function if exists public.ai_agent_set_status(uuid, text);
-drop function if exists app.ai_require_manager();
+drop function if exists app.ai_require_permission(text);
 drop table if exists public.ai_activity_log;
 drop table if exists public.ai_approvals;
 drop table if exists public.ai_tasks;

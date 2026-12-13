@@ -1626,3 +1626,39 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
     padding: clamp(12px, 3.5vw, 16px);
   }
 }
+
+
+/* ---------- 13. Hoàn thiện bảng báo cáo và ô tìm vé trên màn hình hẹp ---------- */
+/* Trên desktop, bảng phải lấp đầy thẻ thay vì co theo nội dung của vài cột. */
+@media (min-width: 901px) {
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap > table.plist {
+    display: table;
+    width: 100%;
+    min-width: 100%;
+    table-layout: auto;
+  }
+}
+/* Giữ dấu hiệu cuộn ngang dễ nhận biết trên điện thoại/tablet; không làm rộng trang. */
+@media (max-width: 900px) {
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pe-line-strong) var(--surface-2);
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap::-webkit-scrollbar {
+    height: 7px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap::-webkit-scrollbar-track {
+    background: var(--surface-2);
+    border-radius: 99px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .table-wrap::-webkit-scrollbar-thumb {
+    background: var(--pe-line-strong);
+    border-radius: 99px;
+  }
+  html[data-ui='premium'][data-experience='premium'] .main .dv-sbar input {
+    min-width: 0;
+    width: 100%;
+    font-size: .84rem;
+    text-overflow: ellipsis;
+  }
+}

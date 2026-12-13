@@ -37,21 +37,7 @@ revoke all on function app.ai_intel_require(text) from public, anon;
 -- nếu không cấp thì chính người dùng hợp lệ cũng bị 'permission denied for function'.
 grant execute on function app.ai_intel_require(text) to authenticated, service_role;
 
--- 6 hàm tính toán nội bộ CHỈ được gọi từ các RPC SECURITY DEFINER ở trên.
--- Không mở cho anon/authenticated (test 99_bao_mat kiểm đúng điều này); trình
--- duyệt đi qua ai_intel_run/get/history, các hàm này tự lọc tenant_id theo tham số.
-revoke all on function app.ai_intel_doanh_thu(uuid, date, date) from public, anon, authenticated;
-revoke all on function app.ai_intel_chi_phi(uuid, date, date) from public, anon, authenticated;
-revoke all on function app.ai_intel_hieu_suat_xe(uuid, date, date) from public, anon, authenticated;
-revoke all on function app.ai_intel_hieu_qua_tuyen(uuid, date, date) from public, anon, authenticated;
-revoke all on function app.ai_intel_nhu_cau(uuid, date, date) from public, anon, authenticated;
-revoke all on function app.ai_intel_du_bao_bao_duong(uuid, int) from public, anon, authenticated;
-grant execute on function app.ai_intel_doanh_thu(uuid, date, date) to service_role;
-grant execute on function app.ai_intel_chi_phi(uuid, date, date) to service_role;
-grant execute on function app.ai_intel_hieu_suat_xe(uuid, date, date) to service_role;
-grant execute on function app.ai_intel_hieu_qua_tuyen(uuid, date, date) to service_role;
-grant execute on function app.ai_intel_nhu_cau(uuid, date, date) to service_role;
-grant execute on function app.ai_intel_du_bao_bao_duong(uuid, int) to service_role;
+
 
 -- Cấp quyền theo VAI TRÒ — phải dùng TRIGGER, và phải là trigger SAU seed.
 --
@@ -662,3 +648,21 @@ begin
 exception when others then null;
 end;
 $$;
+
+-- ---------------------------------------------------------------- Đóng 6 hàm nội bộ
+-- Đặt ở CUỐI file vì PostgreSQL yêu cầu hàm phải TỒN TẠI trước khi revoke/grant.
+-- (PostgreSQL cấp EXECUTE cho PUBLIC mặc định ⇒ thiếu revoke là mở cho anon.)
+-- 6 hàm tính toán nội bộ CHỈ được gọi từ 3 RPC SECURITY DEFINER ở trên; không mở
+-- cho anon/authenticated (99_bao_mat kiểm đúng điều này).
+revoke all on function app.ai_intel_doanh_thu(uuid, date, date) from public, anon, authenticated;
+revoke all on function app.ai_intel_chi_phi(uuid, date, date) from public, anon, authenticated;
+revoke all on function app.ai_intel_hieu_suat_xe(uuid, date, date) from public, anon, authenticated;
+revoke all on function app.ai_intel_hieu_qua_tuyen(uuid, date, date) from public, anon, authenticated;
+revoke all on function app.ai_intel_nhu_cau(uuid, date, date) from public, anon, authenticated;
+revoke all on function app.ai_intel_du_bao_bao_duong(uuid, int) from public, anon, authenticated;
+grant execute on function app.ai_intel_doanh_thu(uuid, date, date) to service_role;
+grant execute on function app.ai_intel_chi_phi(uuid, date, date) to service_role;
+grant execute on function app.ai_intel_hieu_suat_xe(uuid, date, date) to service_role;
+grant execute on function app.ai_intel_hieu_qua_tuyen(uuid, date, date) to service_role;
+grant execute on function app.ai_intel_nhu_cau(uuid, date, date) to service_role;
+grant execute on function app.ai_intel_du_bao_bao_duong(uuid, int) to service_role;

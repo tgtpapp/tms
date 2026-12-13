@@ -50,7 +50,7 @@ jobs:
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
           extra = sys.argv[3].strip()
-          body = f"## {issue['title']}\\n\\n{issue.get('body') or ''}\\n"
+          body = "## " + issue['title'] + "\n\n" + (issue.get('body') or '') + "\n"
           if extra:
               body += f"\n## Yêu cầu bổ sung của chủ dự án\n{extra}\n"
           path.write_text(body, encoding="utf-8")

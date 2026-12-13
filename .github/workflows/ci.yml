@@ -103,7 +103,7 @@ jobs:
             docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f || true
             sleep $((i * 20))
           done
-          head -n 60 /tmp/start.log | grep -inE "error|failed|migration|exception|violates|invalid|registry|panic|cannot" | head -n 6 | while IFS= read -r l; do echo "::error::DIAG $l"; done
+          tail -n 25 /tmp/start.log | while IFS= read -r l; do echo "::error::DIAG $l"; done
           exit 1
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'

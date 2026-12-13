@@ -43,7 +43,6 @@ jobs:
           fetch-depth: 0
 
       - name: Prepare task from GitHub Issue
-        id: task
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
@@ -65,7 +64,6 @@ jobs:
           path.write_text(body, encoding="utf-8")
           print(f"Đã nạp nội dung Issue: {issue['title']}")
           PY
-          echo "issue_title=$(gh issue view "$ISSUE_NUMBER" --json title -q .title)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -99,10 +97,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
-          ISSUE_TITLE: ${{ steps.task.outputs.issue_title }}
         run: |
           set -euo pipefail
           gh auth setup-git
+          ISSUE_TITLE="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
+          ISSUE_TITLE="${ISSUE_TITLE:0:180}"
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
           cat > "$RUNNER_TEMP/pr-body.md" <<EOF
 Tự động thực hiện bởi OpenHands + OpenRouter Free Models Router.

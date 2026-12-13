@@ -98,8 +98,9 @@ class MainTests(unittest.TestCase):
             "MODEL_NAME": model,
             "GITHUB_OUTPUT": str(self.output),
         }
-        with patch.dict(os.environ, env, clear=True), patch("pathlib.Path.cwd", return_value=self.root), patch.object(MODULE, "OpenAI", return_value=client):
+        with patch.dict(os.environ, env, clear=True), patch("pathlib.Path.cwd", return_value=self.root), patch.object(MODULE, "OpenAI", return_value=client) as openai_factory:
             MODULE.main()
+            self.openai_call_args = openai_factory.call_args
         return client
 
     def test_forces_free_router_and_sanitizes_output(self):
@@ -107,8 +108,7 @@ class MainTests(unittest.TestCase):
         request = client.chat.completions.create.call_args.kwargs
         self.assertEqual(request["model"], "openrouter/free")
         self.assertNotIn("models", request, "Never provide paid-model fallback candidates")
-        MODULE.OpenAI.assert_called_once()
-        self.assertEqual(MODULE.OpenAI.call_args.kwargs["max_retries"], 2)
+        self.assertEqual(self.openai_call_args.kwargs["max_retries"], 2)
         self.assertEqual(self.target.read_text(encoding="utf-8"), "updated\n")
         self.assertEqual(self.output.read_text(encoding="utf-8"), "actual_model=provider/model\n")
 

@@ -447,7 +447,7 @@ export type Capabilities = {
 export function capabilitiesFrom(has: (perm: string) => boolean): Capabilities {
   return {
     view: has('ai.use'),
-    manage: has('ai.agent.manage'),
+    manage: has('ai.agent.edit'),
     assign: has('ai.task.assign'),
     approve: has('ai.task.approve'),
   };

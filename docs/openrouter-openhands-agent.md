@@ -4,8 +4,8 @@ Workflow: `.github/workflows/openrouter-agent.yml`
 
 ## Cách chạy
 
-1. Trong GitHub, mở **Actions → OpenRouter OpenHands Coding Agent → Run workflow**.
-2. Nhập số Issue đang mở và yêu cầu bổ sung nếu cần.
+1. Cách nhanh: chủ repository bình luận đúng `/openrouter` trên Issue đang mở. Chỉ comment của chủ repository mới kích hoạt agent; comment trên PR hoặc của người khác bị bỏ qua.
+2. Hoặc mở **Actions → OpenRouter OpenHands Coding Agent → Run workflow**, nhập số Issue đang mở và yêu cầu bổ sung nếu cần.
 3. GitHub Actions lấy nội dung Issue, tạo workspace sạch từ `main`, rồi chạy OpenHands SDK.
 4. OpenHands dùng OpenRouter Free Models Router (`openrouter/free`) để tự đọc repository, sửa nhiều file và chạy lệnh.
 5. Workflow kiểm tra `git diff --check`, `npm run check`, unit tests; sau đó đẩy nhánh riêng và mở Draft PR.

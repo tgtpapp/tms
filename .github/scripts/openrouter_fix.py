@@ -32,7 +32,9 @@ def main() -> None:
         raise ValueError("Thiếu OPENROUTER_API_KEY trong GitHub Actions Secrets.")
     target_file = os.environ["TARGET_FILE"]
     instruction = os.environ["INSTRUCTION"].strip()
-    model_name = os.environ.get("MODEL_NAME", "deepseek/deepseek-r1:free").strip()
+    model_name = os.environ.get("MODEL_NAME", "openrouter/free").strip()
+    if model_name != "openrouter/free":
+        raise ValueError("Chỉ cho phép router miễn phí openrouter/free.")
     if not instruction or not model_name:
         raise ValueError("INSTRUCTION và MODEL_NAME không được để trống.")
     path = resolve_target_file(target_file)

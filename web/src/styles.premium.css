@@ -1686,3 +1686,26 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
     max-height: calc(100dvh - 150px - env(safe-area-inset-bottom));
   }
 }
+
+
+/* Vé & Hàng: bỏ nền màu chuyển sắc trên thẻ chuyến, giữ nội dung và trạng thái. */
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc {
+  background: transparent;
+  border-color: var(--line);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-l,
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-r {
+  background: transparent;
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .vx-time {
+  color: var(--text);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.past .vx-time {
+  color: #dc2626;
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc:hover {
+  background: var(--surface-2);
+}
+html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.on {
+  border-color: var(--primary);
+}

@@ -1,6 +1,6 @@
 # TMS AI – Phase 02.9: AI Knowledge Base
 
-Migration: `20261213190000_tms_ai_phase_02_9_knowledge.sql`
+Migration: `20261214200000_tms_ai_phase_02_9_knowledge.sql`
 Kiểm thử: `supabase/tests/database/102_tms_ai_phase_02_9.test.sql`
 
 ## 1. Phạm vi
@@ -31,14 +31,14 @@ kho tri thức quản lý phần **chỉ mục, phân quyền và dẫn nguồn*
 
 ## 4. Phân quyền
 
-- Đọc: `ai_kb_can_read(tenant, permission_code, branch_id)` — đúng nhà xe + có `ai.use` + có quyền đọc tài liệu + đúng chi nhánh.
+- Đọc: `ai_kb_can_read(tenant, permission_code, branch_id)` — đúng nhà xe + có `ai.kb.read` (hoặc owner/admin) + có quyền đọc tài liệu + đúng chi nhánh.
 - Soạn/xuất bản/lưu trữ: mã quyền riêng **`ai.kb.edit`** (chỉ `owner`/`admin`). Không dùng lại `ai.agent.edit`.
 - **Không được đặt mức đọc cao hơn quyền của mình**: người không có `report.view` không tạo được tài liệu yêu cầu `report.view`.
 - `authenticated` chỉ có `SELECT`; mọi ghi qua RPC. `anon` không quyền gì.
 
 ## 5. Tìm kiếm
 
-`ai_kb_search(p_query, p_limit)` — full-text Postgres (`tsvector` + GIN), bỏ dấu tiếng Việt qua `unaccent` nếu extension có sẵn (có fallback không bỏ dấu). Kết quả **chỉ gồm tài liệu người gọi đọc được** và luôn kèm `document_id`, `title`, `trust`, `version` để dẫn nguồn.
+`ai_kb_search(p_query, p_limit)` — full-text Postgres (`tsvector` + GIN), bỏ dấu tiếng Việt bằng hàm tất định `app.bo_dau()` ở cả chỉ mục và từ khóa truy vấn. Kết quả **chỉ gồm tài liệu người gọi đọc được** và luôn kèm `document_id`, `title`, `trust`, `version` để dẫn nguồn.
 
 **Tìm kiếm ngữ nghĩa (vector) CHƯA bật** — repository chưa có `pgvector`, chưa có pipeline sinh embedding. Ghi rõ là phần chưa hoàn thành, không giả lập.
 
@@ -46,13 +46,13 @@ kho tri thức quản lý phần **chỉ mục, phân quyền và dẫn nguồn*
 
 | RPC | Quyền | Ghi chú |
 | --- | --- | --- |
-| `ai_kb_search(text, int)` | `ai.use` | Ghi nhật ký `tim_kiem` |
+| `ai_kb_search(text, int)` | `ai.kb.read` | Ghi nhật ký `tim_kiem` |
 | `ai_kb_document_create(...)` | `ai.kb.edit` | Mã trùng → tự tăng phiên bản |
 | `ai_kb_document_update(...)` | `ai.kb.edit` | Không sửa được tài liệu đã lưu trữ |
 | `ai_kb_document_publish(uuid)` | `ai.kb.edit` | Đẩy phiên bản cũ cùng mã sang lưu trữ |
 | `ai_kb_document_archive(uuid, text)` | `ai.kb.edit` | |
 | `ai_kb_chunk_add(uuid, int, text, text)` | `ai.kb.edit` | Người nhập, không phải AI tự sinh |
-| `ai_kb_cite(uuid, uuid, text)` | `ai.use` + đọc được tài liệu | Bắt buộc trích đoạn nguyên văn |
+| `ai_kb_cite(uuid, uuid, text)` | `ai.kb.read` + đọc được tài liệu | Bắt buộc trích đoạn nguyên văn |
 
 ## 7. Triển khai
 
@@ -92,7 +92,7 @@ commit;
 ```
 
 ```bash
-supabase migration repair --status reverted 20261213190000
+supabase migration repair --status reverted 20261214200000
 ```
 
 ## 9. Giới hạn đã biết

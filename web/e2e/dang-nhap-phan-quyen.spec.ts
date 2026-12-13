@@ -2256,7 +2256,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.waitForTimeout(320);
   const collapsed = await page.evaluate(() => {
     const shell = document.querySelector('.shell');
-    const link = document.querySelector<HTMLElement>('.side-link');
+    const link = document.querySelector<HTMLElement>('.side-link[data-ten]');
     const pin = document.querySelector<HTMLElement>('.side-pin');
     return {
       unpinned: shell?.classList.contains('unpinned') ?? false,

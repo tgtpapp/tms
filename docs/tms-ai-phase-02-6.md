@@ -37,9 +37,10 @@ Các cột lease/claim token/attempt được quản lý phía server. RPC claim
 
 - Tenant ID không nhận từ payload client; lấy từ `app.ai_require_permission`.
 - Capability phải thuộc agent và được người giao task có quyền; không tin scope do client tự gửi.
-- Mặc định task không chỉ định scope chỉ nhận capability đọc.
+- Mặc định task không chỉ định scope chỉ nhận capability đọc mà chính người giao task được quyền; scope tường minh phải nằm trong quyền của agent và người giao.
 - Capability ghi hoặc ý định thay đổi tạo approval request; chỉ tạo đề xuất, không thực thi thao tác.
 - Gemini secret chỉ đọc phía server từ Vault; không log hoặc trả khóa.
+- Quyền và capability được xác minh lại ngay trước khi Worker bắt đầu; trạng thái agent được kiểm tra cả ở bước start/heartbeat/complete.
 - Claim token không được chọn bởi role authenticated và không xuất hiện trong response.
 - Kết quả giới hạn 64 KB; lỗi lưu tối đa 1.000 ký tự.
 - Trigger đồng bộ các lệnh hủy/thu hồi hiện có sang `execution_state='cancelled'`.

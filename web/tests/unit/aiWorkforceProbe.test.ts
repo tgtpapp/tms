@@ -134,7 +134,7 @@ test('bảng không có trong catalog ⇒ missing', () => {
 
 // ------------------------------------------------------------------ 5. allReady
 
-test('allReady: đủ 8 và tất cả ready ⇒ true', () => {
+test('allReady: đủ toàn bộ bảng/RPC bắt buộc và tất cả ready ⇒ true', () => {
   assert.equal(allReady(readyProbes()), true);
 });
 

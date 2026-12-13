@@ -60,3 +60,7 @@ verify_jwt = false
 # Thư viện ảnh nhà xe: tự xác thực phiên, nhà xe và quyền bên trong Edge Function
 [functions.company-photo-ai]
 verify_jwt = false
+
+# AI Execution Worker: tự xác thực phiên đăng nhập + quyền ở trong Edge Function
+[functions.ai-task-worker]
+verify_jwt = false

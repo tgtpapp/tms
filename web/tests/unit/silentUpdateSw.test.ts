@@ -53,6 +53,10 @@ test('SW5. install luôn mở cache ở NỀN (không chặn, không chiếm quy
   assert.match(swCode, /e\s*\.\s*waitUntil\s*\(/);
 });
 
+test('SW8. Cài worker ngoại tuyến không làm thất bại install mới', () => {
+  assert.match(swCode, /e\\s*\\.\\s*waitUntil\\s*\\(\\s*caches\\.open\\(CACHE\\)\\.then\\(\\(c\\)\\s*=>\\s*c\\.add\\('\\/'\\)\\)\\.catch\\(\\(\\)\\s*=>\\s*undefined\\)\\s*\\)/);
+});
+
 test('SW6. activate chỉ dọn cache cũ, không đổi worker của tab đang mở', () => {
   assert.match(swCode, /addEventListener\(\s*'activate'/);
   assert.match(swCode, /caches\s*\.\s*delete/);

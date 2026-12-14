@@ -48,13 +48,10 @@ grant execute on function app.ai_intel_require(text) to authenticated, service_r
 -- ON CONFLICT, nên nếu trigger của ta chèn trước sẽ gây
 -- 'duplicate key value violates unique constraint role_permissions_pkey'.
 --
--- Vì vậy: AFTER INSERT trên public.roles chỉ ghi nhận việc cần cấp, còn việc cấp
--- thật hiện ở lần ĐỌC quyền (app.has_permission) thông qua hàm
--- app.ai_intel_sync_role() được gọi lazy — hoặc đơn giản hơn: cấp bù sau mỗi lần
--- seed xong bằng trigger AFTER INSERT trên role_permissions của chính tenant đó
--- (xem app.ai_intel_grant_on_perm bên dưới). Cách chọn: trigger AFTER INSERT trên
--- public.role_permissions, chỉ kích hoạt khi dòng vừa chèn là quyền 'ai.intel.*'
--- hoặc khi vai trò thuộc nhóm cần cấp → dùng ON CONFLICT nên an toàn.
+-- Vì vậy, cấp bù sau mỗi lần seed xong bằng trigger AFTER INSERT trên
+-- public.role_permissions: chỉ kích hoạt khi quyền gốc 'report.view' được gán.
+-- Trigger cấp các quyền ai.intel.* tương ứng; các quyền do chính trigger tạo
+-- không kích hoạt lại nó, tránh trigger lồng không cần thiết.
 create function app.ai_intel_grant_on_role()
 returns trigger language plpgsql security definer set search_path = ''
 as $$

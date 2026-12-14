@@ -26,7 +26,7 @@ test('đổi giờ không có mã chuyến ổn định: không tự ghép, khô
   const plan = planScheduleSync({ ...base, items: [item({ gio: '06:30' })], trips: [cu], crew: [crew()] });
   assert.deepEqual(plan.rows, []);
   assert.equal(plan.doi_gio, 0);
-  assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
+  assert.match(plan.khong_khop[0]!, /chưa định danh được chuyến duy nhất/);
   assert.deepEqual(plan.scope, [R1]);
 });
 
@@ -35,13 +35,13 @@ test('chuyến đã xuất bến lệch giờ nhưng thiếu mã ổn định: k
   const plan = planScheduleSync({ ...base, items: [item({ gio: '06:30' })], trips: [cu], crew: [crew()] });
   assert.deepEqual(plan.rows, []);
   assert.equal(plan.doi_gio, 0);
-  assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
+  assert.match(plan.khong_khop[0]!, /chưa định danh được chuyến duy nhất/);
 });
 
-test('giữ vé: dời giờ chỉ gửi giờ mới, không gửi lệnh hủy chuyến / tạo chuyến', () => {
-  const plan = planScheduleSync({ ...base, items: [item({ bks: '60F-007.86', lai: 'Nguyễn Hữu Phước', gio: '16:30' })], trips: [trip()], crew: [crew()] });
+test('payload không mang giờ khi chuyến đã khớp giờ chính xác', () => {
+  const plan = planScheduleSync({ ...base, items: [item({ bks: '60F-007.86', lai: 'Nguyễn Hữu Phước', gio: '16:00' })], trips: [trip()], crew: [crew()] });
   const rows = toRpcRows(plan.rows);
-  assert.deepEqual(Object.keys(rows[0]!).sort(), ['arrive_at', 'depart_at', 'driver1', 'trip_id', 'vehicle_id']);
+  assert.deepEqual(Object.keys(rows[0]!).sort(), ['driver1', 'trip_id', 'vehicle_id']);
   // đúng giờ, đúng xe, đúng lái ⇒ không ghi gì
   assert.deepEqual(planScheduleSync({ ...base, items: [item()], trips: [trip()], crew: [crew()] }).rows, []);
 });
@@ -73,7 +73,7 @@ test('lệch số chuyến: KHÔNG đoán dời giờ, báo chưa có chuyến �
   const plan = planScheduleSync({ ...base, items: [item({ gio: '06:30' })], trips: hai, crew: [crew({ trip_id: 't1' })] });
   assert.deepEqual(plan.rows, []);
   assert.equal(plan.doi_gio, 0);
-  assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
+  assert.match(plan.khong_khop[0]!, /chưa định danh được chuyến duy nhất/);
 });
 
 test('nhiều chuyến cùng tuyến đổi giờ: không ghép theo thứ tự vì thiếu định danh', () => {

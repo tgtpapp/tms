@@ -2,7 +2,7 @@
 // Chạy: node --test tests/unit/vexereSync.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeTimeChanges, hhmm, moveTimes, pairTimeChanges, planScheduleSync, toRpcRows, type SyncCrew, type SyncItem, type SyncTrip } from '../../src/lib/vexereSync.ts';
+import { hhmm, moveTimes, pairTimeChanges, planScheduleSync, toRpcRows, type SyncCrew, type SyncItem, type SyncTrip } from '../../src/lib/vexereSync.ts';
 
 const NGAY = '2026-12-12';
 const R1 = 'route-1';
@@ -71,17 +71,15 @@ test('nhiều chuyến cùng tuyến đổi giờ: không ghép theo thứ tự 
   assert.equal(plan.khong_khop.length, 2);
 });
 
-test('không ghép nhầm chuyến giữa hai ngày khi nhập lịch nhiều ngày', () => {
+test('lệch giờ ở nhiều ngày: không ghép chuyến nếu thiếu mã định danh', () => {
   const ngaySau = '2026-12-13';
-  // Giờ của chuyến ngày sau sớm hơn ngày trước: nếu gom nhóm không có ngày, sort giờ sẽ ghép chéo.
   const items = [item({ ngay: NGAY, gio: '06:30' }), item({ ngay: ngaySau, gio: '07:30' })];
   const trips = [
     trip({ id: 'ngay-truoc', service_date: NGAY, depart_at: `${NGAY}T07:00:00+07:00`, arrive_at: `${NGAY}T09:50:00+07:00` }),
     trip({ id: 'ngay-sau', service_date: ngaySau, depart_at: `${ngaySau}T06:00:00+07:00`, arrive_at: `${ngaySau}T08:50:00+07:00` }),
   ];
   const pair = pairTimeChanges({ items, trips, resolveRoute });
-  assert.equal(pair.get(0)!.id, 'ngay-truoc', 'dòng ngày trước chỉ ghép với chuyến ngày trước');
-  assert.equal(pair.get(1)!.id, 'ngay-sau', 'dòng ngày sau chỉ ghép với chuyến ngày sau');
+  assert.equal(pair.size, 0);
 });
 
 test('cách ly tuyến: chỉ đụng chuyến của tuyến có trong lịch, gửi đúng phạm vi để gỡ xe / lái chồng giờ', () => {

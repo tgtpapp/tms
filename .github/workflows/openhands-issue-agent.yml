@@ -149,8 +149,9 @@ jobs:
           BASE_REF: ${{ steps.target.outputs.base_ref }}
         run: |
           set -euo pipefail
-          git fetch origin "$BASE_REF"
-          git checkout --detach "origin/$BASE_REF"
+          git check-ref-format --branch "$BASE_REF"
+          git fetch origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git checkout --detach "refs/remotes/origin/$BASE_REF"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -191,9 +192,12 @@ jobs:
           set -euo pipefail
           gh auth setup-git
           if [[ -n "$TARGET_PR_NUMBER" ]]; then
+            pr_state="$(gh pr view "$TARGET_PR_NUMBER" --json state -q .state)"
+            pr_draft="$(gh pr view "$TARGET_PR_NUMBER" --json isDraft -q .isDraft)"
+            pr_base="$(gh pr view "$TARGET_PR_NUMBER" --json baseRefName -q .baseRefName)"
             current_branch="$(gh pr view "$TARGET_PR_NUMBER" --json headRefName -q .headRefName)"
-            if [[ "$current_branch" != "$TARGET_BRANCH" ]]; then
-              echo "::error::Nhánh PR đích đã thay đổi; từ chối push để tránh ghi đè."
+            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$current_branch" != "$TARGET_BRANCH" ]]; then
+              echo "::error::PR đích đã thay đổi trạng thái/nhánh; từ chối push."
               exit 1
             fi
             git push origin "HEAD:refs/heads/$TARGET_BRANCH"

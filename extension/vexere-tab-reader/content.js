@@ -61,7 +61,12 @@
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
   const ALL = /^tat ca( tuyen( duong)?)?$/;
-  const isAllLabel = (s) => ALL.test(norm(s).replace(/[×✕✖]/g, ' ').replace(/\s*\(\s*\d+\s*\)\s*$/, '').replace(/\s+/g, ' ').trim());     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  // VeXeRe ver2 render thẻ lọc kèm nút x/×; nhận diện đúng nhãn "Tất cả tuyến đường"
+  // kể cả khi nút đóng là chữ x ASCII hoặc nhãn nằm trong chip có nhiều phần tử con.
+  const isAllLabel = (s) => ALL.test(norm(s)
+    .replace(/\s*[x×✕✖]\s*$/i, '')
+    .replace(/\s*\(\s*\d+\s*\)\s*$/, '')
+    .replace(/\s+/g, ' ').trim());
   const SETTLE_MAX_MS = 6000;
 
   const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -344,7 +349,11 @@
     for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
       if (!visible(el) || el.closest('table')) continue;
       const t = el.textContent.trim();
-      if (t.length < 60 && (ROUTE.test(norm(t)) || isAllLabel(t)) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
+      // Chip "Tất cả tuyến đường" có thể chứa icon/nút đóng; không giới hạn số node con
+      // cho nhãn tất cả. Tên tuyến riêng vẫn phải là phần tử ngắn, gọn để tránh bắt nhầm cả trang.
+      if (isAllLabel(t) || (t.length < 60 && ROUTE.test(norm(t)) && el.querySelectorAll('*').length <= 3)) {
+        return { kind: 'custom', el };
+      }
     }
     return null;
   }

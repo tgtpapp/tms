@@ -139,11 +139,16 @@ export function memoryStore(initial: Record<string, string> = {}): DraftStorage 
 }
 
 /** Duyệt sâu dữ liệu biểu mẫu trước khi ghi; chống vòng lặp và không làm sập vì object lạ. */
-const SECRET_FIELD_KEYS = new Set([
-  'password', 'passwd', 'mat_khau', 'token', 'access_token', 'refresh_token',
-  'auth_token', 'api_key', 'secret', 'client_secret', 'secret_key', 'private_key',
-  'authorization', 'cookie', 'service_role_key', 'supabase_service_role_key',
-]);
+/** Nhận diện tên trường bí mật theo ranh giới từ, tránh chặn nhầm secretariat_note. */
+function isSensitiveFieldKey(key: string): boolean {
+  const normalized = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase();
+  // Mã số vé dạng token_number không phải access token/bí mật.
+  if (normalized === 'token_number') return false;
+  return /(^|_)(password|passwd|mat_khau|token|api_key|api_token|access_token|refresh_token|auth_token|secret|client_secret|secret_key|private_key|authorization|cookie|service_role_key|supabase_service_role_key)(_|$)/.test(normalized);
+}
 
 /** Duyệt sâu dữ liệu biểu mẫu trước khi ghi; chống vòng lặp và không làm sập vì object lạ. */
 function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
@@ -156,11 +161,7 @@ function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
     return false;
   }
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    const normalizedKey = key
-      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-      .replace(/[\s-]+/g, '_')
-      .toLowerCase();
-    if (SECRET_FIELD_KEYS.has(normalizedKey) || containsSecret(item, seen)) return true;
+    if (isSensitiveFieldKey(key) || containsSecret(item, seen)) return true;
   }
   return false;
 }

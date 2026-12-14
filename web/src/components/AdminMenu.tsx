@@ -1,7 +1,7 @@
 // Menu Admin: màn "Menu" của thanh tab dưới đáy (điện thoại). Mọi mục lấy từ danh sách đã lọc quyền của TenantShell,
 // nên mục nào người dùng không có quyền thì không hiện. Tiêu đề là tên nhà xe của tài khoản đang đăng nhập.
 import { useMemo } from 'react';
-import { frequentItems, groupMenu, readUsage, roleBadge, type MenuItemIn } from '../lib/adminMenu';
+import { groupMenu, quickExcluded, quickItems, readUsage, roleBadge, type MenuItemIn } from '../lib/adminMenu';
 import { Avatar } from './StaffAvatar';
 import { NotifyBell } from './NotifyBell';
 import { Chevron, MenuIcon } from './MenuIcon';
@@ -20,8 +20,15 @@ export function AdminMenu({ shown, current, userId, tenantName, fullName, avatar
   onOpen: (key: string) => void;
   onScan: () => void;
 }) {
-  const frequent = useMemo(() => frequentItems(shown, readUsage(userId)), [shown, userId]);
-  const groups = useMemo(() => groupMenu(shown, frequent), [shown, frequent]);
+  // Lối tắt "Thường dùng" không lặp lại các mục đã có trên thanh tab dưới đáy (trước đây trùng cả 4 mục).
+  const shownKeys = useMemo(() => new Set(shown.map((i) => i.key)), [shown]);
+  const quick = useMemo(
+    () => quickItems(shown, readUsage(userId), quickExcluded(shownKeys)),
+    [shown, shownKeys, userId],
+  );
+  const groups = useMemo(() => groupMenu(shown, quick), [shown, quick]);
+  // Chỉ hiện nút quét QR khi người dùng thật sự có mục để mở (tránh trang Menu trống trơ một nút).
+  const canScan = shown.length > 0;
   const role = roleBadge({ isAdmin, canViewAll, isDriver });
 
   return (
@@ -39,14 +46,18 @@ export function AdminMenu({ shown, current, userId, tenantName, fullName, avatar
         </div>
       </section>
 
-      <button type="button" className="adm-row adm-qr" onClick={onScan}>
-        <MenuIcon name="qrcode" />
-        <span className="adm-lbl">Quét QR</span>
-        <Chevron />
-      </button>
+      {canScan && (
+        <button type="button" className="adm-row adm-qr" onClick={onScan}>
+          <MenuIcon name="qrcode" />
+          <span className="adm-lbl">Quét QR</span>
+          <Chevron />
+        </button>
+      )}
 
       {groups.map((g) => (
-        <section key={g.title} className="adm-grp" aria-label={g.title}>
+        // Nhóm "Thường dùng" có lớp riêng: trên tablet / máy tính thành dải lối tắt ngang,
+        // tránh thẻ chỉ 1–2 mục nằm cạnh thẻ 6–7 mục tạo khoảng trống lớn.
+        <section key={g.title} className={g.title === 'Thường dùng' ? 'adm-grp adm-quick' : 'adm-grp'} aria-label={g.title}>
           <div className="adm-grp-t">{g.title}</div>
           {g.items.map((it) => (
             <button key={it.key} type="button" className={it.key === current ? 'adm-row on' : 'adm-row'}

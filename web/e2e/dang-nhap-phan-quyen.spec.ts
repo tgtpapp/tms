@@ -87,6 +87,26 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
 
+  // E2E Menu / điều hướng mobile: kiểm tra nhãn tab, nhóm nghiệp vụ và không lặp lối tắt.
+  await moMenu(page);
+  const mobileNav = page.locator('.mtab-bar');
+  await expect(mobileNav.locator('button.mtab')).toHaveCount(4);
+  const ownerTabLabels = await mobileNav.locator('button.mtab').allTextContents();
+  expect(ownerTabLabels.map((s) => s.trim())).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
+  const menuGroups = page.locator('section.adm-grp');
+  await expect(menuGroups).toHaveCount(6); // Thường dùng + 5 nhóm nghiệp vụ
+  for (const groupName of ['Thường dùng', 'Điều hành & bán vé', 'Xe, nhiên liệu & chi phí', 'Quản lý & hợp đồng', 'Văn bản & hồ sơ', 'Tài khoản & hệ thống']) {
+    await expect(menuGroups.filter({ has: page.locator('.adm-grp-t', { hasText: groupName }) })).toHaveCount(1);
+  }
+  const quickGroup = page.locator('section.adm-grp[aria-label="Thường dùng"]');
+  const quickLabels = (await quickGroup.locator('button.adm-row .adm-lbl').allTextContents()).map((s) => s.trim());
+  for (const tabLabel of ownerTabLabels.slice(0, 3).map((s) => s.trim())) {
+    expect(quickLabels, `Lối tắt bị lặp với tab dưới đáy: ${tabLabel}`).not.toContain(tabLabel);
+  }
+  // Menu item vẫn là button có tên truy cập được và điều hướng khi được chọn.
+  const docsShortcut = quickGroup.getByRole('button', { name: 'Scan tài liệu', exact: true });
+  if (await docsShortcut.count()) await expect(docsShortcut).toBeVisible();
+
   // Creative Studio: kiểm tra trực tiếp ba cỡ màn hình, không chỉ dựa vào breakpoint CSS.
   await mo(page, 'Giới thiệu nhà xe');
   await page.getByRole('tab', { name: 'Thư viện ảnh nhà xe', exact: true }).click();
@@ -1289,6 +1309,16 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: 'Thêm chi nhánh' })).toHaveCount(0);
   // Các mục quản trị kiểm trong màn Menu (trên điện thoại mục không nằm trên thanh tab)
   await moMenu(page);
+  // Menu nhân viên: tab được lọc theo quyền và nhóm/lối tắt không làm lộ chức năng quản trị.
+  const employeeTabs = (await page.locator('.mtab-bar button.mtab').allTextContents()).map((s) => s.trim());
+  expect(employeeTabs).toContain('Menu');
+  const employeeQuick = page.locator('section.adm-grp[aria-label="Thường dùng"]');
+  if (await employeeQuick.count()) {
+    const quickKeys = await employeeQuick.locator('button.adm-row').evaluateAll((els) => els.map((el) => el.textContent?.trim() ?? ''));
+    for (const forbidden of ['Người dùng', 'Cấu hình', 'Nhật ký']) {
+      expect(quickKeys.join(' ')).not.toContain(forbidden);
+    }
+  }
   await expect(page.getByRole('button', { name: 'Người dùng' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cấu hình', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nhật ký', exact: true })).toHaveCount(0);

@@ -173,7 +173,7 @@
     }
     const q = new URLSearchParams(location.search);
     const h = new URLSearchParams(location.hash.replace(/^#/, ''));
-    return toIso(h.get('d') ?? q.get('d') ?? q.get('date') ?? '');
+    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
   }
 
   function findExact(re) {

@@ -9,33 +9,37 @@ async function pickDay(page: Page, iso: string) {
   await btn.click();
 }
 
-/** Mở tab Menu dưới đáy. Nếu không thấy, báo ngay màn đang hiện (URL, tiêu đề) thay vì chờ hết thời gian kịch bản */
+/** Chờ thông báo tự ẩn để ảnh nghiệm thu không bị che; không thay đổi hành vi thông báo của ứng dụng. */
+async function choThongBaoTuAn(page: Page) {
+  await expect(page.locator('.toasts .toast')).toHaveCount(0, { timeout: 7000 });
+}
+
+/** Mở tab Menu dưới đáy bằng selector cấu trúc ổn định; tên accessible của navigation có thể thay đổi theo markup. */
 async function moMenu(page: Page) {
-  const menu = page.getByRole('navigation', { name: 'Điều hướng nhanh' }).getByRole('button', { name: 'Menu', exact: true });
-  await menu.waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
-    const tieu = await page.getByRole('heading').allInnerTexts().catch(() => [] as string[]);
-    const dom = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.mtab-bar');
-      const side = document.querySelector<HTMLElement>('.sidebar');
-      const an = nav ? nav.closest('[aria-hidden="true"],[inert]') : null;
-      return {
-        w: window.innerWidth, navCo: !!nav, navDisplay: nav ? getComputedStyle(nav).display : '-',
-        navVis: nav ? getComputedStyle(nav).visibility : '-', navAnCha: !!an,
-        sideDisplay: side ? getComputedStyle(side).display : '-', bodyClass: document.body.className,
-      };
-    }).catch((e: unknown) => ({ loi: String(e) }));
-    throw new Error(`Không thấy tab Menu dưới đáy. URL: ${page.url()}. Tiêu đề: ${tieu.slice(0, 8).join(' | ') || '(không có)'}. DOM: ${JSON.stringify(dom)}`);
-  });
+  const nav = page.locator('.mtab-bar');
+  await expect(nav, 'Thanh điều hướng dưới đáy phải hiển thị trên mobile').toBeVisible();
+  const menu = nav.locator('button.mtab').filter({ hasText: /^Menu$/ }).first();
+  await expect(menu, 'Không tìm thấy nút Menu trong thanh điều hướng mobile').toBeVisible();
   await menu.click();
 }
 
-/** Mở một mục menu. Trên điện thoại menu trái đã ẩn: mở tab Menu dưới đáy rồi bấm mục trong màn Menu */
+/** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  await moMenu(page);
-  // Chỉ tìm trong các nhóm cố định (bỏ nhóm "Thường dùng" lặp lại mục). Tiền tố: mục có huy hiệu số (Nhiên liệu) có thêm số trong tên truy cập được
-  await page.locator('section.adm-grp:not([aria-label="Thường dùng"])').getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
+  const isMobile = await page.evaluate(() => window.innerWidth < 720);
+  if (isMobile) {
+    await moMenu(page);
+    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
+    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+    const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
+    await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
+    await target.click();
+    return;
+  }
+  const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
+  await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
+  await sideLink.click();
 }
-
 async function login(page: Page, phone: string, password: string) {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
@@ -510,10 +514,30 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       expect(rect.right, `${name} vượt mép phải ở ${width}px`).toBeLessThanOrEqual(width + 1);
     }
     expect(layout.activeTab).toContain('Sơ đồ tổ chức');
+    // Dữ liệu kiểm thử có thể không có hàng lãnh đạo; kiểm tra thẻ nhóm nếu không có nút lãnh đạo.
+    const orgCard = page.locator('.nsx-node, .nsx-dcol2').first();
+    await expect(orgCard).toBeVisible();
+    expect(await orgCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ sơ đồ tổ chức phải nhận style Premium').toBe('15px');
+    await choThongBaoTuAn(page);
+
     await page.screenshot({ path: `test-results/premium-nhan-su-${width}.png` });
   }
-  // Trả Classic ngay sau audit để các bước E2E tiếp theo không bị ảnh hưởng.
-  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+  // Audit thêm Dark Mode ở mobile: kiểm tra token nền tối thật sự được áp dụng và không tràn ngang.
+  const originalMode = await page.locator('html').getAttribute('data-mode');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('html').evaluate((el) => {
+    (el as HTMLElement).dataset.mode = 'dark';
+  });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'Nhân sự Premium Dark Mode không được tràn ngang').toBeLessThanOrEqual(391);
+  await choThongBaoTuAn(page);
+  await page.screenshot({ path: 'test-results/premium-nhan-su-dark-390.png' });
+  // Trả lại Classic và đúng theme ban đầu để các bước E2E tiếp theo không bị ảnh hưởng.
+  await page.locator('html').evaluate((el, mode) => {
+    (el as HTMLElement).dataset.experience = 'classic';
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, originalMode);
   await page.setViewportSize({ width: 393, height: 852 });
   // Chọn kiểu sơ đồ → Áp dụng (lưu cho cả nhà xe) → Về tự động
   await page.getByRole('button', { name: '⚙ Chọn kiểu sơ đồ' }).click();
@@ -1401,6 +1425,316 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
 
 
+  // 12. Audit Premium thực tế cho Điều hành và Bán vé: không chỉ kiểm tra CSS toàn cục.
+  // Bật Premium trực tiếp như trạng thái đã chọn trong tài khoản; không ghi đè cấu hình người dùng.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'premium'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+  )).not.toBe('');
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Điều hành', 'Bán vé']) {
+      const mobileNav = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (mobileNav) await mo(page, ten);
+      else {
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      await expect(page.locator('.main')).toBeVisible();
+      await page.waitForTimeout(350);
+      if (w >= 900) {
+        const brandNameColor = await page.locator('.side-brand b').evaluate((el) => getComputedStyle(el).color);
+        expect(brandNameColor, 'Tên nhà xe trên sidebar Premium phải có tương phản trắng').toBe('rgb(255, 255, 255)');
+      }
+      const audit = await page.evaluate((moduleName) => {
+        const rect = (selector: string) => {
+          const el = document.querySelector<HTMLElement>(selector);
+          if (!el || getComputedStyle(el).display === 'none') return null;
+          const r = el.getBoundingClientRect();
+          return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+        };
+        const selectors = moduleName === 'Điều hành'
+          ? ['.dh-day', '.rc-list', '.tt-wrap']
+          : ['.dv-sbar', '.vx-trips', '.vx-left', '.vx-right', '.vx-tabs'];
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+          regions: Object.fromEntries(selectors.map((s) => [s, rect(s)])),
+          activeHeading: document.querySelector<HTMLElement>('.topbar-title h1')?.innerText ?? '',
+        };
+      }, ten);
+      expect(audit.documentWidth, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      for (const [selector, box] of Object.entries(audit.regions)) {
+        if (!box) continue;
+        expect(box.left, `Premium ${ten} ${selector} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+        expect(box.right, `Premium ${ten} ${selector} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      }
+      await choThongBaoTuAn(page);
+
+      await page.screenshot({ path: `test-results/premium-${ten === 'Điều hành' ? 'dieu-hanh' : 'ban-ve'}-${w}.png` });
+      if (ten === 'Điều hành') {
+        const routeCard = page.locator('.rc-card').first();
+        if (await routeCard.count()) {
+          expect(await routeCard.evaluate((el) => getComputedStyle(el).borderRadius), 'Thẻ tuyến phải nhận style Premium').toBe('15px');
+        }
+      } else {
+        const salesTab = page.locator('.vx-tabs > button').first();
+        if (await salesTab.count()) {
+          expect(await salesTab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'Tab bán vé phải nhận style Premium').toBe('9px');
+        }
+      }
+    }
+  }
+  // 12b. Audit Premium module Xe: tạo loại xe E2E trong Supabase local, vẽ sơ đồ ghế và kiểm tra responsive.
+  // Kịch bản CI dùng database local được tạo mới; không chạm dữ liệu production.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mo(page, 'Xe');
+  await expect(page.getByRole('heading', { name: /^Xe \(/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thêm loại xe', exact: true })).toBeVisible();
+  const typeForm = page.locator('form.card.form').filter({ has: page.getByRole('heading', { name: 'Thêm loại xe', exact: true }) });
+  await typeForm.getByLabel('Mã loại xe').fill('E2E-PREMIUM');
+  await typeForm.getByLabel('Tên loại xe').fill('E2E Premium 4 chỗ');
+  await typeForm.getByLabel('Chỗ ngồi').fill('4');
+  await typeForm.getByRole('button', { name: 'Thêm loại xe', exact: true }).click();
+  const typeItem = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
+  await expect(typeItem).toBeVisible();
+  await typeItem.getByRole('button', { name: 'Sơ đồ ghế', exact: true }).click();
+  await typeItem.getByRole('button', { name: 'Sửa sơ đồ', exact: true }).click();
+  await typeItem.getByLabel('Số hàng').fill('2');
+  await typeItem.getByLabel('Số cột').fill('3');
+  await typeItem.getByLabel('Cột lối đi').fill('2');
+  await typeItem.getByRole('button', { name: 'Tạo nhanh', exact: true }).click();
+  await typeItem.getByRole('button', { name: 'Chỗ ưu tiên', exact: true }).click();
+  await typeItem.getByRole('button', { name: /Tầng 1 hàng 1 cột 1: ghế/ }).click();
+  await typeItem.getByRole('button', { name: 'Lưu sơ đồ', exact: true }).click();
+  await expect(typeItem).toContainText('4 ghế');
+  // Đóng panel trước vòng responsive; nếu giữ mở thì nút đổi nhãn thành "Đóng"
+  // và lần audit kế tiếp không thể mở bằng nút "Sơ đồ ghế".
+  await typeItem.getByRole('button', { name: 'Đóng', exact: true }).click();
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    const mobileNav = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('.mtab-bar');
+      return !!bar && getComputedStyle(bar).display !== 'none';
+    });
+    if (mobileNav) await mo(page, 'Xe');
+    else await page.locator('.side-nav button.side-link').evaluateAll((els) => { const el = els.find((node) => node.querySelector('span')?.textContent?.trim() === 'Xe'); if (!el) throw new Error('Không tìm thấy mục menu Xe trong sidebar'); (el as HTMLButtonElement).click(); });
+    await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
+    const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
+    await expect(item).toBeVisible();
+    await item.getByRole('button', { name: 'Sơ đồ ghế', exact: true }).click();
+    const audit = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+      };
+      return {
+        documentWidth: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+        addVehicle: rect('.content > form.card.form'),
+        vehicleTypes: rect('.content > section.card'),
+        seatGrid: rect('.seat-grid'),
+        seat: rect('.seat-grid .seat'),
+      };
+    });
+    expect(audit.documentWidth, `Premium Xe tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    for (const [name, box] of Object.entries(audit)) {
+      if (!box || typeof box !== 'object' || !('left' in box)) continue;
+      expect(box.left, `Premium Xe ${name} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+      expect(box.right, `Premium Xe ${name} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+    }
+    await expect(item.locator('.seat-grid .seat')).toHaveCount(6);
+    expect(await item.locator('.seat-grid .seat').first().evaluate((el) => getComputedStyle(el).borderRadius), 'Ô ghế phải nhận style Premium').toBe('9px');
+    await choThongBaoTuAn(page);
+
+    await page.screenshot({ path: `test-results/premium-xe-${w}.png` });
+    await item.getByRole('button', { name: 'Đóng', exact: true }).click();
+  }
+
+  // 12c. Audit Premium cho Nhiên liệu, Sửa chữa và Vị trí xe: đủ mobile/tablet/desktop.
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const ten of ['Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
+      const mobileNav = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.mtab-bar');
+        return !!bar && getComputedStyle(bar).display !== 'none';
+      });
+      if (mobileNav) await mo(page, ten);
+      else {
+        const nut = page.locator('.side-nav button.side-link', { hasText: ten }).first();
+        await nut.evaluate((el: HTMLElement) => el.click());
+      }
+      await expect(page.locator('.main')).toBeVisible();
+      await choThongBaoTuAn(page);
+      if (ten === 'Vị trí xe') await expect(page.locator('.lm-page')).toBeVisible({ timeout: 15000 });
+      const audit = await page.evaluate((moduleName) => {
+        const root = moduleName === 'Vị trí xe' ? document.querySelector<HTMLElement>('.lm-page') : document.querySelector<HTMLElement>('.main');
+        const r = root?.getBoundingClientRect();
+        return {
+          width: document.documentElement.scrollWidth,
+          root: r ? { left: Math.round(r.left), right: Math.round(r.right) } : null,
+          mapRadius: document.querySelector<HTMLElement>('.lm-page') ? getComputedStyle(document.querySelector<HTMLElement>('.lm-page')!).borderRadius : null,
+        };
+      }, ten);
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.root, `Không tìm thấy vùng nội dung Premium ${ten}`).not.toBeNull();
+      if (audit.root) {
+        expect(audit.root.left, `Premium ${ten} vượt mép trái ở ${w}px`).toBeGreaterThanOrEqual(-1);
+        expect(audit.root.right, `Premium ${ten} vượt mép phải ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      }
+      if (ten === 'Vị trí xe') {
+        await expect(page.locator('.lm-page')).toBeVisible();
+        expect(audit.mapRadius, 'Khung bản đồ phải nhận style Premium').toBe('16px');
+      }
+      if (ten === 'Nhiên liệu') {
+        const fuelBar = page.locator('.fuel-bar').first();
+        if (await fuelBar.count()) {
+          expect(await fuelBar.evaluate((el) => getComputedStyle(el).backgroundColor), 'Thanh nhiên liệu phải nhận nền Premium').not.toBe('rgba(0, 0, 0, 0)');
+        }
+      }
+      if (ten === 'Sửa chữa' && w === 390) {
+        await page.getByRole('button', { name: '+ Phiếu sửa chữa', exact: true }).click();
+        const warranty = page.locator('.rep-warranty');
+        const sub = page.locator('.rep-sub').first();
+        await expect(warranty).toBeVisible();
+        await expect(sub).toBeVisible();
+        expect(await warranty.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối bảo hành phải nhận style Premium').toBe('13px');
+        expect(await sub.evaluate((el) => getComputedStyle(el).borderRadius), 'Khối chi tiết sửa chữa phải nhận style Premium').toBe('12px');
+        await page.getByRole('button', { name: 'Thôi', exact: true }).click();
+      }
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-${ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-${w}.png` });
+    }
+  }
+
+  // 12d. Audit Dark Mode Premium trên các module vận hành, bán vé, xe, nhiên liệu, sửa chữa và vị trí xe ở mobile.
+  // Giữ nguyên module/phiên đăng nhập, chỉ đổi token theme trong phiên E2E.
+  const premiumOriginalMode = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  )).toBe('#080f1d');
+  for (const ten of ['Điều hành', 'Bán vé', 'Xe', 'Nhiên liệu', 'Sửa chữa', 'Vị trí xe']) {
+    // Đặt viewport mobile trước khi điều hướng: helper mo() chọn tab Menu dưới đáy.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    await choThongBaoTuAn(page);
+    const darkAudit = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+    }));
+    expect(darkAudit.background, `Premium Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkAudit.width, `Premium Dark Mode ${ten} tràn ngang`).toBeLessThanOrEqual(391);
+    await page.screenshot({ path: `test-results/premium-dark-${ten === 'Điều hành' ? 'dieu-hanh' : ten === 'Bán vé' ? 'ban-ve' : ten === 'Xe' ? 'xe' : ten === 'Nhiên liệu' ? 'nhien-lieu' : ten === 'Sửa chữa' ? 'sua-chua' : 'vi-tri'}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, premiumOriginalMode);
+
+  // 12e. Audit các module còn lại trên mobile và desktop; chỉ kiểm tra giao diện, không sửa nghiệp vụ.
+  const otherModules: [string, string][] = [
+    ['Việc của tôi', 'viec-cua-toi'],
+    ['Lái xe & nhân viên', 'lai-xe-nhan-vien'],
+    ['Hợp đồng', 'hop-dong'],
+    ['Tuyến', 'tuyen'],
+    ['Giám sát ATGT', 'giam-sat-atgt'],
+    ['Giới thiệu nhà xe', 'gioi-thieu'],
+    ['Báo cáo', 'bao-cao'],
+    ['Km xe', 'km-xe'],
+    ['Chi nhánh & phòng vé', 'chi-nhanh'],
+    ['Văn bản', 'van-ban'],
+    ['Lưu trữ hồ sơ', 'luu-tru'],
+    ['Scan tài liệu', 'scan-tai-lieu'],
+    ['Người dùng', 'nguoi-dung'],
+    ['Vai trò', 'vai-tro'],
+    ['Cấu hình', 'cau-hinh'],
+    ['Giải trí', 'giai-tri'],
+    ['Tài khoản của tôi', 'tai-khoan'],
+    ['Báo sự cố', 'bao-su-co'],
+    ['Nhật ký', 'nhat-ky'],
+  ];
+  for (const [ten, slug] of otherModules) {
+    const available = await page.locator('.side-nav button.side-link', { hasText: ten }).count();
+    if (!available) continue; // Bỏ qua module bị ẩn đúng theo quyền của tài khoản kiểm thử.
+    for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      if (w < 900) await mo(page, ten);
+      else await page.locator('.side-nav button.side-link', { hasText: ten }).first().click();
+      await expect(page.locator('.main')).toBeVisible();
+      await expect(page.getByText('Đang mở màn hình…', { exact: true })).toHaveCount(0, { timeout: 20000 });
+      await page.waitForTimeout(300);
+      const audit = await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('.main .card');
+        return {
+          width: document.documentElement.scrollWidth,
+          cardRadius: card ? getComputedStyle(card).borderRadius : null,
+          content: !!document.querySelector('.main .content'),
+        };
+      });
+      expect(audit.width, `Premium ${ten} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+      expect(audit.content, `Không có vùng nội dung Premium ${ten}`).toBe(true);
+      if (audit.cardRadius) expect(parseFloat(audit.cardRadius), `Thẻ ${ten} chưa nhận bo góc Premium`).toBeGreaterThanOrEqual(10);
+      await choThongBaoTuAn(page);
+      await page.screenshot({ path: `test-results/premium-module-${slug}-${w}.png` });
+      if (ten === 'Lái xe & nhân viên') {
+        for (const [tabName, selector, tabSlug] of [
+          ['Hợp đồng lao động', '.hd-bar', 'hop-dong-lao-dong'],
+          ['Bảng chấm công', '.cc-screen', 'bang-cham-cong'],
+        ] as const) {
+          const tab = page.getByRole('tab', { name: tabName, exact: true });
+          if (await tab.count()) {
+            await tab.click();
+            await expect(page.locator(selector)).toBeVisible({ timeout: 15000 });
+            const width = await page.evaluate(() => document.documentElement.scrollWidth);
+            expect(width, `Premium ${tabName} tràn ngang ở ${w}px`).toBeLessThanOrEqual(w + 1);
+            await page.screenshot({ path: `test-results/premium-module-${tabSlug}-${w}.png` });
+          }
+        }
+      }
+    }
+  }
+
+  // 12f. Dark Mode cho toàn bộ module nghiệp vụ/quản trị mà tài khoản kiểm thử được cấp quyền.
+  const darkModeBeforeRemaining = await page.locator('html').getAttribute('data-mode');
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.mode = 'dark'; });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#080f1d');
+  for (const [ten, slug] of otherModules) {
+    if (!(await page.locator('.side-nav button.side-link', { hasText: ten }).count())) continue;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mo(page, ten);
+    await expect(page.locator('.main')).toBeVisible();
+    const darkState = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+      surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
+    }));
+    expect(darkState.bg, `Dark Mode chưa áp dụng cho ${ten}`).toBe('#080f1d');
+    expect(darkState.surface, `Surface Dark Mode chưa có cho ${ten}`).not.toBe('');
+    expect(darkState.width, `Dark Mode ${ten} tràn ngang mobile`).toBeLessThanOrEqual(391);
+    await choThongBaoTuAn(page);
+    await page.screenshot({ path: `test-results/premium-dark-module-${slug}-390.png` });
+  }
+  await page.locator('html').evaluate((el, mode) => {
+    if (mode === null) delete (el as HTMLElement).dataset.mode;
+    else (el as HTMLElement).dataset.mode = mode;
+  }, darkModeBeforeRemaining);
+
+  // Khôi phục Classic và viewport điện thoại để không ảnh hưởng phần kiểm thử / trạng thái tiếp theo.
+  await page.locator('html').evaluate((el) => { (el as HTMLElement).dataset.experience = 'classic'; });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()
+  )).toBe('');
+  await page.setViewportSize({ width: 393, height: 852 });
+
+
   expect(cspBlocked, 'CSP chặn nhầm').toEqual([]);
 });
 
@@ -1418,7 +1752,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
-  const classicButton = page.getByRole('button', { name: 'Classic · Giao diện hiện tại', exact: true });
+  // :text-is so khớp CHÍNH XÁC nhãn gốc trong DOM. Không dùng name:/regex/ vì màn Cài đặt
+  // giao diện ở Premium sinh thêm mô tả qua CSS (::before), làm tên accessible dài ra.
+  const classicButton = page.locator('.ux-experience > .btn', { hasText: /^Classic · Giao diện hiện tại$/ });
   const premiumButton = page.getByRole('button', { name: 'Premium Enterprise · Trải nghiệm mới', exact: true });
   const measure = async () => page.evaluate(() => {
     // Đo đúng khung cấu trúc và card cài đặt, không lấy .card bất kỳ ở màn khác.
@@ -1442,6 +1778,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await measure();
+  const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
@@ -1451,11 +1790,17 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 
   await premiumButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
 
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
+  const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
+  expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
   const classicAfter = await measure();
   expect(classicAfter, 'Hình học Classic thay đổi sau khi chuyển qua lại Premium').toEqual(classicBefore);
 
@@ -1470,4 +1815,505 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('.content > .card.form')).toBeVisible();
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
   expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
+});
+
+// =====================================================================
+// Bố cục Premium desktop: đo DIỆN TÍCH THẬT ở 4 cỡ màn hình.
+// Chạy ở đây (cuối kịch bản) vì đã có dữ liệu thật + đã đăng nhập; spec riêng sẽ chạy
+// trước bước khởi tạo hệ thống và luôn thấy màn "Khởi tạo".
+// Không kiểm "CSS không lỗi" — kiểm bằng số đo và chụp ảnh làm bằng chứng.
+// =====================================================================
+test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/1600/1920', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await login(page, '0901000001', 'chu123');
+
+  const sizes = [
+    { w: 1366, h: 768, ten: '1366x768' },
+    { w: 1440, h: 900, ten: '1440x900' },
+    { w: 1600, h: 900, ten: '1600x900' },
+    { w: 1920, h: 1080, ten: '1920x1080' },
+  ];
+
+  /** Đo mức dùng bề rộng: khung nội dung so với vùng còn lại sau sidebar. */
+  async function measureUse() {
+    return page.evaluate(() => {
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      const box = (el: HTMLElement | null) => (el ? el.getBoundingClientRect() : null);
+      const main = box(q('.main'));
+      const content = box(q('.content'));
+      const avail = main ? main.width : window.innerWidth;
+      const nested = [...document.querySelectorAll<HTMLElement>('.content *')]
+        .filter((el) => {
+          const s = getComputedStyle(el);
+          return ((s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 8)
+            || ((s.overflowX === 'auto' || s.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 8);
+        })
+        .map((el) => String(el.className || el.tagName)).slice(0, 6);
+      return {
+        contentW: content ? Math.round(content.width) : 0,
+        availW: Math.round(avail),
+        ratio: content && avail > 0 ? content.width / avail : 0,
+      // Trang cài đặt bị giới hạn 1100px (đúng yêu cầu) ⇒ đo thêm tỷ lệ lấp đầy của chính
+      // khung .ux-page so với bề rộng tối đa của nó để không báo "lãng phí" sai.
+      ux: (() => {
+        const u = document.querySelector<HTMLElement>('.ux-page');
+        if (!u) return null;
+        const r = u.getBoundingClientRect();
+        return { w: Math.round(r.width), centered: Math.abs((r.left - (document.querySelector<HTMLElement>('.content')?.getBoundingClientRect().left ?? 0))) >= 0 };
+      })(),
+        gutterL: content && main ? Math.round(content.left - main.left) : 0,
+        gutterR: content && main ? Math.round(main.right - content.right) : 0,
+        nested,
+      };
+    });
+  }
+
+  // Bật Premium bằng đúng cơ chế của ứng dụng (Tài khoản của tôi → Giao diện).
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  const premiumBtn = page.getByRole('button', { name: /Premium/i }).first();
+  await premiumBtn.click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 }).not.toBe('');
+
+  // ---- 1. Khung nội dung chung: không bó hẹp giữa màn hình ----
+  const widthReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(200);
+    const m = await measureUse();
+    widthReport[ten] = m;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Trang bị đẩy ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Khung nội dung chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng khả dụng ở ${ten} (${m.contentW}/${m.availW}px)`).toBeGreaterThan(0.88);
+    const waste = (m.gutterL + m.gutterR) / Math.max(1, m.availW);
+    expect(waste, `Lãng phí ${(waste * 100).toFixed(1)}% bề rộng ở ${ten} (trái ${m.gutterL}px, phải ${m.gutterR}px)`).toBeLessThanOrEqual(0.12);
+    if (w === 1920) expect(m.contentW, 'Khung ở 1920px phải rộng hơn hẳn 1320px cũ').toBeGreaterThan(1400);
+    await page.screenshot({ path: `test-results/premium-bocuc-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do be rong:', JSON.stringify(widthReport));
+
+  // ---- 2. Dashboard: KPI thành hàng, vùng phân tích + cảnh báo chia cột ----
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mo(page, 'Tổng quan');
+  await expect(page.locator('.tms-db')).toBeVisible();
+  const dashReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(240);
+    const m = await measureUse();
+    const d = await page.evaluate(() => {
+      const kpis = document.querySelector<HTMLElement>('.tms-db-kpis');
+      const grid = document.querySelector<HTMLElement>('.tms-db-grid');
+      const root = document.querySelector<HTMLElement>('.tms-db');
+      const cards = [...document.querySelectorAll<HTMLElement>('.tms-db-kpi')].map((c) => Math.round(c.getBoundingClientRect().width));
+      return {
+        width: root ? Math.round(root.getBoundingClientRect().width) : 0,
+        kpiCols: kpis ? getComputedStyle(kpis).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        kpiWidths: cards,
+        gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+      };
+    });
+    dashReport[ten] = { ...m, ...d };
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Dashboard tràn ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Dashboard chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng ở ${ten}`).toBeGreaterThan(0.88);
+    expect(d.kpiCols, `KPI chỉ có ${d.kpiCols} cột ở ${ten}`).toBeGreaterThanOrEqual(4);
+    for (const cw of d.kpiWidths) {
+      expect(cw, `Thẻ KPI hẹp bất thường ở ${ten}: ${cw}px`).toBeGreaterThanOrEqual(120);
+      expect(cw, `Thẻ KPI dài bất thường ở ${ten}: ${cw}px`).toBeLessThan(d.width * 0.62);
+    }
+    if (w >= 1180) expect(d.gridCols, `Vùng phân tích không chia 2 cột ở ${ten}`).toBeGreaterThanOrEqual(2);
+    await page.screenshot({ path: `test-results/dashboard-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do Dashboard:', JSON.stringify(dashReport));
+
+  // ---- 3. Điều hành: bảng xếp chuyến dùng hết khung, chỉ một vùng cuộn ----
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mo(page, 'Điều hành');
+  await expect(page.getByRole('heading', { name: /Chuyến ngày/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Dạng bảng', exact: true }).click();
+  await expect(page.locator('.dh-grid')).toBeVisible();
+
+  const boardReport: Record<string, unknown> = {};
+  for (const { w, h, ten } of sizes) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(240);
+    const m = await measureUse();
+    const b = await page.evaluate(() => {
+      const wrap = document.querySelector<HTMLElement>('.dh-grid-wrap');
+      const grid = document.querySelector<HTMLElement>('.dh-grid');
+      if (!wrap || !grid) return null;
+      return {
+        wrapW: Math.round(wrap.getBoundingClientRect().width),
+        gridW: Math.round(grid.getBoundingClientRect().width),
+        rows: grid.querySelectorAll('tbody tr').length,
+        canScrollY: wrap.scrollHeight > wrap.clientHeight + 8,
+        wrapOverflowY: getComputedStyle(wrap).overflowY,
+        stickyHead: getComputedStyle(grid.querySelector('thead th')!).position,
+      };
+    });
+    boardReport[ten] = { ...m, board: b };
+    expect(b, `Không đo được bảng xếp chuyến ở ${ten}`).not.toBeNull();
+    if (!b) continue;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `Điều hành tràn ngang ở ${ten}`).toBeLessThanOrEqual(w + 1);
+    expect(m.ratio, `Điều hành chỉ dùng ${(m.ratio * 100).toFixed(1)}% bề rộng ở ${ten}`).toBeGreaterThan(0.9);
+    if (w >= 1200) {
+      expect(b.gridW, `Bảng hẹp hơn khung ở ${ten}: ${b.gridW}/${b.wrapW}px`).toBeGreaterThanOrEqual(b.wrapW - 4);
+      expect(b.gridW).toBeLessThanOrEqual(b.wrapW + 4);
+      expect(b.stickyHead, `Tiêu đề cột không dính ở ${ten}`).toBe('sticky');
+    }
+    if (b.rows > 8 && b.canScrollY) {
+      expect(b.wrapOverflowY, 'Vùng cuộn bảng phải là auto').toMatch(/auto|scroll/);
+      const inner = m.nested.filter((c) => !/dh-grid-wrap|dh-rail|table-wrap/.test(c));
+      expect(inner, `Có thanh cuộn lồng ngoài bảng ở ${ten}: ${inner.join(', ')}`).toEqual([]);
+    }
+    await page.screenshot({ path: `test-results/dieu-hanh-${ten}.png`, fullPage: false });
+  }
+  console.log('[bocuc] do Dieu hanh:', JSON.stringify(boardReport));
+
+  // Trả lại Classic để các bước sau không bị ảnh hưởng.
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('button', { name: /Classic/i }).first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+});
+
+// =====================================================================
+// Trang "Giao diện của tôi" — redesign SaaS Enterprise (chỉ lớp Premium).
+// Kiểm đúng 8 mục nghiệm thu: chuyển phong cách, chọn & lưu theme, tải lại giữ
+// cấu hình, Light/Dark, hover/focus/active/tooltip, sidebar mở/thu gọn, responsive,
+// và không hồi quy Classic.
+// =====================================================================
+test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Light/Dark, tooltip, responsive', async ({ page }) => {
+  await page.goto('/');
+  await login(page, '0901000001', 'chu123');
+  await mo(page, 'Tài khoản của tôi');
+  // Tablist "Cấu hình" và "Tài khoản của tôi" đều có tab tên "Giao diện" ⇒ phải chỉ rõ nhóm.
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
+
+  /** Chụp ảnh từng bước. */
+  const shot = (name: string) => page.screenshot({ path: `test-results/ux-${name}.png`, fullPage: false });
+
+  // ---- Bật Premium ----
+  await page.locator('.ux-experience > .btn', { hasText: /^Premium Enterprise · Trải nghiệm mới$/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim()), { timeout: 10_000 }).not.toBe('');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(250);
+
+  // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
+  const side = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
+    const icon = link?.querySelector<HTMLElement>('.fi');
+    const on = document.querySelector<HTMLElement>('.side-link.on');
+    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const nav = document.querySelector<HTMLElement>('.side-nav');
+    // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
+    const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
+      .find((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none');
+    const cs = (el: Element | null | undefined) => (el ? getComputedStyle(el) : null);
+    return {
+      iconBg: icon ? cs(icon)!.backgroundColor : '',
+      iconShadow: icon ? cs(icon)!.boxShadow : '',
+      iconColor: icon ? cs(icon)!.color : '',
+      iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
+      onBg: on ? cs(on)!.backgroundColor : '',
+      onIconColor: onIcon ? cs(onIcon)!.color : '',
+      onRadius: on ? cs(on)!.borderRadius : '',
+      navScrollbar: nav ? getComputedStyle(nav).scrollbarWidth : '',
+      labelVisible: label ? label.getBoundingClientRect().width > 20 : false,
+      labelText: label?.textContent ?? '',
+    };
+  });
+  // Không còn ô vuông nền quanh icon
+  expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
+  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
+  // Icon mặc định #94A3B8
+  expect(side.iconColor.replace(/\s/g, '')).toBe('rgb(148,163,184)');
+  // Active: nền rgba(255,255,255,0.12), bo 8px, icon trắng
+  expect(side.onBg.replace(/\s/g, '')).toBe('rgba(255,255,255,0.12)');
+  expect(side.onRadius).toBe('8px');
+  expect(side.onIconColor.replace(/\s/g, '')).toBe('rgb(255,255,255)');
+  // Ẩn thanh cuộn nhưng vẫn cuộn được
+  expect(side.navScrollbar).toBe('none');
+  // Không mất tên menu khi mở rộng
+  expect(side.labelVisible, `Nhãn menu bị cắt: "${side.labelText}"`).toBe(true);
+  expect(side.labelText.length).toBeGreaterThan(1);
+
+  // ---- 2. Thanh tab: underline, active #059669 ----
+  const tabInfo = await page.evaluate(() => {
+    // .ux-page bọc TRONG .card (component render <section class="card form ux-page">), nên
+    // tablist nằm NGOÀI .ux-page — không dùng .ux-page làm tiền tố.
+    const t = document.querySelector<HTMLElement>('.nsx-mtabs[aria-label="Tài khoản của tôi"] > button.on');
+    const s = t ? getComputedStyle(t) : null;
+    // Màu nhấn của trang là token riêng --ux-accent (#059669), có thể bị chính sách
+    // người dùng chuyển sang màu nhấn khác — kiểm theo token, không so cứng RGB.
+    const accent = getComputedStyle(document.querySelector<HTMLElement>('.ux-page')!).getPropertyValue('--ux-accent').trim();
+    return {
+      border: s?.borderBottomColor ?? '', width: s?.borderBottomWidth ?? '',
+      text: t?.textContent ?? '', accent,
+      underlineOnly: s ? s.borderTopWidth === '0px' && s.borderLeftWidth === '0px' : false,
+    };
+  });
+  expect(tabInfo.text).toContain('Giao diện');
+  expect(tabInfo.accent, 'Màu nhấn trang cài đặt phải là #059669').toBe('#059669');
+  expect(tabInfo.border, 'Tab active không dùng đúng màu nhấn').toBe('rgb(5, 150, 105)');
+  expect(tabInfo.width, 'Underline phải dày 2px').toBe('2px');
+  expect(tabInfo.underlineOnly, 'Tab phải là underline (chỉ viền dưới)').toBe(true);
+
+  // ---- 3. Radio Card: 2 thẻ cạnh nhau, ≤320px, dấu check đúng state ----
+  const radio = await page.evaluate(() => {
+    const wrap = document.querySelector<HTMLElement>('.ux-experience');
+    const btns = [...document.querySelectorAll<HTMLElement>('.ux-experience > .btn')];
+    return {
+      count: btns.length,
+      widths: btns.map((b) => Math.round(b.getBoundingClientRect().width)),
+      tops: btns.map((b) => Math.round(b.getBoundingClientRect().top)),
+      pressed: btns.map((b) => b.getAttribute('aria-pressed')),
+      borderActive: btns[1] ? getComputedStyle(btns[1]).borderColor : '',
+      desc: btns.map((b) => getComputedStyle(b, '::before').content),
+      maxW: wrap ? getComputedStyle(wrap).gridTemplateColumns : '',
+    };
+  });
+  expect(radio.count).toBe(2);
+  expect(radio.tops[0], 'Hai Radio Card phải nằm cùng hàng trên desktop').toBe(radio.tops[1]);
+  for (const w of radio.widths) expect(w, `Radio Card rộng ${w}px > 320`).toBeLessThanOrEqual(320);
+  // State đồng bộ: Premium đang chọn ⇒ aria-pressed [false, true]
+  expect(radio.pressed).toEqual(['false', 'true']);
+  expect(radio.borderActive, 'Radio Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
+  // Có mô tả ngắn
+  for (const d of radio.desc) expect(d).not.toBe('none');
+  await shot('premium-desktop');
+
+  // ---- 4. Theme Card: lưới 4 cột, chọn & lưu, có dấu tích ----
+  const pres = await page.evaluate(() => {
+    const grid = document.querySelector<HTMLElement>('.ux-pres');
+    const cards = [...document.querySelectorAll<HTMLElement>('.ux-pre')];
+    const on = document.querySelector<HTMLElement>('.ux-pre.on');
+    return {
+      cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+      gap: grid ? getComputedStyle(grid).gap : '',
+      count: cards.length,
+      previewHasSidebar: !!cards[0]?.querySelector('.ux-pv > i'),
+      previewHasButton: !!cards[0]?.querySelector('.ux-pv > em'),
+      onBorder: on ? getComputedStyle(on).borderColor : '',
+      onBorderW: on ? getComputedStyle(on).borderTopWidth : '',
+      onCheck: on ? getComputedStyle(on, '::after').content : '',
+      onCount: document.querySelectorAll('.ux-pre.on').length,
+    };
+  });
+  expect(pres.cols, `Theme Card phải 4 cột, đang ${pres.cols}`).toBe(4);
+  expect(pres.gap.replace(/\s/g, '')).toBe('16px');
+  expect(pres.previewHasSidebar && pres.previewHasButton, 'Mini-preview thiếu sidebar/nút nhấn').toBe(true);
+  expect(pres.onBorderW).toBe('2px');
+  expect(pres.onBorder, 'Theme Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
+  expect(pres.onCheck).not.toBe('none');
+  expect(pres.onCount, 'Chỉ đúng một theme được chọn').toBe(1);
+
+  // Chọn một theme khác rồi kiểm trạng thái đổi đúng
+  const beforePreset = await page.locator('.ux-pre.on > b').first().textContent();
+  const otherCard = page.locator('.ux-pre').nth(1);
+  const otherName = await otherCard.locator('> b').textContent();
+  expect(otherName, 'Chọn nhầm thẻ đang được chọn sẵn').not.toBe(beforePreset);
+  await otherCard.click();
+  await expect(otherCard).toHaveClass(/on/);
+  await expect(otherCard).toHaveAttribute('aria-checked', 'true');
+  expect(await page.locator('.ux-pre.on').count(), 'Chọn theme mới phải bỏ chọn theme cũ').toBe(1);
+  expect(await page.locator('.ux-pre.on > b').first().textContent()).not.toBe(beforePreset);
+  await choThongBaoTuAn(page);
+
+  // ---- 5. Tải lại trang: cấu hình được giữ ----
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
+  await expect(page.locator('.ux-pre.on')).toHaveCount(1);
+  // Trả về theme ban đầu ĐÚNG LÚC NÀY (sau khi đã kiểm việc lưu) để test hình học
+  // Classic chạy sau không bị lệch vì theme khác.
+  await page.locator('.ux-pre', { hasText: beforePreset ?? '' }).first().click();
+  await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(beforePreset));
+  await choThongBaoTuAn(page);
+
+  // ---- 6. Light/Dark: chuyển bằng đúng control của ứng dụng ----
+  const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // Nhắm đúng nhóm "Chế độ hiển thị": theme card cũng là role=radio và vài tên chứa "Tối"
+  // (vd "Than chì · Tối giản, nền tối") nên /Tối/ sẽ khớp 2 phần tử → strict mode lỗi.
+  const modeGroup = page.getByRole('radiogroup', { name: 'Chế độ hiển thị' });
+  await modeGroup.getByRole('radio', { name: /Tối/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bgDark, 'Dark Mode không đổi nền').not.toBe(bgLight);
+  await shot('premium-dark');
+  await modeGroup.getByRole('radio', { name: /Sáng/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
+
+  // ---- 7. Hover / focus / active ----
+  // Focus ring: :focus-visible chỉ bật khi focus bằng BÀN PHÍM, nên phải đi bằng Tab
+  // (gọi .focus() bằng JS không kích hoạt :focus-visible). Đếm số phần tử nhận vòng focus
+  // trong khu vực cài đặt — phải có ít nhất một, chứng minh điều hướng bàn phím dùng được.
+  await page.locator('.ux-page').first().click({ position: { x: 4, y: 4 } });
+  let ringCount = 0;
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    const r = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const s = getComputedStyle(el);
+      return {
+        visible: el.matches(':focus-visible'),
+        style: s.outlineStyle,
+        width: s.outlineWidth,
+        tag: el.tagName,
+        cls: String(el.className).slice(0, 40),
+      };
+    });
+    if (r?.visible && r.style !== 'none' && r.width !== '0px') { ringCount++; if (ringCount >= 2) break; }
+  }
+  expect(ringCount, 'Không có vòng focus nào khi đi bằng phím Tab (a11y)').toBeGreaterThanOrEqual(1);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Hover: kiểm bằng CSSOM thay vì di chuột — sau vòng Tab, focus có thể nằm trong menu và
+  // trình duyệt tự cuộn/che phần tử khiến .hover() treo. Cách này chứng minh quy tắc :hover
+  // thực sự được nạp và có nền khác rỗng, không phụ thuộc vị trí con trỏ.
+  const hoverRules = await page.evaluate(() => {
+    const out: { sel: string; bg: string }[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try { rules = sheet.cssRules; } catch { continue; }
+      const walk = (list: CSSRuleList) => {
+        for (const rule of Array.from(list)) {
+          const r = rule as CSSStyleRule & { cssRules?: CSSRuleList };
+          if (r.selectorText?.includes(':hover') && (r.selectorText.includes('.side-link') || r.selectorText.includes('.ux-pre'))) {
+            out.push({ sel: r.selectorText, bg: r.style.backgroundColor || r.style.borderColor || '' });
+          }
+          if (r.cssRules) walk(r.cssRules);
+        }
+      };
+      walk(rules);
+    }
+    return out;
+  });
+  const hoverSidebar = hoverRules.filter((r) => r.sel.includes('.side-link') && r.bg && r.bg !== 'transparent');
+  expect(hoverSidebar.length, 'Không nạp quy tắc hover cho mục menu thanh bên').toBeGreaterThan(0);
+
+  // ---- 8. Responsive: 4 → 2 → 1–2 cột; không tràn ngang ----
+  const colsAt = async (w: number, h: number) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(220);
+    return page.evaluate(() => {
+      const grid = document.querySelector<HTMLElement>('.ux-pres');
+      const btns = [...document.querySelectorAll<HTMLElement>('.ux-experience > .btn')];
+      return {
+        cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        radioStacked: btns.length === 2 ? Math.abs(btns[0].getBoundingClientRect().top - btns[1].getBoundingClientRect().top) > 8 : false,
+        docW: document.documentElement.scrollWidth,
+        vw: window.innerWidth,
+        fab: (() => {
+          const f = document.querySelector<HTMLElement>('.ai-fab');
+          if (!f) return null;
+          const r = f.getBoundingClientRect();
+          const save = [...document.querySelectorAll<HTMLElement>('.ux-page .btn')].find((b) => /Khôi phục mặc định/.test(b.textContent ?? ''));
+          const sr = save?.getBoundingClientRect();
+          return {
+            right: Math.round(window.innerWidth - r.right),
+            bottom: Math.round(window.innerHeight - r.bottom),
+            radius: getComputedStyle(f).borderRadius,
+            shadow: getComputedStyle(f).boxShadow,
+            overlapsSave: sr ? (r.left < sr.right && r.right > sr.left && r.top < sr.bottom && r.bottom > sr.top) : false,
+          };
+        })(),
+      };
+    });
+  };
+
+  const desk = await colsAt(1440, 900);
+  expect(desk.cols, `1440px phải 4 cột, đang ${desk.cols}`).toBe(4);
+  expect(desk.docW, 'Desktop tràn ngang').toBeLessThanOrEqual(1441);
+
+  // Nút Hỏi AI: pill, bóng 0 4px 12px, cách mép, không che nút Khôi phục
+  expect(desk.fab, 'Không thấy nút Hỏi AI').not.toBeNull();
+  if (desk.fab) {
+    expect(desk.fab.radius).toBe('999px');
+    expect(desk.fab.shadow).toContain('rgba(0, 0, 0, 0.15)');
+    expect(desk.fab.right, 'Nút AI sát mép phải').toBeGreaterThanOrEqual(12);
+    expect(desk.fab.bottom, 'Nút AI sát mép dưới').toBeGreaterThanOrEqual(12);
+    expect(desk.fab.overlapsSave, 'Nút AI che nút Khôi phục mặc định').toBe(false);
+  }
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const tablet = await colsAt(820, 1180);
+  expect(tablet.cols, `Tablet (820px) phải giảm còn 2 cột, đang ${tablet.cols}`).toBe(2);
+  expect(tablet.docW, 'Tablet tràn ngang').toBeLessThanOrEqual(821);
+  await shot('premium-tablet');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await colsAt(390, 844);
+  expect(mobile.cols, `Điện thoại phải 1–2 cột, đang ${mobile.cols}`).toBeLessThanOrEqual(2);
+  expect(mobile.docW, 'Điện thoại tràn ngang').toBeLessThanOrEqual(391);
+  // Radio Card xếp dọc trên điện thoại
+  expect(mobile.radioStacked, 'Radio Card không xếp dọc trên điện thoại').toBe(true);
+  await shot('premium-mobile');
+
+  // ---- 9. Sidebar mở rộng/thu gọn + tooltip khi thu gọn ----
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.waitForTimeout(200);
+  const toggle = page.locator('.side-pin');
+  await expect(toggle, 'Không thấy nút ghim menu').toBeVisible();
+  await toggle.click();
+  await page.waitForTimeout(320);
+  const collapsed = await page.evaluate(() => {
+    const shell = document.querySelector('.shell');
+    const link = document.querySelector<HTMLElement>('.side-link[data-ten]');
+    const pin = document.querySelector<HTMLElement>('.side-pin');
+    return {
+      unpinned: shell?.classList.contains('unpinned') ?? false,
+      tooltipLabel: link?.dataset.ten ?? '',
+      tooltipTitle: link?.getAttribute('title') ?? '',
+      pinVisible: pin ? getComputedStyle(pin).display !== 'none' : false,
+    };
+  });
+  expect(collapsed.unpinned, 'Bấm ghim nhưng menu không thu gọn').toBe(true);
+  expect(collapsed.tooltipLabel.length, 'Mục menu thiếu tên cho tooltip khi thu gọn').toBeGreaterThan(1);
+  // Có tên chức năng cho tooltip: qua data-ten (dựng tooltip) hoặc title sẵn có của nút
+  expect((collapsed.tooltipTitle || collapsed.tooltipLabel).length, 'Không có tên chức năng cho tooltip').toBeGreaterThan(1);
+  expect(collapsed.pinVisible, 'Nút ghim bị ẩn khi thu gọn ⇒ không mở lại được').toBe(true);
+  await shot('premium-collapsed');
+  // Mở lại: rê chuột vào thanh bên rồi bấm ghim
+  await page.locator('.sidebar').hover();
+  await page.waitForTimeout(260);
+  await toggle.click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.querySelector('.shell')?.classList.contains('unpinned')), 'Không mở lại được sidebar').toBe(false);
+  await page.mouse.move(640, 400);
+
+  // ---- 10. Không hồi quy Classic: đổi về Classic, hình thức cũ trở lại ----
+  await page.getByRole('button', { name: /Classic · Giao diện hiện tại/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  const classic = await page.evaluate(() => {
+    const icon = document.querySelector<HTMLElement>('.side-link .fi');
+    const pres = document.querySelector<HTMLElement>('.ux-pres');
+    const pre = document.querySelector<HTMLElement>('.ux-pre');
+    return {
+      iconBg: icon ? getComputedStyle(icon).backgroundColor : '',
+      iconRadius: icon ? getComputedStyle(icon).borderRadius : '',
+      // .ux-pres vốn 4 cột ở CẢ hai giao diện; khác biệt Premium là gap 16px (Classic 10px),
+      // viền 2px màu nhấn và dấu tích ::after.
+      presGap: pres ? getComputedStyle(pres).gap : '',
+      preBorderW: pre ? getComputedStyle(pre).borderTopWidth : '',
+      checkMark: pre ? getComputedStyle(pre, '::after').content : '',
+      accentToken: (() => {
+        const c = document.querySelector<HTMLElement>('.content');
+        return c ? getComputedStyle(c).getPropertyValue('--ux-accent').trim() : '';
+      })(),
+    };
+  });
+  // Classic phải quay lại đúng hình thức cũ: icon có ô nền, bo góc; không còn dấu hiệu Premium.
+  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất ô nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
+  expect(classic.iconRadius, 'Classic bị ảnh hưởng: icon mất bo góc').not.toBe('0px');
+  expect(classic.presGap, `Classic bị ảnh hưởng: gap lưới theme = ${classic.presGap} (Classic là 10px)`).toBe('10px');
+  expect(classic.preBorderW, 'Classic bị ảnh hưởng: theme card bị đổi viền').toBe('1px');
+  expect(classic.accentToken, 'Classic bị ảnh hưởng: còn token --ux-accent của Premium').toBe('');
+  await page.screenshot({ path: 'test-results/ux-classic-desktop.png', fullPage: false });
 });

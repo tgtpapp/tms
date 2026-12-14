@@ -60,13 +60,17 @@ export function UiSettings() {
     ? h.playScene({ mode: 'call', kq: h.pick(['ok', 'ok', 'nr', 'hl', 'tb']), cap: 'Xem thử · tài xế gọi khách' })
     : h.playScene({ cap: 'Xem thử · khách đã lên xe' })));
   return (
-    <section className="card form">
+    <section className="card form ux-page">
       <div className="item-head"><h2>Giao diện của tôi</h2>
         <button type="button" className="btn small" onClick={() => save({ ...DEF, menu: c.menu })}>Khôi phục mặc định</button></div>
       <div className="ux-sec"><h4>Phong cách ứng dụng</h4>
         <div className="ux-2 ux-experience" role="group" aria-label="Chọn phong cách ứng dụng">
-          <button type="button" className={experience === 'classic' ? 'btn primary' : 'btn'} aria-pressed={experience === 'classic'} onClick={() => chooseExperience('classic')}>Classic · Giao diện hiện tại</button>
-          <button type="button" className={experience === 'premium' ? 'btn primary' : 'btn'} aria-pressed={experience === 'premium'} onClick={() => chooseExperience('premium')}>Premium Enterprise · Trải nghiệm mới</button>
+          {/* Thẻ chọn phong cách: nội dung hiển thị vẫn là nhãn sẵn có; mô tả phụ do CSS dựng
+              từ data-mo-ta (không thêm chữ vào logic, handler y nguyên). */}
+          <button type="button" className={experience === 'classic' ? 'btn primary' : 'btn'} aria-pressed={experience === 'classic'}
+                  data-mo-ta="Bố cục quen thuộc, ổn định cho mọi màn hình và bản in." onClick={() => chooseExperience('classic')}>Classic · Giao diện hiện tại</button>
+          <button type="button" className={experience === 'premium' ? 'btn primary' : 'btn'} aria-pressed={experience === 'premium'}
+                  data-mo-ta="Bố cục tinh gọn, nhiều khoảng thở, tối ưu cho màn hình lớn." onClick={() => chooseExperience('premium')}>Premium Enterprise · Trải nghiệm mới</button>
         </div>
         <p className="small muted">Lựa chọn chỉ áp dụng trên thiết bị này. Có thể quay lại Classic bất cứ lúc nào; dữ liệu và nghiệp vụ không bị thay đổi.</p>
         <div className="actions"><button type="button" className="btn small link" onClick={() => chooseExperience('classic')}>Reset về giao diện Classic</button></div>

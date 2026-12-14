@@ -114,7 +114,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
     event.preventDefault();
     if (!canEdit || busy) return;
     const nThreshold = Number(threshold), nCooldown = Number(cooldown);
-    if (!code.trim() || !name.trim() || !Number.isInteger(nThreshold) || nThreshold < 0 || nThreshold > 3650
+    if (!code.trim() || !name.trim() || !Number.isInteger(nThreshold) || nThreshold < 0 || nThreshold > (detector === 'bao_duong_qua_han' ? 1000000 : 3650)
       || !Number.isInteger(nCooldown) || nCooldown < 1 || nCooldown > 720) {
       toast('error', 'Kiểm tra mã, tên, ngưỡng và thời gian chống lặp.');
       return;
@@ -246,7 +246,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
             <label>Tên quy tắc<input value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={160} required /></label>
             <label>Bộ phát hiện<select value={detector} onChange={(e) => setDetector(e.target.value as Detector)}>{DETECTORS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             <label>Mức độ<select value={severity} onChange={(e) => setSeverity(e.target.value as Severity)}>{SEVERITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-            <label>Ngưỡng ({DETECTORS.find((item) => item.value === detector)?.unit})<input type="number" min="0" max="3650" step="1" value={threshold} onChange={(e) => setThreshold(e.target.value)} required /></label>
+            <label>Ngưỡng ({DETECTORS.find((item) => item.value === detector)?.unit})<input type="number" min="0" max={detector === 'bao_duong_qua_han' ? 1000000 : 3650} step="1" value={threshold} onChange={(e) => setThreshold(e.target.value)} required /></label>
             <label>Chống lặp (giờ)<input type="number" min="1" max="720" step="1" value={cooldown} onChange={(e) => setCooldown(e.target.value)} required /></label>
           </div>
           <label className="tms-ops-check"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Bật quy tắc ngay sau khi lưu</label>

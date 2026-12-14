@@ -323,7 +323,7 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
             -o /tmp/cloudflare-pages.json
           python3 - <<'PY'
-          import json, os
+          import json, os, re, secrets
           d = json.load(open('/tmp/cloudflare-pages.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages: ' + str(d.get('errors', [])))
@@ -334,7 +334,13 @@ jobs:
                       continue
                   if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
                       raise SystemExit('Biến %s không phải plain_text; dừng để không làm lộ secret.' % key)
-                  out.write('%s<<__PREVIEW_EOF__\n%s\n__PREVIEW_EOF__\n' % (key, item['value']))
+                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
+                  value = str(item['value'])
+                  delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  while delimiter in value:
+                      delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  out.write(f'{key}<<{delimiter}\\n{value}\\n{delimiter}\\n')
           PY
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web

@@ -198,7 +198,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   // Quyền thao tác của CHÍNH tài khoản này — tách hẳn khỏi tình trạng backend.
   // Người chỉ có quyền xem vẫn thấy trạng thái backend bình thường, chỉ không bấm được nút.
   const can = useMemo(() => capabilitiesFrom((code) => !!perms?.hasAnywhere(code)), [perms]);
-  const canReadKnowledge = !!perms?.hasAnywhere('ai.kb.read');
+  const canReadKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
 
   // ---- Dò backend, rồi nạp dữ liệu nếu có.
   // Toàn bộ nhánh lỗi (mạng, quyền, thiếu bảng/RPC, máy chủ lỗi) đã được xử lý trong
@@ -324,7 +324,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   }
 
   if (!ready) {
-    return <section className="tms-ai-center"><NotReadyView probes={probes} /></section>;
+    return <section className="tms-ai-center"><NotReadyView probes={probes} />{canReadKnowledge && <AIKnowledgeBase perms={perms} />}</section>;
   }
 
   return (

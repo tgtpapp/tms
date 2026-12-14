@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$OPENROUTER_API_KEY"
-          printf '%s' "$OPENROUTER_API_KEY" | python .openhands-controller/.github/scripts/openrouter_agent.py
+          printf '%s' "$OPENROUTER_API_KEY" | env -u OPENROUTER_API_KEY python .openhands-controller/.github/scripts/openrouter_agent.py
 
       - name: Verify application code
         working-directory: web

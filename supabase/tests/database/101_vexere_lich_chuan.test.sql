@@ -152,5 +152,53 @@ reset role;
 select is((select vehicle_id from public.trips where tenant_id = (select v from t.ids where k = 'A') and id = (select v from t.ids where k = 'T16')),
   (select v from t.ids where k = 'X2'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
 
+
+-- ---------------------------------------------------------------- 5) Đồng bộ cả ngày là một transaction: lỗi phân công phải rollback chuyến vừa tạo
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '19:00',
+    'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '23514', null, 'Lỗi xếp xe sau khi tạo chuyến phải làm RPC atomic thất bại');
+
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '19:00'),
+  0, 'RPC lỗi phải rollback cả chuyến mới vừa tạo');
+
+-- Thành công: tạo chuyến mới và hủy chuyến dư trong cùng một RPC.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:00',
+    'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb,
+  array[(select v from t.ids where k = 'T7')]::uuid[]
+), 'Tạo chuyến và hủy chuyến dư cùng transaction');
+
+select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
+  'huy', 'RPC atomic thực hiện hủy chuyến dư');
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
+  1, 'RPC atomic tạo đúng một chuyến mới');
+
 select * from finish();
 rollback;

@@ -226,6 +226,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   // Bước 4: chuyến đã hủy tự động mà Vexere lại có: mở lại (không có vé mới được mở lại)
   for (const r of reopens) {
+    if (skipGroups.has(`${r.trip.route_id}|${r.trip.direction}`)) continue;
     try {
       if (await coVe(r.trip.id)) { out.can_sua.push(`${r.label} (đã hủy và có vé: không mở lại)`); continue; }
       await db.rpc('reopen_trip', { p_trip_id: r.trip.id });
@@ -238,6 +239,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   // Bước 5: chuyến mới trên Vexere
   for (const a of adds) {
+    if (skipGroups.has(`${a.route.id}|${a.route.dir}`)) continue;
     try {
       const tripId = await db.rpc<string>('add_extra_trip', { p_route_id: a.route.id, p_direction: a.route.dir, p_date: ngay, p_time: a.time, p_note: null });
       out.moi++;
@@ -274,6 +276,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {
+      if (skipGroups.has(`${t.route_id}|${t.direction}`)) continue;
       const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
       if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến: khóa, không hủy)`); continue; }
       try {

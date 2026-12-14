@@ -361,7 +361,7 @@ jobs:
             echo "::error::Agent phải tạo đúng một commit duy nhất trên base đã xác minh."
             exit 1
           fi
-          parent_line="$(git rev-list --parents -n 1 agent-result)"
+          parent_line="$(git rev-list --parents -n 1 refs/openhands/agent-result)"
           read -r -a parent_parts <<< "$parent_line"
           if [[ "${#parent_parts[@]}" -ne 2 ]]; then
             echo "::error::Agent commit phải có đúng một parent."

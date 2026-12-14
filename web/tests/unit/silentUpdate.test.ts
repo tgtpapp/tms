@@ -245,6 +245,8 @@ test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', ()
   const supaKey = ['sb', 'secret', 'abcdefghijklmnop'].join('_');
   assert.equal(looksSecret(jwt), true);
   assert.equal(looksSecret(supaKey), true);
+  assert.equal(looksSecret(`${'a'.repeat(200)}.${'b'.repeat(200)}.${'c'.repeat(200)}`), true);
+  assert.equal(looksSecret('ghi chú '.repeat(20_000)), false);
   assert.equal(looksSecret('password=Matkhau123'), true);
 
   const store = memoryStore();

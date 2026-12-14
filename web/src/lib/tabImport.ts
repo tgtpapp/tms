@@ -321,7 +321,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         }
       }
     }
-    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id))) {
+    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
       const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
       if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
     }

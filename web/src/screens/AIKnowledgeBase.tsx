@@ -57,7 +57,15 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     setBusy(false);
   }
 
-  async function openDocument(d: Document) {\n    setBusy(true); setError('');\n    const { data, error: err } = await supabase.from('ai_kb_documents').select('content').eq('id', d.id).maybeSingle();\n    setBusy(false);\n    if (err || !data) { setError(err?.message ?? 'Không đọc được nội dung tài liệu.'); return; }\n    setEditor({ id: d.id, code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: data.content ?? '' });\n  }\n\n  async function saveDocument(e: React.FormEvent) {
+  async function openDocument(d: Document) {
+    setBusy(true); setError('');
+    const { data, error: err } = await supabase.from('ai_kb_documents').select('content').eq('id', d.id).maybeSingle();
+    setBusy(false);
+    if (err || !data) { setError(err?.message ?? 'Không đọc được nội dung tài liệu.'); return; }
+    setEditor({ id: d.id, code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: data.content ?? '' });
+  }
+
+  async function saveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!editor || !canEdit) return;
     const d = editor;

@@ -250,11 +250,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const rows = plan.filter((p) => p.vehicle_id || p.driver1);
   if (rows.length) {
     try {
-      // p_scope: tuyến đã đọc trên Vexere. Xe / lái đang giữ chồng giờ ở chuyến khác cùng tuyến thì gỡ ra (Vexere là chuẩn)
+      // Không truyền p_scope: tuyệt đối không gỡ xe / lái khỏi chuyến khác hoặc ngày khác.
       const res = await db.rpc<{ trip_id: string; ok: boolean; error?: string }[]>('import_schedule', {
         p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
         p_src: 'Tab Vexere',
-        p_scope: [...seenRoutes],
       });
       for (const x of res) {
         const p = rows.find((a) => a.trip_id === x.trip_id);

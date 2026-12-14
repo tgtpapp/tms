@@ -57,7 +57,7 @@ $$;
 
 revoke execute on function app.vexere_seat_trip_guard() from public, anon, authenticated;
 create trigger seat_inventory_00_vexere_trip_guard
-before insert or update of trip_id, seat_label on public.seat_inventory
+before insert or update of tenant_id, trip_id, seat_label on public.seat_inventory
 for each row execute function app.vexere_seat_trip_guard();
 
 create function public.sync_vexere_day(

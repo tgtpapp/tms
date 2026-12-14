@@ -207,6 +207,12 @@ jobs:
             echo "::error::Workspace còn thay đổi chưa commit sau controller; từ chối export."
             exit 1
           fi
+          current_branch="$(git branch --show-current)"
+          if [[ "$current_branch" != "$AGENT_BRANCH" ]]; then
+            echo "::error::Controller không để lại đúng nhánh agent."
+            exit 1
+          fi
+          git branch -f "$AGENT_BRANCH" HEAD
           git bundle create "$RUNNER_TEMP/openhands-result.bundle" "refs/heads/$AGENT_BRANCH"
           test -s "$RUNNER_TEMP/openhands-result.bundle"
 

@@ -76,17 +76,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const parseWarnings = P.warn.filter((w) => !w.startsWith('Không thấy ngày trong nội dung dán'));
   if (parseWarnings.length) throw new Error(`Dữ liệu Vexere chưa đầy đủ; dừng đồng bộ để tránh cập nhật/hủy nhầm: ${parseWarnings.join(' | ')}`);
   const ngay = P.ngay || today;
+  if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
   const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
-  const keys = new Set<string>();
-  for (const it of items) {
-    const route = findRoute(it.tuyen);
-    if (!route) continue;
-    const key = `${route.id}|${route.dir}|${it.gio}`;
-    if (keys.has(key)) throw new Error(`Lịch Vexere có chuyến trùng tuyến/chiều/giờ: ${it.gio} ${it.tuyen}. Chưa ghi dữ liệu.`);
-    keys.add(key);
-  }
-  if (!items.length && !P.nHuy) return out;
+
 
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select<Route>('routes', 'id, name, name_ve', { is_active: true }),
@@ -97,6 +90,15 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   ]);
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const keys = new Set<string>();
+  for (const it of items) {
+    const route = findRoute(it.tuyen);
+    if (!route) continue;
+    const key = `${route.id}|${route.dir}|${it.gio}`;
+    if (keys.has(key)) throw new Error(`Lịch Vexere có chuyến trùng tuyến/chiều/giờ: ${it.gio} ${it.tuyen}. Chưa ghi dữ liệu.`);
+    keys.add(key);
+  }
+  if (!items.length && !P.nHuy) return out;
   const findVeh = (bks: string) => (bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null);
   const findEmp = (n: string) => {
     if (!n) return null;

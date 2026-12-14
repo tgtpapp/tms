@@ -70,8 +70,8 @@ Deno.serve(async (req) => {
       body: form,
       signal: AbortSignal.timeout(90_000),
     });
-    // Workers AI có model trả JSON (result.image base64/URL) và model trả thẳng bytes ảnh:
-    // đọc được cả hai, luôn chuẩn hoá về base64 để Canvas dùng trực tiếp.
+    // Workers AI có thể trả JSON (result.image base64/data URI) hoặc bytes ảnh trực tiếp.
+    // Không tải URL ngoài do payload cung cấp để tránh SSRF; luôn chuẩn hoá base64 cho Canvas.
     const detail = response.ok ? null : aiErrorDetail(await response.clone().json().catch(() => null));
     const image = response.ok ? await readAiImage(response) : null;
     if (!image) {

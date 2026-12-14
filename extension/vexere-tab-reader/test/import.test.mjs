@@ -115,30 +115,28 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - P: gửi phạm vi tuyến đã đọc');
 }
 
-// D. Đổi giờ: ghép chuyến TMS còn dư với giờ Vexere còn thiếu dù số lượng hai bên khác nhau.
+// D. Không có định danh ổn định: không được suy đoán đổi giờ hay chuyến mới.
 {
   const db = makeDb({ trips: [T('t_old', 'r1', 'di', '06:00', 'v2')] });
   const text = TEXT.replace('06:00', '06:30');
-  const r = await importNewTrips(text, db, '2026-12-05');
-  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'chuyến TMS được dời giờ, không hủy-thêm');
-  assert.equal(callsOf(db, 'add_extra_trip').length, 2, 'hai chuyến dư phía Vexere được tạo mới');
-  assert.equal(rowOf(db, 't_old').depart_at, '2026-12-05T06:30:00+07:00');
-  assert.equal(r.doi_gio, 1);
-  assert.equal(r.moi, 2);
-  console.log('ok - D: đổi giờ khi số lượng hai phía khác nhau');
+  await assert.rejects(
+    () => importNewTrips(text, db, '2026-12-05'),
+    /Không xác định được danh tính chuyến/i,
+  );
+  assert.equal(db.calls.length, 0, 'phải dừng trước mọi thao tác ghi');
+  console.log('ok - D: không ghép chuyến bằng giờ gần nhất');
 }
 
-// D2. Một chuyến TMS có hai giờ VeXeRe gần như nhau: không tự ghép, không thêm/hủy.
+// D2. Hai chuyến gần giờ nhau: cũng phải fail-closed, không chọn chuyến gần nhất.
 {
   const ambiguousText = TEXT.replace('06:00', '05:30').replace('07:00', '06:30');
   const db = makeDb({ trips: [T('t_amb', 'r1', 'di', '06:00', 'v2')] });
-  const r = await importNewTrips(ambiguousText, db, '2026-12-05');
-  assert.equal(callsOf(db, 'import_schedule').length, 0, 'không đổi giờ hoặc xếp xe khi ghép mơ hồ');
-  assert.equal(callsOf(db, 'add_extra_trip').length, 0, 'không tạo trùng chuyến khi giờ ghép mơ hồ');
-  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'không hủy chuyến khi giờ ghép mơ hồ');
-  assert.ok(r.can_sua.some((x) => x.includes('nhiều khả năng ghép')));
-  assert.ok(r.khong_khop.some((x) => x.includes('nhiều chuyến TMS')));
-  console.log('ok - D2: ghép mơ hồ thì giữ nguyên để đối chiếu thủ công');
+  await assert.rejects(
+    () => importNewTrips(ambiguousText, db, '2026-12-05'),
+    /Không xác định được danh tính chuyến/i,
+  );
+  assert.equal(db.calls.length, 0, 'không đổi giờ, thêm hoặc hủy khi danh tính không rõ');
+  console.log('ok - D2: chuyến gần giờ nhưng không có ID thì dừng');
 }
 
 // E. Chuyến đã hủy tự động mà Vexere lại có: mở lại, xếp xe / lái theo Vexere
@@ -280,7 +278,7 @@ console.log('Đạt 13/13 ca (import)');
   console.log('ok - X: thiếu mapping xe không chặn đồng bộ lịch/hủy chuyến đã mất');
 }
 
-// Y. Tuyến Vexere chưa ánh xạ không chặn các tuyến hợp lệ; không được tự gán nhầm tuyến đó.
+// Y. Tuyến chưa ánh xạ phải chặn toàn bộ ngày trước mọi thao tác ghi.
 {
   const mixedRoutes = `${TEXT}
 Tuyến chưa cấu hình - Bến chưa cấu hình
@@ -296,11 +294,12 @@ Ngô Huỳnh Anh
 Đã xuất bến
 AUTO`;
   const db = makeDb({ trips: [T('t_old', 'r1', 'di', '11:00', 'v2')] });
-  const r = await importNewTrips(mixedRoutes, db, '2026-12-05');
-  assert.ok(r.khong_khop.some((x) => x.includes('Tuyến chưa cấu hình')));
-  assert.equal(callsOf(db, 'add_extra_trip').length, 3, 'các chuyến thuộc tuyến hợp lệ vẫn được xử lý');
-  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'snapshot có tuyến chưa ánh xạ thì không hủy chuyến nào');
-  console.log('ok - Y: tuyến chưa ánh xạ không chặn tuyến hợp lệ');
+  await assert.rejects(
+    () => importNewTrips(mixedRoutes, db, '2026-12-05'),
+    /chưa ánh xạ trong TMS/i,
+  );
+  assert.equal(db.calls.length, 0, 'không được đồng bộ một phần các tuyến hợp lệ');
+  console.log('ok - Y: tuyến chưa ánh xạ chặn toàn bộ ngày');
 }
 
 

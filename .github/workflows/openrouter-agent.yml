@@ -1,0 +1,121 @@
+name: OpenRouter OpenHands Coding Agent
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "GitHub Issue cần agent thực hiện"
+        required: true
+        type: number
+      additional_instructions:
+        description: "Yêu cầu bổ sung (không bắt buộc)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: openrouter-agent
+
+  cancel-in-progress: false
+
+jobs:
+  coding-agent:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request == null &&
+       github.event.comment.body == '/openrouter' &&
+       (github.event.comment.author_association == 'OWNER' ||
+        github.event.comment.author_association == 'MEMBER'))
+    name: OpenHands coding agent (OpenRouter Free)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout repository without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Prepare task from GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional_instructions }}
+        run: |
+          set -euo pipefail
+          issue_json="$(gh issue view "$ISSUE_NUMBER" --json title,body,state)"
+          printf '%s' "$issue_json" > "$RUNNER_TEMP/openhands-issue.json"
+          python3 - "$RUNNER_TEMP/openhands-task.md" "$RUNNER_TEMP/openhands-issue.json" <<'PY'
+          import json, os, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          issue = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          if issue.get("state") != "OPEN":
+              raise SystemExit("Chỉ nhận Issue đang mở.")
+          extra = os.environ.get("ADDITIONAL_INSTRUCTIONS", "").strip()
+          body = "## " + issue["title"] + "\n\n" + (issue.get("body") or "") + "\n"
+          if extra:
+              body += f"\n## Yêu cầu bổ sung của chủ dự án\n{extra}\n"
+          path.write_text(body, encoding="utf-8")
+          print(f"Đã nạp nội dung Issue: {issue['title']}")
+          PY
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test agent safety policy
+        run: python .github/scripts/test_openrouter_agent.py
+
+      - name: Install OpenHands SDK and tools
+        run: |
+          python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools
+
+      - name: Run OpenHands with OpenRouter Free Models Router
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENHANDS_MODEL: openrouter/openrouter/free
+          AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+        run: python .github/scripts/openrouter_agent.py
+
+      - name: Verify application code
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run test:unit --if-present
+
+      - name: Publish Draft Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          ISSUE_TITLE="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
+          ISSUE_TITLE="${ISSUE_TITLE:0:180}"
+          git push origin "HEAD:refs/heads/$AGENT_BRANCH"
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+Tự động thực hiện bởi OpenHands + OpenRouter Free Models Router.
+
+- Issue: #$ISSUE_NUMBER
+- Router: openrouter/free (chỉ router miễn phí; không cấu hình model fallback trả phí).
+- Agent không được cấp GitHub token trong lúc đọc/sửa code.
+- CI và ChatGPT review độc lập trước khi xem xét merge.
+- Không tự merge hoặc deploy.
+EOF
+          gh pr create \
+            --draft \
+            --base main \
+            --head "$AGENT_BRANCH" \
+            --title "OpenHands Agent: #$ISSUE_NUMBER - $ISSUE_TITLE" \
+            --body-file "$RUNNER_TEMP/pr-body.md"

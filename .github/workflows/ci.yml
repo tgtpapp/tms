@@ -62,6 +62,11 @@ jobs:
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
+      - name: Kiểm tra OpenRouter agent và single-file helper
+        run: |
+          python3 -m py_compile .github/scripts/openrouter_agent.py .github/scripts/openrouter_fix.py .github/scripts/test_openrouter_agent.py .github/scripts/test_openrouter_fix.py
+          python3 .github/scripts/test_openrouter_agent.py
+          python3 .github/scripts/test_openrouter_fix.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22

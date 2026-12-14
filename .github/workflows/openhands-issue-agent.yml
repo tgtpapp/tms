@@ -120,7 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_PR_NUMBER: ${{ steps.prepare.outputs.target_pr_number }}
           ACTOR_LOGIN: ${{ github.actor }}
-          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association || github.event.issue.author_association || 'NONE' }}
         run: |
           set -euo pipefail
           if [[ -z "$TARGET_PR_NUMBER" ]]; then
@@ -142,7 +142,8 @@ jobs:
               raise SystemExit("Chỉ được cập nhật PR đang mở và ở trạng thái Draft.")
           if pr.get("baseRefName") != "main" or head_owner != owner:
               raise SystemExit("PR đích phải cùng repository và có base là main.")
-          if association != "OWNER" and pr_author != actor:
+          actor_is_repo_owner = actor == owner
+          if association != "OWNER" and not actor_is_repo_owner and pr_author != actor:
               raise SystemExit("Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích.")
           branch = pr.get("headRefName") or ""
           head_sha = pr.get("headRefOid") or ""
@@ -199,7 +200,7 @@ jobs:
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
           TARGET_PR_NUMBER: ${{ steps.prepare.outputs.target_pr_number }}
           ACTOR_LOGIN: ${{ github.actor }}
-          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association || github.event.issue.author_association || 'NONE' }}
           TARGET_BRANCH: ${{ steps.target.outputs.target_branch }}
           TARGET_HEAD_SHA: ${{ steps.target.outputs.target_head_sha }}
           BASE_REF: ${{ steps.target.outputs.base_ref }}
@@ -219,7 +220,7 @@ jobs:
               echo "::error::PR đích đã thay đổi trạng thái/nhánh; từ chối push."
               exit 1
             fi
-            if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$pr_author" != "$ACTOR_LOGIN" ]]; then
+            if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$ACTOR_LOGIN" != "$REPOSITORY_OWNER" && "$pr_author" != "$ACTOR_LOGIN" ]]; then
               echo "::error::Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích."
               exit 1
             fi

@@ -66,7 +66,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
-  const canCoLich = P.items.length > 0 || (P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0);
+  const canCoLich = P.items.length > 0;
   if (!canCoLich) {
     const mau = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
@@ -133,14 +133,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm
   // chặn các tuyến hợp lệ khác và tuyệt đối không bị dùng để hủy chuyến TMS.
   const unknownRoutes = new Set<string>();
-  for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
+  for (const name of items.map((x) => x.tuyen)) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
   if (unknownRoutes.size) {
     throw new Error(`Có tuyến VeXeRe chưa ánh xạ trong TMS: ${[...unknownRoutes].join(', ')}. Dừng toàn bộ lượt đồng bộ ngày ${ngay} trước khi ghi bất kỳ dữ liệu nào.`);
   }
   const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
-  for (const name of P.routeNames ?? []) {
+  for (const name of items.map((x) => x.tuyen)) {
     const route = findRoute(name);
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }

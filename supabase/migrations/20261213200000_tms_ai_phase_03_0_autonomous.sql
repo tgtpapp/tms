@@ -134,7 +134,7 @@ create trigger ai_ops_alerts_guard before update on public.ai_ops_alerts
 -- ---------------------------------------------------------------------
 create table public.ai_ops_runs (
   id           uuid primary key default gen_random_uuid(),
-  tenant_id    uuid not null,
+  tenant_id    uuid not null references public.tenants (id) on delete restrict,
   started_at   timestamptz not null default now(),
   finished_at  timestamptz,
   triggered_by uuid,
@@ -404,18 +404,25 @@ begin
     -- của PHIÊN, sai khi giám sát chạy cho nhà xe khác hoặc chạy nền.
     return query
       with lan_cuoi as (
-        select r.tenant_id, r.vehicle_id, r.repaired_on, r.odo_km, r.code,
-               row_number() over (partition by r.tenant_id, r.vehicle_id
-                                  order by r.repaired_on desc, r.created_at desc) as rn
-          from public.repair_orders r
-         where r.tenant_id = p_tenant and r.kind = 'bao_duong'
+        -- Bắt đầu từ toàn bộ xe đang hoạt động, LEFT JOIN để không bỏ sót xe
+        -- chưa từng có phiếu bảo dưỡng; với xe đó, tính km từ đầu dữ liệu.
+        select v.tenant_id, v.id as vehicle_id, r.repaired_on, r.odo_km, r.code,
+               row_number() over (partition by v.tenant_id, v.id
+                                  order by r.repaired_on desc nulls last,
+                                           r.created_at desc nulls last) as rn
+          from public.vehicles v
+          left join public.repair_orders r
+                 on r.tenant_id = v.tenant_id and r.vehicle_id = v.id
+                and r.kind = 'bao_duong'
+         where v.tenant_id = p_tenant and v.is_active and v.retired_on is null
       ),
       km_da_chay as (
         select k.vehicle_id, sum(k.km) as km
           from public.vehicle_km k
           join lan_cuoi l on l.tenant_id = k.tenant_id and l.vehicle_id = k.vehicle_id
                          and l.rn = 1
-         where k.tenant_id = p_tenant and k.run_date > l.repaired_on
+         where k.tenant_id = p_tenant
+           and (l.repaired_on is null or k.run_date > l.repaired_on)
          group by k.vehicle_id
       )
       select 'vehicle'::text, v.id,

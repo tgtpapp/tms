@@ -87,7 +87,7 @@ function parseVexere(txt) {
   const routes = Object.keys(cnt).length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy: out.length - items.length };
+  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy: out.length - items.length, routeNames: Object.keys(hdr) };
 }
 
 // src/lib/routes.ts
@@ -117,14 +117,18 @@ var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { t
 async function importNewTrips(text, db, today, tuyChon = {}) {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
-  if (!P.items.length) {
+  const canCoLich = P.items.length > 0 || P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0;
+  if (!canCoLich) {
     const mau = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
-    throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
+    throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. [Đã đọc: ${mau || "trống"}]`);
   }
+  const parseWarnings = P.warn.filter((w) => !w.startsWith("Không thấy ngày trong nội dung dán"));
+  if (parseWarnings.length) throw new Error(`Dữ liệu Vexere chưa đầy đủ; dừng đồng bộ để tránh cập nhật/hủy nhầm: ${parseWarnings.join(" | ")}`);
   const ngay = P.ngay || today;
+  if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
   const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
-  if (!items.length) return out;
+
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
     db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
@@ -134,6 +138,15 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   ]);
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const keys = new Set();
+  for (const it of items) {
+    const route = findRoute(it.tuyen);
+    if (!route) continue;
+    const key = `${route.id}|${route.dir}|${it.gio}`;
+    if (keys.has(key)) throw new Error(`Lịch Vexere có chuyến trùng tuyến/chiều/giờ: ${it.gio} ${it.tuyen}. Chưa ghi dữ liệu.`);
+    keys.add(key);
+  }
+  if (!items.length && !P.nHuy) return out;
   const findVeh = (bks) => bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null;
   const findEmp = (n) => {
     if (!n) return null;
@@ -152,6 +165,11 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     return coVeCache.get(tripId);
   };
   const seenRoutes = /* @__PURE__ */ new Set();
+  for (const name of P.routeNames ?? []) {
+    const route = findRoute(name);
+    if (route) seenRoutes.add(route.id);
+    else out.khong_khop.push(`Tuyến ${name}: chưa có trong app`);
+  }
   const matched = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];

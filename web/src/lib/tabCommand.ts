@@ -42,9 +42,8 @@ const TZ = 'Asia/Ho_Chi_Minh';
 const homNayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 
 /** Ngày được nhắc trong câu lệnh: "hôm nay", "mai" hoặc dd/mm (có thể kèm /yyyy). Trả về yyyy-mm-dd, hoặc null nếu không nhắc ngày. */
-export function ngayTrongCau(text: string): string | null {
+export function ngayTrongCau(text: string, hom = homNayIso()): string | null {
   const t = bo_dau(text);
-  const hom = homNayIso();
   if (/\bhom nay\b/.test(t)) return hom;
   if (/\bmai\b/.test(t)) {
     const [y, m, d] = hom.split('-').map(Number);
@@ -60,8 +59,7 @@ export function ngayTrongCau(text: string): string | null {
     return dt.getUTCDate() === d && dt.getUTCMonth() === mo - 1 ? iso : null;
   };
   let iso = kiemTra(y);
-  // Không ghi năm: ngày đã qua của năm nay thì hiểu là năm sau
-  if (iso && !x[3] && iso < hom) { y += 1; iso = kiemTra(y); }
+  // Không ghi năm: luôn hiểu trong năm hiện tại; không tự suy đoán sang năm sau.
   return iso;
 }
 

@@ -120,12 +120,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const canCoLich = P.items.length > 0 || P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0;
   if (!canCoLich) {
     const mau = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
-    throw new Error(`Kh\\xF4ng nh\\u1EADn ra l\\u1ECBch Vexere trong n\\u1ED9i dung \\u0111\\u1ECDc \\u0111\\u01B0\\u1EE3c. M\\u1EDF \\u0111\\xFAng trang \\u0110i\\u1EC1u h\\xE0nh xe r\\u1ED3i th\\u1EED l\\u1EA1i. [\\u0110\\xE3 \\u0111\\u1ECDc: ${mau || "tr\\u1ED1ng"}]`);
+    throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
   }
-  const parseWarnings = P.warn.filter((w) => !w.startsWith("Kh\\xF4ng th\\u1EA5y ng\\xE0y trong n\\u1ED9i dung d\\xE1n"));
-  if (parseWarnings.length) throw new Error(`D\\u1EEF li\\u1EC7u Vexere ch\\u01B0a \\u0111\\u1EA7y \\u0111\\u1EE7; d\\u1EEBng \\u0111\\u1ED3ng b\\u1ED9 \\u0111\\u1EC3 tr\\xE1nh c\\u1EADp nh\\u1EADt/h\\u1EE7y nh\\u1EA7m: ${parseWarnings.join(" | ")}`);
+  const parseWarnings = P.warn.filter((w) => !w.startsWith("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n"));
+  if (parseWarnings.length) throw new Error(`D\u1EEF li\u1EC7u Vexere ch\u01B0a \u0111\u1EA7y \u0111\u1EE7; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh c\u1EADp nh\u1EADt/h\u1EE7y nh\u1EA7m: ${parseWarnings.join(" | ")}`);
   const ngay = P.ngay || today;
-  if (P.ngay && P.ngay !== today) throw new Error(`Ng\\xE0y Vexere ${P.ngay} kh\\xF4ng kh\\u1EDBp ng\\xE0y y\\xEAu c\\u1EA7u ${today}.`);
+  if (P.ngay && P.ngay !== today) throw new Error(`Ng\xE0y Vexere ${P.ngay} kh\xF4ng kh\u1EDBp ng\xE0y y\xEAu c\u1EA7u ${today}.`);
   const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
 
@@ -143,7 +143,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const route = findRoute(it.tuyen);
     if (!route) continue;
     const key = `${route.id}|${route.dir}|${it.gio}`;
-    if (keys.has(key)) throw new Error(`L\\u1ECBch Vexere c\\xF3 chuy\\u1EBFn tr\\xF9ng tuy\\u1EBFn/chi\\u1EC1u/gi\\u1EDD: ${it.gio} ${it.tuyen}. Ch\\u01B0a ghi d\\u1EEF li\\u1EC7u.`);
+    if (keys.has(key)) throw new Error(`L\u1ECBch Vexere c\xF3 chuy\u1EBFn tr\xF9ng tuy\u1EBFn/chi\u1EC1u/gi\u1EDD: ${it.gio} ${it.tuyen}. Ch\u01B0a ghi d\u1EEF li\u1EC7u.`);
     keys.add(key);
   }
   if (!items.length && !P.nHuy) return out;
@@ -168,7 +168,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
     if (route) seenRoutes.add(route.id);
-    else out.khong_khop.push(`Tuy\\u1EBFn ${name}: ch\\u01B0a c\\xF3 trong app`);
+    else out.khong_khop.push(`Tuy\u1EBFn ${name}: ch\u01B0a c\xF3 trong app`);
   }
   const matched = /* @__PURE__ */ new Set();
   const hits = [];

@@ -210,6 +210,21 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   const plan: PlanRow[] = [];
 
+  // Không tự hồi sinh chuyến đã xuất bến hoặc còn vé nhưng đang mang trạng thái hủy:
+  // giữ nguyên lịch sử/vé; các chuyến đang mở vẫn được VeXeRe cập nhật theo nguồn chuẩn.
+  const reopenEligible: typeof reopens = [];
+  for (const r of reopens) {
+    if (r.trip.departed_at) {
+      out.can_sua.push(`${r.label} (đã xuất bến, không tự mở lại lịch sử)`);
+      continue;
+    }
+    if (await coVe(r.trip.id)) {
+      out.giu_ve.push(r.label);
+      continue;
+    }
+    reopenEligible.push(r);
+  }
+
   // Bước 3: chuyến đang mở khớp chính xác tuyến/chiều/giờ; cập nhật xe/lái khi đã ánh xạ duy nhất.
   // Nếu đổi xe mà chuyến có vé, preflight đã dừng toàn bộ ngày để bảo vệ sơ đồ ghế và vé.
   for (const h of hits) {
@@ -223,8 +238,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
 
   // Chuẩn bị toàn bộ thao tác; không ghi từng RPC riêng lẻ.
-  const reopenIds = reopens.map((r) => r.trip.id);
-  for (const r of reopens) {
+  const reopenIds = reopenEligible.map((r) => r.trip.id);
+  for (const r of reopenEligible) {
     if (r.veh || r.drv) {
       plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: 'mo_lai', overwrite: false });
     }

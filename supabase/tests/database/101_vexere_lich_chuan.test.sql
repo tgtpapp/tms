@@ -143,6 +143,19 @@ select is(to_char((select depart_at from public.trips where id = (select v from 
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+-- Trigger SECURITY DEFINER phải chặn tenant giả mạo trước khi khóa/đọc chuyến A.
+select throws_ok(format(
+  'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',
+  (select v from t.ids where k = 'A'),
+  '77777777-7777-7777-7777-777777777777',
+  (select v from t.ids where k = 'T16'),
+  'A1',
+  '77777777-7777-7777-7777-777777777778',
+  '77777777-7777-7777-7777-777777777779',
+  'giu',
+  '00000000-0000-0000-0000-0000000000c1'
+), '42501', null, 'Trigger từ chối tenant_id giả mạo trước khi truy cập chuyến nhà xe A');
+
 select throws_ok(format('select public.import_schedule(%L, %L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T16'), 'vehicle_id', null, 'driver1', null)),
     'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[]),

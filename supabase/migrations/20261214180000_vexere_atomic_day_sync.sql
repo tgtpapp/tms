@@ -63,7 +63,7 @@ begin
     where not exists (
       select 1 from public.trips t
       where t.id = id and t.tenant_id = v_tid
-        and t.service_date = p_service_date and t.status = 'huy'
+        and t.service_date = p_service_date and t.status = 'huy' and t.departed_at is null
     )
   ) then
     raise exception 'Có chuyến mở lại không thuộc ngày yêu cầu hoặc không ở trạng thái đã hủy' using errcode = 'P0002';
@@ -112,6 +112,7 @@ begin
          where t.id = (e ->> 'trip_id')::uuid
            and t.tenant_id = v_tid and t.service_date = p_service_date
            and (t.status = 'mo' or t.id = any(v_reopen))
+           and (t.departed_at is null or t.edit_unlocked_at is not null)
        )
   ) then
     raise exception 'Dòng xếp xe/lái chứa chuyến không thuộc đúng ngày hoặc không hợp lệ' using errcode = 'P0002';

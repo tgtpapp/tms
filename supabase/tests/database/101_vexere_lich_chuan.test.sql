@@ -35,14 +35,17 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok($$ insert into public.stops (code, name, kind) values ('HN', 'BX Hố Nai', 'ben_xe'), ('VT', 'BX Vũng Tàu', 'ben_xe') $$, 'Điểm dừng');
 select lives_ok($$ insert into public.routes (code, name, distance_km) values ('HN-VT', 'Hố Nai – Vũng Tàu', 110) $$, 'Tuyến');
-select lives_ok($$ insert into public.vehicle_types (code, name, reg_seats, reg_berths) values ('G29', 'Ghế 29', 29, 0) $$, 'Loại xe');
-select lives_ok($$ insert into public.vehicles (id, plate, vehicle_type_id, manufacture_year) values
+select lives_ok($test$ insert into public.vehicle_types (code, name, reg_seats, reg_berths) values ('G29', 'Ghế 29', 29, 0), ('G16', 'Ghế 16', 16, 0) $test$, 'Hai loại xe');
+select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, manufacture_year) values
   ('66666666-6666-6666-6666-666666666661', '51B-111.11', (select id from public.vehicle_types where code = 'G29'), 2020),
-  ('66666666-6666-6666-6666-666666666662', '51B-222.22', (select id from public.vehicle_types where code = 'G29'), 2020) $$, 'Hai xe');
+  ('66666666-6666-6666-6666-666666666662', '51B-222.22', (select id from public.vehicle_types where code = 'G29'), 2020),
+  ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
+  ('66666666-6666-6666-6666-666666666664', '51B-444.44', (select id from public.vehicle_types where code = 'G16'), 2020) $test$, 'Bốn xe');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333331', '{"full_name": "Lái Một", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 1');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 2');
 insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', '33333333-3333-3333-3333-333333333332'),
-                         ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662');
+                         ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),
+                         ('X3', '66666666-6666-6666-6666-666666666663'), ('X4', '66666666-6666-6666-6666-666666666664');
 insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
 
 -- Hai chuyến trong ngày: 06:00 và 16:00
@@ -247,35 +250,40 @@ select throws_ok(format(
   '{}'::uuid[]
 ), '22023', null, 'RPC từ chối hai chuyến mới trùng tuyến/chiều/ngày/giờ trong payload');
 
--- ---------------------------------------------------------------- 6) RPC atomic không được sửa phân công của chuyến đã xuất bến chưa mở khóa.
+-- ---------------------------------------------------------------- 6) Đồng bộ VeXeRe được cập nhật xe/lái cho chuyến đã xuất bến, giữ nguyên trạng thái lịch sử.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T6'),
-    'vehicle_id', (select v from t.ids where k = 'X2'),
+    'vehicle_id', (select v from t.ids where k = 'X3'),
     'driver1', (select v from t.ids where k = 'D2')
   )),
   '{}'::uuid[]
-), 'P0002', null, 'RPC atomic chặn đổi xe/lái chuyến đã xuất bến chưa mở khóa');
+), 'RPC atomic cho phép VeXeRe cập nhật xe/lái của chuyến đã xuất bến');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
-  (select v from t.ids where k = 'X1'), 'Chuyến đã xuất bến giữ nguyên xe sau khi RPC bị chặn');
+  (select v from t.ids where k = 'X3'), 'Chuyến đã xuất bến nhận xe mới theo VeXeRe');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1'),
-  (select v from t.ids where k = 'D1'), 'Chuyến đã xuất bến giữ nguyên lái xe sau khi RPC bị chặn');
+  (select v from t.ids where k = 'D2'), 'Chuyến đã xuất bến nhận lái xe mới theo VeXeRe');
 
 
--- ---------------------------------------------------------------- 7) Khóa vé đồng thời với đồng bộ: vé đang hiệu lực chặn đổi xe; chuyến đã hủy không nhận vé mới.
+-- ---------------------------------------------------------------- 7) Vé hiện hữu được giữ nguyên; đổi xe cùng loại/sơ đồ ghế tương thích vẫn được phép.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($$ select public.set_seat_layout(
+select lives_ok($test$ select public.set_seat_layout(
   (select id from public.vehicle_types where code = 'G29'),
   1, 1,
   '[{"label":"A1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb
-) $$, 'Tạo sơ đồ ghế kiểm thử A1');
+) $test$, 'Tạo sơ đồ ghế kiểm thử A1');
+select lives_ok($test$ select public.set_seat_layout(
+  (select id from public.vehicle_types where code = 'G16'),
+  1, 1,
+  '[{"label":"B1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb
+) $test$, 'Tạo sơ đồ ghế khác loại B1');
 reset role;
 
 with b as (
@@ -300,7 +308,7 @@ values (
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
@@ -311,10 +319,32 @@ select throws_ok(format(
     'driver1', null
   )),
   '{}'::uuid[]
-), '23514', null, 'DB chặn đổi xe nếu có vé hiệu lực dù preflight client đã cũ');
+), 'DB cho phép đổi xe cùng sơ đồ ghế khi chuyến có vé hiệu lực');
+reset role;
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
+  1, 'Vé giữ chỗ và trạng thái vé không bị sửa khi đổi xe tương thích');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select v from t.ids where k = 'X1'), 'Xe T16 đổi theo VeXeRe vì sơ đồ ghế tương thích');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'vehicle_id', (select v from t.ids where k = 'X4'),
+    'driver1', null
+  )),
+  '{}'::uuid[]
+), '23514', null, 'RPC rollback toàn ngày khi trigger chặn xe mới có sơ đồ ghế không tương thích với vé hiện hữu');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  (select v from t.ids where k = 'X2'), 'Vé hiện hữu được bảo toàn, xe T16 không bị đổi');
+  (select v from t.ids where k = 'X1'), 'Đổi xe không tương thích bị rollback, xe cũ vẫn giữ nguyên');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
+  1, 'Vé vẫn nguyên vẹn sau khi từ chối xe không tương thích');
 
 select throws_ok(format(
   'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',

@@ -66,7 +66,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
-  const canCoLich = P.items.length > 0 || (P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0);
+  const canCoLich = P.items.length > 0 || (P.kind === 'vexere' && P.routeNames.length > 0);
   if (!canCoLich) {
     const mau = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
@@ -88,9 +88,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
   ]);
   // Một truy vấn IN lấy tổ lái của đúng các chuyến thuộc ngày đang đồng bộ.
-  const crew = trips.length
-    ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: trips.map((t) => t.id), role: 'lai_xe_1', active: true })
-    : [];
+  // Giữ adapter REST của tiện ích 1.2.37 tương thích: RLS tenant giới hạn dữ liệu nhà xe hiện tại.
+  const crew = await db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true });
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -105,7 +104,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (keys.has(key)) throw new Error(`Lịch Vexere có chuyến trùng tuyến/chiều/giờ: ${it.gio} ${it.tuyen}. Chưa ghi dữ liệu.`);
     keys.add(key);
   }
-  if (!items.length && !P.nHuy) return out;
+  if (!items.length && !P.nHuy && !P.routeNames.length) return out;
   const findVeh = (bks: string) => {
     if (!bks) return null;
     const matches = vehicles.filter((v) => plateKey(v.plate) === plateKey(bks));
@@ -120,7 +119,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId: string, d: Dir) => dirName(routes.find((x) => x.id === routeId), d);
 
-  // Chuyến có vé giữ / đặt / đã thanh toán: không đổi, không hủy
+  // Vé hiện hữu được giữ nguyên; dữ liệu lịch VeXeRe vẫn được phép cập nhật chuyến.
   const coVeCache = new Map<string, boolean>();
   const coVe = async (tripId: string) => {
     if (!coVeCache.has(tripId)) {
@@ -133,14 +132,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm
   // chặn các tuyến hợp lệ khác và tuyệt đối không bị dùng để hủy chuyến TMS.
   const unknownRoutes = new Set<string>();
-  for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
+  for (const name of [...P.routeNames, ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
   if (unknownRoutes.size) {
     throw new Error(`Có tuyến VeXeRe chưa ánh xạ trong TMS: ${[...unknownRoutes].join(', ')}. Dừng toàn bộ lượt đồng bộ ngày ${ngay} trước khi ghi bất kỳ dữ liệu nào.`);
   }
-  const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
-  for (const name of P.routeNames ?? []) {
+  const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc, kể cả tuyến chỉ còn chuyến hủy
+  for (const name of [...P.routeNames, ...items.map((x) => x.tuyen)]) {
     const route = findRoute(name);
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
@@ -194,38 +193,38 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
 
-  // Preflight vé và lịch sử trước BẤT KỲ thao tác ghi nào.
-  // Không đổi xe của chuyến có vé vì có thể làm sai sơ đồ ghế; không hủy/mở lại chuyến có vé.
-  for (const h of hits) {
-    const currentDriver = lai1(h.trip.id);
-    const nextVehicle = h.veh ?? h.trip.vehicle_id;
-    const nextDriver = h.drv ?? currentDriver;
-    const assignmentChanged = nextVehicle !== h.trip.vehicle_id || nextDriver !== currentDriver;
-    if (assignmentChanged && h.trip.departed_at && !h.trip.edit_unlocked_at) {
-      throw new Error(`Chuyến ${h.label} đã xuất bến và chưa được mở khóa. Không tự đổi xe/lái hoặc sửa lịch sử; dừng toàn bộ ngày.`);
-    }
-    if (h.veh && h.veh !== h.trip.vehicle_id && await coVe(h.trip.id)) {
-      throw new Error(`Chuyến ${h.label} đang có vé; không tự đổi xe làm thay đổi sơ đồ ghế. Giữ nguyên vé và dừng toàn bộ ngày để xử lý thủ công.`);
-    }
-  }
-  for (const r of reopens) {
-    if (r.trip.departed_at) {
-      throw new Error(`Chuyến ${r.label} đã xuất bến; không tự mở lại chuyến lịch sử. Dừng toàn bộ ngày.`);
-    }
-    if (await coVe(r.trip.id)) {
-      throw new Error(`Chuyến ${r.label} đã hủy nhưng còn vé. Không tự mở lại hoặc thay đổi vé; dừng toàn bộ ngày.`);
-    }
-  }
-  const missing = huyChuyenCon
+  // VeXeRe là nguồn lịch chuẩn. Không dùng trạng thái xuất bến hoặc vé để chặn cập nhật xe/lái;
+  // bản ghi seat_inventory không bị sửa/xóa trong luồng đồng bộ này.
+  // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
+  const missingCandidates = huyChuyenCon
     ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id))
     : [];
-  for (const t of missing) {
+  const missing: Trip[] = [];
+  for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) throw new Error(`Chuyến ${label} đã xuất bến nhưng không còn trong snapshot VeXeRe. Dừng toàn bộ ngày, không tự hủy lịch sử.`);
-    if (await coVe(t.id)) throw new Error(`Chuyến ${label} không còn trong VeXeRe. Giữ nguyên vé và dừng toàn bộ ngày.`);
+    if (t.departed_at) { out.can_sua.push(`${label} (không còn trên VeXeRe nhưng đã xuất bến; giữ lịch sử)`); continue; }
+    if (await coVe(t.id)) { out.giu_ve.push(label); continue; }
+    missing.push(t);
   }
 
   const plan: PlanRow[] = [];
+
+  // Không tự hồi sinh chuyến đã xuất bến hoặc còn vé nhưng đang mang trạng thái hủy:
+  // giữ nguyên lịch sử/vé; các chuyến đang mở vẫn được VeXeRe cập nhật theo nguồn chuẩn.
+  const reopenEligible: typeof reopens = [];
+  const protectedReopenKeys = new Set<string>();
+  for (const r of reopens) {
+    if (r.trip.departed_at) {
+      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
+      out.can_sua.push(`${r.label} (đã xuất bến, không tự mở lại lịch sử)`);
+      continue;
+    }
+    if (await coVe(r.trip.id)) {
+      out.giu_ve.push(r.label);
+      continue;
+    }
+    reopenEligible.push(r);
+  }
 
   // Bước 3: chuyến đang mở khớp chính xác tuyến/chiều/giờ; cập nhật xe/lái khi đã ánh xạ duy nhất.
   // Nếu đổi xe mà chuyến có vé, preflight đã dừng toàn bộ ngày để bảo vệ sơ đồ ghế và vé.
@@ -240,8 +239,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
 
   // Chuẩn bị toàn bộ thao tác; không ghi từng RPC riêng lẻ.
-  const reopenIds = reopens.map((r) => r.trip.id);
-  for (const r of reopens) {
+  const reopenIds = reopenEligible.map((r) => r.trip.id);
+  for (const r of reopenEligible) {
     if (r.veh || r.drv) {
       plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: 'mo_lai', overwrite: false });
     }
@@ -296,9 +295,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   try {
     const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay });
     // Một truy vấn IN đọc lại tổ lái, giới hạn trong các chuyến của ngày này.
-    const readBackCrew = readBackTrips.length
-      ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: readBackTrips.map((t) => t.id), role: 'lai_xe_1', active: true })
-      : [];
+    const readBackCrew = await db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true });
     const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {
@@ -306,6 +303,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!route || (!it.bks && !it.lai)) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
+      // Chuyến đã xuất bến nhưng VeXeRe vẫn hiển thị lại được giữ nguyên trạng thái lịch sử;
+      // không yêu cầu read-back phải có một chuyến đang mở cho khóa này.
+      if (protectedReopenKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.status === 'mo' && t.route_id === route.id
         && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {

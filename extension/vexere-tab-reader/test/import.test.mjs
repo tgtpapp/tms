@@ -127,20 +127,27 @@ const rowOf = (db, id) => {
   console.log('ok - B: cập nhật xe / lái theo Vexere khi chưa có vé');
 }
 
-// C. Có vé và VeXeRe yêu cầu đổi xe: giữ vé, fail-closed toàn bộ ngày.
+// C. Có vé: VeXeRe vẫn là nguồn chuẩn; gửi yêu cầu đổi xe qua RPC nguyên tử.
+// DB chỉ chấp nhận đổi loại xe nếu sơ đồ mới vẫn chứa các ghế đã bán; bản ghi vé không bị sửa.
 {
   const db = makeDb({ trips: [T('t8', 'r1', 'di', '08:00', 'v9')], crew: [{ trip_id: 't8', staff_id: 's2' }], tickets: { t8: ['dat'] } });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đang có vé.*dừng toàn bộ ngày/i);
-  assert.equal(db.calls.length, 0, 'không thay đổi xe hoặc dữ liệu vé');
-  console.log('ok - C: chuyến có vé không tự đổi xe');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.cap_nhat, 1);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
+  assert.equal(r.loi.length, 0);
+  console.log('ok - C: chuyến có vé gửi cập nhật theo VeXeRe, giữ nguyên vé');
 }
 
-// C2. Chuyến đã xuất bến và chưa mở khóa: không tự thay xe/lái.
+// C2. Chuyến đã xuất bến: VeXeRe vẫn được đồng bộ xe/lái trong luồng tin cậy nguyên tử.
 {
   const db = makeDb({ trips: [{ ...T('t8', 'r1', 'di', '08:00', 'v9'), departed_at: '2026-12-05T08:05:00+07:00' }], crew: [{ trip_id: 't8', staff_id: 's2' }] });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*chưa được mở khóa/i);
-  assert.equal(db.calls.length, 0, 'không sửa chuyến đã xuất bến');
-  console.log('ok - C2: chuyến đã xuất bến không bị tự đổi xe/lái');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.cap_nhat, 1);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
+  assert.equal(r.loi.length, 0);
+  console.log('ok - C2: chuyến đã xuất bến cập nhật xe/lái theo VeXeRe');
 }
 
 // M. Không có ID chuyến ổn định: đổi giờ phải dừng, không dời chuyến bằng suy đoán.
@@ -179,18 +186,20 @@ const rowOf = (db, id) => {
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
-// E3. Không mở lại chuyến đã xuất bến, kể cả trạng thái đang là hủy.
+// E3. Không tự hồi sinh chuyến đã xuất bến; giữ lịch sử và vẫn đồng bộ các chuyến còn lại.
 {
   const db = makeDb({ trips: [{ ...T('t_h', 'r1', 'di', '07:00', null, 'huy'), departed_at: '2026-12-05T07:05:00+07:00' }] });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*không tự mở lại/i);
-  assert.equal(db.calls.length, 0);
-  console.log('ok - E3: không mở lại chuyến đã xuất bến');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, []);
+  assert.ok(r.can_sua.some((x) => /đã xuất bến.*không tự mở lại lịch sử/i.test(x)));
+  assert.equal(r.loi.length, 0);
+  console.log('ok - E3: giữ lịch sử chuyến đã xuất bến, không chặn đồng bộ phần còn lại');
 }
 
 // F. Chuyến TMS dư chỉ được hủy khi snapshot tuyến đã đầy đủ và không có chuyến mới chưa định danh.
 {
-  const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
-  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null)] });
+  const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');
+  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null), T('t_match', 'r1', 'di', '08:00', 'v1')] });
   const r = await importNewTrips(cancelled, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_x']);
   assert.equal(r.huy.length, 1);

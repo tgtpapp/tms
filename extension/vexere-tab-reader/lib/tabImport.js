@@ -223,24 +223,6 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     });
   }
   for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i])) adds.splice(i, 1);
-  const khongCon = huyChuyenCon ? trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
-  for (const t of khongCon) {
-    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) {
-      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
-      continue;
-    }
-    try {
-      if (await coVe(t.id)) {
-        out.giu_ve.push(label);
-        continue;
-      }
-      await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
-      out.huy.push(label);
-    } catch (err) {
-      out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
-    }
-  }
   const plan = [];
   for (const h of hits) {
     const curV = h.trip.vehicle_id;
@@ -306,6 +288,27 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
     }
   }
+  if (huyChuyenCon && out.khong_khop.length === 0 && out.loi.length === 0) {
+    const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
+  for (const t of khongCon) {
+    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+    if (t.departed_at) {
+      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
+      continue;
+    }
+    try {
+      if (await coVe(t.id)) {
+        out.giu_ve.push(label);
+        continue;
+      }
+      await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
+      out.huy.push(label);
+    } catch (err) {
+      out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
+    }
+  }
+  }
+
   return out;
 }
 function summarizeImport(r) {

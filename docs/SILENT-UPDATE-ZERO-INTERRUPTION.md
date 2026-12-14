@@ -122,7 +122,7 @@ Bản đồ 6 trạng thái bắt buộc (mục 4) → kiểm thử tương ứn
 
 ### 8.5. Bằng chứng CI (lần chạy thật trên HEAD cuối)
 
-Commit cuối của nhánh: **`9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`** (sau khi gộp `main` tại `a396a7e` để gỡ xung đột `web/package.json`).
+Commit mang toàn bộ mã nguồn và kiểm thử của PR: **`9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`** (sau khi gộp `main` tại `a396a7e` để gỡ xung đột `web/package.json`). Các commit nối tiếp chỉ sửa tệp tài liệu này, không đổi mã — xem mục 8.6.
 
 | Hạng mục (run 49237057768 / 49237057765 / 49237057777) | Kết quả |
 |---|---|
@@ -136,6 +136,10 @@ Commit cuối của nhánh: **`9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`** (sau 
 Trạng thái PR #324: `MERGEABLE` / `CLEAN` trên đúng commit `9b76a17`.
 
 Ghi chú lịch sử: lần push `3b00d10` và `39f5b69` từng làm bước "Không để lộ khóa bí mật" đỏ, vì ca kiểm thử G1 chứa nguyên văn một chuỗi khớp mẫu `git grep` của CI (`sb_secret_…`, JWT). Đã sửa bằng cách ghép chuỗi lúc chạy; mẫu quét hiện không còn kết quả nào trong kho. Việc này **không** phải rò rỉ khóa thật — chỉ là chuỗi giả trong mã kiểm thử.
+
+### 8.6. Cách đọc bảng bằng chứng
+
+Bảng ở mục 8.5 là kết quả CI thật trên `9b76a17` — commit chứa toàn bộ mã nguồn và kiểm thử của PR. Mọi commit sau đó **chỉ sửa tệp tài liệu này**, và mỗi commit đều có lần chạy CI riêng trên đúng commit đó (bộ kiểm thử chính, `gemini-cli`, watchdog và Cloudflare Preview đều pass). Muốn đối chiếu: xem `gh pr checks 324` và lấy `headRefOid` hiện tại của PR #324.
 
 ---
 

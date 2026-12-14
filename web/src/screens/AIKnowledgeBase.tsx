@@ -19,7 +19,7 @@ const TRUST: Record<Document['trust'], string> = {
 const STATUS: Record<Document['status'], string> = { nhap: 'Bản nháp', hieu_luc: 'Đang hiệu lực', luu_tru: 'Đã lưu trữ' };
 
 export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
-  const canRead = !!perms?.hasAnywhere('ai.kb.read');
+  const canRead = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
   const canEdit = !!perms?.hasAnywhere('ai.kb.edit');
   const [categories, setCategories] = useState<Category[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -57,7 +57,7 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     setBusy(false);
   }
 
-  async function saveDocument(e: React.FormEvent) {
+  async function openDocument(d: Document) {\n    setBusy(true); setError('');\n    const { data, error: err } = await supabase.from('ai_kb_documents').select('content').eq('id', d.id).maybeSingle();\n    setBusy(false);\n    if (err || !data) { setError(err?.message ?? 'Không đọc được nội dung tài liệu.'); return; }\n    setEditor({ id: d.id, code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: data.content ?? '' });\n  }\n\n  async function saveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!editor || !canEdit) return;
     const d = editor;
@@ -144,7 +144,7 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
                 <div className="tms-kb-doc-main"><div className="tms-kb-doc-title"><strong>{d.title}</strong><span className={`tms-kb-status is-${d.status}`}>{STATUS[d.status]}</span></div>
                   <p>{categoryName(d.category_code)} · {d.code} · Phiên bản {d.version}</p><small>{TRUST[d.trust]} · Cập nhật {new Date(d.updated_at).toLocaleString('vi-VN')}</small></div>
                 {canEdit && <div className="tms-kb-actions">
-                  {d.status !== 'luu_tru' && <button className="btn small" type="button" onClick={() => setEditor({ id: d.id, code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: '' })}>Sửa nội dung</button>}
+                  {d.status !== 'luu_tru' && <button className="btn small" type="button" onClick={() => void openDocument(d)} disabled={busy}>Sửa nội dung</button>}
                   {d.status === 'nhap' && <button className="btn small primary" type="button" disabled={busy} onClick={() => void documentAction(d.id, 'publish')}>Xuất bản</button>}
                   {d.status !== 'luu_tru' && <button className="btn small" type="button" disabled={busy} onClick={() => void documentAction(d.id, 'archive')}>Lưu trữ</button>}
                 </div>}

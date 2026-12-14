@@ -129,7 +129,6 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   if (P.ngay && P.ngay !== today) throw new Error(`Ng\xE0y Vexere ${P.ngay} kh\xF4ng kh\u1EDBp ng\xE0y y\xEAu c\u1EA7u ${today}.`);
   const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
-
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
     db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
@@ -143,7 +142,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (found.length > 1) throw new Error(`Tuy\u1EBFn ${t} kh\u1EDBp nhi\u1EC1u tuy\u1EBFn/chi\u1EC1u trong TMS; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p nh\u1EA7m.`);
     return found[0] ?? null;
   };
-  const keys = new Set();
+  const keys = /* @__PURE__ */ new Set();
   for (const it of items) {
     const route = findRoute(it.tuyen);
     if (!route) continue;
@@ -314,8 +313,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
         out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
       }
     }
-    }
-
+  }
   return out;
 }
 function summarizeImport(r) {

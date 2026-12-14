@@ -102,16 +102,16 @@ jobs:
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
           body = issue.get("body") or ""
-          task = "## " + issue["title"] + "\\n\\n" + body + "\\n"
+          task = "## " + issue["title"] + "\n\n" + body + "\n"
           pathlib.Path(sys.argv[2]).write_text(task, encoding="utf-8")
           target_pr = sys.argv[4].strip()
           if not target_pr:
-              match = re.search(r"<!--\\s*openhands-target-pr:\\s*(\\d+)\\s*-->", body)
+              match = re.search(r"<!--\s*openhands-target-pr:\s*(\d+)\s*-->", body)
               target_pr = match.group(1) if match else ""
-          if target_pr and not re.fullmatch(r"\\d+", target_pr):
+          if target_pr and not re.fullmatch(r"\d+", target_pr):
               raise SystemExit("target_pr_number không hợp lệ.")
           with pathlib.Path(sys.argv[3]).open("a", encoding="utf-8") as output:
-              output.write(f"target_pr_number={target_pr}\\n")
+              output.write(f"target_pr_number={target_pr}\n")
           PY
 
       - name: Resolve and validate target base
@@ -140,8 +140,8 @@ jobs:
           if not branch or branch == "main":
               raise SystemExit("Nhánh đích không hợp lệ.")
           with pathlib.Path(sys.argv[3]).open("a", encoding="utf-8") as output:
-              output.write(f"base_ref={branch}\\n")
-              output.write(f"target_branch={branch}\\n")
+              output.write(f"base_ref={branch}\n")
+              output.write(f"target_branch={branch}\n")
           PY
 
       - name: Checkout task base

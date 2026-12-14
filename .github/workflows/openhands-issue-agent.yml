@@ -154,9 +154,6 @@ jobs:
       - name: Checkout task base
         env:
           BASE_REF: ${{ steps.target.outputs.base_ref }}
-          ACTOR_LOGIN: ${{ github.actor }}
-          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           git check-ref-format --branch "$BASE_REF"
@@ -200,6 +197,7 @@ jobs:
           ACTOR_ASSOCIATION: ${{ github.event.comment.author_association }}
           TARGET_BRANCH: ${{ steps.target.outputs.target_branch }}
           BASE_REF: ${{ steps.target.outputs.base_ref }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           gh auth setup-git

@@ -100,3 +100,12 @@ supabase migration repair --status reverted 20261214200000
 - Chưa có giao diện quản lý kho tri thức.
 - Chưa có tìm kiếm ngữ nghĩa (thiếu `pgvector` + pipeline embedding).
 - Chưa tích hợp vào Command Center (cần frontend).
+
+## 10. Trạng thái tích hợp trên main (15/12/2026)
+
+- Nhánh đã được đồng bộ với `main` hiện tại; không còn commit phía sau main.
+- Migration dùng phiên bản `20261214210002`, đứng sau migration mới nhất trên main (`20261214210001`), tránh trùng khóa phiên bản với migration VeXeRe `20261214200000`.
+- CI trước đó thất bại tại bước khởi động Supabase local do hai migration cùng dùng version `20261214200000`; TypeScript/build của lần chạy đó đã thành công.
+- Phase 02.8 (AI Collaboration) chưa tìm thấy PR, issue hoặc migration xác nhận hoàn thành. Theo lộ trình, 02.8 đứng trước 02.9; vì vậy PR này tiếp tục ở Draft, không merge/deploy cho đến khi dependency được giải quyết.
+- Migration Phase 03.0/03.1 trong các PR riêng có timestamp cũ hơn 02.9; phải thống nhất thứ tự migration giữa các PR trước khi nghiệm thu merge.
+- Không triển khai semantic/vector search, upload tệp hoặc cấu hình phạm vi chi nhánh trong giao diện ở phiên bản này; không giả lập các chức năng chưa có hạ tầng.

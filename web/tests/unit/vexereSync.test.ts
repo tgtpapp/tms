@@ -46,6 +46,20 @@ test('giữ vé: dời giờ chỉ gửi giờ mới, không gửi lệnh hủy 
   assert.deepEqual(planScheduleSync({ ...base, items: [item()], trips: [trip()], crew: [crew()] }).rows, []);
 });
 
+test('khóa giờ/tuyến/chiều trùng ở TMS: không chọn chuyến đầu tiên', () => {
+  const a = trip({ id: 'a' });
+  const b = trip({ id: 'b' });
+  const plan = planScheduleSync({ ...base, items: [item()], trips: [a, b], crew: [crew({ trip_id: 'a' })] });
+  assert.deepEqual(plan.rows, []);
+  assert.match(plan.khong_khop.join(' '), /TMS có nhiều chuyến trùng khóa/);
+});
+
+test('dòng nguồn trùng khóa: không gán một chuyến cho hai dòng', () => {
+  const plan = planScheduleSync({ ...base, items: [item(), item()], trips: [trip()], crew: [crew()] });
+  assert.deepEqual(plan.rows, []);
+  assert.match(plan.khong_khop.join(' '), /VeXeRe có dòng trùng khóa/);
+});
+
 test('xe / lái đổi theo Vexere; Vexere để trống thì giữ hiện có', () => {
   const doiXe = planScheduleSync({ ...base, items: [item({ bks: '60F-007.86', lai: 'Nguyễn Hữu Phước' })], trips: [trip()], crew: [crew()] });
   assert.equal(doiXe.rows[0]!.vehicle_id, 'v2');

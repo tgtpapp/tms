@@ -132,23 +132,6 @@ Khi code được đưa vào nhánh `main`, thêm 2 bước theo đúng thứ t�
 Cloudflare không tự dựng khi có code mới nữa; mọi lần đưa lên đều qua CI.
 Nhánh phụ chỉ chạy kiểm tra, không đưa lên bản chạy thật.
 
-## Nguyên tắc xử lý lỗi và phạm vi CI
-
-Áp dụng bắt buộc cho mọi công việc sửa lỗi trong TMS:
-
-- **Lỗi ở đâu, sửa đúng chỗ đó.** Xác định lỗi cụ thể từ log/test, sửa đúng module, chức năng và các tệp trực tiếp gây ra lỗi.
-- **Không mở rộng phạm vi tùy tiện.** Không đại tu, định dạng lại, đổi kiến trúc hoặc chỉnh sửa module khác chỉ vì đang xử lý một lỗi.
-- **Không sửa dữ liệu nghiệp vụ không liên quan.** CI và kiểm thử không được quét, sửa, xóa, nhập lại hoặc đồng bộ dữ liệu production ngoài phạm vi được phê duyệt.
-- **Ưu tiên kiểm tra mục tiêu.** Sau khi sửa, chạy lại test/lệnh kiểm tra trực tiếp liên quan đến lỗi để xác nhận đã khắc phục.
-- **Kiểm tra liên đới có căn cứ.** Chỉ chạy thêm kiểm tra ở thành phần khác khi có phụ thuộc trực tiếp hoặc bằng chứng thay đổi có thể ảnh hưởng đến thành phần đó; nêu rõ lý do.
-- **Không đồng nhất CI với sửa lỗi.** CI chỉ thực thi các bước kiểm tra đã cấu hình, không tự sửa lỗi. Nếu một bước CI thất bại, đọc log và xử lý đúng lỗi đó; không lấy lỗi này làm lý do sửa lan man.
-- **Phân biệt môi trường test và production.** Kiểm thử database phải dùng môi trường/dữ liệu test riêng. Không chạy test phá hủy hoặc thay đổi dữ liệu thật. Mọi thay đổi production cần được phê duyệt riêng.
-- **Báo cáo minh bạch.** Ghi rõ lỗi gốc, tệp/module đã sửa, test đã chạy, kết quả và phạm vi chưa kiểm chứng. Không tuyên bố hết lỗi chỉ vì một test hoặc CI xanh.
-
-Mục tiêu: sửa ít nhất có thể nhưng xử lý dứt điểm lỗi được xác nhận, giữ nguyên các chức năng và dữ liệu không liên quan.
-
----
-
 ## Dữ liệu, sao lưu và dự phòng
 
 - **Sao lưu mỗi đêm (01:00 giờ Việt Nam)**: sao lưu dữ liệu từng nhà xe lên Google Drive của chính nhà xe đó (giữ 30 bản gần nhất), và sao chép toàn hệ thống sang Neon.

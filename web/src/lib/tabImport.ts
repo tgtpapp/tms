@@ -256,7 +256,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
   // Bước 7: chỉ hủy sau khi các thay đổi lịch/xếp xe/lái đã ghi thành công.
   // Nếu có dòng không khớp hoặc lỗi ghi, giữ chuyến hiện tại để tránh áp dụng một nửa snapshot.
-  if (huyChuyenCon && out.loi.length === 0) {
+  // Nếu snapshot có tuyến chưa ánh xạ, không thể chứng minh phạm vi lịch đã đọc là đầy đủ.
+  // Vẫn đồng bộ các tuyến đã xác định, nhưng tuyệt đối không hủy chuyến TMS nào trong lượt này.
+  if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {
       const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

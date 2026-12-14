@@ -19,55 +19,92 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
   const calls = [];
   return {
     calls,
-    async select(table, cols, eq) {
+    state: { trips, crew },
+    async select(table, cols, eq = {}) {
       if (table === 'routes') return routes;
       if (table === 'trips') return trips.map((trip) => ({ ...trip }));
       if (table === 'vehicles') return VEHS;
       if (table === 'staff_members') return STAFF;
-      if (table === 'trip_crew') return crew.map((member) => ({ ...member }));
+      if (table === 'trip_crew') return crew.filter((member) => !eq.trip_id || member.trip_id === eq.trip_id).map((member) => ({ ...member }));
       if (table === 'seat_inventory') return (tickets[eq.trip_id] ?? []).map((status) => ({ status }));
       return [];
     },
     async rpc(fn, args) {
       calls.push({ fn, args });
-      if (fn === 'import_schedule') {
-        if (failImportSchedule) return args.p_rows.map((r) => ({ trip_id: r.trip_id, ok: false, error: 'lỗi mô phỏng import_schedule' }));
-        for (const row of args.p_rows) {
+      if (fn !== 'sync_vexere_day') throw new Error('không mong đợi RPC: ' + fn);
+      const oldTrips = trips.map((trip) => ({ ...trip }));
+      const oldCrew = crew.map((member) => ({ ...member }));
+      try {
+        for (const id of args.p_reopen_ids) {
+          const trip = trips.find((t) => t.id === id);
+          if (!trip) throw new Error('không tìm thấy chuyến mở lại');
+          trip.status = 'mo';
+          trip.vehicle_id = null;
+          for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === id) crew.splice(i, 1);
+        }
+        const created = [];
+        const addRows = [];
+        for (const add of args.p_adds) {
+          const id = `new-${add.depart_time}`;
+          const depart = `${args.p_service_date}T${add.depart_time}:00+07:00`;
+          trips.push({
+            id, route_id: add.route_id, direction: add.direction,
+            depart_at: depart,
+            arrive_at: new Date(Date.parse(depart) + 7200000).toISOString(),
+            vehicle_id: null, status: 'mo', departed_at: null,
+          });
+          created.push(id);
+          if (add.vehicle_id || add.driver1) addRows.push({ trip_id: id, vehicle_id: add.vehicle_id, driver1: add.driver1 });
+        }
+        const allRows = [...args.p_rows, ...addRows];
+        if (failImportSchedule && allRows.length) throw new Error('lỗi mô phỏng xếp xe/lái; transaction rollback');
+        const assignment_results = [];
+        for (const row of allRows) {
           const trip = trips.find((t) => t.id === row.trip_id);
-          if (!trip) continue;
+          if (!trip) throw new Error('không tìm thấy chuyến phân công');
           trip.vehicle_id = row.vehicle_id ?? null;
-          if (row.depart_at) trip.depart_at = row.depart_at;
-          if (row.arrive_at) trip.arrive_at = row.arrive_at;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === row.trip_id) crew.splice(i, 1);
           if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });
+          assignment_results.push({ trip_id: row.trip_id, ok: true });
         }
-        return args.p_rows.map((r) => ({ trip_id: r.trip_id, ok: true }));
+        for (const id of args.p_cancel_ids) {
+          const trip = trips.find((t) => t.id === id);
+          if (!trip) throw new Error('không tìm thấy chuyến hủy');
+          trip.status = 'huy';
+        }
+        return {
+          service_date: args.p_service_date,
+          created_trip_ids: created,
+          reopened_trip_ids: args.p_reopen_ids,
+          cancelled_trip_ids: args.p_cancel_ids,
+          assignment_results,
+          atomic: true,
+        };
+      } catch (err) {
+        trips.splice(0, trips.length, ...oldTrips);
+        crew.splice(0, crew.length, ...oldCrew);
+        throw err;
       }
-      if (fn === 'add_extra_trip') {
-        const id = `new-${args.p_time}`;
-        const depart = `${args.p_date}T${args.p_time}:00+07:00`;
-        trips.push({ id, route_id: args.p_route_id, direction: args.p_direction, depart_at: depart,
-          arrive_at: new Date(Date.parse(depart) + 7200000).toISOString(), vehicle_id: null, status: 'mo' });
-        return id;
-      }
-      if (fn === 'cancel_trip' || fn === 'reopen_trip') {
-        const trip = trips.find((t) => t.id === args.p_trip_id);
-        if (trip) trip.status = fn === 'cancel_trip' ? 'huy' : 'mo';
-        return null;
-      }
-      throw new Error('không mong đợi: ' + fn);
     },
   };
 }
 const callsOf = (db, fn) => db.calls.filter((c) => c.fn === fn);
-const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p_rows).find((r) => r.trip_id === id);
+const rowOf = (db, id) => {
+  const call = callsOf(db, 'sync_vexere_day')[0];
+  if (!call) return undefined;
+  const row = call.args.p_rows.find((r) => r.trip_id === id);
+  if (row) return row;
+  const add = call.args.p_adds.find((r) => `new-${r.depart_time}` === id);
+  return add ? { trip_id: id, vehicle_id: add.vehicle_id, driver1: add.driver1 } : undefined;
+};
 
 // A. Chuyến trống xe và lái: điền theo Vexere; chuyến mới: thêm
 {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
   assert.deepEqual(rowOf(db, 't6'), { trip_id: 't6', vehicle_id: 'v1', driver1: 's1' });
-  assert.equal(callsOf(db, 'import_schedule')[0].args.p_scope, undefined, 'không gỡ phân công khỏi chuyến khác/ngày khác');
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1, 'toàn bộ thao tác ngày đi qua đúng một RPC');
+  assert.equal(callsOf(db, 'sync_vexere_day')[0].args.p_scope, undefined, 'không gỡ phân công khỏi chuyến khác/ngày khác');
   assert.equal(r.bo_sung, 1); assert.equal(r.cap_nhat, 0); assert.equal(r.moi, 2);
   assert.deepEqual(rowOf(db, 'new-07:00'), { trip_id: 'new-07:00', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.loi.length, 0, r.loi.join(' | '));
@@ -91,13 +128,12 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - C: chuyến có vé không tự đổi xe');
 }
 
-// C2. Đã xuất bến: vẫn cập nhật xe / lái theo Vexere
+// C2. Chuyến đã xuất bến và chưa mở khóa: không tự thay xe/lái.
 {
   const db = makeDb({ trips: [{ ...T('t8', 'r1', 'di', '08:00', 'v9'), departed_at: '2026-12-05T08:05:00+07:00' }], crew: [{ trip_id: 't8', staff_id: 's2' }] });
-  const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
-  assert.equal(r.can_sua.length, 0);
-  console.log('ok - C2: chuyến đã xuất bến cập nhật theo Vexere');
+  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*chưa được mở khóa/i);
+  assert.equal(db.calls.length, 0, 'không sửa chuyến đã xuất bến');
+  console.log('ok - C2: chuyến đã xuất bến không bị tự đổi xe/lái');
 }
 
 // M. Không có ID chuyến ổn định: đổi giờ phải dừng, không dời chuyến bằng suy đoán.
@@ -122,7 +158,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 {
   const db = makeDb({ trips: [T('t_h', 'r1', 'di', '07:00', null, 'huy', 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)')] });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(callsOf(db, 'reopen_trip')[0]?.args.p_trip_id, 't_h');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_h']);
   assert.deepEqual(rowOf(db, 't_h'), { trip_id: 't_h', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.mo_lai, 1);
   console.log('ok - E: mở lại chuyến đã hủy tự động khi Vexere có lại');
@@ -132,7 +168,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 {
   const db = makeDb({ trips: [T('t_c', 'r1', 'di', '07:00', null, 'huy', 'Không có tài xế trên lịch Vexere')] });
   await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(callsOf(db, 'reopen_trip')[0]?.args.p_trip_id, 't_c');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_c']);
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
@@ -141,7 +177,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
   const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null)] });
   const r = await importNewTrips(cancelled, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'cancel_trip').map((c) => c.args.p_trip_id), ['t_x']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_x']);
   assert.equal(r.huy.length, 1);
   console.log('ok - F: chỉ hủy chuyến dư thuộc tuyến đã xác minh');
 }
@@ -158,7 +194,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 {
   const db = makeDb({ trips: [] });
   const r = await importNewTrips(TEXT, db, '2026-12-06', { huyChuyenCon: false });
-  assert.equal(callsOf(db, 'cancel_trip').length, 0);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
   assert.equal(r.huy.length, 0);
   assert.equal(r.khong_huy, true);
   assert.equal(r.moi, 3, 'vẫn thêm chuyến mới của ngày được đọc');
@@ -182,7 +218,7 @@ console.log('Đạt 13/13 ca (import)');
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '06:00', 'Đã hủy'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(cancelled, db, '2026-12-05');
-  assert.equal(callsOf(db, 'cancel_trip').length, 1);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1);
   console.log('ok - R: lịch toàn chuyến hủy vẫn được đồng bộ');
 }
@@ -212,7 +248,7 @@ console.log('Đạt 13/13 ca (import)');
   const cancelledHidden = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(cancelledHidden, db, '2026-12-05');
-  assert.equal(callsOf(db, 'cancel_trip').length, 1);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1);
   console.log('ok - R2: xử lý chuyến hủy bị Vexere ẩn khỏi bảng');
 }
@@ -222,8 +258,11 @@ console.log('Đạt 13/13 ca (import)');
 {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], failImportSchedule: true });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(callsOf(db, 'cancel_trip').length, 0);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
   assert.ok(r.loi.length > 0);
+  assert.equal(r.moi, 0, 'thao tác tạo chuyến không được tính thành công khi transaction rollback');
+  assert.equal(db.state.trips.length, 1, 'transaction lỗi phải giữ nguyên danh sách chuyến ban đầu');
+  assert.equal(db.state.trips[0].vehicle_id, 'v9', 'transaction lỗi phải giữ nguyên phân công xe cũ');
   console.log('ok - U: lỗi ghi lịch thì giữ chuyến cũ, không hủy một nửa');
 }
 

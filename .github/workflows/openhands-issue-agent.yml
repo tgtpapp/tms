@@ -186,7 +186,7 @@ jobs:
           mkdir -p "$image_context"
           cat > "$image_context/Dockerfile" <<'DOCKER'
           FROM python:3.12-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends bash ca-certificates curl git gnupg build-essential libffi-dev libssl-dev \
+          RUN apt-get update && apt-get install -y --no-install-recommends bash ca-certificates curl git gnupg lsb-release build-essential libffi-dev libssl-dev \
            && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
            && apt-get update && apt-get install -y --no-install-recommends nodejs \
            && python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools \

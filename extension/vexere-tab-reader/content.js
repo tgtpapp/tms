@@ -336,19 +336,6 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca( tuyen( duong)?)?\b/;
-  function allRoutesShown() {
-    const bang = document.querySelector('table');
-    const mep = bang ? bang.getBoundingClientRect().top : Infinity;
-    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
-      if (!visible(el) || el.closest('table')) continue;
-      if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
-      const t = norm(el.textContent);
-      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
-    }
-    return false;
-  }
-
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
       if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent) || ALL.test(norm(o.textContent)))) return { kind: 'select', el: sel };
@@ -451,23 +438,22 @@
       }
     }
 
-    if (!allRoutesShown()) {
-      const ctrl = routeControl();
-      if (!ctrl) {
-        return problem('route_unverified', 'Không xác minh được bộ lọc tuyến đang hiển thị tất cả tuyến. Đã dừng, không đọc hoặc đồng bộ lịch.');
+    // Chỉ chấp nhận bộ lọc có trạng thái hiện tại được xác minh; không suy luận từ một option "Tất cả" đang mở.
+    const ctrl = routeControl();
+    if (!ctrl) {
+      return problem('route_unverified', 'Không tìm thấy bộ lọc tuyến để xác minh trạng thái tất cả tuyến. Đã dừng, không đọc hoặc đồng bộ lịch.');
+    }
+    if (!isAll(ctrl)) {
+      const kq = await setAllRoutes(ctrl);
+      if (kq === 'khong_co') {
+        return problem('route_failed', 'Không tìm thấy lựa chọn "Tất cả" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
       }
-      if (!isAll(ctrl)) {
-        const kq = await setAllRoutes(ctrl);
-        if (kq === 'khong_co') {
-          return problem('route_failed', 'Không tìm thấy lựa chọn "Tất cả" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
-        }
-        await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
-        if (onLoginPage()) return problem('login', LOGIN_MSG);
-      }
-      const sau = routeNow(ctrl);
-      if ((!sau || !isAll(sau)) && !allRoutesShown()) {
-        return problem('route_failed', 'Không xác minh được bộ lọc tuyến đã chuyển sang tất cả tuyến. Đã dừng đồng bộ.');
-      }
+      await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
+      if (onLoginPage()) return problem('login', LOGIN_MSG);
+    }
+    const sau = routeNow(ctrl);
+    if (!sau || !isAll(sau)) {
+      return problem('route_failed', 'Không xác minh được bộ lọc tuyến đã chuyển sang tất cả tuyến. Đã dừng đồng bộ.');
     }
     if (pageDate() !== dich) {
       return problem('date_failed', `Không xác minh được ngày ${vnDate(dich)} sau khi chuẩn bị bộ lọc. Đã dừng đồng bộ.`);
@@ -489,7 +475,7 @@
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    const routeFilterVerified = allRoutesShown() || (() => { const ctrl = routeControl(); return !!ctrl && isAll(ctrl); })();
+    const routeFilterVerified = (() => { const ctrl = routeControl(); return !!ctrl && isAll(ctrl); })();
     const paginationDetected = [...document.querySelectorAll('button, a, [role="button"], li')]
       .filter(visible)
       .some((el) => /^(xem them|tai them|next|tiep theo|trang \d+\s*\/\s*\d+)$/i.test(norm(el.textContent)));

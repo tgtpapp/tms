@@ -202,8 +202,9 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && github.actor == github.repository_owner && needs.test.outputs.sb == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.outputs.sb == 'true'
     runs-on: ubuntu-latest
+    environment: production
     concurrency: deploy-production
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -369,8 +370,9 @@ jobs:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)
     needs: [test, deploy]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && github.actor == github.repository_owner && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
     runs-on: ubuntu-latest
+    environment: production
     concurrency: deploy-web
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -379,12 +381,28 @@ jobs:
       # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
     steps:
-      - name: Kiểm tra khóa Cloudflare
+      - name: Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước khi triển khai
         id: cf
         run: |
+          set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Thiếu CLOUDFLARE_API_TOKEN; không thể xác minh Cloudflare Git auto-deploy. Dừng triển khai."
+            exit 1
           fi
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-pages-preflight.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/cloudflare-pages-preflight.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages; dừng triển khai.')
+          source = d['result'].get('source') or {}
+          config = source.get('config') or {}
+          if config.get('production_deployments_enabled') is not False:
+              raise SystemExit('Cloudflare Git production auto-deploy chưa được xác nhận tắt; hãy tắt thủ công trong Cloudflare Dashboard trước khi dispatch. Không tự sửa cấu hình production.')
+          print('Đã xác minh Cloudflare Git production auto-deploy đang tắt.')
+          PY
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.cf.outputs.ok == 'true'
@@ -426,25 +444,3 @@ jobs:
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
-      - name: Tắt Cloudflare tự đưa lên khi có thay đổi (từ nay chỉ đưa lên qua bước này)
-        if: steps.cf.outputs.ok == 'true'
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
-          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
-          def call(method, body=None):
-              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
-                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
-              return json.load(urllib.request.urlopen(req))
-          src = (call('GET')['result'].get('source') or {})
-          cfg = src.get('config') or {}
-          if not src:
-              print('Project không nối GitHub: không cần tắt'); raise SystemExit
-          if cfg.get('production_deployments_enabled') is False and cfg.get('preview_deployment_setting') == 'none':
-              print('Đã tắt từ trước'); raise SystemExit
-          cfg.update({'production_deployments_enabled': False, 'preview_deployment_setting': 'none'})
-          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
-          c = (r.get('result') or {}).get('source', {}).get('config', {})
-          print('Tự đưa lên bản chính:', c.get('production_deployments_enabled'), '· bản xem trước:', c.get('preview_deployment_setting'))
-          PY

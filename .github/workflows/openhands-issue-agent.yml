@@ -349,6 +349,13 @@ jobs:
             exit 1
           fi
 
+          docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            -e HOME=/tmp -e HTTPS_PROXY="$proxy_url" -e https_proxy="$proxy_url" \
+            -e ALL_PROXY="$proxy_url" -e all_proxy="$proxy_url" \
+            --entrypoint python "openhands-agent:$GITHUB_RUN_ID" \
+            -c "import httpx; response = httpx.get('https://openrouter.ai/api/v1/models', timeout=20); print('HTTPX proxy OK', response.status_code)"
+
           if docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             -e HOME=/tmp --entrypoint curl "openhands-agent:$GITHUB_RUN_ID" \

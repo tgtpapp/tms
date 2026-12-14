@@ -15,7 +15,7 @@ const STAFF = [{ id: 's1', full_name: 'Ngô Huỳnh Anh', position: 'lai_xe' }, 
 const T = (id, route_id, direction, hm, vehicle_id, status = 'mo', cancel_reason = null) =>
   ({ id, route_id, direction, depart_at: `2026-12-05T${hm}:00+07:00`, arrive_at: new Date(Date.parse(`2026-12-05T${hm}:00+07:00`) + 7200000).toISOString(), vehicle_id, status, cancel_reason });
 
-function makeDb({ trips, crew = [], tickets = {} }) {
+function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false }) {
   const calls = [];
   return {
     calls,
@@ -30,7 +30,7 @@ function makeDb({ trips, crew = [], tickets = {} }) {
     },
     async rpc(fn, args) {
       calls.push({ fn, args });
-      if (fn === 'import_schedule') return args.p_rows.map((r) => ({ trip_id: r.trip_id, ok: true }));
+      if (fn === 'import_schedule') return args.p_rows.map((r) => ({ trip_id: r.trip_id, ok: !failImportSchedule, ...(failImportSchedule ? { error: 'lỗi mô phỏng import_schedule' } : {}) }));
       if (fn === 'add_extra_trip') return `new-${args.p_time}`;
       if (fn === 'cancel_trip' || fn === 'reopen_trip') return null;
       throw new Error('không mong đợi: ' + fn);
@@ -115,14 +115,14 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - P: gửi phạm vi tuyến đã đọc');
 }
 
-// D. Đổi giờ trên Vexere (06:00 → 06:30): chuyến giờ cũ không còn trên Vexere bị hủy trước, chuyến mới thêm sau
+// D. Đổi giờ trên Vexere: thêm/xếp chuyến mới thành công trước, sau đó mới hủy chuyến cũ
 {
   const db = makeDb({ trips: [T('t_old', 'r1', 'di', '06:00', 'v2')] });
   const text = TEXT.replace('06:00', '06:30');
   const r = await importNewTrips(text, db, '2026-12-05');
   const iCancel = db.calls.findIndex((c) => c.fn === 'cancel_trip' && c.args.p_trip_id === 't_old');
   const iAdd = db.calls.findIndex((c) => c.fn === 'add_extra_trip' && c.args.p_time === '06:30');
-  assert.ok(iCancel >= 0 && iAdd > iCancel, 'phải hủy chuyến cũ trước khi thêm chuyến mới');
+  assert.ok(iCancel > iAdd && iCancel >= 0, 'chỉ hủy chuyến cũ sau khi thêm và xếp chuyến mới');
   assert.deepEqual(rowOf(db, 'new-06:30'), { trip_id: 'new-06:30', vehicle_id: 'v1', driver1: 's1' });
   assert.equal(r.huy.length, 1);
   console.log('ok - D: đổi giờ → hủy giờ cũ, thêm giờ mới');
@@ -227,4 +227,14 @@ console.log('Đạt 13/13 ca (import)');
   assert.equal(callsOf(db, 'cancel_trip').length, 1);
   assert.equal(r.huy.length, 1);
   console.log('ok - R2: xử lý chuyến hủy bị Vexere ẩn khỏi bảng');
+}
+
+
+// U. Ghi lịch/xếp xe lỗi: không hủy chuyến cũ vì snapshot chưa được áp dụng đầy đủ.
+{
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9'), T('t_old', 'r1', 'di', '11:00', 'v2')], failImportSchedule: true });
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.equal(callsOf(db, 'cancel_trip').length, 0);
+  assert.ok(r.loi.length > 0);
+  console.log('ok - U: lỗi ghi lịch thì giữ chuyến cũ, không hủy một nửa');
 }

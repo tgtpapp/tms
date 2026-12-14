@@ -60,7 +60,8 @@
   const TZ = 'Asia/Ho_Chi_Minh';
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
-  const ALL = /^tat ca( tuyen( duong)?)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  const ALL = /^tat ca( tuyen( duong)?)?$/;
+  const isAllLabel = (s) => ALL.test(norm(s).replace(/[×✕✖]/g, ' ').replace(/\s*\(\s*\d+\s*\)\s*$/, '').replace(/\s+/g, ' ').trim());     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
   const SETTLE_MAX_MS = 6000;
 
   const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -338,12 +339,12 @@
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
-      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent) || ALL.test(norm(o.textContent)))) return { kind: 'select', el: sel };
+      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent) || isAllLabel(o.textContent))) return { kind: 'select', el: sel };
     }
     for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
       if (!visible(el) || el.closest('table')) continue;
       const t = el.textContent.trim();
-      if (t.length < 60 && (ROUTE.test(norm(t)) || ALL.test(norm(t))) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
+      if (t.length < 60 && (ROUTE.test(norm(t)) || isAllLabel(t)) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
     }
     return null;
   }
@@ -352,8 +353,8 @@
   const routeNow = (ctrl) => (ctrl.el.isConnected ? ctrl : routeControl());
 
   const isAll = (ctrl) => (ctrl.kind === 'select'
-    ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
-    : ALL.test(norm(ctrl.el.textContent)));
+    ? isAllLabel(ctrl.el.selectedOptions[0]?.textContent ?? '')
+    : isAllLabel(ctrl.el.textContent));
 
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
@@ -366,7 +367,7 @@
     ctrl.el.click();
     await sleep(350);
     const opt = [...document.querySelectorAll('[role="option"], li, div, span, a, button')]
-      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && ALL.test(norm(el.textContent)));
+      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && isAllLabel(el.textContent));
     if (!opt) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return 'khong_co';

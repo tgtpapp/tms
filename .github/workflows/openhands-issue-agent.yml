@@ -216,11 +216,15 @@ jobs:
             pr_author="$(gh pr view "$TARGET_PR_NUMBER" --json author -q .author.login)"
             current_branch="$(gh pr view "$TARGET_PR_NUMBER" --json headRefName -q .headRefName)"
             current_sha="$(gh pr view "$TARGET_PR_NUMBER" --json headRefOid -q .headRefOid)"
-            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner" != "$REPOSITORY_OWNER" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
+            pr_head_owner_lc="${pr_head_owner,,}"
+            repository_owner_lc="${REPOSITORY_OWNER,,}"
+            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner_lc" != "$repository_owner_lc" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
               echo "::error::PR đích đã thay đổi trạng thái/nhánh; từ chối push."
               exit 1
             fi
-            if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$ACTOR_LOGIN" != "$REPOSITORY_OWNER" && "$pr_author" != "$ACTOR_LOGIN" ]]; then
+            actor_login_lc="${ACTOR_LOGIN,,}"
+            pr_author_lc="${pr_author,,}"
+            if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$actor_login_lc" != "$repository_owner_lc" && "$pr_author_lc" != "$actor_login_lc" ]]; then
               echo "::error::Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích."
               exit 1
             fi

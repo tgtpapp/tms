@@ -86,6 +86,23 @@ def parse_porcelain_paths(status: str) -> list[str]:
     return paths
 
 
+def safe_git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in list(env):
+        if key.startswith("GIT_"):
+            env.pop(key, None)
+    env.update({
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": os.devnull,
+        "GIT_TERMINAL_PROMPT": "0",
+    })
+    return env
+
+
 def git(*args: str, capture: bool = True) -> str:
     result = subprocess.run(
         ["git", *args],
@@ -93,6 +110,7 @@ def git(*args: str, capture: bool = True) -> str:
         text=True,
         stdout=subprocess.PIPE if capture else None,
         stderr=subprocess.PIPE if capture else None,
+        env=safe_git_env(),
     )
     return result.stdout.strip() if capture else ""
 
@@ -103,8 +121,95 @@ def git_nul_paths(*args: str) -> list[str]:
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=safe_git_env(),
     )
     return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
+
+
+RUNNER_COMMAND_FILE_KEYS = (
+    "GITHUB_ENV",
+    "GITHUB_PATH",
+    "GITHUB_OUTPUT",
+    "GITHUB_STATE",
+    "GITHUB_STEP_SUMMARY",
+)
+GIT_METADATA_FILES = (
+    ".git/config",
+    ".git/index",
+    ".git/HEAD",
+    ".git/shallow",
+    ".git/objects/info/alternates",
+)
+
+
+def capture_runner_command_files() -> tuple[dict[str, str], str]:
+    paths = {key: os.environ[key] for key in RUNNER_COMMAND_FILE_KEYS if os.environ.get(key)}
+    return paths, os.environ.get("RUNNER_TEMP", "")
+
+
+def clear_runner_command_files(paths: dict[str, str], runner_temp: str) -> None:
+    if not paths:
+        return
+    if not runner_temp:
+        raise RuntimeError("Không xác định được RUNNER_TEMP để làm sạch command files.")
+    root = Path(runner_temp).resolve()
+    for key, raw_path in paths.items():
+        path = Path(raw_path)
+        if not path.parent.resolve().is_relative_to(root):
+            raise RuntimeError(f"Runner command file nằm ngoài RUNNER_TEMP: {key}")
+        if path.is_symlink() or path.is_file():
+            path.unlink(missing_ok=True)
+        elif path.exists():
+            shutil.rmtree(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+
+def snapshot_git_metadata(repo_root: Path) -> dict[str, bytes | None]:
+    git_dir = repo_root / ".git"
+    if git_dir.is_symlink() or not git_dir.is_dir():
+        raise RuntimeError("Không chấp nhận .git không phải thư mục thật.")
+    snapshot: dict[str, bytes | None] = {}
+    for relative in GIT_METADATA_FILES:
+        path = repo_root / relative
+        if path.is_symlink():
+            raise RuntimeError(f"Metadata Git ban đầu không hợp lệ: {relative}")
+        snapshot[relative] = path.read_bytes() if path.is_file() else None
+    info_dir = git_dir / "info"
+    if info_dir.is_symlink():
+        raise RuntimeError("Không chấp nhận .git/info dạng symlink.")
+    if info_dir.is_dir():
+        for path in info_dir.rglob("*"):
+            if path.is_symlink():
+                raise RuntimeError(f"Metadata Git ban đầu không hợp lệ: {path.relative_to(repo_root)}")
+            if path.is_file():
+                relative = path.relative_to(repo_root).as_posix()
+                snapshot[relative] = path.read_bytes()
+    return snapshot
+
+
+def restore_git_metadata(repo_root: Path, snapshot: dict[str, bytes | None]) -> None:
+    git_dir = repo_root / ".git"
+    if git_dir.is_symlink() or not git_dir.is_dir():
+        raise RuntimeError("Agent đã thay đổi .git; từ chối tiếp tục.")
+    info_dir = git_dir / "info"
+    if info_dir.is_symlink():
+        info_dir.unlink()
+    elif info_dir.exists():
+        shutil.rmtree(info_dir)
+    info_dir.mkdir(parents=True, exist_ok=True)
+
+    for relative, data in snapshot.items():
+        path = repo_root / relative
+        if path.is_symlink():
+            path.unlink()
+        elif path.exists() and path.is_dir():
+            shutil.rmtree(path)
+        if data is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
 
 
 def cleanup_generated_artifacts(repo_root: Path) -> None:
@@ -143,17 +248,31 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
     llm = LLM(model=model, api_key=api_key, base_url="https://openrouter.ai/api/v1")
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
 
-    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    original_env = os.environ.copy()
+    for key in list(os.environ):
+        if key.startswith(("GITHUB_", "ACTIONS_", "RUNNER_", "GIT_")):
+            os.environ.pop(key, None)
+    for key in ("OPENROUTER_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "BASH_ENV", "ENV", "NODE_OPTIONS", "PYTHONPATH", "SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_ASKPASS", "GIT_SSH_COMMAND"):
+        os.environ.pop(key, None)
+    os.environ.update({
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": os.devnull,
+        "GIT_TERMINAL_PROMPT": "0",
+    })
     sys.dont_write_bytecode = True
-    os.environ.pop("OPENROUTER_API_KEY", None)
-    os.environ.pop("GITHUB_TOKEN", None)
-    os.environ.pop("GH_TOKEN", None)
     conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=60)
     try:
         conversation.send_message(build_task(task))
         conversation.run()
     finally:
         conversation.close()
+        os.environ.clear()
+        os.environ.update(original_env)
 
 
 def main() -> int:
@@ -174,7 +293,22 @@ def main() -> int:
     model = os.environ.get("OPENHANDS_MODEL", MODEL_DEFAULT).strip()
 
     git("checkout", "-b", branch)
-    run_agent(repo_root, task, api_key, model)
+    base_branch = git("branch", "--show-current")
+    base_sha = git("rev-parse", "HEAD")
+    runner_files, runner_temp = capture_runner_command_files()
+    git_metadata = snapshot_git_metadata(repo_root)
+    try:
+        run_agent(repo_root, task, api_key, model)
+    finally:
+        try:
+            clear_runner_command_files(runner_files, runner_temp)
+        finally:
+            restore_git_metadata(repo_root, git_metadata)
+
+    current_branch = git("branch", "--show-current")
+    current_sha = git("rev-parse", "HEAD")
+    if current_branch != base_branch or current_sha != base_sha:
+        raise RuntimeError("Agent đã đổi branch/HEAD hoặc tự commit; từ chối publish.")
     cleanup_generated_artifacts(repo_root)
 
     status_result = subprocess.run(

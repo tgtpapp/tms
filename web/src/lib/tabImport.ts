@@ -123,15 +123,13 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     return coVeCache.get(tripId)!;
   };
 
-  // Bước 1: kiểm tra toàn bộ tuyến trước khi lập kế hoạch hoặc ghi dữ liệu.
-  // Nếu chỉ một tuyến không ánh xạ được, snapshot không đủ tin cậy để hủy chuyến cũ.
+  // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm
+  // chặn các tuyến hợp lệ khác và tuyệt đối không bị dùng để hủy chuyến TMS.
   const unknownRoutes = new Set<string>();
   for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
-  if (unknownRoutes.size) {
-    throw new Error(`Vexere route(s) not mapped in TMS; sync stopped before any data changes: ${[...unknownRoutes].join(', ')}`);
-  }
+  for (const name of unknownRoutes) out.khong_khop.push(`Tuyến Vexere chưa ánh xạ trong TMS, bỏ qua riêng tuyến này: ${name}`);
   const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);

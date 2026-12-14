@@ -290,24 +290,24 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   if (huyChuyenCon && out.khong_khop.length === 0 && out.loi.length === 0) {
     const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
-  for (const t of khongCon) {
-    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) {
-      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
-      continue;
-    }
-    try {
-      if (await coVe(t.id)) {
-        out.giu_ve.push(label);
+    for (const t of khongCon) {
+      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+      if (t.departed_at) {
+        out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
         continue;
       }
-      await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
-      out.huy.push(label);
-    } catch (err) {
-      out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
+      try {
+        if (await coVe(t.id)) {
+          out.giu_ve.push(label);
+          continue;
+        }
+        await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
+        out.huy.push(label);
+      } catch (err) {
+        out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
+      }
     }
-  }
-  }
+    }
 
   return out;
 }

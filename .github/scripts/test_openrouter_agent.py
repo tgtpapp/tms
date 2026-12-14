@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -135,6 +136,8 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             snapshot = MODULE.snapshot_git_metadata(root)
             for path in originals:
                 path.write_bytes(b"tampered")
+            shutil.rmtree(git_dir / "info")
+            (git_dir / "info").write_text("tampered-info", encoding="utf-8")
             MODULE.restore_git_metadata(root, snapshot)
             for path, data in originals.items():
                 self.assertEqual(path.read_bytes(), data)

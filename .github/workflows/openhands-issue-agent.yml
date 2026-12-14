@@ -201,6 +201,7 @@ jobs:
               exit 1
             fi
             git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+            PUBLISHED_REF="$TARGET_BRANCH"
             echo "Đã cập nhật fast-forward PR #$TARGET_PR_NUMBER; không tạo PR thay thế."
           else
             git push origin "HEAD:refs/heads/$AGENT_BRANCH"
@@ -208,4 +209,7 @@ jobs:
             gh pr create --draft --base "$BASE_REF" --head "$AGENT_BRANCH" \
               --title "OpenHands Agent: #$ISSUE_NUMBER - ${title:0:160}" \
               --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
+            PUBLISHED_REF="$AGENT_BRANCH"
           fi
+          gh workflow run ci.yml --ref "$PUBLISHED_REF"
+          echo "Đã yêu cầu CI đầy đủ cho nhánh $PUBLISHED_REF."

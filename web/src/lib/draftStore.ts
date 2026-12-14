@@ -46,6 +46,8 @@ export function draftKey(form: string, owner: string): string {
 
 /** Lưu nháp. Trả về bản ghi đã lưu, hoặc null nếu kho không dùng được. */
 export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: number, appVersion?: string): Draft<T> | null {
+  // Chặn bí mật ở đúng ranh giới ghi dữ liệu, kể cả khi nằm sâu trong object/array.
+  if (containsSecret(data)) return null;
   const draft: Draft<T> = { key, data, savedAt: now, appVersion };
   try {
     store.setItem(key, JSON.stringify(draft));
@@ -132,6 +134,18 @@ export function memoryStore(initial: Record<string, string> = {}): DraftStorage 
     removeItem: (k) => { m.delete(k); },
     dump: () => Object.fromEntries(m),
   };
+}
+
+/** Duyệt sâu dữ liệu biểu mẫu trước khi ghi; chống vòng lặp và không làm sập vì object lạ. */
+function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
+  if (typeof value === 'string') return looksSecret(value);
+  if (!value || typeof value !== 'object') return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) return value.some((item) => containsSecret(item, seen));
+  return Object.entries(value as Record<string, unknown>).some(([key, item]) =>
+    /password|mat.?khau|token|secret|api.?key|access.?key/i.test(key) || containsSecret(item, seen),
+  );
 }
 
 /** Kiểm tra nhanh: chuỗi có chứa mẫu giống token/bí mật không (để chặn lưu nháp bẩn). */

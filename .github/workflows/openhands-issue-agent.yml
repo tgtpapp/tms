@@ -198,10 +198,10 @@ jobs:
 
       - name: Run OpenHands in isolated container
         env:
-          OPENROUTER_API_KEY: \${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENHANDS_MODEL: openrouter/openrouter/free
-          AGENT_TASK_FILE: \${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-issue-\${{ github.event.issue.number || inputs.issue_number }}-\${{ github.run_number }}
+          AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
         run: |
           set +x
           set -euo pipefail

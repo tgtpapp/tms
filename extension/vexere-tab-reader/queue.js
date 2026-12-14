@@ -262,11 +262,17 @@ async function handle(s, cmd) {
       await log(`Đã làm mới ${result.lam_moi} tab Vexere: ${result.tab.join('; ')}`);
       return;
     }
+    // BẮT BUỘC: refresh trang VeXeRe trước khi đọc snapshot để không đồng bộ DOM/dữ liệu cũ.
+    const refreshed = await lamMoiTab();
+    // Trang SPA có thể tải bảng lịch sau sự kiện load; chờ thêm để dữ liệu chuyến hoàn tất render.
+    await new Promise((resolve) => setTimeout(resolve, 1800));
     const result = await readAndImport(s, cmd.hint || 'vexere');
+    result.trang_vexere_da_refresh = true;
+    result.so_tab_da_refresh = refreshed.lam_moi;
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
     await log(result.chua_co_lich
-      ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
-      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+      ? `Lệnh xong: đã refresh VeXeRe; chưa có lịch ngày ${result.ngay}, bỏ qua.`
+      : `Đã refresh VeXeRe trước khi đọc. Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {
     const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';
     const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;

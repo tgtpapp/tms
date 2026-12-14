@@ -159,8 +159,10 @@ def clear_runner_command_files(paths: dict[str, str], runner_temp: str) -> None:
             raise RuntimeError(f"Runner command file nằm ngoài RUNNER_TEMP: {key}")
         if path.is_symlink() or path.is_file():
             path.unlink(missing_ok=True)
-        elif path.exists():
+        elif path.is_dir():
             shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
 
@@ -198,6 +200,12 @@ def restore_git_metadata(repo_root: Path, snapshot: dict[str, bytes | None]) -> 
     elif info_dir.exists():
         shutil.rmtree(info_dir)
     info_dir.mkdir(parents=True, exist_ok=True)
+    objects_info = git_dir / "objects" / "info"
+    if objects_info.is_symlink():
+        objects_info.unlink()
+    elif objects_info.exists() and not objects_info.is_dir():
+        objects_info.unlink()
+    objects_info.mkdir(parents=True, exist_ok=True)
 
     for relative, data in snapshot.items():
         path = repo_root / relative
@@ -246,31 +254,33 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
 
     model = validate_model(model)
     llm = LLM(model=model, api_key=api_key, base_url="https://openrouter.ai/api/v1")
-    agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
 
     original_env = os.environ.copy()
-    for key in list(os.environ):
-        if key.startswith(("GITHUB_", "ACTIONS_", "RUNNER_", "GIT_")):
-            os.environ.pop(key, None)
-    for key in ("OPENROUTER_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "BASH_ENV", "ENV", "NODE_OPTIONS", "PYTHONPATH", "SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_ASKPASS", "GIT_SSH_COMMAND"):
-        os.environ.pop(key, None)
-    os.environ.update({
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_SYSTEM": os.devnull,
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "core.hooksPath",
-        "GIT_CONFIG_VALUE_0": os.devnull,
-        "GIT_TERMINAL_PROMPT": "0",
-    })
-    sys.dont_write_bytecode = True
-    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=60)
+    conversation = None
     try:
+        for key in list(os.environ):
+            if key.startswith(("GITHUB_", "ACTIONS_", "RUNNER_", "GIT_")):
+                os.environ.pop(key, None)
+        for key in ("OPENROUTER_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "BASH_ENV", "ENV", "NODE_OPTIONS", "PYTHONPATH", "SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_ASKPASS", "GIT_SSH_COMMAND"):
+            os.environ.pop(key, None)
+        os.environ.update({
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+        })
+        sys.dont_write_bytecode = True
+        agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
+        conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=60)
         conversation.send_message(build_task(task))
         conversation.run()
     finally:
-        conversation.close()
+        if conversation is not None:
+            conversation.close()
         os.environ.clear()
         os.environ.update(original_env)
 

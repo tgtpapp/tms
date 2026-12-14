@@ -76,10 +76,14 @@ SUCCESS=0
 [ "$S2" -eq 0 ] && SUCCESS=$((SUCCESS + 1))
 COUNT="$(psql "$DB" -Atq -c "select count(*) from public.trips where tenant_id='$TENANT' and route_id='$ROUTE' and service_date='$DATE' and direction='di' and (depart_at at time zone 'Asia/Ho_Chi_Minh')::time='10:00'")"
 
-if [ "$SUCCESS" -ne 1 ] || [ "$COUNT" -ne 1 ]; then
-  echo "FAIL: successful_rpc=$SUCCESS, matching_trips=$COUNT"
+DUPLICATE_REJECTIONS=0
+grep -q "Chuyến mới trong snapshot đã tồn tại" "$TMP/rpc1.log" && DUPLICATE_REJECTIONS=$((DUPLICATE_REJECTIONS + 1)) || true
+grep -q "Chuyến mới trong snapshot đã tồn tại" "$TMP/rpc2.log" && DUPLICATE_REJECTIONS=$((DUPLICATE_REJECTIONS + 1)) || true
+
+if [ "$SUCCESS" -ne 1 ] || [ "$COUNT" -ne 1 ] || [ "$DUPLICATE_REJECTIONS" -ne 1 ]; then
+  echo "FAIL: successful_rpc=$SUCCESS, duplicate_rejections=$DUPLICATE_REJECTIONS, matching_trips=$COUNT"
   cat "$TMP/rpc1.log" "$TMP/rpc2.log"
   exit 1
 fi
 
-echo "PASS: hai RPC đồng thời trên hai connection; đúng một request tạo chuyến, request còn lại bị chặn chống trùng; trips=$COUNT"
+echo "PASS: hai RPC đồng thời trên hai connection; đúng một request tạo chuyến, request còn lại nhận lỗi duplicate sau khi chờ advisory lock; trips=$COUNT"

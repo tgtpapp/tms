@@ -220,9 +220,16 @@ select is(
   'Trích dẫn lưu NGUYÊN VĂN đoạn được dẫn (không cắt, không viết lại)');
 
 select throws_ok(
-  $$ select public.ai_kb_cite(null,
-       (select c.id from public.ai_kb_chunks c limit 1), '   ') $$,
+  $ select public.ai_kb_cite(null,
+       (select c.id from public.ai_kb_chunks c limit 1), '   ') $,
   '22023', null, 'Trích dẫn rỗng bị từ chối');
+select throws_ok(
+  $ select public.ai_kb_cite(null,
+       (select c.id from public.ai_kb_chunks c
+          join public.ai_kb_documents d on d.tenant_id = c.tenant_id and d.id = c.document_id
+         where d.code = 'quy-trinh-xep-xe' and c.seq = 1),
+       'Câu này không hề có trong tài liệu nguồn.') $,
+  '22023', null, 'Không chấp nhận trích dẫn bịa không có trong chunk nguồn');
 
 -- Người bán vé không trích dẫn được tài liệu giới hạn quyền
 reset role;

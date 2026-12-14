@@ -194,7 +194,7 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.outputs.sb == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && github.actor == github.repository_owner && needs.test.outputs.sb == 'true'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:
@@ -303,7 +303,7 @@ jobs:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)
     needs: [test, deploy]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && github.actor == github.repository_owner && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

@@ -81,6 +81,10 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Generate migration filename (temporary)
+        run: |
+          supabase migration new vexere_allow_departed_assignment_sync
+          find supabase/migrations -maxdepth 1 -type f -name '*_vexere_allow_departed_assignment_sync.sql' -printf '%f\\n'
       - uses: denoland/setup-deno@v2
         if: steps.chg.outputs.sb == 'true'
         with:

@@ -328,5 +328,8 @@ select throws_ok(format(
   '00000000-0000-0000-0000-0000000000b1'
 ), '22023', null, 'Trigger khóa vé không cho bán muộn vào chuyến đã hủy');
 
+select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', null)' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
+  'RPC atomic gọi đúng overload import_schedule có scope, không gọi overload cũ 2 tham số');
+
 select * from finish();
 rollback;

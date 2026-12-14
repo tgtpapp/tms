@@ -331,5 +331,29 @@ select throws_ok(format(
 select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', null)' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
   'RPC atomic gọi đúng overload import_schedule có scope, không gọi overload cũ 2 tham số');
 
+
+-- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  array[(select v from t.ids where k = 'T7')]::uuid[],
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{}'::uuid[]
+), 'RPC atomic mở lại chuyến bằng p_reopen_ids');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
+  'mo', 'Chuyến được mở lại đúng trạng thái');
+
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  '[]'::jsonb,
+  array[(select v from t.ids where k = 'T7')]::uuid[]
+), 'RPC atomic hủy lại chuyến bằng p_cancel_ids');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
+  'huy', 'Chuyến được hủy lại đúng trạng thái');
+
 select * from finish();
 rollback;

@@ -2,7 +2,7 @@
 // Chỉ đọc chữ có sẵn, không đoán. Kết quả là danh sách { ngày, tuyến, giờ, biển số, lái xe }.
 
 export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number }
-export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; ngay: string; nHuy: number }
+export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** bỏ dấu, viết thường, gọn khoảng trắng */
@@ -49,7 +49,7 @@ export function splitCell(txt: string): { bks: string; lai: string } {
 
 /** Bảng (Excel / CSV / dán từ Excel): kiểu danh sách (cột Ngày, Tuyến, Giờ, Biển số, Lái xe) hoặc bảng điều hành (hàng = tuyến, cột = giờ) */
 export function parseRows(rows: unknown[][]): Parsed {
-  const empty: Parsed = { kind: '', items: [], warn: [], routes: 0, ngay: '', nHuy: 0 };
+  const empty: Parsed = { kind: '', items: [], warn: [], routes: 0, routeNames: [], ngay: '', nHuy: 0 };
   const H = (s: unknown) => norm(String(s ?? '')).replace(/\s/g, '');
   const find = (hdr: string[], keys: string[]) => hdr.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
   for (let hi = 0; hi < Math.min(rows.length, 10); hi++) {
@@ -64,7 +64,8 @@ export function parseRows(rows: unknown[][]): Parsed {
         ngay: cN >= 0 ? cellDate(r[cN]) : '', tuyen: String(r[cT] ?? '').trim(), gio: cellTime(r[cG]),
         bks: cX >= 0 ? String(r[cX] ?? '').trim() : '', lai: cL >= 0 ? String(r[cL] ?? '').trim() : '', cho: 0,
       })).filter((x) => x.tuyen || x.gio || x.bks || x.lai);
-      return { ...empty, kind: 'list', items, routes: new Set(items.map((x) => x.tuyen)).size };
+      const routeNames = [...new Set(items.map((x) => x.tuyen).filter(Boolean))];
+      return { ...empty, kind: 'list', items, routes: routeNames.length, routeNames };
     }
     const times = rows[hi].map(cellTime);
     if (times.filter(Boolean).length >= 2) {
@@ -78,7 +79,8 @@ export function parseRows(rows: unknown[][]): Parsed {
           items.push({ ngay: '', tuyen, gio: times[j], bks: p.bks, lai: p.lai, cho: 0 });
         });
       }
-      return { ...empty, kind: 'grid', items, routes: new Set(items.map((x) => x.tuyen)).size };
+      const routeNames = [...new Set(items.map((x) => x.tuyen).filter(Boolean))];
+      return { ...empty, kind: 'grid', items, routes: routeNames.length, routeNames };
     }
   }
   return empty;
@@ -156,10 +158,13 @@ export function parseVexere(txt: string): Parsed {
     const p = cnt[r] ?? 0, H = hdr[r];
     if (p !== H.n && p !== H.n - H.h) warn.push(`Tuyến ${r}: đọc được ${p} chuyến nhưng Vexere ghi ${H.n} chuyến${H.h ? ` (${H.h} hủy)` : ''}. Có thể dán thiếu hoặc đang ẩn chuyến.`);
   }
-  const routes = Object.keys(cnt).length;
+  // Header tuyến vẫn có giá trị khi VeXeRe ẩn toàn bộ chuyến đã hủy khỏi bảng.
+  // Dùng danh sách header để xác minh phạm vi; không suy ra tuyến từ các dòng chuyến còn hiển thị.
+  const routeNames = Object.keys(hdr);
+  const routes = routeNames.length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, ngay, nHuy: out.length - items.length };
+  return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */

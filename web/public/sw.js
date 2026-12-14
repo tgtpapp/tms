@@ -15,6 +15,9 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   // activate chỉ xảy ra tự nhiên sau khi không còn client nào dùng worker cũ.
   // Khi đó mới dọn cache cũ; không clients.claim() để tránh đổi worker giữa phiên.
+  e.waitUntil(caches.keys().then((keys) => Promise.all(
+    keys.filter((k) => k.startsWith('tms-khung-') && k !== CACHE).map((k) => caches.delete(k)),
+  )));
 });
 
 self.addEventListener('fetch', (e) => {

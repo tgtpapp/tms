@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 # Phiên bản Supabase CLI cố định: không phải hỏi GitHub "bản mới nhất" (hay bị giới hạn lượt).
@@ -86,6 +86,22 @@ jobs:
       - name: Typecheck + build
         working-directory: web
         run: npm run check
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          path: repo-head
+          token: ${{ github.token }}
+      - name: Commit generated VeXeRe bundle to PR branch (temporary)
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          cp extension/vexere-tab-reader/lib/tabImport.js repo-head/extension/vexere-tab-reader/lib/tabImport.js
+          git -C repo-head config user.name "github-actions[bot]"
+          git -C repo-head config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C repo-head add extension/vexere-tab-reader/lib/tabImport.js
+          if git -C repo-head diff --cached --quiet; then exit 0; fi
+          git -C repo-head commit -m "Build VeXeRe extension import bundle"
+          git -C repo-head push origin "HEAD:${BRANCH}"
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}

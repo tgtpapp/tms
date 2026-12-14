@@ -222,12 +222,20 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
   const ghep = /* @__PURE__ */ new Set();
   for (const g of nhom.values()) {
+    const pending = [...g.adds].sort((x, y) => x.time.localeCompare(y.time));
     g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
-    g.adds.sort((x, y) => x.time.localeCompare(y.time));
-    const n = Math.min(g.trips.length, g.adds.length);
-    for (let i = 0; i < n; i++) {
-      const t = g.trips[i];
-      const a = g.adds[i];
+    for (const t of g.trips) {
+      let best = -1;
+      let delta = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < pending.length; i++) {
+        const d = Math.abs(Date.parse(`${ngay}T${pending[i].time}:00+07:00`) - Date.parse(t.depart_at)) / 6e4;
+        if (d < delta) {
+          delta = d;
+          best = i;
+        }
+      }
+      if (best < 0 || delta > 120) continue;
+      const a = pending.splice(best, 1)[0];
       matched.add(t.id);
       hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
       ghep.add(a);

@@ -443,6 +443,11 @@ jobs:
           unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
           rm -rf "$GH_CONFIG_DIR" "$HOME"
           mkdir -m 700 -p "$GH_CONFIG_DIR" "$HOME"
+          issue_state="$(gh issue view "$ISSUE_NUMBER" --repo "$REPOSITORY" --json state -q .state)"
+          if [[ "$issue_state" != "OPEN" ]]; then
+            echo "::error::Issue đã đóng trong lúc agent chạy; từ chối publish."
+            exit 1
+          fi
 
           push_branch() {
             local branch="$1"

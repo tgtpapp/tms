@@ -7,8 +7,9 @@ import {
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
 import './AICommandCenter.css';
+import { AIKnowledgeBase } from './AIKnowledgeBase';
 
-type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
+type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky' | 'kho_tri_thuc';
 
 const TASK_LABEL: Record<string, string> = {
   cho_giao: 'Chờ giao', dang_chay: 'Đang chạy', xong: 'Hoàn tất', loi: 'Lỗi', huy: 'Đã hủy', cho_duyet: 'Chờ duyệt',
@@ -197,6 +198,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   // Quyền thao tác của CHÍNH tài khoản này — tách hẳn khỏi tình trạng backend.
   // Người chỉ có quyền xem vẫn thấy trạng thái backend bình thường, chỉ không bấm được nút.
   const can = useMemo(() => capabilitiesFrom((code) => !!perms?.hasAnywhere(code)), [perms]);
+  const canReadKnowledge = !!perms?.hasAnywhere('ai.kb.read');
 
   // ---- Dò backend, rồi nạp dữ liệu nếu có.
   // Toàn bộ nhánh lỗi (mạng, quyền, thiếu bảng/RPC, máy chủ lỗi) đã được xử lý trong
@@ -342,6 +344,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
           ['nhiem_vu', 'Nhiệm vụ', tasks.length],
           ['phe_duyet', 'Chờ phê duyệt', pendingCount],
           ['nhat_ky', 'Nhật ký', activity.length],
+          ...(canReadKnowledge ? [['kho_tri_thuc', 'Kho tri thức', 0] as const] : []),
         ] as const).map(([k, label, n]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k)} type="button">
             {label} <span className="tms-ai-tab-count">{n}</span>
@@ -357,6 +360,8 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
           action={<button className="btn small" type="button" onClick={() => void load()}>Thử lại</button>}
         />
       )}
+
+      {tab === 'kho_tri_thuc' && <AIKnowledgeBase perms={perms} />}
 
       {tab === 'doi' && (
         <>

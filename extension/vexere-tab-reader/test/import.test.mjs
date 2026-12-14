@@ -198,3 +198,22 @@ console.log('Đạt 13/13 ca (import)');
   assert.equal(r.huy.length, 1);
   console.log('ok - R: lịch toàn chuyến hủy vẫn được đồng bộ');
 }
+
+
+// S. Hai chuyến trùng tuyến/chiều/giờ: dừng trước khi ghi.
+{
+  const duplicate = TEXT.replace('07:00', '06:00');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  await assert.rejects(() => importNewTrips(duplicate, db, '2026-12-05'), /trùng tuyến\/chiều\/giờ/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - S: chặn lịch trùng giờ');
+}
+
+// T. Ngày trên Vexere khác ngày yêu cầu: dừng, không đọc/ghi nhầm ngày.
+{
+  const wrongDay = TEXT.replace('Biên Hòa - Vũng Tàu', '06/12/2026\\nBiên Hòa - Vũng Tàu');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  await assert.rejects(() => importNewTrips(wrongDay, db, '2026-12-05'), /không khớp ngày yêu cầu/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - T: chặn sai ngày');
+}

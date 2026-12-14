@@ -352,6 +352,14 @@ jobs:
           if docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             -e HOME=/tmp --entrypoint curl "openhands-agent:$GITHUB_RUN_ID" \
+            -fsS --connect-timeout 3 --max-time 10 -o /dev/null https://example.com; then
+            echo "::error::Agent network cho phép truy cập Internet trực tiếp, internal isolation không hoạt động."
+            exit 1
+          fi
+
+          if docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            -e HOME=/tmp --entrypoint curl "openhands-agent:$GITHUB_RUN_ID" \
             -fsS --connect-timeout 3 --max-time 10 --proxy "$proxy_url" \
             -o /dev/null https://example.com; then
             echo "::error::Egress proxy cho phép host ngoài allowlist."

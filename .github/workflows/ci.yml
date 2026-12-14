@@ -7,6 +7,11 @@ on:
     paths-ignore: ['docs/**', '**.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "Nhánh cần kiểm thử đầy đủ (tùy chọn)"
+        required: false
+        type: string
 
 # Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:
@@ -32,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.target_ref || github.ref }}
           fetch-depth: 0
       - name: Xác định phần có thay đổi
         # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.

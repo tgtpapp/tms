@@ -244,6 +244,8 @@ test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', ()
   const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'abcdefghijklmnop'].join('.');
   const supaKey = ['sb', 'secret', 'abcdefghijklmnop'].join('_');
   assert.equal(looksSecret(jwt), true);
+  assert.equal(looksSecret(`Bearer ${jwt}`), true, 'JWT nằm trong ghi chú vẫn phải bị chặn');
+  assert.equal(looksSecret(`Ghi chú: ${'x'.repeat(20000)} Bearer ${jwt}`), true, 'văn bản dài không được che khuất JWT');
   assert.equal(looksSecret(supaKey), true);
   assert.equal(looksSecret(`${'a'.repeat(200)}.${'b'.repeat(200)}.${'c'.repeat(200)}`), true);
   assert.equal(looksSecret('ghi chú '.repeat(20_000)), false);

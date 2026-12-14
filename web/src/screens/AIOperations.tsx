@@ -38,7 +38,6 @@ const ALERT_STATUSES: Record<AlertStatus, string> = {
   moi: 'Mới', dang_xu_ly: 'Đang xử lý', da_xu_ly: 'Đã xử lý', bo_qua: 'Bỏ qua',
 };
 const fmt = (value?: string | null) => value ? new Date(value).toLocaleString('vi-VN') : '—';
-const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function Pill({ children, tone = 'muted' }: { children: React.ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'muted' }) {
   return <span className={`tms-ops-pill tms-ops-pill-${tone}`}>{children}</span>;
@@ -67,7 +66,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
   const [name, setName] = useState('');
   const [detector, setDetector] = useState<Detector>('bao_duong_qua_han');
   const [severity, setSeverity] = useState<Severity>('canh_bao');
-  const [threshold, setThreshold] = useState('10000');
+  const [threshold, setThreshold] = useState('1000');
   const [cooldown, setCooldown] = useState('24');
   const [enabled, setEnabled] = useState(false);
 
@@ -103,7 +102,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
 
   function resetForm() {
     setEditing(null); setCode(''); setName(''); setDetector('bao_duong_qua_han');
-    setSeverity('canh_bao'); setThreshold('10000'); setCooldown('24'); setEnabled(false);
+    setSeverity('canh_bao'); setThreshold('1000'); setCooldown('24'); setEnabled(false);
   }
   function editRule(rule: Rule) {
     setEditing(rule); setCode(rule.code); setName(rule.name); setDetector(rule.detector);

@@ -44,7 +44,7 @@ export interface TabImportResult {
 }
 
 interface Route { id: string; name: string; name_ve: string | null }
-interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string; departed_at?: string | null }
+interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string; departed_at?: string | null; edit_unlocked_at?: string | null }
 interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
@@ -83,7 +83,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   const [routes, trips, vehicles, staff] = await Promise.all([
     db.select<Route>('routes', 'id, name, name_ve', { is_active: true }),
-    db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay }),
+    db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at, edit_unlocked_at', { service_date: ngay }),
     db.select<Veh>('vehicles', 'id, plate', { is_active: true }),
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
   ]);
@@ -194,11 +194,21 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Preflight vé và lịch sử trước BẤT KỲ thao tác ghi nào.
   // Không đổi xe của chuyến có vé vì có thể làm sai sơ đồ ghế; không hủy/mở lại chuyến có vé.
   for (const h of hits) {
+    const currentDriver = lai1(h.trip.id);
+    const nextVehicle = h.veh ?? h.trip.vehicle_id;
+    const nextDriver = h.drv ?? currentDriver;
+    const assignmentChanged = nextVehicle !== h.trip.vehicle_id || nextDriver !== currentDriver;
+    if (assignmentChanged && h.trip.departed_at && !h.trip.edit_unlocked_at) {
+      throw new Error(`Chuyến ${h.label} đã xuất bến và chưa được mở khóa. Không tự đổi xe/lái hoặc sửa lịch sử; dừng toàn bộ ngày.`);
+    }
     if (h.veh && h.veh !== h.trip.vehicle_id && await coVe(h.trip.id)) {
-      throw new Error(`Chuyến ${h.label} đang có vé; VeXeRe đổi xe nhưng TMS phải giữ nguyên vé và sơ đồ ghế. Dừng toàn bộ ngày, cần xử lý thủ công.`);
+      throw new Error(`Chuyến ${h.label} đang có vé; không tự đổi xe làm thay đổi sơ đồ ghế. Giữ nguyên vé và dừng toàn bộ ngày để xử lý thủ công.`);
     }
   }
   for (const r of reopens) {
+    if (r.trip.departed_at) {
+      throw new Error(`Chuyến ${r.label} đã xuất bến; không tự mở lại chuyến lịch sử. Dừng toàn bộ ngày.`);
+    }
     if (await coVe(r.trip.id)) {
       throw new Error(`Chuyến ${r.label} đã hủy nhưng còn vé. Không tự mở lại hoặc thay đổi vé; dừng toàn bộ ngày.`);
     }

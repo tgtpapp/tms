@@ -494,7 +494,8 @@
       .filter(visible)
       .some((el) => /^(xem them|tai them|next|tiep theo|trang \d+\s*\/\s*\d+)$/i.test(norm(el.textContent)));
     return {
-      text: text.slice(0, 200000), tables, title: document.title, url: location.href,
+      text: text.slice(0, 200000), truncated: text.length > 200000,
+      tables, title: document.title, url: location.href,
       pageDate: pageDate(), allRoutesVerified: routeFilterVerified, paginationDetected,
     };
   }

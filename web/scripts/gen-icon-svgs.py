@@ -29,13 +29,15 @@ PACKS = [
 
 
 def icon_names():
+    # Quét toàn bộ src cho cả hai kiểu dùng: class `fi-rr-<tên>` và mảng dữ liệu `icon: '<tên>'`.
+    # Trước chỉ quét TenantShell cho `icon: '...'` nên bỏ sót icon mẫu trong IconPackSettings (calendar).
     found = set()
     for root, _, files in os.walk(SRC):
         for f in files:
             if f.endswith(('.ts', '.tsx')):
-                found.update(re.findall(r'fi-rr-([a-z0-9-]+)', open(os.path.join(root, f), encoding='utf-8').read()))
-    ts = open(os.path.join(SRC, 'screens/TenantShell.tsx'), encoding='utf-8').read()
-    found.update(re.findall(r"icon: '([a-z0-9-]+)'", ts))
+                text = open(os.path.join(root, f), encoding='utf-8').read()
+                found.update(re.findall(r'fi-rr-([a-z0-9-]+)', text))
+                found.update(re.findall(r"icon: '([a-z0-9-]+)'", text))
     return sorted(found)
 
 

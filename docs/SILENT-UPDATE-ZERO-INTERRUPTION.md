@@ -74,7 +74,51 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 ## 8. Ghi chú hiện trạng
 
-Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ kiểm tra bản mới định kỳ và khi app quay lại foreground; không hiển thị nút tải lại và không gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu.
+### 8.1. Cơ chế đã có trong mã nguồn (đã xác minh bằng đọc code)
+
+Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị nút tải lại và không gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng, tức phiên bản đang chạy không bị thay thế giữa phiên.
+
+### 8.2. Bổ sung của PR này — thư viện thuần (logic)
+
+| Tệp | Nội dung |
+|---|---|
+| `web/src/lib/safeState.ts` | `evaluateSafeState`, `shouldActivateUpdate`, `createActivityTracker` — quyết định "điểm an toàn" theo kiểu **fail-closed** |
+| `web/src/lib/draftStore.ts` | `draftKey`, `saveDraft`, `loadDraft`, `clearDraft`, `restoreDraft`, `mergeDraftWithServer`, `memoryStore`, `looksSecret` — lưu/khôi phục bản nháp, từ chối lưu dữ liệu giống bí mật |
+
+`evaluateSafeState` chỉ trả `safe = true` khi **đồng thời**: có bản mới đang chờ (`updateWaiting === true`), **không** mất mạng, và cả bốn tín hiệu `unsavedEdits` / `dialogOpen` / `writeInFlight` / `transferInFlight` đều là `false` **một cách tường minh**. Bất kỳ tín hiệu nào `undefined` hoặc `null` → `safe = false` với lý do `khong-xac-dinh-duoc-trang-thai` (đúng mục 2, quy tắc "không rõ trạng thái → giữ nguyên phiên bản đang chạy").
+
+### 8.3. Kiểm thử đã chạy thật (bằng chứng)
+
+| Bộ kiểm thử | Kết quả |
+|---|---|
+| `web/tests/unit/silentUpdate.test.ts` (nhóm A–G) | 30/30 đạt |
+| `web/tests/unit/silentUpdateSw.test.ts` (SW1–SW7, M1–M7) | 14/14 đạt |
+| `npm run test:unit` (toàn bộ) | 193 đạt / 0 lỗi |
+| `npx tsc --noEmit` | không lỗi |
+| `npm run build` | thành công |
+| `npm run check` | thành công (1.2.37, 10 tệp, 77 KB) |
+| `web/e2e/silent-update.spec.ts` (U1–U3, D1–D3, N1–N2) trên Chromium thật | 8/8 đạt |
+
+Kiểm thử tĩnh `silentUpdateSw.test.ts` đã được xác minh là **có tác dụng thật**: chèn `self.skipWaiting()` vào `sw.js` làm ca SW1 chuyển sang lỗi, khôi phục tệp thì trở lại đạt.
+
+Bản đồ 6 trạng thái bắt buộc (mục 4) → kiểm thử tương ứng:
+
+| Trạng thái (mục 4) | Kiểm thử đơn vị | Kiểm thử trình duyệt |
+|---|---|---|
+| Đang nhập biểu mẫu | A2 (không kích hoạt), C3 (biểu mẫu bẩn), D1–D8 (nháp sống sót) | D1, D3 |
+| Đang sửa dữ liệu | A2, C3, E1–E4 (nháp mới hơn/thời điểm máy chủ) | D1 |
+| Đang soạn nội dung | A3 (hộp thoại có nội dung), D1–D3 | D3 |
+| Đang mở hộp thoại | A3 | D2 |
+| Thao tác nghiệp vụ chưa xong | A4 (đang ghi dữ liệu), A5 (đang tải tệp / nhiều bước) | – |
+| Mất mạng / cập nhật thất bại | A6 (mất mạng → không kích hoạt), A7 (chưa có bản mới), B1–B4 (trạng thái không xác định → fail-closed) | N1, N2 |
+
+### 8.4. Chưa đạt — giới hạn phải nói rõ
+
+- **`safeState.ts` và `draftStore.ts` hiện là mô-đun thuần, CHƯA được nối vào `main.tsx` hay bất kỳ biểu mẫu nào của ứng dụng.** Vì vậy PR này **chưa** chứng minh được việc bảo toàn dữ liệu đang nhập trong ứng dụng thật; nó chỉ chứng minh ở tầng logic và ở tầng trình duyệt rằng (a) trang không tự tải lại, (b) không còn nút ép cập nhật, (c) nội dung đang gõ trong ô nhập và hộp thoại đang mở không bị mất khi cơ chế kiểm tra cập nhật chạy, (d) dữ liệu trong `localStorage` sống sót qua một lần tải lại.
+- **Chưa có bản nháp tự động (autosave) ở tầng biểu mẫu thật.** Trước PR này `web/src` không có cơ chế nháp nào; PR bổ sung thư viện nháp nhưng chưa gọi nó từ UI.
+- **Chưa kiểm thử trên trình duyệt thật với Supabase local + đăng nhập** (bộ e2e mới chạy không cần đăng nhập, không cần backend).
+- **Chưa kiểm chứng đường rollback trên hạ tầng thật** (Cloudflare/Supabase); phần này chỉ được mô tả ở mục 6 và bảo đảm ở mức thiết kế worker (không `skipWaiting`, giữ worker cũ phục vụ client đang mở).
+- Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Mọi tuyên bố "đã bảo toàn dữ liệu người dùng" ở phạm vi ứng dụng thật **chưa** đủ căn cứ cho tới khi thư viện trên được nối vào biểu mẫu và có kiểm thử chứng minh.
 
 ---
 

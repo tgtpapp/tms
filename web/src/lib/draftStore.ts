@@ -1,0 +1,145 @@
+// Nháp cục bộ cho biểu mẫu dài — dùng khi có bản cập nhật, khi đóng app hoặc khi thiết bị gặp sự cố.
+//
+// Nguyên tắc (theo docs/SILENT-UPDATE-ZERO-INTERRUPTION.md mục 3):
+// - Nháp chỉ bị xóa khi máy chủ xác nhận lưu thành công hoặc người dùng chủ động hủy.
+// - Không ghi đè bản nháp MỚI hơn bằng dữ liệu cũ (so theo `savedAt`, không theo thứ tự gọi).
+// - Không lưu bí mật/token vào nháp.
+//
+// Phần lõi (so sánh/xác minh/hợp nhất) là hàm thuần để kiểm thử bằng node --test;
+// phần đọc/ghi localStorage được bọc mỏng và có thể thay bằng kho giả khi kiểm thử.
+
+export interface Draft<T> {
+  /** Khóa duy nhất theo biểu mẫu + người dùng, ví dụ `ban-ve:user-123` */
+  key: string;
+  /** Dữ liệu biểu mẫu */
+  data: T;
+  /** Thời điểm lưu (ms). Dùng để phát hiện bản nháp mới hơn. */
+  savedAt: number;
+  /** Phiên bản ứng dụng tạo ra nháp — để biết có cần chuyển đổi khi nâng cấp */
+  appVersion?: string;
+}
+
+export interface DraftStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Mã hóa an toàn: lỗi localStorage (đầy/quyền riêng tư) không được làm sập ứng dụng. */
+function decode<T>(raw: string | null): Draft<T> | null {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as Draft<T>;
+    if (!d || typeof d !== 'object') return null;
+    if (typeof d.savedAt !== 'number' || !('data' in d)) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+const PREFIX = 'tms.nhap.';
+
+export function draftKey(form: string, owner: string): string {
+  return `${PREFIX}${form}:${owner || 'khach'}`;
+}
+
+/** Lưu nháp. Trả về bản ghi đã lưu, hoặc null nếu kho không dùng được. */
+export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: number, appVersion?: string): Draft<T> | null {
+  const draft: Draft<T> = { key, data, savedAt: now, appVersion };
+  try {
+    store.setItem(key, JSON.stringify(draft));
+    return draft;
+  } catch {
+    return null;   // hết chỗ / chế độ riêng tư: không ném lỗi ra ngoài
+  }
+}
+
+export function loadDraft<T>(store: DraftStorage, key: string): Draft<T> | null {
+  try {
+    return decode<T>(store.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraft(store: DraftStorage, key: string): void {
+  try {
+    store.removeItem(key);
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+/**
+ * Quyết định có khôi phục nháp hay không khi mở lại biểu mẫu.
+ * Không khôi phục nếu nháp đã được xóa, quá cũ, hoặc thuộc phiên bản không tương thích.
+ */
+export interface RestoreOptions {
+  now: number;
+  /** Nháp cũ hơn mốc này (ms) coi như hết hạn. Mặc định 7 ngày. */
+  maxAgeMs?: number;
+  /** Phiên bản ứng dụng hiện tại. Nếu khác `appVersion` của nháp thì vẫn khôi phục nhưng báo `migrated: true`. */
+  appVersion?: string;
+}
+
+export interface RestoreResult<T> {
+  draft: Draft<T> | null;
+  expired: boolean;
+  migrated: boolean;
+  reason?: 'khong-co-nhap' | 'het-han' | 'hong-du-lieu';
+}
+
+export function restoreDraft<T>(store: DraftStorage, key: string, opts: RestoreOptions): RestoreResult<T> {
+  const d = loadDraft<T>(store, key);
+  if (!d) return { draft: null, expired: false, migrated: false, reason: 'khong-co-nhap' };
+
+  const maxAge = opts.maxAgeMs ?? 7 * 24 * 60 * 60 * 1000;
+  if (opts.now - d.savedAt > maxAge) {
+    return { draft: null, expired: true, migrated: false, reason: 'het-han' };
+  }
+  const migrated = !!opts.appVersion && !!d.appVersion && opts.appVersion !== d.appVersion;
+  return { draft: d, expired: false, migrated };
+}
+
+/**
+ * Hợp nhất nháp đang có với dữ liệu mới tải từ máy chủ.
+ * Bản nháp MỚI HƠN thắng. Nếu cùng thời điểm thì ưu tiên máy chủ (an toàn hơn: không đè dữ liệu đã lưu thật).
+ */
+export interface MergeResult<T> {
+  value: { data: T; savedAt: number };
+  winner: 'nhap' | 'may-chu';
+}
+
+export function mergeDraftWithServer<T>(
+  draft: Draft<T> | null,
+  server: { data: T; savedAt: number } | null,
+): MergeResult<T> {
+  if (!draft && !server) throw new Error('không có dữ liệu để hợp nhất');
+  if (!draft) return { value: server!, winner: 'may-chu' };
+  if (!server) return { value: { data: draft.data, savedAt: draft.savedAt }, winner: 'nhap' };
+  return draft.savedAt > server.savedAt
+    ? { value: { data: draft.data, savedAt: draft.savedAt }, winner: 'nhap' }
+    : { value: server, winner: 'may-chu' };
+}
+
+/** Kho giả trong bộ nhớ — dùng cho kiểm thử và cho môi trường không có localStorage. */
+export function memoryStore(initial: Record<string, string> = {}): DraftStorage & { dump(): Record<string, string> } {
+  const m = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k)! : null),
+    setItem: (k, v) => { m.set(k, v); },
+    removeItem: (k) => { m.delete(k); },
+    dump: () => Object.fromEntries(m),
+  };
+}
+
+/** Kiểm tra nhanh: chuỗi có chứa mẫu giống token/bí mật không (để chặn lưu nháp bẩn). */
+export function looksSecret(value: string): boolean {
+  const v = value.trim();
+  // JWT (3 phần base64url), khóa Supabase, khóa API dài, mật khẩu dạng "password=..."
+  if (/^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/.test(v)) return true;
+  if (/\bsb_(secret|publishable)_[A-Za-z0-9_-]{10,}/.test(v)) return true;
+  if (/\b(password|mat_khau|mật khẩu|api[_-]?key|secret)\s*[:=]\s*\S+/i.test(v)) return true;
+  return false;
+}

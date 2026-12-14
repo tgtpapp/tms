@@ -286,6 +286,6 @@ AUTO`;
   const r = await importNewTrips(mixedRoutes, db, '2026-12-05');
   assert.ok(r.khong_khop.some((x) => x.includes('Tuyến chưa cấu hình')));
   assert.equal(callsOf(db, 'add_extra_trip').length, 3, 'các chuyến thuộc tuyến hợp lệ vẫn được xử lý');
-  assert.equal(callsOf(db, 'cancel_trip').length, 1, 'chuyến không còn trên tuyến đã đọc vẫn theo snapshot');
+  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'snapshot có tuyến chưa ánh xạ thì không hủy chuyến nào');
   console.log('ok - Y: tuyến chưa ánh xạ không chặn tuyến hợp lệ');
 }

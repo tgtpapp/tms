@@ -102,11 +102,36 @@ begin
     )
     where a.route_id is null
        or a.direction not in ('di', 've')
-       or a.depart_time is null
-       or a.depart_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\\.[0-9]+)?)?  from public.trips t
-  where t.tenant_id = v_tid and t.service_date = p_service_date
-  order by t.id
-  for update;
+       or nullif(trim(a.depart_time), '') is null
+  ) then
+    raise exception 'Payload chuyến mới thiếu tuyến/chiều/giờ hợp lệ' using errcode = '22023';
+  end if;
+
+  -- Cast sang time để PostgreSQL xác thực định dạng giờ; lỗi cast sẽ rollback RPC.
+  if exists (
+    select 1
+    from jsonb_to_recordset(v_adds) as a(route_id uuid, direction text, depart_time text)
+    group by a.route_id, a.direction, a.depart_time::time
+    having count(*) > 1
+  ) then
+    raise exception 'Payload có chuyến mới trùng tuyến/chiều/ngày/giờ' using errcode = '22023';
+  end if;
+
+  -- Sau khi đã lấy advisory lock, đối chiếu lại DB hiện tại thay vì tin snapshot client cũ.
+  -- Nếu request thứ hai chờ request thứ nhất, nó sẽ thấy chuyến vừa được tạo và dừng an toàn.
+  if exists (
+    select 1
+    from jsonb_to_recordset(v_adds) as a(route_id uuid, direction text, depart_time text)
+    join public.trips t
+      on t.tenant_id = v_tid
+     and t.service_date = p_service_date
+     and t.route_id = a.route_id
+     and t.direction = a.direction
+     and t.depart_at::time = a.depart_time::time
+     and t.status = 'mo'
+  ) then
+    raise exception 'Chuyến mới trong snapshot đã tồn tại trong TMS sau khi khóa đồng bộ; tải lại lịch và đối chiếu trước khi thử lại' using errcode = '23505';
+  end if;
 
   -- Không cho lặp ID hoặc vừa mở lại vừa hủy cùng một chuyến.
   if cardinality(v_reopen) <> (select count(distinct r.id) from unnest(v_reopen) as r(id))

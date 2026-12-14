@@ -328,6 +328,7 @@ def main() -> int:
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=safe_git_env(),
     )
     changed_paths = parse_porcelain_paths(status_result.stdout.decode("utf-8", "surrogateescape"))
     if not changed_paths:

@@ -12,7 +12,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_status text;
   v_vehicle_type_id uuid;
@@ -40,7 +40,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke execute on function app.vexere_seat_trip_guard() from public, anon, authenticated;
 create trigger seat_inventory_00_vexere_trip_guard

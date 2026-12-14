@@ -29,13 +29,20 @@ begin
   if v_status <> 'mo' then
     raise exception 'Chuyến không còn mở; không thể thêm/chuyển vé' using errcode = '22023';
   end if;
-  if v_vehicle_type_id is null or not exists (
-    select 1 from public.vehicle_type_seats s
-    where s.tenant_id = new.tenant_id
-      and s.vehicle_type_id = v_vehicle_type_id
-      and upper(trim(s.label)) = upper(trim(new.seat_label))
-      and s.is_sellable
-  ) then
+  -- Một số loại xe cũ chưa khai báo sơ đồ chi tiết; giữ tương thích khi chưa có layout.
+  -- Nếu đã có layout, chỉ nhận ghế đang bán được trong sơ đồ xe hiện hành.
+  if v_vehicle_type_id is not null
+     and exists (
+       select 1 from public.vehicle_type_seats s
+       where s.tenant_id = new.tenant_id and s.vehicle_type_id = v_vehicle_type_id
+     )
+     and not exists (
+       select 1 from public.vehicle_type_seats s
+       where s.tenant_id = new.tenant_id
+         and s.vehicle_type_id = v_vehicle_type_id
+         and upper(trim(s.label)) = upper(trim(new.seat_label))
+         and s.is_sellable
+     ) then
     raise exception 'Ghế không còn hợp lệ theo sơ đồ xe hiện tại; tải lại sơ đồ trước khi bán/chuyển vé' using errcode = '22023';
   end if;
   return new;

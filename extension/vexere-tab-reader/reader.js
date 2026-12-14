@@ -105,6 +105,7 @@ export async function readTab(tab, ngay) {
     return {
       text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables,
       pageDate: res.pageDate ?? null, allRoutesVerified: res.allRoutesVerified === true,
+      paginationDetected: res.paginationDetected === true,
     };
   } catch (e) {
     if (e.code) throw e;

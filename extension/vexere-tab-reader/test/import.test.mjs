@@ -172,6 +172,14 @@ const rowOf = (db, id) => {
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
+// E3. Không mở lại chuyến đã xuất bến, kể cả trạng thái đang là hủy.
+{
+  const db = makeDb({ trips: [{ ...T('t_h', 'r1', 'di', '07:00', null, 'huy'), departed_at: '2026-12-05T07:05:00+07:00' }] });
+  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*không tự mở lại/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - E3: không mở lại chuyến đã xuất bến');
+}
+
 // F. Chuyến TMS dư chỉ được hủy khi snapshot tuyến đã đầy đủ và không có chuyến mới chưa định danh.
 {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
@@ -201,7 +209,7 @@ const rowOf = (db, id) => {
   console.log('ok - H: ngày khác hôm nay không tự hủy');
 }
 
-console.log('Đạt 13/13 ca (import)');
+console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
 
 
 // Q. Bản đọc thiếu dữ liệu: không được ghi/hủy bất kỳ chuyến nào.

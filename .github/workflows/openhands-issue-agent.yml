@@ -209,12 +209,12 @@ jobs:
           unset OPENROUTER_API_KEY
           printf '%s' "$api_key" | docker run --rm -i --network bridge \
             --user "$(id -u):$(id -g)" \
-            --cap-drop=ALL --security-opt=no-new-privileges \
+            --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --pids-limit=512 --memory=6g --cpus=2 \
             --tmpfs /tmp:rw,nosuid,nodev,size=1g \
             -v "$GITHUB_WORKSPACE:/workspace:rw" \
             -v "$AGENT_TASK_FILE:/task.md:ro" \
-            -e OPENHANDS_MODEL -e AGENT_BRANCH -e AGENT_TASK_FILE=/task.md -e HOME=/tmp \
+            -e OPENHANDS_MODEL -e AGENT_BRANCH -e AGENT_TASK_FILE=/task.md -e HOME=/tmp -e USER=agent -e LOGNAME=agent \
             -w /workspace "openhands-agent:$GITHUB_RUN_ID"
           unset api_key
 

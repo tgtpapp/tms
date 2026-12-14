@@ -195,6 +195,14 @@ jobs:
           ENTRYPOINT ["python", ".openhands-controller/.github/scripts/openrouter_agent.py"]
           DOCKER
           docker build --pull -f "$image_context/Dockerfile" -t "openhands-agent:$GITHUB_RUN_ID" "$image_context"
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            --entrypoint python "openhands-agent:$GITHUB_RUN_ID" -c "import openhands.sdk; print('OpenHands SDK OK')"
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --entrypoint node "openhands-agent:$GITHUB_RUN_ID" --version
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --entrypoint git "openhands-agent:$GITHUB_RUN_ID" --version
 
       - name: Run OpenHands in isolated container
         env:

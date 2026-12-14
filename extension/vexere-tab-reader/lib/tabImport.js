@@ -169,7 +169,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     return coVeCache.get(tripId);
   };
   const unknownRoutes = /* @__PURE__ */ new Set();
-  for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
+  for (const name of [...P.routeNames ?? [], ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
   if (unknownRoutes.size) {

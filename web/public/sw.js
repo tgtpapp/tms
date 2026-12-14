@@ -9,7 +9,7 @@ const CACHE = `tms-khung-${BUILD_ID}`;
 self.addEventListener('install', (e) => {
   // Chuẩn bị cache khung app ở nền. Nếu không tải được (ví dụ mất mạng), hủy cài worker mới;
   // worker đang hoạt động tiếp tục nguyên vẹn. Không ép worker mới chiếm phiên đang dùng.
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')));
+  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(() => undefined));
 });
 
 self.addEventListener('activate', (e) => {

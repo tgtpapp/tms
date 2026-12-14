@@ -355,8 +355,8 @@ jobs:
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
         run: |
           set -euo pipefail
-          git fetch "$RUNNER_TEMP/openhands-result/openhands-result.bundle" "refs/heads/$AGENT_BRANCH:refs/heads/agent-result"
-          agent_commit_count="$(git rev-list --count "$TARGET_HEAD_SHA..agent-result")"
+          git fetch "$RUNNER_TEMP/openhands-result/openhands-result.bundle" "refs/heads/$AGENT_BRANCH:refs/openhands/agent-result"
+          agent_commit_count="$(git rev-list --count "$TARGET_HEAD_SHA..refs/openhands/agent-result")"
           if [[ "$agent_commit_count" -ne 1 ]]; then
             echo "::error::Agent phải tạo đúng một commit duy nhất trên base đã xác minh."
             exit 1
@@ -372,8 +372,8 @@ jobs:
             echo "::error::Agent commit không có parent đúng bằng HEAD đã nghiệm chuẩn."
             exit 1
           fi
-          git diff --check "$TARGET_HEAD_SHA..agent-result"
-          python3 - "$TARGET_HEAD_SHA" "agent-result" <<'PY'
+          git diff --check "$TARGET_HEAD_SHA..refs/openhands/agent-result"
+          python3 - "$TARGET_HEAD_SHA" "refs/openhands/agent-result" <<'PY'
           import subprocess, sys
           sys.path.insert(0, ".openhands-controller/.github/scripts")
           import openrouter_agent
@@ -388,7 +388,7 @@ jobs:
           else
             git checkout -b "$AGENT_BRANCH" refs/remotes/origin/main
           fi
-          git merge --ff-only agent-result
+          git merge --ff-only refs/openhands/agent-result
           if [[ -n "$(git status --porcelain=v1)" ]]; then
             echo "::error::Workspace không sạch sau khi áp dụng commit agent."
             exit 1

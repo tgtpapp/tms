@@ -92,9 +92,6 @@ jobs:
           path: .openhands-controller
           persist-credentials: false
 
-      - name: Exclude trusted controller checkout from agent workspace status
-        run: echo "/.openhands-controller/" >> .git/info/exclude
-
       - name: Prepare Issue task
         id: prepare
         env:

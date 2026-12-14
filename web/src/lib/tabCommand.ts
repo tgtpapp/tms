@@ -38,6 +38,8 @@ export interface TabCmdResult {
 interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null; error: string | null }
 
 import { bo_dau, ngayTrongCau } from './tabCommandDate';
+
+const homNayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 export { hintTuCau, ngayTrongCau, ngayTiepTheo, SO_NGAY_TIEP_THEO } from './tabCommandDate';
 
 /** Nhận diện câu nhắn yêu cầu đọc lịch / vé trên tab Vexere (không phân biệt dấu) */

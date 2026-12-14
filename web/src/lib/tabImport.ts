@@ -149,8 +149,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     seenRoutes.add(route.id);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
-    if (it.bks && !v) out.khong_khop.push(`${label}: xe ${it.bks} chưa có trong app, giữ xe hiện có`);
-    if (it.lai && !e) out.khong_khop.push(`${label}: lái ${it.lai} chưa có trong app hoặc trùng tên, giữ lái hiện có`);
+    if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
+    if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
     const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
@@ -182,6 +182,27 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       const [routeId, direction] = groupKey.split('|');
       const routeLabel = routeName(routeId, direction as Dir);
       throw new Error(`Không xác định được danh tính chuyến ở tuyến/chiều ${routeLabel}: TMS còn ${g.trips.length} chuyến chưa khớp giờ và VeXeRe có ${g.adds.length} chuyến chưa khớp. Không có mã chuyến ổn định để xác nhận đổi giờ hay chuyến mới; đã dừng trước khi ghi dữ liệu.`);
+    }
+  }
+
+  // Preflight vé và lịch sử trước BẤT KỲ thao tác ghi nào.
+  // Không đổi xe của chuyến có vé vì có thể làm sai sơ đồ ghế; không hủy/mở lại chuyến có vé.
+  for (const h of hits) {
+    if (h.veh && h.veh !== h.trip.vehicle_id && await coVe(h.trip.id)) {
+      throw new Error(`Chuyến ${h.label} đang có vé; VeXeRe đổi xe nhưng TMS phải giữ nguyên vé và sơ đồ ghế. Dừng toàn bộ ngày, cần xử lý thủ công.`);
+    }
+  }
+  for (const r of reopens) {
+    if (await coVe(r.trip.id)) {
+      throw new Error(`Chuyến ${r.label} đã hủy nhưng còn vé. Không tự mở lại hoặc thay đổi vé; dừng toàn bộ ngày.`);
+    }
+  }
+  if (huyChuyenCon) {
+    const missing = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
+    for (const t of missing) {
+      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+      if (t.departed_at) throw new Error(`Chuyến ${label} đã xuất bến nhưng không còn trong snapshot VeXeRe. Dừng toàn bộ ngày, không tự hủy lịch sử.`);
+      if (await coVe(t.id)) throw new Error(`Chuyến ${label} không còn trong VeXeRe nhưng đang có vé. Giữ nguyên vé và dừng toàn bộ ngày.`);
     }
   }
 
@@ -266,6 +287,46 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       }
     }
     }
+
+  // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế, không suy ra thành công từ RPC.
+  try {
+    const [readBackTrips, readBackCrew] = await Promise.all([
+      db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay }),
+      db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
+    ]);
+    const sourceKeys = new Set<string>();
+    const parityErrors: string[] = [];
+    for (const it of items) {
+      const route = findRoute(it.tuyen);
+      if (!route) continue;
+      const key = `${route.id}|${route.dir}|${it.gio}`;
+      sourceKeys.add(key);
+      const matches = readBackTrips.filter((t) => t.status === 'mo' && t.route_id === route.id
+        && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+      if (matches.length !== 1) {
+        parityErrors.push(`${it.gio} ${it.tuyen}: TMS có ${matches.length} chuyến đang mở, yêu cầu đúng 1`);
+        continue;
+      }
+      const trip = matches[0]!;
+      if (it.bks) {
+        const vehicle = findVeh(it.bks);
+        if (vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
+      }
+      if (it.lai) {
+        const driver = findEmp(it.lai);
+        if (driver && !readBackCrew.some((x) => x.trip_id === trip.id && x.staff_id === driver.id)) {
+          parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
+        }
+      }
+    }
+    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id))) {
+      const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
+      if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
+    }
+    if (parityErrors.length) out.loi.push(`Đối chiếu lại sau đồng bộ không đạt: ${parityErrors.slice(0, 20).join(' | ')}`);
+  } catch (err) {
+    out.loi.push(`Không đọc xác minh lại được lịch TMS sau đồng bộ: ${msg(err)}`);
+  }
 
   return out;
 }

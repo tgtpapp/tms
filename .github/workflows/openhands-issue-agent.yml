@@ -234,5 +234,5 @@ jobs:
               --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
             PUBLISHED_REF="$AGENT_BRANCH"
           fi
-          gh workflow run ci.yml --ref "$PUBLISHED_REF"
+          gh workflow run ci.yml --ref main -f target_ref="$PUBLISHED_REF"
           echo "Đã yêu cầu CI đầy đủ cho nhánh $PUBLISHED_REF."

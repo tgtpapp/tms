@@ -156,10 +156,11 @@ export function parseVexere(txt: string): Parsed {
     const p = cnt[r] ?? 0, H = hdr[r];
     if (p !== H.n && p !== H.n - H.h) warn.push(`Tuyến ${r}: đọc được ${p} chuyến nhưng Vexere ghi ${H.n} chuyến${H.h ? ` (${H.h} hủy)` : ''}. Có thể dán thiếu hoặc đang ẩn chuyến.`);
   }
-  const routes = Object.keys(cnt).length;
+  const routes = Object.keys(hdr).length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, ngay, nHuy: out.length - items.length, routeNames: Object.keys(hdr) };
+  const nHuy = Math.max(out.length - items.length, Object.values(hdr).reduce((n, h) => n + h.h, 0));
+  return { kind: routes ? 'vexere' : '', items, warn, routes, ngay, nHuy, routeNames: Object.keys(hdr) };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */

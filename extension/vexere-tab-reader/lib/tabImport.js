@@ -119,7 +119,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0;
   if (!canCoLich) {
-    const mau = String(text ?? "").replace(/\\s+/g, " ").trim().slice(0, 160);
+    const mau = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. [Đã đọc: ${mau || "trống"}]`);
   }
   const parseWarnings = P.warn.filter((w) => !w.startsWith("Không thấy ngày trong nội dung dán"));

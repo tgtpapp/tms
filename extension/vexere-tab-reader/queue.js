@@ -208,12 +208,15 @@ function chuaCoLich(ngay) {
 }
 
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
-async function readAndImport(s, hint) {
+async function readAndImport(s, hint, refreshedTabId) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
   const tuongLai = !!ngay && ngay > homNay;      // chỉ ngày tương lai mới có thể chưa được Vexere công bố đủ lịch
-  const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
-  if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
+  const allCandidates = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
+  const cands = refreshedTabId == null
+    ? allCandidates
+    : allCandidates.filter((tab) => tab.id === refreshedTabId);
+  if (!cands.length) throw fail('no_tab', 'Tab VeXeRe vừa refresh không còn tồn tại hoặc không còn khớp yêu cầu. Dừng, không đọc tab khác.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
   let denied = null;     // tab không cho đọc (trang PDF, cửa hàng...): bỏ qua, thử tab khác
   let failed = null;     // tab lỗi khi đọc: bỏ qua, thử tab khác, báo lỗi gốc nếu không tab nào được
@@ -228,6 +231,13 @@ async function readAndImport(s, hint) {
       while (Date.now() < end) {
         try {
           const read = await readTab(tab, ngay ?? undefined);
+          const expectedDate = ngay ?? homNay;
+          if (read.pageDate !== expectedDate) {
+            throw fail('date_failed', `Tab VeXeRe không xác minh đúng ngày yêu cầu ${expectedDate}; ngày đọc được: ${read.pageDate ?? 'không xác định'}. Không cập nhật TMS.`);
+          }
+          if (read.allRoutesVerified !== true) {
+            throw fail('route_unverified', 'Không xác minh được bộ lọc tất cả tuyến trên tab VeXeRe. Không cập nhật TMS.');
+          }
           if (read.text === lastText) stable++;
           else { lastText = read.text; stable = 1; }
           if (stable >= 2) {
@@ -263,22 +273,20 @@ async function readAndImport(s, hint) {
 async function lamMoiTab(hint = 'vexere') {
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere rồi thử lại.');
-  const daLam = [];
-  const refreshedTabs = cands.slice(0, 2);
-  for (const t of refreshedTabs) {
-    await chrome.tabs.reload(t.id);
-    daLam.push((t.title ?? 'Vexere').slice(0, 60));
-  }
-  // Chỉ chờ đúng các tab đã refresh; tab ứng viên khác không được refresh không thể làm treo lệnh.
+  // Chọn đúng một tab tốt nhất và dùng chính tab đó cho toàn bộ lượt đồng bộ.
+  // Không refresh tab A rồi đọc tab B vì có thể lấy nhầm ngày/bộ lọc.
+  const selected = cands[0];
+  await chrome.tabs.reload(selected.id);
   const end = Date.now() + 20_000;
   let loaded = false;
   while (Date.now() < end) {
     await new Promise((r) => setTimeout(r, 500));
-    const now = await chrome.tabs.query({});
-    if (refreshedTabs.every((c) => now.find((n) => n.id === c.id)?.status === 'complete' && !now.find((n) => n.id === c.id)?.discarded)) { loaded = true; break; }
+    const current = await chrome.tabs.get(selected.id).catch(() => null);
+    if (!current) throw fail('no_tab', 'Tab VeXeRe được chọn đã bị đóng. Dừng đồng bộ.');
+    if (current.status === 'complete' && !current.discarded) { loaded = true; break; }
   }
-  if (!loaded) throw fail('refresh_timeout', 'VeXeRe chưa tải xong sau 20 giây. Đã dừng, không đọc dữ liệu cũ và không cập nhật TMS.');
-  return { lam_moi: daLam.length, tab: daLam };
+  if (!loaded) throw fail('refresh_timeout', 'Tab VeXeRe được chọn chưa tải xong sau 20 giây. Đã dừng, không đọc dữ liệu cũ và không cập nhật TMS.');
+  return { lam_moi: 1, tab: [(selected.title ?? 'Vexere').slice(0, 60)], tabId: selected.id };
 }
 
 async function handle(s, cmd) {
@@ -293,7 +301,7 @@ async function handle(s, cmd) {
     const refreshed = await lamMoiTab(cmd.hint || 'vexere');
     // Trang SPA có thể tải bảng lịch sau sự kiện load; chờ thêm để dữ liệu chuyến hoàn tất render.
     await new Promise((resolve) => setTimeout(resolve, 1800));
-    const result = await readAndImport(s, cmd.hint || 'vexere');
+    const result = await readAndImport(s, cmd.hint || 'vexere', refreshed.tabId);
     result.trang_vexere_da_refresh = true;
     result.so_tab_da_refresh = refreshed.lam_moi;
     // Không báo "xong" nếu còn khác biệt chưa xử lý được: tránh tạo cảm giác TMS đã khớp VeXeRe.

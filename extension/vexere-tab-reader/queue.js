@@ -241,6 +241,9 @@ async function readAndImport(s, hint, refreshedTabId) {
           if (read.paginationDetected === true) {
             throw fail('snapshot_paginated', 'Bảng VeXeRe đang có phân trang hoặc nút tải thêm. Chưa thể chứng minh đã đọc đủ toàn bộ lịch; dừng đồng bộ.');
           }
+          if (read.truncated === true) {
+            throw fail('snapshot_truncated', 'Snapshot VeXeRe vượt giới hạn đọc an toàn và đã bị cắt bớt. Dừng đồng bộ để tránh thiếu chuyến.');
+          }
           if (read.text === lastText) stable++;
           else { lastText = read.text; stable = 1; }
           if (stable >= 2) {

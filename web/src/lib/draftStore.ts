@@ -139,21 +139,30 @@ export function memoryStore(initial: Record<string, string> = {}): DraftStorage 
 }
 
 /** Duyệt sâu dữ liệu biểu mẫu trước khi ghi; chống vòng lặp và không làm sập vì object lạ. */
+const SECRET_FIELD_KEYS = new Set([
+  'password', 'passwd', 'mat_khau', 'token', 'access_token', 'refresh_token',
+  'auth_token', 'api_key', 'secret', 'client_secret', 'secret_key', 'private_key',
+  'authorization', 'cookie', 'service_role_key', 'supabase_service_role_key',
+]);
+
+/** Duyệt sâu dữ liệu biểu mẫu trước khi ghi; chống vòng lặp và không làm sập vì object lạ. */
 function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
   if (typeof value === 'string') return looksSecret(value);
-  if (!value || typeof value !== 'object') return false;
+  if (value === null || typeof value !== 'object') return false;
   if (seen.has(value)) return false;
   seen.add(value);
-  if (Array.isArray(value)) return value.some((item) => containsSecret(item, seen));
-  const secretKeys = new Set([
-    'password', 'passwd', 'mat_khau', 'token', 'access_token', 'refresh_token',
-    'auth_token', 'api_key', 'secret', 'client_secret', 'secret_key', 'private_key',
-    'authorization', 'cookie', 'service_role_key', 'supabase_service_role_key',
-  ]);
-  return Object.entries(value as Record<string, unknown>).some(([key, item]) => {
-    const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[\s-]+/g, '_').toLowerCase();
-    return secretKeys.has(normalizedKey) || containsSecret(item, seen);
-  });
+  if (Array.isArray(value)) {
+    for (const item of value) if (containsSecret(item, seen)) return true;
+    return false;
+  }
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    const normalizedKey = key
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+      .replace(/[\s-]+/g, '_')
+      .toLowerCase();
+    if (SECRET_FIELD_KEYS.has(normalizedKey) || containsSecret(item, seen)) return true;
+  }
+  return false;
 }
 
 /** Kiểm tra nhanh: chuỗi có chứa mẫu giống token/bí mật không (để chặn lưu nháp bẩn). */

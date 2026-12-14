@@ -152,12 +152,16 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     keys.add(key);
   }
   if (!items.length && !P.nHuy) return out;
-  const findVeh = (bks) => bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null;
+  const findVeh = (bks) => {
+    if (!bks) return null;
+    const matches = vehicles.filter((v) => plateKey(v.plate) === plateKey(bks));
+    return matches.length === 1 ? matches[0] : null;
+  };
   const findEmp = (n) => {
     if (!n) return null;
     const c = staff.filter((s) => norm(s.full_name) === norm(n));
     const drivers = c.filter((s) => s.position === "lai_xe");
-    return drivers.length === 1 ? drivers[0] : c.length === 1 ? c[0] : null;
+    return drivers.length === 1 ? drivers[0] : null;
   };
   const lai1 = (tripId) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId, d) => dirName(routes.find((x) => x.id === routeId), d);
@@ -165,7 +169,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const coVe = async (tripId) => {
     if (!coVeCache.has(tripId)) {
       const ve = await db.select("seat_inventory", "status", { trip_id: tripId });
-      coVeCache.set(tripId, ve.some((x) => ["giu", "dat", "da_tt"].includes(x.status)));
+      coVeCache.set(tripId, ve.some((x) => ["giu", "dat", "da_tt", "cho_xep"].includes(x.status)));
     }
     return coVeCache.get(tripId);
   };
@@ -315,7 +319,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
     }
   }
-  // Snapshot có tuyến chưa ánh xạ: vẫn xử lý tuyến rõ ràng, nhưng không hủy chuyến nào.
+  // Chỉ hủy chuyến dư sau khi toàn bộ preflight và các thao tác cập nhật trước đó không có lỗi.
   if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {

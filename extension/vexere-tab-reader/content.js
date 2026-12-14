@@ -359,7 +359,7 @@
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
     if (ctrl.kind === 'select') {
-      const opt = [...ctrl.el.options].find((o) => ALL.test(norm(o.textContent)));
+      const opt = [...ctrl.el.options].find((o) => isAllLabel(o.textContent));
       if (!opt) return 'khong_co';
       setNative(ctrl.el, opt.value);
       return 'da_chon';
@@ -367,7 +367,7 @@
     ctrl.el.click();
     await sleep(350);
     const opt = [...document.querySelectorAll('[role="option"], li, div, span, a, button')]
-      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && isAllLabel(el.textContent));
+      .find((el) => visible(el) && el.querySelectorAll('*').length <= 4 && isAllLabel(el.textContent));
     if (!opt) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return 'khong_co';

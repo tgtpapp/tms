@@ -128,6 +128,19 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - D: đổi giờ khi số lượng hai phía khác nhau');
 }
 
+// D2. Một chuyến TMS có hai giờ VeXeRe gần như nhau: không tự ghép, không thêm/hủy.
+{
+  const ambiguousText = TEXT.replace('06:00', '05:30').replace('07:00', '06:30');
+  const db = makeDb({ trips: [T('t_amb', 'r1', 'di', '06:00', 'v2')] });
+  const r = await importNewTrips(ambiguousText, db, '2026-12-05');
+  assert.equal(callsOf(db, 'import_schedule').length, 0, 'không đổi giờ hoặc xếp xe khi ghép mơ hồ');
+  assert.equal(callsOf(db, 'add_extra_trip').length, 0, 'không tạo trùng chuyến khi giờ ghép mơ hồ');
+  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'không hủy chuyến khi giờ ghép mơ hồ');
+  assert.ok(r.can_sua.some((x) => x.includes('nhiều khả năng ghép')));
+  assert.ok(r.khong_khop.some((x) => x.includes('nhiều chuyến TMS')));
+  console.log('ok - D2: ghép mơ hồ thì giữ nguyên để đối chiếu thủ công');
+}
+
 // E. Chuyến đã hủy tự động mà Vexere lại có: mở lại, xếp xe / lái theo Vexere
 {
   const db = makeDb({ trips: [T('t_h', 'r1', 'di', '07:00', null, 'huy', 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)')] });

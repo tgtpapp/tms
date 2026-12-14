@@ -216,8 +216,8 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = (payload?: { new?: Record<string, unknown>; old?: Record<string, unknown> }) => {
       if (document.hidden) return;
-      const row = payload?.new && Object.keys(payload.new).length ? payload.new : payload?.old;
-      if (row?.service_date && row.service_date !== day) return;
+      const rows = [payload?.new, payload?.old].filter((row) => row && Object.keys(row).length);
+      if (rows.some((row) => row?.service_date) && !rows.some((row) => row?.service_date === day)) return;
       clearTimeout(timer);
       timer = setTimeout(() => void loadBase(), 400);
     };

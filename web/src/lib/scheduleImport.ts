@@ -2,7 +2,7 @@
 // Chỉ đọc chữ có sẵn, không đoán. Kết quả là danh sách { ngày, tuyến, giờ, biển số, lái xe }.
 
 export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number }
-export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; ngay: string; nHuy: number }
+export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; ngay: string; nHuy: number; routeNames?: string[] }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** bỏ dấu, viết thường, gọn khoảng trắng */
@@ -159,7 +159,7 @@ export function parseVexere(txt: string): Parsed {
   const routes = Object.keys(cnt).length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, ngay, nHuy: out.length - items.length };
+  return { kind: routes ? 'vexere' : '', items, warn, routes, ngay, nHuy: out.length - items.length, routeNames: Object.keys(hdr) };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */

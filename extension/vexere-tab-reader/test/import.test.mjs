@@ -255,3 +255,14 @@ console.log('Đạt 13/13 ca (import)');
   assert.equal(db.calls.length, 0);
   console.log('ok - W: chặn tên tuyến mơ hồ');
 }
+
+
+// X. Xe/lái chưa có trong TMS không được chặn hủy chuyến đã biến mất khỏi snapshot Vexere hợp lệ.
+{
+  const unknownVehicle = TEXT.replace('60F-004.39', '99A-999.99');
+  const db = makeDb({ trips: [T('t_old', 'r1', 'di', '11:00', 'v9')] });
+  const r = await importNewTrips(unknownVehicle, db, '2026-12-05');
+  assert.ok(r.khong_khop.some((x) => x.includes('99A-999.99')));
+  assert.deepEqual(callsOf(db, 'cancel_trip').map((c) => c.args.p_trip_id), ['t_old']);
+  console.log('ok - X: thiếu mapping xe không chặn đồng bộ lịch/hủy chuyến đã mất');
+}

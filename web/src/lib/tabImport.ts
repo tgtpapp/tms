@@ -196,11 +196,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   // VeXeRe là nguồn lịch chuẩn. Không dùng trạng thái xuất bến hoặc vé để chặn cập nhật xe/lái;
   // bản ghi seat_inventory không bị sửa/xóa trong luồng đồng bộ này.
-  for (const h of hits) {
-    const currentDriver = lai1(h.trip.id);
-    const nextVehicle = h.veh ?? h.trip.vehicle_id;
-    const nextDriver = h.drv ?? currentDriver;
-  }
   // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
   const missingCandidates = huyChuyenCon
     ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id))

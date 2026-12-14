@@ -245,6 +245,12 @@ test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', ()
   assert.equal(looksSecret(jwt), true);
   assert.equal(looksSecret(supaKey), true);
   assert.equal(looksSecret('password=Matkhau123'), true);
+
+  const store = memoryStore();
+  assert.equal(saveDraft(store, 'jwt', { form: { ghiChu: jwt } }, 10), null);
+  assert.equal(saveDraft(store, 'supa', [{ config: { key: supaKey } }], 11), null);
+  assert.equal(saveDraft(store, 'password', { account: { password: 'Matkhau123' } }, 12), null);
+  assert.deepEqual(store.dump(), {});
 });
 
 test('G2. Nội dung nghiệp vụ bình thường không bị coi là bí mật', () => {

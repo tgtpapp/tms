@@ -212,8 +212,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Không tự hồi sinh chuyến đã xuất bến hoặc còn vé nhưng đang mang trạng thái hủy:
   // giữ nguyên lịch sử/vé; các chuyến đang mở vẫn được VeXeRe cập nhật theo nguồn chuẩn.
   const reopenEligible: typeof reopens = [];
+  const protectedReopenKeys = new Set<string>();
   for (const r of reopens) {
     if (r.trip.departed_at) {
+      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
       out.can_sua.push(`${r.label} (đã xuất bến, không tự mở lại lịch sử)`);
       continue;
     }
@@ -301,6 +303,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!route || (!it.bks && !it.lai)) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
+      // Chuyến đã xuất bến nhưng VeXeRe vẫn hiển thị lại được giữ nguyên trạng thái lịch sử;
+      // không yêu cầu read-back phải có một chuyến đang mở cho khóa này.
+      if (protectedReopenKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.status === 'mo' && t.route_id === route.id
         && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {

@@ -151,7 +151,7 @@ function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
     'authorization', 'cookie', 'service_role_key', 'supabase_service_role_key',
   ]);
   return Object.entries(value as Record<string, unknown>).some(([key, item]) => {
-    const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[\\s-]+/g, '_').toLowerCase();
+    const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[\s-]+/g, '_').toLowerCase();
     return secretKeys.has(normalizedKey) || containsSecret(item, seen);
   });
 }

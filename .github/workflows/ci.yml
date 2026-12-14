@@ -112,6 +112,9 @@ jobs:
             done
           fi
           exit "$code"
+      - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
+        if: steps.chg.outputs.sb == 'true'
+        run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres

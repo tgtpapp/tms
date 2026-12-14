@@ -57,7 +57,7 @@ export interface SyncPlanRow extends SyncRow {
 export interface SyncPlan {
   rows: SyncPlanRow[];
   scope: string[];           // tuyến có trong lịch Vexere → cho phép gỡ xe / lái chồng giờ ở chuyến khác cùng tuyến
-  khong_khop: string[];      // dòng không ghép được chuyến nào trong TMS: báo để xử lý theo đường tạo mới
+  khong_khop: string[];      // dòng chưa thể định danh duy nhất: bắt buộc xử lý thủ công, không tự tạo/ghép
   doi_gio: number;
 }
 
@@ -118,16 +118,27 @@ export function planScheduleSync(input: {
   const scope = new Set<string>();
   const khong_khop: string[] = [];
 
-  // Bước 1: dòng khớp đúng giờ
+  // Bước 1: chỉ ghép khi khóa tuyến + chiều + ngày + giờ là duy nhất ở cả hai nguồn.
   const exact = new Map<number, SyncTrip>();
+  const sourceKeys = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!;
     const route = resolveRoute(it.tuyen);
     if (!route?.id) { khong_khop.push(`${it.gio} ${it.tuyen}: tuyến chưa có trong app`); continue; }
     scope.add(route.id);
-    const t = trips.find((x) => x.status === 'mo' && x.route_id === route.id && x.direction === route.dir
+    const key = `${route.id}|${route.dir}|${it.ngay}|${it.gio}`;
+    if (sourceKeys.has(key)) {
+      khong_khop.push(`${it.gio} ${it.tuyen}: VeXeRe có dòng trùng khóa ngày/giờ/tuyến/chiều`);
+      continue;
+    }
+    sourceKeys.add(key);
+    const matches = trips.filter((x) => x.status === 'mo' && x.route_id === route.id && x.direction === route.dir
       && x.service_date === it.ngay && hhmm(x.depart_at) === it.gio);
-    if (t) exact.set(i, t);
+    if (matches.length > 1) {
+      khong_khop.push(`${it.gio} ${it.tuyen}: TMS có nhiều chuyến trùng khóa ngày/giờ/tuyến/chiều`);
+      continue;
+    }
+    if (matches.length === 1) exact.set(i, matches[0]!);
   }
 
   // Bước 2: dòng Vexere đổi giờ → ghép chuyến cũ cùng tuyến / chiều
@@ -139,7 +150,7 @@ export function planScheduleSync(input: {
     const it = items[i]!;
     const trip = exact.get(i) ?? doi.get(i);
     const label = `${it.gio} ${it.tuyen}`;
-    if (!trip) { if (!khong_khop.some((x) => x.startsWith(label))) khong_khop.push(`${label}: chưa có chuyến này trong app`); continue; }
+    if (!trip) { if (!khong_khop.some((x) => x.startsWith(label))) khong_khop.push(`${label}: chưa định danh được chuyến duy nhất; không tự tạo mới hoặc ghép giờ, cần xử lý thủ công`); continue; }
     const curV = trip.vehicle_id;
     const curD = lai1(trip.id);
     const newV = findVehicle(it.bks) ?? curV;

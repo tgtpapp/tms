@@ -64,7 +64,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
  * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
  * huyChuyenCon: mặc định true (Vexere là chuẩn cho mọi ngày). Chuyến đã xuất bến không bị đổi hay hủy.
  */
-export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean } = {}): Promise<TabImportResult> {
+export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || (P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0);
@@ -75,7 +75,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Fail closed: không ghi dữ liệu nếu số chuyến đọc được không khớp số liệu Vexere.
   const parseWarnings = P.warn.filter((w) => !w.startsWith('Không thấy ngày trong nội dung dán'));
   if (parseWarnings.length) throw new Error(`Dữ liệu Vexere chưa đầy đủ; dừng đồng bộ để tránh cập nhật/hủy nhầm: ${parseWarnings.join(' | ')}`);
-  if (tuyChon.requireDateMatch && !P.ngay) throw new Error(`Không xác minh được ngày trên snapshot VeXeRe; ngày yêu cầu ${today}. Dừng trước khi ghi TMS.`);
+  if (tuyChon.requireDateMatch && P.ngay !== today && tuyChon.verifiedDate !== today) throw new Error(`Không xác minh được ngày trên snapshot VeXeRe; ngày yêu cầu ${today}. Dừng trước khi ghi TMS.`);
   const ngay = P.ngay || today;
   if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
   const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };

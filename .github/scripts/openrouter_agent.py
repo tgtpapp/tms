@@ -195,7 +195,7 @@ def restore_git_metadata(repo_root: Path, snapshot: dict[str, bytes | None]) -> 
     if git_dir.is_symlink() or not git_dir.is_dir():
         raise RuntimeError("Agent đã thay đổi .git; từ chối tiếp tục.")
     info_dir = git_dir / "info"
-    if info_dir.is_symlink():
+    if info_dir.is_symlink() or (info_dir.exists() and not info_dir.is_dir()):
         info_dir.unlink()
     elif info_dir.exists():
         shutil.rmtree(info_dir)

@@ -452,25 +452,24 @@ jobs:
           }
 
           if [[ -n "$TARGET_PR_NUMBER" ]]; then
-            pr_state="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json state -q .state)"
-            pr_draft="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json isDraft -q .isDraft)"
-            pr_base="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json baseRefName -q .baseRefName)"
-            pr_head_owner="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRepositoryOwner -q .headRepositoryOwner.login)"
-            pr_author="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json author -q .author.login)"
-            current_branch="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRefName -q .headRefName)"
-            current_sha="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRefOid -q .headRefOid)"
-            pr_head_owner_lc="${pr_head_owner,,}"
-            repository_owner_lc="${REPOSITORY_OWNER,,}"
-            actor_login_lc="${ACTOR_LOGIN,,}"
-            pr_author_lc="${pr_author,,}"
-            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner_lc" != "$repository_owner_lc" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
-              echo "::error::PR đích đã thay đổi trạng thái/nhánh/HEAD; từ chối push."
-              exit 1
-            fi
-            if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$actor_login_lc" != "$repository_owner_lc" && "$pr_author_lc" != "$actor_login_lc" ]]; then
-              echo "::error::Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích."
-              exit 1
-            fi
+            gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json state,isDraft,baseRefName,headRepositoryOwner,author,headRefName,headRefOid > "$RUNNER_TEMP/publish-target-pr.json"
+            python3 - "$RUNNER_TEMP/publish-target-pr.json" "$REPOSITORY" "$TARGET_BRANCH" "$TARGET_HEAD_SHA" "$ACTOR_LOGIN" "$ACTOR_ASSOCIATION" <<'PY'
+            import json, pathlib, sys
+            pr = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+            owner = sys.argv[2].split("/", 1)[0].lower()
+            target_branch = sys.argv[3]
+            target_sha = sys.argv[4].lower()
+            actor = sys.argv[5].lower()
+            association = sys.argv[6].upper()
+            head_owner = ((pr.get("headRepositoryOwner") or {}).get("login") or "").lower()
+            author = ((pr.get("author") or {}).get("login") or "").lower()
+            if pr.get("state") != "OPEN" or not pr.get("isDraft") or pr.get("baseRefName") != "main":
+                raise SystemExit("PR đích không còn mở ở trạng thái Draft/base main.")
+            if head_owner != owner or pr.get("headRefName") != target_branch or (pr.get("headRefOid") or "").lower() != target_sha:
+                raise SystemExit("PR đích đã đổi owner/branch/HEAD trong lúc agent chạy.")
+            if association != "OWNER" and actor != owner and author != actor:
+                raise SystemExit("Chỉ OWNER hoặc tác giả PR được cập nhật PR đích.")
+            PY
             push_branch "$TARGET_BRANCH"
             PUBLISHED_REF="$TARGET_BRANCH"
             echo "Đã cập nhật fast-forward PR #$TARGET_PR_NUMBER; không tạo PR thay thế."

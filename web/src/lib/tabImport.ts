@@ -81,13 +81,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
 
 
-  const [routes, trips, vehicles, staff, crew] = await Promise.all([
+  const [routes, trips, vehicles, staff] = await Promise.all([
     db.select<Route>('routes', 'id, name, name_ve', { is_active: true }),
     db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay }),
     db.select<Veh>('vehicles', 'id, plate', { is_active: true }),
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
-    db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
   ]);
+  // Chỉ đọc tổ lái của các chuyến thuộc ngày đang đồng bộ, không quét trip_crew toàn tenant.
+  const crew = (await Promise.all(trips.map((t) =>
+    db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: t.id, role: 'lai_xe_1', active: true })
+  ))).flat();
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -200,13 +203,13 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       throw new Error(`Chuyến ${r.label} đã hủy nhưng còn vé. Không tự mở lại hoặc thay đổi vé; dừng toàn bộ ngày.`);
     }
   }
-  if (huyChuyenCon) {
-    const missing = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
-    for (const t of missing) {
-      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-      if (t.departed_at) throw new Error(`Chuyến ${label} đã xuất bến nhưng không còn trong snapshot VeXeRe. Dừng toàn bộ ngày, không tự hủy lịch sử.`);
-      if (await coVe(t.id)) throw new Error(`Chuyến ${label} không còn trong VeXeRe nhưng đang có vé. Giữ nguyên vé và dừng toàn bộ ngày.`);
-    }
+  const missing = huyChuyenCon
+    ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id))
+    : [];
+  for (const t of missing) {
+    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+    if (t.departed_at) throw new Error(`Chuyến ${label} đã xuất bến nhưng không còn trong snapshot VeXeRe. Dừng toàn bộ ngày, không tự hủy lịch sử.`);
+    if (await coVe(t.id)) throw new Error(`Chuyến ${label} không còn trong VeXeRe. Giữ nguyên vé và dừng toàn bộ ngày.`);
   }
 
   const plan: PlanRow[] = [];
@@ -223,70 +226,66 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite });
   }
 
-  // Bước 4: chuyến đã hủy tự động mà Vexere lại có: mở lại (không có vé mới được mở lại)
+  // Chuẩn bị toàn bộ thao tác; không ghi từng RPC riêng lẻ.
+  const reopenIds = reopens.map((r) => r.trip.id);
   for (const r of reopens) {
-    try {
-      if (await coVe(r.trip.id)) { out.can_sua.push(`${r.label} (đã hủy và có vé: không mở lại)`); continue; }
-      await db.rpc('reopen_trip', { p_trip_id: r.trip.id });
-      out.mo_lai++;
-      if (r.veh || r.drv) plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: 'mo_lai', overwrite: false });
-    } catch (err) {
-      out.loi.push(`Mở lại ${r.label}: ${msg(err)}`);
+    if (r.veh || r.drv) {
+      plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: 'mo_lai', overwrite: false });
     }
   }
-
-  // Bước 5: chuyến mới trên Vexere
-  for (const a of adds) {
-    try {
-      const tripId = await db.rpc<string>('add_extra_trip', { p_route_id: a.route.id, p_direction: a.route.dir, p_date: ngay, p_time: a.time, p_note: null });
-      out.moi++;
-      if (a.veh || a.drv) plan.push({ trip_id: tripId, vehicle_id: a.veh, driver1: a.drv, label: a.label, kind: 'them', overwrite: false });
-    } catch (err) {
-      out.loi.push(`${a.label}: ${msg(err)}`);
-    }
-  }
-
-  // Bước 6: xếp xe / lái cả lô trong một lần (import_schedule xóa rồi ghi lại xe / lái của các chuyến trong lô)
+  const addPayload = adds.map((a) => ({
+    route_id: a.route.id,
+    direction: a.route.dir,
+    depart_time: a.time,
+    vehicle_id: a.veh,
+    driver1: a.drv,
+    note: null,
+  }));
   const rows = plan.filter((p) => p.vehicle_id || p.driver1);
-  if (rows.length) {
-    try {
-      // Không truyền p_scope: tuyệt đối không gỡ xe / lái khỏi chuyến khác hoặc ngày khác.
-      const res = await db.rpc<{ trip_id: string; ok: boolean; error?: string }[]>('import_schedule', {
-        p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
-        p_src: 'Tab Vexere',
-      });
-      for (const x of res) {
-        const p = rows.find((a) => a.trip_id === x.trip_id);
-        if (!x.ok) { out.loi.push(`${p?.label ?? 'chuyến'}: ${x.error ?? 'lỗi'}`); continue; }
-        if (p?.kind === 'hit') { if (p.overwrite) out.cap_nhat++; else out.bo_sung++; }
-      }
-    } catch (err) {
-      out.loi.push(`Xếp xe / lái: ${msg(err)}`);
+  const cancelIds = missing.map((t) => t.id);
+
+  // Một RPC = một transaction DB cho toàn bộ ngày. Bất kỳ lỗi nào phải rollback mọi thao tác.
+  try {
+    const result = await db.rpc<{
+      service_date: string;
+      created_trip_ids: string[];
+      reopened_trip_ids: string[];
+      cancelled_trip_ids: string[];
+      assignment_results: { trip_id: string; ok: boolean; warnings?: string[]; error?: string }[];
+      atomic: boolean;
+    }>('sync_vexere_day', {
+      p_service_date: ngay,
+      p_reopen_ids: reopenIds,
+      p_adds: addPayload,
+      p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+      p_cancel_ids: cancelIds,
+    });
+    if (!result?.atomic || result.service_date !== ngay) {
+      throw new Error('RPC không xác nhận đúng ngày hoặc không xác nhận tính nguyên tử.');
     }
+    out.mo_lai = result.reopened_trip_ids?.length ?? 0;
+    out.moi = result.created_trip_ids?.length ?? 0;
+    out.huy = missing.map((t) => `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`);
+    for (const assigned of result.assignment_results ?? []) {
+      if (!assigned.ok) throw new Error(`RPC trả về dòng xếp xe/lái lỗi: ${assigned.error ?? assigned.trip_id}`);
+      const p = rows.find((a) => a.trip_id === assigned.trip_id);
+      const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
+      if (p?.kind === 'hit' && planRow) {
+        if (planRow.overwrite) out.cap_nhat++;
+        else out.bo_sung++;
+      }
+    }
+  } catch (err) {
+    out.loi.push(`Đồng bộ nguyên tử ngày ${ngay} thất bại; toàn bộ thao tác phải được rollback: ${msg(err)}`);
   }
-  // Bước 7: chỉ hủy sau khi các thay đổi lịch/xếp xe/lái đã ghi thành công.
-  // Chỉ hủy chuyến dư sau khi toàn bộ preflight và các thao tác cập nhật trước đó không có lỗi.
-  if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
-    const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
-    for (const t of khongCon) {
-      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-      if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến: khóa, không hủy)`); continue; }
-      try {
-        if (await coVe(t.id)) { out.giu_ve.push(label); continue; }
-        await db.rpc('cancel_trip', { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
-        out.huy.push(label);
-      } catch (err) {
-        out.loi.push(`Hủy ${label}: ${msg(err)}`);
-      }
-    }
-    }
 
   // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế, không suy ra thành công từ RPC.
   try {
-    const [readBackTrips, readBackCrew] = await Promise.all([
-      db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay }),
-      db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
-    ]);
+    const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay });
+    // Đọc lại tổ lái theo từng chuyến trong ngày, không truy vấn toàn bộ tenant.
+    const readBackCrew = (await Promise.all(readBackTrips.map((t) =>
+      db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: t.id, role: 'lai_xe_1', active: true })
+    ))).flat();
     const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {

@@ -232,7 +232,16 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   useEffect(() => { void load(); }, [load]);
 
   // ---- Thao tác
+  // `ai_agent_set_status` (02.4) CHỈ nhận 'hoat_dong' | 'tam_dung'. Không được suy ra
+  // "khác hoat_dong ⇒ kích hoạt": agent ở 'nhap' hoặc 'thu_hoi' (02.7 thêm 'thu_hoi' bằng
+  // `ai_agent_revoke`) sẽ bị gọi sai trạng thái — vô hiệu việc thu hồi quyền. Ở đây chỉ
+  // đảo giữa hai trạng thái hợp lệ; trạng thái khác thì báo rõ, không gọi RPC.
   async function toggleAgent(a: AiAgent) {
+    if (a.status !== 'hoat_dong' && a.status !== 'tam_dung') {
+      return toast('error', a.status === 'thu_hoi'
+        ? 'Nhân viên AI đã bị thu hồi quyền; cần khôi phục bằng nghiệp vụ thu hồi/khôi phục.'
+        : 'Nhân viên AI chưa được kích hoạt nên không tạm dừng được.');
+    }
     const next = a.status === 'hoat_dong' ? 'tam_dung' : 'hoat_dong';
     setBusy(true);
     const r = await setAgentStatus(a.id, next);
@@ -372,8 +381,8 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                       {a.description && <p className="tms-ai-card-desc">{a.description}</p>}
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setSelected(a)}>Hồ sơ</button>
-                        {canAttempt(can, 'assign').allowed && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })} title={canAttempt(can, 'assign').reason}>Giao việc</button>}
-                        {canAttempt(can, 'manage').allowed && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={canAttempt(can, 'manage').reason}>
+                        {canAttempt(can, 'assign').allowed && a.status === 'hoat_dong' && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })} title={canAttempt(can, 'assign').reason}>Giao việc</button>}
+                        {canAttempt(can, 'manage').allowed && (a.status === 'hoat_dong' || a.status === 'tam_dung') && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={canAttempt(can, 'manage').reason}>
                           {a.status === 'hoat_dong' ? 'Tạm dừng' : 'Kích hoạt'}
                         </button>}
                       </div>

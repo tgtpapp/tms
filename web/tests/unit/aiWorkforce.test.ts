@@ -110,3 +110,22 @@ test('quyền quản lý AI Workforce dùng mã ai.agent.edit đồng bộ backe
   assert.ok(!requested.includes('ai.agent.manage'));
   assert.equal(caps.manage, true);
 });
+
+// ---------------------------------------------------------------- Hồi quy: trạng thái agent được phép đổi
+// `ai_agent_set_status` (02.4) CHỈ nhận 'hoat_dong' | 'tam_dung'. Nếu giao diện suy ra
+// "khác hoat_dong ⇒ kích hoạt" thì agent đã bị thu hồi quyền ('thu_hoi', do 02.7 thêm qua
+// `ai_agent_revoke`) sẽ bị gọi 'hoat_dong' — vô hiệu việc thu hồi quyền.
+test('chỉ đảo trạng thái giữa hoat_dong và tam_dung; trạng thái khác bị chặn', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('src/screens/AICommandCenter.tsx', 'utf8');
+
+  // toggleAgent phải chặn trước khi gọi RPC
+  assert.match(src, /a\.status !== 'hoat_dong' && a\.status !== 'tam_dung'/,
+    'toggleAgent phải kiểm trạng thái hợp lệ của RPC trước khi gọi');
+
+  // nút đổi trạng thái và nút giao việc chỉ hiện với trạng thái hợp lệ
+  assert.match(src, /\(a\.status === 'hoat_dong' \|\| a\.status === 'tam_dung'\) && <button/,
+    'nút tạm dừng/kích hoạt chỉ hiện với hoat_dong hoặc tam_dung');
+  assert.match(src, /canAttempt\(can, 'assign'\)\.allowed && a\.status === 'hoat_dong'/,
+    'nút giao việc chỉ hiện với agent đang hoạt động');
+});

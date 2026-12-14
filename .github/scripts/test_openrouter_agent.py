@@ -1,4 +1,5 @@
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,6 +53,25 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
         for path in ["../outside.txt", "/tmp/outside.txt"]:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 MODULE.validate_changed_paths([path])
+
+    def test_cleanup_removes_only_transient_agent_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / ".github" / "scripts" / "__pycache__"
+            cache.mkdir(parents=True)
+            (cache / "generated.pyc").write_bytes(b"cache")
+            controller = root / ".openhands-controller"
+            controller.mkdir()
+            (controller / "temporary.txt").write_text("temporary", encoding="utf-8")
+            protected = root / ".git"
+            protected.mkdir()
+            (protected / "keep.txt").write_text("keep", encoding="utf-8")
+
+            MODULE.cleanup_generated_artifacts(root)
+
+            self.assertFalse(cache.exists())
+            self.assertFalse(controller.exists())
+            self.assertTrue((protected / "keep.txt").exists())
 
     def test_parses_spaces_and_quotes_without_loss(self):
         raw = " M docs/file with spaces.md" + chr(0) + '?? docs/a"quote".md' + chr(0)

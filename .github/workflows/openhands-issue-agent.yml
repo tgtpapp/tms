@@ -50,14 +50,14 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
         run: |
           set -euo pipefail
-          issue_json="$(gh issue view "$ISSUE_NUMBER" --json title,body,state)"
-          python3 - "$RUNNER_TEMP/openhands-task.md" <<'PY'
+          gh issue view "$ISSUE_NUMBER" --json title,body,state > "$RUNNER_TEMP/issue.json"
+          python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/openhands-task.md" <<'PY'
           import json, pathlib, sys
-          issue = json.loads("""${issue_json}""")
+          issue = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
           task = "## " + issue["title"] + "\\n\\n" + (issue.get("body") or "") + "\\n"
-          pathlib.Path(sys.argv[1]).write_text(task, encoding="utf-8")
+          pathlib.Path(sys.argv[2]).write_text(task, encoding="utf-8")
           PY
 
       - name: Set up Python

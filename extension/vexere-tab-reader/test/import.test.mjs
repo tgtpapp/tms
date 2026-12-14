@@ -67,6 +67,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
   assert.deepEqual(rowOf(db, 't6'), { trip_id: 't6', vehicle_id: 'v1', driver1: 's1' });
+  assert.equal(callsOf(db, 'import_schedule')[0].args.p_scope, undefined, 'không gỡ phân công khỏi chuyến khác/ngày khác');
   assert.equal(r.bo_sung, 1); assert.equal(r.cap_nhat, 0); assert.equal(r.moi, 2);
   assert.deepEqual(rowOf(db, 'new-07:00'), { trip_id: 'new-07:00', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.loi.length, 0, r.loi.join(' | '));

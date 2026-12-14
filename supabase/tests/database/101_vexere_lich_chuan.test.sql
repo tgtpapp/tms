@@ -143,6 +143,19 @@ select is(to_char((select depart_at from public.trips where id = (select v from 
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+-- Trigger SECURITY DEFINER phải chặn tenant giả mạo trước khi khóa/đọc chuyến A.
+select throws_ok(format(
+  'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',
+  (select v from t.ids where k = 'A'),
+  '77777777-7777-7777-7777-777777777777',
+  (select v from t.ids where k = 'T16'),
+  'A1',
+  '77777777-7777-7777-7777-777777777778',
+  '77777777-7777-7777-7777-777777777779',
+  'giu',
+  '00000000-0000-0000-0000-0000000000c1'
+), '42501', null, 'Trigger từ chối tenant_id giả mạo trước khi truy cập chuyến nhà xe A');
+
 select throws_ok(format('select public.import_schedule(%L, %L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T16'), 'vehicle_id', null, 'driver1', null)),
     'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[]),
@@ -151,6 +164,169 @@ select throws_ok(format('select public.import_schedule(%L, %L, %L)',
 reset role;
 select is((select vehicle_id from public.trips where tenant_id = (select v from t.ids where k = 'A') and id = (select v from t.ids where k = 'T16')),
   (select v from t.ids where k = 'X2'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
+
+
+-- ---------------------------------------------------------------- 5) Đồng bộ cả ngày là một transaction: lỗi phân công phải rollback chuyến vừa tạo
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '19:00',
+    'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '23514', null, 'Lỗi xếp xe sau khi tạo chuyến phải làm RPC atomic thất bại');
+
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '19:00'),
+  0, 'RPC lỗi phải rollback cả chuyến mới vừa tạo');
+
+-- Thành công: tạo chuyến mới và hủy chuyến dư trong cùng một RPC.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:00',
+    'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb,
+  array[(select v from t.ids where k = 'T7')]::uuid[]
+), 'Tạo chuyến và hủy chuyến dư cùng transaction');
+
+select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
+  'huy', 'RPC atomic thực hiện hủy chuyến dư');
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
+  1, 'RPC atomic tạo đúng một chuyến mới');
+
+-- Cùng payload add cũ chạy lại phải bị chặn sau khi lấy khóa ngày, không tạo chuyến thứ hai.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:00',
+    'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '23505', null, 'RPC từ chối payload cũ khi chuyến cùng khóa đã tồn tại');
+
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
+  1, 'Chạy lại payload cũ không tạo chuyến trùng');
+
+-- Hai dòng add trùng khóa ngay trong một payload cũng phải bị từ chối.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 4,
+  '{}'::uuid[],
+  jsonb_build_array(
+    jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 'di', 'depart_time', '21:00', 'vehicle_id', null, 'driver1', null),
+    jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 'di', 'depart_time', '21:00', 'vehicle_id', null, 'driver1', null)
+  ),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '22023', null, 'RPC từ chối hai chuyến mới trùng tuyến/chiều/ngày/giờ trong payload');
+
+-- ---------------------------------------------------------------- 6) RPC atomic không được sửa phân công của chuyến đã xuất bến chưa mở khóa.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', (select v from t.ids where k = 'X2'),
+    'driver1', (select v from t.ids where k = 'D2')
+  )),
+  '{}'::uuid[]
+), 'P0002', null, 'RPC atomic chặn đổi xe/lái chuyến đã xuất bến chưa mở khóa');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select v from t.ids where k = 'X1'), 'Chuyến đã xuất bến giữ nguyên xe sau khi RPC bị chặn');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1'),
+  (select v from t.ids where k = 'D1'), 'Chuyến đã xuất bến giữ nguyên lái xe sau khi RPC bị chặn');
+
+
+-- ---------------------------------------------------------------- 7) Khóa vé đồng thời với đồng bộ: vé đang hiệu lực chặn đổi xe; chuyến đã hủy không nhận vé mới.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.set_seat_layout(
+  (select id from public.vehicle_types where code = 'G29'),
+  1, 1,
+  '[{"label":"A1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb
+) $$, 'Tạo sơ đồ ghế kiểm thử A1');
+reset role;
+
+with b as (
+  insert into public.bookings (tenant_id, code, created_by)
+  values ((select v from t.ids where k = 'A'), 'VEXERE-ATOMIC-BOOKING', '00000000-0000-0000-0000-0000000000b1')
+  returning id
+)
+insert into t.ids (k, v) select 'BOOK', id from b;
+
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, hold_until, created_by
+)
+values (
+  (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK'),
+  (select v from t.ids where k = 'T16'), 'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  0, 1, 100000, 'giu', now() + interval '5 minutes',
+  '00000000-0000-0000-0000-0000000000b1'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', null
+  )),
+  '{}'::uuid[]
+), '23514', null, 'DB chặn đổi xe nếu có vé hiệu lực dù preflight client đã cũ');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select v from t.ids where k = 'X2'), 'Vé hiện hữu được bảo toàn, xe T16 không bị đổi');
+
+select throws_ok(format(
+  'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',
+  (select v from t.ids where k = 'A'),
+  (select v from t.ids where k = 'BOOK'),
+  (select v from t.ids where k = 'T7'),
+  'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  'giu',
+  '00000000-0000-0000-0000-0000000000b1'
+), '22023', null, 'Trigger khóa vé không cho bán muộn vào chuyến đã hủy');
 
 select * from finish();
 rollback;

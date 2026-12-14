@@ -355,7 +355,13 @@ jobs:
             echo "::error::Agent phải tạo đúng một commit duy nhất trên base đã xác minh."
             exit 1
           fi
-          agent_parent="$(git rev-parse agent-result^)"
+          parent_line="$(git rev-list --parents -n 1 agent-result)"
+          read -r -a parent_parts <<< "$parent_line"
+          if [[ "${#parent_parts[@]}" -ne 2 ]]; then
+            echo "::error::Agent commit phải có đúng một parent."
+            exit 1
+          fi
+          agent_parent="${parent_parts[1]}"
           if [[ "$agent_parent" != "$TARGET_HEAD_SHA" ]]; then
             echo "::error::Agent commit không có parent đúng bằng HEAD đã nghiệm chuẩn."
             exit 1
@@ -365,7 +371,7 @@ jobs:
           import subprocess, sys
           sys.path.insert(0, ".openhands-controller/.github/scripts")
           import openrouter_agent
-          raw = subprocess.check_output(["git", "diff", "--name-only", "-z", f"{sys.argv[1]}..{sys.argv[2]}"])
+          raw = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", f"{sys.argv[1]}..{sys.argv[2]}"])
           paths = [part.decode("utf-8", "surrogateescape") for part in raw.split(b"\0") if part]
           if not paths:
               raise SystemExit("Agent bundle không có thay đổi.")

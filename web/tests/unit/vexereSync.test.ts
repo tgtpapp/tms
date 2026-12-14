@@ -21,27 +21,21 @@ const findVehicle = (bks: string) => ({ '60F-004.41': 'v1', '60F-007.86': 'v2' }
 const findDriver = (lai: string) => ({ 'Lê Nguyên Phú': 's1', 'Nguyễn Hữu Phước': 's2' })[lai] ?? null;
 const base = { resolveRoute, findVehicle, findDriver };
 
-test('đổi giờ: Vexere 06:30 thay 06:00 → dời chuyến cũ, giữ nguyên thời lượng', () => {
+test('đổi giờ không có mã chuyến ổn định: không tự ghép, không ghi dữ liệu', () => {
   const cu = trip({ depart_at: `${NGAY}T06:00:00+07:00`, arrive_at: `${NGAY}T08:50:00+07:00` });
   const plan = planScheduleSync({ ...base, items: [item({ gio: '06:30' })], trips: [cu], crew: [crew()] });
-  assert.equal(plan.rows.length, 1);
-  const r = plan.rows[0]!;
-  assert.equal(r.doi_gio, true);
-  assert.equal(r.trip_id, 't1');
-  assert.equal(r.depart_at, `${NGAY}T06:30:00+07:00`);
-  assert.equal(Date.parse(r.arrive_at!) - Date.parse(r.depart_at!), 2 * 3600_000 + 50 * 60_000, 'thời lượng 2g50 giữ nguyên');
-  assert.equal(plan.doi_gio, 1);
+  assert.deepEqual(plan.rows, []);
+  assert.equal(plan.doi_gio, 0);
+  assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
   assert.deepEqual(plan.scope, [R1]);
 });
 
-test('đổi giờ chuyến ĐÃ XUẤT BẾN / ĐÃ KHÓA: vẫn đổi theo Vexere và báo rõ phải kiểm lại vé, lệnh', () => {
+test('chuyến đã xuất bến lệch giờ nhưng thiếu mã ổn định: không tự sửa lịch sử', () => {
   const cu = trip({ depart_at: `${NGAY}T06:00:00+07:00`, arrive_at: `${NGAY}T08:50:00+07:00`, departed_at: `${NGAY}T06:05:00+07:00`, edit_unlocked_at: null });
   const plan = planScheduleSync({ ...base, items: [item({ gio: '06:30' })], trips: [cu], crew: [crew()] });
-  assert.equal(plan.rows[0]!.doi_gio, true, 'lịch Vexere là chuẩn nên vẫn dời giờ chuyến đã qua giờ');
-  assert.equal(plan.rows[0]!.khoa, true);
-  const [msg] = describeTimeChanges(plan.rows);
-  assert.match(msg!, /Đổi giờ 06:30 Biên Hòa - Vũng Tàu: 06:00 → 06:30/);
-  assert.match(msg!, /đã xuất bến/);
+  assert.deepEqual(plan.rows, []);
+  assert.equal(plan.doi_gio, 0);
+  assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
 });
 
 test('giữ vé: dời giờ chỉ gửi giờ mới, không gửi lệnh hủy chuyến / tạo chuyến', () => {
@@ -68,13 +62,13 @@ test('lệch số chuyến: KHÔNG đoán dời giờ, báo chưa có chuyến �
   assert.match(plan.khong_khop[0]!, /chưa có chuyến này trong app/);
 });
 
-test('nhiều chuyến cùng tuyến đổi giờ: ghép theo thứ tự giờ, không dời nhầm', () => {
+test('nhiều chuyến cùng tuyến đổi giờ: không ghép theo thứ tự vì thiếu định danh', () => {
   const trips = [trip({ id: 'a', depart_at: `${NGAY}T06:00:00+07:00` }), trip({ id: 'b', depart_at: `${NGAY}T07:00:00+07:00` })];
   const items = [item({ gio: '07:15' }), item({ gio: '06:15' })];
   const plan = planScheduleSync({ ...base, items, trips, crew: [crew({ trip_id: 'a' }), crew({ trip_id: 'b' })] });
-  const byTrip = new Map(plan.rows.map((r) => [r.trip_id, r]));
-  assert.equal(byTrip.get('a')!.gio, '06:15', 'chuyến 06:00 → 06:15');
-  assert.equal(byTrip.get('b')!.gio, '07:15', 'chuyến 07:00 → 07:15');
+  assert.deepEqual(plan.rows, []);
+  assert.equal(plan.doi_gio, 0);
+  assert.equal(plan.khong_khop.length, 2);
 });
 
 test('không ghép nhầm chuyến giữa hai ngày khi nhập lịch nhiều ngày', () => {
@@ -103,12 +97,11 @@ test('dòng không khớp tuyến: báo rõ, không tự tạo mới ở bước
   assert.match(plan.khong_khop[0]!, /Sài Gòn - Đà Lạt: tuyến chưa có trong app/);
 });
 
-test('pairTimeChanges: ghép đúng cặp và bỏ qua chuyến đã khớp đúng giờ', () => {
+test('pairTimeChanges: không tự ghép khi không có khóa chuyến ổn định', () => {
   const items = [item({ gio: '16:00' }), item({ gio: '17:30' })];
   const trips = [trip({ id: 'exact', depart_at: `${NGAY}T16:00:00+07:00` }), trip({ id: 'doi', depart_at: `${NGAY}T17:00:00+07:00` })];
   const pair = pairTimeChanges({ items, trips, resolveRoute, exactTripIds: new Set(['exact']) });
-  assert.equal(pair.size, 1);
-  assert.equal(pair.get(1)!.id, 'doi');
+  assert.equal(pair.size, 0);
 });
 
 test('moveTimes / hhmm đúng giờ Việt Nam (UTC+7), không lệch múi giờ', () => {

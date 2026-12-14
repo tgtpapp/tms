@@ -131,7 +131,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   const [routes, trips, vehicles, staff] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
-    db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
+    db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at, edit_unlocked_at", { service_date: ngay }),
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true })
   ]);
@@ -237,13 +237,23 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   // Preflight vé và lịch sử trước BẤT KỲ thao tác ghi nào.
   for (const h of hits) {
+    const currentDriver = lai1(h.trip.id);
+    const nextVehicle = h.veh ?? h.trip.vehicle_id;
+    const nextDriver = h.drv ?? currentDriver;
+    const assignmentChanged = nextVehicle !== h.trip.vehicle_id || nextDriver !== currentDriver;
+    if (assignmentChanged && h.trip.departed_at && !h.trip.edit_unlocked_at) {
+      throw new Error(`Chuyến ${h.label} đã xuất bến và chưa được mở khóa. Không tự đổi xe/lái hoặc sửa lịch sử; dừng toàn bộ ngày.`);
+    }
     if (h.veh && h.veh !== h.trip.vehicle_id && await coVe(h.trip.id)) {
-      throw new Error(`Chuy\u1EBFn ${h.label} \u0111ang c\xF3 v\xE9; VeXeRe \u0111\u1ED5i xe nh\u01B0ng TMS ph\u1EA3i gi\u1EEF nguy\u00EAn v\xE9 v\u00E0 s\u01A1 \u0111\u1ED3 gh\u1EBF. D\u1EEBng to\xE0n b\u1ED9 ng\u00E0y, c\u1EA7n x\u1EED l\xFD th\u1EE7 c\xF4ng.`);
+      throw new Error(`Chuyến ${h.label} đang có vé; không tự đổi xe làm thay đổi sơ đồ ghế. Giữ nguyên vé và dừng toàn bộ ngày để xử lý thủ công.`);
     }
   }
   for (const r of reopens) {
+    if (r.trip.departed_at) {
+      throw new Error(`Chuyến ${r.label} đã xuất bến; không tự mở lại chuyến lịch sử. Dừng toàn bộ ngày.`);
+    }
     if (await coVe(r.trip.id)) {
-      throw new Error(`Chuy\u1EBFn ${r.label} \u0111\u00E3 h\u1EE7y nh\u01B0ng c\xF2n v\xE9. Kh\xF4ng t\u1EF1 m\u1EDF l\u1EA1i ho\u1EB7c thay \u0111\u1ED5i v\xE9; d\u1EEBng to\xE0n b\u1ED9 ng\u00E0y.`);
+      throw new Error(`Chuyến ${r.label} đã hủy nhưng còn vé. Không tự mở lại hoặc thay đổi vé; dừng toàn bộ ngày.`);
     }
   }
   const missing = huyChuyenCon

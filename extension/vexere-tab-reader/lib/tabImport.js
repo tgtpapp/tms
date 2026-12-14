@@ -294,8 +294,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     try {
       const res = await db.rpc("import_schedule", {
         p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
-        p_src: "Tab Vexere",
-        p_scope: [...seenRoutes]
+        p_src: "Tab Vexere"
       });
       for (const x of res) {
         const p = rows.find((a) => a.trip_id === x.trip_id);

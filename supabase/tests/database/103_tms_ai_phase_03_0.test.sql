@@ -241,16 +241,39 @@ select set_config('t30.veh_truoc', (select count(*)::text from public.vehicles),
 set local role authenticated;
 
 select lives_ok(
-  $$ select public.ai_ops_rule_set_auto((select id from public.ai_ops_rules where code = 'bao_duong_xe'), true) $$,
+  $ select public.ai_ops_rule_set_auto((select id from public.ai_ops_rules where code = 'bao_duong_xe'), true) $,
   'Chủ A bật được tự động thực hiện cho quy tắc');
 select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_xe'), true,
   'Quy tắc đã bật tự động');
 
--- Chạy lại: tự động chỉ TẠO NHIỆM VỤ AI, không sửa dữ liệu nghiệp vụ
+-- Tạo agent chỉ có quyền đọc hồ sơ xe để kiểm chứng đúng capability được giao.
+select set_config('t30.agent_id',
+  (public.ai_agent_create('ops_vehicle_ai', 'AI quản lý xe kiểm thử', 'quan_ly_phuong_tien', array['vehicle.read']) ->> 'id'), true);
+select lives_ok(
+  format('select public.ai_agent_set_status(%L::uuid, ''hoat_dong'')', current_setting('t30.agent_id')),
+  'Kích hoạt agent đọc hồ sơ xe');
+
+-- Đưa cảnh báo cũ ra ngoài cooldown để lượt chạy tiếp theo sinh cảnh báo mới và nhiệm vụ.
+reset role;
+set local role service_role;
+update public.ai_ops_alerts
+   set status = 'da_xu_ly', created_at = now() - interval '25 hours'
+ where tenant_id = (select id from public.tenants where code = 'p30-a')
+   and rule_id = (select id from public.ai_ops_rules where code = 'bao_duong_xe')
+   and status in ('moi', 'dang_xu_ly');
 reset role;
 select set_config('t30.km_truoc2', (select count(*)::text from public.vehicle_km), true);
 set local role authenticated;
-select lives_ok($$ select public.ai_ops_run() $$, 'Chạy giám sát với quy tắc tự động bật');
+select lives_ok($ select public.ai_ops_run() $, 'Chạy giám sát với quy tắc tự động bật');
+reset role;
+select cmp_ok((select count(*)::int from public.ai_tasks
+                where tenant_id = (select id from public.tenants where code = 'p30-a')
+                  and title like '[Giám sát] %'), '>=', 2,
+  'Tự động chỉ tạo nhiệm vụ AI để con người xử lý');
+select ok(exists (select 1 from public.ai_tasks t
+                   join public.ai_agents a on a.tenant_id = t.tenant_id and a.id = t.agent_id
+                  where a.code = 'ops_vehicle_ai' and t.scope = array['vehicle.read']),
+  'Nhiệm vụ bảo dưỡng được giao đúng capability vehicle.read');
 reset role;
 select is((select count(*)::int from public.vehicle_km), current_setting('t30.km_truoc2')::int,
   'Giám sát KHÔNG ghi vào bảng km xe (không đụng dữ liệu nghiệp vụ)');
@@ -265,7 +288,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select set_config('t30.alert_update_id',
   (select id::text from public.ai_ops_alerts
     where tenant_id = (select id from public.tenants where code = 'p30-a')
-    order by created_at, id limit 1), true);
+    order by created_at desc, id desc limit 1), true);
 select lives_ok(
   format('select public.ai_ops_alert_update(%L::uuid, ''dang_xu_ly'')',
          current_setting('t30.alert_update_id')),

@@ -36,6 +36,10 @@ insert into public.vehicles (tenant_id, plate, vehicle_type_id)
 select t.id, '51B-30002', vt.id from public.tenants t
   join public.vehicle_types vt on vt.tenant_id = t.id and vt.code = 'T30'
  where t.code = 'p30-a';
+insert into public.vehicles (tenant_id, plate, vehicle_type_id)
+select t.id, '51B-30003', vt.id from public.tenants t
+  join public.vehicle_types vt on vt.tenant_id = t.id and vt.code = 'T30'
+ where t.code = 'p30-a';
 
 -- Lần bảo dưỡng gần nhất của xe 1: cách đây 10 ngày ⇒ km sau mốc này là km_since
 insert into public.repair_orders (tenant_id, code, vehicle_id, repaired_on, odo_km, kind, workshop)
@@ -52,6 +56,11 @@ insert into public.vehicle_km (tenant_id, vehicle_id, run_date, km)
 select t.id, v.id, current_date, 900
   from public.tenants t join public.vehicles v on v.tenant_id = t.id and v.plate = '51B-30001'
  where t.code = 'p30-a';
+-- Xe 3 chưa từng bảo dưỡng nhưng đã chạy vượt ngưỡng ⇒ vẫn phải được phát hiện
+insert into public.vehicle_km (tenant_id, vehicle_id, run_date, km)
+select t.id, v.id, current_date, 1200
+  from public.tenants t join public.vehicles v on v.tenant_id = t.id and v.plate = '51B-30003'
+ where t.code = 'p30-a';
 reset role;
 
 -- ------------------------------------------------------------------ 1. Cấu trúc & mặc định từ chối
@@ -59,6 +68,11 @@ select has_table('public', 'ai_ops_rules', 'Bảng quy tắc giám sát tồn t�
 select has_table('public', 'ai_ops_alerts', 'Bảng cảnh báo tồn tại');
 select has_table('public', 'ai_ops_settings', 'Bảng cấu hình giám sát tồn tại');
 select has_table('public', 'ai_ops_runs', 'Bảng lịch sử chạy tồn tại');
+select ok(
+  exists (select 1 from pg_constraint
+           where conrelid = 'public.ai_ops_runs'::regclass
+             and confrelid = 'public.tenants'::regclass and contype = 'f'),
+  'Lịch sử chạy có FK tới tenants; xóa tenant bị chặn để bảo toàn nhật ký bất biến');
 select is((select relrowsecurity from pg_class where oid = 'public.ai_ops_alerts'::regclass), true, 'RLS bật trên cảnh báo');
 select ok(not has_table_privilege('authenticated', 'public.ai_ops_rules', 'INSERT')
       and not has_table_privilege('authenticated', 'public.ai_ops_alerts', 'INSERT')
@@ -108,7 +122,7 @@ reset role;
 select set_config('t30.alerts_goc', (select count(*)::text from public.ai_ops_alerts), true);
 set local role authenticated;
 select is(
-  (public.ai_ops_run(null, true)->>'created')::int, 1,
+  (public.ai_ops_run(null, true)->>'created')::int, 2,
   'Dry-run báo trước số cảnh báo sẽ tạo');
 reset role;
 select is(
@@ -124,6 +138,13 @@ select is(
 select isnt(
   (select evidence->>'km_since' from public.ai_ops_alerts limit 1), null,
   'Cảnh báo có căn cứ số liệu thật (km_since)');
+select ok(
+  exists (select 1 from public.ai_ops_alerts a
+           join public.vehicles v on v.tenant_id = a.tenant_id and v.id = a.subject_id
+          where a.subject_kind = 'vehicle' and v.plate = '51B-30003'
+            and a.evidence->>'last_on' is null
+            and (a.evidence->>'km_since')::numeric >= 1000),
+  'Xe chưa từng bảo dưỡng nhưng chạy vượt ngưỡng vẫn được cảnh báo');
 select isnt(
   (select suggestion from public.ai_ops_alerts limit 1), null,
   'Cảnh báo có đề xuất xử lý');

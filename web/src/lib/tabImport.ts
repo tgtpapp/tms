@@ -2,7 +2,7 @@
 // Vé xe rẻ (Vexere) là CHUẨN: khi bấm cập nhật, TMS đổi theo đúng Vexere, kể cả chuyến đã xuất bến hoặc đã có vé:
 //  - chuyến mới trên Vexere: thêm; nếu chuyến đã hủy tự động khớp lại thì mở lại;
 //  - chuyến đang mở khớp Vexere đúng giờ: cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống hoặc không có trong app);
-//  - chuyến của cùng tuyến / chiều bị đổi giờ trên Vexere (số chuyến còn lại hai bên bằng nhau): dời giờ chuyến, giữ nguyên vé;
+//  - nếu giờ lệch nhưng không có mã chuyến ổn định: dừng, không đoán chuyến đổi giờ hay chuyến mới;
 //  - xe / lái Vexere đang gán cho chuyến này mà chuyến khác cùng tuyến đang giữ chồng giờ: gỡ khỏi chuyến kia;
 //  - chuyến trong tuyến đã đọc mà Vexere không còn: hủy (chuyến đã xuất bến không hủy; chuyến có vé giữ nguyên, chỉ báo).
 // Không tạo tuyến / xe / lái mới. Ghi dữ liệu qua đúng các hàm đã có: add_extra_trip, reopen_trip, cancel_trip, import_schedule.
@@ -104,12 +104,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     keys.add(key);
   }
   if (!items.length && !P.nHuy) return out;
-  const findVeh = (bks: string) => (bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null);
+  const findVeh = (bks: string) => {
+    if (!bks) return null;
+    const matches = vehicles.filter((v) => plateKey(v.plate) === plateKey(bks));
+    return matches.length === 1 ? matches[0]! : null;
+  };
   const findEmp = (n: string) => {
     if (!n) return null;
     const c = staff.filter((s) => norm(s.full_name) === norm(n));
     const drivers = c.filter((s) => s.position === 'lai_xe');
-    return drivers.length === 1 ? drivers[0]! : c.length === 1 ? c[0]! : null;
+    return drivers.length === 1 ? drivers[0]! : null;
   };
   const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId: string, d: Dir) => dirName(routes.find((x) => x.id === routeId), d);
@@ -119,7 +123,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const coVe = async (tripId: string) => {
     if (!coVeCache.has(tripId)) {
       const ve = await db.select<{ status: string }>('seat_inventory', 'status', { trip_id: tripId });
-      coVeCache.set(tripId, ve.some((x) => ['giu', 'dat', 'da_tt'].includes(x.status)));
+      coVeCache.set(tripId, ve.some((x) => ['giu', 'dat', 'da_tt', 'cho_xep'].includes(x.status)));
     }
     return coVeCache.get(tripId)!;
   };
@@ -208,8 +212,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
   const plan: PlanRow[] = [];
 
-  // Bước 3: chuyến đang mở khớp Vexere: cập nhật xe / lái theo Vexere (giữ giá trị hiện có nếu Vexere để trống / không có trong app)
-  // Vé xe rẻ là chuẩn: đã xuất bến hoặc đã có vé vẫn cập nhật theo Vexere (giờ, xe, lái)
+  // Bước 3: chuyến đang mở khớp chính xác tuyến/chiều/giờ; cập nhật xe/lái khi đã ánh xạ duy nhất.
+  // Nếu đổi xe mà chuyến có vé, preflight đã dừng toàn bộ ngày để bảo vệ sơ đồ ghế và vé.
   for (const h of hits) {
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
@@ -270,9 +274,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
   // Bước 7: chỉ hủy sau khi các thay đổi lịch/xếp xe/lái đã ghi thành công.
-  // Nếu có dòng không khớp hoặc lỗi ghi, giữ chuyến hiện tại để tránh áp dụng một nửa snapshot.
-  // Nếu snapshot có tuyến chưa ánh xạ, không thể chứng minh phạm vi lịch đã đọc là đầy đủ.
-  // Vẫn đồng bộ các tuyến đã xác định, nhưng tuyệt đối không hủy chuyến TMS nào trong lượt này.
+  // Chỉ hủy chuyến dư sau khi toàn bộ preflight và các thao tác cập nhật trước đó không có lỗi.
   if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {

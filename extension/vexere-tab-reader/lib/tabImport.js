@@ -138,7 +138,11 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
   ]);
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
-  const findRoute = (t) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const findRoute = (t) => {
+    const found = opts.filter((o) => o.k === routeKey(t));
+    if (found.length > 1) throw new Error(`Tuy\\u1EBFn ${t} kh\\u1EDBp nhi\\u1EC1u tuy\\u1EBFn/chi\\u1EC1u trong TMS; d\\u1EEBng \\u0111\\u1ED3ng b\\u1ED9 \\u0111\\u1EC3 tr\\xE1nh gh\\xE9p nh\\u1EA7m.`);
+    return found[0] ?? null;
+  };
   const keys = new Set();
   for (const it of items) {
     const route = findRoute(it.tuyen);
@@ -188,13 +192,16 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (it.bks && !v) out.khong_khop.push(`${label}: xe ${it.bks} ch\u01B0a c\xF3 trong app, gi\u1EEF xe hi\u1EC7n c\xF3`);
     if (it.lai && !e) out.khong_khop.push(`${label}: l\xE1i ${it.lai} ch\u01B0a c\xF3 trong app ho\u1EB7c tr\xF9ng t\xEAn, gi\u1EEF l\xE1i hi\u1EC7n c\xF3`);
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
-    const mo = trips.find((t) => cung(t) && t.status === "mo");
+    const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
+    const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\\xF3 nhi\\u1EC1u chuy\\u1EBFn tr\\xF9ng gi\\u1EDD; d\\u1EEBng \\u0111\\u1ED3ng b\\u1ED9 \\u0111\\u1EC3 tr\\xE1nh gh\\xE9p/h\\u1EE7y nh\\u1EA7m.`);
+    const mo = moMatches[0];
     if (mo) {
       matched.add(mo.id);
       hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;
     }
-    const huy = trips.find((t) => cung(t) && t.status === "huy");
+    const huy = huyMatches[0];
     if (huy) {
       reopens.push({ trip: huy, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;

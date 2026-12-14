@@ -85,7 +85,7 @@ function parseVexere(txt) {
     if (p !== H.n && p !== H.n - H.h) warn.push(`Tuy\u1EBFn ${r}: \u0111\u1ECDc \u0111\u01B0\u1EE3c ${p} chuy\u1EBFn nh\u01B0ng Vexere ghi ${H.n} chuy\u1EBFn${H.h ? ` (${H.h} h\u1EE7y)` : ""}. C\xF3 th\u1EC3 d\xE1n thi\u1EBFu ho\u1EB7c \u0111ang \u1EA9n chuy\u1EBFn.`);
   }
   const routes = Object.keys(hdr).length;
-  if (routes && !ngay) warn.push("Kh\\xF4ng th\\u1EA5y ng\\xE0y trong n\\u1ED9i dung d\\xE1n: d\\xF9ng ng\\xE0y \\u0111ang xem.");
+  if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
   const nHuy = Math.max(out.length - items.length, Object.values(hdr).reduce((n, h) => n + h.h, 0));
   return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy, routeNames: Object.keys(hdr) };
@@ -140,7 +140,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => {
     const found = opts.filter((o) => o.k === routeKey(t));
-    if (found.length > 1) throw new Error(`Tuy\\u1EBFn ${t} kh\\u1EDBp nhi\\u1EC1u tuy\\u1EBFn/chi\\u1EC1u trong TMS; d\\u1EEBng \\u0111\\u1ED3ng b\\u1ED9 \\u0111\\u1EC3 tr\\xE1nh gh\\xE9p nh\\u1EA7m.`);
+    if (found.length > 1) throw new Error(`Tuy\u1EBFn ${t} kh\u1EDBp nhi\u1EC1u tuy\u1EBFn/chi\u1EC1u trong TMS; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p nh\u1EA7m.`);
     return found[0] ?? null;
   };
   const keys = new Set();
@@ -194,7 +194,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
     const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
-    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\\xF3 nhi\\u1EC1u chuy\\u1EBFn tr\\xF9ng gi\\u1EDD; d\\u1EEBng \\u0111\\u1ED3ng b\\u1ED9 \\u0111\\u1EC3 tr\\xE1nh gh\\xE9p/h\\u1EE7y nh\\u1EA7m.`);
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p/h\u1EE7y nh\u1EA7m.`);
     const mo = moMatches[0];
     if (mo) {
       matched.add(mo.id);

@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths-ignore: ['docs/**', '**.md']
   pull_request:
+  workflow_dispatch:
 
 # Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:

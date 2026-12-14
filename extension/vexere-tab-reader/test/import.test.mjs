@@ -309,7 +309,7 @@ AUTO`;
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   await assert.rejects(() => importNewTrips(TEXT, db, '2027-01-15', { requireDateMatch: true }), /Không xác minh được ngày trên snapshot VeXeRe/i);
   assert.equal(db.calls.length, 0, 'không ghi khi snapshot không chứng minh được ngày yêu cầu');
-  const dated = TEXT.replace('Biên Hòa - Vũng Tàu', '15/01/2027\\nBiên Hòa - Vũng Tàu');
+  const dated = TEXT.replace('Biên Hòa - Vũng Tàu', '15/01/2027\nBiên Hòa - Vũng Tàu');
   const ok = await importNewTrips(dated, makeDb({ trips: [] }), '2027-01-15', { requireDateMatch: true, huyChuyenCon: false });
   assert.equal(ok.ngay, '2027-01-15');
   console.log('ok - Z: xác minh ngày snapshot theo ngày được gọi');

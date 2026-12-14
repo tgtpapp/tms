@@ -219,14 +219,38 @@ async function readAndImport(s, hint) {
   let failed = null;     // tab lỗi khi đọc: bỏ qua, thử tab khác, báo lỗi gốc nếu không tab nào được
   for (const tab of cands) {
     try {
-      const read = await readTab(tab, ngay ?? undefined);
-      // Đồng bộ theo Vexere; riêng ngày tương lai chỉ cập nhật chuyến đã đọc, không tự hủy phần lịch có thể chưa được công bố.
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
+      // Chờ DOM/SPA ổn định: cần hai lần đọc liên tiếp giống hệt nhau.
+      // Nếu parser báo snapshot thiếu, tiếp tục chờ trong giới hạn 20 giây; chưa có thao tác ghi nào xảy ra.
+      const end = Date.now() + 20_000;
+      let lastText = '';
+      let stable = 0;
+      let lastError = null;
+      while (Date.now() < end) {
+        try {
+          const read = await readTab(tab, ngay ?? undefined);
+          if (read.text === lastText) stable++;
+          else { lastText = read.text; stable = 1; }
+          if (stable >= 2) {
+            try {
+              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
+            } catch (e) {
+              if (!String(e?.message ?? '').includes('Dữ liệu Vexere chưa đầy đủ')) throw e;
+              lastError = e;
+              stable = 0;
+            }
+          }
+        } catch (e) {
+          if (e?.code === 'no_table' || e?.code === 'failed') lastError = e;
+          else throw e;
+        }
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      throw lastError ?? fail('failed', 'Bảng lịch VeXeRe không ổn định hoặc chưa tải đủ trong 20 giây. Không cập nhật TMS.');
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }
-      if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
+      if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;
       notFound ??= e;
     }
   }
@@ -246,11 +270,13 @@ async function lamMoiTab(hint = 'vexere') {
   }
   // Chờ trang tải xong (tối đa 20 giây) để lệnh sau đọc được ngay
   const end = Date.now() + 20_000;
+  let loaded = false;
   while (Date.now() < end) {
     await new Promise((r) => setTimeout(r, 500));
     const now = await chrome.tabs.query({});
-    if (cands.every((c) => now.find((n) => n.id === c.id)?.status === 'complete')) break;
+    if (cands.every((c) => now.find((n) => n.id === c.id)?.status === 'complete')) { loaded = true; break; }
   }
+  if (!loaded) throw fail('refresh_timeout', 'VeXeRe chưa tải xong sau 20 giây. Đã dừng, không đọc dữ liệu cũ và không cập nhật TMS.');
   return { lam_moi: daLam.length, tab: daLam };
 }
 

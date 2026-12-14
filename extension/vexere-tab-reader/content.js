@@ -60,7 +60,7 @@
   const TZ = 'Asia/Ho_Chi_Minh';
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
-  const ALL = /^tat ca( tuyen)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  const ALL = /^tat ca( tuyen( duong)?)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
   const SETTLE_MAX_MS = 6000;
 
   const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -166,6 +166,11 @@
   function pageDate() {
     const inp = dateInputs()[0];
     if (inp) return toIso(inp.value);
+    const shown = dateDisplay();
+    if (shown) {
+      const displayed = toIso(shown.textContent);
+      if (displayed) return displayed;
+    }
     const q = new URLSearchParams(location.search);
     const h = new URLSearchParams(location.hash.replace(/^#/, ''));
     return toIso(h.get('d') ?? q.get('d') ?? q.get('date') ?? '');
@@ -346,12 +351,12 @@
 
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
-      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
+      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent) || ALL.test(norm(o.textContent)))) return { kind: 'select', el: sel };
     }
     for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
       if (!visible(el) || el.closest('table')) continue;
       const t = el.textContent.trim();
-      if (t.length < 60 && ROUTE.test(norm(t)) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
+      if (t.length < 60 && (ROUTE.test(norm(t)) || ALL.test(norm(t))) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
     }
     return null;
   }
@@ -446,19 +451,26 @@
       }
     }
 
-    if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
-    const ctrl = routeControl();
-    if (ctrl && !isAll(ctrl)) {
-      const kq = await setAllRoutes(ctrl);
-      if (kq === 'khong_co') {
-        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
+    if (!allRoutesShown()) {
+      const ctrl = routeControl();
+      if (!ctrl) {
+        return problem('route_unverified', 'Không xác minh được bộ lọc tuyến đang hiển thị tất cả tuyến. Đã dừng, không đọc hoặc đồng bộ lịch.');
       }
-      await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
-      if (onLoginPage()) return problem('login', LOGIN_MSG);
+      if (!isAll(ctrl)) {
+        const kq = await setAllRoutes(ctrl);
+        if (kq === 'khong_co') {
+          return problem('route_failed', 'Không tìm thấy lựa chọn "Tất cả" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
+        }
+        await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
+        if (onLoginPage()) return problem('login', LOGIN_MSG);
+      }
       const sau = routeNow(ctrl);
-      if (!sau || !isAll(sau)) {
-        return problem('route_failed', 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.');
+      if ((!sau || !isAll(sau)) && !allRoutesShown()) {
+        return problem('route_failed', 'Không xác minh được bộ lọc tuyến đã chuyển sang tất cả tuyến. Đã dừng đồng bộ.');
       }
+    }
+    if (pageDate() !== dich) {
+      return problem('date_failed', `Không xác minh được ngày ${vnDate(dich)} sau khi chuẩn bị bộ lọc. Đã dừng đồng bộ.`);
     }
     return null;
   }
@@ -477,7 +489,11 @@
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
+    const routeFilterVerified = allRoutesShown() || (() => { const ctrl = routeControl(); return !!ctrl && isAll(ctrl); })();
+    return {
+      text: text.slice(0, 200000), tables, title: document.title, url: location.href,
+      pageDate: pageDate(), allRoutesVerified: routeFilterVerified,
+    };
   }
 
   window.__tmsTabRead = async (ngay) => {

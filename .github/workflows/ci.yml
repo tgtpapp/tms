@@ -58,6 +58,8 @@ jobs:
             echo "Phát hiện khóa bí mật trong kho code" && exit 1
           fi
           echo "Không có khóa bí mật"
+      - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
+        run: node --experimental-default-type=module extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         run: |
           bash -n .github/scripts/khoi_phuc.sh

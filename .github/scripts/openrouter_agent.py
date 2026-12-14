@@ -279,10 +279,12 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
         conversation.send_message(build_task(task))
         conversation.run()
     finally:
-        if conversation is not None:
-            conversation.close()
-        os.environ.clear()
-        os.environ.update(original_env)
+        try:
+            if conversation is not None:
+                conversation.close()
+        finally:
+            os.environ.clear()
+            os.environ.update(original_env)
 
 
 def main() -> int:

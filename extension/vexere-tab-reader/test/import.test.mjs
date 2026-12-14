@@ -221,7 +221,7 @@ console.log('Đạt 13/13 ca (import)');
 
 // R2. Vexere ẩn toàn bộ dòng chuyến đã hủy nhưng bộ đếm tuyến xác nhận tất cả đều hủy.
 {
-  const cancelledHidden = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\\n');
+  const cancelledHidden = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(cancelledHidden, db, '2026-12-05');
   assert.equal(callsOf(db, 'cancel_trip').length, 1);

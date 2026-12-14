@@ -68,7 +68,7 @@ test('lỗi lạ ⇒ unknown nhưng vẫn giữ thông điệp gốc để soát
 });
 
 test('allReady: chỉ true khi ĐỦ mọi bảng + RPC và đều sẵn sàng', () => {
-  // Bản trước chỉ xét 4 bảng nên một mảng 1 bảng cũng trả true — đó là lỗi đã sửa.
+  // Không được coi một phần danh mục bảng là sẵn sàng khi còn thiếu RPC bắt buộc.
   const oneTable = [{ name: TBL.agents, kind: 'table' as const, status: 'ready' as const, ready: true, note: '' }];
   assert.equal(allReady(oneTable), false, 'thiếu bảng/RPC thì chưa sẵn sàng');
   assert.equal(allReady([]), false, 'chưa dò được gì thì không coi là sẵn sàng');

@@ -21,6 +21,8 @@ quy tắc đã bật `auto_action` bằng mã quyền riêng `ai.ops.approve`.
 | `chuyen_thieu_xe_lai` | `trips` (depart_at) + `trip_crew` (lai_xe_1) | Số ngày tới sẽ kiểm tra chuyến |
 | `cong_viec_qua_han` | `ai_tasks` | Số giờ quá hạn |
 
+Ngưỡng bảo dưỡng tính bằng **km** và cho phép cấu hình đến 1.000.000 km; các bộ phát hiện còn lại dùng ngày/giờ và giới hạn 3.650. Giá trị thực tế do nhà xe tự cấu hình theo quy trình bảo dưỡng và khai thác của mình.
+
 > Lưu ý lược đồ: giờ chạy là `trips.depart_at` (không phải `start_at`), phân công lái nằm ở
 > `trip_crew` (không phải cột trên `trips`).
 

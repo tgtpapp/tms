@@ -47,3 +47,10 @@ test('automatic task routing uses read-only capability matching the detected sub
   assert.match(migration, /when 'vehicle' then 'vehicle\.read'[\s\S]*?when 'document' then 'vehicle\.read'[\s\S]*?when 'trip' then 'dispatch\.read'/);
   assert.match(migration, /array\[v_capability\], 'cho_giao'/);
 });
+
+test('maintenance thresholds use km range while other detectors retain day/hour limits', () => {
+  assert.match(screen, /detector === 'bao_duong_qua_han' \? 1000000 : 3650/);
+  assert.match(migration, /threshold between 0 and 1000000/);
+  assert.match(migration, /p_detector = 'bao_duong_qua_han' and p_threshold > 1000000/);
+  assert.match(migration, /p_detector <> 'bao_duong_qua_han' and p_threshold > 3650/);
+});

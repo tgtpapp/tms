@@ -221,21 +221,31 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
   const ghep = /* @__PURE__ */ new Set();
-  for (const g of nhom.values()) {
-    const pending = [...g.adds].sort((x, y) => x.time.localeCompare(y.time));
-    g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
+  const skipGroups = /* @__PURE__ */ new Set();
+  for (const [groupKey, g] of nhom) {
+    const byTrip = /* @__PURE__ */ new Map();
+    const byAdd = /* @__PURE__ */ new Map();
     for (const t of g.trips) {
-      let best = -1;
-      let delta = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < pending.length; i++) {
-        const d = Math.abs(Date.parse(`${ngay}T${pending[i].time}:00+07:00`) - Date.parse(t.depart_at)) / 6e4;
-        if (d < delta) {
-          delta = d;
-          best = i;
-        }
+      for (const a of g.adds) {
+        const delta = Math.abs(Date.parse(`${ngay}T${a.time}:00+07:00`) - Date.parse(t.depart_at)) / 6e4;
+        if (delta > 120) continue;
+        byTrip.set(t.id, [...(byTrip.get(t.id) ?? []), { add: a, delta }]);
+        byAdd.set(a, [...(byAdd.get(a) ?? []), { trip: t, delta }]);
       }
-      if (best < 0 || delta > 120) continue;
-      const a = pending.splice(best, 1)[0];
+    }
+    // Không ghép theo "gần nhất" nếu một chuyến hoặc một giờ có nhiều ứng viên.
+    // Bỏ qua toàn bộ tuyến/chiều đó để không đổi giờ, xếp xe hay hủy-thêm nhầm chuyến.
+    const ambiguous = [...byTrip.values()].some((x) => x.length > 1) || [...byAdd.values()].some((x) => x.length > 1);
+    if (ambiguous) {
+      skipGroups.add(groupKey);
+      for (const t of g.trips) out.can_sua.push(`${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)} (giờ VeXeRe có nhiều khả năng ghép; giữ nguyên để đối chiếu thủ công)`);
+      for (const a of g.adds) out.khong_khop.push(`${a.label}: có nhiều chuyến TMS có thể ghép; bỏ qua tuyến/chiều này để tránh ghép nhầm`);
+      continue;
+    }
+    for (const t of g.trips) {
+      const candidate = byTrip.get(t.id)?.[0];
+      if (!candidate) continue;
+      const a = candidate.add;
       matched.add(t.id);
       hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
       ghep.add(a);

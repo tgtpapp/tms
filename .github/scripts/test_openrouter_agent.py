@@ -60,18 +60,24 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             cache = root / ".github" / "scripts" / "__pycache__"
             cache.mkdir(parents=True)
             (cache / "generated.pyc").write_bytes(b"cache")
+            git_info = root / ".git" / "info"
+            git_info.mkdir(parents=True)
             controller = root / ".openhands-controller"
             controller.mkdir()
             (controller / "temporary.txt").write_text("temporary", encoding="utf-8")
-            protected = root / ".git"
-            protected.mkdir()
-            (protected / "keep.txt").write_text("keep", encoding="utf-8")
+            protected = root / ".git" / "keep.txt"
+            protected.write_text("keep", encoding="utf-8")
 
             MODULE.cleanup_generated_artifacts(root)
 
             self.assertFalse(cache.exists())
-            self.assertFalse(controller.exists())
-            self.assertTrue((protected / "keep.txt").exists())
+            self.assertTrue(controller.exists())
+            self.assertTrue((controller / "temporary.txt").exists())
+            self.assertTrue(protected.exists())
+            excluded = (git_info / "exclude").read_text(encoding="utf-8")
+            self.assertIn("/.openhands-controller/", excluded)
+            self.assertIn("**/__pycache__/", excluded)
+            self.assertIn("*.py[cod]", excluded)
 
     def test_parses_spaces_and_quotes_without_loss(self):
         raw = " M docs/file with spaces.md" + chr(0) + '?? docs/a"quote".md' + chr(0)

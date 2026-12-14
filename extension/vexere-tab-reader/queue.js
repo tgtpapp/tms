@@ -264,17 +264,18 @@ async function lamMoiTab(hint = 'vexere') {
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere rồi thử lại.');
   const daLam = [];
-  for (const t of cands.slice(0, 2)) {
+  const refreshedTabs = cands.slice(0, 2);
+  for (const t of refreshedTabs) {
     await chrome.tabs.reload(t.id);
     daLam.push((t.title ?? 'Vexere').slice(0, 60));
   }
-  // Chờ trang tải xong (tối đa 20 giây) để lệnh sau đọc được ngay
+  // Chỉ chờ đúng các tab đã refresh; tab ứng viên khác không được refresh không thể làm treo lệnh.
   const end = Date.now() + 20_000;
   let loaded = false;
   while (Date.now() < end) {
     await new Promise((r) => setTimeout(r, 500));
     const now = await chrome.tabs.query({});
-    if (cands.every((c) => now.find((n) => n.id === c.id)?.status === 'complete')) { loaded = true; break; }
+    if (refreshedTabs.every((c) => now.find((n) => n.id === c.id)?.status === 'complete' && !now.find((n) => n.id === c.id)?.discarded)) { loaded = true; break; }
   }
   if (!loaded) throw fail('refresh_timeout', 'VeXeRe chưa tải xong sau 20 giây. Đã dừng, không đọc dữ liệu cũ và không cập nhật TMS.');
   return { lam_moi: daLam.length, tab: daLam };

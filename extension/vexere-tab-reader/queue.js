@@ -232,7 +232,7 @@ async function readAndImport(s, hint) {
           else { lastText = read.text; stable = 1; }
           if (stable >= 2) {
             try {
-              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
+              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai, requireDateMatch: !!ngay });
             } catch (e) {
               if (!String(e?.message ?? '').includes('Dữ liệu Vexere chưa đầy đủ')) throw e;
               lastError = e;

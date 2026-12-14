@@ -222,7 +222,8 @@ async function readAndImport(s, hint) {
       const read = await readTab(tab, ngay ?? undefined);
       // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
       // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé, không xe/lái) được hủy và ẩn
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      // Ngày khác hôm nay có thể Vexere chưa công bố đủ lịch: vẫn cập nhật chuyến đọc được nhưng tuyệt đối không tự hủy chuyến còn lại.
+      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }

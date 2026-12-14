@@ -951,15 +951,15 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã lưu cấu hình lệnh vận chuyển')).toBeVisible();
   await mo(page, 'Điều hành');
   await page.evaluate(() => { window.print = () => {}; });
-  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('button', { name: 'In lệnh 07:00 Hố Nai – Vũng Tàu' }).click();
+  await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await page.getByRole('button', { name: 'In lệnh 23:55 Hố Nai – Vũng Tàu' }).click();
   // lệnh 4 lượt: lượt đi 1 là chuyến đang chọn (lấy theo lịch xếp), chỉnh tay giờ lượt về 1 rồi cấp
   await page.getByRole('button', { name: 'Chỉnh lượt' }).click();
   await expect(page.getByLabel('Chuyến Lượt đi 1')).not.toHaveValue('');
   await page.getByLabel('Giờ Lượt về 1').fill('12:30');
   await page.getByRole('button', { name: 'Cấp lệnh & in' }).click();
   await expect(page.getByRole('heading', { name: 'LỆNH VẬN CHUYỂN' })).toBeVisible();
-  await expect(page.getByText(/Số: 0700-\d{8}-345\/LVC-TGTP/)).toBeVisible();
+  await expect(page.getByText(/Số: 2355-\d{8}-345\/LVC-TGTP/)).toBeVisible();
   await expect(page.locator('.lenh').getByText('Lượt đi', { exact: true })).toHaveCount(1);
   await expect(page.locator('.lenh').getByText('Lượt về', { exact: true })).toHaveCount(1);
   await expect(page.locator('.lenh .lenh-blank', { hasText: '12:30' })).toHaveCount(1);
@@ -970,20 +970,20 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.lenh').getByText('CÔNG TY TNHH MTV TƯỜNG GIA THỊNH PHÁT')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   // Số lệnh nằm trong popup thao tác của chuyến (chạm thẻ chuyến)
-  await page.getByRole('button', { name: 'Thao tác chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
-  await expect(page.getByText(/Lệnh số 0700-\d{8}-345\/LVC-TGTP/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await expect(page.getByText(/Lệnh số 2355-\d{8}-345\/LVC-TGTP/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
 
   // 5m. Bán vé: gắn loại xe cho nốt → bán vé ngày mai ghế A01, thu tiền mặt, in vé, danh sách khách
   await mo(page, 'Điều hành');
   await page.getByLabel('Tuyến lịch chạy').selectOption({ label: 'Hố Nai – Vũng Tàu' });
-  await page.getByLabel('Loại xe nốt 07:00').selectOption({ label: 'Giường nằm 6 chỗ' });
+  await page.getByLabel('Loại xe nốt 23:55').selectOption({ label: 'Giường nằm 6 chỗ' });
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 0 chuyến')).toBeVisible();
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
-  await page.getByRole('button', { name: 'Chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
+  await page.getByRole('button', { name: 'Chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Ghế A01 trống' }).click();
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await expect(page.getByRole('heading', { name: 'Đơn vé · 1 ghế · 150.000 đ' })).toBeVisible();
@@ -1022,7 +1022,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await pickDay(page, ngay(1));
   // chọn tuyến là tự chọn chuyến sắp chạy của tuyến
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
-  await expect(page.locator('.gh-cur')).toContainText('07:00');
+  await expect(page.locator('.gh-cur')).toContainText('23:55');
   // Kiểu chọn tuyến bằng thẻ (như app cũ), không có "Tất cả tuyến"
   await page.getByRole('button', { name: 'Thẻ tuyến' }).click();
   await expect(page.getByRole('button', { name: /^HỐ NAI – VŨNG TÀU\s*\d+ chuyến/ })).toHaveAttribute('aria-pressed', 'true');
@@ -1041,7 +1041,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   const pv = page.getByRole('complementary', { name: 'Xem trước phiếu K80' });
   await expect(pv).toContainText('PHIẾU GỬI HÀNG');
   await expect(pv).toContainText('1 thùng trái cây');
-  await expect(pv).toContainText('07:00');
+  await expect(pv).toContainText('23:55');
   await page.evaluate(() => { window.print = () => {}; });
   const createRequestPromise = page.waitForRequest((request) =>
     request.url().includes('/rest/v1/rpc/create_shipment') && request.method() === 'POST');
@@ -1124,7 +1124,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
-  await page.getByRole('button', { name: 'Chuyến 07:00 Hố Nai – Vũng Tàu' }).click();
+  await page.getByRole('button', { name: 'Chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Ghế A02 trống' }).click();
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await page.getByRole('radio', { name: 'Chuyển khoản (QR)' }).click();
@@ -1248,8 +1248,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByRole('heading', { name: /^Tất cả chuyến của tôi · tháng/ })).toBeVisible();
   await page.getByRole('button', { name: 'Hiện chi tiết chuyến' }).click();
   await expect(page.locator('tr.me-today').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Chuyến 07:00/ })).toBeVisible();
-  if (await page.getByRole('tab', { name: 'Sơ đồ ghế' }).count() === 0) await page.getByRole('button', { name: /^Chuyến 07:00/ }).click();
+  await expect(page.getByRole('button', { name: /^Chuyến 23:55/ })).toBeVisible();
+  if (await page.getByRole('tab', { name: 'Sơ đồ ghế' }).count() === 0) await page.getByRole('button', { name: /^Chuyến 23:55/ }).click();
   await expect(page.getByRole('tab', { name: 'Đón khách' })).toBeVisible();
   await expect(page.getByText('Chưa có khách đặt vé.')).toBeVisible();
   // lái xe scan lệnh của chuyến: mở máy quét riêng cho chuyến, có nút Lưu lệnh vận chuyển

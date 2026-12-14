@@ -1,0 +1,25 @@
+name: Generate Supabase migration filename
+
+on:
+  push:
+    branches:
+      - rollback/vexere-extension-1.2.37
+    paths:
+      - ".github/workflows/migration-name-generator.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+      - name: Generate migration using Supabase CLI
+        run: |
+          supabase --version
+          supabase migration new vexere_allow_departed_assignment_sync
+          find supabase/migrations -maxdepth 1 -type f -name '*_vexere_allow_departed_assignment_sync.sql' -printf '%f\n'

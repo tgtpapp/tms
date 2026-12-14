@@ -272,6 +272,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     plan.push(row);
   }
   for (const r of reopens) {
+    if (skipGroups.has(`${r.trip.route_id}|${r.trip.direction}`)) continue;
     try {
       if (await coVe(r.trip.id)) {
         out.can_sua.push(`${r.label} (\u0111\xE3 h\u1EE7y v\xE0 c\xF3 v\xE9: kh\xF4ng m\u1EDF l\u1EA1i)`);
@@ -285,6 +286,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
   }
   for (const a of adds) {
+    if (skipGroups.has(`${a.route.id}|${a.route.dir}`)) continue;
     try {
       const tripId = await db.rpc("add_extra_trip", { p_route_id: a.route.id, p_direction: a.route.dir, p_date: ngay, p_time: a.time, p_note: null });
       out.moi++;
@@ -321,6 +323,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {
+      if (skipGroups.has(`${t.route_id}|${t.direction}`)) continue;
       const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
       if (t.departed_at) {
         out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);

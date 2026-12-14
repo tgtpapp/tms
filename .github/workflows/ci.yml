@@ -69,7 +69,8 @@ jobs:
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         run: |
           bash -n .github/scripts/khoi_phuc.sh
-          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
+          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py .github/scripts/validate_cloudflare_deploy.py .github/scripts/test_cloudflare_deploy_guard.py
+          python3 .github/scripts/test_cloudflare_deploy_guard.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -382,36 +383,12 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
     steps:
       - name: "Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước khi triển khai"
-        id: cf
-        run: |
-          set -euo pipefail
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::Thiếu CLOUDFLARE_API_TOKEN; không thể xác minh Cloudflare Git auto-deploy. Dừng triển khai."
-            exit 1
-          fi
-          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
-            -o /tmp/cloudflare-pages-preflight.json
-          python3 - <<'PY'
-          import json
-          d = json.load(open('/tmp/cloudflare-pages-preflight.json'))
-          if not d.get('success'):
-              raise SystemExit('Không đọc được cấu hình Cloudflare Pages; dừng triển khai.')
-          source = d['result'].get('source') or {}
-          config = source.get('config') or {}
-          if config.get('production_deployments_enabled') is not False:
-              raise SystemExit('Cloudflare Git production auto-deploy chưa được xác nhận tắt; hãy tắt thủ công trong Cloudflare Dashboard trước khi dispatch. Không tự sửa cấu hình production.')
-          print('Đã xác minh Cloudflare Git production auto-deploy đang tắt.')
-          PY
-          echo "ok=true" >> "$GITHUB_OUTPUT"
+        run: python3 .github/scripts/validate_cloudflare_deploy.py
       - uses: actions/checkout@v4
-        if: steps.cf.outputs.ok == 'true'
       - uses: actions/setup-node@v4
-        if: steps.cf.outputs.ok == 'true'
         with:
           node-version: 22
       - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
-        if: steps.cf.outputs.ok == 'true'
         run: |
           api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
           acc="$CLOUDFLARE_ACCOUNT_ID"
@@ -437,10 +414,8 @@ jobs:
           print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
           PY
       - name: Dựng giao diện
-        if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
       - name: Đưa lên Cloudflare Pages
-        if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true

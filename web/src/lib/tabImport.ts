@@ -49,13 +49,12 @@ interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
 interface Opt { id: string; dir: Dir; k: string }
-interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'doi_gio' | 'mo_lai' | 'them'; overwrite: boolean; depart_at?: string; arrive_at?: string }
+interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Giờ Vexere (HH:MM) của ngày ngay → thời điểm ISO giờ Việt Nam (không có giờ mùa hè) */
-const vnIso = (ngay: string, gio: string) => `${ngay}T${gio}:00+07:00`;
 
 /** Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd */
 export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -143,7 +142,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (route) seenRoutes.add(route.id);
   }
   const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere
-  const hits: { trip: Trip; veh: string | null; drv: string | null; label: string; gio?: string }[] = [];
+  const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
   for (const it of items) {
@@ -219,15 +218,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
     const newD = h.drv ?? curD;
-    const doi = !!h.gio && hhmm(h.trip.depart_at) !== h.gio;
-    if (!doi && newV === curV && newD === curD) { out.da_co++; continue; }
+    if (newV === curV && newD === curD) { out.da_co++; continue; }
     const overwrite = (!!curV && newV !== curV) || (!!curD && newD !== curD);
-    const row: PlanRow = { trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: doi ? 'doi_gio' : 'hit', overwrite };
-    if (doi) {
-      row.depart_at = vnIso(ngay, h.gio!);
-      row.arrive_at = new Date(Date.parse(row.depart_at) + (Date.parse(h.trip.arrive_at) - Date.parse(h.trip.depart_at))).toISOString();
-    }
-    plan.push(row);
+    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite });
   }
 
   // Bước 4: chuyến đã hủy tự động mà Vexere lại có: mở lại (không có vé mới được mở lại)
@@ -254,20 +247,19 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
 
   // Bước 6: xếp xe / lái cả lô trong một lần (import_schedule xóa rồi ghi lại xe / lái của các chuyến trong lô)
-  const rows = plan.filter((p) => p.vehicle_id || p.driver1 || p.depart_at);
+  const rows = plan.filter((p) => p.vehicle_id || p.driver1);
   if (rows.length) {
     try {
       // p_scope: tuyến đã đọc trên Vexere. Xe / lái đang giữ chồng giờ ở chuyến khác cùng tuyến thì gỡ ra (Vexere là chuẩn)
       const res = await db.rpc<{ trip_id: string; ok: boolean; error?: string }[]>('import_schedule', {
-        p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...(depart_at ? { depart_at, arrive_at } : {}) })),
+        p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
         p_src: 'Tab Vexere',
         p_scope: [...seenRoutes],
       });
       for (const x of res) {
         const p = rows.find((a) => a.trip_id === x.trip_id);
         if (!x.ok) { out.loi.push(`${p?.label ?? 'chuyến'}: ${x.error ?? 'lỗi'}`); continue; }
-        if (p?.kind === 'doi_gio') out.doi_gio++;
-        if (p?.kind === 'hit' || p?.kind === 'doi_gio') { if (p.overwrite) out.cap_nhat++; else if (p.kind === 'hit') out.bo_sung++; }
+        if (p?.kind === 'hit') { if (p.overwrite) out.cap_nhat++; else out.bo_sung++; }
       }
     } catch (err) {
       out.loi.push(`Xếp xe / lái: ${msg(err)}`);

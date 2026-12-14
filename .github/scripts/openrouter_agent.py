@@ -109,11 +109,18 @@ def git_nul_paths(*args: str) -> list[str]:
 
 def cleanup_generated_artifacts(repo_root: Path) -> None:
     """Remove only transient files created by the runner/agent before diff validation."""
-    controller_checkout = repo_root / ".openhands-controller"
-    if controller_checkout.exists():
-        shutil.rmtree(controller_checkout)
+    # Keep the separate checkout alive for actions/checkout post-job cleanup, but
+    # exclude it from the application diff along with Python bytecode artifacts.
+    exclude_file = repo_root / ".git" / "info" / "exclude"
+    exclude_file.parent.mkdir(parents=True, exist_ok=True)
+    patterns = ["/.openhands-controller/", "**/__pycache__/", "*.py[cod]"]
+    existing = set(exclude_file.read_text(encoding="utf-8").splitlines()) if exclude_file.exists() else set()
+    with exclude_file.open("a", encoding="utf-8") as stream:
+        for pattern in patterns:
+            if pattern not in existing:
+                stream.write(pattern + "\n")
 
-    excluded_dirs = {".git", "node_modules", ".venv", "venv", "dist", "build"}
+    excluded_dirs = {".git", ".openhands-controller", "node_modules", ".venv", "venv", "dist", "build"}
     for current, dirs, files in os.walk(repo_root):
         dirs[:] = [name for name in dirs if name not in excluded_dirs]
         if "__pycache__" in dirs:

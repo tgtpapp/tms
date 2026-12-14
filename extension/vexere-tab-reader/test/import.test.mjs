@@ -178,3 +178,23 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 }
 
 console.log('Đạt 13/13 ca (import)');
+
+
+// Q. Bản đọc thiếu dữ liệu: không được ghi/hủy bất kỳ chuyến nào.
+{
+  const partial = TEXT.replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '4 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  await assert.rejects(() => importNewTrips(partial, db, '2026-12-05'), /chưa đầy đủ/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - Q: chặn đồng bộ khi bản đọc thiếu chuyến');
+}
+
+// R. Tuyến chỉ có chuyến hủy: vẫn nhận diện tuyến để đồng bộ.
+{
+  const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '06:00', 'Đã hủy'].join('\\n');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  const r = await importNewTrips(cancelled, db, '2026-12-05');
+  assert.equal(callsOf(db, 'cancel_trip').length, 1);
+  assert.equal(r.huy.length, 1);
+  console.log('ok - R: lịch toàn chuyến hủy vẫn được đồng bộ');
+}

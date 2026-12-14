@@ -339,7 +339,7 @@ select throws_ok(format(
     'driver1', null
   )),
   '{}'::uuid[]
-), '22023', null, 'Trigger vẫn chặn xe mới có sơ đồ ghế không tương thích với vé hiện hữu');
+), '23514', null, 'RPC rollback toàn ngày khi trigger chặn xe mới có sơ đồ ghế không tương thích với vé hiện hữu');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
   (select v from t.ids where k = 'X1'), 'Đổi xe không tương thích bị rollback, xe cũ vẫn giữ nguyên');

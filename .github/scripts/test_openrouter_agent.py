@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +79,65 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             self.assertIn("/.openhands-controller/", excluded)
             self.assertIn("**/__pycache__/", excluded)
             self.assertIn("*.py[cod]", excluded)
+
+    def test_safe_git_env_disables_global_config_and_hooks(self):
+        env = MODULE.safe_git_env()
+        self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+        self.assertEqual(env["GIT_CONFIG_SYSTEM"], os.devnull)
+        self.assertEqual(env["GIT_CONFIG_VALUE_0"], os.devnull)
+        self.assertEqual(env["GIT_CONFIG_KEY_0"], "core.hooksPath")
+        self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
+
+    def test_runner_command_files_are_cleared_without_following_symlinks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            commands = root / "_runner_file_commands"
+            commands.mkdir()
+            env_file = commands / "set_env"
+            env_file.write_text("BASH_ENV=/tmp/evil.sh\n", encoding="utf-8")
+            target = root / "protected.txt"
+            target.write_text("keep", encoding="utf-8")
+            path_file = commands / "add_path"
+            path_file.symlink_to(target)
+
+            MODULE.clear_runner_command_files(
+                {"GITHUB_ENV": str(env_file), "GITHUB_PATH": str(path_file)},
+                str(root),
+            )
+
+            self.assertEqual(env_file.read_text(encoding="utf-8"), "")
+            self.assertTrue(path_file.is_file())
+            self.assertFalse(path_file.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
+    def test_runner_command_file_outside_temp_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as outside:
+            bad_file = Path(outside) / "set_env"
+            bad_file.write_text("PATH=/tmp/evil", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "ngoài RUNNER_TEMP"):
+                MODULE.clear_runner_command_files({"GITHUB_ENV": str(bad_file)}, temp)
+
+    def test_git_metadata_is_restored_after_agent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_dir = root / ".git"
+            (git_dir / "info").mkdir(parents=True)
+            (git_dir / "objects" / "info").mkdir(parents=True)
+            originals = {
+                git_dir / "config": b"[core]\n\trepositoryformatversion = 0\n",
+                git_dir / "index": b"original-index",
+                git_dir / "HEAD": b"ref: refs/heads/agent\n",
+                git_dir / "info" / "exclude": b"original-exclude\n",
+                git_dir / "objects" / "info" / "alternates": b"/safe/objects\n",
+            }
+            for path, data in originals.items():
+                path.write_bytes(data)
+            snapshot = MODULE.snapshot_git_metadata(root)
+            for path in originals:
+                path.write_bytes(b"tampered")
+            MODULE.restore_git_metadata(root, snapshot)
+            for path, data in originals.items():
+                self.assertEqual(path.read_bytes(), data)
 
     def test_parses_spaces_and_quotes_without_loss(self):
         raw = " M docs/file with spaces.md" + chr(0) + '?? docs/a"quote".md' + chr(0)

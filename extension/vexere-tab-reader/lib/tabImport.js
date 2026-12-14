@@ -223,19 +223,39 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const ghep = /* @__PURE__ */ new Set();
   const skipGroups = /* @__PURE__ */ new Set();
   for (const [groupKey, g] of nhom) {
-    const byTrip = /* @__PURE__ */ new Map();
-    const byAdd = /* @__PURE__ */ new Map();
+    const nearestByTrip = /* @__PURE__ */ new Map();
+    let ambiguous = false;
     for (const t of g.trips) {
-      for (const a of g.adds) {
-        const delta = Math.abs(Date.parse(`${ngay}T${a.time}:00+07:00`) - Date.parse(t.depart_at)) / 6e4;
-        if (delta > 120) continue;
-        byTrip.set(t.id, [...(byTrip.get(t.id) ?? []), { add: a, delta }]);
-        byAdd.set(a, [...(byAdd.get(a) ?? []), { trip: t, delta }]);
+      const candidates = g.adds.map((add) => ({
+        add,
+        delta: Math.abs(Date.parse(`${ngay}T${add.time}:00+07:00`) - Date.parse(t.depart_at)) / 6e4
+      })).filter((x) => x.delta <= 120).sort((a, b) => a.delta - b.delta);
+      if (candidates.length > 1 && Math.abs(candidates[0].delta - candidates[1].delta) < 1e-3) {
+        ambiguous = true;
+        break;
+      }
+      if (candidates[0]) nearestByTrip.set(t.id, candidates[0]);
+    }
+    // Chỉ ghép cặp gần nhất hai chiều. Nếu hai chuyến tranh cùng một giờ,
+    // hoặc một chuyến có hai giờ gần như ngang nhau, bỏ qua cả tuyến/chiều.
+    if (!ambiguous) {
+      for (const t of g.trips) {
+        const best = nearestByTrip.get(t.id);
+        if (!best) continue;
+        const reverse = g.trips.map((trip) => ({
+          trip,
+          delta: Math.abs(Date.parse(`${ngay}T${best.add.time}:00+07:00`) - Date.parse(trip.depart_at)) / 6e4
+        })).filter((x) => x.delta <= 120).sort((a, b) => a.delta - b.delta);
+        if (reverse.length > 1 && Math.abs(reverse[0].delta - reverse[1].delta) < 1e-3) {
+          ambiguous = true;
+          break;
+        }
+        if (reverse[0]?.trip.id !== t.id) {
+          ambiguous = true;
+          break;
+        }
       }
     }
-    // Không ghép theo "gần nhất" nếu một chuyến hoặc một giờ có nhiều ứng viên.
-    // Bỏ qua toàn bộ tuyến/chiều đó để không đổi giờ, xếp xe hay hủy-thêm nhầm chuyến.
-    const ambiguous = [...byTrip.values()].some((x) => x.length > 1) || [...byAdd.values()].some((x) => x.length > 1);
     if (ambiguous) {
       skipGroups.add(groupKey);
       for (const t of g.trips) out.can_sua.push(`${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)} (giờ VeXeRe có nhiều khả năng ghép; giữ nguyên để đối chiếu thủ công)`);
@@ -243,7 +263,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       continue;
     }
     for (const t of g.trips) {
-      const candidate = byTrip.get(t.id)?.[0];
+      const candidate = nearestByTrip.get(t.id);
       if (!candidate) continue;
       const a = candidate.add;
       matched.add(t.id);

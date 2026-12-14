@@ -177,12 +177,12 @@ begin
     raise exception 'Có chuyến cần hủy không hợp lệ, khác ngày, đã hủy hoặc đã xuất bến' using errcode = '22023';
   end if;
 
-  -- Khóa các vé hiện hữu liên quan trước khi kiểm tra trạng thái vé.
+  -- Khóa các vé hiện hữu của chuyến dự kiến hủy trước khi kiểm tra trạng thái vé.
   perform 1
   from public.seat_inventory s
   where s.tenant_id = v_tid
     and s.trip_id = any(v_cancel)
-    and s.status in ('giu', 'dat', 'da_tt')
+    and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
   for update;
 
   -- Không mở lại/hủy chuyến có ghế còn hiệu lực hoặc đã thanh toán.
@@ -191,7 +191,7 @@ begin
     from public.seat_inventory s
     where s.tenant_id = v_tid
       and s.trip_id = any(v_cancel)
-      and s.status in ('giu', 'dat', 'da_tt')
+      and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
   ) then
     raise exception 'Có chuyến đang có vé giữ/chờ/đã thanh toán; dừng toàn bộ ngày để bảo toàn vé' using errcode = '23514';
   end if;

@@ -349,6 +349,12 @@ export async function tick() {
     if (!s) return;
     await expireStale(s);
     const cmd = await nextCommand(s);
+    // Poll đã đi hết các request REST cần thiết thành công. Xóa thông báo lỗi mạng cũ
+    // để popup không tiếp tục hiển thị "Failed to fetch" sau khi kết nối đã phục hồi.
+    const previousLog = await getLastLog();
+    if (previousLog?.text?.startsWith('Không kiểm tra được hàng đợi:')) {
+      await log('Kết nối hàng đợi đã phục hồi; tiện ích đang nghe lệnh bình thường.');
+    }
     // Báo trực sau khi đã giành lệnh: máy đang chạy lệnh vẫn tính là đang trực
     await markAlive(s).catch(() => undefined);
     if (cmd) await handle(s, cmd);

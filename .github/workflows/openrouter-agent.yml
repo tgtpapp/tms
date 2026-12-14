@@ -20,7 +20,8 @@ permissions:
   issues: read
 
 concurrency:
-  group: openrouter-agent-${{ github.run_id }}
+  group: openrouter-agent
+
   cancel-in-progress: false
 
 jobs:

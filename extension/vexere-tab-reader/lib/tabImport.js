@@ -113,7 +113,6 @@ var isHuyTuVexere = (t) => {
 var TZ = "Asia/Ho_Chi_Minh";
 var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 var msg = (e) => e instanceof Error ? e.message : String(e);
-var vnIso = (ngay, gio) => `${ngay}T${gio}:00+07:00`;
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today, tuyChon = {}) {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
@@ -260,17 +259,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
     const newD = h.drv ?? curD;
-    const doi = !!h.gio && hhmm(h.trip.depart_at) !== h.gio;
-    if (!doi && newV === curV && newD === curD) {
+    if (newV === curV && newD === curD) {
       out.da_co++;
       continue;
     }
     const overwrite = !!curV && newV !== curV || !!curD && newD !== curD;
-    const row = { trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: doi ? "doi_gio" : "hit", overwrite };
-    if (doi) {
-      row.depart_at = vnIso(ngay, h.gio);
-      row.arrive_at = new Date(Date.parse(row.depart_at) + (Date.parse(h.trip.arrive_at) - Date.parse(h.trip.depart_at))).toISOString();
-    }
+    const row = { trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: "hit", overwrite };
     plan.push(row);
   }
   for (const r of reopens) {
@@ -295,11 +289,11 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.loi.push(`${a.label}: ${msg(err)}`);
     }
   }
-  const rows = plan.filter((p) => p.vehicle_id || p.driver1 || p.depart_at);
+  const rows = plan.filter((p) => p.vehicle_id || p.driver1);
   if (rows.length) {
     try {
       const res = await db.rpc("import_schedule", {
-        p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...depart_at ? { depart_at, arrive_at } : {} })),
+        p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
         p_src: "Tab Vexere",
         p_scope: [...seenRoutes]
       });
@@ -309,10 +303,9 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
           out.loi.push(`${p?.label ?? "chuy\u1EBFn"}: ${x.error ?? "l\u1ED7i"}`);
           continue;
         }
-        if (p?.kind === "doi_gio") out.doi_gio++;
-        if (p?.kind === "hit" || p?.kind === "doi_gio") {
+        if (p?.kind === "hit") {
           if (p.overwrite) out.cap_nhat++;
-          else if (p.kind === "hit") out.bo_sung++;
+          else out.bo_sung++;
         }
       }
     } catch (err) {

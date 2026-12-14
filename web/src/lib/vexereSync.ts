@@ -42,7 +42,7 @@ export interface SyncRow {
   trip_id: string;
   vehicle_id: string | null;
   driver1: string | null;
-  depart_at?: string;  // có khi Vexere đổi giờ
+  depart_at?: string;  // chỉ dùng khi có định danh chuyến ổn định được xác minh
   arrive_at?: string;
 }
 
@@ -68,8 +68,8 @@ export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', {
 export const vnIso = (ngay: string, gio: string) => `${ngay}T${gio}:00+07:00`;
 
 /**
- * Dời giờ chuyến theo Vexere, GIỮ NGUYÊN THỜI LƯỢNG chuyến đang có trong TMS
- * (cùng quy tắc với tabImport.ts: giờ đến = giờ đi mới + thời lượng cũ).
+ * Helper tính giờ đến nếu sau này có mã định danh chuyến ổn định và được xác minh.
+ * Không được dùng để tự ghép chuyến chỉ dựa trên thời gian.
  */
 export function moveTimes(trip: Pick<SyncTrip, 'depart_at' | 'arrive_at'>, ngay: string, gio: string): { depart_at: string; arrive_at: string } {
   const depart = vnIso(ngay, gio);
@@ -101,8 +101,9 @@ export function pairTimeChanges(input: {
 
 /**
  * Tạo payload đúng quy tắc "Vexere là chuẩn" cho các chuyến đã có trong TMS:
- *   - đổi giờ theo Vexere (kể cả chuyến đã xuất bến / đã khóa sửa — cờ nhập lịch cho phép),
- *   - cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống),
+ *   - chỉ ghép chuyến có khóa tuyến + chiều + ngày + giờ chính xác và duy nhất;
+ *   - không tự ghép chuyến lệch giờ khi snapshot không có mã định danh ổn định;
+ *   - cập nhật xe / lái cho chuyến đã ghép chính xác (giữ xe / lái hiện có nếu Vexere để trống),
  *   - gửi p_scope = các tuyến có trong lịch để hàm SQL gỡ xe / lái đang chồng giờ ở chuyến khác.
  */
 export function planScheduleSync(input: {

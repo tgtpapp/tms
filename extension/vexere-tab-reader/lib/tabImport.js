@@ -184,7 +184,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const seenRoutes = /* @__PURE__ */ new Set();
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
-    if (route) seenRoutes.add(route.id);
+    if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
   const matched = /* @__PURE__ */ new Set();
   const hits = [];
@@ -197,7 +197,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.khong_khop.push(label);
       continue;
     }
-    seenRoutes.add(route.id);
+    seenRoutes.add(`${route.id}|${route.dir}`);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \u00E1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
@@ -221,7 +221,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
+    if (t.status !== "mo" || matched.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -257,7 +257,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
   }
   const missing = huyChuyenCon
-    ? trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id))
+    ? trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id))
     : [];
   for (const t of missing) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

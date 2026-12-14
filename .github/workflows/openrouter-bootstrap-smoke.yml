@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: 8394784b531a04be13327de670f4b5566113e47e
-          path: .agent-controller
+          path: .openhands-controller
           persist-credentials: false
           fetch-depth: 1
 
@@ -70,7 +70,7 @@ jobs:
           python-version: "3.12"
 
       - name: Test pinned agent safety policy
-        run: python .agent-controller/.github/scripts/test_openrouter_agent.py
+        run: python .openhands-controller/.github/scripts/test_openrouter_agent.py
 
       - name: Install OpenHands SDK and tools
         run: python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$OPENROUTER_API_KEY"
-          printf '%s' "$OPENROUTER_API_KEY" | python .agent-controller/.github/scripts/openrouter_agent.py
+          printf '%s' "$OPENROUTER_API_KEY" | python .openhands-controller/.github/scripts/openrouter_agent.py
 
       - name: Verify application code
         working-directory: web

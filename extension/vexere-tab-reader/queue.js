@@ -238,6 +238,9 @@ async function readAndImport(s, hint, refreshedTabId) {
           if (read.allRoutesVerified !== true) {
             throw fail('route_unverified', 'Không xác minh được bộ lọc tất cả tuyến trên tab VeXeRe. Không cập nhật TMS.');
           }
+          if (read.paginationDetected === true) {
+            throw fail('snapshot_paginated', 'Bảng VeXeRe đang có phân trang hoặc nút tải thêm. Chưa thể chứng minh đã đọc đủ toàn bộ lịch; dừng đồng bộ.');
+          }
           if (read.text === lastText) stable++;
           else { lastText = read.text; stable = 1; }
           if (stable >= 2) {
@@ -311,7 +314,7 @@ async function handle(s, cmd) {
       (result.giu_ve?.length ?? 0) > 0;
     const status = hasDiscrepancy ? 'loi' : 'xong';
     const error = hasDiscrepancy
-      ? 'Đã đọc và xử lý một phần lịch VeXeRe nhưng còn khác biệt cần kiểm tra; không xác nhận đồng bộ hoàn tất.'
+      ? 'Đã đọc lịch VeXeRe nhưng chưa xác nhận đồng bộ hoàn tất; còn khác biệt hoặc lỗi cần kiểm tra.'
       : null;
     await patchCmd(s, cmd.id, '', { status, result, error });
     await log(hasDiscrepancy

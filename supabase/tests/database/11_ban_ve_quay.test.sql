@@ -154,8 +154,9 @@ select lives_ok('insert into public.vehicle_types (code, name, reg_seats) values
 select lives_ok('select public.set_seat_layout((select id from public.vehicle_types where code = ''G1''), 1, 1, jsonb_build_array(
   jsonb_build_object(''label'', ''B01'', ''deck'', 1, ''row'', 1, ''col'', 1, ''kind'', ''ghe'')))', 'Sơ đồ xe mới chỉ có ghế B01');
 select lives_ok('insert into public.vehicles (plate, vehicle_type_id) values (''51B-999.99'', (select id from public.vehicle_types where code = ''G1''))', 'Tạo xe mới');
-select lives_ok('update public.trips set vehicle_id = (select id from public.vehicles where plate = ''51B-999.99'')
-  where id = (select v from t.ids where k = ''T'')', 'Đổi xe dù chuyến có vé ở ghế không tồn tại trên xe mới');
+select is((public.assign_trip((select v from t.ids where k = 'T'), (select id from public.vehicles where plate = '51B-999.99'),
+  null, null, null, 'Đã kiểm tra cảnh báo') ->> 'saved'), 'true',
+  'Đổi xe qua nghiệp vụ điều hành dù chuyến có vé ở ghế không tồn tại trên xe mới');
 select is((select vehicle_type_id from public.trips where id = (select v from t.ids where k = 'T')),
   (select id from public.vehicle_types where code = 'G1'), 'Sơ đồ chuyến tự cập nhật theo xe mới');
 select is((select seat_label from public.seat_inventory where booking_id = (select v from t.ids where k = 'B1')), 'A01',

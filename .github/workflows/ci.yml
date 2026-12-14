@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 # Phiên bản Supabase CLI cố định: không phải hỏi GitHub "bản mới nhất" (hay bị giới hạn lượt).
@@ -75,44 +75,12 @@ jobs:
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Build shared VeXeRe extension bundle (temporary)
-        working-directory: web
-        run: npm run build:ext
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vexere-tab-import-generated
-          path: extension/vexere-tab-reader/lib/tabImport.js
-          retention-days: 3
       - name: Typecheck + build
         working-directory: web
         run: npm run check
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          path: repo-head
-          token: ${{ github.token }}
-      - name: Commit generated VeXeRe bundle to PR branch (temporary)
-        env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          cp extension/vexere-tab-reader/lib/tabImport.js repo-head/extension/vexere-tab-reader/lib/tabImport.js
-          git -C repo-head config user.name "github-actions[bot]"
-          git -C repo-head config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C repo-head add extension/vexere-tab-reader/lib/tabImport.js
-          if git -C repo-head diff --cached --quiet; then exit 0; fi
-          git -C repo-head commit -m "Build VeXeRe extension import bundle"
-          git -C repo-head push origin "HEAD:${BRANCH}"
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
-      - name: Generate migration filename (temporary)
-        run: |
-          REAL_EPOCH=$(date -u +%s)
-          restore_clock() { sudo date -u -s "@$REAL_EPOCH" >/dev/null 2>&1 || true; }
-          trap restore_clock EXIT
-          sudo date -u -s '2026-12-14 21:00:01 UTC'
-          supabase migration new vexere_allow_departed_assignment_sync
-          find supabase/migrations -maxdepth 1 -type f -name '*_vexere_allow_departed_assignment_sync.sql' -printf '%f\\n'
       - uses: denoland/setup-deno@v2
         if: steps.chg.outputs.sb == 'true'
         with:

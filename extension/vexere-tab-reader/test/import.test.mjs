@@ -115,17 +115,17 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - P: gửi phạm vi tuyến đã đọc');
 }
 
-// D. Đổi giờ trên Vexere: thêm/xếp chuyến mới thành công trước, sau đó mới hủy chuyến cũ
+// D. Đổi giờ: ghép chuyến TMS còn dư với giờ Vexere còn thiếu dù số lượng hai bên khác nhau.
 {
   const db = makeDb({ trips: [T('t_old', 'r1', 'di', '06:00', 'v2')] });
   const text = TEXT.replace('06:00', '06:30');
   const r = await importNewTrips(text, db, '2026-12-05');
-  const iCancel = db.calls.findIndex((c) => c.fn === 'cancel_trip' && c.args.p_trip_id === 't_old');
-  const iAdd = db.calls.findIndex((c) => c.fn === 'add_extra_trip' && c.args.p_time === '06:30');
-  assert.ok(iCancel > iAdd && iCancel >= 0, 'chỉ hủy chuyến cũ sau khi thêm và xếp chuyến mới');
-  assert.deepEqual(rowOf(db, 'new-06:30'), { trip_id: 'new-06:30', vehicle_id: 'v1', driver1: 's1' });
-  assert.equal(r.huy.length, 1);
-  console.log('ok - D: đổi giờ → hủy giờ cũ, thêm giờ mới');
+  assert.equal(callsOf(db, 'cancel_trip').length, 0, 'chuyến TMS được dời giờ, không hủy-thêm');
+  assert.equal(callsOf(db, 'add_extra_trip').length, 2, 'hai chuyến dư phía Vexere được tạo mới');
+  assert.equal(rowOf(db, 't_old').depart_at, '2026-12-05T06:30:00+07:00');
+  assert.equal(r.doi_gio, 1);
+  assert.equal(r.moi, 2);
+  console.log('ok - D: đổi giờ khi số lượng hai phía khác nhau');
 }
 
 // E. Chuyến đã hủy tự động mà Vexere lại có: mở lại, xếp xe / lái theo Vexere
@@ -267,7 +267,7 @@ console.log('Đạt 13/13 ca (import)');
   console.log('ok - X: thiếu mapping xe không chặn đồng bộ lịch/hủy chuyến đã mất');
 }
 
-// Y. Một tuyến Vexere chưa ánh xạ phải chặn toàn bộ ghi/hủy, kể cả chuyến cũ thuộc tuyến đã map.
+// Y. Tuyến Vexere chưa ánh xạ không chặn các tuyến hợp lệ; không được tự gán nhầm tuyến đó.
 {
   const mixedRoutes = `${TEXT}
 Tuyến chưa cấu hình - Bến chưa cấu hình
@@ -283,7 +283,9 @@ Ngô Huỳnh Anh
 Đã xuất bến
 AUTO`;
   const db = makeDb({ trips: [T('t_old', 'r1', 'di', '11:00', 'v2')] });
-  await assert.rejects(() => importNewTrips(mixedRoutes, db, '2026-12-05'), /not mapped in TMS/i);
-  assert.equal(db.calls.length, 0, 'không được thêm, cập nhật, mở lại hoặc hủy chuyến nào');
-  console.log('ok - Y: tuyến chưa ánh xạ chặn toàn bộ ghi/hủy');
+  const r = await importNewTrips(mixedRoutes, db, '2026-12-05');
+  assert.ok(r.khong_khop.some((x) => x.includes('Tuyến chưa cấu hình')));
+  assert.equal(callsOf(db, 'add_extra_trip').length, 3, 'các chuyến thuộc tuyến hợp lệ vẫn được xử lý');
+  assert.equal(callsOf(db, 'cancel_trip').length, 1, 'chuyến không còn trên tuyến đã đọc vẫn theo snapshot');
+  console.log('ok - Y: tuyến chưa ánh xạ không chặn tuyến hợp lệ');
 }

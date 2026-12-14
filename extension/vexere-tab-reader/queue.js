@@ -208,25 +208,65 @@ function chuaCoLich(ngay) {
 }
 
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
-async function readAndImport(s, hint) {
+async function readAndImport(s, hint, refreshedTabId) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
   const tuongLai = !!ngay && ngay > homNay;      // chỉ ngày tương lai mới có thể chưa được Vexere công bố đủ lịch
-  const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
-  if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
+  const allCandidates = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
+  const cands = refreshedTabId == null
+    ? allCandidates
+    : allCandidates.filter((tab) => tab.id === refreshedTabId);
+  if (!cands.length) throw fail('no_tab', 'Tab VeXeRe vừa refresh không còn tồn tại hoặc không còn khớp yêu cầu. Dừng, không đọc tab khác.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
   let denied = null;     // tab không cho đọc (trang PDF, cửa hàng...): bỏ qua, thử tab khác
   let failed = null;     // tab lỗi khi đọc: bỏ qua, thử tab khác, báo lỗi gốc nếu không tab nào được
   for (const tab of cands) {
     try {
-      const read = await readTab(tab, ngay ?? undefined);
-      // Đồng bộ theo Vexere; riêng ngày tương lai chỉ cập nhật chuyến đã đọc, không tự hủy phần lịch có thể chưa được công bố.
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
+      // Chờ DOM/SPA ổn định: cần hai lần đọc liên tiếp giống hệt nhau.
+      // Nếu parser báo snapshot thiếu, tiếp tục chờ trong giới hạn 20 giây; chưa có thao tác ghi nào xảy ra.
+      const end = Date.now() + 20_000;
+      let lastText = '';
+      let stable = 0;
+      let lastError = null;
+      while (Date.now() < end) {
+        try {
+          const read = await readTab(tab, ngay ?? undefined);
+          const expectedDate = ngay ?? homNay;
+          if (read.pageDate !== expectedDate) {
+            throw fail('date_failed', `Tab VeXeRe không xác minh đúng ngày yêu cầu ${expectedDate}; ngày đọc được: ${read.pageDate ?? 'không xác định'}. Không cập nhật TMS.`);
+          }
+          if (read.allRoutesVerified !== true) {
+            throw fail('route_unverified', 'Không xác minh được bộ lọc tất cả tuyến trên tab VeXeRe. Không cập nhật TMS.');
+          }
+          if (read.paginationDetected === true) {
+            throw fail('snapshot_paginated', 'Bảng VeXeRe đang có phân trang hoặc nút tải thêm. Chưa thể chứng minh đã đọc đủ toàn bộ lịch; dừng đồng bộ.');
+          }
+          if (read.truncated === true) {
+            throw fail('snapshot_truncated', 'Snapshot VeXeRe vượt giới hạn đọc an toàn và đã bị cắt bớt. Dừng đồng bộ để tránh thiếu chuyến.');
+          }
+          if (read.text === lastText) stable++;
+          else { lastText = read.text; stable = 1; }
+          if (stable >= 2) {
+            try {
+              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: true, requireDateMatch: !!ngay, verifiedDate: read.pageDate });
+            } catch (e) {
+              if (!String(e?.message ?? '').includes('Dữ liệu Vexere chưa đầy đủ')) throw e;
+              lastError = e;
+              stable = 0;
+            }
+          }
+        } catch (e) {
+          if (e?.code === 'no_table' || e?.code === 'failed') lastError = e;
+          else throw e;
+        }
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      throw lastError ?? fail('failed', 'Bảng lịch VeXeRe không ổn định hoặc chưa tải đủ trong 20 giây. Không cập nhật TMS.');
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }
-      if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
+      if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;
       notFound ??= e;
     }
   }
@@ -236,22 +276,23 @@ async function readAndImport(s, hint) {
 }
 
 /** Tải lại các tab Vexere đang mở (dùng khi trang treo / hiện dữ liệu cũ), rồi báo lại danh sách tab */
-async function lamMoiTab() {
-  const cands = candidateTabs(await chrome.tabs.query({}), 'vexere');
+async function lamMoiTab(hint = 'vexere') {
+  const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere rồi thử lại.');
-  const daLam = [];
-  for (const t of cands.slice(0, 2)) {
-    await chrome.tabs.reload(t.id);
-    daLam.push((t.title ?? 'Vexere').slice(0, 60));
-  }
-  // Chờ trang tải xong (tối đa 20 giây) để lệnh sau đọc được ngay
+  // Chọn đúng một tab tốt nhất và dùng chính tab đó cho toàn bộ lượt đồng bộ.
+  // Không refresh tab A rồi đọc tab B vì có thể lấy nhầm ngày/bộ lọc.
+  const selected = cands[0];
+  await chrome.tabs.reload(selected.id);
   const end = Date.now() + 20_000;
+  let loaded = false;
   while (Date.now() < end) {
     await new Promise((r) => setTimeout(r, 500));
-    const now = await chrome.tabs.query({});
-    if (cands.every((c) => now.find((n) => n.id === c.id)?.status === 'complete')) break;
+    const current = await chrome.tabs.get(selected.id).catch(() => null);
+    if (!current) throw fail('no_tab', 'Tab VeXeRe được chọn đã bị đóng. Dừng đồng bộ.');
+    if (current.status === 'complete' && !current.discarded) { loaded = true; break; }
   }
-  return { lam_moi: daLam.length, tab: daLam };
+  if (!loaded) throw fail('refresh_timeout', 'Tab VeXeRe được chọn chưa tải xong sau 20 giây. Đã dừng, không đọc dữ liệu cũ và không cập nhật TMS.');
+  return { lam_moi: 1, tab: [(selected.title ?? 'Vexere').slice(0, 60)], tabId: selected.id };
 }
 
 async function handle(s, cmd) {
@@ -262,11 +303,28 @@ async function handle(s, cmd) {
       await log(`Đã làm mới ${result.lam_moi} tab Vexere: ${result.tab.join('; ')}`);
       return;
     }
-    const result = await readAndImport(s, cmd.hint || 'vexere');
-    await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
-    await log(result.chua_co_lich
-      ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
-      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+    // BẮT BUỘC: refresh trang VeXeRe trước khi đọc snapshot để không đồng bộ DOM/dữ liệu cũ.
+    const refreshed = await lamMoiTab(cmd.hint || 'vexere');
+    // Trang SPA có thể tải bảng lịch sau sự kiện load; chờ thêm để dữ liệu chuyến hoàn tất render.
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    const result = await readAndImport(s, cmd.hint || 'vexere', refreshed.tabId);
+    result.trang_vexere_da_refresh = true;
+    result.so_tab_da_refresh = refreshed.lam_moi;
+    // Không báo "xong" nếu còn khác biệt chưa xử lý được: tránh tạo cảm giác TMS đã khớp VeXeRe.
+    const hasDiscrepancy = (result.loi?.length ?? 0) > 0 ||
+      (result.can_sua?.length ?? 0) > 0 ||
+      (result.khong_khop?.length ?? 0) > 0 ||
+      (result.giu_ve?.length ?? 0) > 0;
+    const status = hasDiscrepancy ? 'loi' : 'xong';
+    const error = hasDiscrepancy
+      ? 'Đã đọc lịch VeXeRe nhưng chưa xác nhận đồng bộ hoàn tất; còn khác biệt hoặc lỗi cần kiểm tra.'
+      : null;
+    await patchCmd(s, cmd.id, '', { status, result, error });
+    await log(hasDiscrepancy
+      ? `Đã refresh VeXeRe. Chưa xác nhận khớp lịch: ${result.loi.length} lỗi, ${result.can_sua.length} chuyến cần sửa, ${result.khong_khop.length} dòng không khớp, ${result.giu_ve.length} chuyến có vé cần đối chiếu.`
+      : result.chua_co_lich
+        ? `Đã refresh VeXeRe; chưa có lịch ngày ${result.ngay}, bỏ qua.`
+        : `Đã refresh VeXeRe. Hoàn tất xử lý: thêm ${result.moi} chuyến, cập nhật ${result.cap_nhat} chuyến, dời giờ ${result.doi_gio} chuyến.`);
   } catch (e) {
     const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';
     const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;

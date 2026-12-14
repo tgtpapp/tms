@@ -170,10 +170,10 @@ function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
 export function looksSecret(value: string): boolean {
   const v = value.trim();
   // JWT (3 phần base64url), khóa Supabase, khóa API dài, mật khẩu dạng "password=..."
-  if (v.length <= 12_290) {
-    const parts = v.split('.');
-    if (parts.length === 3 && parts.every((part) => part.length >= 10 && part.length <= 4_096 && /^[A-Za-z0-9_-]+$/.test(part))) return true;
-  }
+  // JWT có thể nằm trong nội dung ghi chú (ví dụ "Bearer <token>"). Giới hạn từng
+  // đoạn ở 4096 ký tự để tránh regex không giới hạn/backtracking trên văn bản dài.
+  const jwtPattern = /(?:^|[^A-Za-z0-9_-])[A-Za-z0-9_-]{10,4096}\.[A-Za-z0-9_-]{10,4096}\.[A-Za-z0-9_-]{10,4096}(?:$|[^A-Za-z0-9_-])/;
+  if (jwtPattern.test(v)) return true;
   if (/\bsb_(secret|publishable)_[A-Za-z0-9_-]{10,}/.test(v)) return true;
   if (/\b(password|mat_khau|mật khẩu|api[_-]?key|secret)\s*[:=]\s*\S+/i.test(v)) return true;
   return false;

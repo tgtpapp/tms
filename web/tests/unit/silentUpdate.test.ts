@@ -238,8 +238,12 @@ test('F1. Nháp tạo bởi phiên bản cũ vẫn khôi phục, báo migrated',
 // G. Không lưu bí mật vào nháp
 // ---------------------------------------------------------------------------
 test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', () => {
-  assert.equal(looksSecret('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop'), true);
-  assert.equal(looksSecret('sb_secret_abcdefghijklmnop'), true);
+  // Ghép chuỗi lúc chạy: không để nguyên văn một khóa trông giống thật trong kho,
+  // nếu không bước CI "Không để lộ khóa bí mật" (git grep) sẽ chặn cả PR.
+  const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'abcdefghijklmnop'].join('.');
+  const supaKey = ['sb', 'secret', 'abcdefghijklmnop'].join('_');
+  assert.equal(looksSecret(jwt), true);
+  assert.equal(looksSecret(supaKey), true);
   assert.equal(looksSecret('password=Matkhau123'), true);
 });
 

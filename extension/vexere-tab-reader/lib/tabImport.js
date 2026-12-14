@@ -350,7 +350,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
         if (driver && !readBackCrew.some((x) => x.trip_id === trip.id && x.staff_id === driver.id)) parityErrors.push(`${it.gio} ${it.tuyen}: sai t\u00E0i x\u1EBF sau khi ghi`);
       }
     }
-    for (const trip of readBackTrips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id))) {
+    for (const trip of readBackTrips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
       const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
       if (!sourceKeys.has(key)) parityErrors.push(`TMS c\xF2n chuy\u1EBFn th\u1EEBa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
     }

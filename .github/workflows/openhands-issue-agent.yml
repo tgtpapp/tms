@@ -56,7 +56,7 @@ jobs:
           issue = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
-          task = "## " + issue["title"] + "\\n\\n" + (issue.get("body") or "") + "\\n"
+          task = "## " + issue["title"] + "\n\n" + (issue.get("body") or "") + "\n"
           pathlib.Path(sys.argv[2]).write_text(task, encoding="utf-8")
           PY
 

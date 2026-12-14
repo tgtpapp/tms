@@ -107,9 +107,11 @@ jobs:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Generate migration filename (temporary)
         run: |
-          date -u '+UTC %Y%m%d%H%M%S'
-          TZ=Pacific/Kiritimati date '+Kiritimati %Y%m%d%H%M%S'
-          TZ=Pacific/Kiritimati supabase migration new vexere_allow_departed_assignment_sync
+          REAL_EPOCH=$(date -u +%s)
+          restore_clock() { sudo date -u -s "@$REAL_EPOCH" >/dev/null 2>&1 || true; }
+          trap restore_clock EXIT
+          sudo date -u -s '2026-12-14 21:00:01 UTC'
+          supabase migration new vexere_allow_departed_assignment_sync
           find supabase/migrations -maxdepth 1 -type f -name '*_vexere_allow_departed_assignment_sync.sql' -printf '%f\\n'
       - uses: denoland/setup-deno@v2
         if: steps.chg.outputs.sb == 'true'

@@ -1,5 +1,5 @@
 // Các hàm phân tích ngày của lệnh VeXeRe — tách riêng để unit test không cần khởi tạo Supabase.
-const bo_dau = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+export const bo_dau = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const TZ = 'Asia/Ho_Chi_Minh';
 const homNayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 

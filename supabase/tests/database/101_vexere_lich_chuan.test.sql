@@ -36,7 +36,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select lives_ok($$ insert into public.stops (code, name, kind) values ('HN', 'BX Hố Nai', 'ben_xe'), ('VT', 'BX Vũng Tàu', 'ben_xe') $$, 'Điểm dừng');
 select lives_ok($$ insert into public.routes (code, name, distance_km) values ('HN-VT', 'Hố Nai – Vũng Tàu', 110) $$, 'Tuyến');
 select lives_ok($test$ insert into public.vehicle_types (code, name, reg_seats, reg_berths) values ('G29', 'Ghế 29', 29, 0), ('G16', 'Ghế 16', 16, 0) $test$, 'Hai loại xe');
-select lives_ok($$ insert into public.vehicles (id, plate, vehicle_type_id, manufacture_year) values
+select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, manufacture_year) values
   ('66666666-6666-6666-6666-666666666661', '51B-111.11', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666662', '51B-222.22', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
@@ -274,7 +274,7 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 -- ---------------------------------------------------------------- 7) Vé hiện hữu được giữ nguyên; đổi xe cùng loại/sơ đồ ghế tương thích vẫn được phép.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($$ select public.set_seat_layout(
+select lives_ok($test$ select public.set_seat_layout(
   (select id from public.vehicle_types where code = 'G29'),
   1, 1,
   '[{"label":"A1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb

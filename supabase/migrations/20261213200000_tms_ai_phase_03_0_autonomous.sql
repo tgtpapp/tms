@@ -56,7 +56,7 @@ create table public.ai_ops_rules (
   -- Mức nghiêm trọng (yêu cầu 03.0.3)
   severity      text not null default 'canh_bao' check (severity in ('thap', 'canh_bao', 'nghiem_trong')),
   -- Ngưỡng cấu hình được (yêu cầu 03.0.2). Ý nghĩa tuỳ detector, ghi rõ ở docs.
-  threshold     int not null default 7 check (threshold between 0 and 3650),
+  threshold     int not null default 7 check (threshold between 0 and 1000000),
   -- Quy tắc có được bật không. Mặc định TẮT: phải bật rõ ràng.
   enabled       boolean not null default false,
   -- Cho phép TỰ ĐỘNG thực hiện hành động ít rủi ro? Mặc định KHÔNG.
@@ -309,8 +309,11 @@ begin
   if p_severity not in ('thap', 'canh_bao', 'nghiem_trong') then
     raise exception 'Mức nghiêm trọng không hợp lệ' using errcode = '22023';
   end if;
-  if p_threshold is null or p_threshold not between 0 and 3650 then
-    raise exception 'Ngưỡng phải từ 0 đến 3650' using errcode = '22023';
+  if p_threshold is null or p_threshold < 0
+     or (p_detector = 'bao_duong_qua_han' and p_threshold > 1000000)
+     or (p_detector <> 'bao_duong_qua_han' and p_threshold > 3650) then
+    raise exception 'Ngưỡng không hợp lệ với bộ phát hiện (bảo dưỡng: 0–1.000.000 km; bộ khác: 0–3.650 ngày/giờ)'
+      using errcode = '22023';
   end if;
   if p_cooldown_hours is null or p_cooldown_hours not between 1 and 720 then
     raise exception 'Thời gian chống lặp phải từ 1 đến 720 giờ' using errcode = '22023';

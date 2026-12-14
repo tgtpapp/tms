@@ -10,6 +10,7 @@ on:
       - "extension/vexere-tab-reader/**"
       - "web/package.json"
       - "web/public/tms-doc-lich-tab.zip"
+      - ".github/workflows/rebuild-vexere-artifacts.yml"
 
 permissions:
   contents: write

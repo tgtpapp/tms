@@ -260,22 +260,22 @@ select set_config('t30.alert_update_id',
     where tenant_id = (select id from public.tenants where code = 'p30-a')
     order by created_at, id limit 1), true);
 select lives_ok(
-  format($ select public.ai_ops_alert_update(%L::uuid, 'dang_xu_ly') $,
+  format('select public.ai_ops_alert_update(%L::uuid, ''dang_xu_ly'')',
          current_setting('t30.alert_update_id')),
   'Chuyển cảnh báo sang đang xử lý');
 select is((select status from public.ai_ops_alerts
             where id = current_setting('t30.alert_update_id')::uuid),
           'dang_xu_ly', 'Trạng thái đã đổi');
 select lives_ok(
-  format($ select public.ai_ops_alert_update(%L::uuid, 'da_xu_ly') $,
+  format('select public.ai_ops_alert_update(%L::uuid, ''da_xu_ly'')',
          current_setting('t30.alert_update_id')),
   'Chuyển cảnh báo sang đã xử lý');
 select throws_ok(
-  format($ select public.ai_ops_alert_update(%L::uuid, 'dang_xu_ly') $,
+  format('select public.ai_ops_alert_update(%L::uuid, ''dang_xu_ly'')',
          current_setting('t30.alert_update_id')),
   'P0002', null, 'Cảnh báo đã xử lý xong không cập nhật lại được');
 select throws_ok(
-  format($ select public.ai_ops_alert_update(%L::uuid, 'khong_hop_le') $,
+  format('select public.ai_ops_alert_update(%L::uuid, ''khong_hop_le'')',
          current_setting('t30.alert_update_id')),
   '22023', null, 'Trạng thái cảnh báo không hợp lệ bị từ chối');
 

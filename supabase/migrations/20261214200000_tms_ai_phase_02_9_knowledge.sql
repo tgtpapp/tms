@@ -679,6 +679,8 @@ declare
   v_tenant uuid := app.current_tenant_id();
   v_doc    uuid;
   v_trust  text;
+  v_body   text;
+  v_status text;
   v_id     uuid;
 begin
   if auth.uid() is null or v_tenant is null then
@@ -691,7 +693,8 @@ begin
     raise exception 'Trích đoạn phải từ 1 đến 2000 ký tự' using errcode = '22023';
   end if;
 
-  select c.document_id, d.trust into v_doc, v_trust
+  select c.document_id, d.trust, c.body, d.status
+    into v_doc, v_trust, v_body, v_status
     from public.ai_kb_chunks c
     join public.ai_kb_documents d on d.tenant_id = c.tenant_id and d.id = c.document_id
    where c.tenant_id = v_tenant and c.id = p_chunk;
@@ -701,6 +704,14 @@ begin
   if not app.ai_kb_can_read(v_tenant, (select permission_code from public.ai_kb_documents where id = v_doc and tenant_id = v_tenant),
                             (select branch_id from public.ai_kb_documents where id = v_doc and tenant_id = v_tenant)) then
     raise exception 'Bạn không có quyền đọc tài liệu này' using errcode = '42501';
+  end if;
+  if v_status <> 'hieu_luc' then
+    raise exception 'Chỉ được trích dẫn tài liệu đang có hiệu lực' using errcode = '22023';
+  end if;
+  -- Citation phải là trích đoạn nguyên văn có trong chunk, không cho phép
+  -- AI/người gọi tự tạo câu trích dẫn không tồn tại trong nguồn.
+  if strpos(v_body, trim(p_quote)) = 0 then
+    raise exception 'Trích dẫn phải khớp nguyên văn nội dung nguồn' using errcode = '22023';
   end if;
   if p_task is not null
      and not exists (select 1 from public.ai_tasks t where t.tenant_id = v_tenant and t.id = p_task) then

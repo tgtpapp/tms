@@ -200,5 +200,26 @@ select is((select count(*)::int from public.trips
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
   1, 'RPC atomic tạo đúng một chuyến mới');
 
+
+-- ---------------------------------------------------------------- 6) RPC atomic không được sửa phân công của chuyến đã xuất bến chưa mở khóa.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', (select v from t.ids where k = 'X2'),
+    'driver1', (select v from t.ids where k = 'D2')
+  )),
+  '{}'::uuid[]
+), 'P0002', null, 'RPC atomic chặn đổi xe/lái chuyến đã xuất bến chưa mở khóa');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select v from t.ids where k = 'X1'), 'Chuyến đã xuất bến giữ nguyên xe sau khi RPC bị chặn');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1'),
+  (select v from t.ids where k = 'D1'), 'Chuyến đã xuất bến giữ nguyên lái xe sau khi RPC bị chặn');
+
 select * from finish();
 rollback;

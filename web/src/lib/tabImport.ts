@@ -69,7 +69,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || (P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0);
   if (!canCoLich) {
-    const mau = String(text ?? '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    const mau = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
     throw new Error(`Không nhận ra lịch Vexere trong nội dung đọc được. Mở đúng trang Điều hành xe rồi thử lại. [Đã đọc: ${mau || 'trống'}]`);
   }
   // Fail closed: không ghi dữ liệu nếu số chuyến đọc được không khớp số liệu Vexere.

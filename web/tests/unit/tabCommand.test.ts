@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hintTuCau, ngayTrongCau } from '../../src/lib/tabCommand.ts';
+import { hintTuCau, ngayTrongCau } from '../../src/lib/tabCommandDate.ts';
 
 const TODAY = '2026-12-14';
 

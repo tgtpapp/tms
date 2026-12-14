@@ -492,7 +492,7 @@
     const routeFilterVerified = allRoutesShown() || (() => { const ctrl = routeControl(); return !!ctrl && isAll(ctrl); })();
     const paginationDetected = [...document.querySelectorAll('button, a, [role="button"], li')]
       .filter(visible)
-      .some((el) => /^(xem them|tai them|next|tiep theo|trang \\d+\\s*\\/\\s*\\d+)$/i.test(norm(el.textContent)));
+      .some((el) => /^(xem them|tai them|next|tiep theo|trang \d+\s*\/\s*\d+)$/i.test(norm(el.textContent)));
     return {
       text: text.slice(0, 200000), tables, title: document.title, url: location.href,
       pageDate: pageDate(), allRoutesVerified: routeFilterVerified, paginationDetected,

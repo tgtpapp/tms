@@ -140,14 +140,14 @@ begin
     from jsonb_to_recordset(v_adds) as a(
       route_id uuid,
       direction text,
-      time text,
+      depart_time text,
       vehicle_id uuid,
       driver1 uuid,
       note text
     )
   loop
     v_trip_id := public.add_extra_trip(
-      x.route_id, x.direction, p_service_date, x.time::time, x.note
+      x.route_id, x.direction, p_service_date, x.depart_time::time, x.note
     );
     v_created := array_append(v_created, v_trip_id);
     if x.vehicle_id is not null or x.driver1 is not null then

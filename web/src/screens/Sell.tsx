@@ -208,6 +208,34 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     void loadBase();
   }, [loadBase]);
 
+  // Đồng bộ xe / loại xe từ Điều hành hoặc tiện ích Vexere:
+  // trips.vehicle_type_id được DB tự cập nhật theo vehicle_id; nạp lại để sơ đồ ghế
+  // đang mở chuyển sang đúng cấu hình của xe mới mà không cần tải lại trang.
+  const tripLiveRef = useRef(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void loadBase(), 400);
+    };
+    const channel = supabase.channel(`ban-ve-trips-${ctx.tenant_id}-${day}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, refresh)
+      .subscribe((status) => { tripLiveRef.current = status === 'SUBSCRIBED'; });
+    const fallback = setInterval(() => {
+      if (!document.hidden && !tripLiveRef.current) void loadBase();
+    }, 15000);
+    const visible = () => { if (!document.hidden) void loadBase(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(fallback);
+      document.removeEventListener('visibilitychange', visible);
+      tripLiveRef.current = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [ctx.tenant_id, day, loadBase]);
+
   /** Điểm dừng theo chiều chạy */
   const orderedStops = useCallback((routeId: string, dir: Dir) => {
     const list = rstops.filter((x) => x.route_id === routeId).sort((a, b) => a.seq - b.seq).map((x) => x.stop_id);

@@ -88,9 +88,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
   ]);
   // Một truy vấn IN lấy tổ lái của đúng các chuyến thuộc ngày đang đồng bộ.
-  const crew = trips.length
-    ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: trips.map((t) => t.id), role: 'lai_xe_1', active: true })
-    : [];
+  // Giữ adapter REST của tiện ích 1.2.37 tương thích: RLS tenant giới hạn dữ liệu nhà xe hiện tại.
+  const crew = await db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true });
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -294,9 +293,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   try {
     const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay });
     // Một truy vấn IN đọc lại tổ lái, giới hạn trong các chuyến của ngày này.
-    const readBackCrew = readBackTrips.length
-      ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: readBackTrips.map((t) => t.id), role: 'lai_xe_1', active: true })
-      : [];
+    const readBackCrew = await db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true });
     const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {

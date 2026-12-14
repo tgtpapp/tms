@@ -83,7 +83,7 @@ jobs:
       - name: Checkout OpenHands controller from PR #295 (pinned revision)
         uses: actions/checkout@v4
         with:
-          ref: 891b7180da00f97b4c464f6f3b110673a9e6f942
+          ref: 0b6a94b941e2d05521fea161882befad19edd4f6
           path: .openhands-controller
           persist-credentials: false
 
@@ -196,48 +196,87 @@ jobs:
       - name: Publish result
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/openhands-publish-gh
+          GH_HOST: github.com
+          GH_PROMPT_DISABLED: "1"
+          HOME: ${{ runner.temp }}/openhands-publish-home
+          PATH: /usr/local/bin:/usr/bin:/bin
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          LD_PRELOAD: ""
+          HTTP_PROXY: ""
+          HTTPS_PROXY: ""
+          ALL_PROXY: ""
+          http_proxy: ""
+          https_proxy: ""
+          all_proxy: ""
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_SYSTEM: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_TERMINAL_PROMPT: "0"
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
           TARGET_PR_NUMBER: ${{ steps.prepare.outputs.target_pr_number }}
-          ACTOR_LOGIN: ${{ github.actor }}
-          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association || github.event.issue.author_association || 'NONE' }}
           TARGET_BRANCH: ${{ steps.target.outputs.target_branch }}
           TARGET_HEAD_SHA: ${{ steps.target.outputs.target_head_sha }}
           BASE_REF: ${{ steps.target.outputs.base_ref }}
+          ACTOR_LOGIN: ${{ github.actor }}
+          ACTOR_ASSOCIATION: ${{ github.event.comment.author_association || github.event.issue.author_association || 'NONE' }}
+          REPOSITORY: ${{ github.repository }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          gh auth setup-git
+          rm -rf "$GH_CONFIG_DIR" "$HOME"
+          mkdir -m 700 -p "$GH_CONFIG_DIR" "$HOME"
+
+          push_branch() {
+            local branch="$1"
+            local auth_header
+            auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_CONFIG_SYSTEM=/dev/null \
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_COUNT=3 \
+            GIT_CONFIG_KEY_0=core.hooksPath \
+            GIT_CONFIG_VALUE_0=/dev/null \
+            GIT_CONFIG_KEY_1=credential.helper \
+            GIT_CONFIG_VALUE_1="" \
+            GIT_CONFIG_KEY_2=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_2="AUTHORIZATION: basic $auth_header" \
+            GIT_TERMINAL_PROMPT=0 \
+              git push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/$branch"
+          }
+
           if [[ -n "$TARGET_PR_NUMBER" ]]; then
-            pr_state="$(gh pr view "$TARGET_PR_NUMBER" --json state -q .state)"
-            pr_draft="$(gh pr view "$TARGET_PR_NUMBER" --json isDraft -q .isDraft)"
-            pr_base="$(gh pr view "$TARGET_PR_NUMBER" --json baseRefName -q .baseRefName)"
-            pr_head_owner="$(gh pr view "$TARGET_PR_NUMBER" --json headRepositoryOwner -q .headRepositoryOwner.login)"
-            pr_author="$(gh pr view "$TARGET_PR_NUMBER" --json author -q .author.login)"
-            current_branch="$(gh pr view "$TARGET_PR_NUMBER" --json headRefName -q .headRefName)"
-            current_sha="$(gh pr view "$TARGET_PR_NUMBER" --json headRefOid -q .headRefOid)"
+            pr_state="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json state -q .state)"
+            pr_draft="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json isDraft -q .isDraft)"
+            pr_base="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json baseRefName -q .baseRefName)"
+            pr_head_owner="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRepositoryOwner -q .headRepositoryOwner.login)"
+            pr_author="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json author -q .author.login)"
+            current_branch="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRefName -q .headRefName)"
+            current_sha="$(gh pr view "$TARGET_PR_NUMBER" --repo "$REPOSITORY" --json headRefOid -q .headRefOid)"
             pr_head_owner_lc="${pr_head_owner,,}"
             repository_owner_lc="${REPOSITORY_OWNER,,}"
-            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner_lc" != "$repository_owner_lc" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
-              echo "::error::PR đích đã thay đổi trạng thái/nhánh; từ chối push."
-              exit 1
-            fi
             actor_login_lc="${ACTOR_LOGIN,,}"
             pr_author_lc="${pr_author,,}"
+            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner_lc" != "$repository_owner_lc" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
+              echo "::error::PR đích đã thay đổi trạng thái/nhánh/HEAD; từ chối push."
+              exit 1
+            fi
             if [[ "$ACTOR_ASSOCIATION" != "OWNER" && "$actor_login_lc" != "$repository_owner_lc" && "$pr_author_lc" != "$actor_login_lc" ]]; then
               echo "::error::Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích."
               exit 1
             fi
-            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+            push_branch "$TARGET_BRANCH"
             PUBLISHED_REF="$TARGET_BRANCH"
             echo "Đã cập nhật fast-forward PR #$TARGET_PR_NUMBER; không tạo PR thay thế."
           else
-            git push origin "HEAD:refs/heads/$AGENT_BRANCH"
-            title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
-            gh pr create --draft --base "$BASE_REF" --head "$AGENT_BRANCH" \
+            push_branch "$AGENT_BRANCH"
+            title="$(gh issue view "$ISSUE_NUMBER" --repo "$REPOSITORY" --json title -q .title)"
+            gh pr create --repo "$REPOSITORY" --draft --base "$BASE_REF" --head "$AGENT_BRANCH" \
               --title "OpenHands Agent: #$ISSUE_NUMBER - ${title:0:160}" \
               --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
             PUBLISHED_REF="$AGENT_BRANCH"
           fi
-          gh workflow run ci.yml --ref main -f target_ref="$PUBLISHED_REF"
+          gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f target_ref="$PUBLISHED_REF"
           echo "Đã yêu cầu CI đầy đủ cho nhánh $PUBLISHED_REF."

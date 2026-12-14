@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run build:ext && npm run build:zip && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "check": "node scripts/check-icons.mjs && npm run typecheck && npm run test:unit && npm run build && npm run build:ext -- --check && npm run test:extension:vexere && npm run build:zip -- --check",

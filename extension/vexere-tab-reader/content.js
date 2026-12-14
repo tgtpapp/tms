@@ -198,28 +198,38 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đặt ngày hiển thị thành iso. Thứ tự: nút "Hôm nay" (chỉ với hôm nay) → gõ ngày vào ô → nếu ô không đổi (ô chỉ đọc) thì mở lịch và bấm đúng ô ngày.
+  // Đặt ngày hiển thị thành iso. Mọi thao tác đều phải xác minh ngày thực tế sau khi trang cập nhật.
+  // Nút "Hôm nay" có thể theo múi giờ của VeXeRe khác giờ Việt Nam; nếu nó đưa sang ngày khác,
+  // tiếp tục chọn ngày đích bằng ô/lịch thay vì báo thành công sớm.
   async function setToday(iso) {
     if (iso === todayIso()) {
       const btn = findExact(/^hom nay$/);
-      if (btn) { btn.click(); return true; }
+      if (btn) {
+        btn.click();
+        await waitReady(() => pageDate() === iso);
+        if (pageDate() === iso) return true;
+        // Nút Hôm nay không đưa về đúng ngày theo yêu cầu: chuyển sang chọn ngày tường minh.
+      }
     }
+
     const inp = dateInputs()[0];
     if (inp && inp.type === 'date') {
       setNative(inp, iso);
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      return true;
+      await waitReady(() => pageDate() === iso);
+      if (pageDate() === iso) return true;
+      // Một số giao diện dùng ô date chỉ hiển thị; thử mở lịch và chọn trực tiếp.
     }
     if (inp) {
       setNative(inp, fmtLike(inp.value, iso));
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await sleep(300);
+      await waitReady(() => pageDate() === iso);
       if (pageDate() === iso) return true;
     }
-    // Ô ngày là khối chữ (không phải ô nhập): bấm vào để mở lịch rồi chọn đúng ngày
-    const khoi = inp ? null : dateDisplay();
-    if (khoi) return openCalendarAndPick(khoi, iso);
-    return openCalendarAndPick(inp, iso);
+
+    // Ô ngày có thể là khối chữ hoặc ô nhập chỉ đọc; ưu tiên đúng khối ngày đang hiển thị.
+    const khoi = dateDisplay();
+    return openCalendarAndPick(khoi ?? inp, iso);
   }
 
   // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso

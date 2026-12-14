@@ -221,5 +221,66 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1'),
   (select v from t.ids where k = 'D1'), 'Chuyến đã xuất bến giữ nguyên lái xe sau khi RPC bị chặn');
 
+
+-- ---------------------------------------------------------------- 7) Khóa vé đồng thời với đồng bộ: vé đang hiệu lực chặn đổi xe; chuyến đã hủy không nhận vé mới.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($ select public.set_seat_layout(
+  (select id from public.vehicle_types where code = 'G29'),
+  1, 1,
+  '[{"label":"A1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb
+) $, 'Tạo sơ đồ ghế kiểm thử A1');
+reset role;
+
+with b as (
+  insert into public.bookings (tenant_id, code, created_by)
+  values ((select v from t.ids where k = 'A'), 'VEXERE-ATOMIC-BOOKING', '00000000-0000-0000-0000-0000000000b1')
+  returning id
+)
+insert into t.ids (k, v) select 'BOOK', id from b;
+
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, hold_until, created_by
+)
+values (
+  (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK'),
+  (select v from t.ids where k = 'T16'), 'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  0, 1, 100000, 'giu', now() + interval '5 minutes',
+  '00000000-0000-0000-0000-0000000000b1'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', null
+  )),
+  '{}'::uuid[]
+), '23514', null, 'DB chặn đổi xe nếu có vé hiệu lực dù preflight client đã cũ');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select v from t.ids where k = 'X2'), 'Vé hiện hữu được bảo toàn, xe T16 không bị đổi');
+
+select throws_ok(format(
+  'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',
+  (select v from t.ids where k = 'A'),
+  (select v from t.ids where k = 'BOOK'),
+  (select v from t.ids where k = 'T7'),
+  'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  'giu',
+  '00000000-0000-0000-0000-0000000000b1'
+), '22023', null, 'Trigger khóa vé không cho bán muộn vào chuyến đã hủy');
+
 select * from finish();
 rollback;

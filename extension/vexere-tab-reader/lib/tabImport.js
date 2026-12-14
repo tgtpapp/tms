@@ -135,9 +135,9 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true })
   ]);
-  const crew = (await Promise.all(trips.map((t) =>
-    db.select("trip_crew", "trip_id, staff_id", { trip_id: t.id, role: "lai_xe_1", active: true })
-  ))).flat();
+  const crew = trips.length
+    ? await db.select("trip_crew", "trip_id, staff_id", { trip_id: trips.map((t) => t.id), role: "lai_xe_1", active: true })
+    : [];
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -325,9 +325,9 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế.
   try {
     const readBackTrips = await db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay });
-    const readBackCrew = (await Promise.all(readBackTrips.map((t) =>
-      db.select("trip_crew", "trip_id, staff_id", { trip_id: t.id, role: "lai_xe_1", active: true })
-    ))).flat();
+    const readBackCrew = readBackTrips.length
+      ? await db.select("trip_crew", "trip_id, staff_id", { trip_id: readBackTrips.map((t) => t.id), role: "lai_xe_1", active: true })
+      : [];
     const sourceKeys = /* @__PURE__ */ new Set();
     const parityErrors = [];
     for (const it of items) {

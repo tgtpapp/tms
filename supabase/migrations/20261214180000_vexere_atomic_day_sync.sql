@@ -3,6 +3,50 @@
 -- exception thoát khỏi RPC và PostgreSQL rollback TOÀN BỘ ngày.
 -- Không áp dụng migration này lên production trong PR; chỉ là mã nguồn chờ kiểm thử/nghiệm thu.
 
+-- Chặn race condition giữa đồng bộ lịch và thao tác bán/chuyển ghế:
+-- trigger khóa dòng chuyến trước khi tạo vé; sau khi chờ khóa sẽ kiểm tra lại trạng thái
+-- và sơ đồ xe hiện hành. Vì vậy vé không thể được tạo muộn vào chuyến vừa hủy hoặc
+-- mang nhãn ghế của sơ đồ xe cũ sau khi đổi xe.
+create function app.vexere_seat_trip_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_status text;
+  v_vehicle_type_id uuid;
+begin
+  select t.status, t.vehicle_type_id
+    into v_status, v_vehicle_type_id
+  from public.trips t
+  where t.tenant_id = new.tenant_id and t.id = new.trip_id
+  for update;
+
+  if not found then
+    raise exception 'Không tìm thấy chuyến để thêm/chuyển vé' using errcode = 'P0002';
+  end if;
+  if v_status <> 'mo' then
+    raise exception 'Chuyến không còn mở; không thể thêm/chuyển vé' using errcode = '22023';
+  end if;
+  if v_vehicle_type_id is null or not exists (
+    select 1 from public.vehicle_type_seats s
+    where s.tenant_id = new.tenant_id
+      and s.vehicle_type_id = v_vehicle_type_id
+      and upper(trim(s.label)) = upper(trim(new.seat_label))
+      and s.is_sellable
+  ) then
+    raise exception 'Ghế không còn hợp lệ theo sơ đồ xe hiện tại; tải lại sơ đồ trước khi bán/chuyển vé' using errcode = '22023';
+  end if;
+  return new;
+end;
+$;
+
+revoke execute on function app.vexere_seat_trip_guard() from public, anon, authenticated;
+create trigger seat_inventory_00_vexere_trip_guard
+before insert or update of trip_id, seat_label on public.seat_inventory
+for each row execute function app.vexere_seat_trip_guard();
+
 create function public.sync_vexere_day(
   p_service_date date,
   p_reopen_ids uuid[] default '{}'::uuid[],
@@ -119,7 +163,7 @@ begin
   end if;
 
   if (select count(*) from jsonb_array_elements(v_rows))
-     <> (select count(distinct (e ->> 'trip_id')) from jsonb_array_elements(v_rows) e) then
+     <> (select count(distinct ((e ->> 'trip_id')::uuid)) from jsonb_array_elements(v_rows) e) then
     raise exception 'Danh sách xếp xe/lái có trip_id trùng' using errcode = '22023';
   end if;
 
@@ -129,6 +173,37 @@ begin
   ) then
     raise exception 'Một chuyến không thể vừa xếp xe/lái vừa bị hủy trong cùng lượt đồng bộ' using errcode = '22023';
   end if;
+  -- Kiểm tra lại trong DB sau khi đã khóa chuyến: preflight phía client có thể đã cũ.
+  -- Không cho đổi/clear xe nếu chuyến đã có vé còn hiệu lực.
+  perform 1
+  from public.seat_inventory s
+  where s.tenant_id = v_tid
+    and s.status in ('giu', 'dat', 'da_tt')
+    and exists (
+      select 1
+      from jsonb_array_elements(v_rows) e
+      join public.trips t on t.id = (e ->> 'trip_id')::uuid
+      where t.id = s.trip_id
+        and (nullif(e ->> 'vehicle_id', '')::uuid is distinct from t.vehicle_id)
+    )
+  for update;
+
+  if exists (
+    select 1
+    from public.seat_inventory s
+    where s.tenant_id = v_tid
+      and s.status in ('giu', 'dat', 'da_tt')
+      and exists (
+        select 1
+        from jsonb_array_elements(v_rows) e
+        join public.trips t on t.id = (e ->> 'trip_id')::uuid
+        where t.id = s.trip_id
+          and (nullif(e ->> 'vehicle_id', '')::uuid is distinct from t.vehicle_id)
+      )
+  ) then
+    raise exception 'Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán; bảo toàn vé và sơ đồ ghế' using errcode = '23514';
+  end if;
+
 
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.
   foreach v_trip_id in array v_reopen loop
@@ -166,6 +241,9 @@ begin
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere');
+    if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
+      raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';
+    end if;
     select string_agg(
       coalesce(e ->> 'error', 'lỗi không xác định') || ' (trip_id=' || coalesce(e ->> 'trip_id', '?') || ')',
       '; '

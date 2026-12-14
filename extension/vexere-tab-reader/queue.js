@@ -121,8 +121,13 @@ async function parse(res) {
 function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
-    async select(table, cols, eq) {
-      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
+    async select(table, cols, eq = {}) {
+      const q = [
+        `select=${encodeURIComponent(cols)}`,
+        ...Object.entries(eq).map(([k, v]) => Array.isArray(v)
+          ? `${k}=in.(${v.map((item) => encodeURIComponent(String(item))).join(',')})`
+          : `${k}=eq.${encodeURIComponent(String(v))}`)
+      ];
       return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
     },
     async rpc(fn, args) {

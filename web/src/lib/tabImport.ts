@@ -13,7 +13,7 @@ import { dirName, type Dir } from './routes';
 
 /** Adapter dữ liệu: web dùng supabase-js, tiện ích dùng REST với token đăng nhập. */
 export interface TabImportDb {
-  select<T>(table: string, cols: string, eq: Record<string, string | number | boolean>): Promise<T[]>;
+  select<T>(table: string, cols: string, eq: Record<string, string | number | boolean | string[]>): Promise<T[]>;
   rpc<T>(fn: string, args: Record<string, unknown>): Promise<T>;
 }
 
@@ -87,10 +87,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     db.select<Veh>('vehicles', 'id, plate', { is_active: true }),
     db.select<Staff>('staff_members', 'id, full_name, position', { is_active: true }),
   ]);
-  // Chỉ đọc tổ lái của các chuyến thuộc ngày đang đồng bộ, không quét trip_crew toàn tenant.
-  const crew = (await Promise.all(trips.map((t) =>
-    db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: t.id, role: 'lai_xe_1', active: true })
-  ))).flat();
+  // Một truy vấn IN lấy tổ lái của đúng các chuyến thuộc ngày đang đồng bộ.
+  const crew = trips.length
+    ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: trips.map((t) => t.id), role: 'lai_xe_1', active: true })
+    : [];
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -292,10 +292,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế, không suy ra thành công từ RPC.
   try {
     const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at', { service_date: ngay });
-    // Đọc lại tổ lái theo từng chuyến trong ngày, không truy vấn toàn bộ tenant.
-    const readBackCrew = (await Promise.all(readBackTrips.map((t) =>
-      db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: t.id, role: 'lai_xe_1', active: true })
-    ))).flat();
+    // Một truy vấn IN đọc lại tổ lái, giới hạn trong các chuyến của ngày này.
+    const readBackCrew = readBackTrips.length
+      ? await db.select<Crew>('trip_crew', 'trip_id, staff_id', { trip_id: readBackTrips.map((t) => t.id), role: 'lai_xe_1', active: true })
+      : [];
     const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {

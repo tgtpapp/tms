@@ -17,15 +17,21 @@ const T = (id, route_id, direction, hm, vehicle_id, status = 'mo', cancel_reason
 
 function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, routes = ROUTES }) {
   const calls = [];
+  const selectCalls = [];
   return {
     calls,
+    selectCalls,
     state: { trips, crew },
     async select(table, cols, eq = {}) {
+      selectCalls.push({ table, cols, eq });
       if (table === 'routes') return routes;
       if (table === 'trips') return trips.map((trip) => ({ ...trip }));
       if (table === 'vehicles') return VEHS;
       if (table === 'staff_members') return STAFF;
-      if (table === 'trip_crew') return crew.filter((member) => !eq.trip_id || member.trip_id === eq.trip_id).map((member) => ({ ...member }));
+      if (table === 'trip_crew') {
+        const tripIds = Array.isArray(eq.trip_id) ? new Set(eq.trip_id) : null;
+        return crew.filter((member) => !eq.trip_id || (tripIds ? tripIds.has(member.trip_id) : member.trip_id === eq.trip_id)).map((member) => ({ ...member }));
+      }
       if (table === 'seat_inventory') return (tickets[eq.trip_id] ?? []).map((status) => ({ status }));
       return [];
     },
@@ -104,6 +110,7 @@ const rowOf = (db, id) => {
   const r = await importNewTrips(TEXT, db, '2026-12-05');
   assert.deepEqual(rowOf(db, 't6'), { trip_id: 't6', vehicle_id: 'v1', driver1: 's1' });
   assert.equal(callsOf(db, 'sync_vexere_day').length, 1, 'toàn bộ thao tác ngày đi qua đúng một RPC');
+  assert.equal(db.selectCalls.filter((x) => x.table === 'trip_crew').length, 2, 'tổ lái chỉ được đọc 1 lần đầu và 1 lần read-back, không N+1');
   assert.equal(callsOf(db, 'sync_vexere_day')[0].args.p_scope, undefined, 'không gỡ phân công khỏi chuyến khác/ngày khác');
   assert.equal(r.bo_sung, 1); assert.equal(r.cap_nhat, 0); assert.equal(r.moi, 2);
   assert.deepEqual(rowOf(db, 'new-07:00'), { trip_id: 'new-07:00', vehicle_id: 'v2', driver1: 's2' });

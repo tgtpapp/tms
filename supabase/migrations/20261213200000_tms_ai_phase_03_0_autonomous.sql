@@ -101,10 +101,12 @@ create table public.ai_ops_alerts (
   created_at   timestamptz not null default now(),
   unique (tenant_id, id),
   foreign key (tenant_id, rule_id) references public.ai_ops_rules (tenant_id, id) on delete cascade,
-  foreign key (tenant_id, task_id) references public.ai_tasks (tenant_id, id) on delete set null,
-  -- Chống thực thi trùng (yêu cầu 03.0.7)
-  unique (tenant_id, dedup_key)
+  foreign key (tenant_id, task_id) references public.ai_tasks (tenant_id, id) on delete set null
 );
+-- Chỉ khóa trùng với cảnh báo còn mở. Cảnh báo đã kết thúc vẫn được giữ để bảo toàn lịch sử.
+create unique index ai_ops_alerts_active_dedup_idx
+  on public.ai_ops_alerts (tenant_id, dedup_key)
+  where dedup_key is not null and status in ('moi', 'dang_xu_ly');
 create index ai_ops_alerts_tenant_status_idx on public.ai_ops_alerts (tenant_id, status, created_at desc);
 create index ai_ops_alerts_rule_idx on public.ai_ops_alerts (tenant_id, rule_id, created_at desc);
 
@@ -156,7 +158,7 @@ begin
   raise exception 'Lịch sử chạy giám sát là bất biến' using errcode = '42501';
 end $$;
 revoke all on function app.ai_ops_runs_immutable() from public, anon, authenticated;
-create trigger ai_ops_runs_immutable before delete on public.ai_ops_runs
+create trigger ai_ops_runs_immutable before update or delete on public.ai_ops_runs
   for each row execute function app.ai_ops_runs_immutable();
 
 -- ---------------------------------------------------------------------
@@ -533,10 +535,13 @@ declare
   v_created  int := 0;
   v_skipped  int := 0;
   v_checked  int := 0;
-  v_dedup    text;
-  v_task     uuid;
+  v_dedup      text;
+  v_task       uuid;
+  v_alert      uuid;
+  v_capability text;
 begin
-  if current_user = 'service_role'::name then
+  -- SECURITY DEFINER đổi current_user sang chủ sở hữu hàm; phải kiểm role từ JWT.
+  if auth.role() = 'service_role' then
     v_tenant := p_tenant;
     v_source := 'ai';
   else
@@ -563,6 +568,10 @@ begin
   end if;
 
   if coalesce(v_stop, false) then
+    if not coalesce(p_dry_run, false) then
+      update public.ai_ops_runs set finished_at = now(), status = 'dung_khan_cap'
+       where tenant_id = v_tenant and id = v_run;
+    end if;
     return jsonb_build_object('status', 'dung_khan_cap', 'created', 0, 'suppressed', 0,
                               'message', 'Đang dừng khẩn cấp, không quy tắc nào được chạy');
   end if;
@@ -586,7 +595,6 @@ begin
       if exists (
         select 1 from public.ai_ops_alerts a
          where a.tenant_id = v_tenant and a.dedup_key = v_dedup
-           and a.status in ('moi', 'dang_xu_ly')
            and a.created_at > now() - make_interval(hours => v_rule.cooldown_hours)
       ) then
         v_skipped := v_skipped + 1;
@@ -598,11 +606,8 @@ begin
         continue;
       end if;
 
-      -- Xoá dấu dedup của cảnh báo đã kết thúc và đã quá cooldown để cho phép sinh mới
-      delete from public.ai_ops_alerts a
-       where a.tenant_id = v_tenant and a.dedup_key = v_dedup
-         and a.status in ('da_xu_ly', 'bo_qua')
-         and a.created_at <= now() - make_interval(hours => v_rule.cooldown_hours);
+      -- Không xóa cảnh báo cũ: partial unique index chỉ khóa cảnh báo đang mở,
+      -- còn cooldown phía trên vẫn chống lặp cả với cảnh báo đã kết thúc.
 
       begin
         insert into public.ai_ops_alerts
@@ -611,7 +616,7 @@ begin
         values
           (v_tenant, v_rule.id, v_row.subject_kind, v_row.subject_id, v_rule.severity,
            v_row.title, v_row.evidence, v_row.suggestion, v_dedup)
-        returning id into v_task;   -- tạm dùng biến để nhận id cảnh báo
+        returning id into v_alert;
         v_created := v_created + 1;
       exception when unique_violation then
         -- Đã có cảnh báo cùng khoá (chạy song song) ⇒ bỏ qua, không tạo trùng
@@ -621,28 +626,37 @@ begin
 
       -- Hành động tự động DUY NHẤT được phép: tạo nhiệm vụ AI cho con người xử lý.
       -- Không sửa/xoá dữ liệu nghiệp vụ. Chỉ khi quy tắc đã bật auto_action.
-      if v_rule.auto_action and v_row.subject_kind <> 'ai_task' then
+      if v_rule.auto_action then
         declare
           v_agent uuid;
         begin
-          select a.id into v_agent from public.ai_agents a
-           where a.tenant_id = v_tenant and a.status = 'hoat_dong' and a.revoked_at is null
-             and exists (select 1 from public.ai_agents x
-                          where x.id = a.id and 'trip.read' = any (x.capabilities))
-           order by a.created_at limit 1;
+          -- Chọn đúng nghiệp vụ đọc theo loại đối tượng; không giao nhầm mọi việc
+          -- cho agent chỉ có trip.read.
+          v_capability := case v_row.subject_kind
+            when 'vehicle' then 'vehicle.read'
+            when 'document' then 'vehicle.read'
+            when 'trip' then 'dispatch.read'
+            else null
+          end;
+
+          if v_capability is not null then
+            select a.id into v_agent from public.ai_agents a
+             where a.tenant_id = v_tenant and a.status = 'hoat_dong' and a.revoked_at is null
+               and v_capability = any(coalesce(a.capabilities, '{}'))
+               and exists (select 1 from public.ai_capabilities c
+                            where c.code = v_capability and c.chi_doc)
+             order by a.created_at limit 1;
+          end if;
 
           if v_agent is not null then
             insert into public.ai_tasks (tenant_id, agent_id, title, scope, status, created_by)
             values (v_tenant, v_agent,
                     left(format('[Giám sát] %s', v_row.title), 2000),
-                    array['trip.read'], 'cho_giao', auth.uid())
+                    array[v_capability], 'cho_giao', auth.uid())
             returning id into v_task;
 
             update public.ai_ops_alerts set task_id = v_task
-             where tenant_id = v_tenant and id = (
-               select id from public.ai_ops_alerts
-                where tenant_id = v_tenant and dedup_key = v_dedup
-                order by created_at desc limit 1);
+             where tenant_id = v_tenant and id = v_alert;
           end if;
         end;
       end if;

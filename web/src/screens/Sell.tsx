@@ -208,19 +208,23 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     void loadBase();
   }, [loadBase]);
 
-  // Đồng bộ xe / loại xe từ Điều hành hoặc tiện ích Vexere:
-  // trips.vehicle_type_id được DB tự cập nhật theo vehicle_id; nạp lại để sơ đồ ghế
-  // đang mở chuyển sang đúng cấu hình của xe mới mà không cần tải lại trang.
+  // Khi chuyến thuộc tenant hiện tại đổi xe, nạp lại dữ liệu để sơ đồ ghế
+  // lấy vehicle_type_id và cấu hình ghế mới. Realtime chỉ lọc được một cột,
+  // vì vậy lọc tenant ở server rồi kiểm tra service_date trong payload.
   const tripLiveRef = useRef(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => {
+    const refresh = (payload?: { new?: Record<string, unknown>; old?: Record<string, unknown> }) => {
       if (document.hidden) return;
+      const row = payload?.new && Object.keys(payload.new).length ? payload.new : payload?.old;
+      if (row?.service_date && row.service_date !== day) return;
       clearTimeout(timer);
       timer = setTimeout(() => void loadBase(), 400);
     };
     const channel = supabase.channel(`ban-ve-trips-${ctx.tenant_id}-${day}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, refresh)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'trips', filter: `tenant_id=eq.${ctx.tenant_id}`,
+      }, refresh)
       .subscribe((status) => { tripLiveRef.current = status === 'SUBSCRIBED'; });
     const fallback = setInterval(() => {
       if (!document.hidden && !tripLiveRef.current) void loadBase();

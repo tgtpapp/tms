@@ -286,5 +286,9 @@ AUTO`;
   const dated = TEXT.replace('Biên Hòa - Vũng Tàu', '15/01/2027\nBiên Hòa - Vũng Tàu');
   const ok = await importNewTrips(dated, makeDb({ trips: [] }), '2027-01-15', { requireDateMatch: true, huyChuyenCon: false });
   assert.equal(ok.ngay, '2027-01-15');
-  console.log('ok - Z: xác minh ngày snapshot theo ngày được gọi');
+  const pageVerified = await importNewTrips(TEXT, makeDb({ trips: [] }), '2027-01-15', {
+    requireDateMatch: true, verifiedDate: '2027-01-15', huyChuyenCon: false,
+  });
+  assert.equal(pageVerified.ngay, '2027-01-15', 'ngày do tab đã xác minh được dùng khi snapshot text không chứa ô ngày');
+  console.log('ok - Z: xác minh ngày bằng UI tab, kể cả snapshot text không chứa ô ngày');
 }

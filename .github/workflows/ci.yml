@@ -381,7 +381,7 @@ jobs:
       # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
     steps:
-      - name: Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước khi triển khai
+      - name: "Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước khi triển khai"
         id: cf
         run: |
           set -euo pipefail

@@ -9,7 +9,12 @@ const CACHE = `tms-khung-${BUILD_ID}`;
 self.addEventListener('install', (e) => {
   // Chuẩn bị cache khung app ở nền. Nếu không tải được (ví dụ mất mạng), hủy cài worker mới;
   // worker đang hoạt động tiếp tục nguyên vẹn. Không ép worker mới chiếm phiên đang dùng.
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(() => undefined));
+  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(async (error) => {
+    // Cài đặt không đầy đủ thì phải thất bại: giữ worker/cache cũ hoạt động.
+    // Xóa cache mới tạo dở rồi ném lỗi để trình duyệt hủy worker mới.
+    await caches.delete(CACHE);
+    throw error;
+  }));
 });
 
 self.addEventListener('activate', (e) => {

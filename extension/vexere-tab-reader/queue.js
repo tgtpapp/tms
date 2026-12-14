@@ -121,7 +121,7 @@ async function parse(res) {
 function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
-    async select(table, cols, eq) {
+    async select(table, cols, eq = {}) {
       const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
       return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
     },
@@ -211,7 +211,7 @@ function chuaCoLich(ngay) {
 async function readAndImport(s, hint) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
-  const tuongLai = !!ngay && ngay !== homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
+  const tuongLai = !!ngay && ngay > homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)

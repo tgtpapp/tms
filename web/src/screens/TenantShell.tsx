@@ -211,11 +211,11 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
     // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
     { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
-    { key: 'driver', label: 'Việc của tôi', icon: 'marker', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
+    { key: 'driver', label: 'Việc của tôi', icon: 'steering-wheel', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
     { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
-    { key: 'charters', label: 'Hợp đồng', icon: 'document', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
-    { key: 'vitri', label: 'Vị trí xe', icon: 'marker', group: 'Bán vé & điều hành', show: perms.has('trip.view') || isAdmin },
-    { key: 'trips', label: 'Điều hành', icon: 'calendar', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
+    { key: 'charters', label: 'Hợp đồng', icon: 'file-signature', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
+    { key: 'vitri', label: 'Vị trí xe', icon: 'location-arrow', group: 'Bán vé & điều hành', show: perms.has('trip.view') || isAdmin },
+    { key: 'trips', label: 'Điều hành', icon: 'calendar-day', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
     { key: 'safety', label: 'Giám sát ATGT', icon: 'shield-exclamation', group: 'Bán vé & điều hành', show: perms.has('safety.view') },
     { key: 'routes', label: 'Tuyến', icon: 'route', group: 'Danh mục', show: perms.has('route.view') },
     // Trang giới thiệu chung của nhà xe: ai đăng nhập cũng xem được (số liệu đọc qua hàm company_overview)
@@ -228,9 +228,9 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'staff', label: perms.has('staff.view_all') ? 'Lái xe & nhân viên' : 'Thông tin của tôi', icon: 'id-badge', group: 'Danh mục', show: perms.has('staff.view') || isCrew },
     // Hợp đồng lao động + bảng chấm công: người quản lý nhân sự xem trong Lái xe & nhân viên (thẻ riêng); người chỉ xem của mình xem trong
     // Thông tin của tôi. Chỉ còn ở thanh bên cho người có quyền HĐLĐ / chấm công nhưng không vào được Lái xe & nhân viên.
-    { key: 'labor', label: 'Hợp đồng lao động', icon: 'document', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('labor.view') && (perms.has('labor.view_all') || !mySelf) },
+    { key: 'labor', label: 'Hợp đồng lao động', icon: 'clipboard-list', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('labor.view') && (perms.has('labor.view_all') || !mySelf) },
     { key: 'timesheet', label: 'Bảng chấm công', icon: 'calendar-check', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('timesheet.view') && (perms.has('timesheet.view_all') || !mySelf) },
-    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'building', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
+    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'sitemap', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
     { key: 'docs', label: 'Văn bản', icon: 'document-signed', group: 'Quản trị', show: perms.has('doc.view') },
     { key: 'archive', label: 'Lưu trữ hồ sơ', icon: 'folder', group: 'Quản trị', show: perms.has('archive.view') },
     { key: 'scan', label: 'Scan tài liệu', icon: 'camera', group: 'Quản trị', show: perms.has('archive.view') || perms.has('archive.add') || isCrew },

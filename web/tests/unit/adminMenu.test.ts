@@ -1,13 +1,13 @@
 // Kiểm thử Menu Admin: nhóm theo quyền, vai trò, phạm vi và tab dưới đáy. Chạy bằng `npm run test:unit`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bottomTabs, frequentItems, groupMenu, roleBadge, type MenuItemIn } from '../../src/lib/adminMenu.ts';
+import { BOTTOM_TABS, bottomTabs, groupMenu, MENU_ICONS, quickExcluded, quickItems, roleBadge, type MenuItemIn } from '../../src/lib/adminMenu.ts';
 
 const item = (key: string): MenuItemIn => ({ key, label: key, icon: 'x' });
 
 test('groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm', () => {
   const g = groupMenu([item('users'), item('trips'), item('sell')]);
-  assert.deepEqual(g.map((x) => x.title), ['Điều hành & bán vé', 'Nhân sự & người dùng']);
+  assert.deepEqual(g.map((x) => x.title), ['Điều hành & bán vé', 'Tài khoản & hệ thống']);
   assert.deepEqual(g[0].items.map((x) => x.key), ['trips', 'sell']);
   assert.deepEqual(g[1].items.map((x) => x.key), ['users']);
 });
@@ -15,21 +15,21 @@ test('groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm', () => {
 test('groupMenu: đúng bảng phân nhóm cố định; mục ngoài bảng vào \"Khác\" cuối', () => {
   const all = ['trips', 'vitri', 'driver', 'sell', 'charters', 'support', 'fuel', 'km', 'repairs', 'reports',
     'branches', 'routes', 'vehicles', 'safety', 'gioithieu', 'staff', 'users', 'roles',
-    'docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri', 'labor', 'timesheet', 'parcels'].map(item);
+    'docs', 'archive', 'scan', 'settings', 'audit', 'ai-center', 'account', 'giaitri', 'labor', 'timesheet', 'parcels'].map(item);
   const g = groupMenu(all);
   assert.deepEqual(g.map((x) => x.items.map((i) => i.key)), [
-    ['trips', 'vitri', 'driver', 'sell', 'charters', 'support'],
-    ['fuel', 'km', 'repairs', 'reports'],
-    ['branches', 'routes', 'vehicles', 'safety', 'gioithieu'],
-    ['staff', 'users', 'roles'],
-    ['docs', 'archive', 'scan', 'settings', 'audit', 'account', 'giaitri'],
-    ['labor', 'timesheet', 'parcels'],
+    ['trips', 'vitri', 'driver', 'sell', 'charters', 'safety'],
+    ['fuel', 'km', 'repairs', 'reports', 'vehicles', 'routes'],
+    ['staff', 'labor', 'timesheet', 'branches', 'gioithieu'],
+    ['docs', 'archive', 'scan'],
+    ['users', 'roles', 'settings', 'ai-center', 'audit', 'account', 'support', 'giaitri'],
+    ['parcels'],
   ]);
   assert.equal(g[g.length - 1].title, 'Khác');
 });
 
 test('groupMenu: không hiện nhóm rỗng', () => {
-  assert.deepEqual(groupMenu([item('account')]).map((x) => x.title), ['Văn bản, hồ sơ & cấu hình']);
+  assert.deepEqual(groupMenu([item('account')]).map((x) => x.title), ['Tài khoản & hệ thống']);
   assert.deepEqual(groupMenu([]), []);
 });
 
@@ -52,12 +52,55 @@ test('roleBadge: ưu tiên ADMIN > QUẢN LÝ > LÁI XE > NHÂN VIÊN', () => {
   assert.equal(roleBadge({ isAdmin: false, canViewAll: false, isDriver: false }), 'NHÂN VIÊN');
 });
 
-test('frequentItems: xếp theo lượt mở, bổ sung mặc định, chỉ mục đang hiện, tối đa 4', () => {
+test('quickItems: xếp theo lượt mở, bổ sung mặc định, chỉ mục đang hiện, tối đa 4', () => {
   const shown = ['trips', 'vitri', 'driver', 'sell', 'fuel', 'users'].map(item);
-  assert.deepEqual(frequentItems(shown, {}).map((x) => x.key), ['trips', 'vitri', 'driver', 'sell']);
-  assert.deepEqual(frequentItems(shown, { fuel: 5, users: 2, sell: 1 }).map((x) => x.key), ['fuel', 'users', 'sell', 'trips']);
-  assert.deepEqual(frequentItems(shown, { mucla: 9, fuel: 1 }).map((x) => x.key), ['fuel', 'trips', 'vitri', 'driver']);
-  assert.deepEqual(frequentItems([item('fuel')], { fuel: 3 }).map((x) => x.key), ['fuel']);
+  // Chỉ lấy mục có trong danh sách đang hiện: mặc định "scan" / "support" không có → bỏ qua
+  assert.deepEqual(quickItems(shown, {}).map((x) => x.key), ['driver']);
+  assert.deepEqual(quickItems(shown, { fuel: 5, users: 2, sell: 1 }).map((x) => x.key), ['fuel', 'users', 'sell', 'driver']);
+  assert.deepEqual(quickItems(shown, { mucla: 9, fuel: 1 }).map((x) => x.key), ['fuel', 'driver']);
+  assert.deepEqual(quickItems([item('fuel')], { fuel: 3 }).map((x) => x.key), ['fuel']);
+});
+
+test('quickItems: không lặp lại mục đã có trên thanh tab dưới đáy', () => {
+  const shown = ['trips', 'vitri', 'sell', 'driver', 'scan', 'users'].map(item);
+  const excluded = quickExcluded(new Set(shown.map((x) => x.key)));
+  assert.deepEqual([...excluded].sort(), ['sell', 'trips', 'vitri']);
+  const quick = quickItems(shown, { trips: 9, vitri: 8, sell: 7, users: 3 }, excluded);
+  // 3 mục mở nhiều nhất đều nằm ở thanh dưới đáy → loại hết, chỉ còn mục thật sự "nhanh"
+  assert.deepEqual(quick.map((x) => x.key), ['users', 'scan', 'driver']);
+});
+
+test('quickItems: mục đã có ở thanh dưới đáy không bao giờ xuất hiện trong nhóm Thường dùng', () => {
+  const shown = ['trips', 'vitri', 'sell', 'driver', 'scan', 'support'].map(item);
+  const excluded = quickExcluded(new Set(shown.map((x) => x.key)));
+  for (const it of quickItems(shown, { trips: 99, vitri: 99, sell: 99 }, excluded)) {
+    assert.equal(excluded.has(it.key), false, `lặp lại ${it.key} ở nhóm Thường dùng`);
+  }
+});
+
+test('bottomTabs: nhãn tab dưới đáy không trùng nhãn mục nào khác trong menu', () => {
+  // "Điều xe" vs "Điều hành", "Lịch 24h" vs "Điều hành" từng gây lẫn; giờ tab dùng đúng nhãn nghiệp vụ.
+  const nhan = BOTTOM_TABS.filter((t) => t.key !== 'menu').map((t) => t.label);
+  assert.deepEqual(nhan, ['Vị trí xe', 'Bán vé', 'Điều hành']);
+  assert.equal(new Set(nhan).size, nhan.length);
+});
+
+test('mỗi chức năng một biểu tượng riêng (không mục nào dùng chung icon)', () => {
+  const keys = Object.keys(MENU_ICONS);
+  const icons = keys.map((k) => MENU_ICONS[k]);
+  const trung = icons.filter((ic, i) => icons.indexOf(ic) !== i);
+  assert.deepEqual(trung, [], `biểu tượng bị dùng chung: ${trung.join(', ')}`);
+  // Tab dưới đáy dùng đúng biểu tượng của mục tương ứng
+  for (const t of BOTTOM_TABS) {
+    if (t.key === 'menu') continue;
+    assert.equal(t.icon, MENU_ICONS[t.key], `tab ${t.key} dùng icon khác với mục menu`);
+  }
+  // Mục AI Command Center (main bổ sung) vẫn có icon riêng
+  assert.equal(typeof MENU_ICONS['ai-center'], 'string');
+  // Ba cặp từng trùng icon nay đã khác nhau
+  assert.notEqual(MENU_ICONS.vitri, MENU_ICONS.driver);
+  assert.notEqual(MENU_ICONS.trips, 'calendar');
+  assert.notEqual(MENU_ICONS.charters, MENU_ICONS.labor);
 });
 
 test('groupMenu: có mục thường dùng thì nhóm \"Thường dùng\" đứng đầu, không có thì không thêm', () => {

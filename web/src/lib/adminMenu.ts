@@ -6,18 +6,60 @@ export type MenuGroup = { title: string; items: MenuItemIn[] };
 
 /** Nhóm cố định của Menu Admin, thứ tự mục theo bảng phân nhóm. Mục không nằm trong bảng (labor, timesheet, parcels...) vào "Khác" ở cuối (không mất mục). */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'Điều hành & bán vé', keys: ['trips', 'vitri', 'driver', 'sell', 'charters', 'support'] },
-  { title: 'Nhiên liệu & vận hành xe', keys: ['fuel', 'km', 'repairs', 'reports'] },
-  { title: 'Danh mục & chi nhánh', keys: ['branches', 'routes', 'vehicles', 'safety', 'gioithieu'] },
-  { title: 'Nhân sự & người dùng', keys: ['staff', 'users', 'roles'] },
-  { title: 'Văn bản, hồ sơ & cấu hình', keys: ['docs', 'archive', 'scan', 'settings', 'audit', 'ai-center', 'account', 'giaitri'] },
+  { title: 'Điều hành & bán vé', keys: ['trips', 'vitri', 'driver', 'sell', 'charters', 'safety'] },
+  { title: 'Xe, nhiên liệu & chi phí', keys: ['fuel', 'km', 'repairs', 'reports', 'vehicles', 'routes'] },
+  { title: 'Quản lý & hợp đồng', keys: ['staff', 'labor', 'timesheet', 'branches', 'gioithieu'] },
+  { title: 'Văn bản & hồ sơ', keys: ['docs', 'archive', 'scan'] },
+  { title: 'Tài khoản & hệ thống', keys: ['users', 'roles', 'settings', 'ai-center', 'audit', 'account', 'support', 'giaitri'] },
 ];
 const KHAC = 'Khác';
 
-/** Mục thường dùng khi người dùng chưa mở mục nào: Điều hành, Vị trí xe, Việc của tôi, Bán vé. */
-export const FREQUENT_DEFAULT = ['trips', 'vitri', 'driver', 'sell'];
-const FREQUENT_MAX = 4;
-const FREQUENT_TITLE = 'Thường dùng';
+/**
+ * Biểu tượng riêng cho từng chức năng (không mục nào dùng chung biểu tượng với mục khác).
+ * Trước đây Vị trí xe / Việc của tôi / tab Điều xe dùng chung `marker`, Điều hành / Lịch 24h dùng chung
+ * `calendar`, Hợp đồng / Hợp đồng lao động dùng chung `document`: nhìn nhanh trên màn hình nhỏ rất dễ lẫn.
+ * Tên đều có trong bộ Uicons đã sinh (web/scripts/gen-icon-svgs.py kiểm tra lại).
+ */
+export const MENU_ICONS: Record<string, string> = {
+  trips: 'calendar-day',        // Điều hành (lịch chạy trong ngày)
+  vitri: 'location-arrow',      // Vị trí xe (định vị, khác hẳn "việc của tôi")
+  driver: 'steering-wheel',     // Việc của tôi (vô lăng — việc của lái xe)
+  sell: 'ticket',               // Bán vé
+  charters: 'file-signature',   // Hợp đồng (ký kết)
+  safety: 'shield-exclamation', // Giám sát ATGT
+  fuel: 'gas-pump',             // Nhiên liệu
+  km: 'road',                   // Km xe
+  repairs: 'tools',             // Sửa chữa
+  reports: 'chart-histogram',   // Báo cáo
+  vehicles: 'bus',              // Xe
+  routes: 'route',              // Tuyến
+  staff: 'id-badge',            // Lái xe & nhân viên / Thông tin của tôi
+  labor: 'clipboard-list',      // Hợp đồng lao động
+  timesheet: 'calendar-check',  // Bảng chấm công
+  branches: 'sitemap',          // Chi nhánh & phòng vé
+  gioithieu: 'building',        // Giới thiệu nhà xe
+  docs: 'document-signed',      // Văn bản
+  archive: 'folder',            // Lưu trữ hồ sơ
+  scan: 'camera',               // Scan tài liệu
+  users: 'users',               // Người dùng
+  roles: 'shield-check',        // Vai trò
+  settings: 'settings',         // Cấu hình
+  'ai-center': 'computer',      // AI Command Center
+  audit: 'time-past',           // Nhật ký
+  account: 'user',              // Tài khoản của tôi
+  support: 'headset',           // Báo sự cố
+  giaitri: 'play',              // Giải trí
+};
+
+const QUICK_TITLE = 'Thường dùng';
+
+/**
+ * Lối tắt thật sự dùng nhanh: những mục KHÔNG có trên thanh tab dưới đáy.
+ * Trước đây nhóm "Thường dùng" lặp lại đúng Điều hành / Vị trí xe / Việc của tôi / Bán vé — tức là
+ * 4 mục đã nằm sẵn ở thanh điều hướng dưới đáy, vừa trùng lặp vừa chiếm chỗ của nhóm nghiệp vụ.
+ */
+export const QUICK_DEFAULT = ['scan', 'driver', 'support'];
+const QUICK_MAX = 4;
 
 export type Usage = Record<string, number>;
 const usageKey = (uid: string) => `menu.dung.${uid}`;
@@ -40,22 +82,26 @@ export function bumpUsage(uid: string, key: string): void {
   } catch { /* bỏ qua: không lưu được thì thôi */ }
 }
 
-/** Mục thường dùng: xếp theo lượt mở giảm dần; thiếu thì bổ sung theo danh sách mặc định. Chỉ lấy mục đang hiện. */
-export function frequentItems(shown: MenuItemIn[], usage: Usage, max = FREQUENT_MAX): MenuItemIn[] {
-  const byKey = new Map(shown.map((i) => [i.key, i] as const));
+/**
+ * Lối tắt "Thường dùng": xếp theo lượt mở giảm dần, thiếu thì bổ sung theo QUICK_DEFAULT.
+ * `exclude` là các mục đã có trên thanh tab dưới đáy — không lặp lại chúng ở đây nữa.
+ * Chỉ lấy mục người dùng đang được phép thấy (đã lọc quyền).
+ */
+export function quickItems(shown: MenuItemIn[], usage: Usage, exclude: Set<string> = new Set(), max = QUICK_MAX): MenuItemIn[] {
+  const byKey = new Map(shown.filter((i) => !exclude.has(i.key)).map((i) => [i.key, i] as const));
   const keys = Object.keys(usage)
     .filter((k) => (usage[k] ?? 0) > 0 && byKey.has(k))
     .sort((a, b) => (usage[b] - usage[a]) || a.localeCompare(b));
-  for (const k of FREQUENT_DEFAULT) if (keys.length < max && byKey.has(k) && !keys.includes(k)) keys.push(k);
+  for (const k of QUICK_DEFAULT) if (keys.length < max && byKey.has(k) && !keys.includes(k)) keys.push(k);
   return keys.slice(0, max).map((k) => byKey.get(k)!);
 }
 
 /** Gom các mục đã hiển thị (đã lọc quyền) theo nhóm; bỏ nhóm rỗng; mục lạ đưa vào "Khác". Có mục thường dùng thì thêm nhóm "Thường dùng" lên đầu. */
-export function groupMenu(shown: MenuItemIn[], frequent: MenuItemIn[] = []): MenuGroup[] {
+export function groupMenu(shown: MenuItemIn[], quick: MenuItemIn[] = []): MenuGroup[] {
   const byKey = new Map(shown.map((i) => [i.key, i] as const));
   const used = new Set<string>();
   const out: MenuGroup[] = [];
-  if (frequent.length) out.push({ title: FREQUENT_TITLE, items: frequent });
+  if (quick.length) out.push({ title: QUICK_TITLE, items: quick });
   for (const g of GROUPS) {
     const items = g.keys.map((k) => byKey.get(k)).filter((x): x is MenuItemIn => !!x);
     for (const i of items) used.add(i.key);
@@ -76,12 +122,18 @@ export function roleBadge(p: { isAdmin: boolean; canViewAll: boolean; isDriver: 
 
 /** Tab dưới đáy điện thoại. Menu luôn có; các tab khác chỉ hiện khi người dùng có quyền vào mục đó. */
 export const BOTTOM_TABS: MenuItemIn[] = [
-  { key: 'vitri', label: 'Điều xe', icon: 'marker' },
-  { key: 'sell', label: 'Vé & Hàng', icon: 'ticket' },
-  { key: 'trips', label: 'Lịch 24h', icon: 'calendar' },
+  { key: 'vitri', label: 'Vị trí xe', icon: 'location-arrow' },
+  { key: 'sell', label: 'Bán vé', icon: 'ticket' },
+  { key: 'trips', label: 'Điều hành', icon: 'calendar-day' },
   { key: 'menu', label: 'Menu', icon: 'grid' },
 ];
 
+/** Các tab dưới đáy người dùng thực sự thấy — dùng để loại trùng với nhóm "Thường dùng" của màn Menu. */
 export function bottomTabs(shownKeys: Set<string>): MenuItemIn[] {
   return BOTTOM_TABS.filter((t) => t.key === 'menu' || shownKeys.has(t.key));
+}
+
+/** Các mục đã có lối tắt ở thanh tab dưới đáy (không lặp lại trong màn Menu). */
+export function quickExcluded(shownKeys: Set<string>): Set<string> {
+  return new Set(bottomTabs(shownKeys).map((t) => t.key).filter((k) => k !== 'menu'));
 }

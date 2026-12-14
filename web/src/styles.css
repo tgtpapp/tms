@@ -2962,45 +2962,217 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
   /* Bảng chấm công: giữ vuốt ngang (overflow-x: hidden ở đây từng làm bảng 31 ngày bị cắt cứng, không xem được ngày sau) */
 }
 
-/* ===== Menu Admin và thanh tab dưới đáy (điện thoại < 720px). Máy tính và máy tính bảng giữ menu trái. ===== */
-.mtab-bar { display: none; }
-@media (max-width: 719px) {
-  .sidebar { display: none; }
-  .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .mtab-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
-    background: rgba(255, 255, 255, .94); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-    border-top: 1px solid rgba(15, 23, 42, .08); box-shadow: 0 -4px 16px rgba(15, 23, 42, .06);
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
-  .mtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; min-height: 52px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 12px; cursor: pointer; }
-  .mtab .fi, .mtab svg { font-size: 20px; width: 20px; height: 20px; line-height: 1; }
-  .mtab.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
-  .ai-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
-  /* Thanh dính đáy (chọn ghế, chân trang) nằm trên thanh tab, không bị che */
-  .pick-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .dt-foot { bottom: 68px; }
+/* ============================================================================
+   MENU / ĐIỀU HƯỚNG — Nhà Xe Thịnh Phát
+   Ba vùng: (1) thanh tab dưới đáy (điện thoại), (2) màn Menu (.adm) dùng chung
+   ba cỡ màn hình, (3) thanh bên trái (tablet / máy tính, có sẵn từ trước).
+
+   Điểm ngắt dùng chung cho cả tệp: 720px (điện thoại ↔ tablet) và 900px
+   (tablet ↔ máy tính, trùng với khung .sidebar của styles.css).
+
+   Chỉ CSS: không đổi DOM, không đổi quyền hiển thị, không đổi hành vi điều hướng.
+   ============================================================================ */
+
+/* Số đo dùng chung: một nguồn duy nhất cho kích thước icon, hàng, khoảng đệm. */
+.adm,
+.mtab-bar {
+  --adm-icon: 36px;          /* ô biểu tượng: mọi hàng cùng cỡ */
+  --adm-icon-fs: 17px;       /* cỡ nét bên trong ô biểu tượng */
+  --adm-row-h: 52px;         /* chiều cao tối thiểu của một hàng (vùng chạm ngón tay) */
+  --adm-gap: 12px;           /* khoảng cách giữa biểu tượng và nhãn */
+  --adm-radius: 16px;        /* bo góc thẻ nhóm */
+  --adm-max: 1180px;         /* bề rộng tối đa của màn Menu trên máy tính */
+  --adm-fab-space: 0px;      /* chỗ chừa cho nút nổi Hỏi AI / khung nhạc (bật ở dưới) */
 }
-.adm { display: flex; flex-direction: column; gap: 12px; }
-.adm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px -10px 0; padding: 14px 16px;
-  background: #1967D2; color: #fff; border-radius: 0 0 16px 16px; }
+
+/* ---------------------------------------------------------------------------
+   1. THANH TAB DƯỚI ĐÁY — chỉ điện thoại (< 720px)
+   --------------------------------------------------------------------------- */
+.mtab-bar { display: none; }
+
+/* ---------------------------------------------------------------------------
+   2. MÀN MENU (.adm) — dùng chung mọi cỡ màn hình
+   --------------------------------------------------------------------------- */
+.adm { display: flex; flex-direction: column; gap: var(--adm-gap); min-width: 0; }
+
+/* Băng tiêu đề xanh thương hiệu: chạm hết mép khung nội dung của điện thoại
+   (nên margin âm), nhưng trên tablet / máy tính dùng bo góc thẻ như các khối khác. */
+.adm-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: -12px -10px 0; padding: 14px 16px;
+  background: #1967D2; color: #fff; border-radius: 0 0 16px 16px;
+}
 .adm-head h2 { margin: 0; font-size: 20px; color: #fff; min-width: 0; overflow-wrap: anywhere; }
+
+/* Nút chuông trên nền xanh: nền bán trong suốt + viền mảnh thay cho nút tròn trắng chói.
+   (Chỉ đổi hình thức; popup thông báo .nb-pop giữ nền đục như cũ để đọc rõ.) */
+.adm-head .nb-btn {
+  background: rgba(255, 255, 255, .14); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .34);
+  width: 38px; height: 38px;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  transition: background-color var(--ease), border-color var(--ease);
+}
+.adm-head .nb-btn:hover { background: rgba(255, 255, 255, .24); border-color: rgba(255, 255, 255, .55); }
+.adm-head .nb-btn.has { color: #fff; border-color: rgba(255, 255, 255, .7); animation: none; }
+/* Số chưa đọc: thu nhỏ, viền trắng mảnh để không "nổ" trên nền xanh */
+.adm-head .nb-n { top: -4px; right: -4px; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px;
+  box-shadow: 0 0 0 2px #1967D2; }
+
+/* Khối tài khoản */
 .adm-acc { display: flex; align-items: center; gap: 12px; padding: 4px 2px; min-width: 0; }
 .adm-acc-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .adm-acc-txt b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-role { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .4px; padding: 2px 8px; border-radius: 999px; background: #e8f0fe; color: #1967D2; }
-.adm-grp { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.adm-role { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .4px; padding: 2px 8px;
+  border-radius: 999px; background: #e8f0fe; color: #1967D2; }
+
+/* Thẻ nhóm chức năng: bo góc trắng, phân tách bằng đường kẻ mảnh ngang */
+.adm-grp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--adm-radius); overflow: hidden; min-width: 0; }
 .adm-grp-t { font-size: 13px; color: var(--muted); padding: 12px 14px 4px; font-weight: 600; }
-.adm-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line-soft);
-  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+
+.adm-row {
+  width: 100%; min-height: var(--adm-row-h);
+  display: flex; align-items: center; gap: var(--adm-gap);
+  padding: 9px 14px; border: 0; border-top: 1px solid var(--line-soft);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
 .adm-grp .adm-row:first-of-type { border-top: 0; }
-.adm-row > :first-child { width: 22px; font-size: 18px; color: #1967D2; text-align: center; flex: none; }
-.adm-row > .adm-chev { width: 16px; height: 16px; font-size: 0; flex: none; }
-.adm-lbl { flex: 1; min-width: 0; }
+
+/* Ô biểu tượng: CÙNG một khung, cùng cỡ nét, cùng màu — mọi hàng đều nhau.
+   Trước đây biểu tượng là chữ trần cỡ 18px nên nét các icon lệch nhau. */
+.adm-row > :first-child {
+  flex: none; display: grid; place-items: center;
+  width: var(--adm-icon); height: var(--adm-icon);
+  border-radius: 11px; font-size: var(--adm-icon-fs); line-height: 1;
+  background: color-mix(in srgb, #1967D2 9%, var(--surface)); color: #1967D2;
+}
+/* Mũi tên ">" cuối hàng (SVG 16px) — không bị coi là ô biểu tượng */
+.adm-row > .adm-chev { flex: none; width: 16px; height: 16px; font-size: 0; color: var(--muted); opacity: .65; }
+.adm-lbl { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .adm-chev { color: var(--muted); }
+.adm-row:hover { background: color-mix(in srgb, #1967D2 5%, var(--surface)); }
 .adm-row.on { background: color-mix(in srgb, #1967D2 10%, transparent); font-weight: 600; }
-.adm-qr { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.adm-row.on > :first-child { background: #1967D2; color: #fff; }
+.adm-row:focus-visible { position: relative; z-index: 1; outline: 2px solid #1967D2; outline-offset: -2px; }
+.adm-row:active { transform: scale(.995); }
+.adm-qr { border: 1px solid var(--line); border-radius: var(--adm-radius); background: var(--surface); }
 .adm-row .nav-badge { position: static; }
 .adm-ver { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 24px; }
+
+/* Chừa chỗ cho nút nổi "Hỏi AI" (và khung nhạc) để mục cuối cùng không bị che.
+   Dùng padding trên chính khung cuộn, không dùng phần tử đệm rỗng trong DOM. */
+/* Mức chừa đặt theo chỗ nút nổi thực chiếm, không cộng dồn vô ích với padding của .content:
+   điện thoại nút nổi nằm trên thanh tab (~72px), tablet / máy tính nằm sát đáy khung nội dung. */
+.adm { padding-bottom: 4px; }                                                  /* mặc định: không có lớp nổi */
+body.has-ai-fab .adm { padding-bottom: 72px; }                                /* nút nổi + thanh tab dưới đáy: hàng cuối và mũi tên ">" không bị che */
+body.has-music .adm { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+body.has-music-big .adm { padding-bottom: calc(280px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music .adm { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music-big .adm { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
+@media (min-width: 720px) {
+  body.has-ai-fab .adm { padding-bottom: 56px; }                              /* nút nổi sát đáy khung nội dung rộng */
+  body.has-music .adm { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------------------------------------------------------------------------
+   3. RESPONSIVE
+   --------------------------------------------------------------------------- */
+
+/* --- ĐIỆN THOẠI (< 720px): một cột, thanh tab dưới đáy cố định --- */
+@media (max-width: 719px) {
+  .sidebar { display: none; }
+  .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+
+  .mtab-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
+    background: rgba(255, 255, 255, .94);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, .06);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  .mtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600;
+    min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 12px; cursor: pointer; min-width: 0; padding: 2px; }
+  /* Nhãn dài ("Vị trí xe") thu về một dòng, không đẩy tab rộng ra ngoài màn hình */
+  .mtab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mtab .fi, .mtab svg { font-size: 20px; width: 20px; height: 20px; line-height: 1; }
+  .mtab.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+
+  /* Khung nổi không đè thanh tab */
+  .ai-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .pick-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .dt-foot { bottom: 68px; }
+}
+
+/* --- TABLET (720px – 899px): lưới 2 cột thẻ chức năng, giữ thanh bên thu gọn --- */
+@media (min-width: 720px) and (max-width: 899px) {
+  .adm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+  /* Băng tiêu đề + khối tài khoản + nút quét QR chiếm cả hai cột */
+  .adm-head, .adm-acc { grid-column: 1 / -1; }
+  /* Quét QR: thẻ gọn bên trái thay vì kéo hết bề ngang */
+  .adm-qr { grid-column: 1 / -1; max-width: 340px; }
+  .adm-head { margin: 0; border-radius: var(--adm-radius); padding: 16px 18px; }
+  .adm-acc { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--adm-radius); background: var(--surface); }
+    /* Nhóm cuối (thường nhiều mục nhất) trải hết bề ngang cho khỏi lệch cột */
+  .adm-grp:last-child { grid-column: 1 / -1; }
+  /* "Thường dùng" = dải lối tắt ngang; mỗi lối tắt tối thiểu 210px, thẻ không còn khoảng trống lớn */
+  .adm-quick { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); justify-content: start; align-content: start; }
+  .adm-quick .adm-grp-t { grid-column: 1 / -1; padding-bottom: 10px; }
+  .adm-quick .adm-row { border-top: 0; border-radius: 12px; margin: 0 6px 8px; width: calc(100% - 12px); }
+
+  /* Nút nổi Hỏi AI nằm trong vùng nội dung, không đè thanh bên */
+  .ai-dock { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+
+/* --- MÁY TÍNH (> 899px): khung nội dung giới hạn bề rộng, lưới 2 cột cân đối --- */
+@media (min-width: 900px) {
+  .adm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+    max-width: var(--adm-max);
+    margin: 0 auto;
+    width: 100%;
+  }
+  .adm-head, .adm-acc { grid-column: 1 / -1; }
+  /* Quét QR: thẻ gọn bên trái thay vì kéo hết bề ngang */
+  .adm-qr { grid-column: 1 / -1; max-width: 340px; }
+  .adm-head { margin: 0; padding: 18px 22px; border-radius: var(--adm-radius); }
+  .adm-acc { padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--adm-radius); background: var(--surface); }
+  /* Nhóm cuối (thường là "Tài khoản & hệ thống", nhiều mục nhất) trải hết bề ngang */
+  .adm-grp:last-child { grid-column: 1 / -1; }
+  /* "Thường dùng" = dải lối tắt ngang; mỗi lối tắt tối thiểu 210px, thẻ không còn khoảng trống lớn */
+  .adm-quick { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); justify-content: start; align-content: start; }
+  .adm-quick .adm-grp-t { grid-column: 1 / -1; padding-bottom: 10px; }
+  .adm-quick .adm-row { border-top: 0; border-radius: 12px; margin: 0 6px 8px; width: calc(100% - 12px); }
+
+  /* Chuột: hover rõ ràng, con trỏ chuẩn */
+  .adm-row { cursor: pointer; }
+  .adm-row:hover > :first-child { background: #1967D2; color: #fff; }
+
+  /* Nút Hỏi AI: góc dưới bên phải VÙNG NỘI DUNG, không đè thanh bên trái */
+  .ai-dock { bottom: calc(18px + env(safe-area-inset-bottom)); right: calc(18px + env(safe-area-inset-right)); }
+}
+
+/* --- Màn hình rất rộng (≥ 1400px): 3 cột cho thoáng, nhóm cuối vẫn trải hết --- */
+@media (min-width: 1400px) {
+  .adm { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1400px; }
+  .adm-grp:last-child { grid-column: auto; }
+}
+
+/* Tôn trọng cài đặt giảm chuyển động của hệ điều hành */
+@media (prefers-reduced-motion: reduce) {
+  .adm-row, .mtab, .adm-head .nb-btn { transition: none; }
+  .adm-row:active { transform: none; }
+}
 
 /* ===== 10. Lớp nổi đục: Hỏi AI, thanh điều hướng dưới, thanh đầu, sidebar, hộp thoại và thanh dính.
    Chữ và khối màu phía sau không được lọt qua (điện thoại, máy tính bảng, máy tính). Chế độ tối dùng nền tối đục. ===== */

@@ -146,13 +146,36 @@ Phạm vi từng nhóm:
 
 ## 7. CI
 
-**NOT VERIFIED trên nhánh mới.** Nhánh `arena/premium-ui-311` **chưa được push** nên chưa có
-GitHub Actions run cho HEAD của nó. Tôi **không lấy CI của commit cũ (`37c61a9`) làm bằng chứng**.
+**NOT VERIFIED — do cấu hình CI của repo, không phải do lỗi bàn giao.**
 
-CI đã có (chỉ để tham chiếu, **không** dùng nghiệm thu nhánh mới): run `49211713666`, SHA `37c61a9`,
-`success` — https://github.com/tgtpapp/tms/actions/runs/49211713666
+Đã kiểm tra thực tế:
 
-Cần duyệt push nhánh mới để CI chạy trên đúng HEAD.
+| Mục | Giá trị |
+|---|---|
+| Nhánh trên GitHub | `arena/premium-ui-311` → `15df9b4156c005f60b5f05f8f4820b42e93673e5` |
+| So với main (Compare API) | `status=ahead`, `ahead=1`, `behind=0` |
+| check-runs cho HEAD | **`total_count = 0`** |
+
+Nguyên nhân (đọc `.github/workflows/ci.yml` dòng 3–8):
+
+```yaml
+on:
+  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+```
+
+⇒ CI **không chạy khi push lên nhánh phụ**; nó chỉ chạy qua `pull_request`. Vì ranh giới của nhiệm
+vụ là **không được mở PR**, không có đường nào để có CI trên HEAD của nhánh này mà không vi phạm.
+
+**Đề nghị anh chọn một trong hai:**
+1. Cho phép mở **PR nháp (draft)** từ `arena/premium-ui-311` → `main` để CI chạy; PR này **không merge**.
+2. Hoặc chấp nhận **LOCAL ONLY** cho nhánh mới (chỉ rõ trong kết luận nghiệm thu).
+
+Không lấy CI của commit cũ (`37c61a9`, run `49211713666`) làm bằng chứng cho HEAD mới — đúng như
+yêu cầu "Không lấy CI của commit cũ làm bằng chứng cho commit mới".
 
 ---
 
@@ -196,7 +219,7 @@ Phần UI Premium của nhánh mới **không phụ thuộc** stash: chỉ 1 t�
 
 | # | Vấn đề | Loại |
 |---|---|---|
-| 1 | Nhánh `arena/premium-ui-311` chưa push → chưa có CI cho HEAD | **NOT VERIFIED** |
+| 1 | CI cho HEAD nhánh mới: không chạy được vì workflow chỉ trigger `push:[main]` + `pull_request`, mà nhiệm vụ cấm mở PR ⇒ **LOCAL ONLY**, cần anh quyết | **NOT VERIFIED** |
 | 2 | Nhánh cũ `arena/e8d1cb8a-tms` vẫn diverged (23/67) — **cần quyết định bỏ hay đồng bộ** | Chờ duyệt |
 | 3 | Stash 102 tệp có chạm `styles.css` — không được pop | Blocker |
 | 4 | 8 hạng mục nghiệm thu vòng 4 thuộc nhánh **khác** (`arena/premium-staff-module-audit`) | Blocker |

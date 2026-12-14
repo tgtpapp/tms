@@ -81,7 +81,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 
 // M. Đổi giờ 1-1 trong cùng tuyến / chiều: dời chuyến cũ sang giờ Vexere (giữ thời lượng, giữ vé, không hủy-thêm)
 {
-  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('06:00', '06:30');
+  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)').replace('06:00', '06:30');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], crew: [{ trip_id: 't6', staff_id: 's2' }], tickets: { t6: ['da_tt'] } });
   const r = await importNewTrips(ONE, db, '2026-12-05');
   assert.equal(callsOf(db, 'cancel_trip').length, 0);
@@ -97,7 +97,7 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
 
 // N. Đổi giờ chuyến đã xuất bến: vẫn dời theo Vexere (lô nhập được phép)
 {
-  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('06:00', '06:30');
+  const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)').replace('06:00', '06:30');
   const db = makeDb({ trips: [{ ...T('t6', 'r1', 'di', '06:00', 'v9'), departed_at: '2026-12-05T06:05:00+07:00' }] });
   const r = await importNewTrips(ONE, db, '2026-12-05');
   assert.equal(rowOf(db, 't6').depart_at, '2026-12-05T06:30:00+07:00');

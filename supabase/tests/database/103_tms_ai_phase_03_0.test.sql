@@ -253,18 +253,30 @@ select is((select count(*)::int from public.vehicles), current_setting('t30.veh_
 -- ------------------------------------------------------------------ 8. Xử lý cảnh báo
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+-- Có thể có nhiều cảnh báo (bao gồm xe chưa từng bảo dưỡng); cố định một ID
+-- để các bước cập nhật và assertion không vô tình thao tác trên các hàng khác nhau.
+select set_config('t30.alert_update_id',
+  (select id::text from public.ai_ops_alerts
+    where tenant_id = (select id from public.tenants where code = 'p30-a')
+    order by created_at, id limit 1), true);
 select lives_ok(
-  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'dang_xu_ly') $$,
+  format($ select public.ai_ops_alert_update(%L::uuid, 'dang_xu_ly') $,
+         current_setting('t30.alert_update_id')),
   'Chuyển cảnh báo sang đang xử lý');
-select is((select status from public.ai_ops_alerts limit 1), 'dang_xu_ly', 'Trạng thái đã đổi');
+select is((select status from public.ai_ops_alerts
+            where id = current_setting('t30.alert_update_id')::uuid),
+          'dang_xu_ly', 'Trạng thái đã đổi');
 select lives_ok(
-  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'da_xu_ly') $$,
+  format($ select public.ai_ops_alert_update(%L::uuid, 'da_xu_ly') $,
+         current_setting('t30.alert_update_id')),
   'Chuyển cảnh báo sang đã xử lý');
 select throws_ok(
-  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'dang_xu_ly') $$,
+  format($ select public.ai_ops_alert_update(%L::uuid, 'dang_xu_ly') $,
+         current_setting('t30.alert_update_id')),
   'P0002', null, 'Cảnh báo đã xử lý xong không cập nhật lại được');
 select throws_ok(
-  $$ select public.ai_ops_alert_update((select id from public.ai_ops_alerts limit 1), 'khong_hop_le') $$,
+  format($ select public.ai_ops_alert_update(%L::uuid, 'khong_hop_le') $,
+         current_setting('t30.alert_update_id')),
   '22023', null, 'Trạng thái cảnh báo không hợp lệ bị từ chối');
 
 -- ------------------------------------------------------------------ 9. Cách ly chéo nhà xe

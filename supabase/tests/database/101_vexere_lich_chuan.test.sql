@@ -225,11 +225,11 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 -- ---------------------------------------------------------------- 7) Khóa vé đồng thời với đồng bộ: vé đang hiệu lực chặn đổi xe; chuyến đã hủy không nhận vé mới.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($ select public.set_seat_layout(
+select lives_ok($$ select public.set_seat_layout(
   (select id from public.vehicle_types where code = 'G29'),
   1, 1,
   '[{"label":"A1","deck":1,"row":1,"col":1,"kind":"ghe"}]'::jsonb
-) $, 'Tạo sơ đồ ghế kiểm thử A1');
+) $$, 'Tạo sơ đồ ghế kiểm thử A1');
 reset role;
 
 with b as (

@@ -200,6 +200,39 @@ select is((select count(*)::int from public.trips
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
   1, 'RPC atomic tạo đúng một chuyến mới');
 
+-- Cùng payload add cũ chạy lại phải bị chặn sau khi lấy khóa ngày, không tạo chuyến thứ hai.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:00',
+    'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '23505', null, 'RPC từ chối payload cũ khi chuyến cùng khóa đã tồn tại');
+
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:00'),
+  1, 'Chạy lại payload cũ không tạo chuyến trùng');
+
+-- Hai dòng add trùng khóa ngay trong một payload cũng phải bị từ chối.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 4,
+  '{}'::uuid[],
+  jsonb_build_array(
+    jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 'di', 'depart_time', '21:00', 'vehicle_id', null, 'driver1', null),
+    jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 'di', 'depart_time', '21:00', 'vehicle_id', null, 'driver1', null)
+  ),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '22023', null, 'RPC từ chối hai chuyến mới trùng tuyến/chiều/ngày/giờ trong payload');
 
 -- ---------------------------------------------------------------- 6) RPC atomic không được sửa phân công của chuyến đã xuất bến chưa mở khóa.
 set local role authenticated;

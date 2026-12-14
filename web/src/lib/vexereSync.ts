@@ -91,41 +91,12 @@ export function pairTimeChanges(input: {
   /** chuyến đã được ghép đúng giờ (không được dời nữa) */
   exactTripIds?: ReadonlySet<string>;
 }): Map<number, SyncTrip> {
-  const { items, trips, resolveRoute } = input;
-  const used = new Set(input.exactTripIds ?? []);
-  // Ghép độc lập theo TUYẾN + CHIỀU + NGÀY. Không được trộn chuyến giữa các ngày:
-  // nếu nhập nhiều ngày, ghép chung có thể dời nhầm chuyến ngày mai sang hôm nay.
-  const groups = new Map<string, { routeId: string; dir: 'di' | 've'; ngay: string; adds: number[]; left: SyncTrip[] }>();
-  const keyOf = (routeId: string, dir: string, ngay: string) => `${routeId}|${dir}|${ngay}`;
-
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]!;
-    const route = resolveRoute(it.tuyen);
-    if (!route?.id) continue;
-    const same = trips.filter((t) => t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && t.service_date === it.ngay);
-    if (same.some((t) => hhmm(t.depart_at) === it.gio)) continue;   // đã khớp đúng giờ
-    const k = keyOf(route.id, route.dir, it.ngay);
-    const g = groups.get(k) ?? { routeId: route.id, dir: route.dir, ngay: it.ngay, adds: [], left: [] };
-    g.adds.push(i);
-    groups.set(k, g);
-  }
-  for (const g of groups.values()) {
-    g.left = trips.filter((t) => t.status === 'mo' && t.route_id === g.routeId && t.direction === g.dir
-      && t.service_date === g.ngay && !used.has(t.id));
-  }
-
-  const out = new Map<number, SyncTrip>();
-  for (const g of groups.values()) {
-    if (!g.adds.length || g.left.length !== g.adds.length) continue;   // lệch số lượng: không đoán
-    const adds = [...g.adds].sort((a, b) => items[a]!.gio.localeCompare(items[b]!.gio));
-    const left = [...g.left].sort((a, b) => Date.parse(a.depart_at) - Date.parse(b.depart_at));
-    adds.forEach((idx, i) => {
-      const trip = left[i]!;
-      out.set(idx, trip);
-      used.add(trip.id);
-    });
-  }
-  return out;
+  // VeXeRe snapshot hiện không cung cấp khóa định danh chuyến ổn định.
+  // Ghép theo thứ tự giờ hoặc theo số lượng bằng nhau vẫn có thể đổi nhầm
+  // hai chuyến cùng tuyến/chiều. Fail closed: chỉ ghép khi có giờ chính xác
+  // ở planScheduleSync; mọi trường hợp lệch giờ phải được xử lý thủ công.
+  void input;
+  return new Map<number, SyncTrip>();
 }
 
 /**

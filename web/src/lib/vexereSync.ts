@@ -120,18 +120,24 @@ export function planScheduleSync(input: {
 
   // Bước 1: chỉ ghép khi khóa tuyến + chiều + ngày + giờ là duy nhất ở cả hai nguồn.
   const exact = new Map<number, SyncTrip>();
-  const sourceKeys = new Set<string>();
+  const sourceKeyCounts = new Map<string, number>();
+  for (const it of items) {
+    const route = resolveRoute(it.tuyen);
+    if (route?.id) {
+      const key = `${route.id}|${route.dir}|${it.ngay}|${it.gio}`;
+      sourceKeyCounts.set(key, (sourceKeyCounts.get(key) ?? 0) + 1);
+    }
+  }
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!;
     const route = resolveRoute(it.tuyen);
     if (!route?.id) { khong_khop.push(`${it.gio} ${it.tuyen}: tuyến chưa có trong app`); continue; }
     scope.add(route.id);
     const key = `${route.id}|${route.dir}|${it.ngay}|${it.gio}`;
-    if (sourceKeys.has(key)) {
+    if ((sourceKeyCounts.get(key) ?? 0) > 1) {
       khong_khop.push(`${it.gio} ${it.tuyen}: VeXeRe có dòng trùng khóa ngày/giờ/tuyến/chiều`);
       continue;
     }
-    sourceKeys.add(key);
     const matches = trips.filter((x) => x.status === 'mo' && x.route_id === route.id && x.direction === route.dir
       && x.service_date === it.ngay && hhmm(x.depart_at) === it.gio);
     if (matches.length > 1) {

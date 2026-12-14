@@ -159,9 +159,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
 
-  // Bước 1b: VeXeRe là lịch chuẩn. Ghép các chuyến TMS còn dư với giờ VeXeRe còn thiếu
-  // theo thứ tự giờ, kể cả khi số lượng hai bên khác nhau. Chuyến được dời giờ giữ nguyên ID/vé.
-  // Phần dư bên VeXeRe sẽ tạo mới; phần dư TMS sẽ được xử lý ở bước hủy (có vé thì giữ vé).
+  // Bước 1b: VeXeRe là lịch chuẩn. Ghép chuyến cũ với giờ mới gần nhất trong cùng tuyến/chiều.
+  // Chỉ dời chuyến khi chênh lệch không quá 120 phút để tránh biến một chuyến cũ không liên quan
+  // thành chuyến mới. Các giờ còn dư phía VeXeRe sẽ tạo mới; chuyến TMS còn dư sẽ xử lý ở bước sau.
   const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
   for (const t of trips) {
     if (t.status !== 'mo' || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
@@ -173,12 +173,17 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
   const ghep = new Set<(typeof adds)[number]>();
   for (const g of nhom.values()) {
+    const pending = [...g.adds].sort((x, y) => x.time.localeCompare(y.time));
     g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
-    g.adds.sort((x, y) => x.time.localeCompare(y.time));
-    const n = Math.min(g.trips.length, g.adds.length);
-    for (let i = 0; i < n; i++) {
-      const t = g.trips[i]!;
-      const a = g.adds[i]!;
+    for (const t of g.trips) {
+      let best = -1;
+      let delta = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < pending.length; i++) {
+        const d = Math.abs(Date.parse(`${ngay}T${pending[i]!.time}:00+07:00`) - Date.parse(t.depart_at)) / 60000;
+        if (d < delta) { delta = d; best = i; }
+      }
+      if (best < 0 || delta > 120) continue;
+      const a = pending.splice(best, 1)[0]!;
       matched.add(t.id);
       hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
       ghep.add(a);

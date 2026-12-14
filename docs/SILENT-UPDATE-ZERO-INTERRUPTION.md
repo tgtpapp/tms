@@ -120,6 +120,18 @@ Bản đồ 6 trạng thái bắt buộc (mục 4) → kiểm thử tương ứn
 - **Chưa kiểm chứng đường rollback trên hạ tầng thật** (Cloudflare/Supabase); phần này chỉ được mô tả ở mục 6 và bảo đảm ở mức thiết kế worker (không `skipWaiting`, giữ worker cũ phục vụ client đang mở).
 - Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Mọi tuyên bố "đã bảo toàn dữ liệu người dùng" ở phạm vi ứng dụng thật **chưa** đủ căn cứ cho tới khi thư viện trên được nối vào biểu mẫu và có kiểm thử chứng minh.
 
+### 8.5. Bằng chứng CI (lần chạy thật)
+
+| Hạng mục | Kết quả trên commit `39f5b69` |
+|---|---|
+| `Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)` | **thành công**, cả 24 bước đều qua (quét bí mật, audit thư viện, typecheck + build, pgTAP, Edge Function, kịch bản đầu-cuối đăng nhập, kiểm thử giao diện) |
+| `gemini-cli` | thành công |
+| `Đưa database + Edge Function lên Supabase (bản chạy thật)` | bỏ qua (chỉ chạy khi lên `main`) |
+| `Đưa giao diện lên Cloudflare Pages (sau database)` | bỏ qua (chỉ chạy khi lên `main`) |
+| `Inspect open agent work` | **thất bại** — job giám sát *toàn bộ PR đang mở*, không phải kiểm thử của PR này |
+
+Ghi chú về `Inspect open agent work`: đây là watchdog chạy trên mọi PR đang mở (`.github/workflows/ai-agent-supervisor-watchdog.yml`), trả mã lỗi nếu **bất kỳ** PR nào trong kho đang đỏ. Tại thời điểm chạy, nó đỏ vì PR #323 (`gemini-cli` thất bại), không liên quan tới thay đổi trong PR #324. Chạy lại script này bằng tay với cùng commit cho kết quả: PR #324 `IN_PROGRESS` (khi bộ kiểm thử chính còn đang chạy) và danh sách còn lại xanh, `failed = 1` chỉ do PR #323. Không sửa job này trong phạm vi PR #324.
+
 ---
 
 **Nguyên tắc cuối cùng:** Không hy sinh dữ liệu đang nhập hoặc thao tác đang diễn ra để cập nhật nhanh hơn. Khi chưa chắc an toàn, giữ nguyên phiên bản hiện tại.

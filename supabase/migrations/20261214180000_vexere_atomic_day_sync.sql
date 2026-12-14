@@ -17,6 +17,12 @@ declare
   v_status text;
   v_vehicle_type_id uuid;
 begin
+  -- SECURITY DEFINER chạy với quyền chủ sở hữu; phải chặn tenant giả mạo
+  -- trước khi đọc/khóa chuyến, kể cả trước khi RLS kiểm tra INSERT/UPDATE.
+  if new.tenant_id is distinct from app.current_tenant_id() then
+    raise exception 'Tenant không hợp lệ' using errcode = '42501';
+  end if;
+
   select t.status, t.vehicle_type_id
     into v_status, v_vehicle_type_id
   from public.trips t

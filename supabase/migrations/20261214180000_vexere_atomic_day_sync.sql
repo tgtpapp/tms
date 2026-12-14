@@ -35,10 +35,12 @@ begin
   if p_service_date is null then
     raise exception 'Thiếu ngày cần đồng bộ' using errcode = '22023';
   end if;
-  if jsonb_typeof(v_adds) <> 'array' or jsonb_typeof(v_rows) <> 'array'
-     or jsonb_array_length(v_adds) > 500 or jsonb_array_length(v_rows) > 500
+  if jsonb_typeof(v_adds) is distinct from 'array' or jsonb_typeof(v_rows) is distinct from 'array' then
+    raise exception 'Dữ liệu đồng bộ phải là mảng JSON' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_adds) > 500 or jsonb_array_length(v_rows) > 500
      or cardinality(v_reopen) > 500 or cardinality(v_cancel) > 500 then
-    raise exception 'Dữ liệu đồng bộ không hợp lệ hoặc vượt quá 500 chuyến' using errcode = '22023';
+    raise exception 'Dữ liệu đồng bộ vượt quá 500 chuyến' using errcode = '22023';
   end if;
 
   -- Khóa tất cả chuyến của đúng nhà xe/ngày để tránh hai lượt đồng bộ đồng thời.
@@ -49,8 +51,8 @@ begin
   for update;
 
   -- Không cho lặp ID hoặc vừa mở lại vừa hủy cùng một chuyến.
-  if cardinality(v_reopen) <> (select count(distinct z) from unnest(v_reopen) z)
-     or cardinality(v_cancel) <> (select count(distinct z) from unnest(v_cancel) z)
+  if cardinality(v_reopen) <> (select count(distinct r.id) from unnest(v_reopen) as r(id))
+     or cardinality(v_cancel) <> (select count(distinct c.id) from unnest(v_cancel) as c(id))
      or v_reopen && v_cancel then
     raise exception 'Danh sách chuyến bị trùng hoặc xung đột' using errcode = '22023';
   end if;
@@ -80,6 +82,14 @@ begin
     raise exception 'Có chuyến cần hủy không hợp lệ, khác ngày, đã hủy hoặc đã xuất bến' using errcode = '22023';
   end if;
 
+  -- Khóa các vé hiện hữu liên quan trước khi kiểm tra trạng thái vé.
+  perform 1
+  from public.seat_inventory s
+  where s.tenant_id = v_tid
+    and s.trip_id = any(v_reopen || v_cancel)
+    and s.status in ('giu', 'dat', 'da_tt')
+  for update;
+
   -- Không mở lại/hủy chuyến có ghế còn hiệu lực hoặc đã thanh toán.
   if exists (
     select 1
@@ -90,14 +100,6 @@ begin
   ) then
     raise exception 'Có chuyến đang có vé giữ/chờ/đã thanh toán; dừng toàn bộ ngày để bảo toàn vé' using errcode = '23514';
   end if;
-
-  -- Khóa các vé hiện hữu liên quan trong transaction.
-  perform 1
-  from public.seat_inventory s
-  where s.tenant_id = v_tid
-    and s.trip_id = any(v_reopen || v_cancel)
-    and s.status in ('giu', 'dat', 'da_tt')
-  for update;
 
   -- Các dòng xếp xe/lái hiện hữu phải thuộc đúng ngày và là chuyến đang mở,
   -- hoặc là chuyến sẽ được mở lại trong transaction này.
@@ -116,8 +118,15 @@ begin
   end if;
 
   if (select count(*) from jsonb_array_elements(v_rows))
-     <> (select count(distinct e ->> 'trip_id') from jsonb_array_elements(v_rows) e) then
+     <> (select count(distinct (e ->> 'trip_id')) from jsonb_array_elements(v_rows) e) then
     raise exception 'Danh sách xếp xe/lái có trip_id trùng' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements(v_rows) e
+    where (e ->> 'trip_id')::uuid = any(v_cancel)
+  ) then
+    raise exception 'Một chuyến không thể vừa xếp xe/lái vừa bị hủy trong cùng lượt đồng bộ' using errcode = '22023';
   end if;
 
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.

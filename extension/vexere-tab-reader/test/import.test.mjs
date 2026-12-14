@@ -127,20 +127,27 @@ const rowOf = (db, id) => {
   console.log('ok - B: cập nhật xe / lái theo Vexere khi chưa có vé');
 }
 
-// C. Có vé và VeXeRe yêu cầu đổi xe: giữ vé, fail-closed toàn bộ ngày.
+// C. Có vé: VeXeRe vẫn là nguồn chuẩn; gửi yêu cầu đổi xe qua RPC nguyên tử.
+// DB chỉ chấp nhận đổi loại xe nếu sơ đồ mới vẫn chứa các ghế đã bán; bản ghi vé không bị sửa.
 {
   const db = makeDb({ trips: [T('t8', 'r1', 'di', '08:00', 'v9')], crew: [{ trip_id: 't8', staff_id: 's2' }], tickets: { t8: ['dat'] } });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đang có vé.*dừng toàn bộ ngày/i);
-  assert.equal(db.calls.length, 0, 'không thay đổi xe hoặc dữ liệu vé');
-  console.log('ok - C: chuyến có vé không tự đổi xe');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.cap_nhat, 1);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
+  assert.equal(r.loi.length, 0);
+  console.log('ok - C: chuyến có vé gửi cập nhật theo VeXeRe, giữ nguyên vé');
 }
 
-// C2. Chuyến đã xuất bến và chưa mở khóa: không tự thay xe/lái.
+// C2. Chuyến đã xuất bến: VeXeRe vẫn được đồng bộ xe/lái trong luồng tin cậy nguyên tử.
 {
   const db = makeDb({ trips: [{ ...T('t8', 'r1', 'di', '08:00', 'v9'), departed_at: '2026-12-05T08:05:00+07:00' }], crew: [{ trip_id: 't8', staff_id: 's2' }] });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*chưa được mở khóa/i);
-  assert.equal(db.calls.length, 0, 'không sửa chuyến đã xuất bến');
-  console.log('ok - C2: chuyến đã xuất bến không bị tự đổi xe/lái');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(rowOf(db, 't8'), { trip_id: 't8', vehicle_id: 'v8', driver1: 's8' });
+  assert.equal(r.cap_nhat, 1);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
+  assert.equal(r.loi.length, 0);
+  console.log('ok - C2: chuyến đã xuất bến cập nhật xe/lái theo VeXeRe');
 }
 
 // M. Không có ID chuyến ổn định: đổi giờ phải dừng, không dời chuyến bằng suy đoán.

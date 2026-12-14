@@ -84,10 +84,11 @@ function parseVexere(txt) {
     const p = cnt[r] ?? 0, H = hdr[r];
     if (p !== H.n && p !== H.n - H.h) warn.push(`Tuy\u1EBFn ${r}: \u0111\u1ECDc \u0111\u01B0\u1EE3c ${p} chuy\u1EBFn nh\u01B0ng Vexere ghi ${H.n} chuy\u1EBFn${H.h ? ` (${H.h} h\u1EE7y)` : ""}. C\xF3 th\u1EC3 d\xE1n thi\u1EBFu ho\u1EB7c \u0111ang \u1EA9n chuy\u1EBFn.`);
   }
-  const routes = Object.keys(cnt).length;
-  if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
+  const routes = Object.keys(hdr).length;
+  if (routes && !ngay) warn.push("Kh\\xF4ng th\\u1EA5y ng\\xE0y trong n\\u1ED9i dung d\\xE1n: d\\xF9ng ng\\xE0y \\u0111ang xem.");
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy: out.length - items.length, routeNames: Object.keys(hdr) };
+  const nHuy = Math.max(out.length - items.length, Object.values(hdr).reduce((n, h) => n + h.h, 0));
+  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy, routeNames: Object.keys(hdr) };
 }
 
 // src/lib/routes.ts

@@ -80,7 +80,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENHANDS_MODEL: openrouter/openrouter/free
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-bootstrap-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ inputs.issue_number }}-${{ github.run_number }}
         run: |
           set -euo pipefail
           test -n "$OPENROUTER_API_KEY"

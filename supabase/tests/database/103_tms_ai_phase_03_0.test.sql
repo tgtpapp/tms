@@ -274,6 +274,25 @@ select throws_ok(
   format('select public.ai_ops_alert_update(%L::uuid, ''dang_xu_ly'')',
          current_setting('t30.alert_update_id')),
   'P0002', null, 'Cảnh báo đã xử lý xong không cập nhật lại được');
+
+-- Cảnh báo cũ phải được giữ nguyên sau cooldown; lần phát hiện mới tạo bản ghi mới.
+reset role;
+set local role service_role;
+update public.ai_ops_alerts
+   set created_at = now() - interval '25 hours'
+ where id = current_setting('t30.alert_update_id')::uuid;
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($ select public.ai_ops_run() $,
+  'Sau cooldown, giám sát tạo cảnh báo mới thay vì xóa lịch sử cũ');
+select ok(exists (select 1 from public.ai_ops_alerts
+                   where id = current_setting('t30.alert_update_id')::uuid),
+  'Cảnh báo cũ vẫn còn trong lịch sử');
+select cmp_ok((select count(*)::int from public.ai_ops_alerts
+                where dedup_key = (select dedup_key from public.ai_ops_alerts
+                                    where id = current_setting('t30.alert_update_id')::uuid)),
+              '>', 1, 'Cùng đối tượng có bản ghi cảnh báo mới sau cooldown');
 select throws_ok(
   format('select public.ai_ops_alert_update(%L::uuid, ''khong_hop_le'')',
          current_setting('t30.alert_update_id')),
@@ -309,8 +328,15 @@ select is((select count(*)::int from public.ai_ops_alerts), 0::int,
 
 -- ------------------------------------------------------------------ 10. Bất biến & ghi trực tiếp
 set local role service_role;
-select throws_ok($$ delete from public.ai_ops_runs $$, '42501', null,
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select lives_ok(
+  format('select public.ai_ops_run(%L::uuid, true)',
+    (select id from public.tenants where code = 'p30-a')),
+  'Worker service_role chạy dry-run cho tenant được chỉ định');
+select throws_ok($ delete from public.ai_ops_runs $, '42501', null,
   'Lịch sử chạy giám sát không xoá được kể cả với service_role');
+select throws_ok($ update public.ai_ops_runs set error = '' $, '42501', null,
+  'Lịch sử chạy giám sát không sửa được kể cả với service_role');
 select throws_ok(
   $$ update public.ai_ops_alerts set subject_id = gen_random_uuid() $$,
   '42501', null, 'Không đổi được đối tượng của cảnh báo');

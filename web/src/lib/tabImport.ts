@@ -89,7 +89,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true }),
   ]);
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
-  const findRoute = (t: string) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const findRoute = (t: string) => {
+    const found = opts.filter((o) => o.k === routeKey(t));
+    if (found.length > 1) throw new Error(`Tuyến ${t} khớp nhiều tuyến/chiều trong TMS; dừng đồng bộ để tránh ghép nhầm.`);
+    return found[0] ?? null;
+  };
   const keys = new Set<string>();
   for (const it of items) {
     const route = findRoute(it.tuyen);
@@ -140,9 +144,12 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (it.bks && !v) out.khong_khop.push(`${label}: xe ${it.bks} chưa có trong app, giữ xe hiện có`);
     if (it.lai && !e) out.khong_khop.push(`${label}: lái ${it.lai} chưa có trong app hoặc trùng tên, giữ lái hiện có`);
     const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
-    const mo = trips.find((t) => cung(t) && t.status === 'mo');
+    const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
+    const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
+    const mo = moMatches[0];
     if (mo) { matched.add(mo.id); hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label }); continue; }
-    const huy = trips.find((t) => cung(t) && t.status === 'huy');
+    const huy = huyMatches[0];
     if (huy) { reopens.push({ trip: huy, veh: v?.id ?? null, drv: e?.id ?? null, label }); continue; }
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }

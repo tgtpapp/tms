@@ -83,7 +83,9 @@ jobs:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Generate migration filename (temporary)
         run: |
-          TZ=Asia/Ho_Chi_Minh supabase migration new vexere_allow_departed_assignment_sync
+          date -u '+UTC %Y%m%d%H%M%S'
+          TZ=Pacific/Kiritimati date '+Kiritimati %Y%m%d%H%M%S'
+          TZ=Pacific/Kiritimati supabase migration new vexere_allow_departed_assignment_sync
           find supabase/migrations -maxdepth 1 -type f -name '*_vexere_allow_departed_assignment_sync.sql' -printf '%f\\n'
       - uses: denoland/setup-deno@v2
         if: steps.chg.outputs.sb == 'true'

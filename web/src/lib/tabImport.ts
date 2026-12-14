@@ -1,10 +1,10 @@
 // Đồng bộ lịch từ bảng Vexere đọc được trên tab (dùng chung cho chat trên web và tiện ích trên máy văn phòng).
-// Vé xe rẻ (Vexere) là CHUẨN: khi bấm cập nhật, TMS đổi theo đúng Vexere, kể cả chuyến đã xuất bến hoặc đã có vé:
+// VeXeRe là nguồn lịch chuẩn; chỉ áp dụng khi định danh và dữ liệu đã được xác minh đầy đủ:
 //  - chuyến mới trên Vexere: thêm; nếu chuyến đã hủy tự động khớp lại thì mở lại;
-//  - chuyến đang mở khớp Vexere đúng giờ: cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống hoặc không có trong app);
+//  - chuyến đang mở khớp chính xác tuyến / chiều / giờ: cập nhật xe / lái khi ánh xạ duy nhất; xung đột vé thì dừng;
 //  - nếu giờ lệch nhưng không có mã chuyến ổn định: dừng, không đoán chuyến đổi giờ hay chuyến mới;
 //  - xe / lái Vexere đang gán cho chuyến này mà chuyến khác cùng tuyến đang giữ chồng giờ: gỡ khỏi chuyến kia;
-//  - chuyến trong tuyến đã đọc mà Vexere không còn: hủy (chuyến đã xuất bến không hủy; chuyến có vé giữ nguyên, chỉ báo).
+//  - chuyến dư chỉ hủy sau preflight; nếu có vé hoặc đã xuất bến thì dừng toàn bộ ngày.
 // Không tạo tuyến / xe / lái mới. Ghi dữ liệu qua đúng các hàm đã có: add_extra_trip, reopen_trip, cancel_trip, import_schedule.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
 

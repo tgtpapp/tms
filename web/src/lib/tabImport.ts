@@ -172,20 +172,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
   for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i]!)) adds.splice(i, 1);
 
-  // Bước 2: hủy chuyến không còn trên Vexere (trước, để giải phóng xe và lái)
-  const khongCon = huyChuyenCon ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
-  for (const t of khongCon) {
-    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến: khóa, không hủy)`); continue; }
-    try {
-      if (await coVe(t.id)) { out.giu_ve.push(label); continue; }
-      await db.rpc('cancel_trip', { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
-      out.huy.push(label);
-    } catch (err) {
-      out.loi.push(`Hủy ${label}: ${msg(err)}`);
-    }
-  }
-
   const plan: PlanRow[] = [];
 
   // Bước 3: chuyến đang mở khớp Vexere: cập nhật xe / lái theo Vexere (giữ giá trị hiện có nếu Vexere để trống / không có trong app)
@@ -249,6 +235,23 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       out.loi.push(`Xếp xe / lái: ${msg(err)}`);
     }
   }
+  // Bước 7: chỉ hủy sau khi các thay đổi lịch/xếp xe/lái đã ghi thành công.
+  // Nếu có dòng không khớp hoặc lỗi ghi, giữ chuyến hiện tại để tránh áp dụng một nửa snapshot.
+  if (huyChuyenCon && out.khong_khop.length === 0 && out.loi.length === 0) {
+    const khongCon = trips.filter((t) => t.status === 'mo' && seenRoutes.has(t.route_id) && !matched.has(t.id));
+  for (const t of khongCon) {
+    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+    if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến: khóa, không hủy)`); continue; }
+    try {
+      if (await coVe(t.id)) { out.giu_ve.push(label); continue; }
+      await db.rpc('cancel_trip', { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
+      out.huy.push(label);
+    } catch (err) {
+      out.loi.push(`Hủy ${label}: ${msg(err)}`);
+    }
+  }
+  }
+
   return out;
 }
 

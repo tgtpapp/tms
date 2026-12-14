@@ -21,10 +21,10 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
     calls,
     async select(table, cols, eq) {
       if (table === 'routes') return routes;
-      if (table === 'trips') return trips;
+      if (table === 'trips') return trips.map((trip) => ({ ...trip }));
       if (table === 'vehicles') return VEHS;
       if (table === 'staff_members') return STAFF;
-      if (table === 'trip_crew') return crew;
+      if (table === 'trip_crew') return crew.map((member) => ({ ...member }));
       if (table === 'seat_inventory') return (tickets[eq.trip_id] ?? []).map((status) => ({ status }));
       return [];
     },

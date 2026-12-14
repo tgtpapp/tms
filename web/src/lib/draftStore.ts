@@ -41,7 +41,9 @@ function decode<T>(raw: string | null): Draft<T> | null {
 const PREFIX = 'tms.nhap.';
 
 export function draftKey(form: string, owner: string): string {
-  return `${PREFIX}${form}:${owner || 'khach'}`;
+  if (!form.trim()) throw new Error('thiếu mã biểu mẫu để tạo khóa nháp');
+  if (!owner || !owner.trim()) throw new Error('thiếu định danh người dùng để tạo khóa nháp');
+  return `${PREFIX}${form}:${owner}`;
 }
 
 /** Lưu nháp. Trả về bản ghi đã lưu, hoặc null nếu kho không dùng được. */
@@ -143,9 +145,15 @@ function containsSecret(value: unknown, seen = new WeakSet<object>()): boolean {
   if (seen.has(value)) return false;
   seen.add(value);
   if (Array.isArray(value)) return value.some((item) => containsSecret(item, seen));
-  return Object.entries(value as Record<string, unknown>).some(([key, item]) =>
-    /password|mat.?khau|token|secret|api.?key|access.?key/i.test(key) || containsSecret(item, seen),
-  );
+  const secretKeys = new Set([
+    'password', 'passwd', 'mat_khau', 'token', 'access_token', 'refresh_token',
+    'auth_token', 'api_key', 'secret', 'client_secret', 'secret_key', 'private_key',
+    'authorization', 'cookie', 'service_role_key', 'supabase_service_role_key',
+  ]);
+  return Object.entries(value as Record<string, unknown>).some(([key, item]) => {
+    const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[\\s-]+/g, '_').toLowerCase();
+    return secretKeys.has(normalizedKey) || containsSecret(item, seen);
+  });
 }
 
 /** Kiểm tra nhanh: chuỗi có chứa mẫu giống token/bí mật không (để chặn lưu nháp bẩn). */

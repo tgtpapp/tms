@@ -211,7 +211,7 @@ console.log('Đạt 13/13 ca (import)');
 
 // T. Ngày trên Vexere khác ngày yêu cầu: dừng, không đọc/ghi nhầm ngày.
 {
-  const wrongDay = TEXT.replace('Biên Hòa - Vũng Tàu', '06/12/2026\\nBiên Hòa - Vũng Tàu');
+  const wrongDay = TEXT.replace('Biên Hòa - Vũng Tàu', '06/12/2026\nBiên Hòa - Vũng Tàu');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   await assert.rejects(() => importNewTrips(wrongDay, db, '2026-12-05'), /không khớp ngày yêu cầu/i);
   assert.equal(db.calls.length, 0);

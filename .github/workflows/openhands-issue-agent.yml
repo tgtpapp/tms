@@ -5,28 +5,67 @@ on:
     types: [created]
   workflow_dispatch:
     inputs:
-      issue_number:
-        description: "GitHub Issue cần OpenHands thực hiện"
+      action:
+        description: "Thao tác với OpenHands"
         required: true
+        type: choice
+        options:
+          - run
+          - cancel
+        default: run
+      issue_number:
+        description: "GitHub Issue cần OpenHands thực hiện (khi action=run)"
+        required: false
         type: number
+      run_id:
+        description: "GitHub Actions Run ID cần hủy (khi action=cancel)"
+        required: false
+        type: string
 
 permissions:
   contents: write
   pull-requests: write
   issues: read
+  actions: write
 
 concurrency:
-  group: openhands-issue-${{ github.event.issue.number || inputs.issue_number }}
+  group: openhands-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
+  cancel-agent:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'cancel'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel selected OpenHands run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::run_id phải là số."
+            exit 1
+          fi
+          workflow_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/openhands-issue-agent.yml" --jq '.id')"
+          target_workflow_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.workflow_id')"
+          if [[ "$target_workflow_id" != "$workflow_id" ]]; then
+            echo "::error::Run ID không thuộc workflow OpenHands Issue Agent này."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/cancel"
+          echo "Đã gửi yêu cầu hủy Run #$RUN_ID."
+
   coding-agent:
     if: >-
-      github.event_name != 'issue_comment' ||
-      (github.event.issue.pull_request == null &&
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request == null &&
        github.event.comment.body == '/openrouter' &&
        (github.event.comment.author_association == 'OWNER' ||
-        github.event.comment.author_association == 'MEMBER'))
+        github.event.comment.author_association == 'MEMBER')) ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.action != 'cancel' &&
+       inputs.issue_number != '')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:

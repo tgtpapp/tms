@@ -15,12 +15,12 @@ const STAFF = [{ id: 's1', full_name: 'Ngô Huỳnh Anh', position: 'lai_xe' }, 
 const T = (id, route_id, direction, hm, vehicle_id, status = 'mo', cancel_reason = null) =>
   ({ id, route_id, direction, depart_at: `2026-12-05T${hm}:00+07:00`, arrive_at: new Date(Date.parse(`2026-12-05T${hm}:00+07:00`) + 7200000).toISOString(), vehicle_id, status, cancel_reason });
 
-function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false }) {
+function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, routes = ROUTES }) {
   const calls = [];
   return {
     calls,
     async select(table, cols, eq) {
-      if (table === 'routes') return ROUTES;
+      if (table === 'routes') return routes;
       if (table === 'trips') return trips;
       if (table === 'vehicles') return VEHS;
       if (table === 'staff_members') return STAFF;
@@ -237,4 +237,21 @@ console.log('Đạt 13/13 ca (import)');
   assert.equal(callsOf(db, 'cancel_trip').length, 0);
   assert.ok(r.loi.length > 0);
   console.log('ok - U: lỗi ghi lịch thì giữ chuyến cũ, không hủy một nửa');
+}
+
+
+// V. Hai chuyến TMS trùng tuyến/giờ: dừng trước mọi RPC, không tự chọn một bản ghi.
+{
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v1'), T('t6-dup', 'r1', 'di', '06:00', 'v2')] });
+  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /TMS có nhiều chuyến trùng giờ/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - V: chặn TMS có chuyến trùng giờ');
+}
+
+// W. Tên tuyến khớp nhiều cấu hình tuyến trong TMS: dừng trước mọi RPC.
+{
+  const db = makeDb({ trips: [], routes: [...ROUTES, { id: 'r3', name: 'Biên Hòa - Vũng Tàu', name_ve: null }] });
+  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /khớp nhiều tuyến\/chiều/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - W: chặn tên tuyến mơ hồ');
 }

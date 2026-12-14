@@ -158,7 +158,7 @@ begin
     where not exists (
       select 1 from public.trips t
       where t.id = id and t.tenant_id = v_tid
-        and t.service_date = p_service_date and t.status = 'huy' and t.departed_at is null
+        and t.service_date = p_service_date and t.status = 'huy'
     )
   ) then
     raise exception 'Có chuyến mở lại không thuộc ngày yêu cầu hoặc không ở trạng thái đã hủy' using errcode = 'P0002';
@@ -181,7 +181,7 @@ begin
   perform 1
   from public.seat_inventory s
   where s.tenant_id = v_tid
-    and s.trip_id = any(v_reopen || v_cancel)
+    and s.trip_id = any(v_cancel)
     and s.status in ('giu', 'dat', 'da_tt')
   for update;
 
@@ -190,7 +190,7 @@ begin
     select 1
     from public.seat_inventory s
     where s.tenant_id = v_tid
-      and s.trip_id = any(v_reopen || v_cancel)
+      and s.trip_id = any(v_cancel)
       and s.status in ('giu', 'dat', 'da_tt')
   ) then
     raise exception 'Có chuyến đang có vé giữ/chờ/đã thanh toán; dừng toàn bộ ngày để bảo toàn vé' using errcode = '23514';
@@ -207,7 +207,7 @@ begin
          where t.id = (e ->> 'trip_id')::uuid
            and t.tenant_id = v_tid and t.service_date = p_service_date
            and (t.status = 'mo' or t.id = any(v_reopen))
-           and (t.departed_at is null or t.edit_unlocked_at is not null)
+
        )
   ) then
     raise exception 'Dòng xếp xe/lái chứa chuyến không thuộc đúng ngày hoặc không hợp lệ' using errcode = 'P0002';
@@ -224,36 +224,8 @@ begin
   ) then
     raise exception 'Một chuyến không thể vừa xếp xe/lái vừa bị hủy trong cùng lượt đồng bộ' using errcode = '22023';
   end if;
-  -- Kiểm tra lại trong DB sau khi đã khóa chuyến: preflight phía client có thể đã cũ.
-  -- Không cho đổi/clear xe nếu chuyến đã có vé còn hiệu lực.
-  perform 1
-  from public.seat_inventory s
-  where s.tenant_id = v_tid
-    and s.status in ('giu', 'dat', 'da_tt')
-    and exists (
-      select 1
-      from jsonb_array_elements(v_rows) e
-      join public.trips t on t.id = (e ->> 'trip_id')::uuid
-      where t.id = s.trip_id
-        and (nullif(e ->> 'vehicle_id', '')::uuid is distinct from t.vehicle_id)
-    )
-  for update;
-
-  if exists (
-    select 1
-    from public.seat_inventory s
-    where s.tenant_id = v_tid
-      and s.status in ('giu', 'dat', 'da_tt')
-      and exists (
-        select 1
-        from jsonb_array_elements(v_rows) e
-        join public.trips t on t.id = (e ->> 'trip_id')::uuid
-        where t.id = s.trip_id
-          and (nullif(e ->> 'vehicle_id', '')::uuid is distinct from t.vehicle_id)
-      )
-  ) then
-    raise exception 'Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán; bảo toàn vé và sơ đồ ghế' using errcode = '23514';
-  end if;
+  -- Không cập nhật hoặc xóa seat_inventory tại đây. Vé và trạng thái thanh toán được bảo toàn;
+  -- VeXeRe vẫn được quyền cập nhật phân công của chuyến trong transaction đồng bộ.
 
 
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.

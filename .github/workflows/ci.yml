@@ -75,6 +75,14 @@ jobs:
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
+      - name: Build shared VeXeRe extension bundle (temporary)
+        working-directory: web
+        run: npm run build:ext
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vexere-tab-import-generated
+          path: extension/vexere-tab-reader/lib/tabImport.js
+          retention-days: 3
       - name: Typecheck + build
         working-directory: web
         run: npm run check

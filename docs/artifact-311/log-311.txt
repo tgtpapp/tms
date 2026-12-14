@@ -1,0 +1,25 @@
+# Log bằng chứng #311 vòng 3 — backend thật (PostgreSQL 16 + @supabase/lite)
+
+## Môi trường
+- PostgreSQL 16.2 cluster /tmp/pgdata, DB tms_e2e
+- Auth/PostgREST: @supabase/lite 0.11.0 tại http://127.0.0.1:54321 (proxy CORS 54322)
+- Web: vite preview 4173, build thật từ /tmp/repo311/web
+- Chromium 158.0.8127.0 (Playwright)
+
+## Migration
+- 245/245 file supabase/migrations nạp thành công, 0 lỗi
+- 108 bảng public, 155 function schema app, 183 RLS policy, 102 permission seed
+
+## Responsive + Light/Dark (sau khi đăng nhập thật)
+- classic / light / mobile: doc=390 vw=390 tràn=không premiumCSS=không nav=true
+- classic / light / tablet: doc=820 vw=820 tràn=không premiumCSS=không nav=true
+- classic / light / desktop: doc=1366 vw=1366 tràn=không premiumCSS=không nav=true
+- classic / dark / mobile: doc=390 vw=390 tràn=không premiumCSS=không nav=true
+- classic / dark / tablet: doc=820 vw=820 tràn=không premiumCSS=không nav=true
+- classic / dark / desktop: doc=1366 vw=1366 tràn=không premiumCSS=không nav=true
+- premium / light / mobile: doc=390 vw=390 tràn=không premiumCSS=áp nav=true
+- premium / light / tablet: doc=820 vw=820 tràn=không premiumCSS=áp nav=true
+- premium / light / desktop: doc=1366 vw=1366 tràn=không premiumCSS=áp nav=true
+- premium / dark / mobile: doc=390 vw=390 tràn=không premiumCSS=áp nav=true
+- premium / dark / tablet: doc=820 vw=820 tràn=không premiumCSS=áp nav=true
+- premium / dark / desktop: doc=1366 vw=1366 tràn=không premiumCSS=áp nav=true

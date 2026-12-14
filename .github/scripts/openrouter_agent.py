@@ -6,6 +6,7 @@ The OpenRouter key is removed from the environment before any agent tool execute
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -106,6 +107,26 @@ def git_nul_paths(*args: str) -> list[str]:
     return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
 
 
+def cleanup_generated_artifacts(repo_root: Path) -> None:
+    """Remove only transient files created by the runner/agent before diff validation."""
+    controller_checkout = repo_root / ".openhands-controller"
+    if controller_checkout.exists():
+        shutil.rmtree(controller_checkout)
+
+    excluded_dirs = {".git", "node_modules", ".venv", "venv", "dist", "build"}
+    for current, dirs, files in os.walk(repo_root):
+        dirs[:] = [name for name in dirs if name not in excluded_dirs]
+        if "__pycache__" in dirs:
+            shutil.rmtree(Path(current) / "__pycache__", ignore_errors=True)
+            dirs.remove("__pycache__")
+        for name in files:
+            if name.endswith((".pyc", ".pyo")):
+                try:
+                    (Path(current) / name).unlink()
+                except FileNotFoundError:
+                    pass
+
+
 def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
     from openhands.sdk import Agent, Conversation, LLM, Tool
     from openhands.tools.file_editor import FileEditorTool
@@ -115,10 +136,12 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
     llm = LLM(model=model, api_key=api_key, base_url="https://openrouter.ai/api/v1")
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
 
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    sys.dont_write_bytecode = True
     os.environ.pop("OPENROUTER_API_KEY", None)
     os.environ.pop("GITHUB_TOKEN", None)
     os.environ.pop("GH_TOKEN", None)
-    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=35)
+    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=60)
     try:
         conversation.send_message(build_task(task))
         conversation.run()
@@ -145,6 +168,7 @@ def main() -> int:
 
     git("checkout", "-b", branch)
     run_agent(repo_root, task, api_key, model)
+    cleanup_generated_artifacts(repo_root)
 
     status_result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z"],

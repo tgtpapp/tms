@@ -141,7 +141,8 @@ test('D1. Lưu rồi đọc lại nháp: dữ liệu nguyên vẹn', () => {
 test('D2. Khóa nháp tách theo biểu mẫu + người dùng (không lẫn dữ liệu)', () => {
   assert.equal(draftKey('ban-ve', 'u1'), 'tms.nhap.ban-ve:u1');
   assert.notEqual(draftKey('ban-ve', 'u1'), draftKey('ban-ve', 'u2'));
-  assert.equal(draftKey('ban-ve', ''), 'tms.nhap.ban-ve:khach');
+  assert.throws(() => draftKey('ban-ve', ''), /thiếu định danh người dùng/);
+  assert.throws(() => draftKey('', 'u1'), /thiếu mã biểu mẫu/);
 });
 
 test('D3. Khôi phục sau khi "đóng app" (kho mới đọc lại từ chuỗi đã lưu)', () => {
@@ -250,7 +251,9 @@ test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', ()
   assert.equal(saveDraft(store, 'jwt', { form: { ghiChu: jwt } }, 10), null);
   assert.equal(saveDraft(store, 'supa', [{ config: { key: supaKey } }], 11), null);
   assert.equal(saveDraft(store, 'password', { account: { password: 'Matkhau123' } }, 12), null);
-  assert.deepEqual(store.dump(), {});
+  assert.equal(saveDraft(store, 'access-token', { accessToken: jwt }, 13), null);
+  assert.notEqual(saveDraft(store, 'token-number', { token_number: 'VE-12345', secretariat_note: 'ghi chú hành chính' }, 14), null);
+  assert.deepEqual(Object.keys(store.dump()), ['token-number']);
 });
 
 test('G2. Nội dung nghiệp vụ bình thường không bị coi là bí mật', () => {

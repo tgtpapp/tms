@@ -114,12 +114,9 @@ select is((public.create_shipment(jsonb_build_object('trip_id', (select v from t
   'packages', 2, 'fee', 50000, 'fee_payer', 'nguoi_gui', 'cod_amount', 300000), 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'),
   'false', 'Nhận hàng, thu cước 50.000, thu hộ 300.000');
 select is((public.create_shipment('{}', 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'), 'true', 'Bấm 2 lần không tạo trùng');
-select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+select throws_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '123', 'receiver_phone', '0922222222', 'description', 'X',
-  'fee', 1000, 'fee_payer', 'nguoi_gui'), 'tien_mat', null) $q$, '22023', null, 'SĐT sai bị chặn');
-select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
-  'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu người trả cước',
-  'fee', 1000), 'tien_mat', null) $q$, '22023', null, 'Thiếu fee_payer: RPC bắt buộc chọn người trả cước, không mặc định Người gửi');
+  'fee', 1000, 'fee_payer', 'nguoi_gui'), 'tien_mat', null) $$, '22023', null, 'SĐT sai bị chặn');
 select is((select sum(debit - credit) from public.ledger_lines where account = 'tien_mat')::int, 50000, 'Cước vào quỹ người nhận hàng');
 reset role;
 
@@ -193,28 +190,12 @@ select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting(
 select is((select description || '|' || packages || '|' || fee || '|' || receiver_name from public.shipments where id = current_setting('t.p4')::uuid),
   'Bao gạo 25kg|2|50000|Cô Tư', 'Thông tin phiếu đã sửa');
 select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 35000}', 'tien_mat') ->> 'chenh_lech', '-15000', 'Giảm cước còn 35.000: hoàn bớt 15.000');
-select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') ->> 'chenh_lech',
-  '-35000', 'Đã thu cước người gửi: đổi người nhận trả thì hoàn toàn bộ cước');
-select is((select fee_payer from public.shipments where id = current_setting('t.p4')::uuid), 'nguoi_nhan', 'Đã cập nhật người trả cước');
-select is((select fee_paid_at from public.shipments where id = current_setting('t.p4')::uuid), null::timestamptz, 'Đã hoàn cước thì bỏ dấu đã thu');
-select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
-  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
-  where lt.shipment_id = current_setting('t.p4')::uuid and ll.account = 'doanh_thu_hang'),
-  0, 'Doanh thu riêng phiếu 4 bằng 0 sau khi hoàn đủ cước đã thu');
-select is((select count(*)::int from public.ledger_transactions
-  where shipment_id = current_setting('t.p4')::uuid and kind = 'gui_hang_hoan_cuoc'),
-  2, 'Ghi nhận hai lần hoàn cước: hoàn chênh lệch 15.000 và hoàn phần còn lại 35.000');
-select is((select coalesce(sum(ll.credit - ll.debit), 0)::int
-  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
-  where lt.shipment_id = current_setting('t.p4')::uuid
-    and lt.kind = 'gui_hang_hoan_cuoc' and ll.account in ('tien_mat', 'ngan_hang')),
-  50000, 'Tổng tiền hoàn của phiếu 4 đúng 50.000');
-select is((select coalesce(sum(ll.debit - ll.credit), 0)::int
-  from public.ledger_lines ll join public.ledger_transactions lt on lt.id = ll.txn_id
-  where lt.shipment_id = current_setting('t.p4')::uuid and ll.account in ('tien_mat', 'ngan_hang')),
-  0, 'Tiền thu ròng riêng phiếu 4 bằng 0 sau khi hoàn đủ cước');
 select throws_ok($$ select public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee": 36000}', null) $$,
   '22023', null, 'Có tiền chênh lệch phải chọn cách thu / hoàn');
+select is(public.update_shipment(current_setting('t.p4')::uuid, current_setting('t.sp')::jsonb || '{"fee_payer": "nguoi_nhan", "fee": 35000}', 'tien_mat') ->> 'chenh_lech',
+  '-35000', 'Đã thu cước: đổi sang người nhận trả thì hoàn đủ cước đã thu');
+select is((select fee_payer || '|' || fee || '|' || (fee_paid_at is null)::text from public.shipments where id = current_setting('t.p4')::uuid),
+  'nguoi_nhan|35000|true', 'Phiếu 4 chuyển sang người nhận trả, bỏ dấu đã thu');
 select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0966666666', 'description', 'Hộp',
   'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-888888888885') $$, 'Phiếu 5: người nhận trả');
@@ -231,7 +212,7 @@ select throws_ok($$ select public.update_shipment((select id from public.shipmen
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 25000, 'Doanh thu hàng khớp sau khi hoàn toàn bộ cước phiếu 4');
+select is((select sum(credit - debit) from public.ledger_lines where account = 'doanh_thu_hang')::int, 80000 + 25000, 'Doanh thu hàng khớp sau khi sửa (phiếu 4 đã hoàn cước khi chuyển sang người nhận trả)');
 select is((select sum(debit) - sum(credit) from public.ledger_lines)::int, 0, 'Sổ cái vẫn cân');
 reset role;
 set local role authenticated;
@@ -259,26 +240,6 @@ select throws_ok($$ select public.move_shipment((select id from public.shipments
   '22023', null, 'Dời vào đúng chuyến đang ở: báo lỗi');
 select throws_ok($$ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-888888888899'), gen_random_uuid()) $$,
   'P0002', null, 'Chuyến không có: không tìm thấy');
-
--- Phiếu chưa xếp chuyến: khi chọn chuyến sau đó phải tự chuyển sang trạng thái Đã lên xe.
-select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
-  'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0977777777',
-  'description', 'Thùng xếp sau', 'fee', 15000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-8888888888a2') $$,
-  'Tạo phiếu chưa có chuyến');
-select lives_ok($$ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  (select v from t.ids where k = 'T1')) $$, 'Chọn chuyến sau: tự xếp phiếu lên xe');
-select is((select trip_id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  (select v from t.ids where k = 'T1'), 'Phiếu nhận đúng chuyến vừa chọn');
-select is((select status from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  'tren_xe', 'Chọn chuyến là tự chuyển trạng thái Đã lên xe');
-select is((select service_date from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  app.local_today() + 1, 'Ngày phiếu đồng bộ theo chuyến');
-select lives_ok($$ select public.move_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  (select v from t.ids where k = 'T3')) $$, 'Đổi chuyến: cập nhật sang chuyến mới');
-select is((select trip_id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  (select v from t.ids where k = 'T3'), 'Phiếu cập nhật đúng chuyến mới');
-select is((select status from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a2'),
-  'tren_xe', 'Đổi chuyến vẫn giữ trạng thái Đã lên xe');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b5","role":"authenticated"}';

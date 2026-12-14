@@ -10,8 +10,8 @@ import { verifyGeminiKey } from '../lib/aiChat';
 type ConnectionStatus = { connected: boolean; model?: string; connected_at?: string };
 
 const MODELS: [string, string][] = [
-  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
-  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
+  ['gemini-2.5-flash', 'Gemini 2.5 Flash'],
+  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite'],
 ];
 
 export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: boolean; canView?: boolean }) {
@@ -56,7 +56,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
   }
 
   async function disconnect() {
-    if (!canEdit || !window.confirm('Ngắt kết nối Gemini của nhà xe này? Sau khi ngắt, Hỏi AI sẽ tạm ngừng cho đến khi nhà xe kết nối lại API Key riêng.')) return;
+    if (!canEdit || !window.confirm('Ngắt kết nối Gemini của nhà xe này? Hỏi AI sẽ dùng lại khóa chung nếu máy chủ có cấu hình.')) return;
     setBusy(true);
     const { error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'disconnect', p_api_key: null, p_model: model });
     setBusy(false);
@@ -86,7 +86,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
         <label>Gemini API Key
           <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey}
             onChange={(e) => setApiKey(e.target.value)} disabled={!canEdit || busy}
-            placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza… hoặc AQ.…'} />
+            placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza…'} />
         </label>
         <label>Model dùng cho Hỏi AI
           <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy}>

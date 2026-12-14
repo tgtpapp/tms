@@ -297,9 +297,7 @@ export async function runAiChat(
 ): Promise<ChatResult> {
   const providers = resolveChatProviders(env);
   if (!providers.length) {
-    throw new ReaderError(503, env.tenantKeyOnly
-      ? 'Nhà xe chưa kết nối Gemini API Key riêng.'
-      : 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).');
+    throw new ReaderError(503, 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).');
   }
 
   const rawTimeout = Number(env.timeoutMs ?? 0) || 30_000;
@@ -370,9 +368,9 @@ export async function verifyGeminiKey(
 ): Promise<{ ok: true; model: string }> {
   if (!opts.hasSettingsEdit) throw new ReaderError(403, 'Cần quyền “Sửa cấu hình nhà xe” để kiểm tra API Key.');
   const key = apiKey.trim();
-  const m = /^gemini-[0-9A-Za-z.-]{1,80}$/.test(model) ? model : 'gemini-3.8-flash';
-  if (key.length > 256 || !/^(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z_-]{16,})$/.test(key)) {
-    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng hoặc vượt quá 256 ký tự.');
+  const m = /^gemini-[0-9A-Za-z.-]{1,80}$/.test(model) ? model : 'gemini-2.5-flash';
+  if (!/^AIza[0-9A-Za-z_-]{16,}$/.test(key)) {
+    throw new ReaderError(400, 'Khóa Gemini không đúng định dạng (bắt đầu bằng AIza…).');
   }
   if (!opts.rateAllowed) throw new ReaderError(429, 'Bạn kiểm tra hơi nhanh, vui lòng chờ khoảng 1 phút rồi thử lại.');
   const fetchFn = opts.fetchFn ?? fetch;

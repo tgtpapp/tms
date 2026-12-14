@@ -1,0 +1,455 @@
+
+> tms-web@0.1.0 check
+> node scripts/check-icons.mjs && npm run typecheck && npm run test:unit && npm run build && npm run build:ext -- --check && npm run build:zip -- --check
+
+Biểu tượng: 32 cái, đều có trong Uicons (3586).
+
+> tms-web@0.1.0 typecheck
+> tsc --noEmit
+
+
+> tms-web@0.1.0 test:unit
+> node --test tests/unit/figures.test.ts tests/unit/adminMenu.test.ts tests/unit/lunar.test.ts tests/unit/bannerPick.test.ts tests/unit/bannerInfo.test.ts tests/unit/bannerAi.test.ts tests/unit/bannerDesign.test.ts tests/unit/bannerProvider.test.ts tests/unit/canvasPhotoLibrary.test.ts
+
+TAP version 13
+# Subtest: groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm
+ok 1 - groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm
+  ---
+  duration_ms: 1.33852
+  type: 'test'
+  ...
+# Subtest: groupMenu: đúng bảng phân nhóm cố định; mục ngoài bảng vào "Khác" cuối
+ok 2 - groupMenu: đúng bảng phân nhóm cố định; mục ngoài bảng vào "Khác" cuối
+  ---
+  duration_ms: 0.383877
+  type: 'test'
+  ...
+# Subtest: groupMenu: không hiện nhóm rỗng
+ok 3 - groupMenu: không hiện nhóm rỗng
+  ---
+  duration_ms: 0.129311
+  type: 'test'
+  ...
+# Subtest: groupMenu: mục không thuộc nhóm nào vào "Khác", không mất mục
+ok 4 - groupMenu: mục không thuộc nhóm nào vào "Khác", không mất mục
+  ---
+  duration_ms: 0.111763
+  type: 'test'
+  ...
+# Subtest: groupMenu: tổng số mục giữ nguyên sau khi gom
+ok 5 - groupMenu: tổng số mục giữ nguyên sau khi gom
+  ---
+  duration_ms: 0.14918
+  type: 'test'
+  ...
+# Subtest: roleBadge: ưu tiên ADMIN > QUẢN LÝ > LÁI XE > NHÂN VIÊN
+ok 6 - roleBadge: ưu tiên ADMIN > QUẢN LÝ > LÁI XE > NHÂN VIÊN
+  ---
+  duration_ms: 0.115237
+  type: 'test'
+  ...
+# Subtest: frequentItems: xếp theo lượt mở, bổ sung mặc định, chỉ mục đang hiện, tối đa 4
+ok 7 - frequentItems: xếp theo lượt mở, bổ sung mặc định, chỉ mục đang hiện, tối đa 4
+  ---
+  duration_ms: 0.310752
+  type: 'test'
+  ...
+# Subtest: groupMenu: có mục thường dùng thì nhóm "Thường dùng" đứng đầu, không có thì không thêm
+ok 8 - groupMenu: có mục thường dùng thì nhóm "Thường dùng" đứng đầu, không có thì không thêm
+  ---
+  duration_ms: 0.17818
+  type: 'test'
+  ...
+# Subtest: bottomTabs: Menu luôn có; tab khác chỉ khi có quyền
+ok 9 - bottomTabs: Menu luôn có; tab khác chỉ khi có quyền
+  ---
+  duration_ms: 0.309805
+  type: 'test'
+  ...
+# Subtest: aiToRetire: giữ 10 ảnh AI mới nhất, gỡ phần cũ hơn; bỏ qua ảnh tải lên và ảnh đã gỡ
+ok 10 - aiToRetire: giữ 10 ảnh AI mới nhất, gỡ phần cũ hơn; bỏ qua ảnh tải lên và ảnh đã gỡ
+  ---
+  duration_ms: 1.208386
+  type: 'test'
+  ...
+# Subtest: aiToRetire: chưa đủ 10 ảnh thì không gỡ gì
+ok 11 - aiToRetire: chưa đủ 10 ảnh thì không gỡ gì
+  ---
+  duration_ms: 0.139764
+  type: 'test'
+  ...
+# Subtest: budgetLeft: không âm, theo hạn mức
+ok 12 - budgetLeft: không âm, theo hạn mức
+  ---
+  duration_ms: 0.149809
+  type: 'test'
+  ...
+# Subtest: shouldRunCron: chạy khi chưa có lần nào hoặc đã quá 20 giờ
+ok 13 - shouldRunCron: chạy khi chưa có lần nào hoặc đã quá 20 giờ
+  ---
+  duration_ms: 0.121306
+  type: 'test'
+  ...
+# Subtest: nextSlot: sau ảnh gốc và sau slot lớn nhất
+ok 14 - nextSlot: sau ảnh gốc và sau slot lớn nhất
+  ---
+  duration_ms: 0.158684
+  type: 'test'
+  ...
+# Subtest: vnMonthStartIso: đầu tháng theo giờ Việt Nam
+ok 15 - vnMonthStartIso: đầu tháng theo giờ Việt Nam
+  ---
+  duration_ms: 0.26321
+  type: 'test'
+  ...
+# Subtest: autoTemplate: 7 ngày liên tiếp không trùng mẫu nào
+ok 16 - autoTemplate: 7 ngày liên tiếp không trùng mẫu nào
+  ---
+  duration_ms: 1426.936415
+  type: 'test'
+  ...
+# Subtest: autoTemplate: hai ngày liền nhau không trùng mẫu
+ok 17 - autoTemplate: hai ngày liền nhau không trùng mẫu
+  ---
+  duration_ms: 429.193858
+  type: 'test'
+  ...
+# Subtest: autoTemplate và autoPalette: cùng ngày cho cùng kết quả
+ok 18 - autoTemplate và autoPalette: cùng ngày cho cùng kết quả
+  ---
+  duration_ms: 2.276559
+  type: 'test'
+  ...
+# Subtest: buildBannerInfoData: nhóm đội xe theo loại, không dùng số liệu giả
+ok 19 - buildBannerInfoData: nhóm đội xe theo loại, không dùng số liệu giả
+  ---
+  duration_ms: 1.361344
+  type: 'test'
+  ...
+# Subtest: buildBannerInfoData: chỉ đếm lịch đang hiệu lực đúng thứ trong ngày Việt Nam
+ok 20 - buildBannerInfoData: chỉ đếm lịch đang hiệu lực đúng thứ trong ngày Việt Nam
+  ---
+  duration_ms: 0.319948
+  type: 'test'
+  ...
+# Subtest: buildBannerInfoData: route không có lịch vẫn xuất hiện và dữ liệu rỗng an toàn
+ok 21 - buildBannerInfoData: route không có lịch vẫn xuất hiện và dữ liệu rỗng an toàn
+  ---
+  duration_ms: 0.188344
+  type: 'test'
+  ...
+# Subtest: pickDaily: đủ 5 ảnh, không trùng, nằm trong kho gốc
+ok 22 - pickDaily: đủ 5 ảnh, không trùng, nằm trong kho gốc
+  ---
+  duration_ms: 5.014734
+  type: 'test'
+  ...
+# Subtest: pickDaily: ngày liền kề không dùng chung ảnh (còn đủ kho)
+ok 23 - pickDaily: ngày liền kề không dùng chung ảnh (còn đủ kho)
+  ---
+  duration_ms: 1.400904
+  type: 'test'
+  ...
+# Subtest: pickDaily: đổi số ảnh 3–10, vẫn không trùng trong ngày
+ok 24 - pickDaily: đổi số ảnh 3–10, vẫn không trùng trong ngày
+  ---
+  duration_ms: 4.249209
+  type: 'test'
+  ...
+# Subtest: pickDaily: chỉ chọn trong kho đang bật (có ảnh tải lên, có ảnh gốc bị tắt)
+ok 25 - pickDaily: chỉ chọn trong kho đang bật (có ảnh tải lên, có ảnh gốc bị tắt)
+  ---
+  duration_ms: 1.08012
+  type: 'test'
+  ...
+# Subtest: pickDaily: kho nhỏ hơn số ảnh/ngày thì lấy hết kho
+ok 26 - pickDaily: kho nhỏ hơn số ảnh/ngày thì lấy hết kho
+  ---
+  duration_ms: 0.905232
+  type: 'test'
+  ...
+# Subtest: activeSlots: ảnh gốc bật mặc định, tắt được, ảnh tải lên thêm vào và xóa mềm được
+ok 27 - activeSlots: ảnh gốc bật mặc định, tắt được, ảnh tải lên thêm vào và xóa mềm được
+  ---
+  duration_ms: 0.241735
+  type: 'test'
+  ...
+# Subtest: clampPerDay: kẹp 3–10, mặc định 5 khi không hợp lệ
+ok 28 - clampPerDay: kẹp 3–10, mặc định 5 khi không hợp lệ
+  ---
+  duration_ms: 0.104651
+  type: 'test'
+  ...
+# Subtest: previousDay và bannerSrc
+ok 29 - previousDay và bannerSrc
+  ---
+  duration_ms: 0.165422
+  type: 'test'
+  ...
+# Subtest: extractCfImage: đọc cả dạng REST (result.image) và dạng binding (image)
+ok 30 - extractCfImage: đọc cả dạng REST (result.image) và dạng binding (image)
+  ---
+  duration_ms: 0.949819
+  type: 'test'
+  ...
+# Subtest: base64ToBytes: giải mã đúng byte JPEG
+ok 31 - base64ToBytes: giải mã đúng byte JPEG
+  ---
+  duration_ms: 0.626681
+  type: 'test'
+  ...
+# Subtest: cloudflareUrl: đúng đường dẫn model theo tài khoản
+ok 32 - cloudflareUrl: đúng đường dẫn model theo tài khoản
+  ---
+  duration_ms: 0.108749
+  type: 'test'
+  ...
+# Subtest: generate: gửi Bearer token, trả ảnh thật; thiếu cấu hình thì không gọi mạng
+ok 33 - generate: gửi Bearer token, trả ảnh thật; thiếu cấu hình thì không gọi mạng
+  ---
+  duration_ms: 21.480239
+  type: 'test'
+  ...
+# Subtest: generate: lỗi HTTP được báo, không trả ảnh giả
+ok 34 - generate: lỗi HTTP được báo, không trả ảnh giả
+  ---
+  duration_ms: 0.248416
+  type: 'test'
+  ...
+# Subtest: mở thư viện: hiển thị đúng ảnh của nhà xe và giữ thứ tự mới nhất trước
+ok 35 - mở thư viện: hiển thị đúng ảnh của nhà xe và giữ thứ tự mới nhất trước
+  ---
+  duration_ms: 1.555905
+  type: 'test'
+  ...
+# Subtest: cách ly nhà xe: ảnh của nhà xe khác không bao giờ hiện trong hộp chọn
+ok 36 - cách ly nhà xe: ảnh của nhà xe khác không bao giờ hiện trong hộp chọn
+  ---
+  duration_ms: 0.219959
+  type: 'test'
+  ...
+# Subtest: dữ liệu rỗng: báo đúng câu, không có ảnh nào để chọn
+ok 37 - dữ liệu rỗng: báo đúng câu, không có ảnh nào để chọn
+  ---
+  duration_ms: 0.285433
+  type: 'test'
+  ...
+# Subtest: liên kết xem ảnh hết hạn: nhận diện mã 400/401/403/404 và báo đúng câu
+ok 38 - liên kết xem ảnh hết hạn: nhận diện mã 400/401/403/404 và báo đúng câu
+  ---
+  duration_ms: 0.220637
+  type: 'test'
+  ...
+# Subtest: tải ảnh thất bại hoặc ảnh không hợp lệ: báo lỗi rõ, không chèn vào Canvas
+ok 39 - tải ảnh thất bại hoặc ảnh không hợp lệ: báo lỗi rõ, không chèn vào Canvas
+  ---
+  duration_ms: 23.784018
+  type: 'test'
+  ...
+# Subtest: MIME thực tế của response/Blob thắng metadata; PDF giả PNG phải bị từ chối
+ok 40 - MIME thực tế của response/Blob thắng metadata; PDF giả PNG phải bị từ chối
+  ---
+  duration_ms: 0.799431
+  type: 'test'
+  ...
+# Subtest: chọn ảnh thành công: tải về đúng bytes, tạo tệp đúng tên/kiểu và sẵn sàng chèn vào Canvas
+ok 41 - chọn ảnh thành công: tải về đúng bytes, tạo tệp đúng tên/kiểu và sẵn sàng chèn vào Canvas
+  ---
+  duration_ms: 0.689591
+  type: 'test'
+  ...
+# Subtest: vượt 12 MiB bị chặn ở cả tệp từ máy và ảnh tải từ thư viện
+ok 42 - vượt 12 MiB bị chặn ở cả tệp từ máy và ảnh tải từ thư viện
+  ---
+  duration_ms: 0.23024
+  type: 'test'
+  ...
+# Subtest: hằng số dùng chung đúng quy định của bucket riêng tư
+ok 43 - hằng số dùng chung đúng quy định của bucket riêng tư
+  ---
+  duration_ms: 0.249759
+  type: 'test'
+  ...
+# Subtest: BannerCanvasStudio dùng logic dùng chung và vẫn vẽ ảnh lên canvas
+ok 44 - BannerCanvasStudio dùng logic dùng chung và vẫn vẽ ảnh lên canvas
+  ---
+  duration_ms: 0.91316
+  type: 'test'
+  ...
+# Subtest: tên ảnh được giữ nguyên khi tải lên (không xoá nhầm chữ trong tên)
+ok 45 - tên ảnh được giữ nguyên khi tải lên (không xoá nhầm chữ trong tên)
+  ---
+  duration_ms: 0.515855
+  type: 'test'
+  ...
+# Subtest: toNumber: ô trống và null về 0
+ok 46 - toNumber: ô trống và null về 0
+  ---
+  duration_ms: 0.934316
+  type: 'test'
+  ...
+# Subtest: toNumber: số và chuỗi kiểu Việt Nam
+ok 47 - toNumber: số và chuỗi kiểu Việt Nam
+  ---
+  duration_ms: 0.301547
+  type: 'test'
+  ...
+# Subtest: toNumber: giá trị không đọc được là null, không phải 0
+ok 48 - toNumber: giá trị không đọc được là null, không phải 0
+  ---
+  duration_ms: 0.117484
+  type: 'test'
+  ...
+# Subtest: sumBy: cộng đúng, đếm dòng và dòng lỗi riêng
+ok 49 - sumBy: cộng đúng, đếm dòng và dòng lỗi riêng
+  ---
+  duration_ms: 0.715829
+  type: 'test'
+  ...
+# Subtest: sumBy: danh sách rỗng
+ok 50 - sumBy: danh sách rỗng
+  ---
+  duration_ms: 0.116337
+  type: 'test'
+  ...
+# Subtest: sumBy: số âm (hoàn tiền) được trừ đúng
+ok 51 - sumBy: số âm (hoàn tiền) được trừ đúng
+  ---
+  duration_ms: 0.176611
+  type: 'test'
+  ...
+# Subtest: reconcile: khớp
+ok 52 - reconcile: khớp
+  ---
+  duration_ms: 0.26012
+  type: 'test'
+  ...
+# Subtest: reconcile: không khớp đầu vào và đầu ra
+ok 53 - reconcile: không khớp đầu vào và đầu ra
+  ---
+  duration_ms: 0.100793
+  type: 'test'
+  ...
+# Subtest: reconcile: số âm hoặc không nguyên là lỗi
+ok 54 - reconcile: số âm hoặc không nguyên là lỗi
+  ---
+  duration_ms: 0.284531
+  type: 'test'
+  ...
+# Subtest: formatVnd chỉ định dạng
+ok 55 - formatVnd chỉ định dạng
+  ---
+  duration_ms: 10.655752
+  type: 'test'
+  ...
+# Subtest: lineAmount: số lượng × đơn giá, chuỗi kiểu VN, lỗi thì null
+ok 56 - lineAmount: số lượng × đơn giá, chuỗi kiểu VN, lỗi thì null
+  ---
+  duration_ms: 0.208726
+  type: 'test'
+  ...
+# Subtest: âm lịch ngắn: 08/12/2026 là ÂL 30/10 Bính Ngọ
+ok 57 - âm lịch ngắn: 08/12/2026 là ÂL 30/10 Bính Ngọ
+  ---
+  duration_ms: 0.991068
+  type: 'test'
+  ...
+# Subtest: âm lịch ngắn cùng nguồn với dòng dài
+ok 58 - âm lịch ngắn cùng nguồn với dòng dài
+  ---
+  duration_ms: 0.281657
+  type: 'test'
+  ...
+1..58
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2726.342332
+
+> tms-web@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 380 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/manifest.webmanifest                        0.92 kB
+dist/_headers                                    1.66 kB
+dist/index.html                                  2.49 kB │ gzip:   0.96 kB
+dist/assets/pdf.worker.min-B5Yc7dP4.mjs      1,327.59 kB
+dist/assets/GioiThieu-Bcy1EVSo.css               5.99 kB │ gzip:   1.65 kB
+dist/assets/styles-CMd7uW3s.css                 90.24 kB │ gzip:  11.80 kB
+dist/assets/index-BQYMz6li.css                 345.02 kB │ gzip:  71.88 kB
+dist/assets/personColor-GK3Yd9Fn.js              0.29 kB │ gzip:   0.25 kB │ map:     0.93 kB
+dist/assets/rowCache-DoE5aKKB.js                 0.61 kB │ gzip:   0.45 kB │ map:     2.64 kB
+dist/assets/SignNameToggle-g5WDGG_A.js           0.65 kB │ gzip:   0.47 kB │ map:     1.87 kB
+dist/assets/figures-Cz4k5dMg.js                  0.68 kB │ gzip:   0.43 kB │ map:     5.04 kB
+dist/assets/DeleteButton-bEhz610G.js             0.81 kB │ gzip:   0.48 kB │ map:     2.59 kB
+dist/assets/zalo-Ch4NF_Ik.js                     0.85 kB │ gzip:   0.47 kB │ map:     2.93 kB
+dist/assets/MonthPicker-D_jw3vgR.js              0.98 kB │ gzip:   0.57 kB │ map:     2.85 kB
+dist/assets/seatNames-Bz_M-cCK.js                1.75 kB │ gzip:   0.89 kB │ map:     7.29 kB
+dist/assets/fuelPhoto-Dz-OJFqb.js                1.84 kB │ gzip:   1.10 kB │ map:     6.54 kB
+dist/assets/Audit-x3RCu6Zq.js                    3.22 kB │ gzip:   1.70 kB │ map:     8.76 kB
+dist/assets/MiniCal-DbM_pADd.js                  4.46 kB │ gzip:   2.20 kB │ map:    15.30 kB
+dist/assets/ThermalInfo-C_vEOOgJ.js              5.39 kB │ gzip:   2.33 kB │ map:    15.26 kB
+dist/assets/Branches-CIHDRFzq.js                 5.57 kB │ gzip:   2.05 kB │ map:    16.30 kB
+dist/assets/scheduleImport-BYfJFy2J.js           5.72 kB │ gzip:   2.79 kB │ map:    19.23 kB
+dist/assets/sheetRead-j6XNT8hr.js                6.03 kB │ gzip:   2.70 kB │ map:    20.60 kB
+dist/assets/legacyImport-s90nWSFs.js             6.31 kB │ gzip:   3.01 kB │ map:    19.65 kB
+dist/assets/Reports-CZTGLTnr.js                  7.01 kB │ gzip:   2.59 kB │ map:    17.93 kB
+dist/assets/Support-CU2uJ67l.js                  7.61 kB │ gzip:   3.01 kB │ map:    21.34 kB
+dist/assets/Transfers-UYiTGX10.js                8.04 kB │ gzip:   2.95 kB │ map:    23.39 kB
+dist/assets/Roles-DPZn_Lg4.js                    8.50 kB │ gzip:   3.51 kB │ map:    24.45 kB
+dist/assets/LiveMap-DDA-x0w-.js                  9.56 kB │ gzip:   4.19 kB │ map:    31.06 kB
+dist/assets/Labor-07TykGr3.js                   10.52 kB │ gzip:   3.69 kB │ map:    27.85 kB
+dist/assets/maintenance-DDkLLp6Y.js             11.17 kB │ gzip:   4.81 kB │ map:    33.57 kB
+dist/assets/Safety-g8FmpzXR.js                  12.41 kB │ gzip:   4.26 kB │ map:    31.79 kB
+dist/assets/Entertainment-XV85esIJ.js           12.99 kB │ gzip:   4.99 kB │ map:    39.77 kB
+dist/assets/voice-Bi-DoKPX.js                   13.28 kB │ gzip:   5.84 kB │ map:    41.64 kB
+dist/assets/hoatCanh-DQ9ymZ1q.js                13.58 kB │ gzip:   5.65 kB │ map:    28.83 kB
+dist/assets/OrderIssue-D-NYzwPO.js              14.01 kB │ gzip:   5.14 kB │ map:    40.72 kB
+dist/assets/Documents-B9IN5JN3.js               14.91 kB │ gzip:   5.86 kB │ map:    48.89 kB
+dist/assets/Users-CFhNt-r-.js                   15.01 kB │ gzip:   5.17 kB │ map:    43.35 kB
+dist/assets/VehicleKm-J9iGJVNh.js               16.05 kB │ gzip:   6.09 kB │ map:    46.05 kB
+dist/assets/Account-Bp1gqDuU.js                 18.74 kB │ gzip:   6.27 kB │ map:    41.69 kB
+dist/assets/WordEditor-OuXaOAr5.js              20.59 kB │ gzip:   8.28 kB │ map:    62.34 kB
+dist/assets/Archive-BDa9YLoE.js                 24.04 kB │ gzip:   7.98 kB │ map:    65.26 kB
+dist/assets/Scan-txBFFCEZ.js                    29.43 kB │ gzip:  10.61 kB │ map:    88.03 kB
+dist/assets/Timesheet-Cjan-0pq.js               32.15 kB │ gzip:  11.74 kB │ map:    92.27 kB
+dist/assets/Docs-ChuIWHv_.js                    37.13 kB │ gzip:  11.94 kB │ map:    81.87 kB
+dist/assets/Fuel-DoGRpoOH.js                    38.90 kB │ gzip:  12.44 kB │ map:   103.85 kB
+dist/assets/readXlsxFileBrowser-BgE-7Rao.js     38.92 kB │ gzip:  10.46 kB │ map:   249.39 kB
+dist/assets/Charters-CFpsgmQi.js                38.94 kB │ gzip:  11.40 kB │ map:    86.71 kB
+dist/assets/Parcels-AcPYYgrt.js                 39.76 kB │ gzip:  11.65 kB │ map:   109.38 kB
+dist/assets/Routes-D8h2KdIu.js                  40.40 kB │ gzip:  11.93 kB │ map:   107.52 kB
+dist/assets/Driver-BYM0HtEt.js                  51.15 kB │ gzip:  17.42 kB │ map:   147.08 kB
+dist/assets/Repairs-Df4DcizU.js                 66.73 kB │ gzip:  20.12 kB │ map:   164.65 kB
+dist/assets/Trips-Qy_qjHqL.js                   70.31 kB │ gzip:  22.46 kB │ map:   208.83 kB
+dist/assets/Vehicles-CebMCkmK.js                78.54 kB │ gzip:  24.63 kB │ map:   201.61 kB
+dist/assets/Sell-CBGIEUbL.js                    86.49 kB │ gzip:  25.69 kB │ map:   227.54 kB
+dist/assets/Staff-DtDAwNU3.js                  120.28 kB │ gzip:  37.00 kB │ map:   326.34 kB
+dist/assets/Settings-B3lMDGud.js               130.33 kB │ gzip:  39.35 kB │ map:   346.70 kB
+dist/assets/GioiThieu-DDu6oz3C.js              293.83 kB │ gzip:  78.73 kB │ map:   870.93 kB
+dist/assets/pdf-DxArWc3e.js                    508.48 kB │ gzip: 155.79 kB │ map: 1,889.26 kB
+dist/assets/index-CrIAQS6H.js                  916.06 kB │ gzip: 288.25 kB │ map: 3,595.90 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 9.48s
+
+> tms-web@0.1.0 build:ext
+> node scripts/build-extension.mjs --check
+
+Bản đóng gói tiện ích khớp mã nguồn.
+
+> tms-web@0.1.0 build:zip
+> node scripts/build-extension-zip.mjs --check
+
+Bản tải tiện ích khớp mã nguồn (1.2.37, 10 tệp, 77 KB).

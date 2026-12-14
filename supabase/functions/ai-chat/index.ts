@@ -2,15 +2,13 @@
 // - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
 // - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
 //   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
-// - Chỉ dùng Gemini API Key riêng của đúng nhà xe, đọc từ Supabase Vault qua RPC service_role; KHÔNG gửi khóa về client.
-// - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
+// - Đọc khóa API từ Supabase Secrets (GEMINI_API_KEY hoặc AI_PROVIDERS mục type "gemini"); KHÔNG gửi khóa về client.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -53,22 +51,33 @@ function readEnv(): ChatEnv {
   };
 }
 
-/** Đọc khóa Gemini riêng của nhà xe từ Vault; mọi lỗi hạ tầng đều fail-closed. */
+/** Đọc khóa Gemini riêng của nhà xe từ Supabase Vault bằng quyền máy chủ.
+ *  Chỉ trả null khi tenant thực sự chưa có bản ghi kết nối; lỗi hạ tầng luôn fail-closed.
+ *  Khóa không bao giờ trả về trình duyệt, không ghi log. */
 async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
-  const secret = await resolveTenantGeminiSecret(SERVICE_KEY, tenantId, async (id) => {
+  if (!SERVICE_KEY) throw new ReaderError(503, 'Máy chủ chưa cấu hình quyền đọc khóa Gemini riêng.');
+  if (!tenantId) throw new ReaderError(503, 'Không xác định được nhà xe để đọc cấu hình Gemini riêng.');
+  try {
     const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
-  });
-  if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
-  return {
-    ...readEnv(),
-    aiProviders: null,
-    geminiApiKey: secret.apiKey,
-    geminiModel: secret.model,
-    geminiBaseUrl: null,
-    allowModelFallback: false,
-    tenantKeyOnly: true,
-  };
+    const { data, error } = await svc.rpc('svc_tenant_gemini_secret', { p_tenant: tenantId });
+    if (error) throw new ReaderError(503, 'Không đọc được cấu hình Gemini riêng của nhà xe.');
+    const row = (Array.isArray(data) ? data[0] : data) as { api_key?: string; model?: string } | null;
+    if (!row) return null; // chưa kết nối: status có thể hiển thị nút kết nối; chat sẽ bị chặn bên dưới.
+    const key = typeof row.api_key === 'string' ? row.api_key.trim() : '';
+    if (!key) throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe đang thiếu hoặc không hợp lệ.');
+    return {
+      ...readEnv(),
+      aiProviders: null,
+      geminiApiKey: key,
+      geminiModel: row.model ? String(row.model) : 'gemini-2.5-flash',
+      geminiBaseUrl: null,
+      allowModelFallback: false,
+      tenantKeyOnly: true,
+    };
+  } catch (error) {
+    if (error instanceof ReaderError) throw error;
+    throw new ReaderError(503, 'Không thể đọc cấu hình Gemini riêng của nhà xe.');
+  }
 }
 
 Deno.serve(async (req) => {
@@ -105,22 +114,12 @@ Deno.serve(async (req) => {
     // Chỉ người có quyền sửa cấu hình nhà xe; khóa không được ghi log, không trả lại trong phản hồi.
     if (body && body.action === 'verify_key') {
       const key = typeof body.apiKey === 'string' ? body.apiKey : '';
-      const model = typeof body.model === 'string' ? body.model : 'gemini-3.8-flash';
+      const model = typeof body.model === 'string' ? body.model : 'gemini-2.5-flash';
       const verified = await verifyGeminiKey(key, model, {
-        hasSettingsEdit: permissions.includes('settings.edit'),
+        hasSettingsEdit: permissionCodes.includes('settings.edit'),
         rateAllowed: allowUser(uData.user.id),
       });
       return json(200, verified);
-    }
-
-    // Trạng thái kết nối chỉ dành cho người được dùng AI hoặc sửa cấu hình của nhà xe.
-    // Không đọc secret Vault cho tài khoản không có quyền truy cập.
-    if (body && body.action === 'status') {
-      if (!canReadTenantGeminiStatus(permissionCodes, permissions)) {
-        throw new ReaderError(403, 'Tài khoản chưa được cấp quyền xem trạng thái Gemini.');
-      }
-    } else if (!permissionCodes.includes('ai.use')) {
-      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
     }
 
     const { data: tenantIdRow, error: tenantIdError } = await userClient.rpc('my_tenant_id');
@@ -141,6 +140,9 @@ Deno.serve(async (req) => {
     }
 
     const input = validateChatBody(body);
+    if (!permissionCodes.includes('ai.use')) {
+      throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng Hỏi AI. Vui lòng liên hệ quản trị viên.');
+    }
     // Hỏi AI chỉ truy vấn dữ liệu bằng JWT người dùng; RLS và quyền module vẫn có hiệu lực.
     // Quyền ai.data.view / ai.analyze phải có ở phạm vi toàn nhà xe; không nâng quyền chi nhánh/phòng vé.
     if (input.mode !== 'messenger') {

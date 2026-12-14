@@ -61,8 +61,9 @@ as $$
 begin
   -- Cấp bù sau khi seed xong: bất kỳ dòng role_permissions nào được chèn cho
   -- owner/admin cũng kéo theo ai.intel.* (idempotent nhờ ON CONFLICT).
-  if new.permission_code = 'report.view'
-     or new.permission_code like 'ai.%' then
+  -- Chỉ kích hoạt từ quyền gốc report.view. Các quyền ai.intel.* do
+  -- chính trigger tạo ra không được kích hoạt trigger lồng lần nữa.
+  if new.permission_code = 'report.view' then
     if exists (select 1 from public.roles r
                 where r.id = new.role_id and r.code in ('owner', 'admin')) then
       insert into public.role_permissions (tenant_id, role_id, permission_code)

@@ -208,38 +208,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     void loadBase();
   }, [loadBase]);
 
-  // Khi chuyến thuộc tenant hiện tại đổi xe, nạp lại dữ liệu để sơ đồ ghế
-  // lấy vehicle_type_id và cấu hình ghế mới. Realtime chỉ lọc được một cột,
-  // vì vậy lọc tenant ở server rồi kiểm tra service_date trong payload.
-  const tripLiveRef = useRef(false);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = (payload?: { new?: Record<string, unknown>; old?: Record<string, unknown> }) => {
-      if (document.hidden) return;
-      const rows = [payload?.new, payload?.old].filter((row) => row && Object.keys(row).length);
-      if (rows.some((row) => row?.service_date) && !rows.some((row) => row?.service_date === day)) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => void loadBase(), 400);
-    };
-    const channel = supabase.channel(`ban-ve-trips-${ctx.tenant_id}-${day}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'trips', filter: `tenant_id=eq.${ctx.tenant_id}`,
-      }, refresh)
-      .subscribe((status) => { tripLiveRef.current = status === 'SUBSCRIBED'; });
-    const fallback = setInterval(() => {
-      if (!document.hidden && !tripLiveRef.current) void loadBase();
-    }, 15000);
-    const visible = () => { if (!document.hidden) void loadBase(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      clearTimeout(timer);
-      clearInterval(fallback);
-      document.removeEventListener('visibilitychange', visible);
-      tripLiveRef.current = false;
-      void supabase.removeChannel(channel);
-    };
-  }, [ctx.tenant_id, day, loadBase]);
-
   /** Điểm dừng theo chiều chạy */
   const orderedStops = useCallback((routeId: string, dir: Dir) => {
     const list = rstops.filter((x) => x.route_id === routeId).sort((a, b) => a.seq - b.seq).map((x) => x.stop_id);
@@ -718,13 +686,6 @@ function TripSell(props: TripSellProps) {
   const bookingDep = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.deposit).total;
   const bookingDue = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.price).total - bookingDep(bid);
   const all = useMemo(() => [...tickets.filter((t) => !t.id.startsWith('q:')), ...queuedTickets(queue, trip.id, stopIds)], [tickets, queue, trip.id, stopIds]);
-  // Vé đã đặt/đã thu tiền/chờ xếp được giữ nguyên khi đổi xe.
-  // Đối chiếu với sơ đồ xe mới để cảnh báo, tuyệt đối không tự đổi hoặc xóa số ghế.
-  const layoutLabels = new Set(seats.map((seat) => seat.label));
-  const incompatibleTickets = trip.vehicle_id && type
-    ? all.filter((ticket) => ['dat', 'da_tt', 'cho_xep'].includes(ticket.status)
-        && !!ticket.seat_label && !layoutLabels.has(ticket.seat_label))
-    : [];
   const waiting = tickets.filter((t) => t.status === 'cho_xep');
   const fareOf = (a: string, b: string) => fares.find((x) => x.from_stop_id === a && x.to_stop_id === b)?.price ?? null;
   // Chặng hiện trong ô chọn: toàn tuyến + chặng có trong Bảng giá vé, theo chiều chạy của chuyến (toàn tuyến đứng đầu)
@@ -852,21 +813,6 @@ function TripSell(props: TripSellProps) {
           );
         })()}
       </section>
-      {incompatibleTickets.length > 0 && (
-        <div className="warn small" role="alert">
-          <strong>⚠ Có {incompatibleTickets.length} vé không tương thích sơ đồ ghế xe mới</strong>
-          <p>Vé cũ vẫn được giữ nguyên, không tự đổi số ghế hoặc hủy vé. Các ghế dưới đây không có trên sơ đồ xe đang xếp; vui lòng kiểm tra và xử lý thủ công trước giờ khởi hành.</p>
-          <ul>
-            {incompatibleTickets.map((ticket) => (
-              <li key={ticket.id}>
-                Ghế <b>{sn(ticket.seat_label)}</b>
-                {ticket.passenger_name ? ` · ${ticket.passenger_name}` : ''}
-                {' · '}{ticket.status === 'dat' ? 'Đặt chỗ' : ticket.status === 'da_tt' ? 'Đã thanh toán' : 'Chờ xếp'}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <section className="card vx-body">
         {(() => {
           const sold = all.filter((t) => t.status !== 'giu');

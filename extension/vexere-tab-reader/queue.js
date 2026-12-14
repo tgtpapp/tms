@@ -296,10 +296,21 @@ async function handle(s, cmd) {
     const result = await readAndImport(s, cmd.hint || 'vexere');
     result.trang_vexere_da_refresh = true;
     result.so_tab_da_refresh = refreshed.lam_moi;
-    await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
-    await log(result.chua_co_lich
-      ? `Lệnh xong: đã refresh VeXeRe; chưa có lịch ngày ${result.ngay}, bỏ qua.`
-      : `Đã refresh VeXeRe trước khi đọc. Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+    // Không báo "xong" nếu còn khác biệt chưa xử lý được: tránh tạo cảm giác TMS đã khớp VeXeRe.
+    const hasDiscrepancy = (result.loi?.length ?? 0) > 0 ||
+      (result.can_sua?.length ?? 0) > 0 ||
+      (result.khong_khop?.length ?? 0) > 0 ||
+      (result.giu_ve?.length ?? 0) > 0;
+    const status = hasDiscrepancy ? 'loi' : 'xong';
+    const error = hasDiscrepancy
+      ? 'Đã đọc và xử lý một phần lịch VeXeRe nhưng còn khác biệt cần kiểm tra; không xác nhận đồng bộ hoàn tất.'
+      : null;
+    await patchCmd(s, cmd.id, '', { status, result, error });
+    await log(hasDiscrepancy
+      ? `Đã refresh VeXeRe. Chưa xác nhận khớp lịch: ${result.loi.length} lỗi, ${result.can_sua.length} chuyến cần sửa, ${result.khong_khop.length} dòng không khớp, ${result.giu_ve.length} chuyến có vé cần đối chiếu.`
+      : result.chua_co_lich
+        ? `Đã refresh VeXeRe; chưa có lịch ngày ${result.ngay}, bỏ qua.`
+        : `Đã refresh VeXeRe. Hoàn tất xử lý: thêm ${result.moi} chuyến, cập nhật ${result.cap_nhat} chuyến, dời giờ ${result.doi_gio} chuyến.`);
   } catch (e) {
     const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';
     const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;

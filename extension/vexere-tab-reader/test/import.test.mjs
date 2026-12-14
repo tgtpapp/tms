@@ -190,6 +190,20 @@ const rowOf = (db, id) => {
   console.log('ok - F: chỉ hủy chuyến dư thuộc tuyến đã xác minh');
 }
 
+// F2. Snapshot một chiều không được hủy nhầm chuyến của chiều ngược lại cùng tuyến.
+{
+  const routes = [{ id: 'r1', name: 'Biên Hòa - Vũng Tàu', name_ve: 'Vũng Tàu - Biên Hòa' }];
+  const db = makeDb({
+    routes,
+    trips: [T('t_di', 'r1', 'di', '06:00', 'v1'), T('t_ve', 'r1', 've', '09:00', 'v9')],
+  });
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.equal(db.state.trips.find((t) => t.id === 't_ve')?.status, 'mo');
+  assert.equal(r.loi.length, 0, r.loi.join(' | '));
+  console.log('ok - F2: không hủy nhầm chiều ngược lại');
+}
+
 // G. Lái xe không ánh xạ duy nhất: dừng toàn bộ ngày.
 {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v1')] });

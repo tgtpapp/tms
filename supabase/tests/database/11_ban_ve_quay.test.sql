@@ -145,6 +145,27 @@ select is((public.confirm_booking((select v from t.ids where k = 'B1'), '0911111
 select is((public.confirm_booking((select v from t.ids where k = 'B1'), '0911111111', 'Anh Ba', 'thu_tien', false, null, null, null, null, null)
            ->> 'repeated'), 'true', 'Bấm xác nhận 2 lần không thu tiền 2 lần');
 select is((select status from public.seat_inventory where booking_id = (select v from t.ids where k = 'B1')), 'da_tt', 'Vé đã thanh toán');
+
+-- Đổi sang xe có sơ đồ khác: cho phép xếp xe, giữ nguyên vé cũ và số ghế.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($ insert into public.vehicle_types (code, name, reg_seats) values ('G1', 'Xe 1 ghế', 1) $, 'Tạo loại xe mới có sơ đồ khác');
+select lives_ok($ select public.set_seat_layout((select id from public.vehicle_types where code = 'G1'), 1, 1, jsonb_build_array(
+  jsonb_build_object('label', 'B01', 'deck', 1, 'row', 1, 'col', 1, 'kind', 'ghe'))) $, 'Sơ đồ xe mới chỉ có ghế B01');
+select lives_ok($ insert into public.vehicles (plate, vehicle_type_id) values ('51B-999.99', (select id from public.vehicle_types where code = 'G1')) $, 'Tạo xe mới');
+select lives_ok($ update public.trips set vehicle_id = (select id from public.vehicles where plate = '51B-999.99')
+  where id = (select v from t.ids where k = 'T') $, 'Đổi xe dù chuyến có vé ở ghế không tồn tại trên xe mới');
+select is((select vehicle_type_id from public.trips where id = (select v from t.ids where k = 'T')),
+  (select id from public.vehicle_types where code = 'G1'), 'Sơ đồ chuyến tự cập nhật theo xe mới');
+select is((select seat_label from public.seat_inventory where booking_id = (select v from t.ids where k = 'B1')), 'A01',
+  'Giữ nguyên số ghế A01 của vé cũ dù xe mới không có ghế này');
+select is((select status from public.seat_inventory where booking_id = (select v from t.ids where k = 'B1')), 'da_tt',
+  'Giữ nguyên trạng thái vé đã thanh toán sau khi đổi xe');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+
 select is((select sum(debit - credit)::int from public.ledger_lines where account = 'tien_mat'), 150000, 'Quầy 1 đang giữ 150.000 tiền mặt');
 select is((select count(*)::int from public.ledger_lines), 1, 'Quầy 1 chỉ thấy dòng tiền của mình');
 select throws_ok($$ select public.move_ticket((select id from public.seat_inventory where booking_id = (select v from t.ids where k = 'B1')),

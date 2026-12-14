@@ -718,6 +718,13 @@ function TripSell(props: TripSellProps) {
   const bookingDep = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.deposit).total;
   const bookingDue = (bid: string) => sumBy(tickets.filter((x) => x.booking_id === bid && x.status === 'dat'), (x) => x.price).total - bookingDep(bid);
   const all = useMemo(() => [...tickets.filter((t) => !t.id.startsWith('q:')), ...queuedTickets(queue, trip.id, stopIds)], [tickets, queue, trip.id, stopIds]);
+  // Vé đã đặt/đã thu tiền/chờ xếp được giữ nguyên khi đổi xe.
+  // Đối chiếu với sơ đồ xe mới để cảnh báo, tuyệt đối không tự đổi hoặc xóa số ghế.
+  const layoutLabels = new Set(seats.map((seat) => seat.label));
+  const incompatibleTickets = trip.vehicle_id && type
+    ? all.filter((ticket) => ['dat', 'da_tt', 'cho_xep'].includes(ticket.status)
+        && !!ticket.seat_label && !layoutLabels.has(ticket.seat_label))
+    : [];
   const waiting = tickets.filter((t) => t.status === 'cho_xep');
   const fareOf = (a: string, b: string) => fares.find((x) => x.from_stop_id === a && x.to_stop_id === b)?.price ?? null;
   // Chặng hiện trong ô chọn: toàn tuyến + chặng có trong Bảng giá vé, theo chiều chạy của chuyến (toàn tuyến đứng đầu)
@@ -845,6 +852,21 @@ function TripSell(props: TripSellProps) {
           );
         })()}
       </section>
+      {incompatibleTickets.length > 0 && (
+        <div className="warn small" role="alert">
+          <strong>⚠ Có {incompatibleTickets.length} vé không tương thích sơ đồ ghế xe mới</strong>
+          <p>Vé cũ vẫn được giữ nguyên, không tự đổi số ghế hoặc hủy vé. Các ghế dưới đây không có trên sơ đồ xe đang xếp; vui lòng kiểm tra và xử lý thủ công trước giờ khởi hành.</p>
+          <ul>
+            {incompatibleTickets.map((ticket) => (
+              <li key={ticket.id}>
+                Ghế <b>{sn(ticket.seat_label)}</b>
+                {ticket.passenger_name ? ` · ${ticket.passenger_name}` : ''}
+                {' · '}{ticket.status === 'dat' ? 'Đặt chỗ' : ticket.status === 'da_tt' ? 'Đã thanh toán' : 'Chờ xếp'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section className="card vx-body">
         {(() => {
           const sold = all.filter((t) => t.status !== 'giu');

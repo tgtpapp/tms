@@ -127,7 +127,7 @@ begin
      and t.service_date = p_service_date
      and t.route_id = a.route_id
      and t.direction = a.direction
-     and t.depart_at::time = a.depart_time::time
+     and (t.depart_at at time zone 'Asia/Ho_Chi_Minh')::time = a.depart_time::time
      and t.status = 'mo'
   ) then
     raise exception 'Chuyến mới trong snapshot đã tồn tại trong TMS sau khi khóa đồng bộ; tải lại lịch và đối chiếu trước khi thử lại' using errcode = '23505';

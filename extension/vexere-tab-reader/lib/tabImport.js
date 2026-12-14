@@ -172,9 +172,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   for (const name of [...P.routeNames ?? [], ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
-  if (unknownRoutes.size) {
-    throw new Error(`Vexere route(s) not mapped in TMS; sync stopped before any data changes: ${[...unknownRoutes].join(", ")}`);
-  }
+  for (const name of unknownRoutes) out.khong_khop.push(`Tuyến Vexere chưa ánh xạ trong TMS, bỏ qua riêng tuyến này: ${name}`);
   const seenRoutes = /* @__PURE__ */ new Set();
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
@@ -224,15 +222,16 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
   const ghep = /* @__PURE__ */ new Set();
   for (const g of nhom.values()) {
-    if (g.trips.length !== g.adds.length) continue;
     g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
     g.adds.sort((x, y) => x.time.localeCompare(y.time));
-    g.trips.forEach((t, i) => {
+    const n = Math.min(g.trips.length, g.adds.length);
+    for (let i = 0; i < n; i++) {
+      const t = g.trips[i];
       const a = g.adds[i];
       matched.add(t.id);
       hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
       ghep.add(a);
-    });
+    }
   }
   for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i])) adds.splice(i, 1);
   const plan = [];

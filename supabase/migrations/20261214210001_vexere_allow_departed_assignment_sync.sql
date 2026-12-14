@@ -123,9 +123,15 @@ begin
   for update;
 
   -- Không mở lại/hủy chuyến có ghế còn hiệu lực hoặc đã thanh toán.
-  -- Trigger app.check_trip_type_change() vẫn từ chối xe mới có nhãn ghế không tương thích;
-  -- dữ liệu và trạng thái vé không bị sửa hoặc xóa.
-
+  if exists (
+    select 1
+    from public.seat_inventory s
+    where s.tenant_id = v_tid
+      and s.trip_id = any(v_reopen || v_cancel)
+      and s.status in ('giu', 'dat', 'da_tt')
+  ) then
+    raise exception 'Có chuyến đang có vé giữ/chờ/đã thanh toán; dừng toàn bộ ngày để bảo toàn vé' using errcode = '23514';
+  end if;
 
   -- Các dòng xếp xe/lái hiện hữu phải thuộc đúng ngày và là chuyến đang mở,
   -- hoặc là chuyến sẽ được mở lại trong transaction này.
@@ -154,7 +160,9 @@ begin
   ) then
     raise exception 'Một chuyến không thể vừa xếp xe/lái vừa bị hủy trong cùng lượt đồng bộ' using errcode = '22023';
   end if;
+  -- Kiểm tra lại trong DB sau khi đã khóa chuyến: preflight phía client có thể đã cũ.
   -- Khóa các dòng vé liên quan trong lúc đổi xe; trigger kiểm tra tương thích sơ đồ ghế.
+
   perform 1
   from public.seat_inventory s
   where s.tenant_id = v_tid
@@ -168,21 +176,9 @@ begin
     )
   for update;
 
-  if exists (
-    select 1
-    from public.seat_inventory s
-    where s.tenant_id = v_tid
-      and s.status in ('giu', 'dat', 'da_tt')
-      and exists (
-        select 1
-        from jsonb_array_elements(v_rows) e
-        join public.trips t on t.id = (e ->> 'trip_id')::uuid
-        where t.id = s.trip_id
-          and (nullif(e ->> 'vehicle_id', '')::uuid is distinct from t.vehicle_id)
-      )
-  ) then
-    raise exception 'Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán; bảo toàn vé và sơ đồ ghế' using errcode = '23514';
-  end if;
+  -- Trigger app.check_trip_type_change() vẫn từ chối xe mới có nhãn ghế không tương thích;
+  -- dữ liệu và trạng thái vé không bị sửa hoặc xóa.
+
 
 
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.

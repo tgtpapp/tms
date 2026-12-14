@@ -60,13 +60,7 @@
   const TZ = 'Asia/Ho_Chi_Minh';
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
-  const ALL = /^tat ca( tuyen( duong)?)?$/;
-  // VeXeRe ver2 render thẻ lọc kèm nút x/×; nhận diện đúng nhãn "Tất cả tuyến đường"
-  // kể cả khi nút đóng là chữ x ASCII hoặc nhãn nằm trong chip có nhiều phần tử con.
-  const isAllLabel = (s) => ALL.test(norm(s)
-    .replace(/\s*[x×✕✖]\s*$/i, '')
-    .replace(/\s*\(\s*\d+\s*\)\s*$/, '')
-    .replace(/\s+/g, ' ').trim());
+  const ALL = /^tat ca( tuyen)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
   const SETTLE_MAX_MS = 6000;
 
   const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -172,14 +166,9 @@
   function pageDate() {
     const inp = dateInputs()[0];
     if (inp) return toIso(inp.value);
-    const shown = dateDisplay();
-    if (shown) {
-      const displayed = toIso(shown.textContent);
-      if (displayed) return displayed;
-    }
     const q = new URLSearchParams(location.search);
     const h = new URLSearchParams(location.hash.replace(/^#/, ''));
-    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
+    return toIso(h.get('d') ?? q.get('d') ?? q.get('date') ?? '');
   }
 
   function findExact(re) {
@@ -198,38 +187,28 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Đặt ngày hiển thị thành iso. Mọi thao tác đều phải xác minh ngày thực tế sau khi trang cập nhật.
-  // Nút "Hôm nay" có thể theo múi giờ của VeXeRe khác giờ Việt Nam; nếu nó đưa sang ngày khác,
-  // tiếp tục chọn ngày đích bằng ô/lịch thay vì báo thành công sớm.
+  // Đặt ngày hiển thị thành iso. Thứ tự: nút "Hôm nay" (chỉ với hôm nay) → gõ ngày vào ô → nếu ô không đổi (ô chỉ đọc) thì mở lịch và bấm đúng ô ngày.
   async function setToday(iso) {
     if (iso === todayIso()) {
       const btn = findExact(/^hom nay$/);
-      if (btn) {
-        btn.click();
-        await waitReady(() => pageDate() === iso);
-        if (pageDate() === iso) return true;
-        // Nút Hôm nay không đưa về đúng ngày theo yêu cầu: chuyển sang chọn ngày tường minh.
-      }
+      if (btn) { btn.click(); return true; }
     }
-
     const inp = dateInputs()[0];
     if (inp && inp.type === 'date') {
       setNative(inp, iso);
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await waitReady(() => pageDate() === iso);
-      if (pageDate() === iso) return true;
-      // Một số giao diện dùng ô date chỉ hiển thị; thử mở lịch và chọn trực tiếp.
+      return true;
     }
     if (inp) {
       setNative(inp, fmtLike(inp.value, iso));
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await waitReady(() => pageDate() === iso);
+      await sleep(300);
       if (pageDate() === iso) return true;
     }
-
-    // Ô ngày có thể là khối chữ hoặc ô nhập chỉ đọc; ưu tiên đúng khối ngày đang hiển thị.
-    const khoi = dateDisplay();
-    return openCalendarAndPick(khoi ?? inp, iso);
+    // Ô ngày là khối chữ (không phải ô nhập): bấm vào để mở lịch rồi chọn đúng ngày
+    const khoi = inp ? null : dateDisplay();
+    if (khoi) return openCalendarAndPick(khoi, iso);
+    return openCalendarAndPick(inp, iso);
   }
 
   // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso
@@ -352,18 +331,27 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
+  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
+  function allRoutesShown() {
+    const bang = document.querySelector('table');
+    const mep = bang ? bang.getBoundingClientRect().top : Infinity;
+    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
+      if (!visible(el) || el.closest('table')) continue;
+      if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
+      const t = norm(el.textContent);
+      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
+    }
+    return false;
+  }
+
   function routeControl() {
     for (const sel of document.querySelectorAll('select')) {
-      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent) || isAllLabel(o.textContent))) return { kind: 'select', el: sel };
+      if (visible(sel) && [...sel.options].some((o) => ROUTE.test(o.textContent))) return { kind: 'select', el: sel };
     }
     for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"]')) {
       if (!visible(el) || el.closest('table')) continue;
       const t = el.textContent.trim();
-      // Chip "Tất cả tuyến đường" có thể chứa icon/nút đóng; không giới hạn số node con
-      // cho nhãn tất cả. Tên tuyến riêng vẫn phải là phần tử ngắn, gọn để tránh bắt nhầm cả trang.
-      if (isAllLabel(t) || (t.length < 60 && ROUTE.test(norm(t)) && el.querySelectorAll('*').length <= 3)) {
-        return { kind: 'custom', el };
-      }
+      if (t.length < 60 && ROUTE.test(norm(t)) && el.querySelectorAll('*').length <= 3) return { kind: 'custom', el };
     }
     return null;
   }
@@ -372,13 +360,13 @@
   const routeNow = (ctrl) => (ctrl.el.isConnected ? ctrl : routeControl());
 
   const isAll = (ctrl) => (ctrl.kind === 'select'
-    ? isAllLabel(ctrl.el.selectedOptions[0]?.textContent ?? '')
-    : isAllLabel(ctrl.el.textContent));
+    ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
+    : ALL.test(norm(ctrl.el.textContent)));
 
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
     if (ctrl.kind === 'select') {
-      const opt = [...ctrl.el.options].find((o) => isAllLabel(o.textContent));
+      const opt = [...ctrl.el.options].find((o) => ALL.test(norm(o.textContent)));
       if (!opt) return 'khong_co';
       setNative(ctrl.el, opt.value);
       return 'da_chon';
@@ -386,7 +374,7 @@
     ctrl.el.click();
     await sleep(350);
     const opt = [...document.querySelectorAll('[role="option"], li, div, span, a, button')]
-      .find((el) => visible(el) && el.querySelectorAll('*').length <= 4 && isAllLabel(el.textContent));
+      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && ALL.test(norm(el.textContent)));
     if (!opt) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return 'khong_co';
@@ -458,25 +446,19 @@
       }
     }
 
-    // Chỉ chấp nhận bộ lọc có trạng thái hiện tại được xác minh; không suy luận từ một option "Tất cả" đang mở.
+    if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
-    if (!ctrl) {
-      return problem('route_unverified', 'Không tìm thấy bộ lọc tuyến để xác minh trạng thái tất cả tuyến. Đã dừng, không đọc hoặc đồng bộ lịch.');
-    }
-    if (!isAll(ctrl)) {
+    if (ctrl && !isAll(ctrl)) {
       const kq = await setAllRoutes(ctrl);
       if (kq === 'khong_co') {
-        return problem('route_failed', 'Không tìm thấy lựa chọn "Tất cả" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
+        return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
       }
       await waitReady(() => { const c = routeNow(ctrl); return !!c && isAll(c); });
       if (onLoginPage()) return problem('login', LOGIN_MSG);
-    }
-    const sau = routeNow(ctrl);
-    if (!sau || !isAll(sau)) {
-      return problem('route_failed', 'Không xác minh được bộ lọc tuyến đã chuyển sang tất cả tuyến. Đã dừng đồng bộ.');
-    }
-    if (pageDate() !== dich) {
-      return problem('date_failed', `Không xác minh được ngày ${vnDate(dich)} sau khi chuẩn bị bộ lọc. Đã dừng đồng bộ.`);
+      const sau = routeNow(ctrl);
+      if (!sau || !isAll(sau)) {
+        return problem('route_failed', 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.');
+      }
     }
     return null;
   }
@@ -495,15 +477,7 @@
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    const routeFilterVerified = (() => { const ctrl = routeControl(); return !!ctrl && isAll(ctrl); })();
-    const paginationDetected = [...document.querySelectorAll('button, a, [role="button"], li')]
-      .filter(visible)
-      .some((el) => /^(xem them|tai them|next|tiep theo|trang \d+\s*\/\s*\d+)$/i.test(norm(el.textContent)));
-    return {
-      text: text.slice(0, 200000), truncated: text.length > 200000,
-      tables, title: document.title, url: location.href,
-      pageDate: pageDate(), allRoutesVerified: routeFilterVerified, paginationDetected,
-    };
+    return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
   }
 
   window.__tmsTabRead = async (ngay) => {

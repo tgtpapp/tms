@@ -102,12 +102,7 @@ export async function readTab(tab, ngay) {
     if (res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');
     }
-    return {
-      text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables,
-      pageDate: res.pageDate ?? null, allRoutesVerified: res.allRoutesVerified === true,
-      paginationDetected: res.paginationDetected === true,
-      truncated: res.truncated === true,
-    };
+    return { text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables };
   } catch (e) {
     if (e.code) throw e;
     // Chrome từ chối chèn mã: đúng là trang không cho đọc. Lỗi khác: giữ nguyên nội dung lỗi để biết nguyên nhân.

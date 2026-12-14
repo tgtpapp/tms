@@ -195,8 +195,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     seenRoutes.add(route.id);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
-    if (it.bks && !v) out.khong_khop.push(`${label}: xe ${it.bks} ch\u01B0a c\xF3 trong app, gi\u1EEF xe hi\u1EC7n c\xF3`);
-    if (it.lai && !e) out.khong_khop.push(`${label}: l\xE1i ${it.lai} ch\u01B0a c\xF3 trong app ho\u1EB7c tr\xF9ng t\xEAn, gi\u1EEF l\xE1i hi\u1EC7n c\xF3`);
+    if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \u00E1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
+    if (it.lai && !e) throw new Error(`${label}: l\xE1i xe ${it.lai} ch\u01B0a \u00E1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
     const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
@@ -230,6 +230,26 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       throw new Error(`Không xác định được danh tính chuyến ở tuyến/chiều ${routeLabel}: TMS còn ${g.trips.length} chuyến chưa khớp giờ và VeXeRe có ${g.adds.length} chuyến chưa khớp. Không có mã chuyến ổn định để xác nhận đổi giờ hay chuyến mới; đã dừng trước khi ghi dữ liệu.`);
     }
   }
+  // Preflight vé và lịch sử trước BẤT KỲ thao tác ghi nào.
+  for (const h of hits) {
+    if (h.veh && h.veh !== h.trip.vehicle_id && await coVe(h.trip.id)) {
+      throw new Error(`Chuy\u1EBFn ${h.label} \u0111ang c\xF3 v\xE9; VeXeRe \u0111\u1ED5i xe nh\u01B0ng TMS ph\u1EA3i gi\u1EEF nguy\u00EAn v\xE9 v\u00E0 s\u01A1 \u0111\u1ED3 gh\u1EBF. D\u1EEBng to\xE0n b\u1ED9 ng\u00E0y, c\u1EA7n x\u1EED l\xFD th\u1EE7 c\xF4ng.`);
+    }
+  }
+  for (const r of reopens) {
+    if (await coVe(r.trip.id)) {
+      throw new Error(`Chuy\u1EBFn ${r.label} \u0111\u00E3 h\u1EE7y nh\u01B0ng c\xF2n v\xE9. Kh\xF4ng t\u1EF1 m\u1EDF l\u1EA1i ho\u1EB7c thay \u0111\u1ED5i v\xE9; d\u1EEBng to\xE0n b\u1ED9 ng\u00E0y.`);
+    }
+  }
+  if (huyChuyenCon) {
+    const missing = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
+    for (const t of missing) {
+      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+      if (t.departed_at) throw new Error(`Chuy\u1EBFn ${label} \u0111\u00E3 xu\u1EA5t b\u1EBFn nh\u01B0ng kh\xF4ng c\xF2n trong snapshot VeXeRe. D\u1EEBng to\xE0n b\u1ED9 ng\u00E0y, kh\xF4ng t\u1EF1 h\u1EE7y l\u1ECBch s\u1EED.`);
+      if (await coVe(t.id)) throw new Error(`Chuy\u1EBFn ${label} kh\xF4ng c\xF2n trong VeXeRe nh\u01B0ng \u0111ang c\xF3 v\xE9. Gi\u1EEF nguy\u00EAn v\xE9 v\u00E0 d\u1EEBng to\xE0n b\u1ED9 ng\u00E0y.`);
+    }
+  }
+
   const plan = [];
   for (const h of hits) {
     const curV = h.trip.vehicle_id;
@@ -316,6 +336,43 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       }
     }
   }
+  // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế.
+  try {
+    const [readBackTrips, readBackCrew] = await Promise.all([
+      db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
+      db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
+    ]);
+    const sourceKeys = /* @__PURE__ */ new Set();
+    const parityErrors = [];
+    for (const it of items) {
+      const route = findRoute(it.tuyen);
+      if (!route) continue;
+      const key = `${route.id}|${route.dir}|${it.gio}`;
+      sourceKeys.add(key);
+      const matches = readBackTrips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+      if (matches.length !== 1) {
+        parityErrors.push(`${it.gio} ${it.tuyen}: TMS c\xF3 ${matches.length} chuy\u1EBFn \u0111ang m\u1EDF, y\u00EAu c\u1EA7u \u0111\u00FAng 1`);
+        continue;
+      }
+      const trip = matches[0];
+      if (it.bks) {
+        const vehicle = findVeh(it.bks);
+        if (vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
+      }
+      if (it.lai) {
+        const driver = findEmp(it.lai);
+        if (driver && !readBackCrew.some((x) => x.trip_id === trip.id && x.staff_id === driver.id)) parityErrors.push(`${it.gio} ${it.tuyen}: sai t\u00E0i x\u1EBF sau khi ghi`);
+      }
+    }
+    for (const trip of readBackTrips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id))) {
+      const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
+      if (!sourceKeys.has(key)) parityErrors.push(`TMS c\xF2n chuy\u1EBFn th\u1EEBa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
+    }
+    if (parityErrors.length) out.loi.push(`\u0110\u1ED1i chi\u1EBFu l\u1EA1i sau \u0111\u1ED3ng b\u1ED9 kh\xF4ng \u0111\u1EA1t: ${parityErrors.slice(0, 20).join(' | ')}`);
+  } catch (err) {
+    out.loi.push(`Kh\xF4ng \u0111\u1ECDc x\xE1c minh l\u1EA1i \u0111\u01B0\u1EE3c l\u1ECBch TMS sau \u0111\u1ED3ng b\u1ED9: ${msg(err)}`);
+  }
+
   return out;
 }
 function summarizeImport(r) {

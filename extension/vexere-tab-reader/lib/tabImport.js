@@ -84,10 +84,11 @@ function parseVexere(txt) {
     const p = cnt[r] ?? 0, H = hdr[r];
     if (p !== H.n && p !== H.n - H.h) warn.push(`Tuy\u1EBFn ${r}: \u0111\u1ECDc \u0111\u01B0\u1EE3c ${p} chuy\u1EBFn nh\u01B0ng Vexere ghi ${H.n} chuy\u1EBFn${H.h ? ` (${H.h} h\u1EE7y)` : ""}. C\xF3 th\u1EC3 d\xE1n thi\u1EBFu ho\u1EB7c \u0111ang \u1EA9n chuy\u1EBFn.`);
   }
-  const routes = Object.keys(cnt).length;
+  const routes = Object.keys(hdr).length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
   const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy: out.length - items.length };
+  const nHuy = Math.max(out.length - items.length, Object.values(hdr).reduce((n, h) => n + h.h, 0));
+  return { kind: routes ? "vexere" : "", items, warn, routes, ngay, nHuy, routeNames: Object.keys(hdr) };
 }
 
 // src/lib/routes.ts
@@ -117,14 +118,17 @@ var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { t
 async function importNewTrips(text, db, today, tuyChon = {}) {
   const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
-  if (!P.items.length) {
+  const canCoLich = P.items.length > 0 || P.routes > 0 && P.nHuy > 0 && (P.routeNames?.length ?? 0) > 0;
+  if (!canCoLich) {
     const mau = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     throw new Error(`Kh\xF4ng nh\u1EADn ra l\u1ECBch Vexere trong n\u1ED9i dung \u0111\u1ECDc \u0111\u01B0\u1EE3c. M\u1EDF \u0111\xFAng trang \u0110i\u1EC1u h\xE0nh xe r\u1ED3i th\u1EED l\u1EA1i. [\u0110\xE3 \u0111\u1ECDc: ${mau || "tr\u1ED1ng"}]`);
   }
+  const parseWarnings = P.warn.filter((w) => !w.startsWith("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n"));
+  if (parseWarnings.length) throw new Error(`D\u1EEF li\u1EC7u Vexere ch\u01B0a \u0111\u1EA7y \u0111\u1EE7; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh c\u1EADp nh\u1EADt/h\u1EE7y nh\u1EA7m: ${parseWarnings.join(" | ")}`);
   const ngay = P.ngay || today;
+  if (P.ngay && P.ngay !== today) throw new Error(`Ng\xE0y Vexere ${P.ngay} kh\xF4ng kh\u1EDBp ng\xE0y y\xEAu c\u1EA7u ${today}.`);
   const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
-  if (!items.length) return out;
   const [routes, trips, vehicles, staff, crew] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
     db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at", { service_date: ngay }),
@@ -133,7 +137,20 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true })
   ]);
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
-  const findRoute = (t) => opts.find((o) => o.k === routeKey(t)) ?? null;
+  const findRoute = (t) => {
+    const found = opts.filter((o) => o.k === routeKey(t));
+    if (found.length > 1) throw new Error(`Tuy\u1EBFn ${t} kh\u1EDBp nhi\u1EC1u tuy\u1EBFn/chi\u1EC1u trong TMS; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p nh\u1EA7m.`);
+    return found[0] ?? null;
+  };
+  const keys = /* @__PURE__ */ new Set();
+  for (const it of items) {
+    const route = findRoute(it.tuyen);
+    if (!route) continue;
+    const key = `${route.id}|${route.dir}|${it.gio}`;
+    if (keys.has(key)) throw new Error(`L\u1ECBch Vexere c\xF3 chuy\u1EBFn tr\xF9ng tuy\u1EBFn/chi\u1EC1u/gi\u1EDD: ${it.gio} ${it.tuyen}. Ch\u01B0a ghi d\u1EEF li\u1EC7u.`);
+    keys.add(key);
+  }
+  if (!items.length && !P.nHuy) return out;
   const findVeh = (bks) => bks ? vehicles.find((v) => plateKey(v.plate) === plateKey(bks)) ?? null : null;
   const findEmp = (n) => {
     if (!n) return null;
@@ -151,7 +168,18 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     return coVeCache.get(tripId);
   };
+  const unknownRoutes = /* @__PURE__ */ new Set();
+  for (const name of [...P.routeNames ?? [], ...items.map((x) => x.tuyen)]) {
+    if (!findRoute(name)) unknownRoutes.add(name);
+  }
+  if (unknownRoutes.size) {
+    throw new Error(`Vexere route(s) not mapped in TMS; sync stopped before any data changes: ${[...unknownRoutes].join(", ")}`);
+  }
   const seenRoutes = /* @__PURE__ */ new Set();
+  for (const name of P.routeNames ?? []) {
+    const route = findRoute(name);
+    if (route) seenRoutes.add(route.id);
+  }
   const matched = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];
@@ -169,13 +197,16 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (it.bks && !v) out.khong_khop.push(`${label}: xe ${it.bks} ch\u01B0a c\xF3 trong app, gi\u1EEF xe hi\u1EC7n c\xF3`);
     if (it.lai && !e) out.khong_khop.push(`${label}: l\xE1i ${it.lai} ch\u01B0a c\xF3 trong app ho\u1EB7c tr\xF9ng t\xEAn, gi\u1EEF l\xE1i hi\u1EC7n c\xF3`);
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
-    const mo = trips.find((t) => cung(t) && t.status === "mo");
+    const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
+    const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p/h\u1EE7y nh\u1EA7m.`);
+    const mo = moMatches[0];
     if (mo) {
       matched.add(mo.id);
       hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;
     }
-    const huy = trips.find((t) => cung(t) && t.status === "huy");
+    const huy = huyMatches[0];
     if (huy) {
       reopens.push({ trip: huy, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;
@@ -204,24 +235,6 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     });
   }
   for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i])) adds.splice(i, 1);
-  const khongCon = huyChuyenCon ? trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id)) : [];
-  for (const t of khongCon) {
-    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) {
-      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
-      continue;
-    }
-    try {
-      if (await coVe(t.id)) {
-        out.giu_ve.push(label);
-        continue;
-      }
-      await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
-      out.huy.push(label);
-    } catch (err) {
-      out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
-    }
-  }
   const plan = [];
   for (const h of hits) {
     const curV = h.trip.vehicle_id;
@@ -285,6 +298,26 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       }
     } catch (err) {
       out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
+    }
+  }
+  if (huyChuyenCon && out.loi.length === 0) {
+    const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
+    for (const t of khongCon) {
+      const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
+      if (t.departed_at) {
+        out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn: kh\xF3a, kh\xF4ng h\u1EE7y)`);
+        continue;
+      }
+      try {
+        if (await coVe(t.id)) {
+          out.giu_ve.push(label);
+          continue;
+        }
+        await db.rpc("cancel_trip", { p_trip_id: t.id, p_reason: HUY_TU_VEXERE });
+        out.huy.push(label);
+      } catch (err) {
+        out.loi.push(`H\u1EE7y ${label}: ${msg(err)}`);
+      }
     }
   }
   return out;

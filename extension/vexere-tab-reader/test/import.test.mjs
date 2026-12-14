@@ -186,12 +186,14 @@ const rowOf = (db, id) => {
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
-// E3. Không mở lại chuyến đã xuất bến, kể cả trạng thái đang là hủy.
+// E3. Không tự hồi sinh chuyến đã xuất bến; giữ lịch sử và vẫn đồng bộ các chuyến còn lại.
 {
   const db = makeDb({ trips: [{ ...T('t_h', 'r1', 'di', '07:00', null, 'huy'), departed_at: '2026-12-05T07:05:00+07:00' }] });
-  await assert.rejects(() => importNewTrips(TEXT, db, '2026-12-05'), /đã xuất bến.*không tự mở lại/i);
-  assert.equal(db.calls.length, 0);
-  console.log('ok - E3: không mở lại chuyến đã xuất bến');
+  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, []);
+  assert.ok(r.can_sua.some((x) => /đã xuất bến.*không tự mở lại lịch sử/i.test(x)));
+  assert.equal(r.loi.length, 0);
+  console.log('ok - E3: giữ lịch sử chuyến đã xuất bến, không chặn đồng bộ phần còn lại');
 }
 
 // F. Chuyến TMS dư chỉ được hủy khi snapshot tuyến đã đầy đủ và không có chuyến mới chưa định danh.

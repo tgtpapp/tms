@@ -336,7 +336,7 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
+  const ALL_CHIP = /^tat ca( tuyen( duong)?)?\b/;
   function allRoutesShown() {
     const bang = document.querySelector('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;

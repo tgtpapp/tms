@@ -248,7 +248,7 @@ async function readAndImport(s, hint, refreshedTabId) {
           else { lastText = read.text; stable = 1; }
           if (stable >= 2) {
             try {
-              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: true, requireDateMatch: !!ngay });
+              return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: true, requireDateMatch: !!ngay, verifiedDate: read.pageDate });
             } catch (e) {
               if (!String(e?.message ?? '').includes('Dữ liệu Vexere chưa đầy đủ')) throw e;
               lastError = e;

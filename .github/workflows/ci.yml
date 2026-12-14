@@ -340,7 +340,7 @@ jobs:
                   delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
                   while delimiter in value:
                       delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
-                  out.write(f'{key}<<{delimiter}\\n{value}\\n{delimiter}\\n')
+                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
           PY
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web

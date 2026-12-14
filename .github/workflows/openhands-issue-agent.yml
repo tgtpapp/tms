@@ -126,9 +126,10 @@ jobs:
           if [[ -z "$TARGET_PR_NUMBER" ]]; then
             echo "base_ref=main" >> "$GITHUB_OUTPUT"
             echo "target_branch=" >> "$GITHUB_OUTPUT"
+            echo "target_head_sha=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh pr view "$TARGET_PR_NUMBER" --json state,isDraft,baseRefName,headRefName,headRepositoryOwner,author > "$RUNNER_TEMP/target-pr.json"
+          gh pr view "$TARGET_PR_NUMBER" --json state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,author > "$RUNNER_TEMP/target-pr.json"
           python3 - "$RUNNER_TEMP/target-pr.json" "$GITHUB_REPOSITORY" "$GITHUB_OUTPUT" "$ACTOR_LOGIN" "$ACTOR_ASSOCIATION" <<'PY'
           import json, pathlib, re, sys
           pr = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -144,11 +145,15 @@ jobs:
           if association != "OWNER" and pr_author != actor:
               raise SystemExit("Chỉ chủ PR hoặc OWNER của repository được cập nhật PR đích.")
           branch = pr.get("headRefName") or ""
+          head_sha = pr.get("headRefOid") or ""
           if not re.fullmatch(r"[A-Za-z0-9._/-]+", branch) or branch.startswith("-") or branch == "main":
               raise SystemExit("Nhánh đích không hợp lệ.")
+          if not re.fullmatch(r"[0-9a-fA-F]{40}", head_sha):
+              raise SystemExit("Không lấy được HEAD SHA hợp lệ của PR đích.")
           with pathlib.Path(sys.argv[3]).open("a", encoding="utf-8") as output:
               output.write(f"base_ref={branch}\n")
               output.write(f"target_branch={branch}\n")
+              output.write(f"target_head_sha={head_sha}\n")
           PY
 
       - name: Checkout task base
@@ -196,6 +201,7 @@ jobs:
           ACTOR_LOGIN: ${{ github.actor }}
           ACTOR_ASSOCIATION: ${{ github.event.comment.author_association }}
           TARGET_BRANCH: ${{ steps.target.outputs.target_branch }}
+          TARGET_HEAD_SHA: ${{ steps.target.outputs.target_head_sha }}
           BASE_REF: ${{ steps.target.outputs.base_ref }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
@@ -208,7 +214,8 @@ jobs:
             pr_head_owner="$(gh pr view "$TARGET_PR_NUMBER" --json headRepositoryOwner -q .headRepositoryOwner.login)"
             pr_author="$(gh pr view "$TARGET_PR_NUMBER" --json author -q .author.login)"
             current_branch="$(gh pr view "$TARGET_PR_NUMBER" --json headRefName -q .headRefName)"
-            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner" != "$REPOSITORY_OWNER" || "$current_branch" != "$TARGET_BRANCH" ]]; then
+            current_sha="$(gh pr view "$TARGET_PR_NUMBER" --json headRefOid -q .headRefOid)"
+            if [[ "$pr_state" != "OPEN" || "$pr_draft" != "true" || "$pr_base" != "main" || "$pr_head_owner" != "$REPOSITORY_OWNER" || "$current_branch" != "$TARGET_BRANCH" || "$current_sha" != "$TARGET_HEAD_SHA" ]]; then
               echo "::error::PR đích đã thay đổi trạng thái/nhánh; từ chối push."
               exit 1
             fi

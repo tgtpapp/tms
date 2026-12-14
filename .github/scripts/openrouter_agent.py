@@ -287,11 +287,19 @@ def run_agent(repo_root: Path, task: str, api_key: str, model: str) -> None:
             os.environ.update(original_env)
 
 
-def main() -> int:
-    repo_root = Path.cwd().resolve()
+def load_api_key(stdin=None) -> str:
     api_key = os.environ.pop("OPENROUTER_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("Thiếu GitHub Actions secret OPENROUTER_API_KEY.")
+        source = stdin if stdin is not None else sys.stdin
+        api_key = source.read().strip()
+    if not api_key:
+        raise RuntimeError("Thiếu OPENROUTER_API_KEY (env hoặc stdin).")
+    return api_key
+
+
+def main() -> int:
+    repo_root = Path.cwd().resolve()
+    api_key = load_api_key()
     task_file = Path(os.environ.get("AGENT_TASK_FILE", ""))
     if not task_file.is_file():
         raise RuntimeError("Không tìm thấy nội dung Issue được chuẩn bị.")

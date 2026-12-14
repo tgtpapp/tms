@@ -3,7 +3,7 @@
 # Chỉ chạy trên Supabase local CI; không kết nối production.
 set -euo pipefail
 
-DB="${DB:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+DB="${DB:?Set DB to the local Supabase connection string}"
 ADMIN="00000000-0000-0000-0000-0000000000d1"
 OWNER="00000000-0000-0000-0000-0000000000d2"
 CODE="vx-race-ci"

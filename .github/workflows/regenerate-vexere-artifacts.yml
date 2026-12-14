@@ -1,0 +1,43 @@
+name: Temporary regenerate VeXeRe artifacts
+
+on:
+  push:
+    branches:
+      - fix/vexere-sync-fail-closed-v2
+    paths:
+      - .github/workflows/regenerate-vexere-artifacts.yml
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/vexere-sync-fail-closed-v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Rebuild extension bundle and downloadable ZIP
+        working-directory: web
+        run: |
+          npm run build:ext
+          npm run build:zip
+      - name: Commit generated artifacts only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extension/vexere-tab-reader/lib/tabImport.js web/public/tms-doc-lich-tab.zip
+          if git diff --cached --quiet; then
+            echo "Generated artifacts already match."
+            exit 0
+          fi
+          git commit -m "build(vexere): regenerate extension bundle and zip"
+          git push origin HEAD:fix/vexere-sync-fail-closed-v2

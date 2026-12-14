@@ -204,6 +204,109 @@ jobs:
           docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --entrypoint git "openhands-agent:$GITHUB_RUN_ID" --version
 
+          proxy_context="$RUNNER_TEMP/openhands-proxy-context"
+          mkdir -p "$proxy_context"
+          cat > "$proxy_context/Dockerfile" <<'DOCKER'
+          FROM python:3.12-slim
+          WORKDIR /proxy
+          COPY proxy.py /proxy/proxy.py
+          ENTRYPOINT ["python", "/proxy/proxy.py"]
+          DOCKER
+          cat > "$proxy_context/proxy.py" <<'PY'
+          import ipaddress
+          import select
+          import socket
+          import threading
+
+          ALLOWED_HOSTS = {"openrouter.ai"}
+
+          def respond(client, code, reason):
+              try:
+                  client.sendall(
+                      f"HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".encode("ascii")
+                  )
+              except OSError:
+                  pass
+
+          def relay(client, upstream, pending):
+              if pending:
+                  upstream.sendall(pending)
+              while True:
+                  readable, _, _ = select.select([client, upstream], [], [], 300)
+                  if not readable:
+                      return
+                  for source in readable:
+                      data = source.recv(65536)
+                      if not data:
+                          return
+                      destination = upstream if source is client else client
+                      destination.sendall(data)
+
+          def handle(client):
+              upstream = None
+              try:
+                  client.settimeout(15)
+                  request = bytearray()
+                  while b"\r\n\r\n" not in request:
+                      chunk = client.recv(4096)
+                      if not chunk:
+                          return
+                      request.extend(chunk)
+                      if len(request) > 16384:
+                          respond(client, 400, "Bad Request")
+                          return
+                  header, pending = bytes(request).split(b"\r\n\r\n", 1)
+                  parts = header.split(b"\r\n", 1)[0].decode("ascii", "replace").split()
+                  if len(parts) != 3 or parts[0].upper() != "CONNECT":
+                      respond(client, 405, "CONNECT Required")
+                      return
+                  host, separator, port = parts[1].rpartition(":")
+                  if not separator or host.lower() not in ALLOWED_HOSTS or port != "443":
+                      respond(client, 403, "Destination Not Allowed")
+                      return
+                  addresses = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)
+                  for family, socktype, proto, _, address in addresses:
+                      if not ipaddress.ip_address(address[0]).is_global:
+                          continue
+                      try:
+                          upstream = socket.socket(family, socktype, proto)
+                          upstream.settimeout(20)
+                          upstream.connect(address)
+                          break
+                      except OSError:
+                          if upstream is not None:
+                              upstream.close()
+                          upstream = None
+                  if upstream is None:
+                      respond(client, 502, "Upstream Unavailable")
+                      return
+                  client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                  client.settimeout(None)
+                  upstream.settimeout(None)
+                  relay(client, upstream, pending)
+              except (OSError, ValueError):
+                  respond(client, 502, "Proxy Error")
+              finally:
+                  try:
+                      client.close()
+                  except OSError:
+                      pass
+                  if upstream is not None:
+                      try:
+                          upstream.close()
+                      except OSError:
+                          pass
+
+          server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+          server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          server.bind(("0.0.0.0", 3128))
+          server.listen(64)
+          while True:
+              connection, _ = server.accept()
+              threading.Thread(target=handle, args=(connection,), daemon=True).start()
+          PY
+          docker build --pull -f "$proxy_context/Dockerfile" -t "openhands-egress-proxy:$GITHUB_RUN_ID" "$proxy_context"
+
       - name: Run OpenHands in isolated container
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -213,9 +316,51 @@ jobs:
         run: |
           set +x
           set -euo pipefail
+          network="openhands-internal-$GITHUB_RUN_ID"
+          proxy_name="openhands-proxy-$GITHUB_RUN_ID"
+          proxy_url="http://openhands-proxy:3128"
+          cleanup() {
+            docker rm -f "$proxy_name" >/dev/null 2>&1 || true
+            docker network rm "$network" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker network create --internal "$network" >/dev/null
+          docker run -d --rm --name "$proxy_name" --network "$network" --network-alias openhands-proxy \
+            --user "$(id -u):$(id -g)" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=64 --memory=128m --cpus=0.5 --tmpfs /tmp:rw,nosuid,nodev,size=16m \
+            -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            "openhands-egress-proxy:$GITHUB_RUN_ID" >/dev/null
+          docker network connect bridge "$proxy_name"
+
+          proxy_ready=false
+          for attempt in $(seq 1 30); do
+            if docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+              --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+              -e HOME=/tmp --entrypoint curl "openhands-agent:$GITHUB_RUN_ID" \
+              -sS --connect-timeout 3 --max-time 20 --proxy "$proxy_url" \
+              -o /dev/null https://openrouter.ai/api/v1/models; then
+              proxy_ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$proxy_ready" != true ]]; then
+            echo "::error::Egress proxy không kết nối được OpenRouter; agent chưa được chạy."
+            exit 1
+          fi
+
+          if docker run --rm --network "$network" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            -e HOME=/tmp --entrypoint curl "openhands-agent:$GITHUB_RUN_ID" \
+            -fsS --connect-timeout 3 --max-time 10 --proxy "$proxy_url" \
+            -o /dev/null https://example.com; then
+            echo "::error::Egress proxy cho phép host ngoài allowlist."
+            exit 1
+          fi
+
           api_key="$OPENROUTER_API_KEY"
           unset OPENROUTER_API_KEY
-          printf '%s' "$api_key" | docker run --rm -i --network bridge \
+          printf '%s' "$api_key" | docker run --rm -i --network "$network" \
             --user "$(id -u):$(id -g)" \
             --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --pids-limit=512 --memory=6g --cpus=2 \
@@ -223,6 +368,10 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace:rw" \
             -v "$AGENT_TASK_FILE:/task.md:ro" \
             -e OPENHANDS_MODEL -e AGENT_BRANCH -e AGENT_TASK_FILE=/task.md -e HOME=/tmp -e USER=agent -e LOGNAME=agent \
+            -e HTTPS_PROXY="$proxy_url" -e https_proxy="$proxy_url" \
+            -e HTTP_PROXY="$proxy_url" -e http_proxy="$proxy_url" \
+            -e ALL_PROXY="$proxy_url" -e all_proxy="$proxy_url" \
+            -e NO_PROXY="localhost,127.0.0.1" -e no_proxy="localhost,127.0.0.1" \
             -w /workspace "openhands-agent:$GITHUB_RUN_ID"
           unset api_key
 

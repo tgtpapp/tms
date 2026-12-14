@@ -291,6 +291,64 @@ jobs:
           supabase functions deploy creative-image --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy company-photo-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
+  preview:
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
+    needs: [test]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: thinhphat
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho PR."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Lấy cấu hình giao diện công khai từ Cloudflare Production
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-pages.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-pages.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages: ' + str(d.get('errors', [])))
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              for key, item in envs.items():
+                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
+                      continue
+                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
+                      raise SystemExit('Biến %s không phải plain_text; dừng để không làm lộ secret.' % key)
+                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
+                  value = str(item['value'])
+                  delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  while delimiter in value:
+                      delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
+          PY
+      - name: Cài thư viện và dựng giao diện Preview
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
   web:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)

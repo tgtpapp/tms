@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import os
 import shutil
 import tempfile
@@ -12,6 +13,27 @@ SPEC.loader.exec_module(MODULE)
 
 
 class OpenHandsAgentPolicyTests(unittest.TestCase):
+    def test_load_api_key_reads_stdin_without_exporting_secret(self):
+        original = os.environ.pop("OPENROUTER_API_KEY", None)
+        try:
+            self.assertEqual(MODULE.load_api_key(io.StringIO("  stdin-secret  ")), "stdin-secret")
+            self.assertNotIn("OPENROUTER_API_KEY", os.environ)
+        finally:
+            if original is not None:
+                os.environ["OPENROUTER_API_KEY"] = original
+
+    def test_load_api_key_prefers_and_removes_environment_secret(self):
+        original = os.environ.get("OPENROUTER_API_KEY")
+        try:
+            os.environ["OPENROUTER_API_KEY"] = " env-secret "
+            self.assertEqual(MODULE.load_api_key(io.StringIO("stdin-secret")), "env-secret")
+            self.assertNotIn("OPENROUTER_API_KEY", os.environ)
+        finally:
+            if original is None:
+                os.environ.pop("OPENROUTER_API_KEY", None)
+            else:
+                os.environ["OPENROUTER_API_KEY"] = original
+
     def test_build_task_requires_project_rules_and_no_deploy(self):
         task = MODULE.build_task("Fix issue #303")
         self.assertIn("Read CLAUDE.md", task)

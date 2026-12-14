@@ -101,6 +101,13 @@ select is((select enabled from public.ai_ops_rules where code = 'bao_duong_xe'),
 select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_xe'), false,
   'Tự động thực hiện MẶC ĐỊNH TẮT');
 
+select lives_ok(
+  $ select public.ai_ops_rule_upsert('bao_duong_10k', 'Bảo dưỡng chu kỳ 10.000 km',
+       'bao_duong_qua_han', 'canh_bao', 10000, 24, false) $,
+  'Bộ phát hiện bảo dưỡng chấp nhận ngưỡng km lớn hơn 3.650');
+select is((select threshold from public.ai_ops_rules where code = 'bao_duong_10k'), 10000,
+  'Ngưỡng bảo dưỡng 10.000 km được lưu chính xác');
+
 select throws_ok(
   $$ select public.ai_ops_rule_upsert('sai_detector', 'Quy tắc sai', 'khong_ton_tai') $$,
   '22023', null, 'Bộ phát hiện không hợp lệ bị từ chối');

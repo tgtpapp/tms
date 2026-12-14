@@ -153,6 +153,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(it.tuyen);
     if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
+    // VeXeRe có dòng nhưng cả biển số và tài xế đều trống: xem như chuyến không còn khai thác.
+    // Không đánh dấu matched; bước missing sẽ hủy mềm sau preflight vé / xuất bến.
+    if (!it.bks && !it.lai) continue;
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
@@ -300,7 +303,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const parityErrors: string[] = [];
     for (const it of items) {
       const route = findRoute(it.tuyen);
-      if (!route) continue;
+      if (!route || (!it.bks && !it.lai)) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
       const matches = readBackTrips.filter((t) => t.status === 'mo' && t.route_id === route.id

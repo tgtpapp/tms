@@ -42,7 +42,7 @@ export interface SyncRow {
   trip_id: string;
   vehicle_id: string | null;
   driver1: string | null;
-  depart_at?: string;  // chỉ dùng khi có định danh chuyến ổn định được xác minh
+  depart_at?: string;  // có khi Vexere đổi giờ
   arrive_at?: string;
 }
 
@@ -57,7 +57,7 @@ export interface SyncPlanRow extends SyncRow {
 export interface SyncPlan {
   rows: SyncPlanRow[];
   scope: string[];           // tuyến có trong lịch Vexere → cho phép gỡ xe / lái chồng giờ ở chuyến khác cùng tuyến
-  khong_khop: string[];      // dòng chưa thể định danh duy nhất: bắt buộc xử lý thủ công, không tự tạo/ghép
+  khong_khop: string[];      // dòng không ghép được chuyến nào trong TMS: báo để xử lý theo đường tạo mới
   doi_gio: number;
 }
 
@@ -68,8 +68,8 @@ export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', {
 export const vnIso = (ngay: string, gio: string) => `${ngay}T${gio}:00+07:00`;
 
 /**
- * Helper tính giờ đến nếu sau này có mã định danh chuyến ổn định và được xác minh.
- * Không được dùng để tự ghép chuyến chỉ dựa trên thời gian.
+ * Dời giờ chuyến theo Vexere, GIỮ NGUYÊN THỜI LƯỢNG chuyến đang có trong TMS
+ * (cùng quy tắc với tabImport.ts: giờ đến = giờ đi mới + thời lượng cũ).
  */
 export function moveTimes(trip: Pick<SyncTrip, 'depart_at' | 'arrive_at'>, ngay: string, gio: string): { depart_at: string; arrive_at: string } {
   const depart = vnIso(ngay, gio);
@@ -91,19 +91,47 @@ export function pairTimeChanges(input: {
   /** chuyến đã được ghép đúng giờ (không được dời nữa) */
   exactTripIds?: ReadonlySet<string>;
 }): Map<number, SyncTrip> {
-  // VeXeRe snapshot hiện không cung cấp khóa định danh chuyến ổn định.
-  // Ghép theo thứ tự giờ hoặc theo số lượng bằng nhau vẫn có thể đổi nhầm
-  // hai chuyến cùng tuyến/chiều. Fail closed: chỉ ghép khi có giờ chính xác
-  // ở planScheduleSync; mọi trường hợp lệch giờ phải được xử lý thủ công.
-  void input;
-  return new Map<number, SyncTrip>();
+  const { items, trips, resolveRoute } = input;
+  const used = new Set(input.exactTripIds ?? []);
+  // Ghép độc lập theo TUYẾN + CHIỀU + NGÀY. Không được trộn chuyến giữa các ngày:
+  // nếu nhập nhiều ngày, ghép chung có thể dời nhầm chuyến ngày mai sang hôm nay.
+  const groups = new Map<string, { routeId: string; dir: 'di' | 've'; ngay: string; adds: number[]; left: SyncTrip[] }>();
+  const keyOf = (routeId: string, dir: string, ngay: string) => `${routeId}|${dir}|${ngay}`;
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]!;
+    const route = resolveRoute(it.tuyen);
+    if (!route?.id) continue;
+    const same = trips.filter((t) => t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && t.service_date === it.ngay);
+    if (same.some((t) => hhmm(t.depart_at) === it.gio)) continue;   // đã khớp đúng giờ
+    const k = keyOf(route.id, route.dir, it.ngay);
+    const g = groups.get(k) ?? { routeId: route.id, dir: route.dir, ngay: it.ngay, adds: [], left: [] };
+    g.adds.push(i);
+    groups.set(k, g);
+  }
+  for (const g of groups.values()) {
+    g.left = trips.filter((t) => t.status === 'mo' && t.route_id === g.routeId && t.direction === g.dir
+      && t.service_date === g.ngay && !used.has(t.id));
+  }
+
+  const out = new Map<number, SyncTrip>();
+  for (const g of groups.values()) {
+    if (!g.adds.length || g.left.length !== g.adds.length) continue;   // lệch số lượng: không đoán
+    const adds = [...g.adds].sort((a, b) => items[a]!.gio.localeCompare(items[b]!.gio));
+    const left = [...g.left].sort((a, b) => Date.parse(a.depart_at) - Date.parse(b.depart_at));
+    adds.forEach((idx, i) => {
+      const trip = left[i]!;
+      out.set(idx, trip);
+      used.add(trip.id);
+    });
+  }
+  return out;
 }
 
 /**
  * Tạo payload đúng quy tắc "Vexere là chuẩn" cho các chuyến đã có trong TMS:
- *   - chỉ ghép chuyến có khóa tuyến + chiều + ngày + giờ chính xác và duy nhất;
- *   - không tự ghép chuyến lệch giờ khi snapshot không có mã định danh ổn định;
- *   - cập nhật xe / lái cho chuyến đã ghép chính xác (giữ xe / lái hiện có nếu Vexere để trống),
+ *   - đổi giờ theo Vexere (kể cả chuyến đã xuất bến / đã khóa sửa — cờ nhập lịch cho phép),
+ *   - cập nhật xe / lái theo Vexere (giữ xe / lái hiện có nếu Vexere để trống),
  *   - gửi p_scope = các tuyến có trong lịch để hàm SQL gỡ xe / lái đang chồng giờ ở chuyến khác.
  */
 export function planScheduleSync(input: {
@@ -119,33 +147,16 @@ export function planScheduleSync(input: {
   const scope = new Set<string>();
   const khong_khop: string[] = [];
 
-  // Bước 1: chỉ ghép khi khóa tuyến + chiều + ngày + giờ là duy nhất ở cả hai nguồn.
+  // Bước 1: dòng khớp đúng giờ
   const exact = new Map<number, SyncTrip>();
-  const sourceKeyCounts = new Map<string, number>();
-  for (const it of items) {
-    const route = resolveRoute(it.tuyen);
-    if (route?.id) {
-      const key = `${route.id}|${route.dir}|${it.ngay}|${it.gio}`;
-      sourceKeyCounts.set(key, (sourceKeyCounts.get(key) ?? 0) + 1);
-    }
-  }
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!;
     const route = resolveRoute(it.tuyen);
     if (!route?.id) { khong_khop.push(`${it.gio} ${it.tuyen}: tuyến chưa có trong app`); continue; }
     scope.add(route.id);
-    const key = `${route.id}|${route.dir}|${it.ngay}|${it.gio}`;
-    if ((sourceKeyCounts.get(key) ?? 0) > 1) {
-      khong_khop.push(`${it.gio} ${it.tuyen}: VeXeRe có dòng trùng khóa ngày/giờ/tuyến/chiều`);
-      continue;
-    }
-    const matches = trips.filter((x) => x.status === 'mo' && x.route_id === route.id && x.direction === route.dir
+    const t = trips.find((x) => x.status === 'mo' && x.route_id === route.id && x.direction === route.dir
       && x.service_date === it.ngay && hhmm(x.depart_at) === it.gio);
-    if (matches.length > 1) {
-      khong_khop.push(`${it.gio} ${it.tuyen}: TMS có nhiều chuyến trùng khóa ngày/giờ/tuyến/chiều`);
-      continue;
-    }
-    if (matches.length === 1) exact.set(i, matches[0]!);
+    if (t) exact.set(i, t);
   }
 
   // Bước 2: dòng Vexere đổi giờ → ghép chuyến cũ cùng tuyến / chiều
@@ -157,7 +168,7 @@ export function planScheduleSync(input: {
     const it = items[i]!;
     const trip = exact.get(i) ?? doi.get(i);
     const label = `${it.gio} ${it.tuyen}`;
-    if (!trip) { if (!khong_khop.some((x) => x.startsWith(label))) khong_khop.push(`${label}: chưa định danh được chuyến duy nhất; không tự tạo mới hoặc ghép giờ, cần xử lý thủ công`); continue; }
+    if (!trip) { if (!khong_khop.some((x) => x.startsWith(label))) khong_khop.push(`${label}: chưa có chuyến này trong app`); continue; }
     const curV = trip.vehicle_id;
     const curD = lai1(trip.id);
     const newV = findVehicle(it.bks) ?? curV;

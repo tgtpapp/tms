@@ -37,7 +37,7 @@ export interface TabCmdResult {
 
 interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null; error: string | null }
 
-import { bo_dau, hintTuCau, ngayTrongCau, ngayTiepTheo, SO_NGAY_TIEP_THEO } from './tabCommandDate';
+import { bo_dau, ngayTrongCau } from './tabCommandDate';
 export { hintTuCau, ngayTrongCau, ngayTiepTheo, SO_NGAY_TIEP_THEO } from './tabCommandDate';
 
 /** Nhận diện câu nhắn yêu cầu đọc lịch / vé trên tab Vexere (không phân biệt dấu) */

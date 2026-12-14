@@ -49,7 +49,6 @@ if (checkOnly) {
   const lech = files.filter((f) => !fs.existsSync(f.file) || fs.readFileSync(f.file, 'utf8') !== f.text).map((f) => path.relative(webDir, f.file));
   if (lech.length) {
     // Tạm xuất bundle chuẩn vào CI log để khôi phục chính xác artifact sinh bởi esbuild.
-    console.error('EXPECTED_VEXERE_BUNDLE_BASE64=' + Buffer.from(bundle.outputFiles[0].text, 'utf8').toString('base64'));
     console.error(`Bản đóng gói tiện ích đã cũ: ${lech.join(', ')}. Chạy "npm run build:ext" rồi commit lại.`);
     process.exit(1);
   }

@@ -200,7 +200,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const currentDriver = lai1(h.trip.id);
     const nextVehicle = h.veh ?? h.trip.vehicle_id;
     const nextDriver = h.drv ?? currentDriver;
-    const assignmentChanged = nextVehicle !== h.trip.vehicle_id || nextDriver !== currentDriver;
   }
   // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
   const missingCandidates = huyChuyenCon

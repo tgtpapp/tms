@@ -168,11 +168,17 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     return coVeCache.get(tripId);
   };
+  const unknownRoutes = /* @__PURE__ */ new Set();
+  for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
+    if (!findRoute(name)) unknownRoutes.add(name);
+  }
+  if (unknownRoutes.size) {
+    throw new Error(`Vexere route(s) not mapped in TMS; sync stopped before any data changes: ${[...unknownRoutes].join(", ")}`);
+  }
   const seenRoutes = /* @__PURE__ */ new Set();
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
     if (route) seenRoutes.add(route.id);
-    else out.khong_khop.push(`Tuy\u1EBFn ${name}: ch\u01B0a c\xF3 trong app`);
   }
   const matched = /* @__PURE__ */ new Set();
   const hits = [];

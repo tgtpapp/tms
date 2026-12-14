@@ -266,3 +266,24 @@ console.log('Đạt 13/13 ca (import)');
   assert.deepEqual(callsOf(db, 'cancel_trip').map((c) => c.args.p_trip_id), ['t_old']);
   console.log('ok - X: thiếu mapping xe không chặn đồng bộ lịch/hủy chuyến đã mất');
 }
+
+// Y. Một tuyến Vexere chưa ánh xạ phải chặn toàn bộ ghi/hủy, kể cả chuyến cũ thuộc tuyến đã map.
+{
+  const mixedRoutes = `${TEXT}
+Tuyến chưa cấu hình - Bến chưa cấu hình
+Ghế ngồi 14 chỗ
+-
+Ẩn các chuyến trước
+1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)
+09:00
+60H-194.06
+Ghế ngồi 14 chỗ
+Ngô Huỳnh Anh
+21% (3 vé: 3 ĐC, 0 T.t, 11 T)
+Đã xuất bến
+AUTO`;
+  const db = makeDb({ trips: [T('t_old', 'r1', 'di', '11:00', 'v2')] });
+  await assert.rejects(() => importNewTrips(mixedRoutes, db, '2026-12-05'), /not mapped in TMS/i);
+  assert.equal(db.calls.length, 0, 'không được thêm, cập nhật, mở lại hoặc hủy chuyến nào');
+  console.log('ok - Y: tuyến chưa ánh xạ chặn toàn bộ ghi/hủy');
+}

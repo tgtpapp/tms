@@ -123,12 +123,19 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     return coVeCache.get(tripId)!;
   };
 
-  // Bước 1: đối chiếu từng dòng Vexere với app (chưa ghi gì)
+  // Bước 1: kiểm tra toàn bộ tuyến trước khi lập kế hoạch hoặc ghi dữ liệu.
+  // Nếu chỉ một tuyến không ánh xạ được, snapshot không đủ tin cậy để hủy chuyến cũ.
+  const unknownRoutes = new Set<string>();
+  for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
+    if (!findRoute(name)) unknownRoutes.add(name);
+  }
+  if (unknownRoutes.size) {
+    throw new Error(`Vexere route(s) not mapped in TMS; sync stopped before any data changes: ${[...unknownRoutes].join(', ')}`);
+  }
   const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
     if (route) seenRoutes.add(route.id);
-    else out.khong_khop.push(`Tuyến ${name}: chưa có trong app`);
   }
   const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere
   const hits: { trip: Trip; veh: string | null; drv: string | null; label: string; gio?: string }[] = [];

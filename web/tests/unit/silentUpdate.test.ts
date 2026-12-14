@@ -252,7 +252,9 @@ test('G1. Phát hiện JWT / khóa Supabase / mật khẩu trong nội dung', ()
   assert.equal(saveDraft(store, 'supa', [{ config: { key: supaKey } }], 11), null);
   assert.equal(saveDraft(store, 'password', { account: { password: 'Matkhau123' } }, 12), null);
   assert.equal(saveDraft(store, 'access-token', { accessToken: jwt }, 13), null);
-  assert.notEqual(saveDraft(store, 'token-number', { token_number: 'VE-12345', secretariat_note: 'ghi chú hành chính' }, 14), null);
+  assert.equal(saveDraft(store, 'user-password', { profile: { userPassword: 'abc123' } }, 14), null);
+  assert.equal(saveDraft(store, 'api-token', { config: { apiToken: jwt } }, 15), null);
+  assert.notEqual(saveDraft(store, 'token-number', { token_number: 'VE-12345', secretariat_note: 'ghi chú hành chính' }, 16), null);
   assert.deepEqual(Object.keys(store.dump()), ['token-number']);
 });
 

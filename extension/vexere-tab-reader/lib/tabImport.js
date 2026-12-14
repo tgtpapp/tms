@@ -307,7 +307,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       out.loi.push(`X\u1EBFp xe / l\xE1i: ${msg(err)}`);
     }
   }
-  if (huyChuyenCon && out.loi.length === 0) {
+  // Snapshot có tuyến chưa ánh xạ: vẫn xử lý tuyến rõ ràng, nhưng không hủy chuyến nào.
+  if (huyChuyenCon && out.loi.length === 0 && unknownRoutes.size === 0) {
     const khongCon = trips.filter((t) => t.status === "mo" && seenRoutes.has(t.route_id) && !matched.has(t.id));
     for (const t of khongCon) {
       const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

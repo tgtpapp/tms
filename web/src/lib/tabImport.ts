@@ -161,8 +161,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
 
-  // Bước 1b: đổi giờ trên Vexere. Trong cùng tuyến / chiều, nếu số chuyến còn lại chưa khớp ở hai bên bằng nhau
-  // thì ghép theo thứ tự giờ: chuyến cũ được dời sang giờ mới (giữ vé). Lệch số lượng thì không đoán: hủy / thêm như cũ.
+  // Bước 1b: VeXeRe là lịch chuẩn. Ghép các chuyến TMS còn dư với giờ VeXeRe còn thiếu
+  // theo thứ tự giờ, kể cả khi số lượng hai bên khác nhau. Chuyến được dời giờ giữ nguyên ID/vé.
+  // Phần dư bên VeXeRe sẽ tạo mới; phần dư TMS sẽ được xử lý ở bước hủy (có vé thì giữ vé).
   const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
   for (const t of trips) {
     if (t.status !== 'mo' || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
@@ -174,15 +175,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
   const ghep = new Set<(typeof adds)[number]>();
   for (const g of nhom.values()) {
-    if (g.trips.length !== g.adds.length) continue;
     g.trips.sort((x, y) => Date.parse(x.depart_at) - Date.parse(y.depart_at));
     g.adds.sort((x, y) => x.time.localeCompare(y.time));
-    g.trips.forEach((t, i) => {
+    const n = Math.min(g.trips.length, g.adds.length);
+    for (let i = 0; i < n; i++) {
+      const t = g.trips[i]!;
       const a = g.adds[i]!;
       matched.add(t.id);
       hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
       ghep.add(a);
-    });
+    }
   }
   for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i]!)) adds.splice(i, 1);
 

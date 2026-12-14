@@ -130,7 +130,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const name of [...(P.routeNames ?? []), ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
-  for (const name of unknownRoutes) out.khong_khop.push(`Tuyến Vexere chưa ánh xạ trong TMS, bỏ qua riêng tuyến này: ${name}`);
+  if (unknownRoutes.size) {
+    throw new Error(`Có tuyến VeXeRe chưa ánh xạ trong TMS: ${[...unknownRoutes].join(', ')}. Dừng toàn bộ lượt đồng bộ ngày ${ngay} trước khi ghi bất kỳ dữ liệu nào.`);
+  }
   const seenRoutes = new Set<string>();  // tuyến có trong lịch Vexere vừa đọc
   for (const name of P.routeNames ?? []) {
     const route = findRoute(name);
@@ -160,9 +162,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
 
-  // Bước 1b: VeXeRe là lịch chuẩn. Ghép chuyến cũ với giờ mới gần nhất trong cùng tuyến/chiều.
-  // Chỉ dời chuyến khi chênh lệch không quá 120 phút để tránh biến một chuyến cũ không liên quan
-  // thành chuyến mới. Các giờ còn dư phía VeXeRe sẽ tạo mới; chuyến TMS còn dư sẽ xử lý ở bước sau.
+  // Nhóm chuyến còn dư sau khi khớp chính xác tuyến/chiều/giờ.
   const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
   for (const t of trips) {
     if (t.status !== 'mo' || matched.has(t.id) || !seenRoutes.has(t.route_id)) continue;
@@ -172,58 +172,18 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     nhom.set(k, g);
   }
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
-  const ghep = new Set<(typeof adds)[number]>();
-  const skipGroups = new Set<string>();
+
+  // VeXeRe không cung cấp khóa định danh chuyến ổn định trong snapshot hiện tại.
+  // Vì vậy chỉ được ghép theo khóa chính xác tuyến/chiều/giờ ở phần trên.
+  // Nếu còn chuyến TMS và chuyến VeXeRe lệch giờ trong cùng nhóm, không thể biết
+  // đó là đổi giờ hay chuyến mới: dừng toàn bộ ngày, tuyệt đối không ghép gần nhất.
   for (const [groupKey, g] of nhom) {
-    const nearestByTrip = new Map<string, { add: (typeof adds)[number]; delta: number }>();
-    let ambiguous = false;
-    for (const t of g.trips) {
-      const candidates = g.adds.map((add) => ({
-        add,
-        delta: Math.abs(Date.parse(`${ngay}T${add.time}:00+07:00`) - Date.parse(t.depart_at)) / 60000,
-      })).filter((x) => x.delta <= 120).sort((a, b) => a.delta - b.delta);
-      if (candidates.length > 1 && Math.abs(candidates[0]!.delta - candidates[1]!.delta) < 0.001) {
-        ambiguous = true;
-        break;
-      }
-      if (candidates[0]) nearestByTrip.set(t.id, candidates[0]);
-    }
-    // Chỉ ghép cặp gần nhất hai chiều. Nếu hai chuyến tranh cùng một giờ,
-    // hoặc một chuyến có hai giờ gần như ngang nhau, bỏ qua cả tuyến/chiều.
-    if (!ambiguous) {
-      for (const t of g.trips) {
-        const best = nearestByTrip.get(t.id);
-        if (!best) continue;
-        const reverse = g.trips.map((trip) => ({
-          trip,
-          delta: Math.abs(Date.parse(`${ngay}T${best.add.time}:00+07:00`) - Date.parse(trip.depart_at)) / 60000,
-        })).filter((x) => x.delta <= 120).sort((a, b) => a.delta - b.delta);
-        if (reverse.length > 1 && Math.abs(reverse[0]!.delta - reverse[1]!.delta) < 0.001) {
-          ambiguous = true;
-          break;
-        }
-        if (reverse[0]?.trip.id !== t.id) {
-          ambiguous = true;
-          break;
-        }
-      }
-    }
-    if (ambiguous) {
-      skipGroups.add(groupKey);
-      for (const t of g.trips) out.can_sua.push(`${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)} (giờ VeXeRe có nhiều khả năng ghép; giữ nguyên để đối chiếu thủ công)`);
-      for (const a of g.adds) out.khong_khop.push(`${a.label}: có nhiều chuyến TMS có thể ghép; bỏ qua tuyến/chiều này để tránh ghép nhầm`);
-      continue;
-    }
-    for (const t of g.trips) {
-      const candidate = nearestByTrip.get(t.id);
-      if (!candidate) continue;
-      const a = candidate.add;
-      matched.add(t.id);
-      hits.push({ trip: t, veh: a.veh, drv: a.drv, label: a.label, gio: a.time });
-      ghep.add(a);
+    if (g.trips.length > 0 && g.adds.length > 0) {
+      const [routeId, direction] = groupKey.split('|');
+      const routeLabel = routeName(routeId, direction as Dir);
+      throw new Error(`Không xác định được danh tính chuyến ở tuyến/chiều ${routeLabel}: TMS còn ${g.trips.length} chuyến chưa khớp giờ và VeXeRe có ${g.adds.length} chuyến chưa khớp. Không có mã chuyến ổn định để xác nhận đổi giờ hay chuyến mới; đã dừng trước khi ghi dữ liệu.`);
     }
   }
-  for (let i = adds.length - 1; i >= 0; i--) if (ghep.has(adds[i]!)) adds.splice(i, 1);
 
   const plan: PlanRow[] = [];
 

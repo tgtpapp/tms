@@ -38,9 +38,6 @@ jobs:
           npm run build:ext
           npm run build:zip
         working-directory: web
-      - name: Run complete check suite
-        run: npm run check
-        working-directory: web
       - name: Commit generated artifacts
         run: |
           git config user.name "github-actions[bot]"
@@ -52,3 +49,6 @@ jobs:
             git commit -m "build(extension): regenerate Vexere artifacts"
             git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
           fi
+      - name: Run complete check suite
+        run: npm run check
+        working-directory: web

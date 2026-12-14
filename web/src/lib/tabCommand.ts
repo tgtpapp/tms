@@ -73,8 +73,8 @@ export function ngayTiepTheo(n: number = SO_NGAY_TIEP_THEO): string[] {
 }
 
 /** Mỗi lệnh đọc đúng một ngày: có ngày (hôm nay, mai, dd/mm) thì đọc ngày đó; không ghi ngày thì đọc hôm nay. */
-export function hintTuCau(text: string): string {
-  const ngay = ngayTrongCau(text);
+export function hintTuCau(text: string, hom = homNayIso()): string {
+  const ngay = ngayTrongCau(text, hom);
   if (ngay) return `vexere ngay:${ngay}`;
   return 'vexere';
 }

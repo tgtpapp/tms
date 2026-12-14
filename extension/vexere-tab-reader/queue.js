@@ -236,8 +236,8 @@ async function readAndImport(s, hint) {
 }
 
 /** Tải lại các tab Vexere đang mở (dùng khi trang treo / hiện dữ liệu cũ), rồi báo lại danh sách tab */
-async function lamMoiTab() {
-  const cands = candidateTabs(await chrome.tabs.query({}), 'vexere');
+async function lamMoiTab(hint = 'vexere') {
+  const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere rồi thử lại.');
   const daLam = [];
   for (const t of cands.slice(0, 2)) {
@@ -263,7 +263,7 @@ async function handle(s, cmd) {
       return;
     }
     // BẮT BUỘC: refresh trang VeXeRe trước khi đọc snapshot để không đồng bộ DOM/dữ liệu cũ.
-    const refreshed = await lamMoiTab();
+    const refreshed = await lamMoiTab(cmd.hint || 'vexere');
     // Trang SPA có thể tải bảng lịch sau sự kiện load; chờ thêm để dữ liệu chuyến hoàn tất render.
     await new Promise((resolve) => setTimeout(resolve, 1800));
     const result = await readAndImport(s, cmd.hint || 'vexere');

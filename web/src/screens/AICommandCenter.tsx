@@ -7,8 +7,9 @@ import {
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
 import './AICommandCenter.css';
+import { AIOperationsScreen } from './AIOperations';
 
-type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
+type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky' | 'giam_sat';
 
 const TASK_LABEL: Record<string, string> = {
   cho_giao: 'Chờ giao', dang_chay: 'Đang chạy', xong: 'Hoàn tất', loi: 'Lỗi', huy: 'Đã hủy', cho_duyet: 'Chờ duyệt',
@@ -342,9 +343,10 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
           ['nhiem_vu', 'Nhiệm vụ', tasks.length],
           ['phe_duyet', 'Chờ phê duyệt', pendingCount],
           ['nhat_ky', 'Nhật ký', activity.length],
+          ['giam_sat', 'Giám sát', ''],
         ] as const).map(([k, label, n]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k)} type="button">
-            {label} <span className="tms-ai-tab-count">{n}</span>
+            {label} {n !== '' && <span className="tms-ai-tab-count">{n}</span>}
           </button>
         ))}
       </div>
@@ -490,6 +492,8 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
             </ul>
           )
       )}
+
+      {tab === 'giam_sat' && <AIOperationsScreen perms={perms} />}
 
       {/* ---- Hồ sơ nhân viên AI */}
       {selected && (

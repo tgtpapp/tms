@@ -350,6 +350,11 @@ jobs:
         run: |
           set -euo pipefail
           git fetch "$RUNNER_TEMP/openhands-result/openhands-result.bundle" "refs/heads/$AGENT_BRANCH:refs/heads/agent-result"
+          agent_commit_count="$(git rev-list --count "$TARGET_HEAD_SHA..agent-result")"
+          if [[ "$agent_commit_count" -ne 1 ]]; then
+            echo "::error::Agent phải tạo đúng một commit duy nhất trên base đã xác minh."
+            exit 1
+          fi
           agent_parent="$(git rev-parse agent-result^)"
           if [[ "$agent_parent" != "$TARGET_HEAD_SHA" ]]; then
             echo "::error::Agent commit không có parent đúng bằng HEAD đã nghiệm chuẩn."

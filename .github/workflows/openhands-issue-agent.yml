@@ -83,7 +83,7 @@ jobs:
       - name: Checkout OpenHands controller from PR #295 (pinned revision)
         uses: actions/checkout@v4
         with:
-          ref: 0b6a94b941e2d05521fea161882befad19edd4f6
+          ref: cbe9841d709e8689b6ef923afbb8a025135689c6
           path: .openhands-controller
           persist-credentials: false
 

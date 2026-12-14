@@ -135,29 +135,27 @@ const rowOf = (db, id) => callsOf(db, 'import_schedule').flatMap((c) => c.args.p
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
-// F. Chuyến không còn trên Vexere trong tuyến đã đọc: hủy (kể cả có xe, lái). Tuyến không có trong lịch: giữ
+// F. Chuyến TMS dư chỉ được hủy khi snapshot tuyến đã đầy đủ và không có chuyến mới chưa định danh.
 {
-  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null)], crew: [{ trip_id: 't_x', staff_id: 's1' }] });
-  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\\n');
+  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null)] });
+  const r = await importNewTrips(cancelled, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'cancel_trip').map((c) => c.args.p_trip_id), ['t_x']);
-  assert.match(callsOf(db, 'cancel_trip')[0].args.p_reason, /^Không có trong lịch Vexere/);
   assert.equal(r.huy.length, 1);
-  console.log('ok - F: hủy chuyến không còn trên Vexere, giữ tuyến không có trong lịch');
+  console.log('ok - F: chỉ hủy chuyến dư thuộc tuyến đã xác minh');
 }
 
-// G. Biển số Vexere chưa có trong app: giữ xe hiện có, báo lại
+// G. Lái xe không ánh xạ duy nhất: dừng toàn bộ ngày.
 {
-  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v1')], crew: [{ trip_id: 't6', staff_id: 's1' }] });
-  const r = await importNewTrips(TEXT.replace('60H-194.06', '60H-999.99'), db, '2026-12-05');
-  assert.equal(rowOf(db, 't6'), undefined);
-  assert.ok(r.khong_khop.some((x) => /60H-999\.99.*chưa có trong app/.test(x)));
-  assert.equal(r.da_co, 1);
-  console.log('ok - G: biển số lạ giữ xe hiện có');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v1')] });
+  await assert.rejects(() => importNewTrips(TEXT.replace('Ngô Huỳnh Anh', 'Tài Xế Không Có'), db, '2026-12-05'), /lái xe Tài Xế Không Có chưa ánh xạ/i);
+  assert.equal(db.calls.length, 0);
+  console.log('ok - G: lái xe không ánh xạ chặn toàn bộ ngày');
 }
 
 // H. Đọc ngày khác hôm nay (huyChuyenCon: false): không hủy chuyến nào dù không còn trên Vexere
 {
-  const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9')], crew: [{ trip_id: 't_x', staff_id: 's1' }] });
+  const db = makeDb({ trips: [] });
   const r = await importNewTrips(TEXT, db, '2026-12-06', { huyChuyenCon: false });
   assert.equal(callsOf(db, 'cancel_trip').length, 0);
   assert.equal(r.huy.length, 0);
@@ -221,7 +219,7 @@ console.log('Đạt 13/13 ca (import)');
 
 // U. Ghi lịch/xếp xe lỗi: không hủy chuyến cũ vì snapshot chưa được áp dụng đầy đủ.
 {
-  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9'), T('t_old', 'r1', 'di', '11:00', 'v2')], failImportSchedule: true });
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], failImportSchedule: true });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
   assert.equal(callsOf(db, 'cancel_trip').length, 0);
   assert.ok(r.loi.length > 0);

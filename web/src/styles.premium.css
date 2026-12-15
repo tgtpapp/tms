@@ -1664,10 +1664,11 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
 }
 
 
-/* Chừa vùng cuộn cuối trang để nút Hỏi AI không che nội dung cuối trên mobile. */
+/* Chừa vùng cuộn cuối trang để nút Hỏi AI không che nội dung cuối trên mobile.
+   (Đặt trên .content — .main bị display:contents ở cỡ ≤899px nên padding trên .main không có tác dụng.) */
 @media (max-width: 719px) {
-  html[data-ui='premium'][data-experience='premium'] .main {
-    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  html[data-ui='premium'][data-experience='premium'] .content {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
   }
 }
 
@@ -2521,3 +2522,61 @@ html[data-ui='premium'][data-experience='premium'] body:has(.ux-page) .ai-dock {
 
 /* Hồ sơ: khối ảnh trong đầu hồ sơ nền màu không dùng kiểu thẻ nổi của Premium */
 html[data-ui='premium'][data-experience='premium'] .nsx-pf .ava-field { border: 0; background: none; box-shadow: none; border-radius: 0; padding: 0; }
+
+/* =====================================================================
+   24. Khung ảnh giấy tờ + nhịp khoảng cách + đệm đáy theo từng cỡ màn
+   ---------------------------------------------------------------------
+   1) Khung ảnh giấy tờ/tài liệu ôm theo TỶ LỆ ẢNH THẬT: bỏ khung vuông
+      cố định (thừa khoảng trống) và bỏ kiểu ảnh bung hết bề ngang (khung
+      quá lớn); ảnh luôn object-fit: contain — không cắt mất chi tiết.
+   2) Thu gọn khoảng cách DỌC giữa các dòng / khối trường cho cân đối,
+      bớt loãng; không đổi vùng chạm (input, nút giữ nguyên chiều cao).
+   3) Đệm đáy theo breakpoint để thanh điều hướng cố định (điện thoại) và
+      nút Hỏi AI nổi (tablet/máy tính) không che nội dung cuối trang;
+      luôn cộng env(safe-area-inset-bottom) cho máy có tai thỏ.
+   ===================================================================== */
+
+/* --- 1) Khung ảnh giấy tờ: co giãn theo tỷ lệ ảnh thực tế --- */
+
+/* Ô ảnh cấu hình nhà xe (logo, giấy phép, CCCD, chữ ký, con dấu): khung ôm ảnh */
+html[data-ui='premium'][data-experience='premium'] .img-slot-box {
+  width: fit-content; height: fit-content; min-width: 96px; min-height: 72px;
+  max-width: min(248px, 100%); padding: 4px;
+}
+html[data-ui='premium'][data-experience='premium'] .img-slot-box img {
+  display: block; width: auto; height: auto; max-width: 100%; max-height: 180px; object-fit: contain;
+}
+
+/* Ảnh xem trước tệp giấy tờ trong danh sách (giấy tờ, xe, sửa chữa…): vừa khung, không bung quá lớn */
+html[data-ui='premium'][data-experience='premium'] .fp-thumb { min-height: 80px; padding: 4px; }
+html[data-ui='premium'][data-experience='premium'] .fp-thumb img {
+  width: auto; height: auto; max-width: 100%; max-height: 200px; object-fit: contain; margin: 0 auto;
+}
+
+/* Dải ảnh trang khi scan tài liệu: mỗi ô cao theo ảnh thật thay vì cố định 86×112 */
+html[data-ui='premium'][data-experience='premium'] .scn-pages { align-items: flex-start; }
+html[data-ui='premium'][data-experience='premium'] .scn-pg { height: auto; min-height: 64px; }
+html[data-ui='premium'][data-experience='premium'] .scn-pg img,
+html[data-ui='premium'][data-experience='premium'] .scn-pg-img { height: auto; max-height: 132px; }
+
+/* --- 2) Nhịp khoảng cách dọc: gọn hơn nhưng vẫn dễ đọc, dễ bấm --- */
+html[data-ui='premium'][data-experience='premium'] .content { row-gap: 14px; }
+html[data-ui='premium'][data-experience='premium'] .form { row-gap: 10px; }
+html[data-ui='premium'][data-experience='premium'] .grid2 { row-gap: 10px; }
+html[data-ui='premium'][data-experience='premium'] .list { gap: 6px; }
+html[data-ui='premium'][data-experience='premium'] .item { gap: 6px; padding: 10px 12px; }
+html[data-ui='premium'][data-experience='premium'] .plist td { padding-block: 8px; }
+
+/* --- 3) Đệm đáy theo breakpoint (điện thoại đã có ở mục trước) --- */
+/* Tablet 720–899px: không có thanh tab dưới; nút Hỏi AI nổi góc dưới bên phải */
+@media (min-width: 720px) and (max-width: 899px) {
+  html[data-ui='premium'][data-experience='premium'] .content {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+}
+/* Máy tính ≥ 900px: thanh bên trái không che nội dung; chừa chỗ cho nút Hỏi AI nổi */
+@media (min-width: 900px) {
+  html[data-ui='premium'][data-experience='premium'] .content {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+}

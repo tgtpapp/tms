@@ -54,6 +54,28 @@ class CloudflareDeployGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Không đọc được cấu hình"):
             verify_cloudflare_git_deploy_is_disabled("token", "account", "project", opener)
 
+    def test_production_deploy_requires_explicit_dispatch_from_main(self):
+        from pathlib import Path
+
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
+        source = workflow.read_text(encoding="utf-8")
+        preflight = source.split("\\n  production_preflight:\\n", 1)[1].split("\\n  deploy:\\n", 1)[0]
+        deploy = source.split("\\n  deploy:\\n", 1)[1].split("\\n  preview:\\n", 1)[0]
+        web = source.split("\\n  web:\\n", 1)[1]
+
+        # Every production path must be an explicit dispatch on main with the
+        # opt-in boolean set; a normal push/merge must never be sufficient.
+        for name, job in (("preflight", preflight), ("Supabase deploy", deploy), ("Cloudflare deploy", web)):
+            with self.subTest(job=name):
+                self.assertIn("github.event_name == 'workflow_dispatch'", job)
+                self.assertIn("github.ref == 'refs/heads/main'", job)
+                self.assertIn("inputs.deploy_production == true", job)
+
+        self.assertNotIn("github.event_name == 'push'", deploy)
+        self.assertNotIn("github.event_name == 'push'", web)
+        self.assertIn("environment: production", deploy)
+        self.assertIn("environment: production", web)
+
     def test_production_preflight_blocks_both_deployment_jobs(self):
         from pathlib import Path
 

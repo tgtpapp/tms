@@ -702,5 +702,8 @@ jobs:
               --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
             PUBLISHED_REF="$AGENT_BRANCH"
           fi
-          gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f target_ref="$PUBLISHED_REF" -f deploy_production=false
-          echo "Đã yêu cầu CI đầy đủ cho nhánh $PUBLISHED_REF."
+          # Pushing/creating the Draft PR emits pull_request opened/synchronize events;
+          # the repository CI workflow runs against that PR head automatically.
+          # Do not dispatch ci.yml on main here: its input schema may differ from
+          # this PR branch, and dispatching must never be used as a deploy path.
+          echo "Đã publish $PUBLISHED_REF; CI sẽ chạy qua pull_request event."

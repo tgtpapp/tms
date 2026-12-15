@@ -220,9 +220,14 @@ async function readAndImport(s, hint) {
   for (const tab of cands) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
-      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
-      // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé, không xe/lái) được hủy và ẩn
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      const ngayCanDoc = ngay ?? homNay;
+      if (read.complete !== true || read.pageDate !== ngayCanDoc || read.allRoutesVerified !== true) {
+        throw fail('incomplete', 'Bản đọc VeXeRe chưa xác minh đầy đủ ngày, tất cả tuyến và các trang lịch; không ghi dữ liệu TMS.');
+      }
+      // Ngày tương lai chỉ cập nhật những chuyến đã đọc; ngày hiện tại/quá khứ mới xét chuyến không còn trên nguồn.
+      return await importNewTrips(read.text, makeDb(s), ngayCanDoc, {
+        huyChuyenCon: !tuongLai, requireDateMatch: true, verifiedDate: read.pageDate,
+      });
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }

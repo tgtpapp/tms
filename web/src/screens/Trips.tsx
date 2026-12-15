@@ -732,11 +732,12 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
   // guard trùng giờ / ngừng hoạt động giữ nguyên qua disabled + tooltip.
   const staffItems = (list: { id: string; full_name: string }[], curId: string) => list.map((s) => {
     const st = staffAvailability(s.id);
-    return { id: s.id, title: s.full_name, disabled: locked || (st.blocked && s.id !== curId), hint: `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` };
+    // Chỉ chú thích khi KHÔNG chọn được (guard); item bình thường không ghi trạng thái.
+    return { id: s.id, title: s.full_name, disabled: locked || (st.blocked && s.id !== curId), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
   });
   const vehicleItems = vehicleOptions.map((v) => {
     const st = vehicleAvailability(v);
-    return { id: v.id, title: v.plate, disabled: locked || (st.blocked && v.id !== f.vehicle), hint: `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` };
+    return { id: v.id, title: v.plate, disabled: locked || (st.blocked && v.id !== f.vehicle), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
   });
   const d1Items = staffItems(drivers, f.d1);
   const d2Items = staffItems(drivers.filter((s) => s.id !== f.d1), f.d2);

@@ -648,7 +648,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         const xuatBen = !!t.departed_at;
         const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (veDaBan === 0 && !order));
         return (
-          <Modal title={label} solid onClose={() => setTripMenu(null)}>
+          <Modal title={label} solid cls="trip-pop" onClose={() => setTripMenu(null)}>
             <p className="small">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
             <p className="muted small">Đến {hhmm(t.arrive_at)}{t.schedule_id ? '' : ' · chuyến tăng cường'}</p>
             {xuatBen && t.status === 'mo' && !t.edit_unlocked_at && (

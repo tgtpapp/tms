@@ -3925,3 +3925,42 @@ img.sc-ava { display: block; }
      dạng THẺ (khối 1327), đủ nội dung không kéo ngang — min-width 900px làm thẻ
      tràn 925px > màn hình điện thoại, hỏng cả bố cục thẻ lẫn kiểm thử.) */
 }
+
+/* ===== Popup thao tác chuyến (Trips, .trip-pop): khung gọn theo nội dung trên Mobile / Tablet / Desktop.
+   Chống lại các luật modal ép chiều cao CỐ ĐỊNH 88dvh + mép 8px (khối "Premium modal layout verification"
+   và các khối premium mobile phía trên): hết khoảng trắng thừa dưới đáy, không tràn sát mép màn hình.
+   - Cao tự co theo nội dung (height:auto), tối đa 85dvh; phần thân cuộn dọc CHỈ khi nội dung vượt khung
+     (đầu popup giữ nguyên vị trí).
+   - Mobile (<640px): hai bên chừa 16px (mx-4), bo góc 16px (rounded-2xl), không chiếm quá 85% chiều cao.
+   - Tablet/Desktop (>=640px): popup nổi ở giữa cả chiều ngang lẫn chiều dọc, bề rộng tối đa 448px (max-w-md).
+   - Padding trong gọn gàng, thông tin sát cụm nút: đầu 12/16, thân 14/16/16, dòng thông tin cách nút 12px. */
+html .modal-back > .modal.modal.trip-pop {
+  position: fixed;
+  top: 50%; bottom: auto; left: 50%; right: auto;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 32px);
+  max-width: 448px;
+  height: auto;
+  max-height: 85vh;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+}
+html .modal-back > .modal.modal.trip-pop > .modal-head {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+}
+html .modal-back > .modal.modal.trip-pop > .modal-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 14px 16px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+html .modal-back > .modal.modal.trip-pop > .modal-body > p { margin: 0 0 8px; }
+html .modal-back > .modal.modal.trip-pop > .modal-body > .actions {
+  margin-top: 12px;
+  gap: 8px;
+}

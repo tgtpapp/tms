@@ -490,9 +490,13 @@
     return { text: text.slice(0, 200000), rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };
   }
 
-  const paginationDisabled = (el) => !el || el.disabled
-    || el.getAttribute('aria-disabled') === 'true'
-    || /disabled|is-disabled/i.test(String(el.className ?? ''));
+  const paginationDisabled = (el) => {
+    const parent = el?.closest('li');
+    return !el || el.disabled || el.getAttribute('aria-disabled') === 'true'
+      || /disabled|is-disabled/i.test(String(el.className ?? ''))
+      || parent?.getAttribute('aria-disabled') === 'true'
+      || /disabled|is-disabled/i.test(String(parent?.className ?? ''));
+  };
 
   function paginationState() {
     const bodyText = String(document.body?.innerText ?? '');
@@ -520,7 +524,8 @@
     }
     return {
       current, total, next: next && !paginationDisabled(next) ? next : null,
-      hasNextControl: !!next, loadMore: loadMore && !paginationDisabled(loadMore) ? loadMore : null,
+      hasNextControl: !!next, hasLoadMoreControl: !!loadMore,
+      loadMore: loadMore && !paginationDisabled(loadMore) ? loadMore : null,
       detected: !!indicator || roots.length > 0 || !!next || !!loadMore,
     };
   }
@@ -609,7 +614,7 @@
         chunks.push(snapshot.text);
         tables += snapshot.tables;
         pagesRead++;
-      } else if (state.detected && state.current === null && !state.next && !state.loadMore) {
+      } else if (state.detected && state.current === null && !state.next && !state.loadMore && !state.hasNextControl && !state.hasLoadMoreControl) {
         return problem('incomplete', 'Phát hiện vùng phân trang VeXeRe nhưng không xác định được trạng thái trang cuối; không đồng bộ lịch chưa xác minh.');
       } else {
         break;

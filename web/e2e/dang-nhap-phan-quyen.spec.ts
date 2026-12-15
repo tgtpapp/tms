@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
@@ -86,6 +87,118 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
+
+  // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
+  // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
+  const testDb = process.env.TMS_TEST_DB;
+  if (!testDb) throw new Error('Thiếu TMS_TEST_DB cho E2E AI Collaboration.');
+  const collaborationFixtureSql = String.raw`DO $fixture$
+  DECLARE
+    v_tenant uuid;
+    v_owner uuid;
+    v_secret uuid;
+  BEGIN
+    SELECT tenant_id, id INTO v_tenant, v_owner
+      FROM public.app_users WHERE phone = '0901000001';
+    IF v_tenant IS NULL OR v_owner IS NULL THEN
+      RAISE EXCEPTION 'Không tìm thấy chủ nhà xe fixture cho AI Collaboration';
+    END IF;
+
+    SELECT secret_id INTO v_secret
+      FROM public.tenant_ai_connections WHERE tenant_id = v_tenant;
+    IF v_secret IS NULL THEN
+      v_secret := vault.create_secret(
+        'AIzaE2EOnlyFakeKeyForLocalTests0000000000',
+        'tms-e2e-gemini-' || v_tenant::text,
+        'Local CI deterministic provider only'
+      );
+      INSERT INTO public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
+      VALUES (v_tenant, v_secret, 'gemini-2.5-flash', v_owner)
+      ON CONFLICT (tenant_id) DO UPDATE
+        SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
+    END IF;
+
+    INSERT INTO public.ai_agents
+      (tenant_id, code, name, role, description, status, scope, capabilities, template_code, created_by)
+    VALUES
+      (v_tenant, 'e2e_root', 'E2E Root Agent', 'AI phân tích', 'CI collaboration root', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner),
+      (v_tenant, 'e2e_branch_a', 'E2E Branch A Agent', 'AI phân tích', 'CI collaboration branch A', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner),
+      (v_tenant, 'e2e_branch_b', 'E2E Branch B Agent', 'AI phân tích', 'CI collaboration branch B', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner)
+    ON CONFLICT (tenant_id, code) DO UPDATE
+      SET name = EXCLUDED.name, role = EXCLUDED.role, description = EXCLUDED.description,
+          status = 'hoat_dong', capabilities = EXCLUDED.capabilities,
+          template_code = EXCLUDED.template_code;
+  END;
+  $fixture$;`;
+  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
+
+  // Premium is explicitly enabled only for this test, then restored to Classic below.
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'premium');
+    document.documentElement.dataset.experience = 'premium';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Phối hợp AI', exact: true }).click();
+  const collabBuilder = page.locator('.tms-ai-collab-builder');
+  await expect(collabBuilder).toBeVisible();
+  await collabBuilder.locator('textarea').first().fill('E2E_COLLAB_GOAL: xác minh luồng ba Agent theo DAG.');
+  await collabBuilder.getByRole('button', { name: '+ Thêm bước' }).click();
+  await collabBuilder.getByRole('button', { name: '+ Thêm bước' }).click();
+  const collabDrafts = collabBuilder.locator('.tms-ai-collab-draft');
+  await expect(collabDrafts).toHaveCount(3);
+  const agentLabels = [
+    'E2E Root Agent · AI phân tích',
+    'E2E Branch A Agent · AI phân tích',
+    'E2E Branch B Agent · AI phân tích',
+  ];
+  const taskTitles = [
+    'E2E_ROOT_MARKER: phân tích dữ liệu nền',
+    'E2E_BRANCH_A_MARKER: tổng hợp nhánh A từ kết quả gốc',
+    'E2E_BRANCH_B_MARKER: kiểm tra nhánh B độc lập từ kết quả gốc',
+  ];
+  for (let i = 0; i < 3; i++) {
+    await collabDrafts.nth(i).locator('select').first().selectOption({ label: agentLabels[i] });
+    await collabDrafts.nth(i).locator('textarea').fill(taskTitles[i]);
+  }
+  // The third task depends directly on the root, not on its sibling.
+  await collabDrafts.nth(2).locator('select[multiple]').selectOption('task_1');
+  await collabBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
+  const collabTasks = page.locator('.tms-ai-collab-task-list .tms-ai-collab-task');
+  await expect(collabTasks).toHaveCount(3, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Chạy các bước sẵn sàng' }).click();
+  await expect(collabTasks.nth(0).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  await expect(collabTasks.nth(1).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  await expect(collabTasks.nth(2).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  const rootResult = await collabTasks.nth(0).locator('.tms-ai-collab-result pre').textContent();
+  const branchBResult = await collabTasks.nth(2).locator('.tms-ai-collab-result pre').textContent();
+  expect(rootResult).toContain('TMS_E2E_RESULT:');
+  expect(rootResult).toContain('E2E_ROOT_MARKER');
+  expect(branchBResult).toContain('E2E_ROOT_MARKER');
+  expect(branchBResult).not.toContain('E2E_BRANCH_A_MARKER');
+
+  // A second real run creates a human approval; cancelling it must expire that approval.
+  await expect(collabDrafts).toHaveCount(1);
+  await collabBuilder.locator('textarea').first().fill('E2E_APPROVAL_GOAL: kiểm tra hủy đề xuất đang chờ duyệt.');
+  await collabDrafts.nth(0).locator('select').first().selectOption({ label: agentLabels[0] });
+  await collabDrafts.nth(0).locator('textarea').fill('Tạo đề xuất E2E approval');
+  await collabBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
+  await expect(collabTasks).toHaveCount(1, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Chạy các bước sẵn sàng' }).click();
+  await expect(collabTasks.nth(0).locator('.tms-ai-badge')).toContainText('Chờ duyệt', { timeout: 90000 });
+  await page.getByRole('button', { name: 'Hủy quy trình', exact: true }).click();
+  await expect(page.locator('.tms-ai-collab-task-list')).toContainText('Đã hủy', { timeout: 30000 });
+  await page.getByRole('tab', { name: 'Chờ phê duyệt' }).click();
+  await page.getByLabel('Lọc trạng thái phê duyệt').selectOption('het_han');
+  const expiredApproval = page.locator('.tms-ai-approval').filter({ hasText: 'Xem xét đề xuất AI: Tạo đề xuất E2E approval' });
+  await expect(expiredApproval).toBeVisible({ timeout: 30000 });
+  await expect(expiredApproval).toContainText('Hết hạn');
+
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'classic');
+    document.documentElement.dataset.experience = 'classic';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
 
   // E2E Menu / điều hướng mobile: kiểm tra nhãn tab, nhóm nghiệp vụ và không lặp lối tắt.
   await moMenu(page);

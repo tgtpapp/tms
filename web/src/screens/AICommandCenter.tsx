@@ -6,9 +6,10 @@ import {
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
+import { AICollaborationPanel } from './AICollaborationPanel';
 import './AICommandCenter.css';
 
-type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
+type Tab = 'doi' | 'nhiem_vu' | 'phoi_hop' | 'phe_duyet' | 'nhat_ky';
 
 const TASK_LABEL: Record<string, string> = {
   cho_giao: 'Chờ giao', dang_chay: 'Đang chạy', xong: 'Hoàn tất', loi: 'Lỗi', huy: 'Đã hủy', cho_duyet: 'Chờ duyệt',
@@ -340,11 +341,12 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
         {([
           ['doi', 'Đội ngũ AI', agents.length],
           ['nhiem_vu', 'Nhiệm vụ', tasks.length],
+          ['phoi_hop', 'Phối hợp AI', null],
           ['phe_duyet', 'Chờ phê duyệt', pendingCount],
           ['nhat_ky', 'Nhật ký', activity.length],
         ] as const).map(([k, label, n]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k)} type="button">
-            {label} <span className="tms-ai-tab-count">{n}</span>
+            {label} {n !== null && <span className="tms-ai-tab-count">{n}</span>}
           </button>
         ))}
       </div>
@@ -430,6 +432,10 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
               </div>
             )}
         </>
+      )}
+
+      {tab === 'phoi_hop' && (
+        <AICollaborationPanel agents={agents} canAssign={canAttempt(can, 'assign').allowed} />
       )}
 
       {tab === 'phe_duyet' && (

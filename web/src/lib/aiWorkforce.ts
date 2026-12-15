@@ -168,3 +168,107 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
     },
   };
 }
+
+
+// ---------------------------------------------------------------- Phase 02.8 — AI Collaboration
+
+export type CollaborationRunStatus =
+  | 'queued' | 'running' | 'waiting_approval' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
+
+export type CollaborationTaskInput = {
+  key: string;
+  agent_id: string;
+  title: string;
+  depends_on?: string[];
+  scope?: string[];
+};
+
+export type CollaborationRunSummary = {
+  id: string;
+  goal: string;
+  status: CollaborationRunStatus;
+  created_by: string;
+  created_at: string;
+  finished_at: string | null;
+  deadline_at: string | null;
+  max_parallel_tasks: number;
+  error: string | null;
+};
+
+export type CollaborationTask = {
+  key: string;
+  task_id: string;
+  agent_id: string;
+  title: string;
+  status: 'queued' | 'claimed' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled';
+  progress: number | null;
+  result: unknown;
+  error: string | null;
+  retry_after: string | null;
+  depends_on: string[];
+};
+
+export type CollaborationRun = {
+  id: string;
+  goal: string;
+  status: CollaborationRunStatus;
+  created_by: string;
+  can_execute: boolean;
+  created_at: string;
+  deadline_at: string | null;
+  max_parallel_tasks: number;
+  error: string | null;
+  result: unknown;
+  tasks: CollaborationTask[];
+};
+
+/** Danh sách run theo tenant; RLS quyết định phạm vi dữ liệu được xem. */
+export async function listCollaborationRuns(): Promise<WorkforceResult<CollaborationRunSummary[]>> {
+  const { data, error } = await supabase.from('ai_collaboration_runs')
+    .select('id, goal, status, created_by, created_at, finished_at, deadline_at, max_parallel_tasks, error')
+    .order('created_at', { ascending: false }).limit(30);
+  if (error) return toFailure(error, 'danh sách phối hợp AI');
+  return { ok: true, data: (data ?? []) as CollaborationRunSummary[] };
+}
+
+/** Tạo DAG qua RPC; server kiểm tenant, capability, chu trình, giới hạn và idempotency. */
+export async function createCollaborationRun(
+  goal: string,
+  tasks: CollaborationTaskInput[],
+  idempotencyKey: string,
+  maxParallelTasks = 2,
+): Promise<WorkforceResult<{ run_id: string; existing: boolean }>> {
+  if (!goal.trim() || tasks.length === 0) {
+    return { ok: false, code: 'invalid', message: 'Nhập mục tiêu và ít nhất một nhiệm vụ.' };
+  }
+  const { data, error } = await supabase.rpc('ai_collaboration_create', {
+    p_goal: goal.trim(),
+    p_tasks: tasks,
+    p_idempotency_key: idempotencyKey,
+    p_max_parallel_tasks: maxParallelTasks,
+  });
+  if (error) return toFailure(error, 'tạo quy trình phối hợp AI');
+  if (!data || typeof data.run_id !== 'string') {
+    return { ok: false, code: 'unknown', message: 'Máy chủ chưa xác nhận mã quy trình phối hợp.' };
+  }
+  return { ok: true, data: { run_id: data.run_id, existing: data.existing === true } };
+}
+
+/** Đọc trạng thái và kết quả từng Agent trong run. */
+export async function getCollaborationRun(runId: string): Promise<WorkforceResult<CollaborationRun>> {
+  const { data, error } = await supabase.rpc('ai_collaboration_get', { p_run: runId });
+  if (error) return toFailure(error, 'chi tiết quy trình phối hợp AI');
+  if (!data || typeof data.id !== 'string' || !Array.isArray(data.tasks)) {
+    return { ok: false, code: 'unknown', message: 'Dữ liệu quy trình phối hợp không hợp lệ.' };
+  }
+  return { ok: true, data: data as CollaborationRun };
+}
+
+/** Hủy run và các task con qua RPC; trigger xử lý đồng bộ trạng thái/audit. */
+export async function cancelCollaborationRun(runId: string, reason?: string): Promise<WorkforceResult<null>> {
+  const { error } = await supabase.rpc('ai_collaboration_cancel', {
+    p_run: runId, p_reason: reason ?? 'Người vận hành hủy',
+  });
+  if (error) return toFailure(error, 'hủy quy trình phối hợp AI');
+  return { ok: true, data: null };
+}

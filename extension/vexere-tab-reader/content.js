@@ -596,6 +596,7 @@
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks[0] = snapshot.text;
         tables = snapshot.tables;
+        pagesRead++;
       } else if (state.current !== null && state.total !== null && state.current < state.total) {
         if (!state.next) return problem('incomplete', 'VeXeRe đang ở trang ' + state.current + '/' + state.total + ' nhưng không tìm thấy nút sang trang tiếp theo; lịch chưa đầy đủ.');
         const beforeText = snapshot.text;

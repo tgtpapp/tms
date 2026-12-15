@@ -2,6 +2,7 @@
 // Pháp lý (cần xác minh): bản in là thông tin hợp đồng + danh sách hành khách mang theo xe; mẫu hợp đồng chính thức theo quy định hiện hành cần xác minh.
 import { toNumber } from '../lib/figures';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { CharterPrint, type CharterDoc } from '../components/CharterPrint';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -148,22 +149,19 @@ export function ChartersScreen({ tenantId }: { tenantId: string }) {
             <label>Về lúc<input type="datetime-local" value={edit.f.end} onChange={set('end')} required /></label>
             <label>Số khách<input type="number" min={1} max={100} inputMode="numeric" value={edit.f.passengers} onChange={set('passengers')} required /></label>
             <label>Xe
-              <select value={edit.f.vehicle_id} onChange={set('vehicle_id')}>
-                <option value="">Chưa chọn</option>
-                {vehicles.filter((v) => v.is_active).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
-              </select>
+              <SelectSheet label="Xe" title="Chọn xe" value={edit.f.vehicle_id} clearLabel="Chưa chọn" placeholder="Chưa chọn"
+                searchLabel="Tìm xe theo biển số" items={vehicles.filter((v) => v.is_active).map((v) => ({ id: v.id, title: v.plate }))}
+                onPick={(v) => { if (edit) setEdit({ ...edit, f: { ...edit.f, vehicle_id: v } }); }} />
             </label>
             <label>Lái xe 1
-              <select value={edit.f.driver1_id} onChange={set('driver1_id')}>
-                <option value="">Chưa chọn</option>
-                {staff.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-              </select>
+              <SelectSheet label="Lái xe 1" title="Chọn tài xế" value={edit.f.driver1_id} clearLabel="Chưa chọn" placeholder="Chưa chọn"
+                searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" items={staff.filter((s) => s.is_active).map((s) => ({ id: s.id, title: s.full_name }))}
+                onPick={(v) => { if (edit) setEdit({ ...edit, f: { ...edit.f, driver1_id: v } }); }} />
             </label>
             <label>Lái xe 2 / phụ xe
-              <select value={edit.f.driver2_id} onChange={set('driver2_id')}>
-                <option value="">Không</option>
-                {staff.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-              </select>
+              <SelectSheet label="Lái xe 2 / phụ xe" title="Chọn tài xế" value={edit.f.driver2_id} clearLabel="Không" placeholder="Không"
+                searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" items={staff.filter((s) => s.is_active).map((s) => ({ id: s.id, title: s.full_name }))}
+                onPick={(v) => { if (edit) setEdit({ ...edit, f: { ...edit.f, driver2_id: v } }); }} />
             </label>
             <label>Giá hợp đồng (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={edit.f.price} onChange={set('price')} required /></label>
             <label>Đặt cọc thỏa thuận (đồng)<input type="number" min={0} step={1000} inputMode="numeric" value={edit.f.deposit} onChange={set('deposit')} /></label>

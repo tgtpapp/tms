@@ -274,7 +274,7 @@ html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .mtab-bar {
 html[data-ui='premium'][data-experience='premium'] .modal-back { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 html[data-ui='premium'][data-experience='premium'] .modal,
 html[data-ui='premium'][data-experience='premium'] .dialog,
-html[data-ui='premium'][data-experience='premium'] [role='dialog'] {
+html[data-ui='premium'][data-experience='premium'] [role='dialog']:not(.sss-sheet) {
   border-radius: var(--pe-radius-lg);
   box-shadow: var(--pe-shadow-3);
 }

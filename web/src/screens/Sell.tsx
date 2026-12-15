@@ -8,6 +8,7 @@ import { ParcelsScreen } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { dirName } from '../lib/routes';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { fmtDate, today } from '../components/Documents';
@@ -1883,16 +1884,14 @@ function QuickAssign({ tripId, vehicleId, crew, onClose, onSaved }: {
       {!lists ? <p className="muted">{err || 'Đang tải…'}</p> : (
         <div className="form">
           <label>Xe
-            <select value={f.vehicle} onChange={(e) => { setF({ ...f, vehicle: e.target.value }); setWarnings(null); }}>
-              <option value="">Chưa xếp</option>
-              {lists.vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}{v.seats ? ` · ${v.seats} chỗ` : ''}</option>)}
-            </select>
+            <SelectSheet label="Xe" title="Chọn xe" value={f.vehicle} clearLabel="Chưa xếp" placeholder="Chưa xếp"
+              searchLabel="Tìm xe theo biển số" items={lists.vehicles.map((v) => ({ id: v.id, title: v.plate, keywords: v.seats ? `${v.seats} cho` : undefined }))}
+              onPick={(v) => { setF({ ...f, vehicle: v }); setWarnings(null); }} />
           </label>
           <label>Lái xe
-            <select value={f.d1} onChange={(e) => { setF({ ...f, d1: e.target.value }); setWarnings(null); }}>
-              <option value="">Chưa xếp</option>
-              {lists.drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
+            <SelectSheet label="Lái xe" title="Chọn tài xế" value={f.d1} clearLabel="Chưa xếp" placeholder="Chưa xếp"
+              searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" items={lists.drivers.map((d) => ({ id: d.id, title: d.name }))}
+              onPick={(v) => { setF({ ...f, d1: v }); setWarnings(null); }} />
           </label>
           {warnings && (
             <div className="warn small">

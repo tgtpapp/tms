@@ -3,6 +3,7 @@ import { sumBy } from '../lib/figures';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { fmtDate, today } from '../components/Documents';
 import { parseKmReport, type KmParse } from '../lib/kmImport';
 import { plateKey } from '../lib/legacyImport';
@@ -118,8 +119,9 @@ export function VehicleKmScreen({ perms }: { perms: Permissions }) {
       {one && (
         <Modal title={one.id ? 'Sửa km' : 'Nhập km tay'} onClose={() => setOne(null)}>
           <div className="form">
-            <label>Xe<select value={one.vehicle_id} disabled={!!one.id} onChange={(e) => setOne({ ...one, vehicle_id: e.target.value })}>
-              <option value="">Chọn xe</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
+            <label>Xe<SelectSheet label="Xe" title="Chọn xe" value={one.vehicle_id} disabled={!!one.id} clearLabel="Chọn xe" placeholder="Chọn xe"
+              searchLabel="Tìm xe theo biển số" items={vehicles.map((v) => ({ id: v.id, title: v.plate }))}
+              onPick={(v) => setOne({ ...one, vehicle_id: v })} /></label>
             <label>Ngày<input type="date" value={one.run_date} disabled={!!one.id} onChange={(e) => setOne({ ...one, run_date: e.target.value })} /></label>
             <label>Km chạy trong ngày<input type="number" min={0} step="0.1" inputMode="decimal" value={one.km} onChange={(e) => setOne({ ...one, km: e.target.value })} /></label>
             <div className="actions"><button className="btn primary" onClick={() => void saveOne()}>Lưu</button><button className="btn link" onClick={() => setOne(null)}>Thôi</button></div>
@@ -187,10 +189,12 @@ function KmImport({ vehicles, onClose, onDone }: { vehicles: Veh[]; onClose: () 
         {p && (
           <>
             <p><b>{name}</b>: {p.rows.length} dòng km{p.from && p.to ? `, từ ${fmtDate(p.from)} đến ${fmtDate(p.to)}` : ''}</p>
-            {p.noPlate && <label>Báo cáo không có biển số, chọn xe<select value={veh} onChange={(e) => setVeh(e.target.value)}>
-              <option value="">Chọn xe</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>}
-            {p.plate && !byKey.get(plateKey(p.plate)) && <label>Biển số {p.plate} chưa có trong danh sách xe, chọn xe<select value={veh} onChange={(e) => setVeh(e.target.value)}>
-              <option value="">Chọn xe</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>}
+            {p.noPlate && <label>Báo cáo không có biển số, chọn xe<SelectSheet label="Xe" title="Chọn xe" value={veh} clearLabel="Chọn xe" placeholder="Chọn xe"
+              searchLabel="Tìm xe theo biển số" items={vehicles.map((v) => ({ id: v.id, title: v.plate }))}
+              onPick={(v) => setVeh(v)} /></label>}
+            {p.plate && !byKey.get(plateKey(p.plate)) && <label>Biển số {p.plate} chưa có trong danh sách xe, chọn xe<SelectSheet label="Xe" title="Chọn xe" value={veh} clearLabel="Chọn xe" placeholder="Chọn xe"
+              searchLabel="Tìm xe theo biển số" items={vehicles.map((v) => ({ id: v.id, title: v.plate }))}
+              onPick={(v) => setVeh(v)} /></label>}
             {p.noDate && <label>Báo cáo không có cột ngày (km cả kỳ), ghi vào ngày<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>}
             {unknown.length > 0 && <p className="small error-text">Biển số chưa có trong danh sách xe (bỏ qua): {unknown.join(', ')}</p>}
             <div className="table-wrap" style={{ maxHeight: 280 }}>

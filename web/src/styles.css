@@ -542,7 +542,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
   font-weight: 800; letter-spacing: .04em; text-align: center; line-height: 1.2; opacity: .85; background: rgba(255,255,255,.6); }
 .stamp small { display: block; font-size: .68rem; font-weight: 600; letter-spacing: 0; }
 .lock-box { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.past-head { margin: 14px 0 6px; font-size: .8rem; font-weight: 800; letter-spacing: .06em; color: #dc2626; text-transform: uppercase; text-align: right; }
+/* Đã qua giờ khởi hành: nhãn trạng thái nhẹ nhàng (pill xám slate), không phải tiêu đề đỏ chói */
+.past-head { display: inline-flex; align-self: flex-start; margin: 12px 0 4px; padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2, #f1f5f9); color: var(--muted, #475569); font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .trip-card.phoi { border-left: 4px solid #7c3aed; }
 .tc-badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .tc-badge.phoi { color: #6d28d9; }
@@ -801,18 +803,27 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .vx-fold { display: block; width: 100%; border: 0; background: none; cursor: pointer; font-size: 1rem; color: var(--muted); padding: 2px 0; }
 .vx-extra { display: flex; justify-content: flex-end; }
 .vx-extra .btn { border-color: #2563eb; color: #2563eb; background: #fff; }
-.vx-trips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.vx-trip { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 6px 7px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; cursor: pointer; font: inherit; color: #1f2937; }
-.vx-trip:hover { border-color: #93c5fd; }
-.vx-trip.on { border: 2px solid #2563eb; padding: 5px 6px; position: relative; }
+.vx-trips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* Thẻ giờ chạy (Bán vé / Gửi hàng) phong cách SaaS: nền trắng tinh, viền slate sắc nét, shadow nhẹ.
+   Phân cấp trạng thái: mặc định (giờ slate-900 đậm, chấm emerald), đang chọn (viền + tint + ring theo
+   màu chủ đạo), đã qua giờ khởi hành (tông trầm slate-600 + opacity, KHÔNG dùng đỏ chói).
+   Lưới: Mobile 2 cột; từ 640px (tablet + desktop cột trái 450px) 3 cột. */
+@media (min-width: 640px) { .vx-trips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.vx-trip { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 8px 9px; border: 1px solid #cbd5e1; border-radius: 10px; background: var(--surface, #fff); cursor: pointer; font: inherit; color: var(--text, #1f2937);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+.vx-trip:hover { border-color: #94a3b8; box-shadow: 0 2px 6px rgba(15, 23, 42, .08); }
+.vx-trip.on { border: 2px solid #2563eb; padding: 7px 8px; position: relative; background: color-mix(in srgb, #2563eb 6%, var(--surface, #fff));
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .15), 0 1px 2px rgba(15, 23, 42, .06); }
 .vx-trip.on::after { content: ''; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 10px 10px 0; border-color: transparent #2563eb transparent transparent; }
-.vx-time { font-size: 1rem; color: #16a34a; }
-.vx-trip.past .vx-time { color: #dc2626; }
+.vx-time { font-size: 1rem; color: var(--text, #0f172a); font-weight: 600; }
+.vx-trip.past { opacity: .78; }
+.vx-trip.past .vx-time { color: var(--muted, #475569); }
 .vx-trip.phoi { border-left: 4px solid #7c3aed; }
 .vx-rname { font-size: .66rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vx-meta { display: flex; justify-content: space-between; font-size: .72rem; color: #475569; }
 .vx-meta .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; margin-right: 3px; vertical-align: middle; }
-.vx-meta .dot.ok { background: #16a34a; }
+.vx-meta .dot.ok { background: #10b981; }
 .vx-bar { height: 4px; border-radius: 2px; background: #e2e8f0; overflow: hidden; }
 .vx-bar span { display: block; height: 100%; background: #3b82f6; }
 .vx-tool { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -2084,14 +2095,15 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .va-a { font-size: 1.35rem; line-height: 1.5; max-width: 560px; }
 
 /* ===== Thẻ giờ chạy kiểu thẻ nhân viên: dải màu đậm bên trái (giờ chạy to, chữ trắng), bên phải nền ánh màu nhạt ===== */
-.vx-trip.tc { flex-direction: row; gap: 0; padding: 0; min-height: 66px; border-radius: 9px; overflow: hidden; border: 1px solid var(--tc, #cbd5e1); background: #fff; }
+.vx-trip.tc { flex-direction: row; gap: 0; padding: 0; min-height: 66px; border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1; background: var(--surface, #fff); }
 .vx-trip.tc.on { padding: 0; border: 2px solid #2563eb; }
-.vx-trip.tc .tc-l { flex: 0 0 auto; min-width: 0; padding: 0 7px; display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(circle at 20% 0, rgba(255,255,255,.25), transparent 55%), linear-gradient(165deg, var(--tc-d, #1e3a8a), var(--tc, #2563eb)); }
-.vx-trip.tc .vx-time { color: #fff; font-size: 1.08rem; letter-spacing: .3px; }
-.vx-trip.tc.past .vx-time { color: #fff; }
-.vx-trip.tc.past { opacity: .6; }
-.vx-trip.tc .tc-r { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 6px; background: var(--tc-bg, #fff); }
+/* Khối giờ: bỏ nền chuyển sắc — giờ đậm slate-900 trên nền trắng như phong cách SaaS */
+.vx-trip.tc .tc-l { flex: 0 0 auto; min-width: 0; padding: 8px 10px; display: flex; align-items: center; justify-content: flex-start;
+  background: transparent; }
+.vx-trip.tc .vx-time { color: var(--text, #0f172a); font-size: 1.12rem; font-weight: 600; letter-spacing: .3px; }
+.vx-trip.tc.past .vx-time { color: var(--muted, #475569); }
+.vx-trip.tc.past { opacity: .78; }
+.vx-trip.tc .tc-r { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 8px; background: transparent; }
 .vx-trip.tc .vx-meta { flex-direction: column; gap: 1px; align-items: flex-start; white-space: nowrap; }
 .vx-trip.tc .vx-time { white-space: nowrap; }
 .vx-trip.tc.phoi { border-left-width: 1px; }
@@ -2153,9 +2165,9 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 }
 .qs-inline { margin-bottom: 10px; }
 .qs-inline .qs-list { max-height: none; }
-/* Thẻ giờ gọn (Bán vé + Gửi hàng): mỗi thẻ rộng 118–150 px, không kéo đầy cột; giờ và số ghế nằm sát nhau.
-   Hết chỗ thì xuống hàng, khoảng cách thẻ đều (gap). Giờ chỉ dãn theo nội dung (không còn chiếm 46% thẻ). */
-.vx-left .vx-trips { grid-template-columns: repeat(auto-fill, minmax(118px, 150px)); justify-content: start; gap: 6px; }
+/* Thẻ giờ gọn (Bán vé + Gửi hàng): lưới cột do rule .vx-trips (khối cột trái) quyết định —
+   Mobile 2 cột, từ 640px (tablet/desktop, cột trái 450px) 3 cột, gap 10px đều tăm tắp. */
+.vx-left .vx-trips { justify-content: start; }
 @media (min-width: 1000px) { .vx { grid-template-columns: 450px minmax(0, 1fr); } }
 .vx[hidden] { display: none; }
 .dv-sbar input { color: var(--text); }

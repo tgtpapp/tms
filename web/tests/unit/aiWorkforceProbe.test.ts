@@ -292,9 +292,9 @@ test('probe chỉ gọi RPC kiểm tra riêng, không gọi RPC nghiệp vụ gh
   const fs = await import('node:fs');
   const src = fs.readFileSync('src/lib/aiWorkforce.ts', 'utf8');
   const probeSection = src.slice(src.indexOf('export async function probeBackend'), src.indexOf('/** Bộ phụ thuộc thật'));
-  assert.match(probeSection, /supabase\\.rpc\\('ai_workforce_probe'\\)/);
-  assert.doesNotMatch(probeSection, /supabase\\.rpc\\(RPC\\./, 'không gọi RPC nghiệp vụ khi dò');
-  assert.doesNotMatch(probeSection, /rest\\/v1\\//, 'không phụ thuộc OpenAPI catalog');
+  assert.ok(probeSection.includes("supabase.rpc('ai_workforce_probe')"));
+  assert.equal(probeSection.includes('supabase.rpc(RPC.'), false, 'không gọi RPC nghiệp vụ khi dò');
+  assert.equal(probeSection.includes('rest/v1/'), false, 'không phụ thuộc OpenAPI catalog');
 });
 
 test('RPC probe phân biệt thiếu hàm, thiếu quyền và sẵn sàng', () => {

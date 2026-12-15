@@ -200,10 +200,24 @@ jobs:
           path: web/playwright-report
           retention-days: 7
 
+  production_preflight:
+    name: Xác minh điều kiện an toàn trước mọi thay đổi production
+    needs: [test]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: thinhphat
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước mọi triển khai"
+        run: python3 .github/scripts/validate_cloudflare_deploy.py
+
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
-    needs: [test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.outputs.sb == 'true'
+    needs: [test, production_preflight]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.outputs.sb == 'true' && needs.production_preflight.result == 'success'
     runs-on: ubuntu-latest
     environment: production
     concurrency: deploy-production
@@ -370,8 +384,8 @@ jobs:
   web:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)
-    needs: [test, deploy]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    needs: [test, production_preflight, deploy]
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.result == 'success' && needs.production_preflight.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
     runs-on: ubuntu-latest
     environment: production
     concurrency: deploy-web
@@ -382,8 +396,6 @@ jobs:
       # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
     steps:
-      - name: "Fail-closed: xác minh Cloudflare Git auto-deploy đã tắt trước khi triển khai"
-        run: python3 .github/scripts/validate_cloudflare_deploy.py
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

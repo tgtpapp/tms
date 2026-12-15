@@ -102,8 +102,8 @@ select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_x
   'Tự động thực hiện MẶC ĐỊNH TẮT');
 
 select lives_ok(
-  $ select public.ai_ops_rule_upsert('bao_duong_10k', 'Bảo dưỡng chu kỳ 10.000 km',
-       'bao_duong_qua_han', 'canh_bao', 10000, 24, false) $,
+  $$ select public.ai_ops_rule_upsert('bao_duong_10k', 'Bảo dưỡng chu kỳ 10.000 km',
+       'bao_duong_qua_han', 'canh_bao', 10000, 24, false) $$,
   'Bộ phát hiện bảo dưỡng chấp nhận ngưỡng km lớn hơn 3.650');
 select is((select threshold from public.ai_ops_rules where code = 'bao_duong_10k'), 10000,
   'Ngưỡng bảo dưỡng 10.000 km được lưu chính xác');
@@ -241,7 +241,7 @@ select set_config('t30.veh_truoc', (select count(*)::text from public.vehicles),
 set local role authenticated;
 
 select lives_ok(
-  $ select public.ai_ops_rule_set_auto((select id from public.ai_ops_rules where code = 'bao_duong_xe'), true) $,
+  $$ select public.ai_ops_rule_set_auto((select id from public.ai_ops_rules where code = 'bao_duong_xe'), true) $$,
   'Chủ A bật được tự động thực hiện cho quy tắc');
 select is((select auto_action from public.ai_ops_rules where code = 'bao_duong_xe'), true,
   'Quy tắc đã bật tự động');
@@ -264,7 +264,7 @@ update public.ai_ops_alerts
 reset role;
 select set_config('t30.km_truoc2', (select count(*)::text from public.vehicle_km), true);
 set local role authenticated;
-select lives_ok($ select public.ai_ops_run() $, 'Chạy giám sát với quy tắc tự động bật');
+select lives_ok($$ select public.ai_ops_run() $$, 'Chạy giám sát với quy tắc tự động bật');
 reset role;
 select cmp_ok((select count(*)::int from public.ai_tasks
                 where tenant_id = (select id from public.tenants where code = 'p30-a')
@@ -314,7 +314,7 @@ update public.ai_ops_alerts
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($ select public.ai_ops_run() $,
+select lives_ok($$ select public.ai_ops_run() $$,
   'Sau cooldown, giám sát tạo cảnh báo mới thay vì xóa lịch sử cũ');
 select ok(exists (select 1 from public.ai_ops_alerts
                    where id = current_setting('t30.alert_update_id')::uuid),

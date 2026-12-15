@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REQUIRED_COUNT, REQUIRED_RPCS, REQUIRED_TABLES, RPC, TBL,
-  allReady, buildProbe, buildCatalogHeaders, canAttempt, capabilitiesFrom, classifyProbe,
+  allReady, buildProbe, buildRpcProbe, buildCatalogHeaders, canAttempt, capabilitiesFrom, classifyProbe,
   listRpcsFromSpec, listTablesFromSpec, probeRpcFromCatalog, probeTableFromCatalog, summarizeProbes,
   type BackendProbe, type CatalogResult, type WorkforceDeps, runWorkforceLoad,
 } from '../../src/lib/aiWorkforceLogic.ts';
@@ -288,13 +288,23 @@ test('load: truyền bộ lọc phê duyệt xuống lớp dữ liệu', async (
 
 // ------------------------------------------------------------------ 8. Không thực thi, không rò bí mật
 
-test('nguồn probe KHÔNG được gọi supabase.rpc để dò tồn tại', async () => {
+test('probe chỉ gọi RPC kiểm tra riêng, không gọi RPC nghiệp vụ ghi', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync('src/lib/aiWorkforce.ts', 'utf8');
-  // Chỉ cho phép supabase.rpc trong các hàm ghi nghiệp vụ, KHÔNG trong hàm dò.
-  const probeSection = src.slice(src.indexOf('async function loadCatalog'), src.indexOf('// ---------------------------------------------------------------- Đọc dữ liệu'));
-  assert.doesNotMatch(probeSection, /supabase\.rpc\(/, 'hàm dò không được gọi RPC');
-  assert.match(probeSection, /rest\/v1\//, 'phải đọc catalog OpenAPI');
+  const probeSection = src.slice(src.indexOf('export async function probeBackend'), src.indexOf('/** Bộ phụ thuộc thật'));
+  assert.match(probeSection, /supabase\\.rpc\\('ai_workforce_probe'\\)/);
+  assert.doesNotMatch(probeSection, /supabase\\.rpc\\(RPC\\./, 'không gọi RPC nghiệp vụ khi dò');
+  assert.doesNotMatch(probeSection, /rest\\/v1\\//, 'không phụ thuộc OpenAPI catalog');
+});
+
+test('RPC probe phân biệt thiếu hàm, thiếu quyền và sẵn sàng', () => {
+  const target = { name: 'ai_task_assign', note: 'Giao nhiệm vụ' };
+  assert.equal(buildRpcProbe(target, undefined).status, 'missing');
+  assert.equal(buildRpcProbe(target, { name: target.name, is_present: false, can_execute: false }).status, 'missing');
+  assert.equal(buildRpcProbe(target, { name: target.name, is_present: true, can_execute: false }).status, 'permission_error');
+  const ready = buildRpcProbe(target, { name: target.name, is_present: true, can_execute: true });
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.ready, true);
 });
 
 test('không có khóa bí mật hay service_role trong mã nguồn liên quan', async () => {

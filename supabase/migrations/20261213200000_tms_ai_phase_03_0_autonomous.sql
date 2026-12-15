@@ -138,14 +138,14 @@ create table public.ai_ops_runs (
   id           uuid primary key default gen_random_uuid(),
   tenant_id    uuid not null references public.tenants (id) on delete restrict,
   started_at   timestamptz not null default now(),
-  finished_at  timestamptz,
+  finished_at  timestamptz not null default now(),
   triggered_by uuid,
   -- ai = do tác vụ định kỳ gọi bằng service_role; nguoi = người bấm chạy
   source       text not null default 'nguoi' check (source in ('nguoi', 'ai')),
   rules_checked int not null default 0,
   alerts_created int not null default 0,
   alerts_suppressed int not null default 0,
-  status       text not null default 'dang_chay'
+  status       text not null
                check (status in ('dang_chay', 'xong', 'loi', 'dung_khan_cap')),
   error        text check (error is null or length(error) <= 1000),
   unique (tenant_id, id)
@@ -532,7 +532,6 @@ declare
   v_source   text;
   v_stop     boolean;
   v_max      int;
-  v_run      uuid;
   v_rule     record;
   v_row      record;
   v_created  int := 0;
@@ -559,21 +558,18 @@ begin
     from public.ai_ops_settings where tenant_id = v_tenant;
   v_max := coalesce(v_max, 50);
 
-  -- Không ghi nhật ký khi chỉ chạy thử
+  -- Không ghi nhật ký khi chỉ chạy thử. Mỗi lượt thật chỉ INSERT một bản ghi
+  -- kết quả cuối cùng để giữ ai_ops_runs append-only (không UPDATE/DELETE).
   if not coalesce(p_dry_run, false) then
-    insert into public.ai_ops_runs (tenant_id, source, triggered_by, status)
-    values (v_tenant, v_source, auth.uid(),
-            case when coalesce(v_stop, false) then 'dung_khan_cap' else 'dang_chay' end)
-    returning id into v_run;
-
     perform app.ai_log_direct(v_tenant, 'bat_dau_giam_sat',
       format('Bắt đầu chạy giám sát (%s)', v_source));
   end if;
 
   if coalesce(v_stop, false) then
     if not coalesce(p_dry_run, false) then
-      update public.ai_ops_runs set finished_at = now(), status = 'dung_khan_cap'
-       where tenant_id = v_tenant and id = v_run;
+      insert into public.ai_ops_runs
+        (tenant_id, source, triggered_by, status, finished_at)
+      values (v_tenant, v_source, auth.uid(), 'dung_khan_cap', clock_timestamp());
     end if;
     return jsonb_build_object('status', 'dung_khan_cap', 'created', 0, 'suppressed', 0,
                               'message', 'Đang dừng khẩn cấp, không quy tắc nào được chạy');
@@ -667,11 +663,12 @@ begin
   end loop;
 
   if not coalesce(p_dry_run, false) then
-    update public.ai_ops_runs
-       set finished_at = now(), status = 'xong',
-           rules_checked = v_checked, alerts_created = v_created,
-           alerts_suppressed = v_skipped
-     where tenant_id = v_tenant and id = v_run;
+    insert into public.ai_ops_runs
+      (tenant_id, source, triggered_by, status, finished_at,
+       rules_checked, alerts_created, alerts_suppressed)
+    values
+      (v_tenant, v_source, auth.uid(), 'xong', clock_timestamp(),
+       v_checked, v_created, v_skipped);
 
     perform app.ai_log_direct(v_tenant, 'ket_thuc_giam_sat',
       format('Kết thúc giám sát: %s quy tắc, %s cảnh báo mới, %s bỏ qua',

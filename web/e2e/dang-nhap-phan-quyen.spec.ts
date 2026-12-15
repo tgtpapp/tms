@@ -120,7 +120,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const layout = await page.evaluate(() => {
       const upload = document.querySelector<HTMLElement>('.cp-upload');
       const button = upload?.querySelector<HTMLElement>('button');
-      const rect = (el: Element | null) => {
+      const rect = (el: Element | null | undefined) => {
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
@@ -928,17 +928,51 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → Xếp xe
+  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('combobox', { name: /^Xe/ }).selectOption({ label: '51B-123.45' });
+  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
+  await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
+  await page.locator('.trip-vehicle-option').filter({ hasText: '51B-123.45' }).click();
+  await expect(page.locator('.trip-selected-vehicle')).toContainText('Khả dụng');
+  // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
+  const viewportBeforeResize = page.viewportSize();
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator('.trip-pop').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
+        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns };
+    });
+    expect(box.left, `Popup tràn trái ở ${width}px`).toBeGreaterThanOrEqual(12);
+    expect(box.right, `Popup tràn phải ở ${width}px`).toBeLessThanOrEqual(width - 12);
+    expect(box.top, `Popup tràn trên ở ${height}px`).toBeGreaterThanOrEqual(0);
+    expect(box.bottom, `Popup tràn dưới ở ${height}px`).toBeLessThanOrEqual(height);
+    expect(box.height, `Popup vượt 85dvh ở ${height}px`).toBeLessThanOrEqual(height * .85 + 2);
+    if (width >= 1024) expect(box.columns.trim().split(/\s+/)).toHaveLength(2);
+    const scrollRoot = page.locator(width >= 1024 ? '.trip-assign-panel' : '.modal-body');
+    await scrollRoot.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const actions = await page.locator('.trip-assign-actions').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    });
+    expect(actions.top, `Nút thao tác bị khuất phía trên ở ${width}px`).toBeGreaterThanOrEqual(box.top);
+    expect(actions.bottom, `Nút thao tác bị khuất phía dưới ở ${width}px`).toBeLessThanOrEqual(box.bottom);
+    await expect(page.getByRole('button', { name: 'Lưu xếp xe' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
+  }
+  if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
   await page.getByRole('combobox', { name: /^Lái xe 1/ }).selectOption({ index: 1 });
+  await expect(page.locator('.trip-person-status')).toContainText('Khả dụng');
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 đủ xe + lái
+  await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
+  await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
+  await expect(page.getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay
+  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();

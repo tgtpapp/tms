@@ -355,14 +355,21 @@ function LiveAssistantGate(props: { screenKey: string; screenLabel: string; tena
   const [Comp, setComp] = useState<ComponentType<typeof props> | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => {
-      void import('../components/GeminiLiveAssistant').then((m) => {
+    const load = async () => {
+      // Công tắc của nhà xe (Cấu hình → AI & Sáng tạo): tắt thì không nạp chunk, không hiện gì cả.
+      try {
+        const { data } = await supabase.from('tenant_settings').select('value').eq('key', 'ai.tro_ly_da_phuong_thuc').maybeSingle();
+        if (alive && data && (data as { value?: unknown }).value === false) return;
+      } catch { /* hỏng truy vấn: vẫn cho nạp — Edge Function tự chặn khi công tắc tắt */ }
+      if (!alive) return;
+      try {
+        const m = await import('../components/GeminiLiveAssistant');
         if (alive) setComp(() => m.GeminiLiveAssistant as ComponentType<typeof props>);
-      }).catch(() => undefined);
+      } catch { /* bỏ qua lỗi nạp chunk */ }
     };
     const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const idleId = w.requestIdleCallback ? w.requestIdleCallback(load, { timeout: 5000 }) : 0;
-    const timer = w.requestIdleCallback ? 0 : window.setTimeout(load, 2000);
+    const idleId = w.requestIdleCallback ? w.requestIdleCallback(() => void load(), { timeout: 5000 }) : 0;
+    const timer = w.requestIdleCallback ? 0 : window.setTimeout(() => void load(), 2000);
     return () => {
       alive = false;
       if (idleId && w.cancelIdleCallback) w.cancelIdleCallback(idleId);

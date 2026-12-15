@@ -74,6 +74,13 @@ Deno.serve(async (req) => {
     const tenantId = typeof tenantIdRow === 'string' ? tenantIdRow.trim() : '';
     if (!tenantId) throw new ReaderError(503, 'Tài khoản chưa gắn với nhà xe hợp lệ.');
 
+    // Công tắc bật/tắt Trợ lý của nhà xe (Cấu hình → AI & Sáng tạo):
+    // tắt = không cấp token, không mở được phiên — quyết định tại máy chủ, không phụ thuộc giao diện.
+    const { data: swRow } = await userClient.from('tenant_settings').select('value').eq('key', 'ai.tro_ly_da_phuong_thuc').maybeSingle();
+    if (swRow && (swRow as { value?: unknown }).value === false) {
+      throw new ReaderError(403, 'Trợ lý AI Đa phương thức đang tắt trong Cấu hình nhà xe. Bạn liên hệ quản trị viên để bật lại.');
+    }
+
     const secret = await resolveTenantGeminiSecret(SERVICE_KEY, tenantId, async (id) => {
       const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
       return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });

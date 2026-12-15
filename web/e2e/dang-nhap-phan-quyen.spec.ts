@@ -777,7 +777,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();
     await page.getByLabel('Lái xe liên quan').click();
-    await page.getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Chọn tài xế' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
   await page.getByLabel('Nội dung sự việc').fill('Vượt tốc độ 92/80 km/h trên QL51');
   await page.getByRole('button', { name: 'Ghi vào sổ' }).click();
   await expect(page.getByText('Đã ghi vào sổ giám sát')).toBeVisible();
@@ -935,7 +935,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
-  await page.getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
@@ -965,7 +965,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
   await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
-  await page.getByRole('option').nth(1).click(); // dòng đầu là "Chưa xếp" → chọn người đầu danh sách
+  await page.getByRole('dialog', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
   await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();

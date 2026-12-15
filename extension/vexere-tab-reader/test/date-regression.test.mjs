@@ -4,10 +4,15 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../content.js', import.meta.url), 'utf8');
-const match = source.match(/function resolvePageDate\([\s\S]*?\n  \}/);
-assert.ok(match, 'phải có resolvePageDate()');
+const toIsoMatch = source.match(/function toIso\(s\)\s*\{[\s\S]*?\n  \}/);
+const resolverMatch = source.match(/function resolvePageDate\([\s\S]*?\n  \}/);
+assert.ok(toIsoMatch, 'phải có toIso()');
+assert.ok(resolverMatch, 'phải có resolvePageDate()');
 
-const resolvePageDate = vm.runInNewContext(`(${match[0]})`, { URLSearchParams });
+// Execute the actual production helpers together, preserving their dependency.
+const context = { URLSearchParams };
+vm.runInNewContext(`${toIsoMatch[0]}\n${resolverMatch[0]}`, context);
+const resolvePageDate = context.resolvePageDate;
 
 // 1. No input: read visible date block.
 assert.equal(resolvePageDate(undefined, '15/12/2026', '', ''), '2026-12-15');
@@ -15,8 +20,9 @@ assert.equal(resolvePageDate(undefined, '15/12/2026', '', ''), '2026-12-15');
 assert.equal(resolvePageDate('', '15/12/2026', '', ''), '2026-12-15');
 // 3. A valid input date takes precedence.
 assert.equal(resolvePageDate('2026-12-16', '15/12/2026', '', ''), '2026-12-16');
-// 4. With no DOM date, fall back to existing URL date parameters.
-assert.equal(resolvePageDate(undefined, undefined, '?ngay=17%2F12%2F2026', ''), '2026-12-17');
+// 4. Invalid input must continue to URL fallback.
+assert.equal(resolvePageDate('invalid', '', '?ngay=17%2F12%2F2026', ''), '2026-12-17');
+// 5. With no DOM date, fall back to hash date parameters.
 assert.equal(resolvePageDate('', '', '', '#date=2026-12-18'), '2026-12-18');
 
 console.log('Đạt 5/5 kiểm tra hành vi hồi quy nhận diện ngày VeXeRe');

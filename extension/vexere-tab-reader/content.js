@@ -163,17 +163,20 @@
   }
 
   // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được
+  function resolvePageDate(inputValue, displayText, search, hash) {
+    const fromInput = toIso(inputValue);
+    if (fromInput) return fromInput;
+    const fromDisplay = toIso(displayText);
+    if (fromDisplay) return fromDisplay;
+    const q = new URLSearchParams(search);
+    const h = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
+    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
+  }
+
   function pageDate() {
     const inp = dateInputs()[0];
-    if (inp) return toIso(inp.value);
     const shown = dateDisplay();
-    if (shown) {
-      const displayed = toIso(shown.textContent);
-      if (displayed) return displayed;
-    }
-    const q = new URLSearchParams(location.search);
-    const h = new URLSearchParams(location.hash.replace(/^#/, ''));
-    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
+    return resolvePageDate(inp?.value, shown?.textContent, location.search, location.hash);
   }
 
   function findExact(re) {

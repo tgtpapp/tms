@@ -99,10 +99,10 @@ export async function readTab(tab, ngay) {
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
     if (res.error) throw fail(res.error, res.message);   // trang Vexere không sẵn sàng (hết phiên, không đổi được ngày / tuyến)
     if (!res.text || !res.text.trim()) throw fail('no_table', EMPTY_MSG);
-    if (res.tables === 0 && res.text.length < 200) {
+    const isVexere = /(^|\.)vexere\.com$/i.test(new URL(t.url ?? '').hostname);
+    if (!isVexere && res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');
     }
-    const isVexere = /(^|\.)vexere\.com$/i.test(new URL(t.url ?? '').hostname);
     if (isVexere) {
       // Trang Vexere chỉ có menu / chưa công bố lịch (thường gặp với ngày tương lai):
       // cho tầng hàng đợi nhận diện "chưa có lịch", không nhầm thành snapshot hoàn chỉnh.

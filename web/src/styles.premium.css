@@ -73,7 +73,7 @@ html[data-ui='premium'][data-experience='premium'] .sidebar {
   color: rgba(255, 255, 255, .76);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06);
 }
-html[data-ui='premium'][data-experience='premium'] .side-brand { padding: 18px 16px 14px; }
+html[data-ui='premium'][data-experience='premium'] .side-brand { padding: 12px 8px 10px; }
 html[data-ui='premium'][data-experience='premium'] .side-brand b { font-weight: 750; letter-spacing: -0.01em; }
 html[data-ui='premium'][data-experience='premium'] .side-brand small { letter-spacing: .02em; }
 html[data-ui='premium'][data-experience='premium'] .side-group-title {
@@ -2440,9 +2440,9 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
      không còn đường mở lại menu bằng bàn phím / con trỏ ngoài vùng rê chuột. */
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar .side-pin {
     display: inline-flex;
-    margin: 10px auto 6px;
+    margin: 0;
   }
-  html[data-ui='premium'][data-experience='premium'] .side-brand { position: relative; padding: 16px 12px 10px; }
+  html[data-ui='premium'][data-experience='premium'] .side-brand { position: relative; padding: 12px 8px 10px; }
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar .side-brand { padding: 14px 0 10px; }
   html[data-ui='premium'][data-experience='premium'] .side-nav {
     padding: 4px 8px 12px;

@@ -9,6 +9,8 @@ export const ICON_PACKS = [
   { id: 'glassy', name: 'Kính mờ Pastel hiện đại (Glassy Gradient)', desc: 'Icon đặt trong khung vuông bo góc nền gradient pastel, hiệu ứng kính mờ (glassmorphism) và đổ bóng nổi khối nhẹ.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
+export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';
+export interface IconPackChangeDetail { userId: string; pack: IconPackId }
 
 /** Màu theo nhóm chức năng của thanh bên — chỉ bộ "Đa sắc phân nhóm" dùng; các bộ khác dùng một tông trung tính */
 export const GROUP_COLORS: Record<string, string> = {
@@ -47,13 +49,21 @@ export function applyIconPack(id: IconPackId): void {
 }
 
 /** Chọn bộ icon cho tài khoản này và áp dụng ngay */
+function emitIconPackChange(userId: string, pack: IconPackId) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<IconPackChangeDetail>(ICON_PACK_CHANGED_EVENT, { detail: { userId, pack } }));
+  }
+}
+
 export function setIconPack(uid: string, id: IconPackId): void {
   try { localStorage.setItem(keyOf(uid), id); } catch { /* bỏ qua: vẫn đổi trong phiên này */ }
   applyIconPack(id);
+  emitIconPackChange(uid, id);
 }
 
 /** Khôi phục mặc định (Nét mảnh hiện đại) cho tài khoản này */
 export function resetIconPack(uid: string): void {
   try { localStorage.removeItem(keyOf(uid)); } catch { /* bỏ qua */ }
   applyIconPack(ICON_PACK_DEF);
+  emitIconPackChange(uid, ICON_PACK_DEF);
 }

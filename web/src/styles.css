@@ -3913,5 +3913,7 @@ img.sc-ava { display: block; }
   .safety-row-actions, .rep-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
   .safety-row-actions .btn, .rep-row-actions .btn { min-height: 40px; padding: 6px 9px; }
   .safety-table { min-width: 920px; }
-  .rep-table { min-width: 900px; }
+  /* (.rep-table KHÔNG đặt min-width ở đây: từ ≤1024px danh sách sửa chữa đã hiện
+     dạng THẺ (khối 1327), đủ nội dung không kéo ngang — min-width 900px làm thẻ
+     tràn 925px > màn hình điện thoại, hỏng cả bố cục thẻ lẫn kiểm thử.) */
 }

@@ -3275,6 +3275,14 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 html[data-mode='dark'] .rc-cell.ok { background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .5); }
 html[data-mode='dark'] .rc-cell.thieu { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .5); }
 .rc-assign { padding: 0 10px 10px; }
+/* Thanh nút thao tác chuyến (popup thao tác + form xếp xe): nút gọn, chia đều hàng,
+   không tràn mép phải / cắt chữ trên điện thoại, tablet, desktop */
+.actions.trip-acts .btn { padding-inline: 10px; }
+.actions.trip-acts .btn.small { padding-inline: 8px; }
+@media (max-width: 600px) {
+  .actions.trip-acts { gap: 8px; }
+  .actions.trip-acts .btn { flex: 1 1 calc(50% - 4px); min-width: 0; }
+}
 
 /* ===== 12. Nền đục thống nhất (mọi mục, mọi kích thước): thanh đầu, thanh đáy, thanh dính, popup, hộp thoại, menu nổi, khung Hỏi AI.
    Sáng: trắng 96% + kính mờ 18px. Tối: nền xanh đậm 96%. Không dùng biến --surface (Glassy đặt 72%) để chữ phía sau không lọt qua. ===== */

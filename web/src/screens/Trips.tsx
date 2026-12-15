@@ -423,6 +423,16 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       toast('error', errMsg(e));
     }
   }
+  // Mở khóa sửa từ thanh nút popup (cùng logic nút Mở khóa trong form xếp xe: set_trip_edit_lock)
+  async function unlockTrip(t: Trip) {
+    try {
+      await rpc('set_trip_edit_lock', { p_trip_id: t.id, p_unlock: true });
+      toast('ok', 'Đã mở khóa, có thể sửa hoặc hủy chuyến');
+      await reload();
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
+  }
   async function setTripType(id: string, type: string) {
     if (!type) return;
     try {
@@ -571,7 +581,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           {openTrip && openTrip.status !== 'huy' && (
             <Modal wide title={`Xếp xe ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
                    onClose={() => setOpen(null)}>
-              <Assign {...props} trip={openTrip} onClose={() => setOpen(null)} />
+              <Assign {...props} trip={openTrip} onClose={() => setOpen(null)} standalone />
             </Modal>
           )}
         </>
@@ -665,9 +675,13 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             {t.status === 'huy' && <p className="small">{t.cancel_reason ? `Lý do hủy: ${t.cancel_reason}` : 'Chuyến này đã bị hủy.'}</p>}
             {order && <p className="muted small">Lệnh số {order.order_no}</p>}
             {t.assign_note && <p className="muted small">Lý do xếp khi có cảnh báo: {t.assign_note}</p>}
-            <div className="actions">
+            <div className="actions trip-acts">
               {t.status === 'mo' && <button type="button" className="btn primary" aria-label={`Xếp xe ${label}`} onClick={() => { setTripMenu(null); setOpen(t.id); }}>Xếp xe</button>}
               {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { setTripMenu(null); void printOrder(t); }}>In lệnh</button>}
+              {/* Mở khóa sửa xe / lái / vé cho chuyến đã xuất bến (đang khóa) — cùng hàng với Xếp xe / In lệnh / Hủy chuyến */}
+              {t.status === 'mo' && xuatBen && !t.edit_unlocked_at && (
+                <button type="button" className="btn small" aria-label={`Mở khóa ${label}`} onClick={() => void unlockTrip(t)}>Mở khóa</button>
+              )}
               {huyDuoc && (
                 <button type="button" className="btn small" aria-label={`Hủy chuyến ${label}`} onClick={() => { setTripMenu(null); void cancelTrip(t, label); }}>Hủy chuyến</button>
               )}
@@ -697,8 +711,10 @@ function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Prom
   );
 }
 
-function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
-  const { trip, crew, vehicles, vtypes, staff, licenses, reload, onClose, canCancel } = props;
+function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boolean }) {
+  // standalone: form mở một mình trong popup "Xếp xe" (Dạng bảng) — không có cửa sổ thao tác
+  // ngoài nên giữ nút Mở khóa ngay trong form. Dạng thẻ: nút đã nằm ở thanh nút popup, bỏ nút trùng.
+  const { trip, crew, vehicles, vtypes, staff, licenses, reload, onClose, canCancel, standalone } = props;
   const toast = useToast();
   const cur = (role: Crew['role']) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
   const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
@@ -802,11 +818,11 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
         </div>
       )}
       {locked && <p className="small state-sap_het">Chuyến đã xuất bến nên đang khóa sửa xe, lái xe, vé. Bấm Mở khóa để sửa hoặc hủy chuyến.</p>}
-      <div className="actions">
+      <div className="actions trip-acts">
         {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
         {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
         <button type="button" className="btn small link" onClick={onClose}>Đóng</button>
-        {locked && <button type="button" className="btn small" onClick={() => void setLock(true)}>Mở khóa sửa</button>}
+        {standalone && locked && <button type="button" className="btn small" onClick={() => void setLock(true)}>Mở khóa</button>}
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
         {/* Chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được: database kiểm tra lại điều kiện */}
         {trip.status === 'mo' && canCancel && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}

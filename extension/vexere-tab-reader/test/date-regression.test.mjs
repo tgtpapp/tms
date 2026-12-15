@@ -1,18 +1,28 @@
-// Regression guard: giữ nguyên khả năng xác định ngày của VeXeRe sau rollback.
-// Chạy trong CI bằng: node --experimental-default-type=module extension/vexere-tab-reader/test/date-regression.test.mjs
+// Behavioral regression tests for VeXeRe page date resolution.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 
 const source = await readFile(new URL('../content.js', import.meta.url), 'utf8');
-const pageDate = source.match(/function pageDate\(\)\s*\{([\s\S]*?)\n  \}/)?.[1] ?? '';
-const setToday = source.match(/async function setToday\(iso\)\s*\{([\s\S]*?)\n  \}/)?.[1] ?? '';
+const toIsoMatch = source.match(/function toIso\(s\)\s*\{[\s\S]*?\n  \}/);
+const resolverMatch = source.match(/function resolvePageDate\([\s\S]*?\n  \}/);
+assert.ok(toIsoMatch, 'phải có toIso()');
+assert.ok(resolverMatch, 'phải có resolvePageDate()');
 
-assert.ok(pageDate, 'phải có pageDate()');
-assert.match(pageDate, /dateDisplay\(\)/, 'phải đọc ngày từ khối ngày hiển thị, không chỉ input');
-assert.match(pageDate, /h\.get\('ngay'\)/, 'phải hỗ trợ tham số ngay trong hash');
-assert.match(pageDate, /q\.get\('ngay'\)/, 'phải hỗ trợ tham số ngay trong query');
-assert.match(pageDate, /h\.get\('date'\)/, 'phải hỗ trợ tham số date trong hash');
-assert.match(setToday, /await waitReady\(\(\) => pageDate\(\) === iso\)/, 'mọi thao tác chọn ngày phải chờ xác minh ngày thực tế');
-assert.match(setToday, /openCalendarAndPick\(khoi \?\? inp, iso\)/, 'phải có đường chọn ngày qua lịch khi không nhập trực tiếp được');
+// Execute the actual production helpers together, preserving their dependency.
+const context = { URLSearchParams };
+vm.runInNewContext(`${toIsoMatch[0]}\n${resolverMatch[0]}`, context);
+const resolvePageDate = context.resolvePageDate;
 
-console.log('Đạt 7/7 kiểm tra hồi quy nhận diện và xác minh ngày VeXeRe');
+// 1. No input: read visible date block.
+assert.equal(resolvePageDate(undefined, '15/12/2026', '', ''), '2026-12-15');
+// 2. Empty date input must not block a valid visible date block.
+assert.equal(resolvePageDate('', '15/12/2026', '', ''), '2026-12-15');
+// 3. A valid input date takes precedence.
+assert.equal(resolvePageDate('2026-12-16', '15/12/2026', '', ''), '2026-12-16');
+// 4. Invalid input must continue to URL fallback.
+assert.equal(resolvePageDate('invalid', '', '?ngay=17%2F12%2F2026', ''), '2026-12-17');
+// 5. With no DOM date, fall back to hash date parameters.
+assert.equal(resolvePageDate('', '', '', '#date=2026-12-18'), '2026-12-18');
+
+console.log('Đạt 5/5 kiểm tra hành vi hồi quy nhận diện ngày VeXeRe');

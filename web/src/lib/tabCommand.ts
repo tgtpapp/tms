@@ -123,7 +123,7 @@ export function tabCmdResultText(r: TabCmdResult): string {
 
 function chiTietKetQua(r: TabCmdResult): string[] {
   const lines: string[] = [];
-  if (r.khong_huy) lines.push('Đọc ngày khác hôm nay nên không tự hủy chuyến nào; chỉ thêm và điền xe / lái. Chuyến không còn trên Vexere, nếu có, cần xử lý tay.');
+  if (r.khong_huy) lines.push('Đọc ngày tương lai: không tự hủy các chuyến chỉ vì vắng khỏi snapshot; riêng chuyến VeXeRe hiển thị rõ nhưng thiếu cả xe lẫn lái vẫn được hủy mềm nếu chưa có vé và chưa xuất bến.');
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
   if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);

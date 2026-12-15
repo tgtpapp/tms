@@ -237,10 +237,10 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   // `ai_agent_revoke`) sẽ bị gọi sai trạng thái — vô hiệu việc thu hồi quyền. Ở đây chỉ
   // đảo giữa hai trạng thái hợp lệ; trạng thái khác thì báo rõ, không gọi RPC.
   async function toggleAgent(a: AiAgent) {
-    if (a.status !== 'hoat_dong' && a.status !== 'tam_dung') {
+    if (a.status !== 'hoat_dong' && a.status !== 'tam_dung' && a.status !== 'nhap') {
       return toast('error', a.status === 'thu_hoi'
         ? 'Nhân viên AI đã bị thu hồi quyền; cần khôi phục bằng nghiệp vụ thu hồi/khôi phục.'
-        : 'Nhân viên AI chưa được kích hoạt nên không tạm dừng được.');
+        : 'Trạng thái nhân viên AI không hỗ trợ kích hoạt.');
     }
     const next = a.status === 'hoat_dong' ? 'tam_dung' : 'hoat_dong';
     setBusy(true);
@@ -382,8 +382,8 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setSelected(a)}>Hồ sơ</button>
                         {canAttempt(can, 'assign').allowed && a.status === 'hoat_dong' && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })} title={canAttempt(can, 'assign').reason}>Giao việc</button>}
-                        {canAttempt(can, 'manage').allowed && (a.status === 'hoat_dong' || a.status === 'tam_dung') && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={canAttempt(can, 'manage').reason}>
-                          {a.status === 'hoat_dong' ? 'Tạm dừng' : 'Kích hoạt'}
+                        {canAttempt(can, 'manage').allowed && (a.status === 'hoat_dong' || a.status === 'tam_dung' || a.status === 'nhap') && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={a.status === 'nhap' ? 'Kích hoạt nhân viên AI với các quyền chỉ đọc đã được cấp' : canAttempt(can, 'manage').reason}>
+                          {a.status === 'hoat_dong' ? 'Tạm dừng' : a.status === 'nhap' ? 'Kích hoạt chỉ đọc' : 'Kích hoạt'}
                         </button>}
                       </div>
                     </article>

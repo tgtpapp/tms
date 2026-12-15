@@ -10,7 +10,7 @@ import {
 } from '../../src/lib/safeState.ts';
 import {
   draftKey, saveDraft, loadDraft, clearDraft, restoreDraft,
-  mergeDraftWithServer, memoryStore, looksSecret,
+  mergeDraftWithServer, memoryStore, looksSecret, browserDraftStore,
 } from '../../src/lib/draftStore.ts';
 
 /** Trạng thái "rảnh hoàn toàn" — mọi điều kiện an toàn đều đạt. */
@@ -233,6 +233,32 @@ test('F1. Nháp tạo bởi phiên bản cũ vẫn khôi phục, báo migrated',
   const r = restoreDraft<{ ghe: string }>(s, key, { now: 200, appVersion: '1.2.38' });
   assert.equal(r.draft?.data.ghe, 'C3');
   assert.equal(r.migrated, true);
+});
+
+// ---------------------------------------------------------------------------
+// H. Kho nháp trình duyệt phải bền vững qua lần mở app mới
+// ---------------------------------------------------------------------------
+test('H1. Browser draft store ghi/đọc qua cùng localStorage backend', () => {
+  const backing = memoryStore();
+  const firstApp = browserDraftStore(backing);
+  assert.ok(firstApp);
+  const key = draftKey('phieu-dieu-xe', 'user-1');
+  saveDraft(firstApp, key, { tuyen: 'SG-DL', ghe: 'A1' }, 1000);
+
+  // Giả lập đóng/mở app: tạo adapter mới trên cùng storage bền vững.
+  const nextApp = browserDraftStore(backing);
+  assert.ok(nextApp);
+  const restored = loadDraft<{ ghe: string }>(nextApp, key);
+  assert.equal(restored?.data.ghe, 'A1');
+});
+
+test('H2. Storage bị chặn hoặc hết quota => không giả vờ có lưu bền vững', () => {
+  const unavailable = {
+    getItem: () => null,
+    setItem: () => { throw new Error('QuotaExceededError'); },
+    removeItem: () => { throw new Error('SecurityError'); },
+  };
+  assert.equal(browserDraftStore(unavailable), null);
 });
 
 // ---------------------------------------------------------------------------

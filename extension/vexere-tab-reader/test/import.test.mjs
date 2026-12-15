@@ -243,8 +243,8 @@ const rowOf = (db, id) => {
 // không hủy chuyến khác chỉ vì chuyến đó vắng khỏi snapshot.
 {
   const unassigned = TEXT.replace(
-    '06:00\\n60H-194.06\\nGhế ngồi 14 chỗ\\nNgô Huỳnh Anh\\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
-    '06:00\\nChưa xếp xe\\nChưa xếp lái\\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+    '06:00\n60H-194.06\nGhế ngồi 14 chỗ\nNgô Huỳnh Anh\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+    '06:00\nChưa xếp xe\nChưa xếp lái\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
   );
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null), T('t_later', 'r1', 'di', '09:00', 'v9')] });
   const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
@@ -257,8 +257,8 @@ const rowOf = (db, id) => {
 // H3. Chuyến tương lai thiếu cả xe và lái nhưng đã có vé: giữ nguyên, không hủy.
 {
   const unassigned = TEXT.replace(
-    '06:00\\n60H-194.06\\nGhế ngồi 14 chỗ\\nNgô Huỳnh Anh\\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
-    '06:00\\nChưa xếp xe\\nChưa xếp lái\\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+    '06:00\n60H-194.06\nGhế ngồi 14 chỗ\nNgô Huỳnh Anh\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+    '06:00\nChưa xếp xe\nChưa xếp lái\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
   );
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)], tickets: { t6: ['dat'] } });
   const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });

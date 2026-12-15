@@ -54,6 +54,20 @@ class CloudflareDeployGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Không đọc được cấu hình"):
             verify_cloudflare_git_deploy_is_disabled("token", "account", "project", opener)
 
+    def test_production_preflight_blocks_both_deployment_jobs(self):
+        from pathlib import Path
+
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
+        source = workflow.read_text(encoding="utf-8")
+        deploy = source.split("\\n  deploy:\\n", 1)[1].split("\\n  preview:\\n", 1)[0]
+        web = source.split("\\n  web:\\n", 1)[1]
+
+        self.assertIn("needs: [test, production_preflight]", deploy)
+        self.assertIn("needs.production_preflight.result == 'success'", deploy)
+        self.assertIn("needs: [test, production_preflight, deploy]", web)
+        self.assertIn("needs.production_preflight.result == 'success'", web)
+        self.assertEqual(source.count("run: python3 .github/scripts/validate_cloudflare_deploy.py"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

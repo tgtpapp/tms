@@ -1,5 +1,5 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
-import { config } from '../config';
+import { config } from '../config.ts';
 
 export const supabase = createClient(
   config.supabaseUrl || 'http://cau-hinh-thieu.invalid',

@@ -1,0 +1,269 @@
+/* Popup layout is intentionally local to AiChatDock; keep the shared page styles untouched. */
+html body .ai-dock {
+  --ai-dock-bottom-offset: 16px;
+  --ai-dock-right-offset: 16px;
+  --ai-dock-gap-size: 12px;
+  --ai-dock-fab-block-size: 42px;
+  --ai-panel-top-clearance: 64px;
+  right: calc(var(--ai-dock-right-offset) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  gap: var(--ai-dock-gap-size);
+}
+
+html body.has-music .ai-dock {
+  --ai-dock-bottom-offset: 64px;
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+html body.has-music-big .ai-dock {
+  --ai-dock-bottom-offset: 262px;
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-ui='premium'][data-experience='premium'] body .ai-dock {
+  --ai-dock-bottom-offset: 16px;
+  --ai-dock-right-offset: 16px;
+  right: calc(var(--ai-dock-right-offset) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock {
+  --ai-dock-bottom-offset: 64px;
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock {
+  --ai-dock-bottom-offset: 262px;
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+html[data-ui='premium'][data-experience='premium'] body:has(.ux-page) .ai-dock {
+  --ai-dock-bottom-offset: 88px;
+  bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Leave room for the collapse pill below the panel and keep the page's top bar clear. */
+html body .ai-dock[data-open='1'] > .ai-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: min(700px, 84vh);
+  height: min(700px, 84dvh);
+  max-height: calc(
+    100vh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
+    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
+    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+  max-height: calc(
+    100dvh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
+    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
+    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+  overflow: hidden;
+}
+
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-head,
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar,
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs {
+  box-sizing: border-box;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs > .ai-gemini-warn {
+  flex: 0 0 auto;
+  margin: 0 0 2px;
+}
+
+html body .ai-dock[data-open='1'] > .ai-fab {
+  flex: 0 0 auto;
+}
+
+/* The composer stays visible while the larger suggestion/status content scrolls with the conversation. */
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
+  min-width: 0;
+}
+
+/* Global label styles stack children by default; the context checkbox belongs inline. */
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt {
+  flex-direction: row;
+  min-width: 0;
+}
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
+  min-width: 0;
+}
+
+@media (max-width: 719px) {
+  html body .ai-dock {
+    /* 16px of breathing room above the ~65px fixed mobile tab bar. */
+    --ai-dock-bottom-offset: calc(16px + 65px);
+    --ai-panel-top-clearance: 24px;
+  }
+  html body.has-music .ai-dock {
+    --ai-dock-bottom-offset: 126px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html body.has-music-big .ai-dock {
+    --ai-dock-bottom-offset: 300px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Premium mobile keeps clear of the fixed bottom tab bar; tablet has no bottom tab bar. */
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock {
+    --ai-dock-bottom-offset: calc(16px + 65px);
+    --ai-panel-top-clearance: 24px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock {
+    --ai-dock-bottom-offset: 126px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock {
+    --ai-dock-bottom-offset: 300px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (min-width: 720px) and (max-width: 899px) {
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock {
+    --ai-dock-bottom-offset: 16px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 639px) {
+  html body .ai-dock[data-open='1'] > .ai-panel {
+    width: min(392px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    height: min(720px, 88vh);
+    height: min(720px, 88dvh);
+  }
+
+  /* Prevent iOS Safari's focus zoom from shifting the panel when the composer opens. */
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea { font-size: 16px; }
+}
+
+/* A mobile keyboard may reduce the dynamic viewport considerably. Keep the composer
+   usable and allow the message region—not the popup shell—to absorb the height change. */
+@media (max-height: 560px) {
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-head { padding-block: 6px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar { padding-block: 3px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar .ai-seg { padding-block: 4px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt {
+    font-size: .7rem;
+    line-height: 1.2;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
+    min-height: 36px;
+    max-height: 76px;
+    padding-block: 6px;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-send { min-height: 36px; }
+}
+
+/* On an extremely short visual viewport (typically landscape with the keyboard open),
+   compress optional chrome while preserving the checkbox, composer, and send button. */
+@media (max-height: 400px) {
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-head { padding-block: 3px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar { padding-block: 2px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar .ai-seg {
+    min-width: 0;
+    gap: 4px;
+    padding: 3px 4px;
+    font-size: .72rem;
+    flex-wrap: nowrap;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar .ai-seg > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
+    gap: 2px;
+    padding-block: 4px;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt { font-size: .67rem; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
+    height: 34px;
+    min-height: 34px;
+    max-height: 34px;
+    padding-block: 4px;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-send { min-height: 34px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-note { display: none; }
+}
+
+@media (max-height: 320px) {
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs { padding-block: 0; }
+}
+
+@media (max-width: 719px) and (max-height: 320px) {
+  html body .ai-dock {
+    --ai-dock-fab-block-size: 32px;
+    --ai-dock-gap-size: 8px;
+    --ai-panel-top-clearance: 12px;
+  }
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock {
+    --ai-dock-fab-block-size: 32px;
+    --ai-dock-gap-size: 8px;
+    --ai-panel-top-clearance: 12px;
+  }
+}
+
+@media (max-height: 280px) {
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-head { padding-block: 0; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar { padding-block: 1px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar .ai-seg { padding-block: 1px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot { gap: 0; padding-block: 1px; }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt input { width: 12px; height: 12px; }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
+    height: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    padding-block: 0;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-send { min-height: 24px; padding-block: 2px; }
+}
+
+/* The Premium stylesheet has a more specific legacy mobile offset. Keep the local
+   dock offset and its max-height calculation in sync with the active bottom UI. */
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):not(:has(.ux-page)) .ai-dock[data-open] {
+    --ai-dock-bottom-offset: calc(16px + 65px);
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):has(.ux-page) .ai-dock[data-open] {
+    --ai-dock-bottom-offset: 88px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock[data-open] {
+    --ai-dock-bottom-offset: 126px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock[data-open] {
+    --ai-dock-bottom-offset: 300px;
+    bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
+  }
+}

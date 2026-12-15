@@ -25,6 +25,28 @@ export interface DraftStorage {
   removeItem(key: string): void;
 }
 
+/**
+ * Kho nháp bền vững cho trình duyệt. localStorage giữ dữ liệu qua lần đóng/mở app;
+ * trả null nếu môi trường chặn storage hoặc không ghi được (private mode/quota).
+ * Không tự fallback sang memoryStore vì fallback đó sẽ mất dữ liệu khi đóng app.
+ */
+export function browserDraftStore(storage?: DraftStorage): DraftStorage | null {
+  try {
+    const target = storage ?? globalThis.localStorage;
+    if (!target) return null;
+    const probe = `${PREFIX}probe`;
+    target.setItem(probe, '1');
+    target.removeItem(probe);
+    return {
+      getItem: (key) => target.getItem(key),
+      setItem: (key, value) => target.setItem(key, value),
+      removeItem: (key) => target.removeItem(key),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Mã hóa an toàn: lỗi localStorage (đầy/quyền riêng tư) không được làm sập ứng dụng. */
 function decode<T>(raw: string | null): Draft<T> | null {
   if (!raw) return null;

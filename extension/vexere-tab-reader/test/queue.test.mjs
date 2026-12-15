@@ -92,7 +92,7 @@ s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
 const fin = patches.find((p) => p.body.status === 'xong');
-assert.ok(fin, 'phải ghi xong'); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('add_extra_trip'));
+assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('add_extra_trip'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
 ok('nhận lệnh → đang xử lý → xong với kết quả');
 

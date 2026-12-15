@@ -479,8 +479,6 @@
   // ---------- Bóc chữ ----------
   function readPage() {
     const tables = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).length;
-    // Giống bôi đen toàn trang rồi Ctrl+C: trình duyệt tự xuống dòng theo bố cục hiển thị (innerText).
-    // Nếu không lấy được chữ thì dùng cách bóc chữ dự phòng (walk).
     let raw = String(document.body?.innerText ?? '');
     if (!raw.trim()) {
       const parts = [];
@@ -488,15 +486,154 @@
       raw = parts.join('');
     }
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
-    // Gộp dòng trống liên tiếp
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    return { text: text.slice(0, 200000), tables, title: document.title, url: location.href };
+    return { text: text.slice(0, 200000), rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };
+  }
+
+  const paginationDisabled = (el) => !el || el.disabled
+    || el.getAttribute('aria-disabled') === 'true'
+    || /disabled|is-disabled/i.test(String(el.className ?? ''));
+
+  function paginationState() {
+    const bodyText = String(document.body?.innerText ?? '');
+    const indicator = norm(bodyText).match(/\btrang\s+(\d+)\s*\/\s*(\d+)\b/);
+    const current = indicator ? Number(indicator[1]) : null;
+    const total = indicator ? Number(indicator[2]) : null;
+    const roots = [...document.querySelectorAll('nav, [class*="pagination" i], [aria-label*="pagination" i]')].filter(visible);
+    const controls = [...document.querySelectorAll('button, a, [role="button"], li')].filter(visible);
+    const loadMore = controls.find((el) => /^(xem them|tai them|xem them chuyen|tai them chuyen|load more|show more)$/.test(norm(el.textContent)));
+    let next = null;
+    for (const el of controls) {
+      const parent = el.closest('li, nav, [class*="pagination" i], [aria-label*="pagination" i]');
+      const meta = norm([
+        el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('data-testid'),
+        el.className, parent?.className,
+      ].filter(Boolean).join(' '));
+      const label = norm(el.textContent);
+      const explicit = /next|next page|pagination next|trang sau|tiep theo|trang ke/.test(meta)
+        || /^(next|tiep theo|trang sau)$/.test(label);
+      const arrow = roots.some((root) => root.contains(el)) && /^(>|›|»|→)$/.test(label);
+      if (explicit || arrow) {
+        next = el.tagName === 'LI' ? (el.querySelector('button, a, [role="button"]') || el) : el;
+        break;
+      }
+    }
+    return {
+      current, total, next: next && !paginationDisabled(next) ? next : null,
+      hasNextControl: !!next, loadMore: loadMore && !paginationDisabled(loadMore) ? loadMore : null,
+      detected: !!indicator || roots.length > 0 || !!next || !!loadMore,
+    };
+  }
+
+  async function waitForPageChange(beforeText, beforePage, loadMore) {
+    const end = Date.now() + 12000;
+    while (Date.now() < end) {
+      await sleep(200);
+      const now = readPage();
+      const state = paginationState();
+      const pageChanged = state.current !== null && beforePage !== null && state.current !== beforePage;
+      const contentChanged = loadMore ? now.text.length > beforeText.length : now.text !== beforeText;
+      if (pageChanged || contentChanged) {
+        await settle(8000);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Đọc hết các trang/phần "xem thêm" của cùng một ngày. Nếu không chứng minh được
+  // đã tới trang cuối, trả lỗi và tuyệt đối không đưa snapshot thiếu sang bước đồng bộ.
+  async function readAllPages() {
+    const expectedDate = pageDate();
+    const routeVerified = () => {
+      if (allRoutesShown()) return true;
+      const control = routeControl();
+      return !control || isAll(control);
+    };
+    if (!expectedDate) return problem('date_failed', 'Không xác minh được ngày đang hiển thị trên VeXeRe; không đọc/đồng bộ lịch.');
+    if (!routeVerified()) return problem('route_failed', 'Chưa xác minh được bộ lọc Tất cả tuyến trên VeXeRe; không đọc/đồng bộ lịch.');
+
+    let snapshot = readPage();
+    if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+    const chunks = [snapshot.text];
+    let tables = snapshot.tables;
+    let pagesRead = 1;
+    let paginationDetected = false;
+    const signatures = new Set();
+
+    for (let step = 0; step < 50; step++) {
+      const state = paginationState();
+      paginationDetected = paginationDetected || state.detected;
+      const marker = state.current !== null ? String(state.current) + '/' + String(state.total) : '';
+      const signature = marker + '|' + snapshot.text;
+      if (signatures.has(signature)) return problem('incomplete', 'VeXeRe lặp lại trang lịch; đã dừng để tránh đọc trùng hoặc thiếu chuyến.');
+      signatures.add(signature);
+
+      if (state.loadMore) {
+        const beforeText = snapshot.text;
+        state.loadMore.click();
+        if (!(await waitForPageChange(beforeText, state.current, true))) {
+          const after = readPage();
+          const afterState = paginationState();
+          if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
+          snapshot = after;
+          break;
+        }
+        snapshot = readPage();
+        if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+        chunks[0] = snapshot.text;
+        tables = snapshot.tables;
+      } else if (state.current !== null && state.total !== null && state.current < state.total) {
+        if (!state.next) return problem('incomplete', 'VeXeRe đang ở trang ' + state.current + '/' + state.total + ' nhưng không tìm thấy nút sang trang tiếp theo; lịch chưa đầy đủ.');
+        const beforeText = snapshot.text;
+        const beforePage = state.current;
+        state.next.click();
+        if (!(await waitForPageChange(beforeText, beforePage, false)) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
+        const afterState = paginationState();
+        if (afterState.current !== null && afterState.current <= beforePage) return problem('incomplete', 'VeXeRe không chuyển sang trang kế tiếp; không đồng bộ.');
+        snapshot = readPage();
+        if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+        chunks.push(snapshot.text);
+        tables += snapshot.tables;
+        pagesRead++;
+        if (afterState.current !== null && afterState.total !== null && afterState.current > afterState.total) return problem('incomplete', 'Bộ phân trang VeXeRe trả về số trang không hợp lệ.');
+      } else if (state.next) {
+        const beforeText = snapshot.text;
+        const beforePage = state.current;
+        state.next.click();
+        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Nút trang tiếp theo VeXeRe vẫn bật nhưng nội dung không đổi; không đồng bộ.');
+        snapshot = readPage();
+        if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+        chunks.push(snapshot.text);
+        tables += snapshot.tables;
+        pagesRead++;
+      } else {
+        break;
+      }
+
+      if (pageDate() !== expectedDate) return problem('date_failed', 'Ngày VeXeRe thay đổi trong lúc đọc phân trang; đã dừng và không đồng bộ.');
+      if (!routeVerified()) return problem('route_failed', 'Bộ lọc tuyến VeXeRe thay đổi trong lúc đọc; đã dừng và không đồng bộ.');
+      if (pagesRead >= 50) return problem('incomplete', 'Lịch VeXeRe vượt quá 50 trang; đã dừng để tránh đọc thiếu.');
+    }
+
+    const text = chunks.join('\n');
+    if (text.length > 200000) return problem('incomplete', 'Tổng lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+    const finalState = paginationState();
+    if (finalState.current !== null && finalState.total !== null && finalState.current < finalState.total) {
+      return problem('incomplete', 'Mới đọc đến trang ' + finalState.current + '/' + finalState.total + '; lịch VeXeRe chưa đầy đủ.');
+    }
+    return {
+      text, tables, title: document.title, url: location.href, complete: true,
+      pageDate: expectedDate, allRoutesVerified: routeVerified(),
+      paginationDetected, pageCount: pagesRead, truncated: false,
+    };
   }
 
   window.__tmsTabRead = async (ngay) => {
     if (onVexere()) {
       const loi = await prepareVexere(ngay);
       if (loi) return loi;
+      return readAllPages();
     }
     return readPage();
   };

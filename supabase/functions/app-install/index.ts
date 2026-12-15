@@ -1,12 +1,13 @@
-// Edge Function: tệp cài app (manifest) + biểu tượng app theo ảnh đại diện của người cài (như app cũ: biểu tượng là ảnh của mình).
+// Edge Function: tệp cài app (manifest) + biểu tượng app = logo công ty của nhà xe (desktop, điện thoại, máy tính bảng);
+// thiếu logo mới lấy ảnh đại diện người cài, không có nữa thì biểu tượng chung.
 // Chrome trên Android dựng app (WebAPK) trên máy chủ Google nên tệp cài app và biểu tượng phải là địa chỉ mở được từ ngoài,
 // không dùng được tệp tạo tạm trên máy. Vì vậy hàm này mở công khai (không cần đăng nhập):
 //   GET ?m=1&o=<địa chỉ app>&n=<tên>&t=<nhà xe>&s=<hồ sơ nhân viên>&v=<phiên bản ảnh>  → manifest JSON
 //   GET ?t=<nhà xe>&s=<hồ sơ>&z=192|512[&mask=1]                                          → ảnh PNG vuông
-// Ảnh chỉ đọc được khi biết đúng mã nhà xe + mã hồ sơ (chuỗi ngẫu nhiên dài); không có ảnh thì lấy logo nhà xe, không có nữa thì biểu tượng chung của app.
+// Ảnh chỉ đọc được khi biết đúng mã nhà xe + mã hồ sơ (chuỗi ngẫu nhiên dài); lấy logo công ty trước, thiếu mới lấy ảnh đại diện người cài.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { Image } from 'https://deno.land/x/imagescript@1.3.0/mod.ts';
-import { manifestOf, safeOrigin } from '../_shared/app_install.ts';
+import { manifestOf, pickIconRows, safeOrigin } from '../_shared/app_install.ts';
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -32,9 +33,8 @@ Deno.serve(async (req) => {
   const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   let bytes: Uint8Array | null = null;
   // Ảnh nằm trên Google Drive của nhà xe (bảng file_store) hoặc kho cũ khi chưa chuyển
-  const rows = ((await db.from('file_store').select('name, drive_id, mime').eq('tenant_id', t)
-    .in('name', [s ? `${t}/anh_dai_dien/${s}.jpg` : '', `${t}/cong_ty/logo.png`].filter(Boolean))).data ?? []) as { name: string; drive_id: string | null; mime: string | null }[];
-  rows.sort((a, b) => Number(a.name.includes('/cong_ty/')) - Number(b.name.includes('/cong_ty/')));
+  const rows = pickIconRows(((await db.from('file_store').select('name, drive_id, mime').eq('tenant_id', t)
+    .in('name', [s ? `${t}/anh_dai_dien/${s}.jpg` : '', `${t}/cong_ty/logo.png`].filter(Boolean))).data ?? []) as { name: string; drive_id: string | null; mime: string | null }[]);
   const cfg = rows.some((r) => r.drive_id) ? await driveCfg(db, t) : null;
   for (const row of rows) {
     try { bytes = unb64((await readFile(db, cfg, row)).data); break; } catch { /* thử ảnh sau */ }

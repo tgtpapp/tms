@@ -28,7 +28,7 @@ const SafetyScreen = lazy(() => import('./Safety').then((m) => ({ default: m.Saf
 import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
-import { brandApp, iosIconFrom } from '../lib/pwa';
+import { brandApp, touchIconFromLogo } from '../lib/pwa';
 import { applyIconPack, getIconPack, glassyVars, GROUP_COLORS, NEUTRAL_ICON } from '../lib/iconPack';
 const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
@@ -100,19 +100,18 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const [lastScreen, setLastScreen] = useState('');
   const [report, setReport] = useState('');
   const clearReport = useCallback(() => setReport(''), []);
-  // App cài vào máy: tên nhà xe dưới biểu tượng, biểu tượng là ảnh đại diện của người đăng nhập (chưa có ảnh: logo nhà xe)
+  // App cài vào máy (desktop, điện thoại, máy tính bảng): tên nhà xe dưới biểu tượng, biểu tượng = logo nhà xe (thiếu logo mới lấy ảnh đại diện)
   setBusName(ctx.tenant_name ?? '');
   const myAva = myStaff ? avas[myStaff] : undefined;
   useEffect(() => {
     if (!ctx.tenant_id) return;
     brandApp(ctx.tenant_name ?? config.appName, ctx.tenant_id, myStaff, myAva ? decodeURIComponent(/#v=([^#]*)$/.exec(myAva)?.[1] ?? '') : '');
-    void iosIconFrom(myStaff, myAva);
   }, [ctx.tenant_id, ctx.tenant_name, myStaff, myAva]);
   // tải sẵn đầu trang in (logo, tên, địa chỉ, liên hệ) để bản in đầu tiên đã đủ thông tin
   useEffect(() => {
     if (!ctx.tenant_id) return;
     // nhớ tên nhà xe + logo cho màn chờ lúc tải lại trang
-    void loadBrand().then((b) => rememberSplash(ctx.tenant_name ?? b.name, b.logo)).catch(() => undefined);
+    void loadBrand().then((b) => { rememberSplash(ctx.tenant_name ?? b.name, b.logo); touchIconFromLogo(b.logo); }).catch(() => undefined);
   }, [ctx.tenant_id, ctx.tenant_name]);
   useEffect(() => { if (!shareMsg) return; const t = window.setTimeout(() => setShareMsg(''), 12_000); return () => window.clearTimeout(t); }, [shareMsg]);
 

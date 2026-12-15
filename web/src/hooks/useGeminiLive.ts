@@ -370,6 +370,18 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   const handleServerMessage = useCallback((raw: string) => {
     let msg: Record<string, unknown>;
     try { msg = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
+
+    // Máy chủ báo lỗi (model/khóa/hạn mức): hiện đúng thông báo rồi DỪNG — retry cũng chỉ thất bại.
+    if (msg.error) {
+      const e = msg.error as { message?: string; status?: string };
+      readyRef.current = false;
+      userEndedRef.current = true;
+      setError(`Gemini từ chối phiên: ${e.message ?? e.status ?? 'không rõ lỗi'}. Nếu lỗi liên quan model/hạn mức, kiểm tra khóa Gemini của nhà xe dùng được Gemini Live (gemini-3.8-live) tại Google AI Studio.`);
+      try { wsRef.current?.close(1000); } catch { /* đã đóng */ }
+      stopMic();
+      setStatus('off');
+      return;
+    }
     const sc = msg.serverContent as Record<string, unknown> | undefined;
 
     if (msg.setupComplete) {
@@ -447,7 +459,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         }, 5000);
       }
     }
-  }, [clearPlayback, closeOpenLines, enqueueAudio, pushTranscription, runTool, send, settleStatus]);
+  }, [clearPlayback, closeOpenLines, enqueueAudio, pushTranscription, runTool, send, settleStatus, setStatus, stopMic]);
 
   const connect = useCallback(async () => {
     if (userEndedRef.current) return;
@@ -465,9 +477,24 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
       };
       ws.onmessage = (ev) => handleServerMessage(String(ev.data));
       ws.onerror = () => { /* onclose sẽ lo kết nối lại */ };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         readyRef.current = false;
         if (userEndedRef.current) return;
+        // Lỗi cấu hình / bị từ chối: nối lại cũng vô ích — báo rõ nguyên nhân rồi dừng hẳn.
+        if (ev.code === 1007 || ev.code === 1008) {
+          userEndedRef.current = true;
+          setError('Phiên Trợ lý bị từ chối (cấu hình model/khóa không hợp lệ). Khóa Gemini của nhà xe cần dùng được Gemini Live (gemini-3.8-live) — kiểm tra gói/hạn mức tại Google AI Studio rồi mở lại trợ lý.');
+          stopMic();
+          setStatus('off');
+          return;
+        }
+        if (ev.code === 1011) {
+          userEndedRef.current = true;
+          setError('Dịch vụ Gemini đang quá tải hoặc nhà xe đã hết hạn mức API. Vui lòng thử lại sau ít phút.');
+          stopMic();
+          setStatus('off');
+          return;
+        }
         resumingRef.current = true;
         setStatus('connecting');
         const delay = RECONNECT_DELAYS_MS[Math.min(attemptRef.current, RECONNECT_DELAYS_MS.length - 1)];

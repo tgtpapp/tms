@@ -1,10 +1,9 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
 
 const contentScript = fileURLToPath(new URL('../../extension/vexere-tab-reader/content.js', import.meta.url));
 
-async function openVexereFixture(page, html) {
+async function openVexereFixture(page: Page, html: string) {
   await page.route('https://vexere.test/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><head><title>VeXeRe fixture</title></head><body></body></html>' }),
   );
@@ -13,8 +12,8 @@ async function openVexereFixture(page, html) {
   await page.addScriptTag({ path: contentScript });
 }
 
-async function readForDate(page, iso) {
-  return page.evaluate((date) => window.__tmsTabRead(date), iso);
+async function readForDate(page: Page, iso: string) {
+  return page.evaluate((date) => (window as any).__tmsTabRead(date), iso);
 }
 
 test.describe('VeXeRe date reader — DOM regression fixtures', () => {

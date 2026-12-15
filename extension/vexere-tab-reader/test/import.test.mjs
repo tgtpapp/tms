@@ -242,10 +242,11 @@ const rowOf = (db, id) => {
 // H2. Ngày tương lai: hủy chuyến được VeXeRe hiển thị rõ nhưng thiếu cả xe và lái;
 // không hủy chuyến khác chỉ vì chuyến đó vắng khỏi snapshot.
 {
-  const unassigned = TEXT.replace(
-    '06:00\n60H-194.06\nGhế ngồi 14 chỗ\nNgô Huỳnh Anh\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
-    '06:00\nChưa xếp xe\nChưa xếp lái\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
-  );
+  const unassigned = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00', 'Chưa xếp xe', 'Chưa xếp lái', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+  ].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null), T('t_later', 'r1', 'di', '09:00', 'v9')] });
   const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
@@ -256,10 +257,11 @@ const rowOf = (db, id) => {
 
 // H3. Chuyến tương lai thiếu cả xe và lái nhưng đã có vé: giữ nguyên, không hủy.
 {
-  const unassigned = TEXT.replace(
-    '06:00\n60H-194.06\nGhế ngồi 14 chỗ\nNgô Huỳnh Anh\n21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
-    '06:00\nChưa xếp xe\nChưa xếp lái\n0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
-  );
+  const unassigned = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00', 'Chưa xếp xe', 'Chưa xếp lái', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+  ].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)], tickets: { t6: ['dat'] } });
   const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);

@@ -499,7 +499,7 @@
     const indicator = norm(bodyText).match(/\btrang\s+(\d+)\s*\/\s*(\d+)\b/);
     const current = indicator ? Number(indicator[1]) : null;
     const total = indicator ? Number(indicator[2]) : null;
-    const roots = [...document.querySelectorAll('nav, [class*="pagination" i], [aria-label*="pagination" i]')].filter(visible);
+    const roots = [...document.querySelectorAll('[class*="pagination" i], [aria-label*="pagination" i]')].filter(visible);
     const controls = [...document.querySelectorAll('button, a, [role="button"], li')].filter(visible);
     const loadMore = controls.find((el) => /^(xem them|tai them|xem them chuyen|tai them chuyen|load more|show more)$/.test(norm(el.textContent)));
     let next = null;
@@ -577,6 +577,8 @@
           const afterState = paginationState();
           if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
           snapshot = after;
+          chunks[0] = snapshot.text;
+          tables = snapshot.tables;
           break;
         }
         snapshot = readPage();
@@ -607,6 +609,8 @@
         chunks.push(snapshot.text);
         tables += snapshot.tables;
         pagesRead++;
+      } else if (state.detected && state.current === null && !state.next && !state.loadMore) {
+        return problem('incomplete', 'Phát hiện vùng phân trang VeXeRe nhưng không xác định được trạng thái trang cuối; không đồng bộ lịch chưa xác minh.');
       } else {
         break;
       }

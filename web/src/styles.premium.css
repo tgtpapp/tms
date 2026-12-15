@@ -2518,3 +2518,6 @@ html[data-ui='premium'][data-experience='premium'] .ux-page ~ .ai-dock,
 html[data-ui='premium'][data-experience='premium'] body:has(.ux-page) .ai-dock {
   bottom: calc(88px + env(safe-area-inset-bottom));
 }
+
+/* Hồ sơ: khối ảnh trong đầu hồ sơ nền màu không dùng kiểu thẻ nổi của Premium */
+html[data-ui='premium'][data-experience='premium'] .nsx-pf .ava-field { border: 0; background: none; box-shadow: none; border-radius: 0; padding: 0; }

@@ -3779,3 +3779,74 @@ html[data-experience='premium'] .modal-back > .modal.modal > .modal-body {
   .cp-head { align-items: center; }
 }
 html[data-mode='dark'] .cp-ai-note { background: color-mix(in srgb, var(--warn-soft) 92%, #0b1120); }
+
+/* ===== Hồ sơ lái xe / nhân viên: modal, đầu hồ sơ (ảnh + thông tin), chữ ký, khoảng cách — không tràn trên điện thoại / tablet / máy tính ===== */
+
+/* Modal hồ sơ: điện thoại hết chiều ngang, tablet tối đa 720px, máy tính tối đa 960px, căn giữa.
+   (Phải cùng cấp selector với html .modal-back > .modal.modal.xwide ở mục 14 thì mới kẹp được bề ngang.) */
+html .modal-back > .modal.modal.prof-modal { width: calc(100% - 32px); max-width: calc(100% - 32px); }
+@media (min-width: 768px) { html .modal-back > .modal.modal.prof-modal { width: min(720px, calc(100vw - 32px)); max-width: min(720px, calc(100vw - 32px)); } }
+@media (min-width: 1025px) { html .modal-back > .modal.modal.prof-modal { width: min(960px, calc(100vw - 32px)); max-width: min(960px, calc(100vw - 32px)); } }
+html .modal-back > .modal.modal.prof-modal .modal-body { overflow-x: clip; padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 768px) { html .modal-back > .modal.modal.prof-modal .modal-body { padding: 22px 24px 28px; } }
+@media (min-width: 1025px) { html .modal-back > .modal.modal.prof-modal .modal-body { padding: 24px 32px 32px; } }
+
+/* Khung hồ sơ: trong modal bỏ đường kẻ lề của .sub; mọi chỗ không bao giờ tràn ngang */
+.sub.prof { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.modal .sub.prof { border-left: 0; padding-left: 0; gap: 12px; }
+
+/* Đầu hồ sơ nền teal: co theo khung, không cho ảnh / chip / nút chờm ra viền */
+.nsx-pf { box-sizing: border-box; max-width: 100%; overflow: hidden; padding: 26px; gap: 22px; }
+.nsx-pf .prof-id { max-width: 100%; }
+.nsx-pf .ava-field { margin: 0; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
+
+/* Ảnh đại diện: khung tròn cố định, viền trắng, đổ bóng gọn trong nền teal; ảnh lấp đầy không méo */
+.nsx-pf .ava-field .sc-ava { box-sizing: border-box; width: 112px !important; height: 112px !important; flex-basis: 112px !important;
+  border: 3px solid rgba(255,255,255,.95); border-radius: 50%; overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28); font-size: 2.2rem; }
+img.sc-ava { display: block; }
+@media (max-width: 520px) { .nsx-pf .ava-field .sc-ava { width: 96px !important; height: 96px !important; flex-basis: 96px !important; font-size: 1.9rem; } }
+
+/* Nút đổi / bỏ ảnh đại diện: gom thành cụm nhỏ gọn căn giữa dưới ảnh */
+.nsx-pf .ava-act { width: 100%; justify-content: center; }
+.nsx-pf .ava-act .upload { margin: 0; padding: 8px 14px; border-radius: 999px; font-size: .82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; min-height: 36px; }
+.nsx-pf .ava-act .btn { border-radius: 999px; }
+
+/* Trong hồ sơ: ẩn nút "Chọn tệp" gốc của trình duyệt — bấm cả khối tải ảnh là chọn được tệp */
+.sub.prof .upload, .sign-field .upload { position: relative; }
+.sub.prof .upload input[type='file'], .sign-field .upload input[type='file'] { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Tabs hồ sơ: vuốt ngang mượt trên điện thoại, không bao giờ xuống hàng, chỉ báo tab đang mở rõ */
+.prof-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.prof-tabs::-webkit-scrollbar { display: none; }
+.prof-tabs > button { flex: 0 0 auto; }
+.prof-tabs > button.on { font-weight: 700; border-bottom-width: 3px; }
+
+/* Thông tin cá nhân: khoảng cách thoáng; từ tablet xếp 2 cặp trường / dòng */
+.sub.prof .info { gap: 14px 18px; }
+.sub.prof .info dd { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .sub.prof .info { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 16px; align-items: baseline; }
+}
+@media (max-width: 640px) {
+  .sub.prof .info { grid-template-columns: 1fr; gap: 0; }
+  .sub.prof .info dt { margin-top: 14px; font-size: .82rem; }
+  .sub.prof .info dt:first-of-type { margin-top: 0; }
+}
+.sub.prof .grid2 { gap: 14px 16px; }
+
+/* Cụm nút hành động (Sửa hồ sơ / Xóa / Lưu): gom nhóm rõ, đủ chỗ trên điện thoại */
+.prof-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+@media (max-width: 520px) {
+  .prof-actions > .btn { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; }
+  .prof-actions > .inline-form { flex: 1 1 100%; }
+}
+
+/* Ô chữ ký: khung nền sáng bo góc trong khung, không tràn; nút × trong góc; ảnh giữ nguyên tỷ lệ nét ký */
+.sign-field { box-sizing: border-box; width: 100%; max-width: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.sign-field h3 { margin: 0; font-size: .95rem; }
+.sign-field .img-x { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 100%; box-sizing: border-box;
+  min-height: 72px; padding: 12px 44px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.sign-field .sign-preview { max-width: 100%; max-height: 120px; width: auto; height: auto; object-fit: contain; display: block; border: 0; border-radius: 8px; }
+.sign-field .img-x-btn { top: 8px; right: 8px; }
+.sign-field .upload { width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .88rem; font-weight: 600; cursor: pointer; }

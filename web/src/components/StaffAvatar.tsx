@@ -46,7 +46,7 @@ export function StaffAvatar({ tenantId, staffId, name, canEdit, dir = 'anh_dai_d
   }
   return (
     <div className="ava-field">
-      <Avatar name={name} url={url} size={88} text={dir === 'anh_xe' ? '🚌' : undefined} />
+      <Avatar name={name} url={url} size={112} text={dir === 'anh_xe' ? '🚌' : undefined} />
       {canEdit && (
         <div className="ava-act">
           <label className="upload">

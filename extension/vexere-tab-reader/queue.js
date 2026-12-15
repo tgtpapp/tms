@@ -121,7 +121,7 @@ async function parse(res) {
 function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
-    async select(table, cols, eq) {
+    async select(table, cols, eq = {}) {
       const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
       return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
     },
@@ -211,7 +211,7 @@ function chuaCoLich(ngay) {
 async function readAndImport(s, hint) {
   const ngay = hintNgay(hint);             // null = hôm nay
   const homNay = todayVn();
-  const tuongLai = !!ngay && ngay > homNay;      // chỉ ngày tương lai mới có thể chưa được Vexere công bố đủ lịch
+  const tuongLai = !!ngay && ngay > homNay;   // ngày sau hôm nay: Vexere chưa xếp lịch thì bỏ qua
   const cands = candidateTabs(await chrome.tabs.query({}), hintTab(hint));
   if (!cands.length) throw fail('no_tab', 'Không thấy tab Vexere đang mở trên máy này. Mở trang Vexere (đúng ngày, có bảng lịch) rồi thử lại.');
   let notFound = null;   // tab mở được nhưng chưa có lịch (giữ lỗi đầu tiên để báo)
@@ -220,8 +220,9 @@ async function readAndImport(s, hint) {
   for (const tab of cands) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
-      // Đồng bộ theo Vexere; riêng ngày tương lai chỉ cập nhật chuyến đã đọc, không tự hủy phần lịch có thể chưa được công bố.
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay, { huyChuyenCon: !tuongLai });
+      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
+      // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé, không xe/lái) được hủy và ẩn
+      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
     } catch (e) {
       if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
       if (e?.code === 'denied') { denied ??= e; continue; }

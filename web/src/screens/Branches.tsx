@@ -179,15 +179,15 @@ function PlaceRow(props: { place: Place; canEdit: boolean; onSave: (f: PlaceForm
   }
 
   return (
-    <div className="item-head">
+    <div className="item-head branch-place-row">
       <div>
         <b>{place.name}</b> <span className="muted small">· {place.code}</span>
         {!place.is_active && <span className="badge locked">Ngừng hoạt động</span>}
         <div className="muted small">{[place.address, place.phone].filter(Boolean).join(' · ')}</div>
       </div>
       {canEdit && (
-        <div className="actions">
-          <button className="btn small" onClick={() => {
+        <div className="actions branch-place-actions">
+          <button className="btn small secondary" onClick={() => {
             setF({ code: place.code, name: place.name, address: place.address ?? '', phone: place.phone ?? '' });
             setEditing(true);
           }}>Sửa</button>

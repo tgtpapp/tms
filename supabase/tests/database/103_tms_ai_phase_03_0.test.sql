@@ -165,6 +165,8 @@ select cmp_ok((select count(*)::int from public.ai_ops_runs where status = 'xong
 -- 'order by started_at desc' không xác định được lượt mới nhất. Dùng max() thay vì phụ thuộc thứ tự.
 select cmp_ok((select max(rules_checked) from public.ai_ops_runs), '>', 0,
   'Lịch sử chạy ghi số quy tắc đã kiểm');
+select is((select count(*)::int from public.ai_ops_runs where status = 'dang_chay'), 0::int,
+  'Nhật ký chỉ chứa kết quả cuối cùng, không có bản ghi dang_chay cần UPDATE');
 
 -- ------------------------------------------------------------------ 4. Chống trùng
 reset role;
@@ -363,9 +365,9 @@ select lives_ok(
   format('select public.ai_ops_run(%L::uuid, true)',
     (select id from public.tenants where code = 'p30-a')),
   'Worker service_role chạy dry-run cho tenant được chỉ định');
-select throws_ok($ delete from public.ai_ops_runs $, '42501', null,
+select throws_ok($$ delete from public.ai_ops_runs $$, '42501', null,
   'Lịch sử chạy giám sát không xoá được kể cả với service_role');
-select throws_ok($ update public.ai_ops_runs set error = '' $, '42501', null,
+select throws_ok($$ update public.ai_ops_runs set error = '' $$, '42501', null,
   'Lịch sử chạy giám sát không sửa được kể cả với service_role');
 select throws_ok(
   $$ update public.ai_ops_alerts set subject_id = gen_random_uuid() $$,

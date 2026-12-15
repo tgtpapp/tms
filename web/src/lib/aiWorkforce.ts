@@ -5,7 +5,6 @@
 // Quyền do DATABASE quyết định; lớp này chỉ trình bày lỗi cho đúng nghĩa.
 
 import { supabase } from './supabase';
-import { config } from '../config';
 import {
   TBL, RPC, toFailure, buildProbe, buildRpcProbe, REQUIRED_TABLES, REQUIRED_RPCS,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,

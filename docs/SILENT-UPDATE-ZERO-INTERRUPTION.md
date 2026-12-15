@@ -159,7 +159,7 @@ Liên kết đối chiếu:
 
 ### 8.6. Điều kiện nghiệm thu tài liệu và phát hành
 
-Lần cập nhật tài liệu tiếp theo tạo commit mới `384551c296d47a029ff9d273a57f4a71b34483d3`. Tại thời điểm ghi nhận, chưa có workflow run gắn với SHA mới trong dữ liệu Actions vừa truy vấn; vì vậy trạng thái CI của commit này là **chưa xác nhận**, không được kế thừa kết quả của SHA `0584878`. Phải kiểm tra lại Actions theo đúng SHA mới trước khi nghiệm thu.
+Các thay đổi tài liệu sau mốc kiểm tra nêu trên phải được xác minh lại bằng Actions gắn với đúng HEAD của PR tại thời điểm nghiệm thu. Không ghi cứng SHA mới nhất hoặc kế thừa trạng thái CI từ commit trước; nếu chưa tìm thấy workflow run cho HEAD hiện tại thì trạng thái phải ghi là **chưa xác nhận**.
 
 1. Không ghi trạng thái CI lịch sử thành trạng thái của HEAD mới. Mỗi lần sửa tài liệu hoặc mã phải đối chiếu đúng SHA của HEAD và kết quả Actions tương ứng.
 2. Chỉ kết luận CI đạt khi workflow CI hoàn tất với `success`; trạng thái `in_progress`, `queued`, `cancelled` hoặc thiếu kết quả không được coi là đạt.

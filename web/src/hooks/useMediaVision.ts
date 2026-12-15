@@ -52,7 +52,15 @@ export function useMediaVision(onFrame: (jpegBase64: string) => void): MediaVisi
     const canvas = document.createElement('canvas');
     timerRef.current = window.setInterval(() => {
       const v = videoRef.current;
-      if (!v || v.readyState < 2 || v.videoWidth === 0) return;
+      if (!v) return;
+      // Tự gắn lại stream nếu <video> vừa được mount sau khi bắt đầu (React render bất đồng bộ):
+      // nếu không, srcObject không bao giờ được gán và camera/màn hình gửi khung rỗng.
+      if (v.srcObject !== streamRef.current && streamRef.current) {
+        v.srcObject = streamRef.current;
+        v.muted = true;
+        void v.play().catch(() => undefined);
+      }
+      if (v.readyState < 2 || v.videoWidth === 0) return;
       const scale = Math.min(1, FRAME_MAX_WIDTH / v.videoWidth);
       canvas.width = Math.round(v.videoWidth * scale);
       canvas.height = Math.round(v.videoHeight * scale);

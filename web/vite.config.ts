@@ -61,9 +61,12 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   const TILE_HOSTS = ['https://basemaps.cartocdn.com', 'https://tile.openstreetmap.de'];
   try { if (mapTiles) tiles = [new URL(mapTiles.replace(/[{}]/g, '')).origin, ...TILE_HOSTS].join(' '); } catch { tiles = TILE_HOSTS.join(' '); }
   // fonts.googleapis.com / fonts.gstatic.com: font chữ tự chọn trong Giao diện của tôi (Google Fonts)
+  // generativelanguage.googleapis.com (+ wss): WebSocket phiên Gemini Live của Trợ lý AI Đa phương thức
+  // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
+  const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com ${sb} ${tiles}`.trimEnd(),
-    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${sb} ${geo} ${AI_WORKER}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
+    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
     `media-src 'self' blob: ${sb}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join('; ');
   const headers = `/*
@@ -81,6 +84,8 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 /tai-lai.js
+  Cache-Control: no-cache
+/worklets/*
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache

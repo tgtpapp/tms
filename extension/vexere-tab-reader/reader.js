@@ -106,7 +106,7 @@ export async function readTab(tab, ngay) {
     if (isVexere) {
       // Trang Vexere chỉ có menu / chưa công bố lịch (thường gặp với ngày tương lai):
       // cho tầng hàng đợi nhận diện "chưa có lịch", không nhầm thành snapshot hoàn chỉnh.
-      if (res.complete !== true && res.tables === 0 && !/\\d+\\s+chuyến\\s*\\(/i.test(res.text)) {
+      if (res.complete !== true && res.tables === 0 && !/\d+\s+chuyến\s*\(/i.test(res.text)) {
         throw fail('no_table', 'Trang VeXeRe chưa hiển thị lịch chuyến.');
       }
       if (res.complete !== true || res.truncated) {

@@ -572,6 +572,9 @@
     for (let step = 0; step < 50; step++) {
       const state = paginationState();
       paginationDetected = paginationDetected || state.detected;
+      if (pagesRead >= 50 && (state.loadMore || state.next || (state.current !== null && state.total !== null && state.current < state.total))) {
+        return problem('incomplete', 'Lịch VeXeRe vượt quá giới hạn 50 trang; không đồng bộ snapshot chưa đầy đủ.');
+      }
       const marker = state.current !== null ? String(state.current) + '/' + String(state.total) : '';
       const signature = marker + '|' + snapshot.text;
       if (signatures.has(signature)) return problem('incomplete', 'VeXeRe lặp lại trang lịch; đã dừng để tránh đọc trùng hoặc thiếu chuyến.');
@@ -607,6 +610,9 @@
         tables += snapshot.tables;
         pagesRead++;
         if (afterState.current !== null && afterState.total !== null && afterState.current > afterState.total) return problem('incomplete', 'Bộ phân trang VeXeRe trả về số trang không hợp lệ.');
+      } else if (state.current !== null && state.total !== null && state.current >= state.total) {
+        if (state.next) return problem('incomplete', 'Nút trang tiếp VeXeRe vẫn bật dù đã tới trang cuối; trạng thái phân trang không nhất quán.');
+        break;
       } else if (state.next) {
         const beforeText = snapshot.text;
         const beforePage = state.current;
@@ -625,7 +631,6 @@
 
       if (pageDate() !== expectedDate) return problem('date_failed', 'Ngày VeXeRe thay đổi trong lúc đọc phân trang; đã dừng và không đồng bộ.');
       if (!routeVerified()) return problem('route_failed', 'Bộ lọc tuyến VeXeRe thay đổi trong lúc đọc; đã dừng và không đồng bộ.');
-      if (pagesRead >= 50) return problem('incomplete', 'Lịch VeXeRe vượt quá 50 trang; đã dừng để tránh đọc thiếu.');
     }
 
     const text = chunks.join('\n');

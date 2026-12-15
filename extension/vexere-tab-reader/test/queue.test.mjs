@@ -8,6 +8,8 @@ let claimWins = true;
 let refreshStatus = 200;
 let tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 let extra = 0;
+let syncedTrip = null;
+let syncedCrew = [];
 const TODAY_ISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const TODAY_TEXT = TODAY_ISO.split('-').reverse().join('/');
 const MENU_ONLY = 'Đặt vé Vé online QL XB QL Bán vé Báo cáo Kh.Hàng Nhân sự QL Xe Công nợ Cài đặt Mới Vexere Camp Thúc đẩy vé bán Hỗ trợ Góp ý Giới thiệu Vexere. '.repeat(3);
@@ -56,16 +58,24 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = u.pathname.split('/').pop(); rpcs.push(fn);
     if (fn === 'add_extra_trip') return json(`new-${++extra}`);
+    if (fn === 'sync_vexere_day') {
+      const add = body.p_adds?.[0];
+      if (add) {
+        syncedTrip = { id: 'new-1', route_id: add.route_id, direction: add.direction, depart_at: new Date(`${body.p_service_date}T${add.depart_time}:00+07:00`).toISOString(), arrive_at: new Date(Date.parse(`${body.p_service_date}T${add.depart_time}:00+07:00`) + 7200000).toISOString(), vehicle_id: add.vehicle_id, status: 'mo', departed_at: null };
+        syncedCrew = add.driver1 ? [{ trip_id: 'new-1', staff_id: add.driver1 }] : [];
+      }
+      return json({ atomic: true, service_date: body.p_service_date, created_trip_ids: add ? ['new-1'] : [], reopened_trip_ids: [], assignment_results: [] });
+    }
     if (fn === 'import_schedule') return json(body.p_rows.map((r) => ({ trip_id: r.trip_id, ok: true })));
     return json({ message: 'lạ' }, 404);
   }
   if (u.pathname.startsWith('/rest/v1/')) {
     const t = u.pathname.split('/').pop();
     if (t === 'routes') return json([{ id: 'r1', name: 'Miền Đông - Đà Lạt', name_ve: null }]);
-    if (t === 'trips') return json([]);
+    if (t === 'trips') { const rows = syncedTrip ? [syncedTrip] : []; syncedTrip = null; return json(rows); }
     if (t === 'vehicles') return json([{ id: 'v1', plate: '60F-004.05' }]);
     if (t === 'staff_members') return json([{ id: 's1', full_name: 'Nguyễn Văn A', position: 'lai_xe' }]);
-    if (t === 'trip_crew') return json([]);
+    if (t === 'trip_crew') { const rows = syncedCrew; syncedCrew = []; return json(rows); }
   }
   throw new Error('không mock: ' + m + ' ' + url);
 };
@@ -92,7 +102,7 @@ s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
 const fin = patches.find((p) => p.body.status === 'xong');
-assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('add_extra_trip'));
+assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
 ok('nhận lệnh → đang xử lý → xong với kết quả');
 

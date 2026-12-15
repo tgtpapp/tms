@@ -86,3 +86,58 @@ test.describe('VeXeRe date reader — DOM regression fixtures', () => {
     expect(result).toMatchObject({ error: 'date_failed' });
   });
 });
+
+
+test.describe('VeXeRe schedule pagination', () => {
+  test('đọc và ghép đủ các trang trước khi cho phép đồng bộ', async ({ page }) => {
+    await openVexereFixture(page, `
+      <main>
+        <div id="service-date" role="button" style="margin-bottom:80px">15/12/2026</div>
+        <table id="schedule"><tbody>
+          <tr><td>BX Miền Đông - Đà Lạt</td></tr>
+          <tr><td>2 Chuyến (0 Hủy)</td></tr>
+          <tr><td>06:00</td><td>60F-004.05</td><td>Nguyễn Văn A</td></tr>
+        </tbody></table>
+        <nav class="pagination" aria-label="pagination">
+          <span id="page-indicator">Trang 1 / 2</span>
+          <button id="next-page" aria-label="Next page">Next</button>
+        </nav>
+      </main>
+      <script>
+        const next = document.querySelector('#next-page');
+        next.addEventListener('click', () => {
+          document.querySelector('#schedule tbody').innerHTML =
+            '<tr><td>BX Miền Đông - Đà Lạt</td></tr>' +
+            '<tr><td>2 Chuyến (0 Hủy)</td></tr>' +
+            '<tr><td>07:00</td><td>60F-004.05</td><td>Nguyễn Văn B</td></tr>';
+          document.querySelector('#page-indicator').textContent = 'Trang 2 / 2';
+          next.disabled = true;
+        });
+      </script>
+    `);
+
+    const result = await readForDate(page, '2026-12-15');
+    expect(result).toMatchObject({ complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: true, pageCount: 2 });
+    expect(result.text).toContain('06:00');
+    expect(result.text).toContain('07:00');
+    expect(result.text).toContain('Nguyễn Văn A');
+    expect(result.text).toContain('Nguyễn Văn B');
+  });
+
+  test('từ chối đồng bộ nếu báo nhiều trang nhưng không xác định được nút trang tiếp', async ({ page }) => {
+    await openVexereFixture(page, `
+      <main>
+        <div id="service-date" role="button" style="margin-bottom:80px">15/12/2026</div>
+        <table><tbody>
+          <tr><td>BX Miền Đông - Đà Lạt</td></tr>
+          <tr><td>2 Chuyến (0 Hủy)</td></tr>
+          <tr><td>06:00</td><td>60F-004.05</td><td>Nguyễn Văn A</td></tr>
+        </tbody></table>
+        <nav class="pagination" aria-label="pagination"><span>Trang 1 / 2</span></nav>
+      </main>
+    `);
+
+    const result = await readForDate(page, '2026-12-15');
+    expect(result).toMatchObject({ error: 'incomplete' });
+  });
+});

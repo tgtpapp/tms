@@ -4199,9 +4199,12 @@ body.has-music-big .gla-preview { bottom: calc(332px + env(safe-area-inset-botto
   box-shadow: 0 10px 26px rgba(2, 6, 23, 0.3);
 }
 
-/* Bong bóng tròn thu gọn, kéo được (pointer events: chuột + cảm ứng) */
+/* Bong bóng tròn thu gọn, kéo được (pointer events: chuột + cảm ứng) — cũng là nút mở
+   Trợ lý khi chưa có phiên: đậu làn phải, TRÊN thanh tab dưới đáy / dock nhạc, không che bảng điều hành. */
 .gla-bubble {
   position: fixed;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(84px + env(safe-area-inset-bottom));
   z-index: 825;
   width: 56px;
   height: 56px;
@@ -4216,6 +4219,8 @@ body.has-music-big .gla-preview { bottom: calc(332px + env(safe-area-inset-botto
   align-items: center;
   justify-content: center;
 }
+body.has-music .gla-bubble { bottom: calc(148px + env(safe-area-inset-bottom)); }
+body.has-music-big .gla-bubble { bottom: calc(342px + env(safe-area-inset-bottom)); }
 .gla-bubble:active { cursor: grabbing; }
 .gla-bubble-dot {
   width: 18px;
@@ -4231,9 +4236,15 @@ body.has-music-big .gla-preview { bottom: calc(332px + env(safe-area-inset-botto
   50% { transform: scale(1.15); opacity: 1; }
 }
 
-/* Điện thoại nhỏ: pill gọn hơn, ẩn bớt nhãn */
+/* Điện thoại nhỏ: pill gọn hơn, nằm TRÊN thanh tab dưới đáy (.mtab-bar ~64px) — không che điều hướng */
+@media (max-width: 719px) {
+  .gla-wrap { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body.has-music .gla-wrap { bottom: calc(136px + env(safe-area-inset-bottom)); }
+  body.has-music-big .gla-wrap { bottom: calc(330px + env(safe-area-inset-bottom)); }
+  .gla-preview { bottom: calc(140px + env(safe-area-inset-bottom)); }
+  body.has-music .gla-preview { bottom: calc(204px + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 520px) {
   .gla-status-text { font-size: 0.78rem; max-width: 84px; }
   .gla-btn { width: 36px; height: 36px; font-size: 15px; }
-  .gla-preview { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }

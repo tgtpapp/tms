@@ -78,9 +78,14 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
     const d = dragRef.current;
     dragRef.current = null;
     try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* bỏ qua */ }
-    if (!d?.moved) { setView('pill'); return; }
+    if (!d?.moved) {
+      // Chưa mở phiên: bấm bubble = bắt đầu nói chuyện; đang trong phiên (đã thu gọn): bấm để mở pill.
+      if (live.status === 'off') void live.start();
+      setView('pill');
+      return;
+    }
     try { localStorage.setItem(BUBBLE_KEY, JSON.stringify(bubblePos)); } catch { /* bỏ qua */ }
-  }, [bubblePos]);
+  }, [bubblePos, live]);
 
   const toggleView = useCallback(() => {
     setView((v) => {
@@ -100,14 +105,16 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
     >{icon}</button>
   );
 
-  if (view === 'bubble') {
+  // Chưa mở phiên: chỉ hiện bubble nhỏ (không che bảng điều hành / thanh tab dưới đáy);
+  // pill đầy đủ chỉ xuất hiện trong phiên gọi. Đang trong phiên mà bấm "thu gọn" → bubble vẫn hoạt động.
+  if (view === 'bubble' || live.status === 'off') {
     return (
       <button
         type="button"
         className={`gla-bubble gla-${display}`}
         style={bubblePos ? { left: bubblePos.x, top: bubblePos.y } : undefined}
         aria-label="Mở Trợ lý AI"
-        title="Trợ lý AI — bấm để mở, kéo để di chuyển"
+        title="Trợ lý AI — bấm để bắt đầu, kéo để di chuyển"
         onPointerDown={onBubbleDown}
         onPointerMove={onBubbleMove}
         onPointerUp={onBubbleUp}
@@ -160,14 +167,12 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
           <span className="gla-status-text">{STATUS_LABEL[display]}</span>
         </div>
         <div className="gla-acts">
-          {live.status === 'off'
-            ? btn('Bắt đầu nói chuyện với Trợ lý AI', '🎙', () => void live.start(), false, false)
-            : btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? '🔇' : '🎤', live.toggleMute, !live.muted)}
+          {btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? '🔇' : '🎤', live.toggleMute, !live.muted)}
           {btn(visionOn && vision.mode === 'camera' ? 'Tắt camera' : 'Bật camera', '📷', () => (visionOn && vision.mode === 'camera' ? vision.stop() : void vision.startCamera()), visionOn && vision.mode === 'camera')}
           {btn(visionOn && vision.mode === 'screen' ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình', '🖥', () => (visionOn && vision.mode === 'screen' ? vision.stop() : void vision.startScreen()), visionOn && vision.mode === 'screen')}
           {btn(showTranscript ? 'Ẩn phụ đề' : 'Bật phụ đề trực tiếp', 'CC', () => setShowTranscript((s) => !s), showTranscript)}
           {btn('Thu gọn thành bong bóng', '—', toggleView)}
-          {live.status !== 'off' && btn('Kết thúc cuộc gọi', '✕', () => {
+          {btn('Kết thúc cuộc gọi', '✕', () => {
             void (async () => {
               await live.end();
               vision.stop();

@@ -146,7 +146,7 @@ create table public.ai_ops_runs (
   alerts_created int not null default 0,
   alerts_suppressed int not null default 0,
   status       text not null
-               check (status in ('dang_chay', 'xong', 'loi', 'dung_khan_cap')),
+               check (status in ('xong', 'loi', 'dung_khan_cap')),
   error        text check (error is null or length(error) <= 1000),
   unique (tenant_id, id)
 );

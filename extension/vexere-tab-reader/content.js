@@ -556,7 +556,7 @@
     const routeVerified = () => {
       if (allRoutesShown()) return true;
       const control = routeControl();
-      return !control || isAll(control);
+      return !!control && isAll(control);
     };
     if (!expectedDate) return problem('date_failed', 'Không xác minh được ngày đang hiển thị trên VeXeRe; không đọc/đồng bộ lịch.');
     if (!routeVerified()) return problem('route_failed', 'Chưa xác minh được bộ lọc Tất cả tuyến trên VeXeRe; không đọc/đồng bộ lịch.');

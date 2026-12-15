@@ -9,6 +9,14 @@ async function openVexereFixture(page: Page, html: string) {
   );
   await page.goto('https://vexere.test/operations');
   await page.setContent(html);
+  // Mọi fixture đọc thành công phải chứng minh đang ở chế độ tất cả tuyến.
+  await page.evaluate(() => {
+    if (document.querySelector('[data-test-all-routes]')) return;
+    const chip = document.createElement('div');
+    chip.dataset.testAllRoutes = 'true';
+    chip.textContent = 'Tất cả tuyến đường';
+    document.body.prepend(chip);
+  });
   await page.addScriptTag({ path: contentScript });
 }
 

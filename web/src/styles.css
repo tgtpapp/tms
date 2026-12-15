@@ -575,7 +575,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
   .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand > div,
   .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-foot { display: none; }
   .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link { justify-content: center; padding: 9px 0; }
-  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand { justify-content: center; padding: 18px 0 14px; }
+  /* Đầu menu thu gọn: xếp DỌC logo / chuông / nút ghim — vừa đủ rail 68px, không bị
+     overflow cắt mất nút ghim (hàng ngang logo+chuông+ghim ~116px > 68px). */
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand { flex-direction: column; align-items: center; gap: 8px; justify-content: flex-start; padding: 18px 0 14px; }
   .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-group { border-top: 1px solid var(--line-soft); margin-top: 6px; padding-top: 6px; }
 }
 @media (max-width: 899px) { .side-pin { display: none; } }

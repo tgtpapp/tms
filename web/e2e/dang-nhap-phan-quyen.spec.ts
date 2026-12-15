@@ -1818,9 +1818,17 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
     }));
   });
 
+  // Đo khi trang đã TĨNH: transition bề rộng thanh bên (.18s) khi chuyển Classic/Premium
+  // phải chạy hết trước khi đo, và đưa trang về đầu trang để toạ độ y so sánh được.
+  const settledMeasure = async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(280);
+    return measure();
+  };
+
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
-  const classicBefore = await measure();
+  const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
@@ -1844,7 +1852,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
-  const classicAfter = await measure();
+  const classicAfter = await settledMeasure();
   expect(classicAfter, 'Hình học Classic thay đổi sau khi chuyển qua lại Premium').toEqual(classicBefore);
 
   await page.screenshot({ path: 'test-results/classic-desktop-1366.png', fullPage: true });
@@ -1857,7 +1865,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   await expect(page.locator('.content > .card.form')).toBeVisible();
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
-  expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
+  expect(await settledMeasure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });
 
 // =====================================================================
@@ -2073,12 +2081,29 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
   expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
-  // Icon mặc định #94A3B8
-  expect(side.iconColor.replace(/\s/g, '')).toBe('rgb(148,163,184)');
-  // Active: nền rgba(255,255,255,0.12), bo 8px, icon trắng
-  expect(side.onBg.replace(/\s/g, '')).toBe('rgba(255,255,255,0.12)');
+  // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
+  // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
+  const sideTokens = await page.evaluate(() => {
+    const probe = (css: string) => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;visibility:hidden;' + css;
+      document.body.appendChild(d);
+      const cs = getComputedStyle(d);
+      const out = { color: cs.color, bg: cs.backgroundColor };
+      d.remove();
+      return out;
+    };
+    return {
+      muted: probe('color: var(--muted);').color,
+      primary: probe('color: var(--primary);').color,
+      tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
+    };
+  });
+  expect(side.iconColor.replace(/\s/g, ''), `Icon menu mặc định phải theo token --muted (${sideTokens.muted})`).toBe(sideTokens.muted.replace(/\s/g, ''));
+  // Active: nền tint theo --primary, bo 8px, icon theo --primary
+  expect(side.onBg.replace(/\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\s/g, ''));
   expect(side.onRadius).toBe('8px');
-  expect(side.onIconColor.replace(/\s/g, '')).toBe('rgb(255,255,255)');
+  expect(side.onIconColor.replace(/\s/g, ''), 'Icon mục đang mở phải theo --primary').toBe(sideTokens.primary.replace(/\s/g, ''));
   // Ẩn thanh cuộn nhưng vẫn cuộn được
   expect(side.navScrollbar).toBe('none');
   // Không mất tên menu khi mở rộng

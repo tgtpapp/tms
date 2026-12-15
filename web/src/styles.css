@@ -368,15 +368,17 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .shell { min-height: 100vh; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .sidebar { background: var(--sidebar, #0f172a); color: #cbd5e1; }
-.side-brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
-.side-brand b { display: block; color: #fff; font-size: 0.95rem; line-height: 1.25; }
+.side-brand { display: flex; align-items: center; gap: 4px; padding: 12px 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.side-brand b { display: block; color: #fff; font-size: 0.93rem; line-height: 1.25; }
 .side-brand small { color: rgba(255, 255, 255, .55); font-size: 0.78rem; }
-/* Đầu menu: tên nhà xe / tài khoản dài chỉ thu gọn bằng dấu ba chấm, không tràn / lệch hàng.
-   (Loại trừ .nb — khối chuông thông báo: overflow:hidden ở đây sẽ cắt popup .nb-pop.) */
-.side-brand > div:not(.nb) { min-width: 0; overflow: hidden; }
+/* Dành phần lớn bề ngang cho hai dòng nhận diện; popup chuông không bị cắt bởi overflow của vùng chữ. */
+.side-brand-info { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.side-brand-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.side-brand-actions .nb-btn { width: 28px; height: 28px; }
+.side-brand-actions .side-pin { width: 26px; height: 26px; margin-left: 0; }
 .side-brand b, .side-brand small, .me-line small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-line small { min-width: 0; }
-.side-brand .topbar-logo { width: 40px; height: 40px; border-radius: 10px; background: #fff; padding: 3px; margin: 0; }
+.side-brand .topbar-logo { width: 32px; height: 32px; border-radius: 9px; background: #fff; padding: 3px; margin: 0; }
 .side-nav { flex: 1; overflow-y: auto; padding: 6px 10px 12px; }
 .side-group-title { margin: 16px 10px 6px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: rgba(255, 255, 255, .4); }
 .side-link { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 9px 12px; margin: 2px 0; border: 0; border-radius: 10px;
@@ -577,14 +579,14 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
      bảng tràn ra ngoài chứ không kéo theo nhãn). Icon căn giữa thanh, không dính mép. */
   .shell.unpinned .sidebar .side-link span,
   .shell.unpinned .sidebar .side-group-title,
-  .shell.unpinned .sidebar .side-brand > div:not(.nb),
+  .shell.unpinned .sidebar .side-brand-info,
   .shell.unpinned .sidebar .side-foot { display: none; }
   .shell.unpinned .sidebar .side-link { justify-content: center; padding: 9px 0; }
   .shell.unpinned .sidebar .side-link .nav-badge { margin-left: 0; }
-  /* Đầu menu thu gọn: xếp DỌC logo / chuông / nút ghim — vừa đủ rail 68px, không bị
-     overflow cắt mất nút ghim (hàng ngang logo+chuông+ghim ~116px > 68px). */
+  /* Rail thu gọn: giữ logo và gom chuông + ghim thành một hàng gọn trong bề rộng 68px. */
   .shell.unpinned .sidebar .side-brand { flex-direction: column; align-items: center; gap: 8px; justify-content: flex-start; padding: 18px 0 14px; }
-  .shell.unpinned .sidebar .side-pin { margin: 10px auto 6px; }
+  .shell.unpinned .sidebar .side-brand-actions { justify-content: center; }
+  .shell.unpinned .sidebar .side-pin { margin: 0; }
   .shell.unpinned .sidebar .side-group { border-top: 1px solid var(--line-soft); margin-top: 6px; padding-top: 6px; }
 }
 @media (max-width: 899px) { .side-pin { display: none; } }
@@ -2376,12 +2378,24 @@ body.has-music-big .content { padding-bottom: 270px; }
 }
 
 /* ===== Tài khoản → Tùy chỉnh icon ===== */
-.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 8px 0 4px; }
-.ip-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; text-align: left; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
+.ip-wrap { gap: 10px; }
+.ip-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ip-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.ip-heading-row h2 { margin: 0; min-width: 0; }
+.ip-heading-row .btn { flex: none; white-space: nowrap; }
+.ip-heading > p { margin: 0; }
+.ip-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; align-items: stretch; gap: 12px; margin: 0; }
+@media (min-width: 640px) { .ip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .ip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ip-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; height: 100%; padding: 14px; text-align: left; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
 .ip-card:hover { border-color: var(--primary); }
 .ip-card.on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
 .ip-card b { font-size: .98rem; }
-.ip-card small { color: var(--muted); line-height: 1.4; }
+.ip-card small { flex: 1; color: var(--muted); line-height: 1.4; }
+@media (max-width: 480px) {
+  .ip-heading-row { flex-wrap: wrap; }
+  .ip-heading-row .btn { margin-left: auto; }
+}
 /* Một hàng 6 icon mẫu, các ô đều nhau */
 .ip-prev { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-items: center; justify-items: center; width: 100%; box-sizing: border-box; padding: 10px 6px; border-radius: var(--radius-s); background: var(--surface-2, #f1f5f9); }
 .ip-prev i { font-size: 22px; color: #334155; line-height: 1; }

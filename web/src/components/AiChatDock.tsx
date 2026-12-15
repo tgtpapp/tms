@@ -4,6 +4,7 @@
 // - Gọi qua Edge Function `ai-chat` (không chứa API key ở client). Chỉ đọc & tư vấn, không sửa dữ liệu TMS.
 // - Tắt nhanh bằng VITE_AI_CHAT=0 hoặc gỡ component này nếu cần rollback.
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import './AiChatDock.css';
 import {
   AI_TABS, askAi, captureScreenContext, checkAiStatus, draftMessengerReply,
   getSavedAiTab, getSavedSendCtx, setSavedAiTab, setSavedSendCtx,
@@ -429,14 +430,13 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
 
           {tab === 'gemini' ? (
             <>
-              {missingGemini && (
-                <div className="ai-warn" role="status">
-                  Chưa có khóa <b>Gemini</b>: nhà xe chưa kết nối API Key riêng và máy chủ cũng chưa cấu hình khóa chung.
-                  Người có quyền <b>Sửa cấu hình nhà xe</b> vào <b>Cấu hình → AI &amp; Sáng tạo</b> để kết nối khóa của chính nhà xe.
-                </div>
-              )}
-
               <div className="ai-msgs" ref={listRef}>
+                {missingGemini && (
+                  <div className="ai-warn ai-gemini-warn" role="status">
+                    Chưa có khóa <b>Gemini</b>: nhà xe chưa kết nối API Key riêng và máy chủ cũng chưa cấu hình khóa chung.
+                    Người có quyền <b>Sửa cấu hình nhà xe</b> vào <b>Cấu hình → AI &amp; Sáng tạo</b> để kết nối khóa của chính nhà xe.
+                  </div>
+                )}
                 {msgs.length === 0 ? (
                   <div className="ai-empty">
                     <p className="ai-hello">
@@ -481,13 +481,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                     </div>
                   </div>
                 )}
-              </div>
-
-              <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-                <label className="ai-ctx-opt">
-                  <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
-                  <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
-                </label>
                 {vexereChip && (
                   <div className="ai-chips ai-chips-fixed">
                     {mayDaDoc && may && (
@@ -549,6 +542,13 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                     </div>
                   </div>
                 )}
+              </div>
+
+              <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+                <label className="ai-ctx-opt">
+                  <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
+                  <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
+                </label>
                 <div className="ai-compose">
                   <textarea
                     ref={inputRef}

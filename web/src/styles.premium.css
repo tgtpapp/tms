@@ -2438,12 +2438,12 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
   }
   /* Nút ghim: giữ luôn hiển thị. Nếu ẩn khi menu thu gọn (như CSS gốc) thì người dùng
      không còn đường mở lại menu bằng bàn phím / con trỏ ngoài vùng rê chuột. */
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-pin {
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar .side-pin {
     display: inline-flex;
     margin: 10px auto 6px;
   }
   html[data-ui='premium'][data-experience='premium'] .side-brand { position: relative; padding: 16px 12px 10px; }
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand { padding: 14px 0 10px; }
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar .side-brand { padding: 14px 0 10px; }
   html[data-ui='premium'][data-experience='premium'] .side-nav {
     padding: 4px 8px 12px;
     scrollbar-width: none;                    /* ẩn thanh cuộn, vẫn cuộn được */

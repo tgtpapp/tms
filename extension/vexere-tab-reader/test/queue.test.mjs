@@ -8,9 +8,11 @@ let claimWins = true;
 let refreshStatus = 200;
 let tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 let extra = 0;
+const TODAY_ISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+const TODAY_TEXT = TODAY_ISO.split('-').reverse().join('/');
 const MENU_ONLY = 'Đặt vé Vé online QL XB QL Bán vé Báo cáo Kh.Hàng Nhân sự QL Xe Công nợ Cài đặt Mới Vexere Camp Thúc đẩy vé bán Hỗ trợ Góp ý Giới thiệu Vexere. '.repeat(3);
 const SAMPLE = [
-  '05/12/2026', '1 Chuyến (0 Hủy)', 'BX Miền Đông - Đà Lạt', 'Chọn loại xe', '06:00', '60F-004.05', 'Nguyễn Văn A',
+  TODAY_TEXT, '1 Chuyến (0 Hủy)', 'BX Miền Đông - Đà Lạt', 'Chọn loại xe', '06:00', '60F-004.05', 'Nguyễn Văn A',
   'Ghế ngồi 16 chỗ', '100% (16 vé)',
 ].join('\n');
 
@@ -21,12 +23,12 @@ globalThis.chrome = {
     async remove(k) { delete store[k]; },
   } },
   tabs: { async query() { return tabs; } },
-  scripting: { async executeScript({ target, files, func }) {
+  scripting: { async executeScript({ target, files, func, args }) {
     if (files) return [{}];
     if (target?.tabId === 6) return [{ result: { text: MENU_ONLY, tables: 0, title: 'x', url: 'y' } }];
     if (target?.tabId === 7) throw new Error('Cannot access contents of the page');   // trang không cho chèn mã
     if (target?.tabId === 8) throw new Error('Lỗi lạ 123');                             // lỗi khác khi đọc
-    return [{ result: { text: SAMPLE, tables: 1, title: 'x', url: 'y' } }];
+    return [{ result: { text: SAMPLE, tables: 1, title: 'x', url: 'y', complete: true, pageDate: args?.[0] || TODAY_ISO, allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
   } },
 };
 

@@ -210,9 +210,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                       <FilesViewButton files={o.files} label={`Xem ${o.files.length} hóa đơn`} /></td>
                     <td className="small c-gara" data-l="Gara">{o.workshop}</td>
                     <td className="c-tien"><b>{money(total(its))}</b></td>
-                    <td className="hs-act c-act"><button className="btn small" onClick={() => setPrn(o)}>In</button>
+                    <td className="hs-act c-act rep-row-actions"><button className="btn small" onClick={() => setPrn(o)}>In</button>
                       <button className="btn small" onClick={() => setPapers(o)}>Biên bản</button>{canEdit && <><button className="btn small" onClick={() => open(o)}>Sửa</button>
-                      <button className="btn small link danger-text" onClick={() => void del(o)}>Xóa</button></>}</td>
+                      <button className="btn small subtle danger-text" onClick={() => void del(o)}>Xóa</button></>}</td>
                   </tr>
                 );
               })}

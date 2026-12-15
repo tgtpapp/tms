@@ -3866,3 +3866,47 @@ img.sc-ava { display: block; }
 @media (min-width: 1024px) {
   body:has(.ai-panel) .main { padding-right: calc(404px + env(safe-area-inset-right, 0px)); }
 }
+
+/* Standard button variants and responsive action clusters for safety/repair records. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  border-radius: 8px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.btn.secondary { background: var(--surface); border: 1px solid var(--input-line); color: var(--text); font-weight: 600; }
+.btn.secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--primary); }
+.btn.subtle { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.btn.subtle:hover:not(:disabled) { background: var(--surface-2); border-color: var(--line); }
+.btn.subtle.danger-text { color: var(--danger); }
+.btn.subtle.danger-text:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, white); border-color: var(--danger); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.safety-primary-actions, .safety-report-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.safety-report-actions { margin: 12px 0; }
+.safety-row-actions, .rep-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.safety-row-actions .btn, .rep-row-actions .btn { flex: 0 0 auto; }
+.safety-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+@media (min-width: 1024px) {
+  .safety-primary-actions, .safety-report-actions { flex-wrap: wrap; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .safety-primary-actions { width: 100%; justify-content: flex-start; }
+  .safety-report-actions { align-items: center; }
+  .safety-table-wrap { overflow-x: auto; }
+  .safety-table { min-width: 920px; }
+}
+@media (max-width: 767px) {
+  .safety-primary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .safety-primary-actions .btn { min-height: 40px; width: 100%; padding-inline: 8px; }
+  .safety-report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .safety-report-actions .inline { grid-column: 1 / -1; }
+  .safety-report-actions .btn { min-height: 40px; width: 100%; padding-inline: 6px; font-size: .82rem; }
+  .safety-row-actions, .rep-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
+  .safety-row-actions .btn, .rep-row-actions .btn { min-height: 40px; padding: 6px 9px; }
+  .safety-table { min-width: 920px; }
+  .rep-table { min-width: 900px; }
+}

@@ -3934,7 +3934,7 @@ img.sc-ava { display: block; }
    - Mobile (<640px): hai bên chừa 16px (mx-4), bo góc 16px (rounded-2xl), không chiếm quá 85% chiều cao.
    - Tablet/Desktop (>=640px): popup nổi ở giữa cả chiều ngang lẫn chiều dọc, bề rộng tối đa 448px (max-w-md).
    - Padding trong gọn gàng, thông tin sát cụm nút: đầu 12/16, thân 14/16/16, dòng thông tin cách nút 12px. */
-html .modal-back > .modal.modal.trip-pop {
+html .modal-back > .modal.modal.trip-pop:not(.trip-pop-assigning) {
   position: fixed;
   top: 50%; bottom: auto; left: 50%; right: auto;
   transform: translate(-50%, -50%);
@@ -3948,11 +3948,11 @@ html .modal-back > .modal.modal.trip-pop {
   overflow: hidden;
   border-radius: 16px;
 }
-html .modal-back > .modal.modal.trip-pop > .modal-head {
+html .modal-back > .modal.modal.trip-pop:not(.trip-pop-assigning) > .modal-head {
   flex: 0 0 auto;
   padding: 12px 16px;
 }
-html .modal-back > .modal.modal.trip-pop > .modal-body {
+html .modal-back > .modal.modal.trip-pop:not(.trip-pop-assigning) > .modal-body {
   flex: 0 1 auto;
   min-height: 0;
   padding: 14px 16px 16px;
@@ -3963,4 +3963,75 @@ html .modal-back > .modal.modal.trip-pop > .modal-body > p { margin: 0 0 8px; }
 html .modal-back > .modal.modal.trip-pop > .modal-body > .actions {
   margin-top: 12px;
   gap: 8px;
+}
+
+/* Inline xếp xe trong popup chi tiết chuyến: cột thông tin / thao tác chính + panel chọn xe.
+   Các selector riêng mạnh hơn hình học modal Premium chung để không làm thay đổi popup khác. */
+.trip-detail-layout { display: grid; gap: 14px; min-width: 0; }
+.trip-detail-summary, .trip-detail-overview, .trip-assign-panel { min-width: 0; }
+.trip-detail-summary { display: flex; flex-direction: column; gap: 12px; }
+.trip-detail-overview { display: flex; flex-direction: column; gap: 7px; }
+.trip-detail-overview > p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.trip-current-assignment { font-weight: 700; }
+.trip-detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 0 !important; }
+.trip-detail-actions > .btn { min-width: 0; min-height: 42px; padding-inline: 8px; white-space: normal; }
+.trip-assign-panel { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.trip-assign-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.trip-assign-heading h3 { margin: 0; font-size: 1rem; }
+.trip-assign-heading p { margin: 4px 0 0; line-height: 1.4; }
+.trip-assign-heading .btn { flex: 0 0 auto; }
+.trip-assign-form { width: 100%; min-width: 0; padding: 0; border: 0; gap: 10px; }
+.trip-assign-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.trip-vehicle-picker { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.trip-vehicle-picker > label { min-width: 0; }
+.trip-vehicle-picker input[type='search'] { width: 100%; min-width: 0; }
+.trip-selected-vehicle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: .82rem; }
+.trip-selected-vehicle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.trip-vehicle-list { display: grid; gap: 6px; max-height: 190px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 1px 2px 1px 1px; }
+.trip-vehicle-option { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.trip-vehicle-option:disabled { cursor: default; opacity: .64; }
+.trip-vehicle-option:not(:disabled):hover, .trip-vehicle-option:focus-visible { border-color: var(--primary); }
+.trip-vehicle-option.is-selected { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.trip-vehicle-option-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.trip-vehicle-option-head > b { overflow-wrap: anywhere; font-size: .92rem; }
+.trip-vehicle-option > small { color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.trip-availability { flex: 0 0 auto; border-radius: 999px; padding: 2px 7px; font-size: .7rem; font-weight: 700; }
+.trip-availability.available { color: var(--ok); background: var(--ok-soft); }
+.trip-availability.busy { color: var(--warn-text); background: var(--warn-soft); }
+.trip-availability.inactive { color: var(--danger); background: var(--danger-soft); }
+.trip-availability.neutral { color: var(--muted); background: var(--surface-2); }
+.trip-vehicle-empty { margin: 0; padding: 8px 4px; }
+.trip-picker-note { margin: 0; font-size: .75rem; line-height: 1.4; }
+.trip-person-status { display: block; margin-top: 4px; line-height: 1.35; }
+.trip-person-status.available { color: var(--ok); }
+.trip-person-status.busy { color: var(--warn-text); }
+.trip-person-status.inactive { color: var(--danger); }
+.trip-assign-actions { position: sticky; bottom: 0; z-index: 2; margin: 2px -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 18px rgba(15, 23, 42, .08); }
+.trip-assign-actions > .btn { flex: 1 1 130px; min-width: 0; min-height: 42px; white-space: normal; }
+
+html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
+  position: fixed; top: 50%; bottom: auto; left: 50%; right: auto;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 32px); max-width: 576px;
+  height: auto; max-height: 85vh; max-height: 85dvh;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-head { flex: 0 0 auto; }
+html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-body {
+  flex: 1 1 auto; min-height: 0; padding: 14px 16px 16px;
+  overflow-x: hidden; overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 1024px) {
+  .trip-detail-layout.is-assigning { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 16px; }
+  .trip-assign-panel { max-height: 64dvh; overflow-y: auto; overscroll-behavior: contain; }
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning { width: min(760px, calc(100vw - 32px)); max-width: 760px; }
+}
+@media (max-width: 639px) {
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning { width: calc(100% - 32px); max-width: 576px; }
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-head { padding: 12px 14px; }
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-body { padding: 12px 14px 16px; }
+  .trip-assign-panel { padding: 10px; }
+  .trip-assign-actions { margin: 2px -10px -10px; padding-inline: 10px; }
+  .trip-vehicle-list { max-height: 175px; }
 }

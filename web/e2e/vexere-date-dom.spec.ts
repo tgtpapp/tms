@@ -171,7 +171,7 @@ test.describe('VeXeRe schedule pagination', () => {
     `);
 
     const result = await readForDate(page, '2026-12-15');
-    expect(result).toMatchObject({ complete: true, paginationDetected: true, pageCount: 2 });
+    expect(result, 'load-more snapshot: ' + JSON.stringify(result)).toMatchObject({ complete: true, paginationDetected: true, pageCount: 2 });
     expect(result.text).toContain('06:00');
     expect(result.text).toContain('07:00');
     expect(result.text).toContain('Nguyễn Văn B');

@@ -5,11 +5,8 @@
 // Quyền do DATABASE quyết định; lớp này chỉ trình bày lỗi cho đúng nghĩa.
 
 import { supabase } from './supabase';
-import { config } from '../config';
 import {
-  TBL, RPC, toFailure, buildProbe, isNetworkError, probeRpcFromCatalog, probeTableFromCatalog,
-  listRpcsFromSpec, listTablesFromSpec, buildCatalogHeaders, REQUIRED_TABLES, REQUIRED_RPCS,
-  type CatalogResult, type OpenApiSpec,
+  TBL, RPC, toFailure, buildProbe, buildRpcProbe, REQUIRED_TABLES, REQUIRED_RPCS,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
@@ -19,61 +16,11 @@ export * from './aiWorkforceLogic';
 // ---------------------------------------------------------------- Dò Backend đã sẵn sàng chưa
 
 /**
- * Đọc catalog của PostgREST: `GET {supabaseUrl}/rest/v1/` trả OpenAPI mô tả các bảng và RPC
- * mà API công bố. ĐÂY LÀ THAO TÁC CHỈ ĐỌC — không thực thi hàm nào.
- *
- * Vì sao không dùng `supabase.rpc(name)` để dò (lỗi đã sửa):
- *  - RPC ghi dữ liệu có thể chạy thật nếu mọi tham số có giá trị mặc định;
- *  - "hàm có nhưng thiếu tham số" và "hàm không có" đều trả lỗi, chỉ khác câu chữ ⇒ dễ nhận nhầm;
- *  - không tách được "tồn tại" với "tài khoản này có quyền gọi".
- */
-async function loadCatalog(): Promise<CatalogResult> {
-  const base = config.supabaseUrl.replace(/\/$/, '');
-  if (!base || base.includes('cau-hinh-thieu')) {
-    return { ok: false, status: 'unknown_check', detail: 'Chưa cấu hình địa chỉ máy chủ.' };
-  }
-  try {
-    // Không có phiên thì dừng, không gửi request catalog dưới vai trò anon.
-    const { data: authData, error: authError } = await supabase.auth.getSession();
-    if (authError || !authData.session?.access_token) {
-      return { ok: false, status: 'permission_error', detail: 'Không tìm thấy phiên đăng nhập để kiểm tra quyền AI Workforce.' };
-    }
-    const res = await fetch(`${base}/rest/v1/`, {
-      method: 'GET',
-      headers: buildCatalogHeaders(config.supabasePublishableKey, authData.session.access_token),
-    });
-    if (res.status === 401 || res.status === 403) {
-      // HTTP 401/403 của catalog không chứng minh từng RPC thiếu quyền.
-      return { ok: false, status: 'unknown_check', detail: `Catalog PostgREST không cho phép đọc (HTTP ${res.status}); chưa đủ căn cứ kết luận RPC thiếu quyền.` };
-    }
-    if (!res.ok) {
-      return { ok: false, status: 'server_error', detail: `Máy chủ trả HTTP ${res.status} khi đọc catalog.` };
-    }
-    const spec = (await res.json()) as OpenApiSpec;
-    return { ok: true, rpcs: listRpcsFromSpec(spec), tables: listTablesFromSpec(spec) };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return {
-      ok: false,
-      status: isNetworkError(msg) ? 'network_error' : 'unknown_check',
-      detail: `Không đọc được catalog: ${msg}`,
-    };
-  }
-}
-
-/**
- * Dò toàn bộ bảng + RPC bắt buộc của AI Workforce.
- *
- * - RPC: dựa HOÀN TOÀN vào catalog (`/rest/v1/`), không gọi hàm. Catalog nói sự tồn tại;
- *   quyền gọi là chuyện của từng người dùng, do server quyết định lúc thao tác thật.
- * - Bảng: đọc thử bằng truy vấn rỗng (`head` + `limit 0`) — chỉ đọc, và cho biết đúng
- *   "tài khoản này có đọc được bảng hay không" (RLS áp dụng), khác với "bảng có tồn tại".
- *   Đọc thử bị chặn quyền ⇒ ghi `permission_error`, không phải `missing`.
- *
- * Không bao giờ ném: mọi lỗi được ghi thành trạng thái của từng đối tượng.
+ * Dò RPC qua một hàm kiểm tra CHỈ ĐỌC được triển khai riêng.
+ * Không phụ thuộc OpenAPI catalog (có thể bị tắt trên PostgREST), và tuyệt đối
+ * không gọi thử các RPC nghiệp vụ có khả năng ghi dữ liệu.
  */
 export async function probeBackend(): Promise<BackendProbe[]> {
-  const catalog = await loadCatalog();
   const out: BackendProbe[] = [];
 
   for (const t of REQUIRED_TABLES) {
@@ -81,20 +28,26 @@ export async function probeBackend(): Promise<BackendProbe[]> {
       const { error } = await supabase.from(t.name).select('*', { head: true, count: 'exact' }).limit(0);
       if (!error) {
         out.push({ name: t.name, kind: 'table', status: 'ready', ready: true, note: t.note });
-        continue;
+      } else {
+        out.push(buildProbe(t, 'table', { kind: 'error', message: error.message, code: error.code }));
       }
-      // Bảng đọc được nhưng bị chặn quyền ⇒ vẫn là "có tồn tại", chỉ thiếu quyền
-      const p = buildProbe(t, 'table', { kind: 'error', message: error.message, code: error.code });
-      out.push(p);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // Đọc thử ném ra (mạng): dùng catalog làm nguồn thứ hai thay vì đoán
-      out.push(probeTableFromCatalog(t, catalog.ok ? catalog : { ok: false, status: isNetworkError(msg) ? 'network_error' : 'unknown_check', detail: msg }));
+      out.push(buildProbe(t, 'table', { kind: 'error', message: msg }));
     }
   }
 
-  for (const r of REQUIRED_RPCS) out.push(probeRpcFromCatalog(r, catalog));
+  const { data, error } = await supabase.rpc('ai_workforce_probe');
+  if (error) {
+    for (const r of REQUIRED_RPCS) {
+      out.push(buildProbe(r, 'rpc', { kind: 'error', message: error.message, code: error.code }));
+    }
+    return out;
+  }
 
+  const rows = Array.isArray(data) ? data as Array<{ name: string; is_present: boolean; can_execute: boolean }> : [];
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  for (const r of REQUIRED_RPCS) out.push(buildRpcProbe(r, byName.get(r.name)));
   return out;
 }
 

@@ -229,8 +229,7 @@ async function readAndImport(s, hint) {
         huyChuyenCon: !tuongLai, requireDateMatch: true, verifiedDate: read.pageDate,
       });
     } catch (e) {
-      if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
-      if (e?.code === 'no_table') { notFound ??= e; continue; }
+      if (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND)) { notFound ??= e; continue; }
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }
       if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
@@ -238,6 +237,7 @@ async function readAndImport(s, hint) {
     }
   }
   if (!notFound) throw failed ?? denied ?? fail('no_tab', 'Không đọc được tab Vexere nào đang mở.');
+  if (tuongLai && !failed && !denied) return chuaCoLich(ngay);
   const goc = String(notFound.message).split(' [')[0];
   throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(notFound.message).split(' [')[1] ?? ''}`);
 }

@@ -144,9 +144,9 @@ Các kết quả cũ dưới đây là **bằng chứng lịch sử**, không đ
 | Bộ CI đầy đủ + Gemini + Watchdog + Preview | Commit `9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`; runs `49237057768` / `49237057765` / `49237057777` | Đã pass tại thời điểm chạy. Đây là baseline lịch sử, không thay thế kiểm tra HEAD mới. |
 | Các thay đổi tài liệu sau baseline | Các commit tài liệu nối tiếp | Không thay đổi mã ứng dụng; tuy nhiên mỗi HEAD vẫn phải có trạng thái CI riêng được xác nhận trước nghiệm thu. |
 
-**HEAD tài liệu hiện tại cần được kiểm tra riêng:**
+**Kết quả kiểm tra HEAD ngay trước lần cập nhật bổ sung này (SHA `05848784d214619bf2f9e52c66c02a49104b2322`):**
 
-- Commit: `05848784d214619bf2f9e52c66c02a49104b2322`.
+- Commit được kiểm tra: `05848784d214619bf2f9e52c66c02a49104b2322`.
 - CI run `49456810779`: **đang chạy** tại lần kiểm tra gần nhất; các bước typecheck/build và một số kiểm tra ban đầu đã đạt, nhưng chưa có kết luận toàn job.
 - Gemini AI Code Review run `49456810740`: **success**; không có phát hiện cần xử lý được báo cáo.
 - TMS AI Agent Supervisor Watchdog run `49456810841`: **failure**. Đây là watchdog kiểm tra tình trạng nhiều PR trong toàn repository, không phải bài kiểm thử chức năng Silent Update riêng. Báo cáo của watchdog ghi nhận PR #306 đang FAILED và PR #337 đang IN_PROGRESS; vì vậy không được quy kết lỗi này là lỗi của tài liệu hoặc cơ chế Silent Update nếu chưa có bằng chứng cụ thể.
@@ -158,6 +158,8 @@ Liên kết đối chiếu:
 - [Watchdog 49456810841](https://github.com/tgtpapp/tms/actions/runs/49456810841)
 
 ### 8.6. Điều kiện nghiệm thu tài liệu và phát hành
+
+Lần cập nhật tài liệu tiếp theo tạo commit mới `384551c296d47a029ff9d273a57f4a71b34483d3`. Tại thời điểm ghi nhận, chưa có workflow run gắn với SHA mới trong dữ liệu Actions vừa truy vấn; vì vậy trạng thái CI của commit này là **chưa xác nhận**, không được kế thừa kết quả của SHA `0584878`. Phải kiểm tra lại Actions theo đúng SHA mới trước khi nghiệm thu.
 
 1. Không ghi trạng thái CI lịch sử thành trạng thái của HEAD mới. Mỗi lần sửa tài liệu hoặc mã phải đối chiếu đúng SHA của HEAD và kết quả Actions tương ứng.
 2. Chỉ kết luận CI đạt khi workflow CI hoàn tất với `success`; trạng thái `in_progress`, `queued`, `cancelled` hoặc thiếu kết quả không được coi là đạt.

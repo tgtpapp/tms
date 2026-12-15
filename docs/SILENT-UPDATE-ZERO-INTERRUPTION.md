@@ -135,27 +135,35 @@ Bản đồ 6 trạng thái bắt buộc (mục 4) → kiểm thử tương ứn
 - **Chưa kiểm chứng đường rollback trên hạ tầng thật** (Cloudflare/Supabase); phần này chỉ được mô tả ở mục 6 và bảo đảm ở mức thiết kế worker (không `skipWaiting`, giữ worker cũ phục vụ client đang mở).
 - Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Mọi tuyên bố "đã bảo toàn dữ liệu người dùng" ở phạm vi ứng dụng thật **chưa** đủ căn cứ cho tới khi thư viện trên được nối vào biểu mẫu và có kiểm thử chứng minh.
 
-### 8.5. Bằng chứng CI (lần chạy thật trên HEAD cuối)
+### 8.5. Bằng chứng CI — phân biệt kết quả lịch sử và HEAD hiện tại
 
-Commit mang toàn bộ mã nguồn và kiểm thử của PR: **`9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`** (sau khi gộp `main` tại `a396a7e` để gỡ xung đột `web/package.json`). Các commit nối tiếp chỉ sửa tệp tài liệu này, không đổi mã — xem mục 8.6.
+Các kết quả cũ dưới đây là **bằng chứng lịch sử**, không được hiểu là CI của HEAD hiện tại:
 
-| Hạng mục (run 49237057768 / 49237057765 / 49237057777) | Kết quả |
-|---|---|
-| `Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)` | **pass** (6m46s) — gồm quét bí mật, audit thư viện, typecheck + build, pgTAP, Edge Function, kịch bản đầu-cuối đăng nhập, kiểm thử giao diện |
-| `gemini-cli` | **pass** (29s) |
-| `Inspect open agent work` (watchdog toàn kho) | **pass** (9s) |
-| `Đưa giao diện lên Cloudflare Pages (Preview PR)` | **pass** (31s) |
-| `Đưa database + Edge Function lên Supabase (bản chạy thật)` | skipping — chỉ chạy khi lên `main` |
-| `Đưa giao diện lên Cloudflare Pages (sau database)` | skipping — chỉ chạy khi lên `main` |
+| Hạng mục | Commit / run | Kết quả và phạm vi |
+|---|---|---|
+| Bộ CI đầy đủ + Gemini + Watchdog + Preview | Commit `9b76a178fbc1afdbfdf28ee3d19aa19a252a29ab`; runs `49237057768` / `49237057765` / `49237057777` | Đã pass tại thời điểm chạy. Đây là baseline lịch sử, không thay thế kiểm tra HEAD mới. |
+| Các thay đổi tài liệu sau baseline | Các commit tài liệu nối tiếp | Không thay đổi mã ứng dụng; tuy nhiên mỗi HEAD vẫn phải có trạng thái CI riêng được xác nhận trước nghiệm thu. |
 
-Trạng thái PR #324: `MERGEABLE` / `CLEAN` trên đúng commit `9b76a17`.
+**HEAD tài liệu hiện tại cần được kiểm tra riêng:**
 
-Ghi chú lịch sử: lần push `3b00d10` và `39f5b69` từng làm bước "Không để lộ khóa bí mật" đỏ, vì ca kiểm thử G1 chứa nguyên văn một chuỗi khớp mẫu `git grep` của CI (`sb_secret_…`, JWT). Đã sửa bằng cách ghép chuỗi lúc chạy; mẫu quét hiện không còn kết quả nào trong kho. Việc này **không** phải rò rỉ khóa thật — chỉ là chuỗi giả trong mã kiểm thử.
+- Commit: `05848784d214619bf2f9e52c66c02a49104b2322`.
+- CI run `49456810779`: **đang chạy** tại lần kiểm tra gần nhất; các bước typecheck/build và một số kiểm tra ban đầu đã đạt, nhưng chưa có kết luận toàn job.
+- Gemini AI Code Review run `49456810740`: **success**; không có phát hiện cần xử lý được báo cáo.
+- TMS AI Agent Supervisor Watchdog run `49456810841`: **failure**. Đây là watchdog kiểm tra tình trạng nhiều PR trong toàn repository, không phải bài kiểm thử chức năng Silent Update riêng. Báo cáo của watchdog ghi nhận PR #306 đang FAILED và PR #337 đang IN_PROGRESS; vì vậy không được quy kết lỗi này là lỗi của tài liệu hoặc cơ chế Silent Update nếu chưa có bằng chứng cụ thể.
+- Không có lần deploy Production nào được thực hiện trong công việc cập nhật tài liệu này.
 
-### 8.6. Cách đọc bảng bằng chứng
+Liên kết đối chiếu:
+- [CI run 49456810779](https://github.com/tgtpapp/tms/actions/runs/49456810779)
+- [Gemini review 49456810740](https://github.com/tgtpapp/tms/actions/runs/49456810740)
+- [Watchdog 49456810841](https://github.com/tgtpapp/tms/actions/runs/49456810841)
 
-Bảng ở mục 8.5 là kết quả CI thật trên `9b76a17` — commit chứa toàn bộ mã nguồn và kiểm thử của PR. Mọi commit sau đó **chỉ sửa tệp tài liệu này**, và mỗi commit đều có lần chạy CI riêng trên đúng commit đó (bộ kiểm thử chính, `gemini-cli`, watchdog và Cloudflare Preview đều pass). Muốn đối chiếu: xem `gh pr checks 324` và lấy `headRefOid` hiện tại của PR #324.
+### 8.6. Điều kiện nghiệm thu tài liệu và phát hành
 
----
+1. Không ghi trạng thái CI lịch sử thành trạng thái của HEAD mới. Mỗi lần sửa tài liệu hoặc mã phải đối chiếu đúng SHA của HEAD và kết quả Actions tương ứng.
+2. Chỉ kết luận CI đạt khi workflow CI hoàn tất với `success`; trạng thái `in_progress`, `queued`, `cancelled` hoặc thiếu kết quả không được coi là đạt.
+3. Watchdog toàn repository phải được đọc theo phạm vi báo cáo của nó. Lỗi từ PR khác không tự động chứng minh Silent Update hỏng, nhưng cũng không được che giấu khi báo cáo trạng thái chung của repository.
+4. Gemini review xanh chỉ là một lớp rà soát, không thay thế kiểm thử thực tế, kiểm tra Preview hoặc nghiệm thu độc lập.
+5. PR #324 tiếp tục ở trạng thái Draft cho đến khi CI trên HEAD mới hoàn tất và các giới hạn tại mục 8.4 được xử lý hoặc được chủ dự án chấp nhận rõ ràng.
+6. PR #320 về Production deploy guard vẫn là điều kiện phụ thuộc. Chưa merge PR #320 và chưa xác minh các cổng bảo vệ Production thì không được merge thay đổi ứng dụng lên `main`, không dispatch Production và không thay đổi cấu hình Cloudflare/GitHub Environment.
 
 **Nguyên tắc cuối cùng:** Không hy sinh dữ liệu đang nhập hoặc thao tác đang diễn ra để cập nhật nhanh hơn. Khi chưa chắc an toàn, giữ nguyên phiên bản hiện tại.

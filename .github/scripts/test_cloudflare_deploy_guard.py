@@ -59,9 +59,9 @@ class CloudflareDeployGuardTests(unittest.TestCase):
 
         workflow = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
         source = workflow.read_text(encoding="utf-8")
-        preflight = source.split("\\n  production_preflight:\\n", 1)[1].split("\\n  deploy:\\n", 1)[0]
-        deploy = source.split("\\n  deploy:\\n", 1)[1].split("\\n  preview:\\n", 1)[0]
-        web = source.split("\\n  web:\\n", 1)[1]
+        preflight = source.split("\n  production_preflight:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+        deploy = source.split("\n  deploy:\n", 1)[1].split("\n  preview:\n", 1)[0]
+        web = source.split("\n  web:\n", 1)[1]
 
         # Every production path must be an explicit dispatch on main with the
         # opt-in boolean set; a normal push/merge must never be sufficient.

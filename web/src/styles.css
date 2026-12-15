@@ -3991,27 +3991,28 @@ html .modal-back > .modal.modal.trip-pop > .modal-body > .actions {
 .trip-assign-panel { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .trip-assign-form { width: 100%; min-width: 0; padding: 0; border: 0; gap: 10px; }
 .trip-assign-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
-.trip-vehicle-picker { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.trip-vehicle-picker > label { min-width: 0; }
-.trip-vehicle-picker input[type='search'] { width: 100%; min-width: 0; }
-.trip-selected-vehicle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: .82rem; }
-.trip-selected-vehicle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.trip-vehicle-list { display: grid; gap: 6px; max-height: 190px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 1px 2px 1px 1px; }
-.trip-vehicle-option { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
-.trip-vehicle-option:disabled { cursor: default; opacity: .64; }
-.trip-vehicle-option:not(:disabled):hover, .trip-vehicle-option:focus-visible { border-color: var(--primary); }
-.trip-vehicle-option.is-selected { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
-.trip-vehicle-option-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.trip-vehicle-option-head > b { overflow-wrap: anywhere; font-size: .92rem; }
-.trip-availability { flex: 0 0 auto; border-radius: 999px; padding: 2px 7px; font-size: .7rem; font-weight: 700; }
-.trip-availability.available { color: var(--ok); background: var(--ok-soft); }
-.trip-availability.busy { color: var(--warn-text); background: var(--warn-soft); }
-.trip-availability.inactive { color: var(--danger); background: var(--danger-soft); }
-.trip-vehicle-empty { margin: 0; padding: 8px 4px; }
-.trip-person-status { display: block; margin-top: 4px; line-height: 1.35; }
-.trip-person-status.available { color: var(--ok); }
-.trip-person-status.busy { color: var(--warn-text); }
-.trip-person-status.inactive { color: var(--danger); }
+/* ===== SelectSheet — chọn tài xế / biển số dạng bottom-sheet (component chung) ===== */
+.sss-tr { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--input-line); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sss-tr:hover { border-color: var(--primary); }
+.sss-tr:disabled { opacity: .6; cursor: not-allowed; }
+.sss-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.sss-val.ph { color: var(--muted); font-weight: 400; }
+.sss-chev { color: var(--muted); flex: none; }
+.sss-back { position: fixed; inset: 0; background: rgba(16, 24, 40, .45); display: flex; align-items: flex-end; justify-content: center; }
+.sss-sheet { display: flex; flex-direction: column; width: min(420px, 92vw); height: 70dvh; background: var(--surface); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 32px rgba(16, 24, 40, .18); overflow: hidden; }
+.sss-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.sss-q { margin: 12px 16px 8px; padding: 9px 12px; border: 1px solid var(--input-line); border-radius: 9px; font: inherit; background: var(--surface); color: var(--text); }
+.sss-q:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.sss-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 8px 16px; }
+.sss-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sss-it:hover, .sss-it:focus-visible { background: var(--primary-soft); }
+.sss-it.on { background: var(--primary-soft); font-weight: 600; }
+.sss-name { min-width: 0; overflow-wrap: anywhere; }
+.sss-check { visibility: visible; flex: none; color: var(--primary); font-weight: 700; }
+@media (min-width: 768px) {
+  .sss-back { align-items: center; padding: 24px; }
+  .sss-sheet { height: auto; max-height: 76vh; border-radius: 16px; box-shadow: 0 16px 48px rgba(16, 24, 40, .22); }
+}
 .trip-assign-actions { position: sticky; bottom: 0; z-index: 2; margin: 2px -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 18px rgba(15, 23, 42, .08); }
 .trip-assign-actions > .btn { flex: 1 1 130px; min-width: 0; min-height: 42px; white-space: normal; }
@@ -4039,5 +4040,4 @@ html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-body {
   html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-body { padding: 12px 14px 16px; }
   .trip-assign-panel { padding: 10px; }
   .trip-assign-actions { margin: 2px -10px -10px; padding-inline: 10px; }
-  .trip-vehicle-list { max-height: 175px; }
 }

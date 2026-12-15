@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { RepairPrint } from '../components/RepairPrint';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { FilePreviews, FilesViewButton } from '../components/FilePreview';
 import { fmtDate, today } from '../components/Documents';
 import { prepareFile, uploadFiles } from '../lib/documents';
@@ -180,10 +181,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         <div className="inline-form">
           <MonthPicker value={month} onChange={setMonth} allowEmpty />
           <label>Xe
-            <select value={veh} onChange={(e) => setVeh(e.target.value)}>
-              <option value="">Tất cả xe</option>
-              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
-            </select>
+            <SelectSheet label="Xe" title="Chọn xe" value={veh} clearLabel="Tất cả xe" placeholder="Tất cả xe"
+              searchLabel="Tìm xe theo biển số" items={vehicles.map((v) => ({ id: v.id, title: v.plate }))}
+              onPick={(v) => setVeh(v)} />
           </label>
           {month && <button className="btn small link" onClick={() => setMonth('')}>Xem mọi tháng</button>}
         </div>
@@ -234,11 +234,13 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         <Modal wide title={f.id ? 'Sửa phiếu sửa chữa' : 'Phiếu sửa chữa mới'} onClose={() => setF(null)}>
           <div className="form">
             <div className="grid2">
-              <label>Xe<select value={f.vehicle_id} onChange={(e) => setF({ ...f, vehicle_id: e.target.value })}>
-                <option value="">Chọn xe</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
-              <label>Lái xe<select value={f.driver_id} onChange={(e) => setF({ ...f, driver_id: e.target.value })}>
-                <option value="">Chọn lái xe</option>
-                {drivers.filter((d) => (d.position === 'lai_xe' && d.is_active) || d.id === f.driver_id).map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+              <label>Xe<SelectSheet label="Xe" title="Chọn xe" value={f.vehicle_id} clearLabel="Chọn xe" placeholder="Chọn xe"
+                searchLabel="Tìm xe theo biển số" items={vehicles.map((v) => ({ id: v.id, title: v.plate }))}
+                onPick={(v) => setF({ ...f, vehicle_id: v })} /></label>
+              <label>Lái xe<SelectSheet label="Lái xe" title="Chọn tài xế" value={f.driver_id} clearLabel="Chọn lái xe" placeholder="Chọn lái xe"
+                searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT"
+                items={drivers.filter((d) => (d.position === 'lai_xe' && d.is_active) || d.id === f.driver_id).map((d) => ({ id: d.id, title: d.full_name }))}
+                onPick={(v) => setF({ ...f, driver_id: v })} /></label>
               <label>Ngày<input type="date" value={f.repaired_on} onChange={(e) => setF({ ...f, repaired_on: e.target.value })} /></label>
               <label>Loại<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Số km (Odo)<input type="number" min={0} inputMode="numeric" value={f.odo_km} onChange={(e) => setF({ ...f, odo_km: e.target.value })} /></label>

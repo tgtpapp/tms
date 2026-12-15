@@ -1,6 +1,7 @@
 import { dirName } from '../lib/routes';
 import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
@@ -393,8 +394,7 @@ function Schedules(props: Ctx) {
 
 /** Đuôi biển số để hiện trên ô lưới (60H-126.63 → 126.63); không có dấu gạch thì giữ nguyên */
 const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
-/** Chuẩn hóa để tìm xe bằng toàn bộ biển số hoặc chỉ vài số cuối (60F-004.05 / 004.05 / 05). */
-const normalizePlate = (value: string) => value.trim().toLocaleLowerCase('vi').replace(/[^a-z0-9]/g, '');
+/** Hai chuyến chồng khung giờ (để báo xe / lái trùng lịch khi xếp). */
 const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'depart_at' | 'arrive_at'>) =>
   Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
 
@@ -673,11 +673,10 @@ function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Prom
 function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean }) {
   // inline: form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); giữ luồng xác nhận/lưu
   // RPC hiện có. Nút Mở khóa khi chuyến khóa nằm ở thanh nút popup, không lặp trong form.
-  const { trip, crew, vehicles, vtypes, staff, licenses, routes, trips, reload, onClose, canCancel, inline = false } = props;
+  const { trip, crew, vehicles, vtypes, staff, routes, trips, reload, onClose, canCancel, inline = false } = props;
   const toast = useToast();
   const cur = (role: Crew['role']) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
   const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
-  const [vehicleQuery, setVehicleQuery] = useState('');
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -727,17 +726,21 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
     if (inUse) return { label: 'Đang có chuyến', tone: 'busy', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
     return { label: 'Khả dụng', tone: 'available', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
   };
-  const vehicleSearch = normalizePlate(vehicleQuery);
-  const vehicleOptions = vehicles.filter((v) => (v.is_active || v.id === f.vehicle)
-    && (!vehicleSearch || normalizePlate(v.plate).includes(vehicleSearch)))
+  const vehicleOptions = vehicles.filter((v) => v.is_active || v.id === f.vehicle)
     .sort((a, b) => Number(!!vehicleUse(a.id)) - Number(!!vehicleUse(b.id)) || a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
-  const selectedVehicle = vehicles.find((v) => v.id === f.vehicle);
-  const selectedVehicleState = selectedVehicle ? vehicleAvailability(selectedVehicle) : null;
-  const hint = useMemo(() => (id: string) => {
-    if (!vType) return '';
-    const l = licenses.find((x) => x.staff_id === id && x.vehicle_type_id === vType);
-    return l && !l.ok ? ` ✗ ${l.reason ?? ''}` : '';
-  }, [licenses, vType]);
+  // Dữ liệu cho bottom-sheet chọn: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
+  // guard trùng giờ / ngừng hoạt động giữ nguyên qua disabled + tooltip.
+  const staffItems = (list: { id: string; full_name: string }[], curId: string) => list.map((s) => {
+    const st = staffAvailability(s.id);
+    return { id: s.id, title: s.full_name, disabled: locked || (st.blocked && s.id !== curId), hint: `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` };
+  });
+  const vehicleItems = vehicleOptions.map((v) => {
+    const st = vehicleAvailability(v);
+    return { id: v.id, title: v.plate, disabled: locked || (st.blocked && v.id !== f.vehicle), hint: `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` };
+  });
+  const d1Items = staffItems(drivers, f.d1);
+  const d2Items = staffItems(drivers.filter((s) => s.id !== f.d1), f.d2);
+  const pxItems = staffItems(helpers.filter((s) => s.id !== f.d1 && s.id !== f.d2), f.px);
 
   async function save(withReason: boolean) {
     setBusy(true);
@@ -792,96 +795,29 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
     }
   }
 
-  const d1State = f.d1 ? staffAvailability(f.d1) : null;
-  const d2State = f.d2 ? staffAvailability(f.d2) : null;
-  const pxState = f.px ? staffAvailability(f.px) : null;
-
   return (
     <div className={`sub form${inline ? ' trip-assign-form' : ''}`}>
       <div className={`grid2${inline ? ' trip-assign-grid' : ''}`}>
-        {inline ? (
-          <div className="trip-vehicle-picker">
-            <label>Tìm xe theo biển số
-              <input type="search" value={vehicleQuery} disabled={locked}
-                onChange={(e) => setVehicleQuery(e.target.value)} placeholder="60F-004.05 hoặc số đuôi 004.05" />
-            </label>
-            <p className="trip-selected-vehicle" role="status">
-              <span>{selectedVehicle ? <>Đang chọn: <b>{selectedVehicle.plate}</b></> : 'Chưa chọn xe'}</span>
-              {selectedVehicleState && <span className={`trip-availability ${selectedVehicleState.tone}`}>{selectedVehicleState.label}</span>}
-            </p>
-            <div className="trip-vehicle-list" role="group" aria-label="Danh sách xe">
-              {!vehicleSearch && (
-                <button type="button" className={`trip-vehicle-option${!f.vehicle ? ' is-selected' : ''}`} aria-pressed={!f.vehicle} disabled={locked}
-                  onClick={() => { setF({ ...f, vehicle: '' }); setWarnings(null); }}>
-                  <span className="trip-vehicle-option-head"><b>Chưa xếp xe</b></span>
-                </button>
-              )}
-              {vehicleOptions.map((v) => {
-                const status = vehicleAvailability(v);
-                const selected = f.vehicle === v.id;
-                return (
-                  <button key={v.id} type="button" className={`trip-vehicle-option ${status.tone}${selected ? ' is-selected' : ''}`}
-                    aria-pressed={selected} disabled={locked || (status.blocked && !selected)}
-                    title={`${v.plate} · ${status.label}${status.inUse ? ` · ${tripTimeLabel(status.inUse)}` : ''}`}
-                    onClick={() => { setF({ ...f, vehicle: v.id }); setWarnings(null); }}>
-                    <span className="trip-vehicle-option-head">
-                      <b>{v.plate}</b><span className={`trip-availability ${status.tone}`}>{status.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
-              {vehicleOptions.length === 0 && (
-                <p className="muted small trip-vehicle-empty">
-                  {vehicleSearch ? 'Không tìm thấy xe khớp số đã nhập.' : 'Chưa có xe đang hoạt động trong danh sách.'}
-                </p>
-              )}
-            </div>
-
-          </div>
-        ) : (
-          <label>Xe
-            <select value={f.vehicle} onChange={(e) => { setF({ ...f, vehicle: e.target.value }); setWarnings(null); }}>
-              <option value="">Chưa xếp</option>
-              {vehicles.filter((v) => v.is_active || v.id === f.vehicle).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
-            </select>
-          </label>
-        )}
+        <label>Xe
+          <SelectSheet label="Xe" title="Chọn xe" value={f.vehicle} items={vehicleItems} disabled={locked}
+            onPick={(id) => { setF({ ...f, vehicle: id }); setWarnings(null); }}
+            placeholder="Chưa xếp" searchLabel="Tìm xe theo biển số" searchPlaceholder="60F-004.05 hoặc số đuôi 004.05" clearLabel="Chưa xếp xe" />
+        </label>
         <label>Lái xe 1
-          <select value={f.d1} disabled={inline && locked} onChange={(e) => { setF({ ...f, d1: e.target.value }); setWarnings(null); }}>
-            <option value="">Chưa xếp</option>
-            {drivers.map((s) => {
-              const status = staffAvailability(s.id);
-              return <option key={s.id} value={s.id} disabled={inline && status.blocked && s.id !== f.d1}>
-                {s.full_name}{inline ? ` · ${status.label}${status.inUse ? `: ${tripTimeLabel(status.inUse)}` : ''}` : ''}{hint(s.id)}
-              </option>;
-            })}
-          </select>
-          {inline && d1State && <small className={`trip-person-status ${d1State.tone}`}><b>{d1State.label}</b> · {d1State.detail}{hint(f.d1)}</small>}
+          <SelectSheet label="Lái xe 1" title="Chọn tài xế" value={f.d1} items={d1Items} disabled={locked}
+            onPick={(id) => { setF({ ...f, d1: id }); setWarnings(null); }}
+            placeholder="Chưa xếp" searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" clearLabel="Chưa xếp" />
         </label>
         {showExtra && <>
           <label>Lái xe 2
-            <select value={f.d2} disabled={inline && locked} onChange={(e) => { setF({ ...f, d2: e.target.value }); setWarnings(null); }}>
-              <option value="">Không có</option>
-              {drivers.filter((s) => s.id !== f.d1).map((s) => {
-                const status = staffAvailability(s.id);
-                return <option key={s.id} value={s.id} disabled={inline && status.blocked && s.id !== f.d2}>
-                  {s.full_name}{inline ? ` · ${status.label}${status.inUse ? `: ${tripTimeLabel(status.inUse)}` : ''}` : ''}{hint(s.id)}
-                </option>;
-              })}
-            </select>
-            {inline && d2State && <small className={`trip-person-status ${d2State.tone}`}><b>{d2State.label}</b> · {d2State.detail}{hint(f.d2)}</small>}
+            <SelectSheet label="Lái xe 2" title="Chọn tài xế" value={f.d2} items={d2Items} disabled={locked}
+              onPick={(id) => { setF({ ...f, d2: id }); setWarnings(null); }}
+              placeholder="Không có" searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" clearLabel="Không có" />
           </label>
           <label>Phụ xe
-            <select value={f.px} disabled={inline && locked} onChange={(e) => { setF({ ...f, px: e.target.value }); setWarnings(null); }}>
-              <option value="">Không có</option>
-              {helpers.filter((s) => s.id !== f.d1 && s.id !== f.d2).map((s) => {
-                const status = staffAvailability(s.id);
-                return <option key={s.id} value={s.id} disabled={inline && status.blocked && s.id !== f.px}>
-                  {s.full_name}{inline ? ` · ${status.label}${status.inUse ? `: ${tripTimeLabel(status.inUse)}` : ''}` : ''}
-                </option>;
-              })}
-            </select>
-            {inline && pxState && <small className={`trip-person-status ${pxState.tone}`}><b>{pxState.label}</b> · {pxState.detail}</small>}
+            <SelectSheet label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked}
+              onPick={(id) => { setF({ ...f, px: id }); setWarnings(null); }}
+              placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên nhân viên" clearLabel="Không có" />
           </label>
         </>}
       </div>

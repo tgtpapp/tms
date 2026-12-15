@@ -4,6 +4,7 @@ import { letterhead, loadBrand } from '../lib/brand';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { FilePreviews, FilesViewButton } from '../components/FilePreview';
 import { fmtDate, today } from '../components/Documents';
 import { prepareFile, uploadFiles } from '../lib/documents';
@@ -334,7 +335,9 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
         </div>
         {tab !== 'cai' && <div className="inline-form">
           <MonthPicker value={month} onChange={setMonth} allowEmpty />
-          <label>Xe<select value={veh} onChange={(e) => setVeh(e.target.value)}><option value="">Tất cả xe</option>{vehicles.filter((v) => !self || rows.some((r) => r.vehicle_id === v.id)).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
+          <label>Xe<SelectSheet label="Xe" title="Chọn xe" value={veh} clearLabel="Tất cả xe" placeholder="Tất cả xe"
+            searchLabel="Tìm xe theo biển số" items={vehicles.filter((v) => !self || rows.some((r) => r.vehicle_id === v.id)).map((v) => ({ id: v.id, title: v.plate }))}
+            onPick={(v) => setVeh(v)} /></label>
           {tab === 'phieu' && <label>Loại<select value={kind} onChange={(e) => setKind(e.target.value as FuelKind | '')}><option value="">Tất cả</option>
             {(Object.keys(FUEL_KIND) as FuelKind[]).map((k) => <option key={k} value={k}>{FUEL_KIND[k].short}</option>)}</select></label>}
           {month && <button className="btn small link" onClick={() => setMonth('')}>Xem mọi tháng</button>}
@@ -414,10 +417,13 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
               <label>Ngày<input type="date" value={f.entry_date} onChange={(e) => setF({ ...f, entry_date: e.target.value })} /></label>
               <label>Giờ<input type="time" value={f.entry_time} onChange={(e) => setF({ ...f, entry_time: e.target.value })} /></label>
               {f.kind !== 'nhap' && <>
-                <label>Xe<select value={f.vehicle_id} onChange={(e) => setF({ ...f, vehicle_id: e.target.value })}>
-                  <option value="">Chọn xe</option>{vehicles.filter((v) => v.is_active || v.id === f.vehicle_id).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
-                <label>Lái xe<select value={f.driver_id} onChange={(e) => setF({ ...f, driver_id: e.target.value })}>
-                  <option value="">—</option>{drivers.filter((d) => (d.is_active && d.position === 'lai_xe') || d.id === f.driver_id).map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+                <label>Xe<SelectSheet label="Xe" title="Chọn xe" value={f.vehicle_id} clearLabel="Chọn xe" placeholder="Chọn xe"
+                  searchLabel="Tìm xe theo biển số" items={vehicles.filter((v) => v.is_active || v.id === f.vehicle_id).map((v) => ({ id: v.id, title: v.plate }))}
+                  onPick={(v) => setF({ ...f, vehicle_id: v })} /></label>
+                <label>Lái xe<SelectSheet label="Lái xe" title="Chọn tài xế" value={f.driver_id} clearLabel="—" placeholder="—"
+                  searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT"
+                  items={drivers.filter((d) => (d.is_active && d.position === 'lai_xe') || d.id === f.driver_id).map((d) => ({ id: d.id, title: d.full_name }))}
+                  onPick={(v) => setF({ ...f, driver_id: v })} /></label>
                 <label>Km đồng hồ (Odo)<input type="number" min={0} inputMode="numeric" value={f.odo_km} onChange={(e) => setF({ ...f, odo_km: e.target.value })} /></label>
               </>}
               <label>Số lít<input type="number" min={0} step="0.01" inputMode="decimal" value={f.liters} onChange={(e) => setF({ ...f, liters: e.target.value })} /></label>

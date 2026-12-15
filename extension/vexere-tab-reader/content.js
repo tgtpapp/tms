@@ -588,7 +588,7 @@
         const beforeText = snapshot.text;
         const beforePage = state.current;
         state.next.click();
-        if (!(await waitForPageChange(beforeText, beforePage, false)) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
+        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
         const afterState = paginationState();
         if (afterState.current !== null && afterState.current <= beforePage) return problem('incomplete', 'VeXeRe không chuyển sang trang kế tiếp; không đồng bộ.');
         snapshot = readPage();

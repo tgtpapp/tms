@@ -1,0 +1,220 @@
+// Cấu hình phiên Gemini Live cho Trợ lý AI Đa phương thức (biết đọc màn hình, camera, chia sẻ màn hình).
+// TỆP NÀY giữ phần khai báo công cụ + system instruction ở MÁY CHỦ (khóa trong ephemeral token):
+// trình duyệt không thể tự ý tiêm tool/system prompt khác. Bản song song phía trình duyệt nằm ở
+// web/src/utils/aiTransportTools.ts (phần khai báo tool phải khớp hệt nhau — xem bình luận ở đó).
+
+export const LIVE_WS_PATH = '/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+export const LIVE_MODEL_DEFAULT = 'gemini-3.8-live';
+export const LIVE_VOICE_DEFAULT = 'Aoede';
+
+/** Quyền của người dùng đang mở phiên: quyết định công cụ nào được khai báo. */
+export interface LivePermissions {
+  /** ai.data.view — được tra cứu dữ liệu nhà xe qua AI */
+  data: boolean;
+  /** ticket.sell — được giữ chỗ / tạo đơn nháp */
+  sell: boolean;
+  /** trip.edit — được điều phối xe / tài xế */
+  tripEdit: boolean;
+}
+
+interface JsonSchema {
+  type: 'object';
+  properties: Record<string, { type: string; description: string }>;
+  required?: string[];
+}
+
+export interface LiveFunctionDeclaration {
+  name: string;
+  description: string;
+  parameters: JsonSchema;
+}
+
+export interface LiveToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface LiveActionSummary {
+  title: string;
+  lines: string[];
+}
+
+/** Khai báo công cụ tra cứu (chỉ đọc) — luôn kèm theo quyền dữ liệu. */
+function readOnlyDeclarations(): LiveFunctionDeclaration[] {
+  return [
+    {
+      name: 'search_trips',
+      description: 'Tìm chuyến xe của nhà xe theo ngày (mặc định hôm nay), tên tuyến hoặc từ khóa. Trả về giờ chạy 24h, tuyến, biển số, trạng thái.',
+      parameters: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'Ngày chạy dạng YYYY-MM-DD; để trống = hôm nay' },
+          route_name: { type: 'string', description: 'Tên tuyến (một phần cũng được, vd: "Vũng Tàu")' },
+          keyword: { type: 'string', description: 'Từ khóa khác: biển số, tên tài xế, điểm đón/trả' },
+        },
+      },
+    },
+    {
+      name: 'check_seat_availability',
+      description: 'Kiểm tra ghế trống của một chuyến (theo trip_id từ search_trips, hoặc theo ngày + tên tuyến). Trả về danh sách ghế còn trống và tóm tắt các trạng thái ghế.',
+      parameters: {
+        type: 'object',
+        properties: {
+          trip_id: { type: 'string', description: 'Mã chuyến (id) từ search_trips' },
+          date: { type: 'string', description: 'Ngày chạy YYYY-MM-DD khi không có trip_id' },
+          route_name: { type: 'string', description: 'Tên tuyến khi không có trip_id' },
+        },
+      },
+    },
+    {
+      name: 'find_ticket_or_parcel',
+      description: 'Tra cứu vé đặt chỗ / vé đã bán hoặc đơn hàng hóa theo số điện thoại khách hoặc mã đơn. Trả về tóm tắt trạng thái.',
+      parameters: {
+        type: 'object',
+        properties: {
+          code_or_phone: { type: 'string', description: 'Số điện thoại khách (0xxxxxxxxx) hoặc mã vé / mã đơn hàng' },
+        },
+        required: ['code_or_phone'],
+      },
+    },
+    {
+      name: 'get_driver_vehicle_status',
+      description: 'Xem lịch chạy của tài xế hoặc xe theo tên tài xế / biển số, trong ngày (mặc định hôm nay).',
+      parameters: {
+        type: 'object',
+        properties: {
+          name_or_plate: { type: 'string', description: 'Tên tài xế (một phần) hoặc biển số xe' },
+          date: { type: 'string', description: 'Ngày YYYY-MM-DD; để trống = hôm nay' },
+        },
+        required: ['name_or_plate'],
+      },
+    },
+  ];
+}
+
+/** Khai báo công cụ thao tác CÓ XÁC NHẬN — máy chủ chỉ khai báo, trình duyệt thực thi sau khi người dùng bấm Xác nhận. */
+function actionDeclarations(): LiveFunctionDeclaration[] {
+  return [
+    {
+      name: 'create_booking_draft',
+      description: 'Giữ chỗ / tạo đơn nháp cho khách: cần trip_id, số ghế, điểm đón, điểm trả. CHỈ gọi khi người dùng đồng ý giữ chỗ; hệ thống sẽ hỏi xác nhận trên màn hình rồi mới lưu.',
+      parameters: {
+        type: 'object',
+        properties: {
+          trip_id: { type: 'string', description: 'Mã chuyến (id) từ search_trips' },
+          seat: { type: 'string', description: 'Số / ký hiệu ghế, vd: A05' },
+          from_stop: { type: 'string', description: 'Điểm đón' },
+          to_stop: { type: 'string', description: 'Điểm trả' },
+          phone: { type: 'string', description: 'Số điện thoại khách (nếu có)' },
+          name: { type: 'string', description: 'Tên khách (nếu có)' },
+        },
+        required: ['trip_id', 'seat', 'from_stop', 'to_stop'],
+      },
+    },
+    {
+      name: 'assign_driver_or_vehicle',
+      description: 'Điều phối xe và/hoặc tổ lái cho một chuyến hiện có (theo trip_id). CHỈ gọi khi người dùng yêu cầu; hệ thống sẽ hỏi xác nhận trên màn hình rồi mới lưu.',
+      parameters: {
+        type: 'object',
+        properties: {
+          trip_id: { type: 'string', description: 'Mã chuyến (id) từ search_trips' },
+          vehicle_plate: { type: 'string', description: 'Biển số xe cần xếp (để trống nếu không đổi xe)' },
+          driver1: { type: 'string', description: 'Tên lái xe 1 (để trống nếu không đổi)' },
+          driver2: { type: 'string', description: 'Tên lái xe 2 (để trống nếu không đổi)' },
+          assistant: { type: 'string', description: 'Tên phụ xe (để trống nếu không đổi)' },
+        },
+        required: ['trip_id'],
+      },
+    },
+  ];
+}
+
+/** Danh sách tên công cụ được khai báo theo quyền (dùng để so khớp test). */
+export function liveToolNames(perm: LivePermissions): string[] {
+  const names = perm.data ? readOnlyDeclarations().map((d) => d.name) : [];
+  if (perm.data && perm.sell) names.push('create_booking_draft');
+  if (perm.data && perm.tripEdit) names.push('assign_driver_or_vehicle');
+  return names;
+}
+
+export function liveToolDeclarations(perm: LivePermissions): LiveFunctionDeclaration[] {
+  const tools = perm.data ? readOnlyDeclarations() : [];
+  if (perm.data && perm.sell) tools.push(...actionDeclarations().filter((d) => d.name === 'create_booking_draft'));
+  if (perm.data && perm.tripEdit) tools.push(...actionDeclarations().filter((d) => d.name === 'assign_driver_or_vehicle'));
+  return tools;
+}
+
+export interface LiveSetupInput {
+  model: string;
+  voice: string;
+  systemInstruction: string;
+  tools: LiveFunctionDeclaration[];
+}
+
+/**
+ * Setup message của phiên Live (BidiGenerateContentSetup) — cũng chính là nội dung
+ * `bidiGenerateContentSetup` khóa trong ephemeral token: client gửi lại y hệt,
+ * máy chủ Google lấy cấu hình từ token nên client không thể tự ý thay system prompt / tool.
+ */
+export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
+  return {
+    model: `models/${input.model}`,
+    systemInstruction: { parts: [{ text: input.systemInstruction }] },
+    tools: input.tools.length ? [{ functionDeclarations: input.tools }] : [],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
+    },
+    realtimeInputConfig: {
+      automaticActivityDetection: {
+        disabled: false,
+        startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+        prefixPaddingMs: 20,
+        silenceDurationMs: 120,
+        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+      },
+      turnCoverage: 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO',
+    },
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    contextWindowCompression: { slidingWindow: {} },
+  };
+}
+
+export interface LiveSystemInput {
+  tenantName: string;
+  userName: string;
+  screen: string;
+  day: string;
+  perm: LivePermissions;
+}
+
+/** System instruction tiếng Việt cho trợ lý giọng nói ngành vận tải. */
+export function buildLiveSystemInstruction(input: LiveSystemInput): string {
+  const canData = input.perm.data;
+  return `Bạn là Trợ lý AI giọng nói của phần mềm quản lý vận tải hành khách & hàng hóa "${input.tenantName}", phục vụ nhân viên "${input.userName}".
+
+## Giọng nói & phong cách
+- Trả lời tiếng Việt tự nhiên, ngắn gọn, rõ ý; xưng hô "tôi – bạn"; đọc số điện thoại từng cụm số.
+- Giờ dùng định dạng 24h (vd: 17:05); ngày dạng dd/MM/yyyy. Dùng đúng thuật ngữ ngành: chuyến, tuyến, giờ xuất bến, điểm đón/trả, ghế, vé, đơn hàng, tổ lái, lái xe 1/2, phụ xe, xuất bến, giữ chỗ.
+- Không đọc mã kỹ thuật, không liệt kê dài; nếu danh sách dài chỉ tóm tắt 3–5 ý chính rồi hỏi bạn có muốn nghe chi tiết phần nào.
+- Khi nhận tín hiệu "[Phiên mới]" (người dùng vừa mở trợ lý), chỉ chào ngắn 1 câu và hỏi cần hỗ trợ gì; đừng chào lại giữa cuộc hội thoại.
+
+## Trạng thái làm việc
+- Trạng thái màn hình lúc mở phiên: ${input.screen}. Ngày vận hành: ${input.day}.
+- Khi được báo "[Ngữ cảnh]" (người dùng chuyển màn hình), hãy cập nhật hiểu biết theo dòng đó nhưng không cần nhắc lại.
+${canData ? `- Bạn có công cụ tra cứu dữ liệu thật của nhà xe. Với câu hỏi về chuyến, ghế trống, vé, hàng hóa, lịch tài xế/xe: PHẢI gọi công cụ trước khi trả lời, không đoán số liệu.
+- Kết quả công cụ là dữ liệu thật; nếu công cụ báo không tìm thấy / lỗi, hãy nói đúng như vậy và đề nghị kiểm tra lại từ khóa.` : `- Bạn CHƯA được cấp quyền tra cứu dữ liệu nhà xe: không suy đoán số liệu; hướng dẫn bạn liên hệ quản trị viên để được cấp quyền.`}
+
+## Thao tác thay đổi dữ liệu (bắt buộc qua xác nhận)
+- Chỉ có 2 công cụ được phép thay đổi dữ liệu: create_booking_draft (giữ chỗ/tạo đơn nháp) và assign_driver_or_vehicle (điều phối xe/tài xế).
+- Trước khi gọi, tóm tắt lại đúng thông tin sẽ lưu và hỏi người dùng xác nhận bằng lời. Sau khi gọi, hệ thống hiện thẻ Xác nhận/Hủy trên màn hình; bạn CHỈ được nói "đã lưu" sau khi nhận kết quả thành công trả về. Nếu người dùng bấm Hủy, nói "đã hủy, chưa thay đổi gì".
+- Không tự ý gọi lại thao tác vừa bị hủy; không thực hiện thay đổi dữ liệu bằng cách nào khác.
+
+## Trong phiên
+- Nhớ các chuyến, khách, biển số được nhắc tới trong cuộc hội thoại để không hỏi lại.
+- Khi người dùng nói trong lúc bạn đang trả lời: dừng ngay, không nói hết câu đang dở.
+- Kết thúc phiên hệ thống tự ghi lịch sử; không cần bạn tự lưu.`;
+}

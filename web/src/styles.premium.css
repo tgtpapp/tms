@@ -274,7 +274,7 @@ html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .mtab-bar {
 html[data-ui='premium'][data-experience='premium'] .modal-back { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 html[data-ui='premium'][data-experience='premium'] .modal,
 html[data-ui='premium'][data-experience='premium'] .dialog,
-html[data-ui='premium'][data-experience='premium'] [role='dialog'] {
+html[data-ui='premium'][data-experience='premium'] [role='dialog']:not(.sss-sheet) {
   border-radius: var(--pe-radius-lg);
   box-shadow: var(--pe-shadow-3);
 }
@@ -767,11 +767,11 @@ html[data-ui='premium'][data-experience='premium'] .vx-extra .btn {
   background: var(--surface);
 }
 html[data-ui='premium'][data-experience='premium'] .vx-trip {
-  border-color: var(--line);
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--pe-shadow-1);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
   transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
 }
 html[data-ui='premium'][data-experience='premium'] .vx-trip:hover {
@@ -786,8 +786,9 @@ html[data-ui='premium'][data-experience='premium'] .vx-trip.on {
 html[data-ui='premium'][data-experience='premium'] .vx-trip.on::after {
   border-color: transparent var(--primary) transparent transparent;
 }
-html[data-ui='premium'][data-experience='premium'] .vx-time { color: var(--ok); font-weight: 800; }
-html[data-ui='premium'][data-experience='premium'] .vx-trip.past .vx-time { color: var(--danger); }
+html[data-ui='premium'][data-experience='premium'] .vx-time { color: var(--text); font-weight: 600; }
+html[data-ui='premium'][data-experience='premium'] .vx-trip.past { opacity: .78; }
+html[data-ui='premium'][data-experience='premium'] .vx-trip.past .vx-time { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .vx-rname { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .vx-meta { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .vx-meta .dot { background: var(--line-strong, var(--line)); }
@@ -859,9 +860,12 @@ html[data-ui='premium'][data-experience='premium'] .vx-body .legend {
   color: var(--muted);
 }
 @media (max-width: 640px) {
-  html[data-ui='premium'][data-experience='premium'] .vx-trip,
   html[data-ui='premium'][data-experience='premium'] .vxs {
     box-shadow: none;
+  }
+  /* Thẻ giờ vẫn giữ shadow-xs trên điện thoại để tách khỏi nền trang */
+  html[data-ui='premium'][data-experience='premium'] .vx-trip {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
   }
 }
 
@@ -1690,10 +1694,11 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
 }
 
 
-/* Vé & Hàng: bỏ nền màu chuyển sắc trên thẻ chuyến, giữ nội dung và trạng thái. */
+/* Vé & Hàng: bỏ nền màu chuyển sắc trên thẻ chuyến — nền đặc theo theme (trắng tinh khi sáng)
+   để tách khỏi nền trang, viền sắc nét; trạng thái đã qua giờ tông trầm slate, không đỏ chói. */
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc {
-  background: transparent;
-  border-color: var(--line);
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
 }
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-l,
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-r {
@@ -1701,9 +1706,10 @@ html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .tc-r {
 }
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc .vx-time {
   color: var(--text);
+  font-weight: 600;
 }
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.past .vx-time {
-  color: #dc2626;
+  color: var(--muted);
 }
 html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc:hover {
   background: var(--surface-2);

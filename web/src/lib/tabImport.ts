@@ -29,7 +29,7 @@ export const isHuyTuVexere = (t: { status: string; cancel_reason?: string | null
 
 export interface TabImportResult {
   ngay: string;
-  khong_huy?: boolean;  // đọc ngày khác hôm nay: không tự hủy chuyến nào
+  khong_huy?: boolean;  // ngày tương lai: không hủy chuyến vắng khỏi snapshot; vẫn xử lý dòng VeXeRe thiếu cả xe và lái
   moi: number;          // chuyến mới đã tạo
   mo_lai: number;       // chuyến đã hủy tự động nhưng Vexere lại có: đã mở lại
   da_co: number;        // chuyến đã có, khớp hoàn toàn: bỏ qua
@@ -143,7 +143,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(name);
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
-  const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere
+  const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere có phân công
+  const explicitUnassigned = new Set<string>(); // chuyến hiện rõ trong snapshot nhưng cả xe và lái đều trống
   const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
@@ -152,9 +153,15 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(it.tuyen);
     if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    // VeXeRe có dòng nhưng cả biển số và tài xế đều trống: xem như chuyến không còn khai thác.
-    // Không đánh dấu matched; bước missing sẽ hủy mềm sau preflight vé / xuất bến.
-    if (!it.bks && !it.lai) continue;
+    // VeXeRe có dòng chuyến cụ thể nhưng cả biển số và tài xế đều trống:
+    // ghi nhận đúng chuyến này để hủy mềm kể cả ngày tương lai. Không suy rộng sang
+    // các chuyến khác bị thiếu khỏi snapshot ngày tương lai.
+    if (!it.bks && !it.lai) {
+      const unassigned = trips.filter((t) => t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+      if (unassigned.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh hủy nhầm.`);
+      if (unassigned[0]) explicitUnassigned.add(unassigned[0].id);
+      continue;
+    }
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
@@ -196,9 +203,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // VeXeRe là nguồn lịch chuẩn. Không dùng trạng thái xuất bến hoặc vé để chặn cập nhật xe/lái;
   // bản ghi seat_inventory không bị sửa/xóa trong luồng đồng bộ này.
   // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
-  const missingCandidates = huyChuyenCon
-    ? trips.filter((t) => t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id))
-    : [];
+  const missingCandidates = trips.filter((t) =>
+    t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
+      && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

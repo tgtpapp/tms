@@ -120,12 +120,16 @@ test('chỉ đảo trạng thái giữa hoat_dong và tam_dung; trạng thái kh
   const src = fs.readFileSync('src/screens/AICommandCenter.tsx', 'utf8');
 
   // toggleAgent phải chặn trước khi gọi RPC
-  assert.match(src, /a\.status !== 'hoat_dong' && a\.status !== 'tam_dung'/,
-    'toggleAgent phải kiểm trạng thái hợp lệ của RPC trước khi gọi');
+  assert.match(src, /a\.status !== 'hoat_dong' && a\.status !== 'tam_dung' && a\.status !== 'nhap'/,
+    'toggleAgent chỉ nhận hoat_dong, tam_dung hoặc bản nháp nhap');
 
-  // nút đổi trạng thái và nút giao việc chỉ hiện với trạng thái hợp lệ
-  assert.match(src, /\(a\.status === 'hoat_dong' \|\| a\.status === 'tam_dung'\) && <button/,
-    'nút tạm dừng/kích hoạt chỉ hiện với hoat_dong hoặc tam_dung');
+  // Bản nháp chỉ được kích hoạt qua quyền manage và RPC backend; không tự giao việc trước khi active.
+  assert.match(src, /a\.status === 'hoat_dong' \|\| a\.status === 'tam_dung' \|\| a\.status === 'nhap'/,
+    'nút quản lý phải cho phép người có quyền kích hoạt bản nháp');
+  assert.match(src, /a\.status === 'nhap' \? 'Kích hoạt chỉ đọc'/,
+    'bản nháp hiển thị rõ thao tác kích hoạt chỉ đọc');
+  assert.match(src, /canAttempt\(can, 'assign'\)\.allowed && a\.status === 'hoat_dong'/,
+    'nút giao việc chỉ hiện với agent đang hoạt động');
   assert.match(src, /canAttempt\(can, 'assign'\)\.allowed && a\.status === 'hoat_dong'/,
     'nút giao việc chỉ hiện với agent đang hoạt động');
 });

@@ -776,7 +776,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 5j5c. Giám sát ATGT: ghi sự việc, đóng là vi phạm (tự ghi lý lịch lái xe), báo cáo tháng tự tổng hợp
   await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();
-  await page.getByLabel('Lái xe liên quan').selectOption({ label: 'Nguyễn Văn Tài' });
+    await page.getByLabel('Lái xe liên quan').click();
+    await page.getByRole('dialog', { name: 'Chọn tài xế' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
   await page.getByLabel('Nội dung sự việc').fill('Vượt tốc độ 92/80 km/h trên QL51');
   await page.getByRole('button', { name: 'Ghi vào sổ' }).click();
   await expect(page.getByText('Đã ghi vào sổ giám sát')).toBeVisible();
@@ -932,9 +933,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
   await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
+  await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
-  await page.locator('.trip-vehicle-option').filter({ hasText: '51B-123.45' }).click();
-  await expect(page.locator('.trip-selected-vehicle')).toContainText('Khả dụng');
+  await page.getByRole('dialog', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
@@ -962,8 +964,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
-  await page.getByRole('combobox', { name: /^Lái xe 1/ }).selectOption({ index: 1 });
-  await expect(page.locator('.trip-person-status')).toContainText('Khả dụng');
+  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
+  await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
+  await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
@@ -971,7 +975,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
   await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
   await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
-  await expect(page.getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay
+  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
   await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();

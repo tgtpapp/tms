@@ -5,6 +5,13 @@
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.
 2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày khác hôm nay chỉ thêm và điền xe / lái, không tự hủy chuyến (Vexere có thể chưa đăng đủ lịch).
 
+## Phiên bản 1.2.38 – khôi phục đọc đủ lịch VeXeRe
+
+- Đọc tuần tự các trang lịch hoặc phần được mở rộng bằng nút "Xem thêm/Tải thêm".
+- Chỉ hoàn tất khi xác minh đã tới trang cuối, đúng ngày và chế độ tất cả tuyến.
+- Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
+- TMS yêu cầu tối thiểu tiện ích 1.2.38 để tránh máy văn phòng tiếp tục dùng bản đọc lịch cũ.
+
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
 
 **Tải bản mới nhất:** https://thinhphat.pages.dev/tms-doc-lich-tab.zip (đóng gói tự động từ thư mục này mỗi lần đưa giao diện lên, xem `web/scripts/build-extension-zip.mjs`).

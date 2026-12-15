@@ -9,12 +9,13 @@ function install(tabs, execImpl) {
   globalThis.chrome = {
     runtime: { onMessageExternal: { addListener: (f) => { listener = f; } }, getManifest: () => ({ version: '1.1.0' }) },
     tabs: { query: async () => tabs },
-    scripting: { executeScript: execImpl || (async (o) => (o.files ? [] : [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 't', url: 'u' } }])) },
+    scripting: { executeScript: execImpl || (async (o) => (o.files ? [] : [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 't', url: 'u', complete: true, pageDate: TODAY_ISO, allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }])) },
     storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
     alarms: { create() {}, onAlarm: { addListener() {} } },
   };
 }
 let n = 0;
+const TODAY_ISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 async function send(tabs, msg, sender, exec) {
   install(tabs, exec);
   await import(BG + '?case=' + (++n));
@@ -57,6 +58,7 @@ for (const [name, tabs, msg, sender, exec] of cases) {
   pass++;
 }
 // Kiểm tra hành vi mới: không đọc nhầm tab khác; tab Vexere trống báo rõ cách xử lý
+assert.equal(seen['read ok'].error, undefined, 'đọc VeXeRe có snapshot đã xác minh phải thành công');
 assert.equal(seen['no vexere tab: không đọc tab khác'].error, 'no_tab');
 assert.match(seen['no vexere tab: không đọc tab khác'].message, /Không thấy tab Vexere/);
 assert.equal(seen['vexere trống'].error, 'no_table');

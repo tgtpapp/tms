@@ -390,9 +390,18 @@ jobs:
             -w /workspace "openhands-agent:$GITHUB_RUN_ID"
           unset api_key
 
+      - name: Set up Node.js 22 for application verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
       - name: Verify application code
         working-directory: web
         run: |
+          node --version
+          npm --version
           npm ci --no-audit --no-fund
           npm run check
           npm run test:unit --if-present

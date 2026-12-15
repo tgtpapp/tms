@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { focusFirstField } from '../lib/editFocus';
 import { nextLayer } from '../lib/layers';
 
-export function Modal({ title, onClose, children, wide, xwide, solid }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; xwide?: boolean; solid?: boolean }) {
+export function Modal({ title, onClose, children, wide, xwide, solid, cls }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; xwide?: boolean; solid?: boolean; cls?: string }) {
   const [layer] = useState(nextLayer);   // thứ tự mở, dùng chung với lớp phủ (lib/layers.ts)
   const box = useRef<HTMLDivElement>(null);
   // Mở popup: focus ô chọn / nhập đầu tiên để thao tác nhanh (nút bấm không được focus)
@@ -24,7 +24,7 @@ export function Modal({ title, onClose, children, wide, xwide, solid }: { title:
   }, [onClose]);
   return createPortal(
     <div className="modal-back" style={{ zIndex: layer }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} className={['modal', xwide ? 'wide xwide' : wide ? 'wide' : '', solid ? 'solid' : ''].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} className={['modal', xwide ? 'wide xwide' : wide ? 'wide' : '', solid ? 'solid' : '', cls ?? ''].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="modal-x" aria-label="Đóng cửa sổ" onClick={onClose}>×</button>

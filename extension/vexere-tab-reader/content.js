@@ -175,9 +175,8 @@
 
   function pageDate() {
     const inp = dateInputs()[0];
-    const q = new URLSearchParams(location.search);
-    const h = new URLSearchParams(location.hash.replace(/^#/, ''));
-    return toIso(inp?.value ?? h.get('d') ?? q.get('d') ?? q.get('date') ?? '');
+    const shown = dateDisplay();
+    return resolvePageDate(inp?.value, shown?.textContent, location.search, location.hash);
   }
 
   function findExact(re) {
@@ -200,23 +199,32 @@
   async function setToday(iso) {
     if (iso === todayIso()) {
       const btn = findExact(/^hom nay$/);
-      if (btn) { btn.click(); return true; }
+      if (btn) {
+        btn.click();
+        await waitReady(() => pageDate() === iso);
+        if (pageDate() === iso) return true;
+        // Nút Hôm nay không đưa về đúng ngày theo yêu cầu: chuyển sang chọn ngày tường minh.
+      }
     }
+
     const inp = dateInputs()[0];
     if (inp && inp.type === 'date') {
       setNative(inp, iso);
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      return true;
+      await waitReady(() => pageDate() === iso);
+      if (pageDate() === iso) return true;
+      // Một số giao diện dùng ô date chỉ hiển thị; thử mở lịch và chọn trực tiếp.
     }
     if (inp) {
       setNative(inp, fmtLike(inp.value, iso));
       inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await sleep(300);
+      await waitReady(() => pageDate() === iso);
       if (pageDate() === iso) return true;
     }
-    const khoi = inp ? null : dateDisplay();
-    if (khoi) return openCalendarAndPick(khoi, iso);
-    return openCalendarAndPick(inp, iso);
+
+    // Ô ngày có thể là khối chữ hoặc ô nhập chỉ đọc; ưu tiên đúng khối ngày đang hiển thị.
+    const khoi = dateDisplay();
+    return openCalendarAndPick(khoi ?? inp, iso);
   }
 
   // Mở lịch từ ô ngày (hoặc biểu tượng lịch cạnh ô) rồi bấm đúng ô ngày iso

@@ -1,7 +1,7 @@
 import { dirName } from '../lib/routes';
 import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
-import { focusFirstField, revealEdit } from '../lib/editFocus';
+import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
@@ -399,7 +399,7 @@ const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'd
   Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
-  const { routes, trips, crew, vehicles, staff, orders, vtypes, canEdit, canImport, canCancel, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
+  const { routes, trips, crew, vehicles, staff, orders, canEdit, canImport, canCancel, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
@@ -437,35 +437,13 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       toast('error', errMsg(e));
     }
   }
-  async function setTripType(id: string, type: string) {
-    if (!type) return;
-    try {
-      await rpc('set_trip_vehicle_type', { p_trip_id: id, p_vehicle_type_id: type });
-      toast('ok', 'Đã chọn sơ đồ ghế cho chuyến');
-      await reload();
-    } catch (e) {
-      toast('error', errMsg(e));
-    }
-  }
   const toast = useToast();
-  const [open, setOpen] = useState<string | null>(null);
-  // Chạm vào thẻ chuyến (Dạng thẻ): popup thao tác nhanh Xếp xe / In lệnh.
+  // Chạm vào ô chuyến (Dạng thẻ lẫn Dạng bảng): MỘT popup chi tiết chuyến dùng chung cho cả hai dạng.
   // Form xếp xe được bung ngay trong popup này, không mở thêm một lớp Modal.
   const [tripMenu, setTripMenu] = useState<string | null>(null);
   const [assignInline, setAssignInline] = useState(false);
   const closeTripMenu = () => { setTripMenu(null); setAssignInline(false); };
-  const openTrip = open ? shown.find((t) => t.id === open) : undefined;
-  // Mở form xếp xe (Dạng thẻ: form nằm trong thẻ tuyến; Dạng bảng: form nằm trong popup, popup tự focus):
-  // cuộn tới form, làm nổi bật 2 giây, focus ô đầu tiên
-  useEffect(() => {
-    if (!open) return;
-    const form = document.querySelector<HTMLElement>('.rc-assign');
-    if (!form) return;
-    revealEdit(form);
-    focusFirstField(form);
-  }, [open]);
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
-  const seatsOf = (typeId: string) => { const v = vtypes.find((x) => x.id === typeId); return v ? v.reg_seats + v.reg_berths : 0; };
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
   const tripInfo = (t: Trip) => {
@@ -573,25 +551,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         stats={`${open_.length} chuyến · ${ready} đủ · ${open_.length - ready} chưa xếp · ${trips.length - open_.length} hủy`} />
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
-        <>
-          <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit} onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setOpen(t.id); }} />
-          {openTrip && openTrip.status === 'huy' && (
-            <Modal title={`Chuyến đã hủy ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
-                   onClose={() => setOpen(null)}>
-              <p className="small">{openTrip.cancel_reason ? `Lý do: ${openTrip.cancel_reason}` : 'Chuyến này đã bị hủy.'}</p>
-              <div className="actions">
-                {day >= today() && canEdit && <Reopen tripId={openTrip.id} reload={reload} onDone={() => setOpen(null)} />}
-                <button className="btn small" onClick={() => setOpen(null)}>Đóng</button>
-              </div>
-            </Modal>
-          )}
-          {openTrip && openTrip.status !== 'huy' && (
-            <Modal wide title={`Xếp xe ${hhmm(openTrip.depart_at)} ${dirName(routes.find((r) => r.id === openTrip.route_id), openTrip.direction)}`}
-                   onClose={() => setOpen(null)}>
-              <Assign {...props} trip={openTrip} onClose={() => setOpen(null)} standalone />
-            </Modal>
-          )}
-        </>
+        <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit}
+          onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setAssignInline(false); setTripMenu(t.id); }} />
       )}
       {view === 'ds' && (
         <div className="rc-list">
@@ -600,7 +561,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             const nHuy = T.filter((t) => t.status === 'huy').length;
             const nOpen = T.length - nHuy;
             const nOk = T.filter((t) => tripInfo(t).ok).length;
-            const openT = T.find((t) => t.id === open);
             const name = dirName(r, d);
             return (
               <section className="rc-card" key={k}>
@@ -619,8 +579,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const i = tripInfo(t);
                     const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
                     const label = `${hhmm(t.depart_at)} ${name}`;
-                    // chạm để mở popup: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại), và chưa mở form xếp xe
-                    const tap = canEdit && open !== t.id && (t.status === 'mo' || (i.huy && day >= today()));
+                    // chạm để mở popup thao tác: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại)
+                    const tap = canEdit && (t.status === 'mo' || (i.huy && day >= today()));
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
                               aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
@@ -635,7 +595,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     );
                   })}
                 </div>
-                {openT && <div className="rc-assign"><Assign {...props} trip={openT} onClose={() => setOpen(null)} /></div>}
               </section>
             );
           })}
@@ -659,32 +618,9 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             <div className={`trip-detail-layout${assignInline ? ' is-assigning' : ''}`}>
               <section className="trip-detail-summary" aria-label="Thông tin chuyến">
                 <div className="trip-detail-overview">
+                  {/* Tối giản popup: chỉ giữ thông tin xe (biển số, tên lái xe) — mọi cảnh báo/văn bản phụ đã dọn */}
                   <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
-                  <p className="muted small">Đến {hhmm(t.arrive_at)}{t.schedule_id ? '' : ' · chuyến tăng cường'}</p>
-                  {xuatBen && t.status === 'mo' && !t.edit_unlocked_at && (
-                    <p className="muted small">Đã tự ghi xuất bến lúc {hhmm(t.departed_at!)}. Sửa xe / lái / vé cần bấm Mở khóa.</p>
-                  )}
-                  {t.status === 'mo' && canCancel && !huyDuoc && xuatBen && (
-                    <p className="small state-sap_het">
-                      Không hủy được vì chuyến đã xuất bến{veDaBan ? ` và đã bán ${veDaBan} vé` : ''}{order ? ' và đã in lệnh vận chuyển' : ''}.
-                    </p>
-                  )}
-                  {t.status === 'mo' && veh && seatsOf(veh.vehicle_type_id) > 30 && !mine.some((c) => c.role === 'phu_xe' && c.active) && (
-                    <p className="small state-sap_het">Xe trên 30 chỗ chưa có nhân viên phục vụ (phụ xe)</p>
-                  )}
-                  {t.status === 'mo' && !t.vehicle_type_id && (
-                    <div className="small state-sap_het">Chưa có sơ đồ ghế (chưa bán vé được)
-                      {canEdit && (
-                        <select aria-label={`Sơ đồ ghế ${label}`} className="small-select" value="" onChange={(e) => void setTripType(t.id, e.target.value)}>
-                          <option value="">Chọn loại xe…</option>
-                          {vtypes.filter((v) => v.is_active).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                        </select>
-                      )}
-                    </div>
-                  )}
-                  {t.status === 'huy' && <p className="small">{t.cancel_reason ? `Lý do hủy: ${t.cancel_reason}` : 'Chuyến này đã bị hủy.'}</p>}
                   {order && <p className="muted small">Lệnh số {order.order_no}</p>}
-                  {t.assign_note && <p className="muted small">Lý do xếp khi có cảnh báo: {t.assign_note}</p>}
                 </div>
                 <div className="actions trip-acts trip-detail-actions">
                   {t.status === 'mo' && canEdit && (
@@ -706,13 +642,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
               </section>
               {assignInline && t.status === 'mo' && canEdit && (
                 <section className="trip-assign-panel" id={`trip-assign-${t.id}`} aria-label={`Xếp xe ${label}`}>
-                  <header className="trip-assign-heading">
-                    <div>
-                      <h3>Xếp xe chuyến này</h3>
-                      <p className="muted small">Chọn xe và tổ lái ngay tại popup chuyến.</p>
-                    </div>
-                    <button type="button" className="btn small link" onClick={() => setAssignInline(false)}>Thu gọn</button>
-                  </header>
                   <Assign {...props} trip={t} inline onClose={() => setAssignInline(false)} />
                 </section>
               )}
@@ -741,11 +670,10 @@ function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Prom
   );
 }
 
-function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boolean; inline?: boolean }) {
-  // standalone: form mở một mình trong popup "Xếp xe" (Dạng bảng) — không có cửa sổ thao tác
-  // ngoài nên giữ nút Mở khóa ngay trong form. Dạng thẻ: nút đã nằm ở thanh nút popup, bỏ nút trùng.
-  // inline: form mở ngay trong popup chi tiết chuyến; giữ luồng xác nhận/lưu RPC hiện có.
-  const { trip, crew, vehicles, vtypes, staff, licenses, routes, trips, reload, onClose, canCancel, standalone, inline = false } = props;
+function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean }) {
+  // inline: form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); giữ luồng xác nhận/lưu
+  // RPC hiện có. Nút Mở khóa khi chuyến khóa nằm ở thanh nút popup, không lặp trong form.
+  const { trip, crew, vehicles, vtypes, staff, licenses, routes, trips, reload, onClose, canCancel, inline = false } = props;
   const toast = useToast();
   const cur = (role: Crew['role']) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
   const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
@@ -885,14 +813,12 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boo
               {!vehicleSearch && (
                 <button type="button" className={`trip-vehicle-option${!f.vehicle ? ' is-selected' : ''}`} aria-pressed={!f.vehicle} disabled={locked}
                   onClick={() => { setF({ ...f, vehicle: '' }); setWarnings(null); }}>
-                  <span className="trip-vehicle-option-head"><b>Chưa xếp xe</b><span className="trip-availability neutral">Bỏ xe đang chọn</span></span>
-                  <small>Để trống phương tiện cho chuyến này</small>
+                  <span className="trip-vehicle-option-head"><b>Chưa xếp xe</b></span>
                 </button>
               )}
               {vehicleOptions.map((v) => {
                 const status = vehicleAvailability(v);
                 const selected = f.vehicle === v.id;
-                const type = vtypes.find((x) => x.id === v.vehicle_type_id);
                 return (
                   <button key={v.id} type="button" className={`trip-vehicle-option ${status.tone}${selected ? ' is-selected' : ''}`}
                     aria-pressed={selected} disabled={locked || (status.blocked && !selected)}
@@ -901,7 +827,6 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boo
                     <span className="trip-vehicle-option-head">
                       <b>{v.plate}</b><span className={`trip-availability ${status.tone}`}>{status.label}</span>
                     </span>
-                    <small>{type?.name ?? 'Chưa gắn loại xe'} · {status.detail}</small>
                   </button>
                 );
               })}
@@ -911,7 +836,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boo
                 </p>
               )}
             </div>
-            <p className="muted small trip-picker-note">Trạng thái dựa trên lịch ngày đang tải; hệ thống vẫn kiểm tra trùng giờ lần cuối khi lưu.</p>
+
           </div>
         ) : (
           <label>Xe
@@ -967,12 +892,10 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; standalone?: boo
           <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
         </div>
       )}
-      {locked && <p className="small state-sap_het">Chuyến đã xuất bến nên đang khóa sửa xe, lái xe, vé. Bấm Mở khóa để sửa hoặc hủy chuyến.</p>}
       <div className={`actions trip-acts${inline ? ' trip-assign-actions' : ''}`}>
         {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
         {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
         <button type="button" className="btn small link" onClick={onClose}>{inline ? 'Hủy thay đổi' : 'Đóng'}</button>
-        {standalone && locked && <button type="button" className="btn small" onClick={() => void setLock(true)}>Mở khóa</button>}
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
         {/* Chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được: database kiểm tra lại điều kiện */}
         {!inline && trip.status === 'mo' && canCancel && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}

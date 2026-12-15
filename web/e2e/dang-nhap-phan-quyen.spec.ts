@@ -971,7 +971,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
   await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
   await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
-  await expect(page.getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay
+  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
   await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();

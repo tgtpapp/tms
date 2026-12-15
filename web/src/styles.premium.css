@@ -297,7 +297,7 @@ html[data-ui='premium'][data-experience='premium'] .ai-panel {
 /* Từ máy tính bảng ngang / máy tính: mới nới rộng nhịp khoảng cách và thêm khoảng thở */
 @media (min-width: 900px) {
   html[data-ui='premium'][data-experience='premium'] .content { gap: 18px; max-width: 1180px; padding: 26px 32px 56px; }
-  html[data-ui='premium'][data-experience='premium'] .sidebar { width: 258px; }
+  html[data-ui='premium'][data-experience='premium'] .shell:not(.unpinned) .sidebar { width: 258px; }
   html[data-ui='premium'][data-experience='premium'] .card { padding: 22px; }
   html[data-ui='premium'][data-experience='premium'] .form { gap: 14px; }
   html[data-ui='premium'][data-experience='premium'] label { gap: 6px; }
@@ -1278,11 +1278,12 @@ html[data-ui='premium'][data-experience='premium'] .vxs-tag {
 }
 
 /* ---------- 23. Nhận diện nhà xe: bảo đảm tương phản chữ trên sidebar Premium ---------- */
+/* Màu chữ theo nền thanh bên (Sáng: chữ tối / Tối & Nhân Sự Pro: chữ trắng — xem mục 25). */
 html[data-ui='premium'][data-experience='premium'] .sidebar .side-brand b {
-  color: #fff;
+  color: var(--text);
 }
 html[data-ui='premium'][data-experience='premium'] .sidebar .side-brand small {
-  color: rgba(255, 255, 255, .72);
+  color: var(--muted);
 }
 
 
@@ -2349,9 +2350,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
    vẫn hiện đầy đủ khi mở rộng, và tooltip dùng `title` sẵn có khi thu gọn.
    ===================================================================== */
 @media (min-width: 900px) {
-  html[data-ui='premium'][data-experience='premium'] .sidebar {
-    background: #0f172a;
-  }
+  /* (Nền sidebar theo Chế độ hiển thị + Mẫu giao diện — xem mục 25; không hardcode navy ở đây.) */
   /* Mục menu: hàng phẳng, bo 8px, không viền */
   html[data-ui='premium'][data-experience='premium'] .side-link {
     gap: 12px;
@@ -2439,12 +2438,12 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
   }
   /* Nút ghim: giữ luôn hiển thị. Nếu ẩn khi menu thu gọn (như CSS gốc) thì người dùng
      không còn đường mở lại menu bằng bàn phím / con trỏ ngoài vùng rê chuột. */
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-pin {
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-pin {
     display: inline-flex;
     margin: 10px auto 6px;
   }
   html[data-ui='premium'][data-experience='premium'] .side-brand { position: relative; padding: 16px 12px 10px; }
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:hover) .side-brand { padding: 14px 0 10px; }
+  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand { padding: 14px 0 10px; }
   html[data-ui='premium'][data-experience='premium'] .side-nav {
     padding: 4px 8px 12px;
     scrollbar-width: none;                    /* ẩn thanh cuộn, vẫn cuộn được */
@@ -2466,7 +2465,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
    Nhãn menu bị ẩn khi thu gọn. Tên chức năng hiện nhờ `title` sẵn có trên nút (trình duyệt
    tự hiện tooltip) — không sinh pseudo-element để tránh đụng ::before/::after của app. */
 @media (min-width: 900px) {
-  html[data-ui='premium'][data-experience='premium'] .shell.unpinned .sidebar { background: #0f172a; }
+  /* (Nền thanh bên thu gọn cũng theo mục 25 — không hardcode navy.) */
   html[data-ui='premium'][data-experience='premium'] .shell.unpinned .side-link {
     justify-content: center;
     padding: 0;
@@ -2579,4 +2578,127 @@ html[data-ui='premium'][data-experience='premium'] .plist td { padding-block: 8p
   html[data-ui='premium'][data-experience='premium'] .content {
     padding-bottom: calc(100px + env(safe-area-inset-bottom));
   }
+}
+
+/* ============================================================
+   25. MÀU THANH BÊN THEO CHẾ ĐỘ HIỂN THỊ + MẪU GIAO DIỆN
+   (ghi đè các hardcode nền tối #0f172a/--pe-navy ở mục 2 / 22 / 22.1 / 23:
+   trước đây thanh bên luôn nền xanh navy + chữ trắng ở cả giao diện SÁNG.)
+   - Sáng: nền trắng ánh màu nhấn của mẫu, viền mảnh, mục đang mở theo accent.
+   - Tối / mẫu tối: nền tối ánh màu nhấn của mẫu (không còn "một màu navy cố định").
+   - Nhân Sự Pro: GIỮ đặc trưng nền xanh đậm ở cả hai chế độ (mẫu chuyên biệt).
+   ============================================================ */
+
+/* --- Sáng (mặc định) --- */
+html[data-ui='premium'][data-experience='premium'] .sidebar {
+  background: color-mix(in srgb, var(--primary) 3%, #fff);
+  color: var(--text);
+  border-right: 1px solid var(--line);
+  box-shadow: 1px 0 3px rgba(15, 23, 42, .05);
+}
+html[data-ui='premium'][data-experience='premium'] .side-brand { border-bottom-color: var(--line); }
+html[data-ui='premium'][data-experience='premium'] .side-brand b { color: var(--text); }
+html[data-ui='premium'][data-experience='premium'] .side-brand small { color: var(--muted); }
+html[data-ui='premium'][data-experience='premium'] .side-group-title { color: var(--muted); }
+html[data-ui='premium'][data-experience='premium'] .side-link { color: var(--text); }
+html[data-ui='premium'][data-experience='premium'] .side-link .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] { color: var(--muted); }
+html[data-ui='premium'][data-experience='premium'] .side-link:hover {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  color: var(--text);
+}
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] { color: var(--primary-d); }
+html[data-ui='premium'][data-experience='premium'] .side-link.on {
+  background: color-mix(in srgb, var(--primary) 12%, #fff);
+  color: var(--primary-d);
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] { color: var(--primary); }
+html[data-ui='premium'][data-experience='premium'] .side-pin {
+  border-color: var(--line);
+  color: var(--muted);
+}
+html[data-ui='premium'][data-experience='premium'] .side-pin:hover { color: var(--text); }
+html[data-ui='premium'][data-experience='premium'] .side-pin.on {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary-d);
+}
+
+/* --- Tối: nền tối ánh màu nhấn của mẫu --- */
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .sidebar {
+  background:
+    radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 62%),
+    linear-gradient(185deg, color-mix(in srgb, var(--primary) 14%, var(--pe-navy)) 0%, var(--pe-navy-2) 100%);
+  color: rgba(255, 255, 255, .76);
+  border-right-color: transparent;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06);
+}
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-brand { border-bottom-color: rgba(255, 255, 255, .08); }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-brand b { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-brand small { color: rgba(255, 255, 255, .72); }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-group-title { color: rgba(255, 255, 255, .38); }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link { color: #cbd5e1; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .fi,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .fi[class*='fi-rr-'] { color: #94a3b8; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover {
+  background: rgba(255, 255, 255, .06);
+  color: #fff;
+}
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .fi,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .fi[class*='fi-rr-'] { color: #e2e8f0; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 20%, transparent), color-mix(in srgb, var(--primary) 72%, transparent));
+  color: #fff;
+  box-shadow: inset 2px 0 0 var(--primary-soft);
+}
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .fi,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-pin {
+  border-color: rgba(255, 255, 255, .15);
+  color: rgba(255, 255, 255, .6);
+}
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-pin:hover { color: rgba(255, 255, 255, .85); }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-pin.on {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+
+/* --- Nhân Sự Pro: giữ đặc trưng nền xanh đậm (cả hai chế độ) --- */
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .sidebar {
+  background: linear-gradient(185deg, #2f5bea 0%, #2447c9 100%);
+  color: rgba(255, 255, 255, .82);
+  border-right-color: transparent;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .08);
+}
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-brand { border-bottom-color: rgba(255, 255, 255, .12); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-brand b { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-brand small { color: rgba(255, 255, 255, .72); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-group-title { color: rgba(255, 255, 255, .45); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link { color: rgba(255, 255, 255, .85); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .fi,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .fi[class*='fi-rr-'] { color: rgba(255, 255, 255, .7); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+}
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .fi,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on {
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+  box-shadow: none;
+}
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .fi,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-pin {
+  border-color: rgba(255, 255, 255, .25);
+  color: rgba(255, 255, 255, .7);
+}
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-pin:hover { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-pin.on {
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
 }

@@ -1476,8 +1476,21 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       await expect(page.locator('.main')).toBeVisible();
       await page.waitForTimeout(350);
       if (w >= 900) {
+        // Tên nhà xe phải theo Chế độ hiển thị + Mẫu giao diện: Sáng → chữ tối trên nền sáng;
+        // Tối hoặc Nhân Sự Pro (nền xanh đậm) → chữ trắng. Không hardcode một màu cho mọi theme.
+        const darkish = await page.evaluate(() => {
+          const h = document.documentElement;
+          return h.dataset.mode === 'dark' || h.dataset.preset === 'nhansu';
+        });
         const brandNameColor = await page.locator('.side-brand b').evaluate((el) => getComputedStyle(el).color);
-        expect(brandNameColor, 'Tên nhà xe trên sidebar Premium phải có tương phản trắng').toBe('rgb(255, 255, 255)');
+        const chan = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+        const m = brandNameColor.match(/\d+(\.\d+)?/g) ?? ['0', '0', '0'];
+        const brandNameLum = 0.2126 * chan(Number(m[0])) + 0.7152 * chan(Number(m[1])) + 0.0722 * chan(Number(m[2]));
+        if (darkish) {
+          expect(brandNameLum, 'Nền tối / Nhân Sự Pro: tên nhà xe phải là chữ sáng').toBeGreaterThan(0.7);
+        } else {
+          expect(brandNameLum, 'Giao diện Sáng: tên nhà xe phải là chữ tối trên nền sáng').toBeLessThan(0.35);
+        }
       }
       const audit = await page.evaluate((moduleName) => {
         const rect = (selector: string) => {

@@ -371,6 +371,10 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .side-brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .side-brand b { display: block; color: #fff; font-size: 0.95rem; line-height: 1.25; }
 .side-brand small { color: rgba(255, 255, 255, .55); font-size: 0.78rem; }
+/* Đầu menu: tên nhà xe / tài khoản dài chỉ thu gọn bằng dấu ba chấm, không tràn / lệch hàng */
+.side-brand > div { min-width: 0; overflow: hidden; }
+.side-brand b, .side-brand small, .me-line small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-line small { min-width: 0; }
 .side-brand .topbar-logo { width: 40px; height: 40px; border-radius: 10px; background: #fff; padding: 3px; margin: 0; }
 .side-nav { flex: 1; overflow-y: auto; padding: 6px 10px 12px; }
 .side-group-title { margin: 16px 10px 6px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: rgba(255, 255, 255, .4); }
@@ -558,19 +562,21 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .side-pin:hover { color: #fff; }
 @media (min-width: 900px) {
   .content { max-width: none; width: 100%; }
-  .shell.unpinned .main { margin-left: 68px; }
-  .shell.unpinned .sidebar { position: fixed; left: 0; top: 0; width: 68px; overflow: hidden; transition: width .18s ease, box-shadow .18s ease; z-index: 40; }
-  .shell.unpinned .sidebar:hover { width: 250px; box-shadow: 8px 0 30px rgba(0,0,0,.25); }
-  /* Đang mở bảng thông báo: giữ thanh menu mở rộng và không cắt bảng (bảng tràn sang phải) */
-  .shell.unpinned .sidebar:has(.nb-pop) { width: 250px; overflow: visible; box-shadow: 8px 0 30px rgba(0,0,0,.25); }
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-link span,
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-group-title,
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-brand > div,
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-pin,
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-foot { display: none; }
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-link { justify-content: center; padding: 9px 0; }
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-brand { justify-content: center; padding: 18px 0 14px; }
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-group { border-top: 1px solid rgba(255,255,255,.08); margin-top: 6px; padding-top: 6px; }
+  /* Menu trái: hai trạng thái RÕ RÀNG (mở 250px / thu gọn 68px) NẰM TRONG DÒNG FLEX.
+     Không dùng position:fixed + margin-left đền bù như trước: bản fixed khi rê chuột bung
+     250px TRÙM lên cạnh trái tiêu đề / thẻ bên phải (đo được 150–188px bị che). */
+  .shell .sidebar { transition: width .18s ease, box-shadow .18s ease; }
+  .shell.unpinned .main { margin-left: 0; }
+  .shell.unpinned .sidebar { position: sticky; top: 0; width: 68px; flex: none; overflow: hidden; z-index: 40; }
+  /* Đang mở bảng thông báo: cho bảng tràn sang phải, KHÔNG đổi bề rộng menu (không đẩy / che nội dung) */
+  .shell.unpinned .sidebar:has(.nb-pop) { overflow: visible; }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link span,
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-group-title,
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand > div,
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-foot { display: none; }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link { justify-content: center; padding: 9px 0; }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-brand { justify-content: center; padding: 18px 0 14px; }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-group { border-top: 1px solid var(--line-soft); margin-top: 6px; padding-top: 6px; }
 }
 @media (max-width: 899px) { .side-pin { display: none; } }
 /* Thẻ tuyến theo cặp chiều đi / chiều về */
@@ -2152,9 +2158,9 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .dv-sbar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-ring); }
 /* Thanh bên thu nhỏ: mục đang mở không tô nền cả dòng (lộ thành 2 vạch màu trên / dưới biểu tượng), chỉ viền quanh biểu tượng */
 @media (min-width: 900px) {
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-link.on,
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-link:hover { background: transparent; box-shadow: none; }
-  .shell.unpinned .sidebar:not(:hover):not(:has(.nb-pop)) .side-link.on .fi { box-shadow: 0 0 0 2px var(--surface, #fff), 0 0 0 4px var(--primary); }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link.on,
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link:hover { background: transparent; box-shadow: none; }
+  .shell.unpinned .sidebar:not(:has(.nb-pop)) .side-link.on .fi { box-shadow: 0 0 0 2px var(--surface, #fff), 0 0 0 4px var(--primary); }
 }
 table.cc { width: 100%; }
 /* Khung xem bản in: mỗi trang có viền + bóng để thấy rõ mép giấy trên nền tối (không in ra giấy) */
@@ -3850,3 +3856,11 @@ img.sc-ava { display: block; }
 .sign-field .sign-preview { max-width: 100%; max-height: 120px; width: auto; height: auto; object-fit: contain; display: block; border: 0; border-radius: 8px; }
 .sign-field .img-x-btn { top: 8px; right: 8px; }
 .sign-field .upload { width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .88rem; font-weight: 600; cursor: pointer; }
+
+/* ===== Khung ứng dụng: chặn tràn ngang ở khung ngoài cùng (clip = không phá position: sticky) ===== */
+.shell { overflow-x: clip; }
+
+/* ===== Mở khung AI (cạnh phải, máy tính): cột nội dung tự thu gọn, không bị panel đè / vỡ lưới thẻ ===== */
+@media (min-width: 1024px) {
+  body:has(.ai-panel) .main { padding-right: calc(404px + env(safe-area-inset-right, 0px)); }
+}

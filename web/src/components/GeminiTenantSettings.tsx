@@ -93,6 +93,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
             {MODELS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </label>
+        <p className="muted small">Model trên áp dụng cho <b>Hỏi AI (chữ)</b>. <b>Trợ lý AI Đa phương thức (giọng nói)</b> dùng model Gemini Live riêng (<b>gemini-3.8-live</b>) — không cần chọn ở đây, nhưng khóa của nhà xe phải dùng được Gemini Live (tài khoản cần có hạn mức cho model Live; kiểm tra tại Google AI Studio).</p>
         <div className="actions">
           <button type="submit" className="btn primary" disabled={!canEdit || busy || !apiKey.trim()}>
             {busy ? 'Đang lưu…' : status?.connected ? 'Cập nhật khóa' : 'Kết nối Gemini'}
@@ -105,6 +106,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit }: { canEdit: 
       <p className="muted small">
         Lưu ý: model đã chọn được giữ nguyên, hệ thống không tự chuyển sang model/khóa khác khi lỗi.
         Hạn mức miễn phí tùy tài khoản Google, model và khu vực; TMS không tự bật thanh toán giúp nhà xe.
+        Trợ lý giọng nói báo lỗi ngay trên màn hình nếu khóa không dùng được Gemini Live — sửa gói/hạn mức rồi thử lại.
       </p>
     </section>
   );

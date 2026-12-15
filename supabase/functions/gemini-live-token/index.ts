@@ -138,7 +138,11 @@ Deno.serve(async (req) => {
     }
     const payload = await res.json().catch(() => null) as { name?: string; error?: { message?: string } } | null;
     if (!res.ok || !payload?.name) {
-      throw new ReaderError(502, payload?.error?.message ? `Gemini từ chối mở phiên: ${payload.error.message}` : 'Không mở được phiên Trợ lý giọng nói, vui lòng thử lại.');
+      const raw = payload?.error?.message ?? '';
+      const hint = /model|permission|quota|403|429|denied|not\s+(found|supported)/i.test(raw)
+        ? ' (Khóa Gemini của nhà xe cần dùng được Gemini Live — model gemini-3.8-live; kiểm tra gói/hạn mức tại Google AI Studio.)'
+        : '';
+      throw new ReaderError(502, raw ? `Gemini từ chối mở phiên: ${raw}${hint}` : 'Không mở được phiên Trợ lý giọng nói, vui lòng thử lại.');
     }
 
     return json(200, {

@@ -37,8 +37,11 @@ select lives_ok($$ update public.tenant_settings set value = 'true'::jsonb where
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
 select is((select count(*)::int from public.tenant_settings where key = 'ai.tro_ly_da_phuong_thuc'), 1,
   'Người thường cùng nhà xe vẫn đọc được công tắc');
-select throws_ok($$ update public.tenant_settings set value = 'false'::jsonb where key = 'ai.tro_ly_da_phuong_thuc' $$,
-  '42501', null, 'Người thường không sửa được công tắc');
+-- RLS lọc mất dòng khỏi UPDATE thì câu lệnh thành công nhưng 0 dòng — kiểm chứng bằng giá trị không đổi.
+select lives_ok($$ update public.tenant_settings set value = 'false'::jsonb where key = 'ai.tro_ly_da_phuong_thuc' $$,
+  'Người thường sửa công tắc: câu lệnh chạy nhưng không chạm được dòng nào');
+select is((select value from public.tenant_settings where key = 'ai.tro_ly_da_phuong_thuc'), 'true'::jsonb,
+  'Người thường không sửa được công tắc (giá trị không đổi)');
 select throws_ok($$ insert into public.tenant_settings (tenant_id, key, value)
   values ((select id from public.tenants where code = 'nha-xe-a'), 'ai.tro_ly_da_phuong_thuc', 'false'::jsonb) $$,
   '42501', null, 'Người thường không ghi thêm được công tắc');

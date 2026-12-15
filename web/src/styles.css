@@ -4262,3 +4262,11 @@ body.has-music-big .gla-bubble { bottom: calc(342px + env(safe-area-inset-bottom
   .gla-status-text { font-size: 0.78rem; max-width: 84px; }
   .gla-btn { width: 36px; height: 36px; font-size: 15px; }
 }
+
+/* ===== Nhường chỗ cho thanh thao tác dính đáy =====
+   .pick-bar / .dt-foot / .lenh-bar có hàng nút ở góc phải-dưới; các nút nổi (Hỏi AI, Trợ lý AI)
+   mà đè lên sẽ CHE BẤM (e2e từng treo đúng nút "Tiếp tục" vì .ai-fab đè .pick-bar).
+   Khi màn hình có các thanh này: ẩn nút "Hỏi AI"; nút Trợ lý AI tự ẩn trong component. */
+body:has(.pick-bar) .ai-fab,
+body:has(.dt-foot) .ai-fab,
+body:has(.lenh-bar) .ai-fab { display: none !important; }

@@ -32,6 +32,8 @@ export type LiveStatus = 'off' | 'connecting' | 'listening' | 'observing' | 'wor
 export interface LivePendingAction {
   call: AiToolCall;
   summary: AiActionSummary;
+  /** Tham số đã chuẩn bị sẵn lúc hiện thẻ — xác nhận thì chạy đúng tham số này. */
+  runArgs: Record<string, unknown>;
 }
 
 export interface GeminiLiveApi {
@@ -92,16 +94,8 @@ export class Resampler16k {
   }
 }
 
-const WORKLET_SRC = `
-class TmsPcmCapture extends AudioWorkletProcessor {
-  process(inputs) {
-    const ch = inputs[0] && inputs[0][0];
-    if (ch && ch.length) this.port.postMessage(new Float32Array(ch));
-    return true;
-  }
-}
-registerProcessor('tms-pcm-capture', TmsPcmCapture);
-`;
+// Worklet micro nạp từ tệp cùng origin (CSP 'self' cho phép; blob: URL bị CSP chặt chặn).
+const WORKLET_URL = '/worklets/pcm-capture.js';
 
 // ---------- Hook ----------
 
@@ -113,7 +107,6 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   const [error, setError] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const tokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
   const setupRef = useRef<SetupPayload | null>(null);
   const userEndedRef = useRef(false);
   const readyRef = useRef(false);
@@ -129,7 +122,6 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   const micStreamRef = useRef<MediaStream | null>(null);
   const micCtxRef = useRef<AudioContext | null>(null);
   const workletRef = useRef<AudioWorkletNode | null>(null);
-  const workletUrlRef = useRef<string | null>(null);
   const resamplerRef = useRef<Resampler16k | null>(null);
   const micBufRef = useRef<number[]>([]);
   const micRmsRef = useRef(0);
@@ -254,7 +246,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         sendToolResponse(call.id, call.name, { loi: prep.error });
         return;
       }
-      setPendingAction({ call, summary: prep.summary });
+      setPendingAction({ call, summary: prep.summary, runArgs: prep.runArgs });
       return;
     }
     setStatus('working');
@@ -268,7 +260,8 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     if (!pending) return;
     setPendingAction(null);
     setStatus('working');
-    const out = await runConfirmedAction(pending.call, (await prepareAction(pending.call) as { runArgs: Record<string, unknown> }).runArgs);
+    // Dùng đúng runArgs đã chuẩn bị lúc hiện thẻ Xác nhận (không chuẩn bị lại — tránh "xác nhận A, lưu B").
+    const out = await runConfirmedAction(pending.call, pending.runArgs);
     actionsLogRef.current.push({
       tool: pending.call.name,
       status: String(out.trang_thai ?? '') === 'da_luu' ? 'confirmed' : 'failed',
@@ -311,11 +304,10 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       micStreamRef.current = stream;
-      const ctx = new AudioContext();
+      const ctx = micCtxRef.current && micCtxRef.current.state !== 'closed' ? micCtxRef.current : new AudioContext();
       micCtxRef.current = ctx;
-      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-      workletUrlRef.current = url;
-      await ctx.audioWorklet.addModule(url);
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
+      await ctx.audioWorklet.addModule(WORKLET_URL);
       const source = ctx.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(ctx, 'tms-pcm-capture');
       workletRef.current = node;
@@ -355,7 +347,6 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     micStreamRef.current = null;
     void micCtxRef.current?.close().catch(() => undefined);
     micCtxRef.current = null;
-    if (workletUrlRef.current) { URL.revokeObjectURL(workletUrlRef.current); workletUrlRef.current = null; }
     micBufRef.current = [];
   }, []);
 
@@ -463,13 +454,11 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     setStatus('connecting');
     readyRef.current = false;
     try {
-      const needToken = !tokenRef.current || tokenRef.current.expiresAt < Date.now() + 60_000;
-      if (needToken) {
-        const t = await fetchToken();
-        setupRef.current = t;
-        tokenRef.current = { token: t.token, expiresAt: Date.parse(t.expiresAt) || Date.now() + 30 * 60_000 };
-      }
-      const ws = new WebSocket(`wss://generativelanguage.googleapis.com${LIVE_WS_PATH}?access_token=${encodeURIComponent(tokenRef.current!.token)}`);
+      // Mỗi kết nối WebSocket là một SESSION MỚI (token uses:1); không dùng được sessionResumption
+      // vì setup khóa toàn bộ trong token → luôn xin token mới, kể cả khi tự nối lại.
+      const t = await fetchToken();
+      setupRef.current = t;
+      const ws = new WebSocket(`wss://generativelanguage.googleapis.com${LIVE_WS_PATH}?access_token=${encodeURIComponent(t.token)}`);
       wsRef.current = ws;
       ws.onopen = () => {
         ws.send(JSON.stringify({ setup: setupRef.current!.setup }));
@@ -483,6 +472,8 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         setStatus('connecting');
         const delay = RECONNECT_DELAYS_MS[Math.min(attemptRef.current, RECONNECT_DELAYS_MS.length - 1)];
         attemptRef.current += 1;
+        // Báo rõ cho người dùng thay vì im lặng treo ở "Đang kết nối".
+        if (attemptRef.current >= 3) setError('Kết nối Trợ lý bị gián đoạn, đang thử lại…');
         reconnectTimerRef.current = window.setTimeout(() => {
           reconnectTimerRef.current = null;
           void connect();
@@ -517,6 +508,12 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     openLineRef.current = null;
     setError(null);
     clearPlayback();
+    // Tạo/cấp phép AudioContext NGAY trong thao tác chạm của người dùng:
+    // trình duyệt chặn autoplay có thể giữ context ở trạng thái 'suspended' vĩnh viễn nếu tạo ngoài gesture.
+    if (!playCtxRef.current || playCtxRef.current.state === 'closed') playCtxRef.current = new AudioContext();
+    if (!micCtxRef.current || micCtxRef.current.state === 'closed') micCtxRef.current = new AudioContext();
+    void playCtxRef.current.resume().catch(() => undefined);
+    void micCtxRef.current.resume().catch(() => undefined);
     const ok = await startMic();
     if (!ok) { setStatus('off'); return; }
     await connect();

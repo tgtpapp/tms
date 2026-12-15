@@ -95,6 +95,18 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
   }, []);
 
   const visionOn = vision.mode !== 'off';
+
+  // Tự ẩn nút mở trợ lý khi màn hình đang có thanh thao tác dính đáy (.pick-bar, .dt-foot, .lenh-bar):
+  // các thanh này có nút ở góc phải-dưới — bubble nổi vào đúng chỗ đó sẽ che bấm (e2e từng dính "Tiếp tục").
+  const [barVisible, setBarVisible] = useState(false);
+  useEffect(() => {
+    const sel = '.pick-bar, .dt-foot, .lenh-bar';
+    const check = () => setBarVisible(!!document.querySelector(sel));
+    check();
+    const id = window.setInterval(check, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const btn = (label: string, icon: string, onClick: () => void, on = false, danger = false) => (
     <button
       type="button"
@@ -108,6 +120,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
   // Chưa mở phiên: chỉ hiện bubble nhỏ (không che bảng điều hành / thanh tab dưới đáy);
   // pill đầy đủ chỉ xuất hiện trong phiên gọi. Đang trong phiên mà bấm "thu gọn" → bubble vẫn hoạt động.
   if (view === 'bubble' || live.status === 'off') {
+    if (live.status === 'off' && barVisible) return null;   // nhường chỗ cho thanh thao tác dính đáy
     return (
       <button
         type="button"

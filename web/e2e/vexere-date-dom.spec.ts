@@ -148,4 +148,33 @@ test.describe('VeXeRe schedule pagination', () => {
     const result = await readForDate(page, '2026-12-15');
     expect(result).toMatchObject({ error: 'incomplete' });
   });
+
+  test('đọc hết danh sách khi VeXeRe dùng nút Xem thêm', async ({ page }) => {
+    await openVexereFixture(page, `
+      <main>
+        <div id="service-date" role="button" style="margin-bottom:80px">15/12/2026</div>
+        <table id="schedule"><tbody>
+          <tr><td>BX Miền Đông - Đà Lạt</td></tr>
+          <tr><td>2 Chuyến (0 Hủy)</td></tr>
+          <tr><td>06:00</td><td>60F-004.05</td><td>Nguyễn Văn A</td></tr>
+        </tbody></table>
+        <button id="load-more">Xem thêm</button>
+      </main>
+      <script>
+        document.querySelector('#load-more').addEventListener('click', (event) => {
+          const row = document.createElement('tr');
+          row.innerHTML = '<td>07:00</td><td>60F-004.05</td><td>Nguyễn Văn B</td>';
+          document.querySelector('#schedule tbody').appendChild(row);
+          event.currentTarget.remove();
+        });
+      </script>
+    `);
+
+    const result = await readForDate(page, '2026-12-15');
+    expect(result).toMatchObject({ complete: true, paginationDetected: true, pageCount: 2 });
+    expect(result.text).toContain('06:00');
+    expect(result.text).toContain('07:00');
+    expect(result.text).toContain('Nguyễn Văn B');
+  });
+
 });

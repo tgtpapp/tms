@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Kiểm thử giao diện trên trình duyệt thật (chạy trong CI với Supabase local).
 export default defineConfig({
   testDir: './e2e',
-  timeout: 300_000,   // kịch bản đầu-cuối dài (~1,2 phút, CI chậm có lúc hơn 3 phút); 180 giây đã bị vượt ở run 46602959074
+  timeout: 600_000,   // kịch bản đầu-cuối dài (có lúc tới ~5,5 phút trên CI chậm); 180s rồi 300s đều đã bị vượt (run 46602959074, 49565594107)
   expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { open: 'never' }], ['github']],   // github: ghi lỗi thành annotation trên trang CI
   use: {

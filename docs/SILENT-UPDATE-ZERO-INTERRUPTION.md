@@ -107,7 +107,7 @@ Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ ki�
 | Bộ kiểm thử | Kết quả |
 |---|---|
 | `web/tests/unit/silentUpdate.test.ts` | Hiện có 32 test case trong mã nguồn (nhóm A–H); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
-| `web/tests/unit/silentUpdateSw.test.ts` | Hiện có 14 test case trong mã nguồn (SW1–SW8, M1–M7); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
+| `web/tests/unit/silentUpdateSw.test.ts` | Hiện có 15 test case trong mã nguồn (SW1–SW8, M1–M7); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
 | `npm run test:unit`, `npx tsc --noEmit`, `npm run build`, `npm run check` | Có kết quả thành công trong các lần chạy lịch sử được ghi ở mục 8.5; phải xác minh lại trên HEAD hiện tại trước nghiệm thu |
 | `web/e2e/silent-update.spec.ts` | Hiện có 8 test case Playwright; kết quả chạy phải đối chiếu đúng CI/commit, không suy ra từ việc test có trong repository |
 

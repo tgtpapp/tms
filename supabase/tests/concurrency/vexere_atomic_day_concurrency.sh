@@ -99,7 +99,7 @@ SQL
 )"
 test -n "$TRIP"
 PGAPPNAME=vexere_trip_lock_holder psql "$DB" -v ON_ERROR_STOP=1 -q -c \
-  "begin; update public.trips set status='huy' where id='$TRIP'::uuid; select pg_sleep(8); commit" \
+  "begin; update public.trips set status='huy', cancel_reason='concurrency test' where id='$TRIP'::uuid; select pg_sleep(8); commit" \
   >"$TMP/trip-lock.log" 2>&1 &
 LOCK_PID=$!
 sleep 1

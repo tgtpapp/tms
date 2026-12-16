@@ -234,9 +234,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   await page.getByRole('tab', { name: 'Phân tích & dự báo', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Phân tích & dự báo' })).toBeVisible();
+  const intelHistory = page.locator('.tms-intel-history button');
+  await expect.poll(async () => (await intelHistory.count()) > 0 || await page.getByText('Chưa có lượt phân tích nào.', { exact: false }).isVisible()).toBe(true);
+  const intelBefore = await intelHistory.count(); // Collaboration may already have requested a real Intelligence run.
   await page.getByRole('button', { name: 'Tính phân tích', exact: true }).click();
   await expect(page.locator('.tms-intel-cards')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('.tms-intel-history button')).toHaveCount(1);
+  await expect(intelHistory).toHaveCount(intelBefore + 1);
+  await expect(page.locator('.tms-intel-history button.is-active')).toHaveCount(1);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Xuất CSV', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/^tms-intelligence-.*\.csv$/);

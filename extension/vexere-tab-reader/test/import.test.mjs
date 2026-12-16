@@ -466,6 +466,7 @@ AUTO`;
   assert.equal(db.state.trips.length,1);
   assert.equal(db.state.trips[0].status,'huy');
   assert.equal(db.state.trips[0].vehicle_id,null);
+  assert.equal(r.moi,0, 'chuyến mới bị hủy mềm không tính là chuyến hoạt động mới');
   assert.equal(r.huy.length,1);
   console.log('ok - H7: chuyến mới thiếu phân công được tạo rồi ẩn trong cùng RPC');
 }

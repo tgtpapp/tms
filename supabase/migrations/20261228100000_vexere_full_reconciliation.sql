@@ -90,6 +90,18 @@ begin
     raise exception 'Danh sách chuyến bị trùng hoặc xung đột' using errcode = '22023';
   end if;
 
+  -- Khóa chuyến trước khi kiểm tra trạng thái và vé. Trigger bán/chuyển ghế
+  -- cũng khóa chuyến, nên không thể thêm vé theo sơ đồ cũ sau khi đã kiểm tra.
+  -- Sắp thứ tự ID để các giao dịch lấy cùng bộ khóa theo thứ tự nhất quán.
+  perform 1
+  from public.trips t
+  where t.tenant_id = v_tid
+    and t.service_date = p_service_date
+    and (t.id = any(v_reopen) or t.id = any(v_cancel)
+         or t.id in (select (e ->> 'trip_id')::uuid from jsonb_array_elements(v_rows) e))
+  order by t.id
+  for update;
+
   -- Xác minh mọi chuyến mở lại thuộc đúng ngày/tenant và đang ở trạng thái hủy.
   if exists (
     select 1 from unnest(v_reopen) as r(id)

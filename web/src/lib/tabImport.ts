@@ -18,7 +18,7 @@ export interface TabImportDb {
 }
 
 /** Lý do ghi khi hủy tự động chuyến không có trong lịch Vexere (để nhận diện và ẩn khỏi Điều hành) */
-export const HUY_TU_VEXERE = 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)';
+export const HUY_TU_VEXERE = 'Không có trong lịch Vexere (thiếu xe hoặc lái; đồng bộ nguồn chuẩn)';
 /** Lý do của bản tiện ích cũ (trước khi đổi chữ): vẫn nhận diện để ẩn các chuyến đã hủy tự động từ trước */
 export const HUY_TU_VEXERE_CU = 'Không có tài xế trên lịch Vexere';
 /** Chuyến đã hủy tự động theo lịch Vexere (kể cả lý do của bản cũ): Điều hành không hiện */
@@ -236,6 +236,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
     if (await coVe(r.trip.id)) {
       out.giu_ve.push(r.label);
+      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
       continue;
     }
     reopenEligible.push(r);
@@ -299,8 +300,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       throw new Error('RPC không xác nhận đúng ngày hoặc không xác nhận tính nguyên tử.');
     }
     out.mo_lai = result.reopened_trip_ids?.length ?? 0;
-    out.moi = result.created_trip_ids?.length ?? 0;
     const cancelledIds = new Set(result.cancelled_trip_ids ?? []);
+    out.moi = (result.created_trip_ids ?? []).filter((id) => !cancelledIds.has(id)).length;
     out.huy = [
       ...missing.filter((t) => cancelledIds.has(t.id)).map((t) => `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`),
       ...adds.filter((a) => !a.veh || !a.drv).map((a) => a.label),

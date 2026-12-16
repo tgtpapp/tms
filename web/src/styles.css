@@ -2456,8 +2456,10 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 
 .ai-panel {
   width: min(392px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  height: min(540px, calc(100vh - 96px));
-  height: min(540px, calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  /* Cao theo nội dung (bám sát), chỉ NỚI TỐI ĐA — không kéo giãn trống rồi đẩy ô nhập xuống đáy */
+  height: auto;
+  max-height: min(540px, calc(100vh - 96px));
+  max-height: min(540px, calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -2556,8 +2558,9 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 }
 
 .ai-msgs {
-  flex: 1;
+  flex: 0 1 auto;                    /* cao theo nội dung; dãn tối đa rồi tự cuộn — không tạo vùng trống */
   min-height: 0;
+  max-height: min(52vh, 380px);
   overflow-y: auto;
   padding: 10px 12px;
   display: flex;
@@ -2625,7 +2628,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 @keyframes ai-pulse { 0%, 80%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
 
 .ai-foot {
-  padding: 8px 10px 9px;
+  padding: 8px 10px 12px;           /* đáy thoáng vừa phải sau khi bỏ dòng ghi chú — không dồn sát mép */
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   display: flex;
@@ -2729,7 +2732,8 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   .ai-fab { padding: 8px 12px; font-size: .84rem; }
   .ai-panel {
     width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
-    height: min(74dvh, 520px);
+    height: auto;
+    max-height: min(74dvh, 520px);
   }
 }
 @media print {
@@ -4395,7 +4399,7 @@ html[data-experience='premium'] .modal-back > .modal.modal.gs-cfg-modal > .modal
 .ai-voice-btn:hover:not(:disabled) { border-color: var(--primary); }
 .ai-voice-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 3px var(--primary-ring); }
 .ai-voice-btn:disabled { opacity: .5; cursor: default; }
-.ai-voice { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+.ai-voice { flex: 0 1 auto; min-height: 0; max-height: min(52vh, 380px); overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
 
 /* Trợ lý nhúng trong khung Hỏi AI: bỏ neo cố định giữa đáy màn hình, giãn full khung */
 .gla-wrap.gla-embed { position: static; transform: none; bottom: auto; z-index: auto; width: 100%; max-width: none; pointer-events: auto; align-items: stretch; }

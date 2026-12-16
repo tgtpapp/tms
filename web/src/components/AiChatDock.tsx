@@ -687,7 +687,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                     )}
                   </div>
                 </div>
-                <div className="ai-note">Chỉ đọc & tư vấn, không tự thay đổi dữ liệu TMS.</div>
               </form>
             </>
           ) : (

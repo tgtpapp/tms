@@ -527,5 +527,47 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D2'), 'Chuyến trong batch giữ lái sau hai xung đột');
 
+-- Hoán đổi riêng xe, sau đó hoán đổi riêng lái: mỗi thao tác giữ nguyên
+-- phân công còn lại và được kiểm tra bằng cách đọc lại dữ liệu đã ghi.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2')),
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))
+  ), '{}'::uuid[]
+), 'Hoán đổi riêng xe giữa hai chuyến');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X1'), 'Hoán đổi xe: T20 nhận X1');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select v from t.ids where k = 'X2'), 'Hoán đổi xe: T21 nhận X2');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D2'), 'Hoán đổi xe: T20 giữ D2');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Hoán đổi xe: T21 giữ D1');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1')),
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2'))
+  ), '{}'::uuid[]
+), 'Hoán đổi riêng tài xế giữa hai chuyến');
+reset role;
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Hoán đổi lái: T20 nhận D1');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D2'), 'Hoán đổi lái: T21 nhận D2');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X1'), 'Hoán đổi lái: T20 giữ X1');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select v from t.ids where k = 'X2'), 'Hoán đổi lái: T21 giữ X2');
+
 select * from finish();
 rollback;

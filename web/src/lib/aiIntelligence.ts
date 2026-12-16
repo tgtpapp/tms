@@ -17,7 +17,21 @@ export function metricValue(value: number | null, unit: string): string {
 }
 export function qualityTone(q: string): 'ok' | 'warn' | 'bad' | 'muted' { return q === 'thuc_te' || q === 'day_du' ? 'ok' : q === 'uoc_tinh' || q === 'du_bao' || q === 'mot_phan' ? 'warn' : q === 'khong_du_du_lieu' ? 'bad' : 'muted'; }
 export function dateAgo(days: number): string { const d = new Date(); d.setDate(d.getDate() - days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-export function validDates(from: string, to: string): boolean { if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return false; const a = Date.parse(from), b = Date.parse(to); return Number.isFinite(a) && Number.isFinite(b) && b >= a && (b - a) / 86400000 <= 1095; }
+export function validDates(from: string, to: string): boolean {
+  const parse = (value: string): number => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < 1) return NaN;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date.getTime() : NaN;
+  };
+  const a = parse(from), b = parse(to);
+  return Number.isFinite(a) && Number.isFinite(b) && b >= a && (b - a) / 86400000 <= 1095;
+}
+export function intelRouteMatchesScope(route: { branch_id?: string | null; office_id?: string | null; branch_ids?: string[]; office_ids?: string[] }, branch: string, office: string): boolean {
+  return (!branch || route.branch_id === branch || !!route.branch_ids?.includes(branch)) && (!office || route.office_id === office || !!route.office_ids?.includes(office));
+}
+export function intelVehicleMatchesScope(vehicle: { branch_id?: string | null; office_id?: string | null }, branch: string, office: string): boolean {
+  return (!branch || vehicle.branch_id === branch) && (!office || vehicle.office_id === office);
+}
 export function metricSuggestion(m: Metric): string | null {
   if (m.quality === 'khong_du_du_lieu' || m.value === null) return 'Chưa đủ dữ liệu để đề xuất; bổ sung dữ liệu nguồn rồi tính lại.';
   if (m.metric === 'xe_sap_toi_moc_bao_duong' && m.value > 0) return 'Đối chiếu lịch và km hiện tại của xe trước khi lập kế hoạch bảo dưỡng. Đây là dự báo, không phải lệnh bảo dưỡng.';
@@ -27,7 +41,7 @@ export function metricSuggestion(m: Metric): string | null {
   return null;
 }
 export function intelCsv(run: IntelRun): string {
-  const escape = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+@-]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  const escape = (v: unknown) => { let s = v == null ? '' : String(v); if (typeof v === 'string' && (/^[\s\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]*[=+@-]/u.test(s) || /^[\t\r\n]/.test(s))) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   const rows: unknown[][] = [['Lượt', 'Chỉ số', 'Giá trị', 'Đơn vị', 'Loại', 'Độ tin cậy', 'Căn cứ', 'Từ', 'Đến', 'Thời điểm', 'Phạm vi']];
   for (const m of run.metrics) rows.push([run.run_id, m.label, m.value, m.unit, QUALITY[m.quality], m.confidence, JSON.stringify(m.basis), run.from_date, run.to_date, run.as_of, JSON.stringify(run.scope)]);
   return '\uFEFF' + rows.map((r) => r.map(escape).join(',')).join('\r\n');

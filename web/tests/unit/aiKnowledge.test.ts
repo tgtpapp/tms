@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { KB_CHUNK_SIZE, knowledgeFileType, knowledgeMimeType, knowledgePath, splitKnowledgeContent } from '../../src/lib/aiKnowledge.ts';
 
 test('chỉ nhận TXT, Markdown, DOCX và PDF; kiểm tra phần mở rộng', () => {
@@ -34,4 +35,11 @@ test('MIME tri thức khớp bucket và không phụ thuộc MIME do trình duy�
   assert.equal(knowledgeMimeType('quy-trinh.docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   assert.equal(knowledgeMimeType('quy-trinh.pdf'), 'application/pdf');
   assert.throws(() => knowledgeMimeType('quy-trinh.exe'), /Chỉ nhận/);
+});
+test('giao diện lưu tài liệu, phạm vi và chỉ mục trong một RPC nguyên tử', () => {
+  const screen = readFileSync('src/screens/AIKnowledgeBase.tsx', 'utf8');
+  assert.match(screen, /supabase\.rpc\('ai_kb_document_save'/);
+  assert.doesNotMatch(screen, /supabase\.rpc\('ai_kb_document_(create|update|scope|chunks_replace)'/);
+  assert.match(screen, /p_chunks: splitKnowledgeContent\(d\.content\)/);
+  assert.match(screen, /p_scope_set: true/);
 });

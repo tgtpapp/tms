@@ -1,6 +1,7 @@
 # TMS AI – Phase 03.1: TMS AI Intelligence
 
 Migration: `20261227150000_tms_ai_phase_03_1_intelligence.sql`
+Forward: `20261227155000_tms_ai_intelligence_data_quality.sql` (không sửa migration đã áp dụng).
 Kiểm thử: `supabase/tests/database/104_tms_ai_phase_03_1.test.sql`
 
 ## 1. Nguyên tắc
@@ -28,7 +29,7 @@ truy vết được về bảng nguồn + khoảng thời gian + số dòng.
 | 50–90% | `mot_phan` | cần đối chiếu trước khi quyết định |
 | < 50% hoặc không có dữ liệu | `khong_du_du_lieu` | **KHÔNG KẾT LUẬN** |
 
-Chỉ số có độ phủ 0 trả `value = null`, **không trả 0** để tránh hiểu sai là "không có doanh thu".
+Chỉ số có độ phủ 0 trả `value = null`, **không trả 0** để tránh hiểu sai là "không có doanh thu". Tuyến không có vé đã thu không trả bình quân 0; nhu cầu không có vé đặt/thu không trả 0 khách; lãi gộp cần có dữ liệu của cả doanh thu và sửa chữa. Dự báo bảo dưỡng chỉ dùng km đến hôm nay, không dùng dữ liệu tương lai; xe chưa bảo dưỡng tính từ toàn bộ km đã ghi nhận. `ai_intel_get` trả cùng kết luận theo chất lượng snapshot đã lưu; `ai_intel_history` từ chối giới hạn `NULL`.
 
 ## 4. Tám bộ chỉ số
 
@@ -42,8 +43,8 @@ Chỉ số có độ phủ 0 trả `value = null`, **không trả 0** để trá
 | `lai_gop` | doanh thu − chi phí sửa chữa | ước tính |
 | `xe_co_chay` / `km_chay` | `trips.vehicle_id`, `vehicle_km` | thực tế |
 | `tuyen_<mã>` | `trips` + `seat_inventory` theo tuyến | thực tế |
-| `nhu_cau_<thứ>` | số chuyến và số vé đã thu theo thứ trong tuần | thực tế; không phải dự báo mùa |
-| `xe_sap_toi_moc_bao_duong` | `vehicle_km` + `vehicle_maintenance()` | dự báo + confidence |
+| `nhu_cau_<thứ>` | số chuyến và số vé đã đặt/thu (`dat`/`da_tt`) theo thứ trong tuần | thực tế; không phải dự báo mùa |
+| `xe_sap_toi_moc_bao_duong` | `vehicle_km` + `repair_orders` (`bao_duong`) + cấu hình `bao_duong.chu_ky_km` | dự báo + confidence |
 
 Yếu tố ảnh hưởng (`ai_intel_factors`) đo được: độ phủ bán vé, chi phí trên đầu xe.
 
@@ -111,7 +112,7 @@ supabase migration repair --status reverted 20261227150000
 ## 10. Giới hạn
 
 - Có tab **Phân tích & dự báo** trong Command Center: chọn bộ chỉ số/khoảng ngày/tuyến/xe/chi nhánh/văn phòng, xem lịch sử, căn cứ, biểu đồ và xuất CSV có BOM/escape công thức. Bộ lọc văn phòng lấy từ `public.ticket_offices` thật, giữ đúng chi nhánh khi chọn.
-- Bộ lọc tuyến/xe/chi nhánh/văn phòng được xác minh thuộc nhà xe và áp dụng vào các nguồn có thể gắn trực tiếp (chuyến/vé/xe/km/sửa chữa); phạm vi được lưu cùng lượt. Xe có thể gắn theo `vehicles.branch_id`/`office_id`; chuyến theo `trips.branch_id`/`office_id` nếu có; không tự gán dữ liệu không có quan hệ rõ ràng.
+- Bộ lọc tuyến/xe/chi nhánh/văn phòng được xác minh thuộc nhà xe và áp dụng vào các nguồn có thể gắn trực tiếp (chuyến/vé/xe/km/sửa chữa); phạm vi được lưu cùng lượt. Xe có thể gắn theo `vehicles.branch_id`/`office_id`; chuyến theo `trips.branch_id`/`office_id` nếu có; không tự gán dữ liệu không có quan hệ rõ ràng. Danh sách phạm vi chỉ trả mã chi nhánh/phòng vé mà tài khoản được cấp; tuyến chia sẻ không lộ mã phòng vé/chi nhánh anh em.
 - Chi phí chỉ gồm sửa chữa (sổ quỹ chi phí chưa có trong hệ thống), nên `lai_gop` là **ước tính**.
 - Chưa có dự báo nhu cầu theo mùa (mới là thống kê thực tế theo thứ).
 - Không triển khai Production; tính chỉ số ghi snapshot kiểm toán, không sửa dữ liệu nghiệp vụ.

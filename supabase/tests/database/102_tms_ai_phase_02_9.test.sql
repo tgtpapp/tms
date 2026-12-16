@@ -143,7 +143,10 @@ select is((select status from public.ai_kb_documents where code = 'quy-trinh-xep
 -- Xuất bản tài liệu có content nhưng không có chunk
 select lives_ok(
   $$ select public.ai_kb_document_publish((select id from public.ai_kb_documents where code = 'huong-dan-tms-ve')) $$,
-  'Xuất bản được tài liệu có nội dung dạng văn bản (không cần chunk)');
+  'Xuất bản được tài liệu có nội dung dạng văn bản; máy chủ tự lập chỉ mục');
+select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='huong-dan-tms-ve' and c.active),1,'Nội dung không có đoạn được tự lập chỉ mục khi xuất bản');
+select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='quy-trinh-xep-xe' and c.active),2,'Xuất bản giữ nguyên hai đoạn do người soạn cung cấp');
+select ok(exists(select 1 from jsonb_array_elements(public.ai_kb_search('thu tien')) x where x->>'document_code'='huong-dan-tms-ve' and x->>'body' like '%thu tiền%'),'Tài liệu chỉ có content được tìm và trả đúng đoạn nguồn');
 
 -- ------------------------------------------------------------------ 5. Tìm kiếm
 select cmp_ok(
@@ -359,8 +362,10 @@ select lives_ok($$ select public.ai_kb_document_chunks_replace((select id from p
   'Có thể thay chỉ mục nhiều lần, giữ lịch sử');
 select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='quy-trinh-xep-xe' and d.version=2 and c.active), 1,
   'Chỉ một đoạn mới đang hoạt động sau thay toàn bộ');
-select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='quy-trinh-xep-xe' and d.version=2 and not c.active), 1,
-  'Đoạn cũ được giữ để kiểm toán');
+select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='quy-trinh-xep-xe' and d.version=2 and not c.active), 2,
+  'Đoạn tự lập và đoạn cũ do người soạn được giữ để kiểm toán');
+select lives_ok($$ select public.ai_kb_document_chunks_replace((select id from public.ai_kb_documents where code='quy-trinh-xep-xe' and version=2), '[{"heading":"Mới","body":"Nội dung mới lần hai"}]') $$,'Lặp chỉ mục giống hệt không lỗi');
+select is((select count(*)::int from public.ai_kb_chunks c join public.ai_kb_documents d on d.id=c.document_id where d.code='quy-trinh-xep-xe' and d.version=2 and not c.active),2,'Lặp chỉ mục giống hệt không tạo lịch sử rỗng');
 select lives_ok($$ select public.ai_kb_document_get((select id from public.ai_kb_documents where code='quy-trinh-xep-xe' and version=2)) $$,
   'Đọc tài liệu qua RPC có kiểm quyền');
 select cmp_ok((select count(*)::int from public.ai_kb_access_log where action='doc'), '>', 0,
@@ -378,5 +383,44 @@ select lives_ok($$ insert into public.file_store (name, mime) values (app.curren
 select lives_ok($$ select public.ai_kb_document_create('tep-dung', 'Tệp đúng nhà xe', 'quy_dinh_noi_bo', 'tham_khao', null, null, 'Nội dung', ARRAY[app.current_tenant_id()::text || '/ai_kb/' || auth.uid()::text || '/valid.txt']) $$,
   'Gắn được tệp thật do chính tài khoản tải lên');
 
+-- Atomic save, rollback and content refresh.
+select throws_ok($$ select public.ai_kb_document_save(p_code=>'atomic-fail',p_title=>'Atomic rollback',p_category=>'quy_dinh_noi_bo',p_content=>'original',p_chunks=>'[]') $$,'22023',null,'Invalid chunks roll back document creation');
+select is((select count(*)::int from public.ai_kb_documents where code='atomic-fail'),0,'No half-created document remains after failed atomic save');
+select set_config('t29.atomic',(public.ai_kb_document_save(p_code=>'atomic-index',p_title=>'Atomic index',p_category=>'quy_dinh_noi_bo',p_content=>'alphaold')->>'id'),true);
+select is((select count(*)::int from public.ai_kb_chunks where document_id=current_setting('t29.atomic')::uuid and active),1,'Atomic save creates the default index');
+select lives_ok(format($$ select public.ai_kb_document_publish(%L::uuid) $$,current_setting('t29.atomic')),'Atomic document can be published');
+select throws_ok(format($$ select public.ai_kb_document_save(p_document=>%L::uuid,p_title=>'Must rollback',p_content=>'changed',p_chunks=>'[{"body":""}]') $$,current_setting('t29.atomic')),'22023',null,'Invalid update chunks roll back title and content');
+select is((select content from public.ai_kb_documents where id=current_setting('t29.atomic')::uuid),'alphaold','Failed atomic update preserves old content');
+select is((select title from public.ai_kb_documents where id=current_setting('t29.atomic')::uuid),'Atomic index','Failed atomic update preserves old title');
+select lives_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'betanew') $$,current_setting('t29.atomic')),'Direct content update refreshes published search index');
+select is(jsonb_array_length(public.ai_kb_search('alphaold')),0,'Old content disappears from published search');
+select ok(exists(select 1 from jsonb_array_elements(public.ai_kb_search('betanew')) x where x->>'document_id'=current_setting('t29.atomic')),'New content is searchable after direct update');
+select throws_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'') $$,current_setting('t29.atomic')),'22023',null,'Published content-only document cannot be cleared without an explicit index');
+select is((select content from public.ai_kb_documents where id=current_setting('t29.atomic')::uuid),'betanew','Rejected clear preserves published content');
+select set_config('t29.curated',(public.ai_kb_document_create('curated-index','Curated index','quy_dinh_noi_bo','tham_khao',null,null,'originalsource')->>'id'),true);
+select lives_ok(format($$ select public.ai_kb_document_chunks_replace(%L::uuid,'[{"heading":"Manual","body":"curatedexcerpt"}]') $$,current_setting('t29.curated')),'Explicit index can be authored independently of content');
+select lives_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'changedsource') $$,current_setting('t29.curated')),'Content edit keeps explicit index authoritative');
+select is((select body from public.ai_kb_chunks where document_id=current_setting('t29.curated')::uuid and active),'curatedexcerpt','Explicit index is not overwritten by content edit');
+select lives_ok(format($$ select public.ai_kb_document_publish(%L::uuid) $$,current_setting('t29.curated')),'Explicit index can publish without matching content');
+select lives_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'') $$,current_setting('t29.curated')),'Published explicit index survives clearing content');
+select ok(exists(select 1 from jsonb_array_elements(public.ai_kb_search('curatedexcerpt')) x where x->>'document_id'=current_setting('t29.curated')),'Explicit index remains searchable after clearing content');
+select set_config('t29.clear_draft',(public.ai_kb_document_save(p_code=>'clear-draft',p_title=>'Clear draft',p_category=>'quy_dinh_noi_bo',p_content=>'staledraft')->>'id'),true);
+select lives_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'') $$,current_setting('t29.clear_draft')),'Draft content can be cleared');
+select is((select count(*)::int from public.ai_kb_chunks where document_id=current_setting('t29.clear_draft')::uuid and active),0,'Clearing draft content deactivates stale auto index');
+select throws_ok(format($$ select public.ai_kb_document_publish(%L::uuid) $$,current_setting('t29.clear_draft')),'22023',null,'Cleared draft cannot publish stale auto index');
+select set_config('t29.split',(public.ai_kb_document_create('split-equivalent','Split equivalent','quy_dinh_noi_bo','tham_khao',null,null,'alpha beta gamma')->>'id'),true);
+select lives_ok(format($$ select public.ai_kb_document_chunks_replace(%L::uuid,'[{"heading":"Split equivalent","body":"alpha beta"},{"heading":"Split equivalent","body":"gamma"}]') $$,current_setting('t29.split')),'Equivalent index can use different chunk boundaries');
+select lives_ok(format($$ select public.ai_kb_document_update(%L::uuid,p_content=>'deltanew') $$,current_setting('t29.split')),'Content refresh recognizes equivalent chunks with different boundaries');
+select is((select count(*)::int from public.ai_kb_chunks where document_id=current_setting('t29.split')::uuid and active and body='deltanew'),1,'Equivalent index refreshes instead of retaining stale content');
+select set_config('t29.long',(public.ai_kb_document_save(p_code=>'atomic-long',p_title=>'Atomic long',p_category=>'quy_dinh_noi_bo',p_content=>repeat('a',7600)||E'\n\n'||repeat('b',7600))->>'id'),true);
+select is((select count(*)::int from public.ai_kb_chunks where document_id=current_setting('t29.long')::uuid and active),3,'Server splits long content without losing the tail');
+select ok(not exists(select 1 from public.ai_kb_chunks where document_id=current_setting('t29.long')::uuid and length(body)>7500),'Server chunks respect the 7500-character target');
+select ok(not has_function_privilege('anon','public.ai_kb_document_save(uuid,text,text,text,text,text,uuid,text,text[],jsonb,boolean)','EXECUTE') and not has_function_privilege('service_role','public.ai_kb_document_save(uuid,text,text,text,text,text,uuid,text,text[],jsonb,boolean)','EXECUTE'),'Atomic save is restricted to authenticated editors');
+select lives_ok(format($$ select public.ai_kb_document_save(p_document=>%L::uuid,p_permission=>'report.view') $$,current_setting('t29.atomic')),'Atomic save can set a permission without clearing an omitted branch');
+select lives_ok(format($$ select public.ai_kb_document_save(p_document=>%L::uuid,p_title=>'Scoped title') $$,current_setting('t29.atomic')),'Omitted scope is preserved on subsequent atomic save');
+select is((select permission_code from public.ai_kb_documents where id=current_setting('t29.atomic')::uuid),'report.view','Partial atomic save preserves existing permission');
+select is((select heading from public.ai_kb_chunks where document_id=current_setting('t29.atomic')::uuid and active limit 1),'Scoped title','Title-only update refreshes default chunk heading');
+select lives_ok(format($$ select public.ai_kb_document_save(p_document=>%L::uuid,p_scope_set=>true) $$,current_setting('t29.atomic')),'Explicit scope update can clear an existing permission');
+select is((select permission_code from public.ai_kb_documents where id=current_setting('t29.atomic')::uuid),null::text,'Explicit scope clear does not leave old permission');
 select * from finish();
 rollback;

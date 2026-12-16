@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const screen = readFileSync('src/screens/AIOperations.tsx', 'utf8');
 const commandCenter = readFileSync('src/screens/AICommandCenter.tsx', 'utf8');
 const migration = readFileSync('../supabase/migrations/20261227140000_tms_ai_phase_03_0_autonomous.sql', 'utf8');
+const forward = readFileSync('../supabase/migrations/20261227154000_tms_ai_operations_service_guard.sql', 'utf8');
 
 test('AIOperations is integrated into Command Center as a dedicated tab', () => {
   assert.match(commandCenter, /import \{ AIOperationsScreen \} from '\.\/AIOperations'/);
@@ -36,9 +37,13 @@ test('server preserves completed alert history and only deduplicates open alerts
   assert.match(migration, /a\.created_at > now\(\) - make_interval\(hours => v_rule\.cooldown_hours\)/);
 });
 
-test('service worker identity is read from JWT, not SECURITY DEFINER current_user', () => {
-  assert.match(migration, /if auth\.role\(\)\s*=\s*'service_role' then/);
-  assert.doesNotMatch(migration, /if current_user = 'service_role'::name then/);
+test('service worker identity is read from the outer PostgreSQL role, not a spoofable JWT claim', () => {
+  assert.match(forward, /current_setting\('role',true\)/);
+  assert.match(forward, /session_user\)='service_role'/);
+  assert.doesNotMatch(forward, /if auth\.role\(\)\s*=\s*'service_role' then/);
+  assert.doesNotMatch(forward, /if current_user = 'service_role'::name then/);
+  assert.match(forward, /if p_dry_run is null then/);
+  assert.match(forward, /if p_source='ai' and p_requester is null then/);
 });
 
 test('run history rejects both updates and deletes, including service role', () => {

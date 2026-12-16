@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Permissions } from '../lib/permissions';
-import { dateAgo, intelCsv, METRIC_SETS, metricSuggestion, metricValue, qualityTone, QUALITY, RUN_QUALITY, validDates, type IntelHistory, type IntelRun } from '../lib/aiIntelligence';
+import { dateAgo, intelCsv, intelRouteMatchesScope, intelVehicleMatchesScope, METRIC_SETS, metricSuggestion, metricValue, qualityTone, QUALITY, RUN_QUALITY, validDates, type IntelHistory, type IntelRun } from '../lib/aiIntelligence';
 import './AIIntelligence.css';
 
 const fmt = (v?: string | null) => v ? new Date(v).toLocaleString('vi-VN') : '—';
@@ -90,8 +90,8 @@ export function AIIntelligenceScreen({ perms }: { perms?: Permissions | null }) 
       <label>Đến ngày<input type="date" value={to} onChange={(e) => setTo(e.target.value)} required /></label>
       {(tenantWide || branches.length > 0) && <label>Chi nhánh (không bắt buộc)<select value={branch} onChange={(e) => { setBranch(e.target.value); setOffice(''); setRoute(''); setVehicle(''); }}><option value="">Tất cả chi nhánh được cấp quyền</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
       {offices.length > 0 && <label>Phòng vé (không bắt buộc)<select value={office} onChange={(e) => { setOffice(e.target.value); setRoute(''); setVehicle(''); }}><option value="">Tất cả phòng vé được cấp quyền</option>{offices.filter((o) => !branch || o.branch_id === branch).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
-      <label>Tuyến (không bắt buộc)<select value={route} onChange={(e) => setRoute(e.target.value)}><option value="">Tất cả tuyến</option>{routes.filter((r) => !branch || r.branch_id === branch || r.branch_ids?.includes(branch) || !r.branch_id).filter((r) => !office || r.office_id === office || r.office_ids?.includes(office)).map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}</select></label>
-      <label>Xe (không bắt buộc)<select value={vehicle} onChange={(e) => setVehicle(e.target.value)}><option value="">Tất cả xe</option>{vehicles.filter((v) => !branch || v.branch_id === branch || !v.branch_id).filter((v) => !office || v.office_id === office).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
+      <label>Tuyến (không bắt buộc)<select value={route} onChange={(e) => setRoute(e.target.value)}><option value="">Tất cả tuyến</option>{routes.filter((r) => intelRouteMatchesScope(r, branch, office)).map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}</select></label>
+      <label>Xe (không bắt buộc)<select value={vehicle} onChange={(e) => setVehicle(e.target.value)}><option value="">Tất cả xe</option>{vehicles.filter((v) => intelVehicleMatchesScope(v, branch, office)).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
       <button className="btn primary" disabled={busy} type="submit">{busy ? 'Đang xử lý…' : 'Tính phân tích'}</button>
     </form>
     {error && <div className="tms-intel-empty is-error" role="alert">{error}</div>}

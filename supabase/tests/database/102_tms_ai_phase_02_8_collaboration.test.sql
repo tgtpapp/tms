@@ -363,6 +363,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","r
 select lives_ok(format($$ select public.ai_approval_decide(%L::uuid, true, 'Reviewed by admin') $$, current_setting('p28.approval_id')), 'Another authorized human approves the proposal');
 reset role;
 set local role service_role;
+select is((public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid,current_setting('p28.approval_task')::uuid,current_setting('p28.approval_token')::uuid,'{"reply":"Đề xuất, chưa thực hiện"}'::jsonb,true,'Xem xét đề xuất')->>'approval_id'),current_setting('p28.approval_id'),'Approved proposal replay is still idempotent');
 select set_config('p28.approval_child_token', (
   public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, current_setting('p28.approval_child')::uuid, 'p28-worker')->>'claim_token'
 ), true);
@@ -399,6 +400,12 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
 select lives_ok(format($$ select public.ai_collaboration_cancel(%L::uuid, 'Cancel pending approval') $$, current_setting('p28.expire_run')), 'Cancelling run is allowed while approval is pending');
 select is((select status from public.ai_approvals where id=current_setting('p28.expire_approval')::uuid), 'het_han', 'Run cancellation expires its pending approval');
+reset role;
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_succeed(%L::uuid,%L::uuid,%L::uuid,'{"reply":"Proposal pending"}',true,'Review proposal') $$,current_setting('p28.tenant_a'),current_setting('p28.expire_task'),current_setting('p28.expire_token')),'P0002',null,'Cancelled task cannot replay an expired approval as success');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
 select throws_ok(format($$ select public.ai_approval_decide(%L::uuid, true, 'Stale approval') $$, current_setting('p28.expire_approval')), 'P0002', null, 'Expired proposal cannot be approved after run cancellation');
 
@@ -417,6 +424,9 @@ select set_config('p28.ttl_approval',(public.ai_task_worker_succeed(current_sett
 select ok((select expires_at>now() and expires_at<=now()+interval '24 hours' from public.ai_approvals where id=current_setting('p28.ttl_approval')::uuid),'Proposal approval has a 24-hour TTL');
 reset role;
 update public.ai_approvals set expires_at=now()-interval '1 second' where id=current_setting('p28.ttl_approval')::uuid;
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_succeed(%L::uuid,%L::uuid,%L::uuid,'{"reply":"TTL"}',true,'TTL action') $$,current_setting('p28.tenant_a'),current_setting('p28.ttl_task'),current_setting('p28.ttl_token')),'P0002',null,'Expired pending approval cannot be replayed before lazy expiry');
+reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
 select lives_ok(format($$ select public.ai_approval_decide(%L::uuid,true,'Too late') $$,current_setting('p28.ttl_approval')),'Expired approval decision returns normally so expiry commits');
@@ -444,5 +454,21 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002b1","r
 select throws_ok(format($$ select public.ai_collaboration_get(%L::uuid) $$, current_setting('p28.run')), 'P0002', null, 'Cross-tenant run detail is denied');
 select is((select count(*)::int from public.ai_collaboration_runs), 0, 'RLS hides every Tenant A collaboration run from Tenant B');
 
+-- Rejected proposal must not be returned as an existing success.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
+select set_config('p28.reject_run',(public.ai_collaboration_create('Rejected replay',jsonb_build_array(jsonb_build_object('key','proposal','agent_id',current_setting('p28.dispatch_agent'),'title','Rejected replay','scope',jsonb_build_array('dispatch.assign'))),'p28-idem-reject',1)->>'run_id'),true);
+select set_config('p28.reject_task',(select task_id::text from public.ai_collaboration_tasks where run_id=current_setting('p28.reject_run')::uuid),true);
+reset role;
+set local role service_role;
+select set_config('p28.reject_token',(public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid,current_setting('p28.reject_task')::uuid,'p28-worker')->>'claim_token'),true);
+select public.ai_task_worker_start(current_setting('p28.tenant_a')::uuid,current_setting('p28.reject_task')::uuid,current_setting('p28.reject_token')::uuid);
+select set_config('p28.reject_approval',(public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid,current_setting('p28.reject_task')::uuid,current_setting('p28.reject_token')::uuid,'{"reply":"Rejected"}',true,'Reject action')->>'approval_id'),true);
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
+select lives_ok(format($$ select public.ai_approval_decide(%L::uuid,false,'Rejected') $$,current_setting('p28.reject_approval')),'A different human rejects proposal');
+reset role;
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_succeed(%L::uuid,%L::uuid,%L::uuid,'{"reply":"Rejected"}',true,'Reject action') $$,current_setting('p28.tenant_a'),current_setting('p28.reject_task'),current_setting('p28.reject_token')),'P0002',null,'Rejected proposal replay is not successful');
 select * from finish();
 rollback;

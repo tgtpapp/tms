@@ -1,6 +1,7 @@
 # TMS AI – Phase 03.0: Autonomous Operations
 
 Migration: `20261227140000_tms_ai_phase_03_0_autonomous.sql`
+Forward: `20261227154000_tms_ai_operations_service_guard.sql` (không sửa migration đã áp dụng).
 Kiểm thử: `supabase/tests/database/103_tms_ai_phase_03_0.test.sql`
 
 ## 1. Nguyên tắc
@@ -71,7 +72,7 @@ select count(*) from public.ai_ops_alerts;     -- 0
 select * from public.ai_ops_settings;          -- rỗng cho tới lần cấu hình đầu
 ```
 
-Giao diện gọi với `p_tenant = null` để DB tự lấy nhà xe từ JWT. RPC thủ công mặc định chạy thật (`p_dry_run = false`); chỉ truyền `true` khi muốn chạy thử, không tạo cảnh báo/lịch sử. `service_role` có thể chỉ định nhà xe hoạt động. Scheduler dùng `app.ai_ops_scheduler_tick()` nội bộ; không cho client hoặc `service_role` gọi trực tiếp.
+Giao diện gọi với `p_tenant = null` để DB tự lấy nhà xe từ JWT. RPC thủ công mặc định chạy thật (`p_dry_run = false`); chỉ truyền `true` khi muốn chạy thử, không tạo cảnh báo/lịch sử. Truyền `NULL` cho `p_dry_run` bị từ chối, không mặc định sang chạy thật. Vai `service_role` được xác minh từ vai PostgreSQL bên ngoài hàm, không từ JWT role claim; chỉ được chỉ định nhà xe hoạt động. Khi hành động tự động cần phê duyệt, chạy thủ công ghi đúng người yêu cầu; lịch AI không mạo danh người trong lịch sử và chỉ dùng người đã bật lịch làm người yêu cầu phê duyệt nếu có. Scheduler dùng `app.ai_ops_scheduler_tick()` nội bộ; không cho client hoặc `service_role` gọi trực tiếp.
 
 Lịch mặc định **tắt**; nếu người có `ai.ops.approve` bật thì mặc định **dry-run = true**, chu kỳ 60 phút (5–1.440), timeout 30 giây (5–300), tối đa 3 lần thử (1–5). Cấu hình cần `ai_ops_scheduler_config`; trạng thái nền qua `ai_ops_scheduler_status`. Nếu `pg_cron` đã có, migration đăng ký một dispatcher `*/5 * * * *`; nếu chưa có, không tự bật extension và giao diện báo rõ. Dừng khẩn cấp chặn lịch và chạy thủ công; retry dùng backoff 5/10/20… giây (trần 300); timeout được ghi riêng trong cấu hình và lịch sử, khóa advisory toàn cục + từng nhà xe, `SKIP LOCKED` và kiểm tra lại dừng khẩn cấp trong từng lượt.
 

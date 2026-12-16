@@ -87,6 +87,17 @@ select t.id, current_setting('t31.routes')::uuid, 'di', d::date,
   generate_series(current_date - 5, current_date - 1, interval '1 day') d
  where t.code = 'p31-a';
 reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select set_config('t31.zero_revenue',(public.ai_intel_run('doanh_thu',current_date-7,current_date)->>'run_id'),true);
+select is((select coverage from public.ai_intel_runs where id=current_setting('t31.zero_revenue')::uuid),0::numeric,'Trips without paid seats have zero revenue coverage');
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.zero_revenue')::uuid and metric='doanh_thu'),null::numeric,'Zero coverage is not reported as real zero revenue');
+select set_config('t31.zero_route',(public.ai_intel_run('hieu_qua_tuyen',current_date-7,current_date)->>'run_id'),true);
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.zero_route')::uuid and metric like 'tuyen_%'),null::numeric,'Route without paid seats has no average revenue');
+select set_config('t31.zero_demand',(public.ai_intel_run('nhu_cau_van_chuyen',current_date-7,current_date)->>'run_id'),true);
+select is((select coverage from public.ai_intel_runs where id=current_setting('t31.zero_demand')::uuid),0::numeric,'Demand coverage is zero when trips have no booked or paid seats');
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.zero_demand')::uuid and metric='nhu_cau_tong'),null::numeric,'No demand observations are not reported as zero passengers');
+reset role;
 
 -- Bán vé: 1 đơn + 1 ghế đã thu tiền cho 1 chuyến
 select set_config('t31.trip', (select id::text from public.trips limit 1), true);
@@ -100,7 +111,18 @@ select id, current_setting('t31.booking')::uuid, current_setting('t31.trip')::uu
        'A01', gen_random_uuid(), gen_random_uuid(), 0, 1, 250000, 'da_tt', now()
   from public.tenants where code = 'p31-a';
 reset role;
-
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select set_config('t31.no_cost',(public.ai_intel_run('tong_quan',current_date-7,current_date)->>'run_id'),true);
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.no_cost')::uuid and metric='lai_gop'),null::numeric,'Gross profit is unknown when repair cost has no source data');
+select is((select impact from public.ai_intel_factors where run_id=current_setting('t31.no_cost')::uuid and factor='chi_phi_tren_dau_xe'),null::numeric,'Cost per vehicle is unknown without repair items');
+reset role;
+set local role service_role;
+insert into public.repair_orders (tenant_id,code,vehicle_id,repaired_on,kind)
+select t.id,'PSX310001',v.id,current_date-2,'sua_chua' from public.tenants t join public.vehicles v on v.tenant_id=t.id and v.plate='51B-31001' where t.code='p31-a';
+insert into public.repair_items (tenant_id,order_id,seq,content,qty,unit_price)
+select r.tenant_id,r.id,1,'Thay phụ tùng',2,10000 from public.repair_orders r where r.code='PSX310001';
+reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 
@@ -129,6 +151,9 @@ select is(
   (select quality from public.ai_intel_metrics
     where run_id = current_setting('t31.r2')::uuid and metric = 'lai_gop'),
   'uoc_tinh', 'Lãi gộp gắn nhãn uoc_tinh (không có chi phí nhiên liệu/lương)');
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.r2')::uuid and metric='lai_gop'),230000::numeric,'Gross profit subtracts actual repair cost from paid revenue');
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.r2')::uuid and metric='chi_phi_sua_chua'),20000::numeric,'Repair cost is quantity times unit price');
+select ok((public.ai_intel_get(current_setting('t31.r1')::uuid)->>'conclusion') like 'KHÔNG KẾT LUẬN%','Reading a snapshot preserves the explicit no-conclusion message');
 select is(
   (select quality from public.ai_intel_metrics
     where run_id = current_setting('t31.r2')::uuid and metric = 'xe_sap_toi_moc_bao_duong'),
@@ -176,6 +201,10 @@ select cmp_ok(jsonb_array_length(public.ai_intel_history(5)), '>', 0,
   'Lịch sử lượt phân tích có dữ liệu');
 select throws_ok($$ select public.ai_intel_history(0) $$, '22023', null,
   'Giới hạn lịch sử ngoài khoảng bị từ chối');
+select throws_ok($$ select public.ai_intel_history(null) $$,'22023',null,'NULL history limit cannot disable pagination');
+select throws_ok($$ select public.ai_intel_run(null) $$,'22023',null,'NULL metric set is rejected');
+select throws_ok($$ select public.ai_intel_run('doanh_thu',null,current_date) $$,'22023',null,'NULL from date is rejected');
+select throws_ok($$ select public.ai_intel_run('doanh_thu',current_date,null) $$,'22023',null,'NULL to date is rejected');
 select throws_ok($$ select public.ai_intel_run('khong_ton_tai') $$, '22023', null,
   'Bộ chỉ số không hợp lệ bị từ chối');
 select throws_ok(
@@ -283,6 +312,9 @@ select is((public.ai_intel_scope_options()->>'tenant_wide')::boolean,false,'Offi
 select is(jsonb_array_length(public.ai_intel_scope_options()->'offices'),1,'Office user only sees assigned office');
 select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),1,'Office user sees assigned route');
 select is(jsonb_array_length(public.ai_intel_scope_options()->'vehicles'),1,'Office user sees assigned vehicle');
+select is(jsonb_array_length((select x->'branch_ids' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1)),0,'Office user cannot see sibling branch mapping IDs');
+select is(jsonb_array_length((select x->'office_ids' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1)),0,'Office user cannot see sibling office mapping IDs');
+select is((select x->>'branch_id' from jsonb_array_elements(public.ai_intel_scope_options()->'vehicles') x limit 1),null::text,'Office user does not see an unassigned branch scope on vehicle');
 select set_config('p31.office_run',(public.ai_intel_run('doanh_thu',current_date-2,current_date,jsonb_build_object('office_id','00000000-0000-0000-0000-0000000003d1'))->>'run_id'),true);
 select is((public.ai_intel_get(current_setting('p31.office_run')::uuid)->'scope'->>'office_id'),'00000000-0000-0000-0000-0000000003d1','Office run stores office scope');
 select throws_ok($$ select public.ai_intel_run('doanh_thu',current_date-2,current_date,jsonb_build_object('office_id','00000000-0000-0000-0000-0000000003d2')) $$,'42501',null,'Office user cannot explicitly access another office');
@@ -292,7 +324,24 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e2","r
 select is(jsonb_array_length(public.ai_intel_scope_options()->'branches'),1,'Branch user only sees assigned branch');
 select is(jsonb_array_length(public.ai_intel_scope_options()->'offices'),1,'Branch user sees only its offices');
 select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),1,'Branch user sees assigned route');
+select is(jsonb_array_length((select x->'branch_ids' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1)),0,'Branch user cannot see sibling branch mapping IDs');
+select is(jsonb_array_length((select x->'office_ids' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1)),0,'Branch user cannot see sibling office mapping IDs');
 select lives_ok(format($$ select public.ai_intel_get(%L::uuid) $$,current_setting('p31.office_run')),'Branch user can read office run inside assigned branch');
+reset role;
+update public.routes set branch_id='00000000-0000-0000-0000-0000000003c2',office_id='00000000-0000-0000-0000-0000000003d2' where id=current_setting('t31.routes')::uuid;
+insert into public.ai_intel_route_offices(tenant_id,route_id,office_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003d1');
+insert into public.ai_intel_route_branches(tenant_id,route_id,branch_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003c1');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e1","role":"authenticated"}';
+select is((select x->>'office_id' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1),null::text,'Office user cannot see sibling primary office on mapped route');
+select is((select x->'office_ids'->>0 from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1),'00000000-0000-0000-0000-0000000003d1','Office user sees only their own explicit route mapping');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e2","role":"authenticated"}';
+select is((select x->>'branch_id' from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1),null::text,'Branch user cannot see sibling primary branch on mapped route');
+select is((select x->'branch_ids'->>0 from jsonb_array_elements(public.ai_intel_scope_options()->'routes') x limit 1),'00000000-0000-0000-0000-0000000003c1','Branch user sees only their own explicit route mapping');
+reset role;
+update public.routes set branch_id='00000000-0000-0000-0000-0000000003c1',office_id='00000000-0000-0000-0000-0000000003d1' where id=current_setting('t31.routes')::uuid;
+delete from public.ai_intel_route_offices where route_id=current_setting('t31.routes')::uuid and office_id='00000000-0000-0000-0000-0000000003d1';
+delete from public.ai_intel_route_branches where route_id=current_setting('t31.routes')::uuid and branch_id='00000000-0000-0000-0000-0000000003c1';
 reset role;
 update public.routes set branch_id=null,office_id=null where id=current_setting('t31.routes')::uuid;
 insert into public.ai_intel_route_offices(tenant_id,route_id,office_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003d1') on conflict do nothing;
@@ -309,5 +358,21 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e1","role":"authenticated"}';
 select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),0,'Office user cannot see unmapped unassigned route');
 
+-- Forecast uses the business maintenance cycle and all recorded km for vehicles without maintenance.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select set_config('t31.forecast',(public.ai_intel_run('du_bao_bao_duong',current_date-7,current_date)->>'run_id'),true);
+select is((select basis->>'moc_km' from public.ai_intel_metrics where run_id=current_setting('t31.forecast')::uuid and metric='xe_sap_toi_moc_bao_duong'),'10000','Forecast defaults to the business maintenance cycle');
+select is((select value from public.ai_intel_metrics where run_id=current_setting('t31.forecast')::uuid and metric='xe_sap_toi_moc_bao_duong'),1::numeric,'Vehicle without maintenance uses recorded km to forecast within 30 days');
+reset role;
+insert into public.vehicle_km(tenant_id,vehicle_id,run_date,km) select t.id,v.id,current_date+1,4000 from public.tenants t join public.vehicles v on v.tenant_id=t.id and v.plate='51B-31001' where t.code='p31-a';
+select is((select can_bao_duong_km from app.ai_intel_du_bao_bao_duong((select id from public.tenants where code='p31-a'),90) where plate='51B-31001'),4000::numeric,'Future km is excluded from the maintenance baseline');
+select is((select km_binh_quan_ngay from app.ai_intel_du_bao_bao_duong((select id from public.tenants where code='p31-a'),90) where plate='51B-31001'),300::numeric,'Future km is excluded from the forecast average');
+insert into public.tenant_settings(tenant_id,key,value) values((select id from public.tenants where code='p31-a'),'bao_duong.chu_ky_km','5000'::jsonb) on conflict(tenant_id,key) do update set value=excluded.value;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select set_config('t31.config_forecast',(public.ai_intel_run('du_bao_bao_duong',current_date-7,current_date)->>'run_id'),true);
+select is((select basis->>'moc_km' from public.ai_intel_metrics where run_id=current_setting('t31.config_forecast')::uuid and metric='xe_sap_toi_moc_bao_duong'),'5000','Forecast records the configured maintenance cycle');
 select * from finish();
 rollback;

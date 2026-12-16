@@ -1,6 +1,7 @@
 # TMS AI – Phase 02.9: AI Knowledge Base
 
 Migration: `20261227130000_tms_ai_phase_02_9_knowledge.sql`
+Forward: `20261227153000_tms_ai_knowledge_atomic_index.sql` (không sửa migration đã áp dụng).
 Kiểm thử: `supabase/tests/database/102_tms_ai_phase_02_9.test.sql`
 
 ## 1. Phạm vi
@@ -39,6 +40,8 @@ migration không INSERT tài liệu nào, chỉ nạp danh mục phân loại (c
 
 `ai_kb_search(p_query, p_limit)` — full-text Postgres (`tsvector` + GIN), bỏ dấu tiếng Việt bằng hàm tất định `app.bo_dau()` ở cả chỉ mục và từ khóa truy vấn. Kết quả **chỉ gồm tài liệu người gọi đọc được** và luôn kèm `document_id`, `title`, `trust`, `version` để dẫn nguồn.
 
+Khi xuất bản tài liệu chỉ có nội dung người nhập, máy chủ tự lập chỉ mục từ chính nội dung đó (không dùng AI); đoạn do người soạn đã có vẫn được giữ. Sửa nội dung làm mới chỉ mục tự lập; đoạn do người soạn khác nội dung vẫn giữ nguyên. Không cho xóa nội dung tài liệu hiệu lực nếu đó là nguồn duy nhất; nháp xóa nội dung sẽ hủy kích hoạt chỉ mục tự lập cũ, không xuất bản được dữ liệu cũ.
+
 **Tìm kiếm ngữ nghĩa (vector) CHƯA bật** — repository chưa có `pgvector`, chưa có pipeline sinh embedding. Ghi rõ là phần chưa hoàn thành, không giả lập.
 
 ## 6. RPC
@@ -48,6 +51,7 @@ migration không INSERT tài liệu nào, chỉ nạp danh mục phân loại (c
 | `ai_kb_search(text, int)` | `ai.kb.read` | Ghi nhật ký `tim_kiem` |
 | `ai_kb_document_create(...)` | `ai.kb.edit` | Mã trùng → tự tăng phiên bản |
 | `ai_kb_document_update(...)` | `ai.kb.edit` | Không sửa được tài liệu đã lưu trữ |
+| `ai_kb_document_save(...)` | `ai.kb.edit` | Giao diện dùng một RPC cho tạo/sửa, phạm vi và chỉ mục; lỗi rollback toàn bộ. `p_scope_set=true` cho phép xóa quyền/chi nhánh đã đặt |
 | `ai_kb_document_publish(uuid)` | `ai.kb.edit` | Đẩy phiên bản cũ cùng mã sang lưu trữ |
 | `ai_kb_document_archive(uuid, text)` | `ai.kb.edit` | |
 | `ai_kb_chunk_add(uuid, int, text, text)` | `ai.kb.edit` | Người nhập, không phải AI tự sinh |

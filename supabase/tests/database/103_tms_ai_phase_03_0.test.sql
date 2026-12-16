@@ -411,6 +411,10 @@ select is((public.ai_ops_settings_get()->>'scheduler_dry_run'), 'true', 'Schedul
 select ok(jsonb_typeof(public.ai_ops_scheduler_status()->'available')='boolean' and jsonb_typeof(public.ai_ops_scheduler_status()->'pg_cron')='boolean', 'Scheduler status exposes deployment availability');
 select ok(not has_function_privilege('authenticated','app.ai_ops_scheduler_tick()','EXECUTE') and not has_function_privilege('service_role','app.ai_ops_scheduler_tick()','EXECUTE') and not has_function_privilege('authenticated','app.ai_ops_run_internal(uuid,boolean,text,uuid)','EXECUTE'), 'Private scheduler and internal run cannot be called from browser or service role');
 select throws_ok(format($$ select public.ai_ops_run(%L::uuid, true) $$,current_setting('t30.tenant_b')), '42501', null, 'Public run cannot impersonate another tenant');
+select throws_ok($$ select public.ai_ops_run(null,null) $$,'22023',null,'NULL dry-run is rejected instead of running for real');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"service_role"}';
+select throws_ok(format($$ select public.ai_ops_run(%L::uuid,true) $$,current_setting('t30.tenant_b')),'42501',null,'Spoofed service JWT cannot bypass the outer authenticated role');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok($$ select public.ai_ops_scheduler_config(true,true,1,30,3) $$, '22023', null, 'Invalid scheduler interval is rejected');
 select throws_ok($$ select public.ai_ops_scheduler_config(true,true,60,2,3) $$, '22023', null, 'Invalid scheduler timeout is rejected');
 select throws_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,6) $$, '22023', null, 'Invalid scheduler attempts is rejected');
@@ -436,6 +440,29 @@ select is((app.ai_ops_scheduler_tick()->>'skipped'), 'no_due_tenants', 'The next
 update public.ai_ops_settings set scheduler_next_run_at=now()-interval '1 minute',scheduler_attempts=3 where tenant_id=(select id from public.tenants where code='p30-a');
 select is((app.ai_ops_scheduler_tick()->>'ran')::int, 1, 'Capped attempts reset before a new due tick');
 select is((select scheduler_attempts from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')), 0, 'A fresh successful tick clears capped attempts');
+-- Manual and service runs keep distinct requester attribution; only scheduler/AI falls back to its approver.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
+select lives_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,3) $$,'Admin configures scheduler as a distinct approver');
+reset role;
+update public.ai_ops_alerts set status='da_xu_ly',created_at=now()-interval '25 hours' where tenant_id=(select id from public.tenants where code='p30-a') and rule_id=(select id from public.ai_ops_rules where code='bao_duong_xe');
+select set_config('t30.prior_approvals',(select coalesce(jsonb_agg(id),'[]')::text from public.ai_approvals where tenant_id=(select id from public.tenants where code='p30-a')),true);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.ai_ops_run(null,false) $$,'Owner manually runs with auto action enabled');
+select ok(exists(select 1 from public.ai_approvals a where a.tenant_id=(select id from public.tenants where code='p30-a') and not (current_setting('t30.prior_approvals')::jsonb ? a.id::text) and a.requested_by='00000000-0000-0000-0000-0000000000b1'),'Manual action records the human requester, not scheduler approver');
+select set_config('t30.manual_approval',(select a.id::text from public.ai_approvals a where a.tenant_id=(select id from public.tenants where code='p30-a') and not (current_setting('t30.prior_approvals')::jsonb ? a.id::text) limit 1),true);
+select throws_ok(format($$ select public.ai_approval_decide(%L::uuid,true,'Self') $$,current_setting('t30.manual_approval')),'42501',null,'Manual requester cannot approve their own auto action');
+reset role;
+update public.ai_ops_alerts set status='da_xu_ly',created_at=now()-interval '25 hours' where tenant_id=(select id from public.tenants where code='p30-a') and rule_id=(select id from public.ai_ops_rules where code='bao_duong_xe');
+select set_config('t30.prior_approvals',(select coalesce(jsonb_agg(id),'[]')::text from public.ai_approvals where tenant_id=(select id from public.tenants where code='p30-a')),true);
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select lives_ok(format($$ select public.ai_ops_run(%L::uuid,false) $$,(select id from public.tenants where code='p30-a')),'Service role can run real monitoring for an explicit tenant');
+select ok(exists(select 1 from public.ai_approvals a where a.tenant_id=(select id from public.tenants where code='p30-a') and not (current_setting('t30.prior_approvals')::jsonb ? a.id::text) and a.requested_by='00000000-0000-0000-0000-0000000000b3'),'AI action falls back to the scheduler approver');
+select ok(exists(select 1 from public.ai_ops_runs r where r.tenant_id=(select id from public.tenants where code='p30-a') and r.source='ai' and r.triggered_by is null),'AI run audit does not impersonate its human approver');
+select throws_ok($$ select public.ai_ops_run(null,true) $$,'22023',null,'Service role must explicitly name a tenant');
+reset role;
 -- Simulate the exact PostgreSQL timeout SQLSTATE without sleeping; verify retry and history.
 update public.ai_ops_settings set scheduler_next_run_at=now()-interval '1 minute',scheduler_attempts=0 where tenant_id=(select id from public.tenants where code='p30-a');
 create or replace function app.ai_ops_run_internal(p_tenant uuid,p_dry_run boolean,p_source text,p_requester uuid) returns jsonb language plpgsql security definer set search_path='' as $$ begin raise exception 'simulated scheduler timeout' using errcode='57014'; end $$;

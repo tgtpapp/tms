@@ -92,30 +92,17 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     if (!editor || !editorEditable) return;
     const d = editor;
     if (!d.content.trim()) { setError('Nhập nội dung tài liệu trước khi lưu.'); return; }
+    if (d.content.length > 200000) { setError('Nội dung tài liệu tối đa 200.000 ký tự.'); return; }
     setBusy(true); setError('');
-    let docId = d.id;
-    let err: { message: string } | null = null;
-    if (docId) {
-      const r = await supabase.rpc('ai_kb_document_update', {
-        p_document: docId, p_title: d.title.trim(), p_content: d.content,
-        p_files: d.files, p_permission: d.permission || null, p_trust: d.trust,
-      });
-      err = r.error;
-    } else {
-      const r = await supabase.rpc('ai_kb_document_create', {
-        p_code: d.code.trim().toLowerCase(), p_title: d.title.trim(), p_category: d.category,
-        p_trust: d.trust, p_permission: d.permission || null, p_branch: d.branch || null, p_content: d.content, p_files: d.files,
-      });
-      err = r.error;
-      if (!err && r.data && typeof r.data.id === 'string') { docId = r.data.id; setEditor((old) => old ? { ...old, id: docId } : old); }
-    }
-    if (!err && docId) {
-      const scope = await supabase.rpc('ai_kb_document_scope', { p_document: docId, p_permission: d.permission || null, p_branch: d.branch || null });
-      err = scope.error;
-      if (!err) { const chunk = await supabase.rpc('ai_kb_document_chunks_replace', { p_document: docId, p_chunks: splitKnowledgeContent(d.content).map((body) => ({ heading: d.title.trim(), body })) }); err = chunk.error; }
-    }
+    const { data, error: err } = await supabase.rpc('ai_kb_document_save', {
+      p_document: d.id ?? null, p_code: d.code.trim().toLowerCase(), p_title: d.title.trim(), p_category: d.category,
+      p_trust: d.trust, p_permission: d.permission || null, p_branch: d.branch || null, p_content: d.content, p_files: d.files,
+      p_chunks: splitKnowledgeContent(d.content).map((body) => ({ heading: d.title.trim(), body })),
+      p_scope_set: true,
+    });
     setBusy(false);
     if (err) { setError(err.message); return; }
+    if (!data || typeof data.id !== 'string') { setError('Máy chủ chưa xác nhận lưu tài liệu.'); return; }
     draft.clear(); setEditor(null); await load();
   }
 

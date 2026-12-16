@@ -6,6 +6,7 @@ This phase adds a tenant-scoped collaboration DAG over the existing AI Workforce
 
 - Migration: `20261227120000_tms_ai_phase_02_8_collaboration.sql`
 - Forward Worker handoff fix: `20261227151000_tms_ai_worker_handoff_service.sql` (does not rewrite applied migrations)
+- Forward completion replay guard: `20261227152000_tms_ai_worker_completion_replay.sql` (does not rewrite applied migrations)
 - Database tests: `supabase/tests/database/102_tms_ai_phase_02_8_collaboration.test.sql`
 - Existing execution path: `supabase/functions/ai-task-worker/index.ts`
 - Existing task queue and leases: `public.ai_tasks` and the Phase 02.6 worker RPCs.
@@ -93,7 +94,7 @@ The Phase 02.8 replacement for `ai_task_worker_claim` adds only orchestration ga
 
 `ai_task_worker_start` checks run cancellation/deadline and dependency success again before transitioning the task to running. A failed/cancelled prerequisite cancels direct dependants; task triggers propagate this down the DAG. Existing 02.6 lease synchronization invalidates claim tokens on cancellation.
 
-A proposal approval has a 24-hour expiry. Approval of a proposal completes the task; approval of an action queues it for the existing worker; rejection cancels it. Expired decisions are recorded as `het_han` with no human decision, and a stale decision cannot be reused. A task failure does not cause a false successful run. The run becomes `partial` if at least one child succeeded and at least one child failed/cancelled; it becomes `failed` if no child succeeded. A pending approval places the run in `waiting_approval`. Approval decisions are made only through the existing human approval RPC.
+A proposal approval has a 24-hour expiry. Approval of a proposal completes the task; approval of an action queues it for the existing worker; rejection cancels it. Expired decisions are recorded as `het_han` with no human decision, and a stale decision cannot be reused. Worker completion replay returns the existing proposal only while the task is waiting and its approval is pending and unexpired, or while the task succeeded and the approval was granted; cancelled tasks and rejected/expired approvals are never replayed as success. A task failure does not cause a false successful run. The run becomes `partial` if at least one child succeeded and at least one child failed/cancelled; it becomes `failed` if no child succeeded. A pending approval places the run in `waiting_approval`. Approval decisions are made only through the existing human approval RPC.
 
 ## Security and governance
 

@@ -331,17 +331,56 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           Vé bán sẽ tự gửi lên khi có mạng.</p>
       )}
       {mine.length > 0 && <QueuePanel list={mine} online={online} onSync={() => void sync()} />}
-      {/* Thanh tìm kiếm toàn cục: MỘT khối — ô tìm kiếm (trái) + Ô chọn/Thẻ tuyến, Bán vé/Gửi hàng, Cấu hình (phải) */}
+      {/* Thanh tìm kiếm toàn cục: MỘT khối — ô tìm kiếm (trái) + Ô chọn/Thẻ tuyến, Bán vé/Gửi hàng, ⚙ Cấu hình (phải) */}
       <div className="gs-bar">
-        <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-          <input type="search" autoComplete="off" value={finding}
-                 onChange={(e) => { setFinding(e.target.value); setGsOpen(true); }}
-                 onFocus={() => setGsOpen(true)}
-                 onKeyDown={(e) => { if (e.key === 'Escape') setGsOpen(false); }}
-                 aria-label={mode === 'gui' ? 'Tìm hàng' : 'Tìm vé'}
-                 placeholder={mode === 'gui' ? 'Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…' : 'Tìm vé theo số điện thoại, tên khách, mã vé…'} />
-          {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => { setFinding(''); setGsOpen(false); }}>✕</button>}
-        </label>
+        <div className="gs-find">
+          <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+            <input type="search" autoComplete="off" value={finding}
+                   onChange={(e) => { setFinding(e.target.value); setGsOpen(true); }}
+                   onFocus={() => setGsOpen(true)}
+                   onKeyDown={(e) => { if (e.key === 'Escape') setGsOpen(false); }}
+                   aria-label={mode === 'gui' ? 'Tìm hàng' : 'Tìm vé'}
+                   placeholder={mode === 'gui' ? 'Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…' : 'Tìm vé theo số điện thoại, tên khách, mã vé…'} />
+            {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => { setFinding(''); setGsOpen(false); }}>✕</button>}
+          </label>
+          {/* Kết quả: dropdown nổi neo mép trái ô tìm kiếm — KHÔNG che/ẩn màn hình làm việc bên dưới */}
+          {gsOpen && (
+            <div className="gs-pop">
+              <div className="gs-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
+                {enabledTabs.map((k) => (
+                  <button key={k} type="button" role="tab" aria-selected={gsTab === k} className={gsTab === k ? 'on' : ''}
+                          onClick={() => setGsTab(k)}>{GS_MODE_LABEL[k]}</button>
+                ))}
+              </div>
+              {enabledTabs.length === 0 && <p className="muted small">Tất cả chế độ tìm kiếm đang tắt. Bấm <b>⚙ Cấu hình</b> trên thanh công cụ để bật lại.</p>}
+              {gsTab === 've' && gsModes.ve && (
+                <TicketSearch q={finding} routes={routes} stopName={stopName}
+                              onPick={(x) => {
+                                setFinding(''); setGsOpen(false);
+                                if (x.status === 'huy' || x.status === 'het_han') { setDead(x); return; }
+                                setMode('ve');
+                                setDay(x.service_date); setRf(`${x.route_id}|${x.direction}`); setTripId(x.trip_id); setFocus(x.id);
+                              }} />
+              )}
+              {gsTab === 'hang' && gsModes.hang && (
+                <ParcelSearch q={finding} stopName={stopName}
+                              onPick={(x) => {
+                                setFinding(''); setGsOpen(false);
+                                setMode('gui');
+                                setDay(x.service_date); setParcelFocus(x.id);
+                              }} />
+              )}
+              {gsTab === 'chuyen' && gsModes.chuyen && (
+                <TripSearch q={finding} day={day} trips={trips} plates={plates} routes={routes}
+                            counts={counts} sellable={sellable} onPick={(t) => { setFinding(''); setGsOpen(false); pickTrip(t.id); }} />
+              )}
+              {/* Link mở cấu hình gọn trong góc dưới cùng hộp dropdown (nút ⚙ trên thanh công cụ cũng mở được) */}
+              <div className="gs-foot">
+                <button type="button" className="gs-cfg-link" onClick={() => { setGsOpen(false); setCfgOpen(true); }}>⚙ Cấu hình</button>
+              </div>
+            </div>
+          )}
+        </div>
         <div className="gs-ctl">
           <RouteViewToggle view={rview} onChange={setRview} />
           {seeVe && canGui && (
@@ -353,42 +392,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           <button type="button" className="btn gs-gear" aria-label="Cấu hình thanh tìm kiếm" title="Cấu hình thanh tìm kiếm"
                   onClick={() => { setGsOpen(false); setCfgOpen(true); }}>⚙</button>
         </div>
-        {/* Kết quả: dropdown nổi dưới ô tìm kiếm — KHÔNG che/ẩn màn hình làm việc bên dưới */}
-        {gsOpen && (
-          <div className="gs-pop">
-            <div className="gs-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
-              {enabledTabs.map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={gsTab === k} className={gsTab === k ? 'on' : ''}
-                        onClick={() => setGsTab(k)}>{GS_MODE_LABEL[k]}</button>
-              ))}
-            </div>
-            {enabledTabs.length === 0 && <p className="muted small">Tất cả chế độ tìm kiếm đang tắt. Bấm <b>Tùy chỉnh</b> để bật lại.</p>}
-            {gsTab === 've' && gsModes.ve && (
-              <TicketSearch q={finding} routes={routes} stopName={stopName}
-                            onPick={(x) => {
-                              setFinding(''); setGsOpen(false);
-                              if (x.status === 'huy' || x.status === 'het_han') { setDead(x); return; }
-                              setMode('ve');
-                              setDay(x.service_date); setRf(`${x.route_id}|${x.direction}`); setTripId(x.trip_id); setFocus(x.id);
-                            }} />
-            )}
-            {gsTab === 'hang' && gsModes.hang && (
-              <ParcelSearch q={finding} stopName={stopName}
-                            onPick={(x) => {
-                              setFinding(''); setGsOpen(false);
-                              setMode('gui');
-                              setDay(x.service_date); setParcelFocus(x.id);
-                            }} />
-            )}
-            {gsTab === 'chuyen' && gsModes.chuyen && (
-              <TripSearch q={finding} day={day} trips={trips} plates={plates} routes={routes}
-                          counts={counts} sellable={sellable} onPick={(t) => { setFinding(''); setGsOpen(false); pickTrip(t.id); }} />
-            )}
-            <div className="gs-foot">
-              <button type="button" className="btn small link" onClick={() => { setGsOpen(false); setCfgOpen(true); }}>Tùy chỉnh</button>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="sell-routes">

@@ -46,6 +46,244 @@ function fmtCompactMoney(v: number): string {
   return v.toLocaleString('vi-VN');
 }
 
+/** Bảng màu phối sáng 2.5D cho từng biến thể xe khách trên màn Tổng quan. */
+type BusVariant = 'teal-card' | 'emerald-fleet' | 'blue-chart';
+
+const BUS_PALETTES: Record<BusVariant, {
+  roofA: string; roofB: string;
+  sideA: string; sideB: string;
+  frontA: string; frontB: string;
+  stripe: string; stripeHi: string;
+  acTop: string; acSide: string;
+  led: string; outline: string; shadow: string;
+  rimHighlight: string; wheelOuter: string;
+}> = {
+  'teal-card': {
+    roofA: '#ffffff', roofB: '#e6fffa',
+    sideA: '#ffffff', sideB: '#d8e8f8',
+    frontA: '#eef4fa', frontB: '#b9cce0',
+    stripe: '#0f766e', stripeHi: '#fbbf24',
+    acTop: '#f8fafc', acSide: '#cbd5e1',
+    led: '#fde047', outline: 'rgba(15, 23, 42, .20)', shadow: '#042f2e',
+    rimHighlight: '#ffffff', wheelOuter: '#0f172a',
+  },
+  'emerald-fleet': {
+    roofA: '#34d399', roofB: '#059669',
+    sideA: '#f8fafc', sideB: '#d6e3ee',
+    frontA: '#e2ecf4', frontB: '#9fb4c8',
+    stripe: '#059669', stripeHi: '#34d399',
+    acTop: '#ecfdf5', acSide: '#6ee7b7',
+    led: '#fde047', outline: 'rgba(6, 78, 59, .30)', shadow: '#064e3b',
+    rimHighlight: '#ffffff', wheelOuter: '#1e293b',
+  },
+  'blue-chart': {
+    roofA: '#60a5fa', roofB: '#2563eb',
+    sideA: '#f8fafc', sideB: '#dbeafe',
+    frontA: '#e0ecff', frontB: '#a5bfe4',
+    stripe: '#1d4ed8', stripeHi: '#38bdf8',
+    acTop: '#eff6ff', acSide: '#93c5fd',
+    led: '#fde68a', outline: 'rgba(30, 58, 138, .28)', shadow: '#0f172a',
+    rimHighlight: '#ffffff', wheelOuter: '#1e293b',
+  },
+};
+
+/**
+ * Minh họa xe khách 2.5D/3D góc 3/4 sắc nét bằng SVG nội tuyến:
+ * phân mảng nóc/hông/mũi, điều hòa nóc, cửa sổ + kính lái phản quang,
+ * dải sọc thân xe, gương chiếu hậu, đèn pha LED, lốp/mâm 3D và bóng đổ mềm.
+ */
+function BusArt25D({ variant }: { variant: BusVariant }) {
+  const uid = useId().replace(/:/g, '');
+  const p = BUS_PALETTES[variant];
+  return (
+    <svg
+      className={`tms-db-art tms-db-art-bus tms-db-bus-${variant}`}
+      viewBox="0 0 80 58"
+      shapeRendering="geometricPrecision"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={`${uid}sh`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={p.shadow} stopOpacity=".38" />
+          <stop offset="65%" stopColor={p.shadow} stopOpacity=".16" />
+          <stop offset="100%" stopColor={p.shadow} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`${uid}roof`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={p.roofA} />
+          <stop offset="100%" stopColor={p.roofB} />
+        </linearGradient>
+        <linearGradient id={`${uid}side`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={p.sideA} />
+          <stop offset="100%" stopColor={p.sideB} />
+        </linearGradient>
+        <linearGradient id={`${uid}front`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={p.frontA} />
+          <stop offset="100%" stopColor={p.frontB} />
+        </linearGradient>
+        <linearGradient id={`${uid}glass`} x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stopColor="#0f2942" />
+          <stop offset="48%" stopColor="#1d4ed8" />
+          <stop offset="100%" stopColor="#38bdf8" />
+        </linearGradient>
+        <linearGradient id={`${uid}glassFront`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#0f172a" />
+          <stop offset="52%" stopColor="#1e40af" />
+          <stop offset="100%" stopColor="#60a5fa" />
+        </linearGradient>
+        <linearGradient id={`${uid}tire`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#475569" />
+          <stop offset="45%" stopColor="#1e293b" />
+          <stop offset="100%" stopColor={p.wheelOuter} />
+        </linearGradient>
+        <linearGradient id={`${uid}rim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#f8fafc" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </linearGradient>
+        <linearGradient id={`${uid}lamp`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+        <clipPath id={`${uid}clipSide`}>
+          <path d="M12.2 18.2Q12.2 17.3 13.1 17.6L38.6 27Q39.4 27.3 39.4 28.2V35.5Q39.4 36.3 38.6 36L13.1 26.6Q12.2 26.3 12.2 25.4Z" />
+        </clipPath>
+        <clipPath id={`${uid}clipDoor`}>
+          <path d="M40.7 27.8L45.4 29.5V44.2L40.7 42.5Z" />
+        </clipPath>
+        <clipPath id={`${uid}clipFront`}>
+          <path d="M49.7 30.2L65.7 22.6Q66.7 22.1 66.7 23.2V30.1Q66.7 31.2 65.7 31.7L49.7 39.3Q48.7 39.8 48.7 38.7V31.8Q48.7 30.7 49.7 30.2Z" />
+        </clipPath>
+      </defs>
+
+      {/* Bóng đổ mềm tiếp đất */}
+      <g transform="rotate(19 40 46)">
+        <ellipse cx="40" cy="46.5" rx="33" ry="7.8" fill={`url(#${uid}sh)`} />
+      </g>
+
+      {/* Bánh trước bên phải lấp ló dưới gầm mũi */}
+      <ellipse cx="62.2" cy="42.1" rx="3.4" ry="4.1" fill={`url(#${uid}tire)`} stroke="#64748b" strokeWidth=".45" />
+
+      {/* Gương chiếu hậu bên phải (xa, gọn sát trụ kính) */}
+      <path d="M67.8 24.4l2.7-1.1c.6-.2 1.2.2 1.2.8v2.5c0 .5-.3.9-.8 1.1l-1.9.7-.4-.9 1.2-.5v-1.7l-1.6.6z" fill="#1e293b" stroke="#64748b" strokeWidth=".3" />
+
+      {/* Thân xe mặt hông (sáng) */}
+      <path
+        d="M10 18.2Q10 15.1 13 13.7L30.2 5.6L67.6 19.3Q68.4 19.6 68.4 20.5V37.6Q68.4 39.2 66.9 39.9L49.4 48.2Q47.9 48.9 46.2 48.3L11.8 35.6Q10 34.9 10 33Z"
+        fill={`url(#${uid}side)`}
+        stroke={p.outline}
+        strokeWidth=".95"
+        strokeLinejoin="round"
+      />
+
+      {/* Mặt trước mũi xe (tối hơn 1 nấc tạo chiều sâu 3D) */}
+      <path
+        d="M47.6 29.2L66.8 20.1Q68.4 19.4 68.4 21.1V37.4Q68.4 39.1 66.8 39.8L49.5 48.1Q47.6 49 47.6 47Z"
+        fill={`url(#${uid}front)`}
+        stroke={p.outline}
+        strokeWidth=".85"
+        strokeLinejoin="round"
+      />
+
+      {/* Nóc xe sáng nhất */}
+      <path
+        d="M10.8 15.4Q11.5 14 13.4 13.1L29.6 5.5Q31.4 4.7 33.4 5.4L66.7 17.7Q68.6 18.4 67.4 19.8L49.2 28.6Q47.5 29.4 45.6 28.7L11.8 16.3Q10.6 15.9 10.8 15.4Z"
+        fill={`url(#${uid}roof)`}
+        stroke={p.outline}
+        strokeWidth=".75"
+        strokeLinejoin="round"
+      />
+
+      {/* Cục điều hòa trên nóc xe (isometric) */}
+      <path d="M27.6 11.4l7.4-3.4c.7-.3 1.5-.3 2.2 0l10.6 3.9c.7.2.7.9 0 1.2l-7.2 3.3c-.7.3-1.5.3-2.2 0l-10.8-4c-.7-.2-.7-.8 0-1Z" fill={p.acSide} opacity=".92" />
+      <path d="M28.2 9.9l7.1-3.3c.7-.3 1.5-.3 2.2 0l10.1 3.7c.7.3.7 1 0 1.3l-7.1 3.2c-.7.3-1.5.3-2.2 0l-10.1-3.7c-.6-.2-.6-.9 0-1.2Z" fill={p.acTop} stroke={p.outline} strokeWidth=".55" />
+      <path d="M35.5 9.8l4.8 1.8M33.2 10.9l4.8 1.8" stroke="#64748b" strokeWidth=".8" strokeLinecap="round" opacity=".6" />
+
+      {/* Dải sọc thương hiệu bên hông + vạch nhấn */}
+      <path d="M10.2 29.2L47.5 42.9V45.4L10.2 31.7Z" fill={p.stripe} />
+      <path d="M10.2 27.6L47.5 41.3V42.4L10.2 28.7Z" fill={p.stripeHi} opacity=".95" />
+
+      {/* Nẹp tối gầm xe hông */}
+      <path d="M10 33.4L47.5 47.1V48.5Q46.8 48.6 46 48.3L11.5 35.5Q10.1 35 10 33.4Z" fill="#334155" opacity=".75" />
+
+      {/* Dải cửa sổ kính hông sáng bóng (3 ô hành khách gọn gàng + phản quang cắt gọn) */}
+      <g clipPath={`url(#${uid}clipSide)`}>
+        <path
+          d="M12.2 18.2Q12.2 17.3 13.1 17.6L38.6 27Q39.4 27.3 39.4 28.2V35.5Q39.4 36.3 38.6 36L13.1 26.6Q12.2 26.3 12.2 25.4Z"
+          fill={`url(#${uid}glass)`}
+        />
+        <path d="M14.6 16.5l3.5 1.3-3.1 10.5-3.4-1.3z" fill="#e0f2fe" opacity=".48" />
+        <path d="M23.2 19.6l3.6 1.3-3.1 10.8-3.4-1.2z" fill="#bae6fd" opacity=".44" />
+        <path d="M32.1 22.9l3.3 1.2-2.9 10.6-3.1-1.1z" fill="#e0f2fe" opacity=".42" />
+        <path d="M21 20v10M30.1 23.4v10" stroke="#0f172a" strokeWidth="1.35" opacity=".84" />
+      </g>
+      <path
+        d="M12.2 18.2Q12.2 17.3 13.1 17.6L38.6 27Q39.4 27.3 39.4 28.2V35.5Q39.4 36.3 38.6 36L13.1 26.6Q12.2 26.3 12.2 25.4Z"
+        fill="none"
+        stroke="#0f172a"
+        strokeWidth=".65"
+      />
+
+      {/* Cửa lên xuống hành khách phía trước kéo dài xuống thấp */}
+      <g clipPath={`url(#${uid}clipDoor)`}>
+        <path d="M40.7 27.8L45.4 29.5V44.2L40.7 42.5Z" fill={`url(#${uid}glass)`} />
+        <path d="M41.3 27.4l2.3.8-1.9 9.5-1.9-.7z" fill="#e0f2fe" opacity=".44" />
+        <path d="M40.9 36.2l4.2 1.5" stroke={p.sideA} strokeWidth=".95" opacity=".9" />
+        <path d="M44.3 38.6v2.1" stroke="#e2e8f0" strokeWidth=".65" strokeLinecap="round" opacity=".85" />
+      </g>
+      <path d="M40.7 27.8L45.4 29.5V44.2L40.7 42.5Z" fill="none" stroke="#0f172a" strokeWidth=".65" strokeLinejoin="round" />
+
+      {/* Kính lái trước rộng & cong + bảng LED tuyến */}
+      <g clipPath={`url(#${uid}clipFront)`}>
+        <path
+          d="M49.7 30.2L65.7 22.6Q66.7 22.1 66.7 23.2V30.1Q66.7 31.2 65.7 31.7L49.7 39.3Q48.7 39.8 48.7 38.7V31.8Q48.7 30.7 49.7 30.2Z"
+          fill={`url(#${uid}glassFront)`}
+        />
+        <path d="M51.1 28.4l6.2-3-4.1 13.5-3.8 1.8z" fill="#e0f2fe" opacity=".50" />
+        <path d="M59.4 24.4l2.8-1.3-3.5 12.8-2.4 1.1z" fill="#bae6fd" opacity=".35" />
+        <path d="M53.4 28.5l8.4-4v1.7l-8.4 4z" fill={p.led} opacity=".95" />
+        <path d="M51.4 37.8l4.5-3.5M58.6 34.4l4.5-3.5" stroke="#0f172a" strokeWidth=".85" strokeLinecap="round" opacity=".82" />
+      </g>
+      <path
+        d="M49.7 30.2L65.7 22.6Q66.7 22.1 66.7 23.2V30.1Q66.7 31.2 65.7 31.7L49.7 39.3Q48.7 39.8 48.7 38.7V31.8Q48.7 30.7 49.7 30.2Z"
+        fill="none"
+        stroke="#0f172a"
+        strokeWidth=".7"
+      />
+
+      {/* Dải nhấn ngang mặt trước + lưới tản nhiệt + đèn pha LED */}
+      <path d="M48.4 40.9L67.6 31.7V33.4L48.4 42.6Z" fill={p.stripe} opacity=".92" />
+      <path d="M54.1 39.9L62.2 36V38.3L54.1 42.2Z" fill="#1e293b" opacity=".84" />
+      <path d="M55.2 40.6l5.8-2.8M55.2 41.5l5.8-2.8" stroke="#94a3b8" strokeWidth=".55" strokeLinecap="round" />
+      {/* Cản trước đậm + biển số nhỏ */}
+      <path d="M47.8 45.2L68.2 35.4V37.6Q68.2 39.1 66.8 39.8L49.5 48.1Q47.8 48.9 47.8 47.2Z" fill="#334155" opacity=".86" />
+      <path d="M56.2 43.1l4.2-2v1.6l-4.2 2z" fill="#f8fafc" opacity=".95" />
+      {/* Đèn pha trước trái/phải */}
+      <path d="M49.1 41.9l3.9-1.9v2.1l-3.9 1.9z" fill={`url(#${uid}lamp)`} stroke="#92400e" strokeWidth=".45" />
+      <path d="M63.1 35.2l3.9-1.9v2.1l-3.9 1.9z" fill={`url(#${uid}lamp)`} stroke="#92400e" strokeWidth=".45" />
+      {/* Đèn hậu đỏ nhỏ ở đuôi xe */}
+      <path d="M10.4 30.2l2.1.8v1.6l-2.1-.8z" fill="#ef4444" stroke="#7f1d1d" strokeWidth=".35" />
+
+      {/* Gương chiếu hậu bên trái (gần, gọn sát góc trụ kính) */}
+      <path d="M47.8 31.1l-2.6-.9c-.5-.2-.9.1-.9.6v2.8c0 .4.2.8.6 1l1.2.5.4-.9-.9-.4v-1.9l1.9.7z" fill="#0f172a" stroke="#cbd5e1" strokeWidth=".25" opacity=".94" />
+
+      {/* Đường bắt sáng cạnh khối 3D (specular bevel) */}
+      <path d="M11.6 15.8L46.4 28.6Q47.6 29 48.8 28.5L67 19.7" fill="none" stroke={p.rimHighlight} strokeWidth="1" strokeLinecap="round" opacity=".82" />
+      <path d="M47.6 29.5V46.6" fill="none" stroke={p.rimHighlight} strokeWidth=".8" opacity=".48" />
+
+      {/* Hốc bánh & 2 bánh xe 3D rõ nét bên hông (mặt mâm ngoài hướng trái-dưới, bề dày lốp ở phía trên-phải) */}
+      {/* Bánh sau */}
+      <ellipse cx="20.6" cy="39.0" rx="5.0" ry="5.6" fill="#0f172a" />
+      <ellipse cx="19.6" cy="39.5" rx="4.4" ry="5.1" fill={`url(#${uid}tire)`} stroke="#64748b" strokeWidth=".5" />
+      <ellipse cx="19.3" cy="39.7" rx="2.4" ry="2.9" fill={`url(#${uid}rim)`} stroke="#334155" strokeWidth=".45" />
+      <ellipse cx="19.2" cy="39.8" rx=".95" ry="1.15" fill="#334155" />
+      {/* Bánh trước */}
+      <ellipse cx="37.0" cy="45.0" rx="5.2" ry="5.8" fill="#0f172a" />
+      <ellipse cx="36.0" cy="45.5" rx="4.6" ry="5.3" fill={`url(#${uid}tire)`} stroke="#64748b" strokeWidth=".5" />
+      <ellipse cx="35.7" cy="45.7" rx="2.5" ry="3.0" fill={`url(#${uid}rim)`} stroke="#334155" strokeWidth=".45" />
+      <ellipse cx="35.6" cy="45.8" rx="1.0" ry="1.2" fill="#334155" />
+    </svg>
+  );
+}
+
 /** Hình minh họa 2.5D/3D nhẹ bằng SVG nội tuyến (sắc nét mọi DPI, không phụ thuộc mạng hay ảnh ngoài). */
 function KpiArt({ kind }: { kind: ArtKind }) {
   const uid = useId().replace(/:/g, '');
@@ -112,35 +350,9 @@ function KpiArt({ kind }: { kind: ArtKind }) {
         </svg>
       );
     case 'bus-teal':
+      return <BusArt25D variant="teal-card" />;
     case 'bus-mini':
-      return (
-        <svg className="tms-db-art" viewBox="0 0 68 52" aria-hidden="true">
-          <defs>
-            <linearGradient id={`${uid}body`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#cbd5e1" />
-            </linearGradient>
-            <linearGradient id={`${uid}top`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#2dd4bf" />
-              <stop offset="100%" stopColor="#0d9488" />
-            </linearGradient>
-            <linearGradient id={`${uid}glass`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1e3a5f" />
-              <stop offset="100%" stopColor="#3b82f6" />
-            </linearGradient>
-          </defs>
-          <ellipse cx="34" cy="44" rx="26" ry="5" fill="#0f172a" opacity=".22" />
-          <path d="M12 22l22-11 22 9-4 17-22 9-18-8z" fill={`url(#${uid}body)`} stroke="#e2e8f0" strokeWidth="1.2" />
-          <path d="M12 22l22-11 22 9-22 10z" fill={`url(#${uid}top)`} />
-          <path d="M35 29l18-8-2 10-16 7z" fill={`url(#${uid}glass)`} opacity=".9" />
-          <path d="M15 24l15 7-1 8-14-6z" fill={`url(#${uid}glass)`} opacity=".82" />
-          <path d="M16 26l4 2-1 5-3-1.3zM22 28.8l5 2.2-1 5-4-1.8z" fill="#93c5fd" opacity=".45" />
-          <circle cx="24" cy="41" r="4.5" fill="#1e293b" />
-          <circle cx="24" cy="41" r="2" fill="#cbd5e1" />
-          <circle cx="44" cy="39" r="4.5" fill="#1e293b" />
-          <circle cx="44" cy="39" r="2" fill="#cbd5e1" />
-        </svg>
-      );
+      return <BusArt25D variant="blue-chart" />;
     case 'parcel-indigo':
       return (
         <svg className="tms-db-art" viewBox="0 0 64 56" aria-hidden="true">
@@ -173,30 +385,7 @@ function KpiArt({ kind }: { kind: ArtKind }) {
         </svg>
       );
     case 'truck-emerald':
-      return (
-        <svg className="tms-db-art" viewBox="0 0 68 50" aria-hidden="true">
-          <defs>
-            <linearGradient id={`${uid}box`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#34d399" />
-              <stop offset="100%" stopColor="#059669" />
-            </linearGradient>
-            <linearGradient id={`${uid}cab`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#6ee7b7" />
-              <stop offset="100%" stopColor="#047857" />
-            </linearGradient>
-          </defs>
-          <ellipse cx="34" cy="42" rx="25" ry="4" fill="#064e3b" opacity=".2" />
-          <path d="M10 15l24-8 14 5-24 8z" fill="#a7f3d0" />
-          <path d="M10 15l14 5v18l-14-6z" fill="#047857" />
-          <path d="M24 20l24-8v18l-24 8z" fill={`url(#${uid}box)`} />
-          <path d="M48 18l10 4 3 10-13 5z" fill={`url(#${uid}cab)`} />
-          <path d="M50 21l7 2.5 1.8 5.2-8.8 3z" fill="#0f172a" opacity=".7" />
-          <circle cx="24" cy="39" r="4" fill="#1e293b" />
-          <circle cx="24" cy="39" r="1.6" fill="#cbd5e1" />
-          <circle cx="49" cy="36" r="4" fill="#1e293b" />
-          <circle cx="49" cy="36" r="1.6" fill="#cbd5e1" />
-        </svg>
-      );
+      return <BusArt25D variant="emerald-fleet" />;
     case 'fuel-orange':
       return (
         <svg className="tms-db-art" viewBox="0 0 60 56" aria-hidden="true">
@@ -287,8 +476,53 @@ function KpiArt({ kind }: { kind: ArtKind }) {
 
 /** Khối biểu tượng nhỏ 2.5D cho từng thẻ phụ (nguồn lực / mini tile). */
 function BadgeGlyph({ kind }: { kind: 'truck' | 'fuel' | 'team' | 'money' | 'wrench' | 'clock' | 'user' | 'route' | 'doc' }) {
-  const paths: Record<typeof kind, ReactNode> = {
-    truck: <><rect x="2" y="6" width="12" height="9" rx="1.5" /><path d="M14 9h4l3 4v2h-7z" /><circle cx="6.5" cy="17" r="2" /><circle cx="17.5" cy="17" r="2" /></>,
+  const uid = useId().replace(/:/g, '');
+  if (kind === 'truck') {
+    return (
+      <svg className="tms-db-badge-bus" viewBox="0 0 28 28" shapeRendering="geometricPrecision" aria-hidden="true">
+        <defs>
+          <linearGradient id={`${uid}b`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="52%" stopColor="#10b981" />
+            <stop offset="100%" stopColor="#047857" />
+          </linearGradient>
+          <linearGradient id={`${uid}g`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#0f172a" />
+            <stop offset="55%" stopColor="#1e40af" />
+            <stop offset="100%" stopColor="#38bdf8" />
+          </linearGradient>
+        </defs>
+        {/* Bóng đổ tiếp đất */}
+        <ellipse cx="14" cy="24.6" rx="9.6" ry="1.8" fill="#064e3b" opacity=".26" />
+        {/* Bánh xe */}
+        <rect x="6.4" y="20.4" width="3.5" height="3.8" rx="1.2" fill="#1e293b" />
+        <rect x="18.1" y="20.4" width="3.5" height="3.8" rx="1.2" fill="#1e293b" />
+        {/* Gương chiếu hậu hai bên */}
+        <rect x="2.5" y="10.1" width="2.5" height="4.1" rx=".9" fill="#0f172a" opacity=".9" />
+        <rect x="23" y="10.1" width="2.5" height="4.1" rx=".9" fill="#0f172a" opacity=".9" />
+        {/* Điều hòa nóc */}
+        <rect x="9.4" y="2.8" width="9.2" height="2.8" rx="1.2" fill="#f8fafc" stroke="#047857" strokeWidth=".55" />
+        {/* Thân xe khách 2.5D */}
+        <rect x="4.6" y="4.8" width="18.8" height="16.8" rx="4.2" fill={`url(#${uid}b)`} stroke="#065f46" strokeWidth=".6" />
+        {/* Vệt sáng đỉnh nóc */}
+        <rect x="7" y="5.7" width="14" height="1.5" rx=".75" fill="#d1fae5" opacity=".78" />
+        {/* Kính lái trước sáng bóng */}
+        <rect x="6.2" y="7.8" width="15.6" height="7.3" rx="1.9" fill={`url(#${uid}g)`} stroke="#0f172a" strokeWidth=".55" />
+        <path d="M8.1 8.2h3.6l-2.1 6.5H6.8z" fill="#e0f2fe" opacity=".46" />
+        <rect x="10.6" y="8.4" width="6.8" height="1.35" rx=".65" fill="#fde047" opacity=".95" />
+        {/* Cần gạt nước */}
+        <path d="M8.6 14.3l3.1-1.9M14.4 14.3l3.1-1.9" stroke="#0f172a" strokeWidth=".6" strokeLinecap="round" opacity=".75" />
+        {/* Dải nhấn trắng, đèn pha LED, lưới tản nhiệt và cản trước */}
+        <rect x="6.4" y="16.1" width="15.2" height="1.15" rx=".55" fill="#ecfdf5" opacity=".85" />
+        <rect x="6.5" y="17.7" width="3.5" height="1.9" rx=".8" fill="#fef08a" stroke="#92400e" strokeWidth=".35" />
+        <rect x="18" y="17.7" width="3.5" height="1.9" rx=".8" fill="#fef08a" stroke="#92400e" strokeWidth=".35" />
+        <rect x="11.3" y="17.8" width="5.4" height="1.8" rx=".6" fill="#0f172a" opacity=".78" />
+        <rect x="5.4" y="20.1" width="17.2" height="1.8" rx=".9" fill="#334155" opacity=".88" />
+        <rect x="12" y="20.5" width="4" height="1" rx=".35" fill="#f8fafc" />
+      </svg>
+    );
+  }
+  const paths: Record<Exclude<typeof kind, 'truck'>, ReactNode> = {
     fuel: <><rect x="4" y="4" width="10" height="16" rx="2" /><path d="M14 8h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-4l-2-2" /><line x1="7" y1="9" x2="11" y2="9" /></>,
     team: <><circle cx="9" cy="8" r="3" /><path d="M3 19a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.2" /><path d="M16 14a5 5 0 0 1 5 5" /></>,
     money: <><rect x="3" y="6" width="18" height="12" rx="2.5" /><circle cx="12" cy="12" r="2.6" /></>,

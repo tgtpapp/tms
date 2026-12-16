@@ -482,8 +482,27 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 
 -- Dòng thứ hai lỗi sau khi dòng đầu đã được xử lý: mọi phân công phải
 -- quay về trạng thái trước RPC, kể cả những dòng đã ghi thành công.
+-- Chứng minh riêng dòng đầu có thể ghi thật trước khi thử batch thất bại,
+-- để test không qua giả vì cả hai dòng đều đã lỗi.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+    'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
+), 'Dòng đầu của batch rollback có thể xếp thành công khi chạy riêng');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X3'), 'Xác minh dòng đầu thực sự ghi được xe mới');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
+), 'Khôi phục fixture trước kiểm thử rollback giữa batch');
 select throws_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,

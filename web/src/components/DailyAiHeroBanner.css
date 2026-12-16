@@ -1,0 +1,14 @@
+.tms-ai-daily-banner{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:flex-end;min-height:clamp(170px,19vw,250px);width:100%;border:1px solid color-mix(in srgb,var(--primary) 28%,var(--line));border-radius:20px;background:radial-gradient(ellipse at 78% 24%,rgba(42,153,220,.38),transparent 40%),linear-gradient(115deg,#07172c 0%,#102e50 52%,#07516a 100%);box-shadow:var(--shadow)}
+.tms-ai-daily-banner-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 44%;z-index:-2;animation:tms-ai-banner-enter .65s ease both}
+.tms-ai-daily-banner-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(4,15,30,.88) 0%,rgba(4,15,30,.58) 48%,rgba(4,15,30,.08) 100%),linear-gradient(0deg,rgba(4,15,30,.32),transparent 55%)}
+.tms-ai-daily-banner-content{display:flex;flex-direction:column;gap:8px;max-width:min(720px,78%);padding:clamp(20px,3vw,34px);color:#fff}
+.tms-ai-daily-banner-kicker{font-size:.68rem;font-weight:800;letter-spacing:.17em;color:#8ce5ff}
+.tms-ai-daily-banner-content strong{font-size:clamp(1.3rem,3vw,2.25rem);line-height:1.12;letter-spacing:-.035em;text-wrap:balance}
+.tms-ai-daily-banner-caption{font-size:clamp(.76rem,1.2vw,.92rem);color:rgba(255,255,255,.82)}
+.tms-ai-daily-banner-credit{position:absolute;right:14px;bottom:12px;color:rgba(255,255,255,.8);font-size:.64rem;text-decoration:none;background:rgba(4,15,30,.42);padding:5px 8px;border-radius:999px;backdrop-filter:blur(8px)}
+.tms-ai-daily-banner-credit:hover{color:#fff;background:rgba(4,15,30,.72)}
+@keyframes tms-ai-banner-enter{from{opacity:.45;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}
+@media(min-width:1200px){.tms-ai-daily-banner{min-height:clamp(210px,18vw,260px)}}
+@media(min-width:681px) and (max-width:1000px){.tms-ai-daily-banner{min-height:190px;border-radius:17px}.tms-ai-daily-banner-content{max-width:82%;padding:22px}.tms-ai-daily-banner-image{object-position:58% center}}
+@media(max-width:680px){.tms-ai-daily-banner{min-height:148px;border-radius:15px}.tms-ai-daily-banner-image{object-position:62% center}.tms-ai-daily-banner-shade{background:linear-gradient(90deg,rgba(4,15,30,.78),rgba(4,15,30,.24)),linear-gradient(0deg,rgba(4,15,30,.48),transparent 85%)}.tms-ai-daily-banner-content{max-width:88%;gap:5px;padding:16px}.tms-ai-daily-banner-kicker{font-size:.58rem}.tms-ai-daily-banner-content strong{font-size:1.16rem;max-width:18ch}.tms-ai-daily-banner-caption{font-size:.7rem;max-width:28ch}.tms-ai-daily-banner-credit{right:8px;bottom:8px;font-size:.56rem;padding:4px 6px}}
+@media(prefers-reduced-motion:reduce){.tms-ai-daily-banner-image{animation:none}}

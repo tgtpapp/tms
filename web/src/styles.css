@@ -974,13 +974,47 @@ img.sc-ava { object-fit: cover; object-position: 50% 22%; background: #e5e7eb; }
 /* Lý lịch hành nghề / lý lịch phương tiện: xem trước nằm trên cửa sổ hồ sơ */
 /* Lớp phủ giấy tờ: z-index do lib/overlay.tsx đặt theo thứ tự mở (trên cửa sổ hồ sơ đang mở) */
 .paper-acts { flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
-/* Đóng BHXH & lương chuyển khoản theo tháng */
-.pay-bar { flex-wrap: wrap; align-items: flex-end; margin: 6px 0 10px; }
+/* Đóng BHXH & lương chuyển khoản theo tháng (nhúng trong Bảng chấm công, hỗ trợ Mobile/Tablet/Desktop) */
+.pay-embed { min-width: 0; width: 100%; }
+.pay-bar { flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.pay-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pay-table { width: 100%; min-width: 680px; }
 .pay-table td { vertical-align: middle; }
-.pay-table td.c { text-align: center; } .pay-table td.r { text-align: right; }
-.pay-table input.money { text-align: right; min-width: 120px; width: 100%; }
-.pay-table input[type=checkbox] { width: 20px; height: 20px; }
+.pay-table td.c { text-align: center; } .pay-table td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.pay-table .pay-mo { white-space: nowrap; }
+.pay-table .pay-nm { min-width: 150px; }
+.pay-table input.money { text-align: right; min-width: 118px; min-height: 38px; width: 100%; font-variant-numeric: tabular-nums; }
+.pay-table input[type=checkbox] { width: 22px; height: 22px; cursor: pointer; }
 .pay-total td { font-weight: bold; background: var(--surface-2); }
+.cc-cfg > .cc-ct.cc-pay { min-width: 0; background: var(--surface-2); }
+.cc-cfg > .cc-ct.cc-pay[open] { background: var(--surface); }
+.cc-cfg > .cc-ct.cc-pay > .cc-ctb { display: block; min-width: 0; padding: 6px 0 8px; }
+@media (max-width: 900px) {
+  .pay-table th.pay-nm,
+  .pay-table td.pay-nm {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: 1px 0 0 var(--line-soft);
+  }
+  .pay-table thead th.pay-nm { z-index: 3; background: var(--surface-2); }
+  .pay-table .pay-total td.pay-nm { background: var(--surface-2); }
+}
+@media (max-width: 719px) {
+  .pay-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+  }
+  .pay-bar > .month-pick,
+  .pay-bar > .small.muted { grid-column: 1 / -1; }
+  .pay-bar > .btn { width: 100%; min-height: 40px; padding: 8px 10px; font-size: 0.86rem; }
+  .pay-table { min-width: 640px; }
+  .pay-table .pay-nm { min-width: 136px; max-width: 165px; }
+  html[data-icon-pack='glassy']:not([data-mode='dark']) .cc-ct.cc-pay { overflow-x: visible; }
+}
 /* Bảng phân quyền */
 .perm-matrix th.c, .perm-matrix td.c { text-align: center; width: 76px; }
 .perm-matrix input[type=checkbox] { width: 18px; height: 18px; }

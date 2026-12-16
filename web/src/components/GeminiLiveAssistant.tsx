@@ -122,15 +122,29 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
 
   const visionOn = vision.mode !== 'off';
 
-  // Tự ẩn nút mở trợ lý khi màn hình đang có thanh thao tác dính đáy (.pick-bar, .dt-foot, .lenh-bar):
-  // các thanh này có nút ở góc phải-dưới — bubble nổi vào đúng chỗ đó sẽ che bấm (e2e từng dính "Tiếp tục").
+  // Move the assistant launcher away from visible sticky actions without removing access to it.
   const [barVisible, setBarVisible] = useState(false);
   useEffect(() => {
     const sel = '.pick-bar, .dt-foot, .lenh-bar';
-    const check = () => setBarVisible(!!document.querySelector(sel));
+    const check = () => setBarVisible(
+      [...document.querySelectorAll<HTMLElement>(sel)].some((el) => {
+        const style = getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden' && el.getClientRects().length > 0;
+      }),
+    );
     check();
-    const id = window.setInterval(check, 1000);
-    return () => window.clearInterval(id);
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
+    });
+    window.addEventListener('resize', check);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', check);
+    };
   }, []);
 
   const btn = (label: string, icon: string, onClick: () => void, on = false, danger = false) => (
@@ -147,12 +161,11 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
   // bảng đầy đủ hiện khi người dùng bấm bubble — kể cả khi phiên đang lỗi để họ đọc lỗi và chọn chức năng.
   // Khi nằm trong khung Hỏi AI (embedded) thì không vẽ bubble/bảng nổi riêng.
   if (!embedded && !panelOpen) {
-    if (live.status === 'off' && barVisible) return null;   // nhường chỗ cho thanh thao tác dính đáy
     return (
       <button
         type="button"
-        className={`gla-bubble gla-${display}`}
-        style={bubblePos ? { left: bubblePos.x, top: bubblePos.y } : undefined}
+        className={`gla-bubble gla-${display}${barVisible ? ' gla-clear-actions' : ''}`}
+        style={bubblePos && !barVisible ? { left: bubblePos.x, top: bubblePos.y } : undefined}
         aria-label="Mở Trợ lý AI"
         title="Trợ lý AI — bấm để bắt đầu, kéo để di chuyển"
         onPointerDown={onBubbleDown}

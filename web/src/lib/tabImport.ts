@@ -153,13 +153,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(it.tuyen);
     if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    // VeXeRe có dòng chuyến cụ thể nhưng cả biển số và tài xế đều trống:
-    // ghi nhận đúng chuyến này để hủy mềm kể cả ngày tương lai. Không suy rộng sang
-    // các chuyến khác bị thiếu khỏi snapshot ngày tương lai.
+    // Dòng chuyến trống xe/lái chỉ đủ căn cứ hủy khi VeXeRe hiển thị rõ cả hai trạng thái.
+    // Nếu thiếu trạng thái hoặc chỉ có một trạng thái, đánh dấu đã thấy để fail-closed:
+    // không suy diễn ô trống thành xác nhận chưa phân công.
     if (!it.bks && !it.lai) {
       const unassigned = trips.filter((t) => t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (unassigned.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh hủy nhầm.`);
-      if (unassigned[0]) explicitUnassigned.add(unassigned[0].id);
+      if (unassigned[0]) {
+        if (it.xacNhanChuaXe === true && it.xacNhanChuaLai === true) explicitUnassigned.add(unassigned[0].id);
+        else matched.add(unassigned[0].id);
+      }
       continue;
     }
     const v = findVeh(it.bks);

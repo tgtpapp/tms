@@ -4322,13 +4322,31 @@ body.has-music-big .gla-bubble { bottom: calc(342px + env(safe-area-inset-bottom
   .gla-btn { width: 36px; height: 36px; font-size: 15px; }
 }
 
-/* ===== Nhường chỗ cho thanh thao tác dính đáy =====
-   .pick-bar / .dt-foot / .lenh-bar có hàng nút ở góc phải-dưới; các nút nổi (Hỏi AI, Trợ lý AI)
-   mà đè lên sẽ CHE BẤM (e2e từng treo đúng nút "Tiếp tục" vì .ai-fab đè .pick-bar).
-   Khi màn hình có các thanh này: ẩn nút "Hỏi AI"; nút Trợ lý AI tự ẩn trong component. */
-body:has(.pick-bar) .ai-fab,
-body:has(.dt-foot) .ai-fab,
-body:has(.lenh-bar) .ai-fab { display: none !important; }
+/* Keep AI launchers and active controls usable while moving clear of sticky actions. */
+body:has(.pick-bar) .ai-dock,
+body:has(.dt-foot) .ai-dock {
+  bottom: calc(86px + env(safe-area-inset-bottom));
+}
+body:has(.pick-bar) :is(.gla-wrap, .gla-preview),
+body:has(.dt-foot) :is(.gla-wrap, .gla-preview) {
+  top: calc(68px + env(safe-area-inset-top));
+  bottom: auto;
+}
+@media (max-width: 719px) {
+  body:has(.pick-bar) .ai-dock { bottom: calc(146px + env(safe-area-inset-bottom)); }
+  body:has(.dt-foot) .ai-dock { bottom: calc(138px + env(safe-area-inset-bottom)); }
+}
+body.has-music:has(.pick-bar) .ai-dock,
+body.has-music:has(.dt-foot) .ai-dock { bottom: calc(150px + env(safe-area-inset-bottom)); }
+body.has-music-big:has(.pick-bar) .ai-dock,
+body.has-music-big:has(.dt-foot) .ai-dock { bottom: calc(344px + env(safe-area-inset-bottom)); }
+
+.gla-bubble.gla-clear-actions {
+  top: calc(68px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+}
 
 /* ===== Thanh tìm kiếm toàn cục (Bán vé & Gửi hàng): cùng lưới cột với .vx để mép trái/phải khớp khung lịch .vx-cal ===== */
 .gs-bar,

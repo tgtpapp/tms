@@ -269,6 +269,32 @@ const rowOf = (db, id) => {
   console.log('ok - H3: bảo vệ vé trên chuyến tương lai thiếu phân công');
 }
 
+// H4. Cả xe và lái trống nhưng VeXeRe không hiển thị trạng thái xác nhận: giữ chuyến.
+{
+  const unverified = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '06:00', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+  ].join('\n');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  const r = await importNewTrips(unverified, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.equal(r.huy.length, 0, 'ô trống không được coi là xác nhận chưa phân công');
+  console.log('ok - H4: không hủy khi snapshot không có trạng thái xác nhận');
+}
+
+// H5. Chỉ có một trạng thái xác nhận: vẫn fail-closed, không hủy.
+{
+  const partialStatus = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '06:00', 'Chưa xếp xe', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+  ].join('\n');
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
+  const r = await importNewTrips(partialStatus, db, '2026-12-06', { huyChuyenCon: false });
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.equal(r.huy.length, 0, 'thiếu một trong hai trạng thái thì không được hủy');
+  console.log('ok - H5: chỉ một trạng thái xác nhận không đủ điều kiện hủy');
+}
+
 console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
 
 

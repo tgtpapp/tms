@@ -4,15 +4,6 @@ import './DailyAiHeroBanner.css';
 
 type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string; artist?: string; license?: string };
 
-const THEMES = [
-  { query: 'futuristic artificial intelligence data center blue server room', label: 'AI Infrastructure' },
-  { query: 'artificial intelligence neural network visualization blue', label: 'AI Intelligence' },
-  { query: 'robotics automation industrial technology blue', label: 'AI Automation' },
-  { query: 'digital collaboration connected people technology network', label: 'AI Collaboration' },
-  { query: 'futuristic command center control room technology', label: 'AI Command Center' },
-  { query: 'humanoid robot artificial intelligence future technology', label: 'AI Workforce' },
-  { query: 'abstract digital cyber security network blue technology', label: 'AI Operations' },
-] as const;
 
 const CACHE_KEY = 'tms.ai-command-center.daily-hero.v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,7 +16,9 @@ function vietnamParts(date: Date) {
 }
 
 export function getVietnamDayKey(date: Date = new Date()): string {
-  const p = vietnamParts(date);
+  // Một ngày banner chạy từ 12:00 trưa đến 11:59:59 hôm sau (giờ Việt Nam).
+  const bannerDay = new Date(date.getTime() - 12 * 60 * 60 * 1000);
+  const p = vietnamParts(bannerDay);
   return `${p.year}-${p.month}-${p.day}`;
 }
 
@@ -37,14 +30,6 @@ export function getNextVietnamNoonDelay(now: Date = new Date()): number {
   return Math.max(1000, target - now.getTime());
 }
 
-function hash(value: string): number {
-  let result = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    result ^= value.charCodeAt(i);
-    result = Math.imul(result, 16777619);
-  }
-  return result >>> 0;
-}
 
 function readCache(day: string): DailyHeroImage | null {
   try {

@@ -385,5 +385,95 @@ select lives_ok(format(
 select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
   'huy', 'Chuyến được hủy lại đúng trạng thái');
 
+
+-- ---------------------------------------------------------------- 9) Full reconciliation: soft-cancel thiếu phân công giữ nguyên vé và giao dịch.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  '[]'::jsonb,
+  array[(select v from t.ids where k = 'T16')]::uuid[]
+), 'Đồng bộ thiếu xe/lái hủy mềm chuyến có vé trong transaction');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
+  'huy', 'Chuyến thiếu phân công được ẩn bằng trạng thái hủy mềm');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  null, 'Hủy mềm gỡ xe khỏi chuyến');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T16') and active),
+  0, 'Hủy mềm gỡ tài xế đang hoạt động');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
+  1, 'Hủy mềm giữ nguyên vé/ghế hiện hữu');
+select ok((select cancel_reason from public.trips where id = (select v from t.ids where k = 'T16')) like 'Không có trong lịch Vexere%',
+  'Lý do hủy mềm giúp giao diện nhận diện và ẩn chuyến nguồn Vexere');
+
+-- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:30',
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), 'Chuyến mới thiếu tài xế được tạo rồi hủy mềm nguyên tử');
+insert into t.ids select 'T_UNASSIGNED', id from public.trips
+ where tenant_id = (select v from t.ids where k = 'A')
+   and route_id = (select v from t.ids where k = 'R')
+   and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:30';
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
+  'huy', 'Chuyến mới thiếu tài xế không được để ở lịch hoạt động');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
+  null, 'Chuyến mới thiếu tài xế không giữ lại xe đã đọc một phần');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_UNASSIGNED') and active),
+  0, 'Chuyến mới thiếu tài xế không có tổ lái hoạt động');
+
+-- ---------------------------------------------------------------- 10) Full batch giải phóng mọi phân công cũ trước khi áp trạng thái cuối (đổi xe/lái chéo).
+select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '21:00', null) $,
+  'Tạo chuyến T20 cho kiểm thử đổi phân công chéo');
+select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '22:00', null) $,
+  'Tạo chuyến T21 cho kiểm thử đổi phân công chéo');
+insert into t.ids select 'T20', id from public.trips
+ where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '21:00';
+insert into t.ids select 'T21', id from public.trips
+ where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '22:00';
+select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)',
+  (select v from t.ids where k = 'T20'), (select v from t.ids where k = 'X1'), (select v from t.ids where k = 'D1')),
+  'Xếp ban đầu X1/D1 cho T20');
+select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)',
+  (select v from t.ids where k = 'T21'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2')),
+  'Xếp ban đầu X2/D2 cho T21');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2')),
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))
+  ),
+  '{}'::uuid[]
+), 'Full batch cho phép hoán đổi xe/lái giữa hai chuyến đang chồng giờ');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X2'), 'T20 nhận xe X2 sau khi giải phóng toàn batch');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D2'), 'T20 nhận lái D2 sau khi giải phóng toàn batch');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select v from t.ids where k = 'X1'), 'T21 nhận xe X1 sau khi giải phóng toàn batch');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'T21 nhận lái D1 sau khi giải phóng toàn batch');
+
 select * from finish();
 rollback;

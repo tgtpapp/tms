@@ -87,7 +87,7 @@ test('setup: khóa toàn bộ — không có lối sessionResumption, phản h�
   // activityHandling ở CẤP RealtimeInputConfig (proto v1beta) — gửi sai cấp vào
   // automaticActivityDetection làm auth_tokens từ chối "Cannot find field".
   const rt = setup.realtimeInputConfig as {
-    automaticActivityDetection: { disabled: boolean; startOfSpeechSensitivity: string; silenceDurationMs: number; activityHandling?: string };
+    automaticActivityDetection: { disabled: boolean; startOfSpeechSensitivity: string; prefixPaddingMs: number; silenceDurationMs: number; activityHandling?: string };
     activityHandling: string;
     turnCoverage: string;
   };
@@ -97,7 +97,9 @@ test('setup: khóa toàn bộ — không có lối sessionResumption, phản h�
   const vad = rt.automaticActivityDetection;
   assert.equal(vad.disabled, false);
   assert.equal(vad.startOfSpeechSensitivity, 'START_SENSITIVITY_HIGH');
-  assert.equal(vad.silenceDurationMs, 120);
+  // Chống nhiễu: bắt đầu cần ≥80ms tiếng rõ, kết thúc lượt cần300ms im lặng.
+  assert.equal(vad.prefixPaddingMs, 80);
+  assert.equal(vad.silenceDurationMs, 300);
   assert.ok(setup.inputAudioTranscription);
   assert.ok(setup.outputAudioTranscription);
   assert.ok(setup.contextWindowCompression);

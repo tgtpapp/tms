@@ -175,8 +175,10 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
         disabled: false,
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
         endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-        prefixPaddingMs: 20,
-        silenceDurationMs: 120,
+        // Cần ≥80ms tiếng đủ rõ mới bắt đầu (bỏ chớp nhiễu); kết thúc lượt cần300ms im lặng
+        // (lượt ổn định hơn, lời model đỡ bị ngắt quãng giữa chừng).
+        prefixPaddingMs: 80,
+        silenceDurationMs: 300,
       },
       activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
       turnCoverage: 'TURN_INCLUDES_ONLY_ACTIVITY',

@@ -7,6 +7,7 @@ import {
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, formatTaskResult, runWorkforceLoad, safeWorkforceAction, summarizeProbes } from '../lib/aiWorkforceLogic';
 import './AICommandCenter.css';
+import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 
 type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
 
@@ -103,6 +104,7 @@ function probeSummary(probes: BackendProbe[]): string {
 function NotReadyView({ probes, onRetry, loading }: { probes: BackendProbe[]; onRetry: () => void; loading: boolean }) {
   return (
     <>
+      <DailyAiHeroBanner />
       <header className="tms-ai-hero">
         <div className="tms-ai-hero-copy">
           <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>
@@ -357,6 +359,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
 
   return (
     <section className="tms-ai-center">
+      <DailyAiHeroBanner />
       <header className="tms-ai-hero tms-ai-hero-compact">
         <div className="tms-ai-hero-copy">
           <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>

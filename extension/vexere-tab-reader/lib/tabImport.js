@@ -234,12 +234,14 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       throw new Error(`Kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c danh t\xEDnh chuy\u1EBFn \u1EDF tuy\u1EBFn/chi\u1EC1u ${routeLabel}: TMS c\xF2n ${g.trips.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp gi\u1EDD v\xE0 VeXeRe c\xF3 ${g.adds.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp. Kh\xF4ng c\xF3 m\xE3 chuy\u1EBFn \u1ED5n \u0111\u1ECBnh \u0111\u1EC3 x\xE1c nh\u1EADn \u0111\u1ED5i gi\u1EDD hay chuy\u1EBFn m\u1EDBi; \u0111\xE3 d\u1EEBng tr\u01B0\u1EDBc khi ghi d\u1EEF li\u1EC7u.`);
     }
   }
+  const protectedAssignmentKeys = /* @__PURE__ */ new Set();
   const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
     if (t.departed_at) {
-      out.can_sua.push(`${label} (kh\xF4ng c\xF2n tr\xEAn VeXeRe nh\u01B0ng \u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF l\u1ECBch s\u1EED)`);
+      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF nguy\xEAn l\u1ECBch s\u1EED v\xE0 ph\xE2n c\xF4ng)`);
+      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
       continue;
     }
     missing.push(t); // hủy mềm giữ nguyên toàn bộ vé/ghế/thanh toán/giao dịch
@@ -260,6 +262,11 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     reopenEligible.push(r);
   }
   for (const h of hits) {
+    if (h.trip.departed_at && !h.trip.edit_unlocked_at) {
+      out.can_sua.push(`${h.label} (\u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF nguy\xEAn l\u1ECBch s\u1EED v\xE0 ph\xE2n c\xF4ng)`);
+      protectedAssignmentKeys.add(`${h.trip.route_id}|${h.trip.direction}|${hhmm(h.trip.depart_at)}`);
+      continue;
+    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
@@ -322,7 +329,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (!route) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
-      if (protectedReopenKeys.has(key)) continue;
+      if (protectedReopenKeys.has(key) || protectedAssignmentKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) { parityErrors.push(`${it.gio} ${it.tuyen}: TMS có ${matches.length} chuyến, yêu cầu đúng 1`); continue; }
       const trip = matches[0];
@@ -337,7 +344,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
       if (driver && !readBackCrew.some((x) => x.trip_id === trip.id && x.staff_id === driver.id)) parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
     }
-    for (const trip of readBackTrips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
+    for (const trip of readBackTrips.filter((t) => t.status === "mo" && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
       const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
       if (!sourceKeys.has(key)) parityErrors.push(`TMS c\xF2n chuy\u1EBFn th\u1EEBa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
     }

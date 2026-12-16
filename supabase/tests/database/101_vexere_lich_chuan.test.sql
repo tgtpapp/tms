@@ -361,8 +361,8 @@ select throws_ok(format(
   '00000000-0000-0000-0000-0000000000b1'
 ), '22023', null, 'Trigger khóa vé không cho bán muộn vào chuyến đã hủy');
 
-select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', null)' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
-  'RPC atomic gọi đúng overload import_schedule có scope, không gọi overload cũ 2 tham số');
+select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', ''{}''::uuid[])' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
+  'RPC atomic dùng scope rỗng để không gỡ phân công chuyến ngoài batch');
 
 
 -- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.
@@ -501,6 +501,31 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'Rollback giữa batch giữ xe cũ T21');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'Rollback giữa batch giữ lái cũ T21');
+
+-- T21 ở ngoài batch. Không được gỡ xe hoặc lái của T21 để xếp T20.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
+), '23514', null, 'Không dùng xe đang được phân công ngoài batch');
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))), '{}'::uuid[]
+), '23514', null, 'Không dùng tài xế đang được phân công ngoài batch');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select v from t.ids where k = 'X1'), 'Chuyến ngoài batch vẫn giữ xe sau hai xung đột');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Chuyến ngoài batch vẫn giữ lái sau hai xung đột');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X2'), 'Chuyến trong batch giữ xe sau hai xung đột');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D2'), 'Chuyến trong batch giữ lái sau hai xung đột');
 
 select * from finish();
 rollback;

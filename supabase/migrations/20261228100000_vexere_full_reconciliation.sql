@@ -20,6 +20,7 @@ declare
   v_created uuid[] := '{}'::uuid[];
   v_assignment_result jsonb := '[]'::jsonb;
   v_errors text;
+  v_cancelled_count integer := 0;
   x record;
   v_trip_id uuid;
 begin
@@ -263,8 +264,10 @@ begin
        and id = any(v_cancel)
        and status = 'mo'
        and departed_at is null;
-    if not found then
-      raise exception 'Không thể hủy mềm đầy đủ các chuyến thiếu phân công; rollback toàn bộ ngày' using errcode = '23514';
+    get diagnostics v_cancelled_count = row_count;
+    if v_cancelled_count <> cardinality(v_cancel) then
+      raise exception 'Chỉ hủy mềm được %/% chuyến; rollback toàn bộ ngày', v_cancelled_count, cardinality(v_cancel)
+        using errcode = '23514';
     end if;
     update public.trip_crew
        set active = false

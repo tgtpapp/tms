@@ -2543,6 +2543,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   padding: 7px 10px;
   font-size: .78rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
   border-radius: 10px;
   background: var(--warn-soft);
   color: var(--warn-text);
@@ -2732,7 +2733,7 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
 }
 .ai-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-ring); }
 .ai-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.ai-error { margin: 0; font-size: .78rem; line-height: 1.4; color: var(--danger); }
+.ai-error { margin: 0; font-size: .78rem; line-height: 1.4; color: var(--danger); overflow-wrap: anywhere; }
 .ai-info { margin: 0; font-size: .78rem; line-height: 1.4; color: var(--ok); }
 
 @media (max-width: 520px) {
@@ -4092,6 +4093,7 @@ body.has-music-big .gla-wrap { bottom: calc(268px + env(safe-area-inset-bottom))
 .gla-pill, .gla-card, .gla-transcript, .gla-error, .gla-preview, .gla-bubble { pointer-events: auto; }
 .gla-pill {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -4204,6 +4206,8 @@ body.has-music-big .gla-wrap { bottom: calc(268px + env(safe-area-inset-bottom))
   border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 40%, var(--line));
   color: var(--danger, #b91c1c);
   font-size: 0.82rem;
+  /* Lỗi API chứa đường field dài (không cách): NGẮT LÓNG thay vì tràn cắt mép phải khung */
+  overflow-wrap: anywhere;
 }
 
 /* Xem trước camera / màn hình chia sẻ: ô nhỏ góc phải dưới, không che bảng điều hành */
@@ -4481,7 +4485,7 @@ html[data-experience='premium'] .modal-back > .modal.modal.gs-cfg-modal > .modal
 .ai-voice-btn:hover:not(:disabled) { border-color: var(--primary); }
 .ai-voice-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 3px var(--primary-ring); }
 .ai-voice-btn:disabled { opacity: .5; cursor: default; }
-.ai-voice { flex: 0 1 auto; min-height: 0; max-height: min(52vh, 380px); overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+.ai-voice { flex: 0 1 auto; min-height: 0; max-height: min(52vh, 380px); overflow-y: auto; overflow-x: hidden; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
 
 /* Trợ lý nhúng trong khung Hỏi AI: bỏ neo cố định giữa đáy màn hình, giãn full khung */
 .gla-wrap.gla-embed { position: static; transform: none; bottom: auto; z-index: auto; width: 100%; max-width: none; pointer-events: auto; align-items: stretch; }

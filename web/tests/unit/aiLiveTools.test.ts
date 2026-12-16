@@ -83,8 +83,20 @@ test('setup: khóa toàn bộ — không có lối sessionResumption, phản h�
   const gen = setup.generationConfig as { responseModalities: string[]; speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: string } } } };
   assert.deepEqual(gen.responseModalities, ['AUDIO']);
   assert.equal(gen.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, LIVE_VOICE_DEFAULT);
-  const vad = (setup.realtimeInputConfig as { automaticActivityDetection: { activityHandling: string } }).automaticActivityDetection;
-  assert.equal(vad.activityHandling, 'START_OF_ACTIVITY_INTERRUPTS');
+  // activityHandling ở CẤP RealtimeInputConfig (proto v1beta) — gửi sai cấp vào
+  // automaticActivityDetection làm auth_tokens từ chối "Cannot find field".
+  const rt = setup.realtimeInputConfig as {
+    automaticActivityDetection: { disabled: boolean; startOfSpeechSensitivity: string; silenceDurationMs: number; activityHandling?: string };
+    activityHandling: string;
+    turnCoverage: string;
+  };
+  assert.equal(rt.activityHandling, 'START_OF_ACTIVITY_INTERRUPTS');
+  assert.equal(rt.turnCoverage, 'TURN_INCLUDES_ONLY_ACTIVITY');
+  assert.equal('activityHandling' in rt.automaticActivityDetection, false);
+  const vad = rt.automaticActivityDetection;
+  assert.equal(vad.disabled, false);
+  assert.equal(vad.startOfSpeechSensitivity, 'START_SENSITIVITY_HIGH');
+  assert.equal(vad.silenceDurationMs, 120);
   assert.ok(setup.inputAudioTranscription);
   assert.ok(setup.outputAudioTranscription);
   assert.ok(setup.contextWindowCompression);

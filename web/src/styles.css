@@ -2142,8 +2142,8 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .dv-sbar input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; padding: 0; }
 .dv-sbar input::-webkit-search-cancel-button { display: none; }
 .dv-sx { border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px 6px; }
-.dv-sbar + .vx-rcards, .sell-routes > .vx-rcards { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 0 10px; padding-bottom: 2px; }
-.dv-sbar + .vx-rcards .vx-rc, .sell-routes > .vx-rcards .vx-rc { flex: 0 0 auto; min-width: 190px; }
+.dv-sbar + .vx-rcards, .gh-sbar + .vx-rcards, .sell-routes > .vx-rcards { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 0 10px; padding-bottom: 2px; }
+.dv-sbar + .vx-rcards .vx-rc, .gh-sbar + .vx-rcards .vx-rc, .sell-routes > .vx-rcards .vx-rc { flex: 0 0 auto; min-width: 190px; }
 /* Hàng thẻ tuyến + 2 nút Bán vé / Gửi hàng căn phải, cùng hàng */
 .sell-routes { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
 .sell-routes:empty { display: none; }
@@ -4275,26 +4275,90 @@ body:has(.pick-bar) .ai-fab,
 body:has(.dt-foot) .ai-fab,
 body:has(.lenh-bar) .ai-fab { display: none !important; }
 
-/* ===== Thanh tìm kiếm toàn cục (Global Search): 1 khối toolbar + dropdown nổi + modal cấu hình ===== */
-.gs-bar { position: relative; display: flex; align-items: center; gap: 10px; background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 14px; padding: 6px 10px 6px 14px; margin: 0 0 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
-.gs-bar .dv-sbar { flex: 1 1 auto; min-width: 0; height: 40px; margin: 0; border: 0; padding: 0; background: transparent; }
-.gs-bar .dv-sbar:hover { border-color: transparent; }
-.gs-bar .dv-sbar:focus-within { box-shadow: none; }
-.gs-bar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-ring, rgba(37, 99, 235, .15)); }
-.gs-ctl { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.gs-ctl .mode-bar { margin: 0; display: flex; gap: 6px; }
+/* ===== Thanh tìm kiếm toàn cục (Bán vé & Gửi hàng): cùng lưới cột với .vx để mép trái/phải khớp khung lịch .vx-cal ===== */
+.gs-bar,
+.gh-sbar {
+  position: relative;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+.gh-sbar { align-items: start; }
+@media (min-width: 1000px) {
+  .gs-bar,
+  .gh-sbar { grid-template-columns: 450px minmax(0, 1fr); gap: 12px; }
+}
+.gs-bar .dv-sbar,
+.gh-sbar .dv-sbar,
+html[data-ui='premium'][data-experience='premium'] .gs-bar .dv-sbar,
+html[data-ui='premium'][data-experience='premium'] .gh-sbar .dv-sbar {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 11px;
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+}
+.gs-bar .dv-sbar:hover,
+.gh-sbar .dv-sbar:hover,
+html[data-ui='premium'][data-experience='premium'] .gs-bar .dv-sbar:hover,
+html[data-ui='premium'][data-experience='premium'] .gh-sbar .dv-sbar:hover {
+  border-color: var(--primary);
+}
+.gs-bar .dv-sbar:focus-within,
+.gh-sbar .dv-sbar:focus-within,
+html[data-ui='premium'][data-experience='premium'] .gs-bar .dv-sbar:focus-within,
+html[data-ui='premium'][data-experience='premium'] .gh-sbar .dv-sbar:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-ring, rgba(37, 99, 235, .15));
+}
+.gs-ctl { display: flex; align-items: center; justify-content: flex-end; justify-self: end; flex-wrap: wrap; gap: 8px; max-width: 100%; min-width: 0; }
+.gs-ctl .vx-rv { flex: 0 0 auto; flex-wrap: nowrap; }
+.gs-ctl .mode-bar { margin: 0; display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; }
 .gs-ctl .mode-bar .btn { white-space: nowrap; }
-.gs-gear { width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; border-radius: 10px; flex: 0 0 auto; }
+.gs-gear { width: 44px; height: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; border-radius: 10px; flex: 0 0 auto; }
 
-/* Dropdown kết quả: neo đúng mép trái ô tìm kiếm, không che/ẩn màn hình làm việc bên dưới */
-.gs-find { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
-.gs-find .dv-sbar { flex: 1 1 auto; width: 100%; }
-.gs-pop { position: absolute; top: calc(100% + 6px); left: 0; width: min(520px, 100%); max-height: 420px; overflow-y: auto; background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 14px; box-shadow: 0 12px 32px rgba(15, 23, 42, .18); z-index: 50; padding: 10px 12px 12px; }
-.gs-tabs { display: flex; gap: 6px; margin: 0 0 8px; }
+/* Dropdown kết quả: neo khít mép trái & mép phải ô tìm kiếm (khớp đúng bề rộng cột lịch .vx-cal) */
+.gs-find { position: relative; width: 100%; min-width: 0; display: flex; }
+.gs-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(420px, 60vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+  z-index: 50;
+  padding: 10px 12px 12px;
+}
+html[data-mode='dark'] .gs-pop { box-shadow: 0 16px 36px rgba(0, 0, 0, .5); }
+.gs-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .gs-tabs button { border: 1px solid var(--line, #e2e8f0); background: var(--surface, #fff); border-radius: 999px; padding: 4px 14px; font: inherit; font-size: 13px; cursor: pointer; color: var(--muted); }
 .gs-tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .gs-pop .card { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; }
 .gs-pop .qs-inline { margin: 0; }
+.gs-pop .qsort { flex-wrap: wrap; }
+.gs-pop > .qs-inline > .qsort:first-child { margin-top: 0; }
+.gs-pop .qh, .gs-pop .qh-t, .gs-pop .qh-m { min-width: 0; overflow-wrap: anywhere; }
 .gs-foot { display: flex; justify-content: flex-start; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line, #e2e8f0); }
 .gs-cfg-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; border-radius: 8px; }
 .gs-cfg-link:hover { color: var(--primary); background: var(--primary-soft, rgba(37, 99, 235, .08)); }
@@ -4342,27 +4406,33 @@ html[data-experience='premium'] .modal-back > .modal.modal.gs-cfg-modal > .modal
 .gs-switch input:checked + i::after { transform: translateX(18px); }
 .gs-switch input:focus-visible + i { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* Máy tính bảng (768–1023px): giữ 1 hàng, thu gọn nút; dropdown tối đa 60vh */
-@media (max-width: 1023px) {
-  .gs-bar { gap: 6px; padding: 6px 8px 6px 10px; }
+/* Desktop hẹp (1000–1199px): giữ ô tìm kiếm đúng 450px bằng khung lịch, thu gọn cụm nút bên phải */
+@media (max-width: 1199px) {
   .gs-ctl { gap: 6px; }
-  .gs-ctl .btn { padding: 8px 8px; font-size: 13px; }
-  .gs-ctl .vx-rv { flex-wrap: nowrap; }
-  .gs-ctl .vx-rv button { padding: 8px 6px; font-size: 13px; white-space: nowrap; }
-  .gs-gear { width: 36px; height: 36px; font-size: 16px; }
-  .gs-pop { max-height: 60vh; overflow-y: auto; }
+  .gs-ctl .btn { min-height: 38px; padding: 7px 10px; font-size: 13px; }
+  .gs-ctl .vx-rv button { min-height: 36px; padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+  .gs-gear { width: 38px; height: 38px; min-height: 38px; font-size: 16px; }
 }
 
-/* Điện thoại (< 768px): ô tìm kiếm 100% dòng trên; hàng dưới gói gọn [Ô chọn][Thẻ tuyến] [Bán vé][Gửi hàng] [⚙] */
+/* Máy tính bảng & điện thoại (< 1000px, khớp .vx 1 cột): ô tìm kiếm full bề rộng bằng khung lịch; cụm nút thẳng hàng bên dưới */
+@media (max-width: 999px) {
+  .gs-ctl { width: 100%; justify-self: stretch; justify-content: space-between; }
+  .gs-ctl .btn { min-height: 36px; padding: 7px 9px; font-size: 13px; }
+  .gs-ctl .vx-rv button { min-height: 36px; padding: 7px 7px; font-size: 13px; }
+  .gs-gear { width: 36px; height: 36px; min-height: 36px; font-size: 16px; }
+  .gs-pop { max-height: min(420px, 60vh); }
+}
+
+/* Điện thoại (< 768px): thu gọn thêm chữ và chiều cao để gọn mắt, không tràn ngang */
 @media (max-width: 767px) {
-  .gs-bar { flex-wrap: wrap; }
-  .gs-find { flex: 1 1 100%; }
-  .gs-bar .dv-sbar { height: 38px; }
-  .gs-ctl { width: 100%; justify-content: space-between; flex-wrap: wrap; row-gap: 6px; }
+  .gs-bar .dv-sbar,
+  .gh-sbar .dv-sbar,
+  html[data-ui='premium'][data-experience='premium'] .gs-bar .dv-sbar,
+  html[data-ui='premium'][data-experience='premium'] .gh-sbar .dv-sbar { height: 40px; padding: 0 10px; }
+  .gs-ctl { row-gap: 6px; }
   .gs-ctl .btn { padding: 7px 8px; font-size: 12.5px; }
   .gs-ctl .vx-rv button { padding: 7px 6px; font-size: 12.5px; }
-  .gs-gear { width: 36px; height: 36px; font-size: 16px; }
-  .gs-pop { width: 100%; }
+  .gs-pop { max-height: min(420px, 55vh); }
 }
 
 /* ===== Khung Hỏi AI kiểu ChatGPT: composer [+] ô nhập [công cụ] [Gửi] [🎙] + chế độ giọng nói nhúng ===== */

@@ -429,16 +429,24 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   return (
     <>
       {printing && <ParcelPrint slips={printing} onClose={() => setPrinting(null)} />}
-      {!shared && <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-        <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
-               placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
-        {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
-      </label>}
-      {!shared && rview === 'the' && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
-      {!shared && finding.trim() && (
-        <ParcelSearch q={finding} stopName={stopName}
-                      onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
+      {!shared && (
+        <div className="gh-sbar">
+          <div className="gs-find">
+            <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+              <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
+                     placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
+              {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
+            </label>
+            {finding.trim() && (
+              <div className="gs-pop">
+                <ParcelSearch q={finding} stopName={stopName}
+                              onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
+              </div>
+            )}
+          </div>
+        </div>
       )}
+      {!shared && rview === 'the' && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
       {shared ? rightPart : (
       <div className="vx">
         <aside className="vx-left">

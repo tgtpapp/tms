@@ -4,6 +4,7 @@
 // - Gọi qua Edge Function `ai-chat` (không chứa API key ở client). Chỉ đọc & tư vấn, không sửa dữ liệu TMS.
 // - Tắt nhanh bằng VITE_AI_CHAT=0 hoặc gỡ component này nếu cần rollback.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
+import './AiChatDock.css';
 import {
   AI_TABS, askAi, captureScreenContext, checkAiStatus, draftMessengerReply,
   getSavedAiTab, getSavedSendCtx, setSavedAiTab, setSavedSendCtx,
@@ -509,13 +510,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
 
           {tab === 'gemini' ? (
             <>
-              {missingGemini && (
-                <div className="ai-warn" role="status">
-                  Chưa có khóa <b>Gemini</b>: nhà xe chưa kết nối API Key riêng và máy chủ cũng chưa cấu hình khóa chung.
-                  Người có quyền <b>Sửa cấu hình nhà xe</b> vào <b>Cấu hình → AI &amp; Sáng tạo</b> để kết nối khóa của chính nhà xe.
-                </div>
-              )}
-
               {voiceOn ? (
                 <div className="ai-voice">
                   {LiveComp && liveAllowed
@@ -524,6 +518,12 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                 </div>
               ) : (
               <div className="ai-msgs" ref={listRef}>
+                {missingGemini && (
+                  <div className="ai-warn ai-gemini-warn" role="status">
+                    Chưa có khóa <b>Gemini</b>: nhà xe chưa kết nối API Key riêng và máy chủ cũng chưa cấu hình khóa chung.
+                    Người có quyền <b>Sửa cấu hình nhà xe</b> vào <b>Cấu hình → AI &amp; Sáng tạo</b> để kết nối khóa của chính nhà xe.
+                  </div>
+                )}
                 {msgs.length === 0 ? (
                   <div className="ai-empty">
                     <p className="ai-hello">
@@ -568,10 +568,6 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                     </div>
                   </div>
                 )}
-              </div>
-              )}
-
-              <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
                 {vexereChip && !voiceOn && (
                   <div className="ai-chips ai-chips-fixed">
                     {mayDaDoc && may && (
@@ -633,6 +629,10 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                     </div>
                   </div>
                 )}
+              </div>
+              )}
+
+              <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
                 {/* Composer kiểu ChatGPT: [+] ô nhập [công cụ] [Gửi] [🎙] — 1 thanh duy nhất cho chữ & giọng nói */}
                 <div className="ai-compose ai-compose2">
                   <div className="ai-plus-wrap">

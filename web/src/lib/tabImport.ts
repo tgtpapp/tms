@@ -210,13 +210,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // VeXeRe là nguồn lịch chuẩn. Không dùng trạng thái xuất bến hoặc vé để chặn cập nhật xe/lái;
   // bản ghi seat_inventory không bị sửa/xóa trong luồng đồng bộ này.
   // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
+  const protectedAssignmentKeys = new Set<string>();
   const missingCandidates = trips.filter((t) =>
     t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
       && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) { out.can_sua.push(`${label} (không còn trên VeXeRe nhưng đã xuất bến; giữ lịch sử)`); continue; }
+    if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến; giữ nguyên lịch sử và phân công)`); protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`); continue; }
     // Hủy mềm không xóa vé/ghế/thanh toán. Chỉ chuyến đã xuất bến mới giữ nguyên lịch sử.
     missing.push(t);
   }
@@ -243,6 +244,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Bước 3: chuyến đang mở khớp chính xác tuyến/chiều/giờ; cập nhật xe/lái khi đã ánh xạ duy nhất.
   // Nếu đổi xe mà chuyến có vé, preflight đã dừng toàn bộ ngày để bảo vệ sơ đồ ghế và vé.
   for (const h of hits) {
+    if (h.trip.departed_at && !h.trip.edit_unlocked_at) {
+      out.can_sua.push(`${h.label} (đã xuất bến; giữ nguyên lịch sử và phân công)`);
+      protectedAssignmentKeys.add(`${h.trip.route_id}|${h.trip.direction}|${hhmm(h.trip.depart_at)}`);
+      continue;
+    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;
@@ -324,7 +330,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!route) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
-      if (protectedReopenKeys.has(key)) continue;
+      if (protectedReopenKeys.has(key) || protectedAssignmentKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.route_id === route.id
         && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {
@@ -351,7 +357,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
       }
     }
-    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
+    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
       const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
       if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
     }

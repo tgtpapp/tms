@@ -48,6 +48,7 @@ select is(
                 where rp.permission_code = 'ai.kb.edit' and r.code not in ('owner','admin'))),
   '{}'::text[], 'ai.kb.edit chỉ cấp cho owner/admin');
 select cmp_ok((select count(*)::int from public.ai_kb_categories), '>=', 8, 'Có danh mục phân loại tài liệu');
+select ok((select allowed_mime_types @> array['image/jpeg','image/png','image/webp','application/pdf','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document']::text[] from storage.buckets where id='giay-to'), 'Kho tệp giữ MIME cũ và hỗ trợ TXT/Markdown/DOCX cho tri thức');
 select is((select count(*)::int from public.ai_kb_documents), 0::int,
   'Migration KHÔNG tạo tài liệu mẫu (không dữ liệu doanh nghiệp giả)');
 

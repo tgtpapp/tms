@@ -204,6 +204,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await kbEditor.getByLabel('Phân loại', { exact: true }).selectOption('quy_trinh_dieu_hanh', { timeout: 15000 });
   await kbEditor.locator('input[type=file]').setInputFiles({ name: 'quy-trinh.txt', mimeType: 'text/plain', buffer: Buffer.from('Xếp xe theo sức chứa và tuyến. Không xếp lái quá 10 giờ trong 24 giờ.') });
   await expect(kbEditor.getByLabel('Nội dung tài liệu')).toHaveValue(/Xếp xe theo sức chứa/, { timeout: 30000 });
+  await expect(kbEditor.getByRole('button', { name: /quy-trinh\.txt/ })).toBeVisible({ timeout: 15000 });
   await kbEditor.getByRole('button', { name: 'Lưu tài liệu' }).click();
   await expect(kbEditor).not.toBeVisible({ timeout: 30000 });
   const kbDoc = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).first();

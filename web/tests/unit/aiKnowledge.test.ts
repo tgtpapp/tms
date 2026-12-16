@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KB_CHUNK_SIZE, knowledgeFileType, knowledgePath, splitKnowledgeContent } from '../../src/lib/aiKnowledge.ts';
+import { KB_CHUNK_SIZE, knowledgeFileType, knowledgeMimeType, knowledgePath, splitKnowledgeContent } from '../../src/lib/aiKnowledge.ts';
 
 test('chỉ nhận TXT, Markdown, DOCX và PDF; kiểm tra phần mở rộng', () => {
   assert.equal(knowledgeFileType('QUY-TRINH.PDF'), 'pdf');
@@ -25,4 +25,13 @@ test('tách nhiều đoạn dưới 8k và giữ nội dung có ý nghĩa', () =
   assert.ok(chunks.every((c) => c.length > 0 && c.length <= KB_CHUNK_SIZE));
   assert.ok(chunks[0].startsWith('Dòng 0'));
   assert.ok(chunks.at(-1)?.includes('Dòng 1799'));
+});
+
+
+test('MIME tri thức khớp bucket và không phụ thuộc MIME do trình duyệt đoán', () => {
+  assert.equal(knowledgeMimeType('quy-trinh.TXT'), 'text/plain');
+  assert.equal(knowledgeMimeType('quy-trinh.md'), 'text/markdown');
+  assert.equal(knowledgeMimeType('quy-trinh.docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.equal(knowledgeMimeType('quy-trinh.pdf'), 'application/pdf');
+  assert.throws(() => knowledgeMimeType('quy-trinh.exe'), /Chỉ nhận/);
 });

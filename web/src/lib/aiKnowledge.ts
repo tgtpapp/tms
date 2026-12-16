@@ -3,6 +3,14 @@ export const KB_CHUNK_SIZE = 7500;
 export function knowledgeFileType(name: string): 'txt' | 'md' | 'docx' | 'pdf' | null {
   const ext = name.split('.').pop()?.toLowerCase(); return ext === 'txt' || ext === 'md' || ext === 'docx' || ext === 'pdf' ? ext : null;
 }
+export function knowledgeMimeType(name: string): string {
+  const kind = knowledgeFileType(name);
+  if (kind === 'txt') return 'text/plain';
+  if (kind === 'md') return 'text/markdown';
+  if (kind === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (kind === 'pdf') return 'application/pdf';
+  throw new Error('Chỉ nhận TXT, Markdown, DOCX hoặc PDF.');
+}
 export function splitKnowledgeContent(text: string): string[] {
   const clean = text.trim(); if (!clean) return [];
   if (clean.length > 200000) throw new Error('Nội dung tài liệu tối đa 200.000 ký tự.');

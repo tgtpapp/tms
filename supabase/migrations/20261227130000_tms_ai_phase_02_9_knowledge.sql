@@ -107,6 +107,12 @@ alter table public.ai_kb_categories enable row level security;
 create policy ai_kb_categories_select on public.ai_kb_categories for select to authenticated
   using (app.current_tenant_id() is not null);
 
+-- Kho giấy tờ dùng chung hiện chỉ cho ảnh/PDF; mở đúng MIME tri thức, giữ nguyên các MIME cũ.
+-- NULL có nghĩa không giới hạn nên không đổi; không mở application/octet-stream cho toàn bucket.
+update storage.buckets
+set allowed_mime_types = array(select m from unnest(allowed_mime_types || array['text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document']::text[]) with ordinality as t(m,n) group by m order by min(n))
+where id='giay-to' and allowed_mime_types is not null;
+
 -- ---------------------------------------------------------------------
 -- 2. Tài liệu tri thức
 -- ---------------------------------------------------------------------

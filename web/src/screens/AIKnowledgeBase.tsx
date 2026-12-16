@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Permissions } from '../lib/permissions';
 import { fileUrl, putFile } from '../lib/fileStore';
-import { knowledgePath, MAX_KB_FILE, readKnowledgeFile, splitKnowledgeContent } from '../lib/aiKnowledge';
+import { knowledgeMimeType, knowledgePath, MAX_KB_FILE, readKnowledgeFile, splitKnowledgeContent } from '../lib/aiKnowledge';
 import { useAiDraft } from '../lib/aiDraft';
 import { markUnsaved, openDialog } from '../lib/safeActivity';
 
@@ -131,11 +131,14 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
       try {
         if (file.size > MAX_KB_FILE) throw new Error('Tệp tối đa 8 MB.');
         const path = knowledgePath(tenant, userId, file.name);
-        await putFile(path, file, file.type || 'application/octet-stream');
-        setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
+        let uploaded = false;
+        try {
+          await putFile(path, file, knowledgeMimeType(file.name)); uploaded = true;
+          setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
+        } catch (err) { setError(err instanceof Error ? err.message : 'Không lưu được tệp gốc.'); }
         const text = await readKnowledgeFile(file);
-        if (text) setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); if (content.length > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; tệp gốc đã lưu nhưng cần chia nhỏ nội dung.'); return old; } return { ...old, content }; });
-        else setNotice('Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.');
+        if (text) setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); if (content.length > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; cần chia nhỏ nội dung.'); return old; } return { ...old, content }; });
+        else setNotice(uploaded ? 'Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' : 'Không đọc được lớp chữ; nhập nội dung bằng tay để lập chỉ mục.');
       } catch (err) { setError(err instanceof Error ? err.message : 'Không xử lý được tệp.'); }
     }
     setUploading(false);

@@ -4,8 +4,9 @@
 import { sumBy } from '../lib/figures';
 import { letterhead, loadBrand } from '../lib/brand';
 import { OFFICIAL_FRAME_STYLE } from '../lib/pdfMaker';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
+import { PayMonths } from '../components/PayMonths';
 import { PaperView, type Me } from '../components/ProfilePapers';
 import { boss, bossCol, signCol, signImg } from '../lib/profilePapers';
 import type { Permissions } from '../lib/permissions';
@@ -44,6 +45,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
   const toast = useToast();
   const viewAll = perms.has('timesheet.view_all');
   const canEdit = perms.has('timesheet.edit');
+  const canPayMonths = viewAll && perms.has('salary.view');
   // Lương: người xem bảng lương thấy tất cả; lái xe / nhân viên (chỉ xem của mình) thấy tiền của chính mình (như app cũ)
   const money_ = perms.has('salary.view') || !viewAll;
   const me: Me = { id: ctx.user_id, name: ctx.full_name ?? '' };
@@ -55,8 +57,18 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
   const [page, setPage] = useState(0);
   const [ctOpen, setCtOpen] = useState(false);
   const [poOpen, setPoOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payMounted, setPayMounted] = useState(false);
+  const flushPayRef = useRef<(() => Promise<void>) | null>(null);
   const [view, setView] = useState<{ title: string; html: string; land?: boolean } | null>(null);
   const [busy, setBusy] = useState('');
+
+  const changeYm = useCallback(async (nextYm: string) => {
+    if (nextYm === ym) return;
+    if (flushPayRef.current) await flushPayRef.current();
+    setYm(nextYm);
+    setPage(0);
+  }, [ym]);
 
   const load = useCallback(async () => {
     setErr('');
@@ -303,7 +315,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
       <div className="item-head">
         <h2>Bảng chấm công {monthTxt}</h2>
         <span className="actions cc-acts">
-          <MonthPicker label="Kỳ lương" value={ym} onChange={(v) => { setYm(v); setPage(0); }} />
+          <MonthPicker label="Kỳ lương" value={ym} onChange={(v) => void changeYm(v)} />
           <button type="button" className="btn small cc-btn" disabled={!!busy} onClick={() => void printMain()}>Xem / in</button>
           <button type="button" className="btn small cc-btn" onClick={() => csv(`Bang cham cong ${ym}`, [{ title: `BẢNG CHẤM CÔNG ${monthTxt.toUpperCase()}`, cols, rows: found.map((x) => rowOf(x.e)) }])}>Tải Excel (CSV)</button>
           {viewAll && G.length > 0 && <>
@@ -365,6 +377,36 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
             onBlur={(e) => { const v = Math.max(1, Math.min(31, Math.round(Number(e.target.value) || 26))); if (v !== d.congChuan) void saveSet({ cong_chuan: v }, `Đã lưu: công chuẩn ${v} ngày/tháng`); }} /> ngày / tháng</label></span></div>
         </div>
       </details>}
+
+      {canPayMonths && (() => {
+        const bhxhCount = [...d.pay.values()].filter((r) => r.has_bhxh).length;
+        return (
+          <details className="cc-ct cc-pay" open={payOpen} onToggle={(e) => {
+            const on = (e.target as HTMLDetailsElement).open;
+            setPayOpen(on);
+            if (on && !payMounted) setPayMounted(true);
+          }}>
+            <summary>
+              Đóng BHXH &amp; lương chuyển khoản theo tháng{' '}
+              <span className="muted small">{ym.slice(5)}/{ym.slice(0, 4)}{bhxhCount > 0 ? ` · ${bhxhCount} người đóng BHXH` : ''} · bấm để mở / chỉnh</span>
+            </summary>
+            <div className="cc-ctb">
+              {payMounted && (
+                <PayMonths
+                  tenantId={ctx.tenant_id ?? ''}
+                  me={me}
+                  canArchive={perms.has('archive.add')}
+                  month={ym}
+                  onMonthChange={(v) => { setYm(v); setPage(0); }}
+                  embedded
+                  onSaved={() => void load()}
+                  flushRef={flushPayRef}
+                />
+              )}
+            </div>
+          </details>
+        );
+      })()}
       </div>}
 
       <div className="cc-wrap">

@@ -437,9 +437,9 @@ select is((select count(*)::int from public.trip_crew where trip_id = (select v 
 -- ---------------------------------------------------------------- 10) Full batch giải phóng mọi phân công cũ trước khi áp trạng thái cuối (đổi xe/lái chéo).
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '21:00', null) $,
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '21:00', null) $$,
   'Tạo chuyến T20 cho kiểm thử đổi phân công chéo');
-select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '22:00', null) $,
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '22:00', null) $$,
   'Tạo chuyến T21 cho kiểm thử đổi phân công chéo');
 insert into t.ids select 'T20', id from public.trips
  where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3

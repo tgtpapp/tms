@@ -4041,3 +4041,13 @@ html .modal-back > .modal.modal.trip-pop.trip-pop-assigning > .modal-body {
   .trip-assign-panel { padding: 10px; }
   .trip-assign-actions { margin: 2px -10px -10px; padding-inline: 10px; }
 }
+
+/* ===== PR #360: keep floating assistant controls from covering the sticky seat-selection actions ===== */
+/* On the ticket-sale screen, .pick-bar contains the primary “Tiếp tục” action.
+   Floating AI launchers occupy the same bottom corner and can intercept taps/clicks,
+   causing the Playwright flow (and real mobile users) to be unable to continue. */
+body:has(.pick-bar) .ai-fab,
+body:has(.dt-foot) .ai-fab,
+body:has(.lenh-bar) .ai-fab {
+  display: none !important;
+}

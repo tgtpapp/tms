@@ -170,6 +170,9 @@ select is((select vehicle_id from public.trips where tenant_id = (select v from 
 
 
 -- ---------------------------------------------------------------- 5) Đồng bộ cả ngày là một transaction: lỗi phân công phải rollback chuyến vừa tạo
+-- Cần đủ cả xe và lái để RPC chuyển chuyến mới vào import_schedule. Nếu lái
+-- null, nghiệp vụ đồng bộ sẽ hủy mềm chuyến thiếu phân công thay vì xếp xe;
+-- khi đó xe không hợp lệ không kiểm thử được nhánh rollback phân công.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 
@@ -180,7 +183,7 @@ select throws_ok(format(
   jsonb_build_array(jsonb_build_object(
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 'di', 'depart_time', '19:00',
-    'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', null
+    'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1')
   )),
   '[]'::jsonb,
   '{}'::uuid[]
@@ -476,6 +479,28 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'T21 nhận xe X1 sau khi giải phóng toàn batch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'T21 nhận lái D1 sau khi giải phóng toàn batch');
+
+-- Dòng thứ hai lỗi sau khi dòng đầu đã được xử lý: mọi phân công phải
+-- quay về trạng thái trước RPC, kể cả những dòng đã ghi thành công.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2')),
+    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1'))
+  ), '{}'::uuid[]
+), '23514', null, 'Dòng lỗi giữa batch rollback cả những dòng đã xếp trước đó');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
+  (select v from t.ids where k = 'X2'), 'Rollback giữa batch giữ xe cũ T20');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D2'), 'Rollback giữa batch giữ lái cũ T20');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select v from t.ids where k = 'X1'), 'Rollback giữa batch giữ xe cũ T21');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Rollback giữa batch giữ lái cũ T21');
 
 select * from finish();
 rollback;

@@ -15,4 +15,4 @@ revoke all on public.ai_daily_banner_cache from public, anon, authenticated;
 grant select, insert, delete on public.ai_daily_banner_cache to service_role;
 
 comment on table public.ai_daily_banner_cache is
-  'Platform-wide daily AI inspiration banner metadata; one shared image per Vietnam calendar day; no image binaries.';
+  'Platform-wide daily AI inspiration banner metadata; one shared image per Vietnam noon-to-noon cycle; no image binaries.';

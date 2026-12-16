@@ -53,12 +53,14 @@ function parseVexere(txt) {
     }
     const t = s.match(tmRe);
     if (t && route) {
-      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: "", lai: "", fin: false, huy: false, cho: 0 };
+      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: "", lai: "", fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
       out.push(cur);
       cnt[route] = (cnt[route] ?? 0) + 1;
       continue;
     }
     if (!cur || cur.fin) continue;
+    if (/^Chưa (?:xếp|có) xe$/i.test(s)) { cur.xacNhanChuaXe = true; continue; }
+    if (/^Chưa (?:xếp|có) lái$/i.test(s)) { cur.xacNhanChuaLai = true; continue; }
     if (/^(đã\s*)?hủy\b/i.test(s)) {
       cur.huy = true;
       continue;
@@ -87,7 +89,7 @@ function parseVexere(txt) {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho }));
+  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
   return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
 }
 
@@ -200,7 +202,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (!it.bks && !it.lai) {
       const unassigned = trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (unassigned.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh h\u1EE7y nh\u1EA7m.`);
-      if (unassigned[0]) explicitUnassigned.add(unassigned[0].id);
+      if (unassigned[0]) {
+        if (it.xacNhanChuaXe === true && it.xacNhanChuaLai === true) explicitUnassigned.add(unassigned[0].id);
+        else matched.add(unassigned[0].id);
+      }
       continue;
     }
     const v = findVeh(it.bks);

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { PaperView } from '../components/ProfilePapers';
 import type { Permissions } from '../lib/permissions';
 import {
@@ -127,12 +128,12 @@ export function SafetyScreen({ ctx, perms }: { ctx: AccountContext; perms: Permi
     <section className="card">
       <div className="item-head">
         <h2>Giám sát an toàn giao thông</h2>
-        <span className="actions">
+        <span className="actions safety-primary-actions">
           {canAdd && <button type="button" className="btn small primary" onClick={() => setF(blank())}>+ Ghi sự việc</button>}
           {canArchive && <button type="button" className="btn small" disabled={!!busy} onClick={() => void archiveNow()}>Lưu hồ sơ ngay</button>}
         </span>
       </div>
-      <div className="actions" style={{ flexWrap: 'wrap' }}>
+      <div className="actions safety-report-actions">
         <label className="inline">Ngày <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
         <button type="button" className="btn small" disabled={!!busy} onClick={() => void show('ck')}>Checklist trước chuyến</button>
         <button type="button" className="btn small" disabled={!!busy} onClick={() => void show('so')}>Sổ giám sát ngày</button>
@@ -146,8 +147,8 @@ export function SafetyScreen({ ctx, perms }: { ctx: AccountContext; perms: Permi
         <label>Trạng thái<select value={st} onChange={(e) => setSt(e.target.value as '' | 'mo' | 'dong')}><option value="">Tất cả</option><option value="mo">Đang theo dõi</option><option value="dong">Đã đóng</option></select></label>
       </div>
       {shown.length === 0 ? <p className="muted">Tháng {month.slice(5)}/{month.slice(0, 4)} chưa có sự việc nào.</p> : (
-        <div className="table-wrap">
-          <table className="plist">
+        <div className="table-wrap safety-table-wrap">
+          <table className="plist safety-table">
             <thead><tr><th>Ngày giờ</th><th>Xe / lái xe</th><th>Loại · mức</th><th>Nội dung</th><th>Biện pháp</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>{shown.map((e) => (
               <tr key={e.id}>
@@ -157,12 +158,12 @@ export function SafetyScreen({ ctx, perms }: { ctx: AccountContext; perms: Permi
                 <td>{e.content}{e.source && <div className="small muted">Nguồn: {e.source}</div>}</td>
                 <td>{e.action}{e.due_on && <div className="small muted">Hạn: {dmy(e.due_on)}</div>}</td>
                 <td>{e.status === 'mo' ? <b>Đang theo dõi</b> : <>{CONCL[e.conclusion ?? '']}{e.result && <div className="small muted">{e.result}</div>}</>}</td>
-                <td className="actions">
+                <td className="actions safety-row-actions">
                   {e.status === 'mo' && canEdit && <button className="btn small" onClick={() => setF(edit(e))}>Sửa</button>}
-                  {e.status === 'mo' && canEdit && <button className="btn small primary" aria-label={`Đóng sự việc ${e.content}`} onClick={() => setClose({ e, c: 'khac_phuc', r: '' })}>Đóng</button>}
+                  {e.status === 'mo' && canEdit && <button className="btn small danger" aria-label={`Đóng sự việc ${e.content}`} onClick={() => setClose({ e, c: 'khac_phuc', r: '' })}>Đóng</button>}
                   <button className="btn small" onClick={() => void show('bb', e)}>Biên bản</button>
                   {(e.kind === 'su_co' || e.level === 3) && <button className="btn small" onClick={() => void show('sc', e)}>Báo cáo sự cố</button>}
-                  {e.status === 'mo' && canDel && <button className="btn small link danger-text" onClick={() => void del(e)}>Xóa</button>}
+                  {e.status === 'mo' && canDel && <button className="btn small subtle danger-text" onClick={() => void del(e)}>Xóa</button>}
                 </td>
               </tr>
             ))}</tbody>
@@ -180,8 +181,13 @@ export function SafetyScreen({ ctx, perms }: { ctx: AccountContext; perms: Permi
                   <option value="">— Không gắn chuyến —</option>
                   {trips.map((t) => <option key={t.id} value={t.id}>{vnTime(t.depart_at)} {rname(t)} · {plate(t.vehicle_id) || 'chưa xe'} · {name(t.driver) || 'chưa lái xe'}</option>)}
                 </select></label>
-              <label>Xe<select aria-label="Xe liên quan" value={f.vehicle_id} onChange={set('vehicle_id')}><option value="">—</option>{veh.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
-              <label>Lái xe<select aria-label="Lái xe liên quan" value={f.staff_id} onChange={set('staff_id')}><option value="">—</option>{staff.filter((s) => s.is_active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
+              <label>Xe<SelectSheet label="Xe liên quan" title="Chọn xe" value={f.vehicle_id} clearLabel="—" placeholder="—"
+                searchLabel="Tìm xe theo biển số" items={veh.map((v) => ({ id: v.id, title: v.plate }))}
+                onPick={(v) => setF((x) => (x ? { ...x, vehicle_id: v } : x))} /></label>
+              <label>Lái xe<SelectSheet label="Lái xe liên quan" title="Chọn tài xế" value={f.staff_id} clearLabel="—" placeholder="—"
+                searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT"
+                items={staff.filter((s) => s.is_active || s.id === f.staff_id).map((s) => ({ id: s.id, title: s.full_name }))}
+                onPick={(v) => setF((x) => (x ? { ...x, staff_id: v } : x))} /></label>
               <label>Loại<select value={f.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Mức độ<select value={f.level} onChange={set('level')}>{Object.entries(LEVEL).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}</select></label>
               <label>Nguồn dữ liệu<input value={f.source} onChange={set('source')} list="atgt-nguon" /><datalist id="atgt-nguon">{SOURCES.map((s) => <option key={s} value={s} />)}</datalist></label>

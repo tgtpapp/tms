@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Modal } from './Modal';
+import { SelectSheet } from './SelectSheet';
 import { fmtDate } from './Documents';
 import { TransportOrderPrint, type OrderPrintData } from './TransportOrder';
 import { signatureUrl } from '../lib/documents';
@@ -142,14 +143,14 @@ export function OrderIssue({ tripId, tenantId, me, onClose, onDone }: { tripId: 
         <div className="form">
           <div className="grid2">
             <label>Biển số
-              <select value={info.plate ?? ''} onChange={(e) => {
-                const v = lists.vehicles.find((x) => x.plate === e.target.value);
-                setInfo({ ...info, plate: e.target.value || undefined, ...(v?.seats ? { seats: v.seats } : {}) });
-              }}>
-                <option value="" />
-                {info.plate && !lists.vehicles.some((v) => v.plate === info.plate) && <option value={info.plate}>{info.plate}</option>}
-                {lists.vehicles.map((v) => <option key={v.plate} value={v.plate}>{v.plate}</option>)}
-              </select>
+              <SelectSheet label="Biển số" title="Chọn xe" value={info.plate ?? ''} clearLabel="—" placeholder="—"
+                searchLabel="Tìm xe theo biển số"
+                items={[...(info.plate && !lists.vehicles.some((v) => v.plate === info.plate) ? [{ id: info.plate, title: info.plate }] : []),
+                  ...lists.vehicles.map((v) => ({ id: v.plate, title: v.plate, keywords: v.seats ? `${v.seats} cho` : undefined }))]}
+                onPick={(plate) => {
+                  const v = lists.vehicles.find((x) => x.plate === plate);
+                  setInfo({ ...info, plate: plate || undefined, ...(v?.seats ? { seats: v.seats } : {}) });
+                }} />
             </label>
             <label>Loại xe
               <select value={info.seats ?? ''} onChange={(e) => setInfo({ ...info, seats: e.target.value ? Number(e.target.value) : undefined })}>
@@ -158,14 +159,14 @@ export function OrderIssue({ tripId, tenantId, me, onClose, onDone }: { tripId: 
               </select>
             </label>
             <label>Lái xe
-              <select value={info.driver ?? ''} onChange={(e) => {
-                const d = lists.drivers.find((x) => x.name === e.target.value);
-                setInfo({ ...info, driver: e.target.value || undefined, hang: d?.hang ?? undefined });
-              }}>
-                <option value="" />
-                {info.driver && !lists.drivers.some((d) => d.name === info.driver) && <option value={info.driver}>{info.driver}</option>}
-                {lists.drivers.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
-              </select>
+              <SelectSheet label="Lái xe" title="Chọn tài xế" value={info.driver ?? ''} clearLabel="—" placeholder="—"
+                searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT"
+                items={[...(info.driver && !lists.drivers.some((d) => d.name === info.driver) ? [{ id: info.driver, title: info.driver }] : []),
+                  ...lists.drivers.map((d) => ({ id: d.name, title: d.name }))]}
+                onPick={(name) => {
+                  const d = lists.drivers.find((x) => x.name === name);
+                  setInfo({ ...info, driver: name || undefined, hang: d?.hang ?? undefined });
+                }} />
             </label>
             <label>Hạng GPLX
               <input value={info.hang ?? ''} maxLength={10} onChange={(e) => setInfo({ ...info, hang: e.target.value })} />

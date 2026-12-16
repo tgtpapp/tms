@@ -464,7 +464,7 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
             </fieldset>
           );
         })}
-        <div className="actions">
+        <div className="actions prof-actions">
           <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : editing ? 'Lưu hồ sơ' : 'Lưu nhân viên'}</button>
           {editing && <button type="button" className="btn link" onClick={onDone}>Hủy</button>}
         </div>
@@ -697,7 +697,7 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
         );
       })()}
       {cur1 && canOpenCur && (
-        <Modal xwide title={`Hồ sơ ${cur1.full_name}`} onClose={() => { setOpen(null); setViewOnly(false); }}>
+        <Modal xwide cls="prof-modal" title={`Hồ sơ ${cur1.full_name}`} onClose={() => { setOpen(null); setViewOnly(false); }}>
           <StaffDetail key={`${cur1.id}:${viewOnly}`} {...props} s={cur1} p={priv.find((x) => x.staff_id === cur1.id)} mine={cur1.user_id === myUserId} startEdit={!viewOnly} />
         </Modal>
       )}
@@ -785,7 +785,7 @@ function StaffDetail(props: Common & { staff: Staff[]; s: Staff; p: StaffPrivate
             <dt>Nơi thường trú</dt><dd>{p?.address ?? '—'}</dd>
             {p?.note && <><dt>Ghi chú</dt><dd>{p.note}</dd></>}
           </dl>
-          {canEdit && <div className="actions"><button className="btn small" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
+          {canEdit && <div className="actions prof-actions"><button className="btn small primary" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
             <DeleteButton kind="staff" id={s.id} name={s.full_name} note="Giấy tờ, lý lịch của người này cũng bị xóa." onDone={reload} /></div>}
           {canEdit && <StaffSignature tenantId={tenantId} staffId={s.id} canEdit={canEdit} />}
         </div>

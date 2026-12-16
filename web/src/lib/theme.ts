@@ -91,6 +91,8 @@ export function applyUi(c: UiCfg) {
   h.dataset.mode = dark ? 'dark' : 'light';
   h.dataset.den = c.den;
   h.dataset.out = c.out ? '1' : '0';
+  // Gắn mẫu giao diện lên <html>: CSS dùng để giữ đặc trưng riêng của mẫu (vd Nhân Sự Pro nền xanh đậm)
+  h.dataset.preset = c.preset;
   h.style.colorScheme = dark ? 'dark' : 'light';
   const R = { sm: [8, 6], md: [14, 10], lg: [20, 14] }[c.rad] ?? [14, 10];
   const v: Record<string, string> = {

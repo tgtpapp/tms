@@ -120,7 +120,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const layout = await page.evaluate(() => {
       const upload = document.querySelector<HTMLElement>('.cp-upload');
       const button = upload?.querySelector<HTMLElement>('button');
-      const rect = (el: Element | null) => {
+      const rect = (el: Element | null | undefined) => {
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
@@ -776,7 +776,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 5j5c. Giám sát ATGT: ghi sự việc, đóng là vi phạm (tự ghi lý lịch lái xe), báo cáo tháng tự tổng hợp
   await mo(page, 'Giám sát ATGT');
   await page.getByRole('button', { name: '+ Ghi sự việc' }).click();
-  await page.getByLabel('Lái xe liên quan').selectOption({ label: 'Nguyễn Văn Tài' });
+    await page.getByLabel('Lái xe liên quan').click();
+    await page.getByRole('dialog', { name: 'Chọn tài xế' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
   await page.getByLabel('Nội dung sự việc').fill('Vượt tốc độ 92/80 km/h trên QL51');
   await page.getByRole('button', { name: 'Ghi vào sổ' }).click();
   await expect(page.getByText('Đã ghi vào sổ giám sát')).toBeVisible();
@@ -928,17 +929,54 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → Xếp xe
+  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('combobox', { name: /^Xe/ }).selectOption({ label: '51B-123.45' });
-  await page.getByRole('combobox', { name: /^Lái xe 1/ }).selectOption({ index: 1 });
+  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
+  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
+  await page.getByRole('dialog', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
+  // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
+  const viewportBeforeResize = page.viewportSize();
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator('.trip-pop').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
+        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns };
+    });
+    expect(box.left, `Popup tràn trái ở ${width}px`).toBeGreaterThanOrEqual(12);
+    expect(box.right, `Popup tràn phải ở ${width}px`).toBeLessThanOrEqual(width - 12);
+    expect(box.top, `Popup tràn trên ở ${height}px`).toBeGreaterThanOrEqual(0);
+    expect(box.bottom, `Popup tràn dưới ở ${height}px`).toBeLessThanOrEqual(height);
+    expect(box.height, `Popup vượt 85dvh ở ${height}px`).toBeLessThanOrEqual(height * .85 + 2);
+    if (width >= 1024) expect(box.columns.trim().split(/\s+/)).toHaveLength(2);
+    const scrollRoot = page.locator(width >= 1024 ? '.trip-assign-panel' : '.modal-body');
+    await scrollRoot.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const actions = await page.locator('.trip-assign-actions').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    });
+    expect(actions.top, `Nút thao tác bị khuất phía trên ở ${width}px`).toBeGreaterThanOrEqual(box.top);
+    expect(actions.bottom, `Nút thao tác bị khuất phía dưới ở ${width}px`).toBeLessThanOrEqual(box.bottom);
+    await expect(page.getByRole('button', { name: 'Lưu xếp xe' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
+  }
+  if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
+  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
+  await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
+  await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 đủ xe + lái
+  await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
+  await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
+  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
+  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
@@ -1476,8 +1514,21 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       await expect(page.locator('.main')).toBeVisible();
       await page.waitForTimeout(350);
       if (w >= 900) {
+        // Tên nhà xe phải theo Chế độ hiển thị + Mẫu giao diện: Sáng → chữ tối trên nền sáng;
+        // Tối hoặc Nhân Sự Pro (nền xanh đậm) → chữ trắng. Không hardcode một màu cho mọi theme.
+        const darkish = await page.evaluate(() => {
+          const h = document.documentElement;
+          return h.dataset.mode === 'dark' || h.dataset.preset === 'nhansu';
+        });
         const brandNameColor = await page.locator('.side-brand b').evaluate((el) => getComputedStyle(el).color);
-        expect(brandNameColor, 'Tên nhà xe trên sidebar Premium phải có tương phản trắng').toBe('rgb(255, 255, 255)');
+        const chan = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+        const m = brandNameColor.match(/\d+(\.\d+)?/g) ?? ['0', '0', '0'];
+        const brandNameLum = 0.2126 * chan(Number(m[0])) + 0.7152 * chan(Number(m[1])) + 0.0722 * chan(Number(m[2]));
+        if (darkish) {
+          expect(brandNameLum, 'Nền tối / Nhân Sự Pro: tên nhà xe phải là chữ sáng').toBeGreaterThan(0.7);
+        } else {
+          expect(brandNameLum, 'Giao diện Sáng: tên nhà xe phải là chữ tối trên nền sáng').toBeLessThan(0.35);
+        }
       }
       const audit = await page.evaluate((moduleName) => {
         const rect = (selector: string) => {
@@ -1805,9 +1856,17 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
     }));
   });
 
+  // Đo khi trang đã TĨNH: transition bề rộng thanh bên (.18s) khi chuyển Classic/Premium
+  // phải chạy hết trước khi đo, và đưa trang về đầu trang để toạ độ y so sánh được.
+  const settledMeasure = async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(280);
+    return measure();
+  };
+
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
-  const classicBefore = await measure();
+  const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
@@ -1831,7 +1890,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
-  const classicAfter = await measure();
+  const classicAfter = await settledMeasure();
   expect(classicAfter, 'Hình học Classic thay đổi sau khi chuyển qua lại Premium').toEqual(classicBefore);
 
   await page.screenshot({ path: 'test-results/classic-desktop-1366.png', fullPage: true });
@@ -1844,7 +1903,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   await expect(page.locator('.content > .card.form')).toBeVisible();
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
-  expect(await measure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
+  expect(await settledMeasure(), 'Hình học Classic thay đổi sau khi tải lại').toEqual(classicBefore);
 });
 
 // =====================================================================
@@ -2060,12 +2119,29 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
   expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
-  // Icon mặc định #94A3B8
-  expect(side.iconColor.replace(/\s/g, '')).toBe('rgb(148,163,184)');
-  // Active: nền rgba(255,255,255,0.12), bo 8px, icon trắng
-  expect(side.onBg.replace(/\s/g, '')).toBe('rgba(255,255,255,0.12)');
+  // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
+  // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
+  const sideTokens = await page.evaluate(() => {
+    const probe = (css: string) => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;visibility:hidden;' + css;
+      document.body.appendChild(d);
+      const cs = getComputedStyle(d);
+      const out = { color: cs.color, bg: cs.backgroundColor };
+      d.remove();
+      return out;
+    };
+    return {
+      muted: probe('color: var(--muted);').color,
+      primary: probe('color: var(--primary);').color,
+      tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
+    };
+  });
+  expect(side.iconColor.replace(/\s/g, ''), `Icon menu mặc định phải theo token --muted (${sideTokens.muted})`).toBe(sideTokens.muted.replace(/\s/g, ''));
+  // Active: nền tint theo --primary, bo 8px, icon theo --primary
+  expect(side.onBg.replace(/\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\s/g, ''));
   expect(side.onRadius).toBe('8px');
-  expect(side.onIconColor.replace(/\s/g, '')).toBe('rgb(255,255,255)');
+  expect(side.onIconColor.replace(/\s/g, ''), 'Icon mục đang mở phải theo --primary').toBe(sideTokens.primary.replace(/\s/g, ''));
   // Ẩn thanh cuộn nhưng vẫn cuộn được
   expect(side.navScrollbar).toBe('none');
   // Không mất tên menu khi mở rộng

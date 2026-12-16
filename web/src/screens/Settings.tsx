@@ -201,7 +201,9 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} />
+      {/* Khối cấu hình AI thống nhất: Hỏi AI (khóa Gemini) + công tắc Trợ lý Đa phương thức trong CÙNG 1 card */}
+      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} showLiveToggle={canViewSettings}
+        liveOn={sale['ai.tro_ly_da_phuong_thuc'] !== 'false'} onLiveSaved={() => void load()} />
       {canViewSettings && <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>

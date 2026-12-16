@@ -99,10 +99,32 @@ export async function readTab(tab, ngay) {
     if (!res) throw fail('failed', 'Không đọc được nội dung tab kia (trang chưa tải xong hoặc bị chặn).');
     if (res.error) throw fail(res.error, res.message);   // trang Vexere không sẵn sàng (hết phiên, không đổi được ngày / tuyến)
     if (!res.text || !res.text.trim()) throw fail('no_table', EMPTY_MSG);
-    if (res.tables === 0 && res.text.length < 200) {
+    const isVexere = /(^|\.)vexere\.com$/i.test(new URL(t.url ?? '').hostname);
+    if (!isVexere && res.tables === 0 && res.text.length < 200) {
       throw fail('no_table', 'Không tìm thấy bảng lịch trên tab kia. Mở đúng trang Điều hành xe (có bảng lịch) rồi thử lại.');
     }
-    return { text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables };
+    if (isVexere) {
+      // Trang Vexere chỉ có menu / chưa công bố lịch (thường gặp với ngày tương lai):
+      // cho tầng hàng đợi nhận diện "chưa có lịch", không nhầm thành snapshot hoàn chỉnh.
+      if (res.complete !== true && res.tables === 0 && !/\d+\s+chuyến\s*\(/i.test(res.text)) {
+        throw fail('no_table', 'Trang VeXeRe chưa hiển thị lịch chuyến.');
+      }
+      if (res.complete !== true || res.truncated) {
+        throw fail('incomplete', 'Chưa xác minh đọc đủ toàn bộ lịch VeXeRe; không đồng bộ dữ liệu thiếu.');
+      }
+      if (!res.pageDate || (ngay && res.pageDate !== ngay)) {
+        throw fail('date_failed', 'Ngày đọc từ VeXeRe không khớp ngày yêu cầu; không đồng bộ.');
+      }
+      if (res.allRoutesVerified !== true) {
+        throw fail('route_failed', 'Chưa xác minh VeXeRe đang hiển thị tất cả tuyến; không đồng bộ.');
+      }
+    }
+    return {
+      text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables,
+      complete: res.complete === true, pageDate: res.pageDate ?? null,
+      allRoutesVerified: res.allRoutesVerified === true,
+      paginationDetected: res.paginationDetected === true, pageCount: res.pageCount ?? 1,
+    };
   } catch (e) {
     if (e.code) throw e;
     // Chrome từ chối chèn mã: đúng là trang không cho đọc. Lỗi khác: giữ nguyên nội dung lỗi để biết nguyên nhân.

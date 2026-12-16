@@ -4,7 +4,7 @@ import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
 import { companyFileUrl } from '../lib/documents';
@@ -28,8 +28,8 @@ const SafetyScreen = lazy(() => import('./Safety').then((m) => ({ default: m.Saf
 import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
-import { brandApp, iosIconFrom } from '../lib/pwa';
-import { applyIconPack, getIconPack, glassyVars, GROUP_COLORS, NEUTRAL_ICON } from '../lib/iconPack';
+import { brandApp, touchIconFromLogo } from '../lib/pwa';
+import { applyIconPack, getIconPack, glassyVars, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
 const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
 const RepairsScreen = lazy(() => import('./Repairs').then((m) => ({ default: m.RepairsScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -91,8 +91,25 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Phiếu đổ dầu lái xe gửi đang chờ duyệt: biểu tượng Nhiên liệu nhấp nháy đỏ đến khi duyệt / bỏ hết
   const [fuelWait, setFuelWait] = useState(0);
   const avas = useAvatars(ctx.tenant_id);
-  // Bộ icon của tài khoản này (Tài khoản → Tùy chỉnh icon) áp dụng cho toàn giao diện
-  useEffect(() => { applyIconPack(getIconPack(ctx.user_id)); }, [ctx.user_id]);
+  // Bộ icon theo tài khoản: áp dụng trước lần vẽ đầu để không lóe về bộ mặc định khi tải lại.
+  // Đồng bộ cả khi đổi tài khoản, chọn trong tab Tài khoản, hoặc đổi localStorage từ tab trình duyệt khác.
+  useLayoutEffect(() => {
+    const applyCurrent = () => applyIconPack(getIconPack(ctx.user_id));
+    const onPackChange = (event: Event) => {
+      const change = (event as CustomEvent<IconPackChangeDetail>).detail;
+      if (change?.userId === ctx.user_id) applyIconPack(change.pack);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || (ctx.user_id && event.key === `tms_icon_pack_${ctx.user_id}`)) applyCurrent();
+    };
+    applyCurrent();
+    window.addEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [ctx.user_id]);
   // Ảnh chia sẻ từ Zalo vào app: văn phòng (quyền thêm phiếu nhiên liệu) → tạo phiếu từ ảnh; lái xe → báo đổ dầu
   const [share, setShare] = useState<{ to: 'fuel' | 'driver'; files: File[] } | null>(null);
   const [shareMsg, setShareMsg] = useState('');
@@ -100,19 +117,18 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const [lastScreen, setLastScreen] = useState('');
   const [report, setReport] = useState('');
   const clearReport = useCallback(() => setReport(''), []);
-  // App cài vào máy: tên nhà xe dưới biểu tượng, biểu tượng là ảnh đại diện của người đăng nhập (chưa có ảnh: logo nhà xe)
+  // App cài vào máy (desktop, điện thoại, máy tính bảng): tên nhà xe dưới biểu tượng, biểu tượng = logo nhà xe (thiếu logo mới lấy ảnh đại diện)
   setBusName(ctx.tenant_name ?? '');
   const myAva = myStaff ? avas[myStaff] : undefined;
   useEffect(() => {
     if (!ctx.tenant_id) return;
     brandApp(ctx.tenant_name ?? config.appName, ctx.tenant_id, myStaff, myAva ? decodeURIComponent(/#v=([^#]*)$/.exec(myAva)?.[1] ?? '') : '');
-    void iosIconFrom(myStaff, myAva);
   }, [ctx.tenant_id, ctx.tenant_name, myStaff, myAva]);
   // tải sẵn đầu trang in (logo, tên, địa chỉ, liên hệ) để bản in đầu tiên đã đủ thông tin
   useEffect(() => {
     if (!ctx.tenant_id) return;
     // nhớ tên nhà xe + logo cho màn chờ lúc tải lại trang
-    void loadBrand().then((b) => rememberSplash(ctx.tenant_name ?? b.name, b.logo)).catch(() => undefined);
+    void loadBrand().then((b) => { rememberSplash(ctx.tenant_name ?? b.name, b.logo); touchIconFromLogo(b.logo); }).catch(() => undefined);
   }, [ctx.tenant_id, ctx.tenant_name]);
   useEffect(() => { if (!shareMsg) return; const t = window.setTimeout(() => setShareMsg(''), 12_000); return () => window.clearTimeout(t); }, [shareMsg]);
 
@@ -253,18 +269,20 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       <aside className="sidebar">
         <div className="side-brand">
           <Logo tenantId={ctx.tenant_id} />
-          <div>
-            <b>{ctx.tenant_name ?? config.appName}</b>
-            <span className="me-line"><Avatar name={ctx.full_name ?? '?'} url={myStaff ? avas[myStaff] : undefined} size={26} /><small>{ctx.full_name}</small></span>
+          <div className="side-brand-info">
+            <b title={ctx.tenant_name ?? config.appName}>{ctx.tenant_name ?? config.appName}</b>
+            <span className="me-line"><Avatar name={ctx.full_name ?? '?'} url={myStaff ? avas[myStaff] : undefined} size={26} /><small title={ctx.full_name ?? undefined}>{ctx.full_name}</small></span>
           </div>
-          <NotifyBell />
-          <button type="button" className={pinned ? 'side-pin on' : 'side-pin'} aria-pressed={pinned}
-                  aria-label={pinned ? 'Bỏ ghim menu (tự ẩn)' : 'Ghim menu'} title={pinned ? 'Bỏ ghim: menu tự thu gọn' : 'Ghim menu luôn mở'}
-                  onClick={() => setPinned(!pinned)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 4h6l-1 6 4 4H6l4-4z" /><path d="M12 14v7" />
-            </svg>
-          </button>
+          <div className="side-brand-actions">
+            <NotifyBell />
+            <button type="button" className={pinned ? 'side-pin on' : 'side-pin'} aria-pressed={pinned}
+                    aria-label={pinned ? 'Bỏ ghim menu (tự ẩn)' : 'Ghim menu'} title={pinned ? 'Bỏ ghim: menu tự thu gọn' : 'Ghim menu luôn mở'}
+                    onClick={() => setPinned(!pinned)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 4h6l-1 6 4 4H6l4-4z" /><path d="M12 14v7" />
+              </svg>
+            </button>
+          </div>
         </div>
         <nav className="side-nav" aria-label="Mục chính">
           {/* Điện thoại: quét mã QR trên máy tính để máy tính đăng nhập (như Zalo) */}
@@ -340,7 +358,11 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </div>
       <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
-      {config.aiChat && perms.hasAnywhere('ai.use') && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
+      {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}
+      {config.aiChat && perms.hasAnywhere('ai.use') && (
+        <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}
+          tenantId={ctx.tenant_id} liveEnabled={config.aiLive} hideFab={tab === 'dash'} />
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import './DailyAiHeroBanner.css';
 type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string; artist?: string; license?: string };
 
 
-const CACHE_KEY = 'tms.ai-command-center.daily-hero.v1';
+const CACHE_KEY = 'tms.ai-command-center.daily-hero.v2';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function readCache(day: string): DailyHeroImage | null {

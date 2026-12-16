@@ -207,9 +207,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
 
-  // VeXeRe là nguồn lịch chuẩn. Không dùng trạng thái xuất bến hoặc vé để chặn cập nhật xe/lái;
-  // bản ghi seat_inventory không bị sửa/xóa trong luồng đồng bộ này.
-  // Chuyến VeXeRe có lại được mở lại kể cả khi đã xuất bến/có vé; không sửa bản ghi vé.
+  // VeXeRe là nguồn chuẩn. Chuyến chưa xuất bến thiếu xe hoặc lái được hủy mềm/ẩn;
+  // vé/ghế/thanh toán/giao dịch vẫn giữ nguyên. Chuyến đã xuất bến không bị reset.
+  // Chuyến hủy có vé hoặc đã xuất bến không tự mở lại; chỉ mở lại khi an toàn.
   const protectedAssignmentKeys = new Set<string>();
   const missingCandidates = trips.filter((t) =>
     t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
@@ -242,8 +242,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     reopenEligible.push(r);
   }
 
-  // Bước 3: chuyến đang mở khớp chính xác tuyến/chiều/giờ; cập nhật xe/lái khi đã ánh xạ duy nhất.
-  // Nếu đổi xe mà chuyến có vé, preflight đã dừng toàn bộ ngày để bảo vệ sơ đồ ghế và vé.
+  // Bước 3: gửi toàn bộ chuyến đang mở khớp chính xác tuyến/chiều/giờ vào cùng batch.
+  // Trigger DB kiểm tra tương thích sơ đồ ghế khi đổi xe có vé; nếu không an toàn, transaction rollback.
   for (const h of hits) {
     if (h.trip.departed_at && !h.trip.edit_unlocked_at) {
       out.can_sua.push(`${h.label} (đã xuất bến; giữ nguyên lịch sử và phân công)`);

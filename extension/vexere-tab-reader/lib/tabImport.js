@@ -274,7 +274,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const unchanged = newV === curV && newD === curD;
     if (unchanged) out.da_co++;
     const overwrite = !!curV && newV !== curV || !!curD && newD !== curD;
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: "hit", overwrite });
+    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: "hit", overwrite, unchanged });
   }
   const reopenIds = reopenEligible.map((r) => r.trip.id);
   for (const r of reopenEligible) {
@@ -311,7 +311,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (!assigned.ok) throw new Error(`RPC tr\u1EA3 v\u1EC1 d\xF2ng x\u1EBFp xe/l\xE1i l\u1ED7i: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
-      if (p?.kind === "hit" && planRow) {
+      if (p?.kind === "hit" && planRow && !planRow.unchanged) {
         if (planRow.overwrite) out.cap_nhat++;
         else out.bo_sung++;
       }

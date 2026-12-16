@@ -248,6 +248,7 @@ Deno.serve(async (req) => {
       allowModelFallback: false,
       timeoutMs: 45_000,
     };
+    const execStartedAt = Date.now();
     const result = await runAiChat({
       model: 'gemini',
       mode: 'chat',
@@ -256,6 +257,12 @@ Deno.serve(async (req) => {
       context,
       trustedData,
     }, env, createWorkerAiFetch(Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'), SUPABASE_URL));
+    // Số liệu hiệu suất thực thi: thời gian đo được tại Worker + token do Gemini báo trong
+    // usageMetadata (không ước tính chi phí tiền — chưa có nguồn giá trong hệ thống).
+    const metrics = {
+      duration_ms: Date.now() - execStartedAt,
+      ...(result.usage ?? {}),
+    };
 
     const resultPayload = {
       reply: result.reply + knowledgeSourceLines(sources),
@@ -267,6 +274,7 @@ Deno.serve(async (req) => {
       note: requiresApproval
         ? 'AI chỉ lập đề xuất. Chưa có thao tác nghiệp vụ nào được thực hiện.'
         : 'Kết quả được tạo từ dữ liệu đọc được theo quyền đã xác minh.',
+      metrics,
     };
     const approvalAction = requiresApproval
       ? `Xem xét đề xuất AI: ${task.task_title}`.slice(0, 160)

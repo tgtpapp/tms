@@ -61,7 +61,10 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
     } else if (activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]);
   }, [draft.ready, draft.restored, activeAgents]);
   useEffect(() => { if (draft.ready && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
-  useEffect(() => { if (draft.ready && initialized.current && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draftTasks.length, activeAgents]);
+  // Seed 1 bước trống CHỈ cho nháp mới: khi khôi phục nháp, init effect ở trên đã đặt lại
+  // danh sách — nếu seed cũng chạy trong cùng commit (agents + draft.ready tới một lượt),
+  // state cũ `draftTasks = []` khiến seed ghi đè nháp đã khôi phục (E2E thấy 1 thay vì 3).
+  useEffect(() => { if (draft.ready && initialized.current && !draft.restored && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draft.restored, draftTasks.length, activeAgents]);
 
   const loadRuns = useCallback(async () => {
     const generation = requestGeneration.current;

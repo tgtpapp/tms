@@ -88,6 +88,8 @@ html[data-mode='dark'] .tms-ai-badge-bad{color:#f08a8a}
 .tms-ai-toolbar select{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-size:.85rem}
 .tms-ai-hint{margin:0;color:var(--muted);font-size:.78rem;line-height:1.5}
 .tms-ai-muted{color:var(--muted);font-size:.76rem;line-height:1.5}
+.tms-ai-perf{display:flex;flex-direction:column;gap:4px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:.8rem;line-height:1.55}
+.tms-ai-perf strong{font-size:.82rem;letter-spacing:-.01em}
 
 /* ---------- Thẻ nhân viên AI ---------- */
 .tms-ai-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}

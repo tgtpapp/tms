@@ -6,6 +6,7 @@ import {
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
+import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import './AICommandCenter.css';
 import { AICollaborationPanel } from './AICollaborationPanel';
 import { AIKnowledgeBase } from './AIKnowledgeBase';
@@ -320,6 +321,8 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
 
   const shownTasks = useMemo(() => (agentFilter ? tasks.filter((t) => t.agent_id === agentFilter) : tasks), [tasks, agentFilter]);
   const pendingCount = approvals.filter((a) => a.status === 'cho_duyet').length;
+  // Hiệu suất thực thi: tổng hợp từ result.metrics do Worker ghi (chỉ cộng dữ liệu thật).
+  const perf = useMemo(() => summarizeTaskMetrics(tasks), [tasks]);
   const canKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
   const canOps = !!perms?.hasAnywhere('ai.use') || !!perms?.hasAnywhere('ai.ops.run') || !!perms?.hasAnywhere('ai.ops.edit') || !!perms?.hasAnywhere('ai.ops.approve');
   const canIntel = !!perms?.hasAnywhere('ai.intel.view');
@@ -498,17 +501,29 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       {tab === 'nhat_ky' && (
         activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." />
           : (
-            <ul className="tms-ai-log">
-              {activity.map((x) => (
-                <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
-                  <span className="tms-ai-log-dot" aria-hidden="true" />
-                  <div>
-                    <div>{x.message}</div>
-                    <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              {perf.withMetrics > 0 && (
+                <div className="tms-ai-perf" role="status" aria-label="Hiệu suất thực thi AI">
+                  <strong>Hiệu suất thực thi</strong>
+                  <span>
+                    {perf.withMetrics} nhiệm vụ có số liệu · tổng {perf.totalTokens.toLocaleString('vi-VN')} token ·
+                    tổng {formatDurationMs(perf.totalDurationMs)} · trung bình {perf.avgDurationMs === null ? '—' : formatDurationMs(perf.avgDurationMs)}
+                  </span>
+                  <span className="tms-ai-muted">Chỉ tính nhiệm vụ Worker đã ghi số liệu (đo được); hệ thống chưa ước tính chi phí tiền.</span>
+                </div>
+              )}
+              <ul className="tms-ai-log">
+                {activity.map((x) => (
+                  <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
+                    <span className="tms-ai-log-dot" aria-hidden="true" />
+                    <div>
+                      <div>{x.message}</div>
+                      <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )
       )}
 

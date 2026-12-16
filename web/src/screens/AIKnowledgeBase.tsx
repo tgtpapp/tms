@@ -119,26 +119,28 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     draft.clear(); setEditor(null); await load();
   }
 
-  async function addFiles(list: FileList | null) {
-    if (!list || !editor || !editorEditable) return;
+  async function addFiles(files: File[]) {
+    if (!files.length || !editor || !editorEditable) return;
     setUploading(true); setNotice(''); setError('');
     const session = await supabase.auth.getSession();
     const userId = session.data.session?.user.id;
     const { data: tenant } = await supabase.rpc('my_tenant_id');
     if (!userId || typeof tenant !== 'string') { setError('Không xác định được nhà xe hoặc tài khoản để tải tệp.'); setUploading(false); return; }
-    if (editor.files.length + list.length > 20) { setError('Mỗi tài liệu tối đa 20 tệp.'); setUploading(false); return; }
-    for (const file of Array.from(list)) {
+    if (editor.files.length + files.length > 20) { setError('Mỗi tài liệu tối đa 20 tệp.'); setUploading(false); return; }
+    for (const file of files) {
       try {
         if (file.size > MAX_KB_FILE) throw new Error('Tệp tối đa 8 MB.');
         const path = knowledgePath(tenant, userId, file.name);
         let uploaded = false;
-        try {
-          await putFile(path, file, knowledgeMimeType(file.name)); uploaded = true;
-          setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
-        } catch (err) { setError(err instanceof Error ? err.message : 'Không lưu được tệp gốc.'); }
-        const text = await readKnowledgeFile(file);
-        if (text) setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); if (content.length > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; cần chia nhỏ nội dung.'); return old; } return { ...old, content }; });
-        else setNotice(uploaded ? 'Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' : 'Không đọc được lớp chữ; nhập nội dung bằng tay để lập chỉ mục.');
+        const upload = putFile(path, file, knowledgeMimeType(file.name)).then(() => {
+          uploaded = true; setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
+        }).catch((err) => { setError(err instanceof Error ? err.message : 'Không lưu được tệp gốc.'); });
+        const read = readKnowledgeFile(file).then((text) => {
+          if (text) setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); if (content.length > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; cần chia nhỏ nội dung.'); return old; } return { ...old, content }; });
+          else setNotice('Không đọc được lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.');
+        }).catch((err) => { setError(err instanceof Error ? err.message : 'Không đọc được nội dung tệp.'); });
+        await Promise.all([upload, read]);
+        if (uploaded) setNotice((old) => old === 'Không đọc được lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' ? 'Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' : old);
       } catch (err) { setError(err instanceof Error ? err.message : 'Không xử lý được tệp.'); }
     }
     setUploading(false);
@@ -234,7 +236,7 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
           <label className="tms-ai-field"><span>Mức độ tin cậy</span><select aria-label="Mức độ tin cậy" disabled={!editorEditable} value={editor.trust} onChange={(e) => setEditor({ ...editor, trust: e.target.value as Draft['trust'] })}>
             <option value="chua_xac_minh">Chưa xác minh</option><option value="tham_khao">Tham khảo</option><option value="chinh_thuc">Chính thức</option></select></label>
           {editorEditable && <><label className="tms-ai-field"><span>Quyền đọc bổ sung (không bắt buộc)</span><select aria-label="Quyền đọc bổ sung (không bắt buộc)" value={editor.permission} onChange={(e) => setEditor({ ...editor, permission: e.target.value })}><option value="">Mọi người có ai.kb.read</option>{permissionCodes.map((code) => <option key={code} value={code}>{code}</option>)}</select></label><label className="tms-ai-field"><span>Giới hạn chi nhánh</span><select aria-label="Giới hạn chi nhánh" value={editor.branch} onChange={(e) => setEditor({ ...editor, branch: e.target.value })}><option value="">Toàn nhà xe</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label></>}
-          {editorEditable && <label className="tms-ai-field"><span>Tải tài liệu (TXT, Markdown, DOCX, PDF có lớp chữ; tối đa 8 MB)</span><input type="file" accept=".txt,.md,.docx,.pdf" multiple disabled={uploading || busy} onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} /></label>}
+          {editorEditable && <label className="tms-ai-field"><span>Tải tài liệu (TXT, Markdown, DOCX, PDF có lớp chữ; tối đa 8 MB)</span><input type="file" accept=".txt,.md,.docx,.pdf" multiple disabled={uploading || busy} onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void addFiles(files); }} /></label>}
           {uploading && <p>Đang tải và xử lý tài liệu…</p>}{notice && <p role="status">{notice}</p>}
           {editor.files.length > 0 && <div><strong>Tệp gốc</strong>{editor.files.map((path) => <div key={path}><button type="button" className="btn small" onClick={() => void openFile(path)}>{path.split('/').pop()}</button></div>)}</div>}
           <label className="tms-ai-field"><span>Nội dung tài liệu</span><textarea required rows={9} maxLength={200000} readOnly={!editorEditable} value={editor.content} onChange={(e) => setEditor({ ...editor, content: e.target.value })} placeholder="Nhập nội dung gốc để lưu và lập chỉ mục tra cứu…" /></label>

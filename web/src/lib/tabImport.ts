@@ -187,7 +187,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Nhóm chuyến còn dư sau khi khớp chính xác tuyến/chiều/giờ.
   const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
   for (const t of trips) {
-    if (t.status !== 'mo' || matched.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    // Dòng thiếu phân công đã khớp chính xác giờ, không phải chuyến dư
+    // cần suy đoán danh tính khi nguồn đồng thời có thêm chuyến mới.
+    if (t.status !== 'mo' || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -316,7 +318,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       }
     }
   } catch (err) {
-    out.loi.push(`Đồng bộ nguyên tử ngày ${ngay} thất bại; toàn bộ thao tác phải được rollback: ${msg(err)}`);
+    // Lỗi mạng hoặc phản hồi không hợp lệ có thể xảy ra sau khi DB đã commit.
+    // Không khẳng định rollback; yêu cầu kiểm tra dữ liệu trước khi thử lại.
+    out.loi.push(`Không xác nhận được kết quả đồng bộ ngày ${ngay}: ${msg(err)}. Hãy tải lại dữ liệu và kiểm tra trước khi thử lại; giao dịch có thể đã được ghi.`);
   }
 
   // Đọc lại dữ liệu TMS sau khi áp dụng để xác minh lịch thực tế, không suy ra thành công từ RPC.

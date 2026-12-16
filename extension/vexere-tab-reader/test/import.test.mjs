@@ -507,3 +507,32 @@ AUTO`;
   assert.equal(second.loi.length,0,second.loi.join(' | '));
   console.log('ok - H10: lặp lại chuyến thiếu phân công không tạo bản ghi mới');
 }
+
+// H11. Chuyến thiếu lái khớp giờ không phải chuyến dư khi có chuyến mới cùng tuyến.
+{
+  const snapshot = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','2 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
+    '07:00','60F-004.39','Ghế ngồi 14 chỗ','VŨ TIẾN HÙNG','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');
+  const db = makeDb({ trips: [T('t6','r1','di','06:00','v1')], crew: [{trip_id:'t6',staff_id:'s1'}] });
+  const result = await importNewTrips(snapshot, db, '2026-12-05');
+  const args = callsOf(db, 'sync_vexere_day')[0].args;
+  assert.deepEqual(args.p_cancel_ids, ['t6']);
+  assert.equal(args.p_adds.length, 1);
+  assert.equal(args.p_adds[0].depart_time, '07:00');
+  assert.equal(result.loi.length, 0, result.loi.join(' | '));
+  assert.equal(db.state.trips.find(t => t.id === 't6').status, 'huy');
+  assert.equal(db.state.trips.find(t => t.id === 'new-07:00').status, 'mo');
+  console.log('ok - H11: chuyến thiếu phân công khớp giờ không bị coi là chuyến dư');
+}
+
+// H12. Mất phản hồi sau commit không được báo rằng giao dịch đã rollback.
+{
+  const db = makeDb({ trips: [] });
+  const commit = db.rpc.bind(db);
+  db.rpc = async (...args) => { await commit(...args); throw new Error('mất kết nối sau khi ghi'); };
+  const result = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.equal(db.state.trips.length, 3, 'DB giả đã commit trước khi kết nối mất');
+  assert.match(result.loi.join(' '), /có thể đã được ghi/);
+  assert.doesNotMatch(result.loi.join(' '), /phải được rollback/);
+  console.log('ok - H12: mất phản hồi sau commit báo trạng thái chưa chắc chắn');
+}

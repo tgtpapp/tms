@@ -66,6 +66,10 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
         }
         const allRows = [...args.p_rows, ...addRows];
         if (failImportSchedule && allRows.length) throw new Error('lỗi mô phỏng xếp xe/lái; transaction rollback');
+        for (const row of allRows) {
+          const trip = trips.find((t) => t.id === row.trip_id);
+          if ((tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && trip?.vehicle_id !== (row.vehicle_id ?? null)) throw new Error('Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán');
+        }
         // Full batch: giải phóng phân công cũ của mọi chuyến trong lô trước khi áp trạng thái cuối.
         for (const id of [...allRows.map((row) => row.trip_id), ...args.p_cancel_ids, ...createdUnassigned]) {
           const trip = trips.find((t) => t.id === id);
@@ -76,7 +80,6 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
         for (const row of allRows) {
           const trip = trips.find((t) => t.id === row.trip_id);
           if (!trip) throw new Error('không tìm thấy chuyến phân công');
-          if ((tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && trip.vehicle_id !== (row.vehicle_id ?? null)) throw new Error('Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán');
           trip.vehicle_id = row.vehicle_id ?? null;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === row.trip_id) crew.splice(i, 1);
           if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });

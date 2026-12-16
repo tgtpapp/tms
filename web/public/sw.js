@@ -1,19 +1,28 @@
 // Lưu khung ứng dụng để mở được khi mất mạng (bán vé ngoại tuyến).
 // Trang: lấy mạng trước, mất mạng thì dùng bản đã lưu. Tệp /assets/* có mã băm: lưu một lần.
 // Không lưu dữ liệu API (Supabase ở tên miền khác).
-// BUILD_ID được thay bằng mã bản build khi đóng gói (vite.config.ts): mỗi lần đăng bản mới, tệp này đổi nội dung
-// nên trình duyệt cài lại service worker; bản cũ nhường ngay (skipWaiting), tab đang mở nhận bản mới (clients.claim).
+// BUILD_ID được thay bằng mã bản build khi đóng gói (vite.config.ts): mỗi lần đăng bản mới, trình duyệt cài worker mới ở nền.
+// Không gọi skipWaiting() hoặc clients.claim(): worker mới phải chờ mọi tab đang chạy worker cũ đóng tự nhiên.
 const BUILD_ID = '__BUILD_ID__';
 const CACHE = `tms-khung-${BUILD_ID}`;
 
 self.addEventListener('install', (e) => {
-  // Mất mạng lúc cài thì vẫn nhường quyền ngay; khung app sẽ lưu ở lần mở sau
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(() => undefined).then(() => self.skipWaiting()));
+  // Chuẩn bị cache khung app ở nền. Nếu không tải được (ví dụ mất mạng), hủy cài worker mới;
+  // worker đang hoạt động tiếp tục nguyên vẹn. Không ép worker mới chiếm phiên đang dùng.
+  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(async (error) => {
+    // Cài đặt không đầy đủ thì phải thất bại: giữ worker/cache cũ hoạt động.
+    // Xóa cache mới tạo dở rồi ném lỗi để trình duyệt hủy worker mới.
+    await caches.delete(CACHE);
+    throw error;
+  }));
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'tms-share').map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  // activate chỉ xảy ra tự nhiên sau khi không còn client nào dùng worker cũ.
+  // Khi đó mới dọn cache cũ; không clients.claim() để tránh đổi worker giữa phiên.
+  e.waitUntil(caches.keys().then((keys) => Promise.all(
+    keys.filter((k) => k.startsWith('tms-khung-') && k !== CACHE).map((k) => caches.delete(k)),
+  )));
 });
 
 self.addEventListener('fetch', (e) => {

@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { KB_CHUNK_SIZE, knowledgeFileType, knowledgePath, splitKnowledgeContent } from '../../src/lib/aiKnowledge.ts';
+
+test('chỉ nhận TXT, Markdown, DOCX và PDF; kiểm tra phần mở rộng', () => {
+  assert.equal(knowledgeFileType('QUY-TRINH.PDF'), 'pdf');
+  assert.equal(knowledgeFileType('quy-trinh.docx'), 'docx');
+  assert.equal(knowledgeFileType('quy-trinh.txt'), 'txt');
+  assert.equal(knowledgeFileType('quy-trinh.md'), 'md');
+  assert.equal(knowledgeFileType('quy-trinh.exe'), null);
+});
+test('đường dẫn tệp không bao giờ rời tenant/ai_kb/user', () => {
+  const p = knowledgePath('tenant-id', 'user-id', '../../quy trình xếp xe.PDF');
+  assert.match(p, /^tenant-id\/ai_kb\/user-id\/[a-f0-9-]+-quy-trinh-xep-xe\.pdf$/);
+  assert.throws(() => knowledgePath('a', 'b', 'file.exe'), /Chỉ nhận/);
+});
+test('nội dung rỗng không tạo chỉ mục; 200k là giới hạn tổng', () => {
+  assert.deepEqual(splitKnowledgeContent('  '), []);
+  assert.throws(() => splitKnowledgeContent('x'.repeat(200001)), /200\.000/);
+});
+test('tách nhiều đoạn dưới 8k và giữ nội dung có ý nghĩa', () => {
+  const body = Array.from({ length: 1800 }, (_, i) => `Dòng ${i}: nội dung tài liệu vận tải.`).join('\n');
+  const chunks = splitKnowledgeContent(body);
+  assert.ok(chunks.length > 1 && chunks.length <= 64);
+  assert.ok(chunks.every((c) => c.length > 0 && c.length <= KB_CHUNK_SIZE));
+  assert.ok(chunks[0].startsWith('Dòng 0'));
+  assert.ok(chunks.at(-1)?.includes('Dòng 1799'));
+});

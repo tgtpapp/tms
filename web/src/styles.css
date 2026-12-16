@@ -4243,6 +4243,11 @@ body.has-music-big .gla-wrap { bottom: calc(268px + env(safe-area-inset-bottom))
   /* Lỗi API chứa đường field dài (không cách): NGẮT LÓNG thay vì tràn cắt mép phải khung */
   overflow-wrap: anywhere;
 }
+/* Nút Đóng trong hộp lỗi: giữ nguyên chữ, không bị bóp nghẹt khi lỗi dài ngắt dòng */
+.gla-error .btn { flex-shrink: 0; white-space: nowrap; }
+/* Trong khung Hỏi AI: trạng thái (Đang nghe/Đang nói…) chiếm đúng bề rộng chữ của nó,
+   phần nút cuộn xuống hàng dưới thay vì bóp mất chữ trạng thái */
+.gla-embed .gla-status { flex: 0 0 auto; }
 
 /* Xem trước camera / màn hình chia sẻ: ô nhỏ góc phải dưới, không che bảng điều hành */
 .gla-preview {

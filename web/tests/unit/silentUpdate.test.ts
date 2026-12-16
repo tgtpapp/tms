@@ -19,6 +19,16 @@ const IDLE: SafeStateInput = {
   transferInFlight: false, updateWaiting: true, offline: false,
 };
 
+test('nháp AI được cách ly theo nhà xe và tài khoản, không khôi phục nhầm tenant', () => {
+  const store = memoryStore();
+  const keyA = draftKey('collaboration:new', 'user', 'tenant-a');
+  const keyB = draftKey('collaboration:new', 'user', 'tenant-b');
+  saveDraft(store, keyA, { goal: 'A' }, 100, 'ai-center-1', { schemaVersion: 1, tenantId: 'tenant-a', userId: 'user' });
+  assert.notEqual(keyA, keyB);
+  assert.equal(restoreDraft(store, keyA, { now: 101, schemaVersion: 1, tenantId: 'tenant-a', userId: 'user' }).draft?.data.goal, 'A');
+  assert.equal(restoreDraft(store, keyB, { now: 101, schemaVersion: 1, tenantId: 'tenant-b', userId: 'user' }).draft, null);
+});
+
 // ---------------------------------------------------------------------------
 // A. Điểm an toàn: chỉ chuyển phiên bản khi mọi điều kiện đã xác minh
 // ---------------------------------------------------------------------------

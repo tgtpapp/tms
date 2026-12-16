@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Permissions } from '../lib/permissions';
 import { fileUrl, putFile } from '../lib/fileStore';
-import { knowledgeMimeType, knowledgePath, MAX_KB_FILE, readKnowledgeFile, splitKnowledgeContent } from '../lib/aiKnowledge';
+import { knowledgeDraftScope, knowledgeMimeType, knowledgePath, MAX_KB_FILE, readKnowledgeFile, splitKnowledgeContent, validKnowledgeDraft, type KnowledgeDraft } from '../lib/aiKnowledge';
 import { useAiDraft } from '../lib/aiDraft';
 import { markUnsaved, openDialog } from '../lib/safeActivity';
 
@@ -15,14 +15,14 @@ type SearchHit = {
   document_id: string; chunk_id: string; title: string; heading: string | null; body: string;
   trust: Document['trust']; category: string; document_code: string; version: number; hang: number;
 };
-type Draft = { id?: string; status?: Document['status']; code: string; title: string; category: string; trust: Document['trust']; content: string; permission: string; branch: string; files: string[] };
+type Draft = KnowledgeDraft;
 
 const TRUST: Record<Document['trust'], string> = {
   chinh_thuc: 'Chính thức', tham_khao: 'Tham khảo', chua_xac_minh: 'Chưa xác minh',
 };
 const STATUS: Record<Document['status'], string> = { nhap: 'Bản nháp', hieu_luc: 'Đang hiệu lực', luu_tru: 'Đã lưu trữ' };
 
-export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
+export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | null; tenantId?: string | null }) {
   const canRead = !!perms?.hasAnywhere('ai.kb.read');
   const canEdit = !!perms?.hasAnywhere('ai.kb.edit');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -38,12 +38,23 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
   const [permissionCodes, setPermissionCodes] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
-  const draft = useAiDraft<Draft>('knowledge');
-  const restoredOnce = useRef(false);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const draft = useAiDraft<Draft>('knowledge', knowledgeDraftScope(editor?.id), tenantId, validKnowledgeDraft);
+  const account = useRef('');
+  const initializedAccount = useRef('');
+  const appliedScope = useRef('');
+  const editorGeneration = useRef(0);
+  const editorLatest = useRef<Draft | null>(null);
+  editorLatest.current = editor;
   const editorEditable = canEdit && editor?.status !== 'luu_tru';
   const editorOpen = !!editor;
   useEffect(() => { if (editorOpen) return openDialog(); }, [editorOpen]);
-  useEffect(() => { markUnsaved('ai-knowledge-editor', editorOpen && editorEditable && !!(editor?.title || editor?.content || editor?.files.length)); return () => { markUnsaved('ai-knowledge-editor', false); }; }, [editorOpen, editorEditable, editor?.title, editor?.content, editor?.files.length]);
+  useEffect(() => { markUnsaved('ai-knowledge-editor', editorOpen && editorEditable && editorDirty); return () => { markUnsaved('ai-knowledge-editor', false); }; }, [editorOpen, editorEditable, editorDirty]);
+  useEffect(() => {
+    const identity = tenantId && draft.owner ? `${tenantId}:${draft.owner}` : '';
+    if (account.current && account.current !== identity) { editorGeneration.current++; setEditor(null); setEditorDirty(false); setNotice(''); setUploading(false); appliedScope.current = ''; }
+    account.current = identity;
+  }, [tenantId, draft.owner]);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -59,15 +70,46 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
   useEffect(() => { if (canRead) void load(); else setLoading(false); }, [canRead, load]);
   useEffect(() => { if (canEdit) { void supabase.from('branches').select('id,name').order('name').then(({data}) => setBranches((data ?? []) as typeof branches)); void supabase.rpc('my_permissions').then(({data}) => setPermissionCodes([...new Set((Array.isArray(data) ? data : []).map((r: {permission_code?: string}) => r.permission_code).filter(Boolean) as string[])])); } }, [canEdit]);
   useEffect(() => {
-    if (!draft.ready) { if (restoredOnce.current) { setEditor(null); setNotice(''); } restoredOnce.current = false; return; }
-    if (!canEdit || restoredOnce.current) return;
-    restoredOnce.current = true;
-    if (draft.restored && !editor) setEditor(draft.restored);
-  }, [canEdit, draft.ready, draft.restored, editor]);
-  useEffect(() => { if (editorEditable && editor && (editor.title || editor.content || editor.files.length)) draft.save(editor); }, [editorEditable, editor, draft.save]);
+    if (!draft.ready) return;
+    const identity = `${tenantId}:${draft.owner}`;
+    const firstAccount = initializedAccount.current !== identity;
+    if (firstAccount) initializedAccount.current = identity;
+    if (appliedScope.current !== draft.key) {
+      appliedScope.current = draft.key;
+      if (canEdit && draft.restored && ((firstAccount && !editor && !draft.restored.id) || (editor?.id && editor.id === draft.restored.id && !editorDirty))) {
+        editorGeneration.current++;
+        setEditor(editor?.id ? { ...draft.restored, status: editor.status } : draft.restored); setEditorDirty(true); return;
+      }
+    }
+    if (editorEditable && editor && editorDirty && (editor.title || editor.content || editor.files.length || editor.code)) draft.save(editor);
+  }, [canEdit, draft.ready, draft.key, draft.owner, draft.restored, draft.save, editor, editorEditable, editorDirty, tenantId]);
 
   const visible = useMemo(() => documents.filter((d) => filter === 'all' || d.status === filter), [documents, filter]);
   const categoryName = useCallback((code: string) => categories.find((c) => c.code === code)?.name ?? code, [categories]);
+
+  function changeEditor(patch: Partial<Draft>) {
+    if (!draft.ready) return;
+    setEditor((old) => old ? { ...old, ...patch } : old);
+    setEditorDirty(true);
+  }
+  function openNew() {
+    editorGeneration.current++;
+    const saved = draft.read();
+    if (saved && !saved.id) { setEditor(saved); setEditorDirty(true); return; }
+    setEditor({ code: '', title: '', category: categories[0]?.code ?? '', trust: 'chua_xac_minh', content: '', permission: '', branch: '', files: [] });
+    setEditorDirty(false);
+  }
+  function closeEditor() {
+    if (busy || uploading || !draft.ready) return;
+    editorGeneration.current++;
+    if (editor && !editorDirty && !draft.restored) draft.clear();
+    setEditor(null); setEditorDirty(false); setNotice('');
+  }
+  function discardEditor() {
+    if (busy || uploading || !draft.ready || (editorDirty && !window.confirm('Bỏ nháp này? Nội dung chưa lưu trên máy chủ sẽ bị xóa.'))) return;
+    editorGeneration.current++;
+    draft.clear(); setEditor(null); setEditorDirty(false); setNotice('');
+  }
 
   async function searchKnowledge(e: React.FormEvent) {
     e.preventDefault();
@@ -84,7 +126,9 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     const { data, error: err } = await supabase.rpc('ai_kb_document_get', { p_document: d.id });
     setBusy(false);
     if (err || !data) { setError(err?.message ?? 'Không đọc được nội dung tài liệu.'); return; }
+    editorGeneration.current++;
     setEditor({ id: d.id, status: d.status, code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: data.content ?? '', permission: data.permission_code ?? '', branch: data.branch_id ?? '', files: Array.isArray(data.files) ? data.files : [] });
+    setEditorDirty(false);
   }
 
   async function saveDocument(e: React.FormEvent) {
@@ -103,16 +147,20 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
     setBusy(false);
     if (err) { setError(err.message); return; }
     if (!data || typeof data.id !== 'string') { setError('Máy chủ chưa xác nhận lưu tài liệu.'); return; }
-    draft.clear(); setEditor(null); await load();
+    editorGeneration.current++;
+    draft.clear(); setEditor(null); setEditorDirty(false); await load();
   }
 
   async function addFiles(files: File[]) {
-    if (!files.length || !editor || !editorEditable) return;
+    if (!files.length || !editor || !editorEditable || !draft.ready) return;
+    const generation = editorGeneration.current;
+    const current = () => editorGeneration.current === generation;
     setUploading(true); setNotice(''); setError('');
     const session = await supabase.auth.getSession();
     const userId = session.data.session?.user.id;
     const { data: tenant } = await supabase.rpc('my_tenant_id');
-    if (!userId || typeof tenant !== 'string') { setError('Không xác định được nhà xe hoặc tài khoản để tải tệp.'); setUploading(false); return; }
+    if (!current()) return;
+    if (!userId || userId !== draft.owner || typeof tenant !== 'string' || tenant !== tenantId) { setError('Không xác định được nhà xe hoặc tài khoản để tải tệp.'); setUploading(false); return; }
     if (editor.files.length + files.length > 20) { setError('Mỗi tài liệu tối đa 20 tệp.'); setUploading(false); return; }
     for (const file of files) {
       try {
@@ -120,17 +168,22 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
         const path = knowledgePath(tenant, userId, file.name);
         let uploaded = false;
         const upload = putFile(path, file, knowledgeMimeType(file.name)).then(() => {
-          uploaded = true; setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
-        }).catch((err) => { setError(err instanceof Error ? err.message : 'Không lưu được tệp gốc.'); });
+          if (!current()) return;
+          uploaded = true; setEditorDirty(true); setEditor((old) => old ? { ...old, files: [...new Set([...old.files, path])] } : old);
+        }).catch((err) => { if (current()) setError(err instanceof Error ? err.message : 'Không lưu được tệp gốc.'); });
         const read = readKnowledgeFile(file).then((text) => {
-          if (text) setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); if (content.length > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; cần chia nhỏ nội dung.'); return old; } return { ...old, content }; });
+          if (!current()) return;
+          if (text) {
+            if ((editorLatest.current?.content.trim().length ?? 0) + text.length + 2 > 200000) { setError('Tổng nội dung vượt 200.000 ký tự; cần chia nhỏ nội dung.'); return; }
+            setEditorDirty(true); setEditor((old) => { if (!old) return old; const content = [old.content.trim(), text].filter(Boolean).join('\n\n'); return content.length > 200000 ? old : { ...old, content }; });
+          }
           else setNotice('Không đọc được lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.');
-        }).catch((err) => { setError(err instanceof Error ? err.message : 'Không đọc được nội dung tệp.'); });
+        }).catch((err) => { if (current()) setError(err instanceof Error ? err.message : 'Không đọc được nội dung tệp.'); });
         await Promise.all([upload, read]);
-        if (uploaded) setNotice((old) => old === 'Không đọc được lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' ? 'Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' : old);
-      } catch (err) { setError(err instanceof Error ? err.message : 'Không xử lý được tệp.'); }
+        if (current() && uploaded) setNotice((old) => old === 'Không đọc được lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' ? 'Tệp đã lưu nhưng không có lớp chữ (có thể là bản scan); nhập nội dung bằng tay để lập chỉ mục.' : old);
+      } catch (err) { if (current()) setError(err instanceof Error ? err.message : 'Không xử lý được tệp.'); }
     }
-    setUploading(false);
+    if (current()) setUploading(false);
   }
 
   async function openFile(path: string) {
@@ -138,11 +191,16 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
   }
 
   async function newVersion(d: Document) {
+    const saved = draft.read();
+    if (saved && !window.confirm('Đang có nháp tài liệu mới. Bỏ nháp đó để tạo phiên bản mới?')) return;
+    if (saved) draft.clear();
     setBusy(true); setError('');
     const { data, error: err } = await supabase.rpc('ai_kb_document_get', { p_document: d.id });
     setBusy(false);
     if (err || !data) { setError(err?.message ?? 'Không mở được phiên bản gốc.'); return; }
+    editorGeneration.current++;
     setEditor({ code: d.code, title: d.title, category: d.category_code, trust: d.trust, content: data.content ?? '', permission: data.permission_code ?? '', branch: data.branch_id ?? '', files: [] });
+    setEditorDirty(true);
     setNotice('Phiên bản mới bắt đầu ở trạng thái nháp. Tải lại tệp gốc nếu cần; phiên bản cũ chỉ lưu trữ khi bản mới được xuất bản.');
   }
 
@@ -167,7 +225,7 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
       <header className="tms-kb-head">
         <div><span className="tms-ai-kicker">TMS INTELLIGENCE · PHASE 02.9</span><h2>Kho tri thức</h2>
           <p>Tài liệu nghiệp vụ có phân quyền, phiên bản và nguồn trích dẫn rõ ràng.</p></div>
-        {canEdit && <button className="btn primary" type="button" onClick={() => setEditor({ code: '', title: '', category: categories[0]?.code ?? '', trust: 'chua_xac_minh', content: '', permission: '', branch: '', files: [] })}>＋ Thêm tài liệu</button>}
+        {canEdit && <button className="btn primary" type="button" disabled={!draft.ready || loading} onClick={openNew}>＋ Thêm tài liệu</button>}
       </header>
 
       <form className="tms-kb-search" onSubmit={(e) => void searchKnowledge(e)}>
@@ -210,27 +268,28 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
       </section>
       {error && documents.length > 0 && <div className="tms-kb-state tms-kb-error" role="alert">{error}</div>}
 
-      {editor && <div className="tms-ai-modal-backdrop" role="presentation" onClick={() => !busy && setEditor(null)}>
+      {editor && <div className="tms-ai-modal-backdrop" role="presentation" onClick={closeEditor}>
         <form className="tms-ai-modal tms-kb-editor" role="dialog" aria-modal="true" aria-label={editor.id ? 'Sửa tài liệu tri thức' : 'Thêm tài liệu tri thức'}
           onClick={(e) => e.stopPropagation()} onSubmit={(e) => void saveDocument(e)}>
           <header className="tms-ai-modal-head"><h2>{editor.id ? (editorEditable ? 'Cập nhật tài liệu' : 'Xem tài liệu') : 'Thêm tài liệu tri thức'}</h2>
-            <button className="tms-ai-modal-x" type="button" aria-label="Đóng" onClick={() => setEditor(null)}>×</button></header>
+            <button className="tms-ai-modal-x" type="button" aria-label="Đóng" disabled={busy || uploading || !draft.ready} onClick={closeEditor}>×</button></header>
           {!editor.id && <label className="tms-ai-field"><span>Mã tài liệu (không dấu, duy nhất theo phiên bản)</span>
-            <input required minLength={2} maxLength={60} pattern="[a-z0-9][a-z0-9_-]{1,59}" value={editor.code} onChange={(e) => setEditor({ ...editor, code: e.target.value })} placeholder="quy-trinh-xep-xe" /></label>}
-          <label className="tms-ai-field"><span>Tiêu đề</span><input required minLength={3} maxLength={240} readOnly={!editorEditable} value={editor.title} onChange={(e) => setEditor({ ...editor, title: e.target.value })} /></label>
-          {!editor.id && <label className="tms-ai-field"><span>Phân loại</span><select aria-label="Phân loại" required value={editor.category} onChange={(e) => setEditor({ ...editor, category: e.target.value })}>
+            <input required minLength={2} maxLength={60} pattern="[a-z0-9][a-z0-9_-]{1,59}" disabled={!draft.ready} value={editor.code} onChange={(e) => changeEditor({ code: e.target.value })} placeholder="quy-trinh-xep-xe" /></label>}
+          <label className="tms-ai-field"><span>Tiêu đề</span><input required minLength={3} maxLength={240} readOnly={!editorEditable} disabled={!draft.ready} value={editor.title} onChange={(e) => changeEditor({ title: e.target.value })} /></label>
+          {!editor.id && <label className="tms-ai-field"><span>Phân loại</span><select aria-label="Phân loại" required disabled={!draft.ready} value={editor.category} onChange={(e) => changeEditor({ category: e.target.value })}>
             {categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
-          <label className="tms-ai-field"><span>Mức độ tin cậy</span><select aria-label="Mức độ tin cậy" disabled={!editorEditable} value={editor.trust} onChange={(e) => setEditor({ ...editor, trust: e.target.value as Draft['trust'] })}>
+          <label className="tms-ai-field"><span>Mức độ tin cậy</span><select aria-label="Mức độ tin cậy" disabled={!editorEditable || !draft.ready} value={editor.trust} onChange={(e) => changeEditor({ trust: e.target.value as Draft['trust'] })}>
             <option value="chua_xac_minh">Chưa xác minh</option><option value="tham_khao">Tham khảo</option><option value="chinh_thuc">Chính thức</option></select></label>
-          {editorEditable && <><label className="tms-ai-field"><span>Quyền đọc bổ sung (không bắt buộc)</span><select aria-label="Quyền đọc bổ sung (không bắt buộc)" value={editor.permission} onChange={(e) => setEditor({ ...editor, permission: e.target.value })}><option value="">Mọi người có ai.kb.read</option>{permissionCodes.map((code) => <option key={code} value={code}>{code}</option>)}</select></label><label className="tms-ai-field"><span>Giới hạn chi nhánh</span><select aria-label="Giới hạn chi nhánh" value={editor.branch} onChange={(e) => setEditor({ ...editor, branch: e.target.value })}><option value="">Toàn nhà xe</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label></>}
-          {editorEditable && <label className="tms-ai-field"><span>Tải tài liệu (TXT, Markdown, DOCX, PDF có lớp chữ; tối đa 8 MB)</span><input type="file" accept=".txt,.md,.docx,.pdf" multiple disabled={uploading || busy} onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void addFiles(files); }} /></label>}
+          {editorEditable && <><label className="tms-ai-field"><span>Quyền đọc bổ sung (không bắt buộc)</span><select aria-label="Quyền đọc bổ sung (không bắt buộc)" disabled={!draft.ready} value={editor.permission} onChange={(e) => changeEditor({ permission: e.target.value })}><option value="">Mọi người có ai.kb.read</option>{permissionCodes.map((code) => <option key={code} value={code}>{code}</option>)}</select></label><label className="tms-ai-field"><span>Giới hạn chi nhánh</span><select aria-label="Giới hạn chi nhánh" disabled={!draft.ready} value={editor.branch} onChange={(e) => changeEditor({ branch: e.target.value })}><option value="">Toàn nhà xe</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label></>}
+          {editorEditable && <label className="tms-ai-field"><span>Tải tài liệu (TXT, Markdown, DOCX, PDF có lớp chữ; tối đa 8 MB)</span><input type="file" accept=".txt,.md,.docx,.pdf" multiple disabled={uploading || busy || !draft.ready} onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void addFiles(files); }} /></label>}
           {uploading && <p>Đang tải và xử lý tài liệu…</p>}{notice && <p role="status">{notice}</p>}
           {editor.files.length > 0 && <div><strong>Tệp gốc</strong>{editor.files.map((path) => <div key={path}><button type="button" className="btn small" onClick={() => void openFile(path)}>{path.split('/').pop()}</button></div>)}</div>}
-          <label className="tms-ai-field"><span>Nội dung tài liệu</span><textarea required rows={9} maxLength={200000} readOnly={!editorEditable} value={editor.content} onChange={(e) => setEditor({ ...editor, content: e.target.value })} placeholder="Nhập nội dung gốc để lưu và lập chỉ mục tra cứu…" /></label>
+          <label className="tms-ai-field"><span>Nội dung tài liệu</span><textarea required rows={9} maxLength={200000} readOnly={!editorEditable} disabled={!draft.ready} value={editor.content} onChange={(e) => changeEditor({ content: e.target.value })} placeholder="Nhập nội dung gốc để lưu và lập chỉ mục tra cứu…" /></label>
           <p className="tms-ai-hint">Tài liệu chính thức sẽ ghi nhận người tạo là người xác minh. Nội dung do người dùng cung cấp; AI không tự tạo hoặc tự xác minh tài liệu.</p>
           {error && <p className="tms-kb-error" role="alert">{error}</p>}
-          <div className="tms-ai-modal-actions"><button className="btn" type="button" disabled={busy} onClick={() => { if (!editor.content.trim() && !editor.title.trim() && !editor.files.length) draft.clear(); setEditor(null); }}>Đóng</button>
-            {editorEditable && <button className="btn primary" type="submit" disabled={busy || uploading || !editor.content.trim()}>{busy ? 'Đang lưu…' : 'Lưu tài liệu'}</button>}</div>
+          <div className="tms-ai-modal-actions"><button className="btn" type="button" disabled={busy || uploading || !draft.ready} onClick={closeEditor}>Đóng</button>
+            {editorDirty && <button className="btn" type="button" disabled={busy || uploading || !draft.ready} onClick={discardEditor}>Bỏ nháp</button>}
+            {editorEditable && <button className="btn primary" type="submit" disabled={busy || uploading || !draft.ready || !editor.content.trim()}>{busy ? 'Đang lưu…' : 'Lưu tài liệu'}</button>}</div>
         </form>
       </div>}
     </section>

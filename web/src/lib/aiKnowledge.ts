@@ -1,5 +1,16 @@
 export const MAX_KB_FILE = 8 * 1024 * 1024;
 export const KB_CHUNK_SIZE = 7500;
+export type KnowledgeDraft = { id?: string; status?: 'nhap' | 'hieu_luc' | 'luu_tru'; code: string; title: string; category: string; trust: 'chinh_thuc' | 'tham_khao' | 'chua_xac_minh'; content: string; permission: string; branch: string; files: string[] };
+export function knowledgeDraftScope(id?: string): string { return id ? `document:${id}` : 'new'; }
+export function validKnowledgeDraft(value: unknown): value is KnowledgeDraft {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const d = value as Record<string, unknown>;
+  return (d.id === undefined || typeof d.id === 'string') && (d.status === undefined || ['nhap', 'hieu_luc', 'luu_tru'].includes(String(d.status)))
+    && typeof d.code === 'string' && d.code.length <= 60 && typeof d.title === 'string' && d.title.length <= 240
+    && typeof d.category === 'string' && d.category.length <= 60 && ['chinh_thuc', 'tham_khao', 'chua_xac_minh'].includes(String(d.trust))
+    && typeof d.content === 'string' && d.content.length <= 200000 && typeof d.permission === 'string' && typeof d.branch === 'string'
+    && Array.isArray(d.files) && d.files.length <= 20 && d.files.every((file) => typeof file === 'string' && file.length <= 1000);
+}
 export function knowledgeFileType(name: string): 'txt' | 'md' | 'docx' | 'pdf' | null {
   const ext = name.split('.').pop()?.toLowerCase(); return ext === 'txt' || ext === 'md' || ext === 'docx' || ext === 'pdf' ? ext : null;
 }

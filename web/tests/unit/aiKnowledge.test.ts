@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KB_CHUNK_SIZE, knowledgeFileType, knowledgeMimeType, knowledgePath, splitKnowledgeContent } from '../../src/lib/aiKnowledge.ts';
+import { KB_CHUNK_SIZE, knowledgeDraftScope, knowledgeFileType, knowledgeMimeType, knowledgePath, splitKnowledgeContent, validKnowledgeDraft } from '../../src/lib/aiKnowledge.ts';
 
 test('chỉ nhận TXT, Markdown, DOCX và PDF; kiểm tra phần mở rộng', () => {
   assert.equal(knowledgeFileType('QUY-TRINH.PDF'), 'pdf');
@@ -42,4 +42,20 @@ test('giao diện lưu tài liệu, phạm vi và chỉ mục trong một RPC ng
   assert.doesNotMatch(screen, /supabase\.rpc\('ai_kb_document_(create|update|scope|chunks_replace)'/);
   assert.match(screen, /p_chunks: splitKnowledgeContent\(d\.content\)/);
   assert.match(screen, /p_scope_set: true/);
+});
+
+test('nháp tài liệu mới và tài liệu đang sửa không ghi đè nhau', () => {
+  assert.equal(knowledgeDraftScope(), 'new');
+  assert.equal(knowledgeDraftScope('doc-a'), 'document:doc-a');
+  assert.notEqual(knowledgeDraftScope('doc-a'), knowledgeDraftScope('doc-b'));
+  assert.notEqual(knowledgeDraftScope('doc-a'), knowledgeDraftScope());
+});
+
+test('nháp tri thức chỉ khôi phục dữ liệu có cấu trúc, giới hạn và trạng thái hợp lệ', () => {
+  const draft = { code: 'quy-trinh', title: 'Quy trình', category: 'quy_trinh', trust: 'tham_khao', content: 'Nội dung', permission: '', branch: '', files: [] };
+  assert.equal(validKnowledgeDraft(draft), true);
+  assert.equal(validKnowledgeDraft({ ...draft, trust: 'khac' }), false);
+  assert.equal(validKnowledgeDraft({ ...draft, content: 'x'.repeat(200001) }), false);
+  assert.equal(validKnowledgeDraft({ ...draft, files: ['x', null] }), false);
+  assert.equal(validKnowledgeDraft(null), false);
 });

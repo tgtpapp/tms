@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getReadyCollaborationTasks, getNextCollaborationWave } from '../../src/lib/aiCollaborationLogic.ts';
+import { getReadyCollaborationTasks, getNextCollaborationWave, validCollaborationDraft } from '../../src/lib/aiCollaborationLogic.ts';
 
 const tasks = [
   { key: 'research', status: 'succeeded', depends_on: [] },
@@ -49,4 +49,13 @@ test('đếm task đang chạy vào giới hạn wave và không cấp thêm slo
   const running = [{ key: 'active', status: 'running', depends_on: [] }, ...tasks];
   assert.deepEqual(getNextCollaborationWave(running, 2).map((x) => x.key), ['dispatch']);
   assert.deepEqual(getNextCollaborationWave(running, 1), []);
+});
+
+test('nháp Collaboration chỉ khôi phục DAG hợp lệ và không nhận dependency chưa tồn tại', () => {
+  const draft = { goal: 'Mục tiêu', key: 'request', maxParallel: 2, deadline: '', tasks: [{ key: 'root', agent_id: 'agent', title: 'Gốc' }, { key: 'child', agent_id: 'agent', title: 'Con', depends_on: ['root'] }] };
+  assert.equal(validCollaborationDraft(draft), true);
+  assert.equal(validCollaborationDraft({ ...draft, tasks: [{ ...draft.tasks[0], depends_on: ['missing'] }] }), false);
+  assert.equal(validCollaborationDraft({ ...draft, tasks: [{ ...draft.tasks[0], key: 'bad key' }] }), false);
+  assert.equal(validCollaborationDraft({ ...draft, maxParallel: 99 }), false);
+  assert.equal(validCollaborationDraft(null), false);
 });

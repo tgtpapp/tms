@@ -175,9 +175,9 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
 
 // ------------------------------------------------------------------ Màn hình chính
 
-export function AICommandCenterScreen({ perms }: { perms?: Permissions | null }) {
+export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions | null; tenantId?: string | null }) {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>(() => perms?.hasAnywhere('ai.use') ? 'doi' : perms?.hasAnywhere('ai.kb.read') ? 'kho_tri_thuc' : perms?.hasAnywhere('ai.intel.view') ? 'phan_tich' : 'giam_sat');
+  const [tab, setTab] = useState<Tab>(() => perms?.hasAnywhere('ai.use') ? 'doi' : (perms?.hasAnywhere('ai.kb.read') || perms?.hasAnywhere('ai.kb.edit')) ? 'kho_tri_thuc' : perms?.hasAnywhere('ai.intel.view') ? 'phan_tich' : 'giam_sat');
   const [probing, setProbing] = useState(true);
   const [probes, setProbes] = useState<BackendProbe[]>([]);
   const [ready, setReady] = useState(false);
@@ -329,7 +329,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
     ...(canIntel ? [['phan_tich', 'Phân tích & dự báo', null] as const] : []),
   ];
   const opsPanel = tab === 'giam_sat' && <AIOperationsScreen perms={perms} />;
-  const independentPanel = tab === 'kho_tri_thuc' && canKnowledge ? <AIKnowledgeBase perms={perms} />
+  const independentPanel = tab === 'kho_tri_thuc' && canKnowledge ? <AIKnowledgeBase perms={perms} tenantId={tenantId} />
     : opsPanel || (tab === 'phan_tich' && canIntel ? <AIIntelligenceScreen perms={perms} /> : null);
   const tabButton = ([k, label, n]: readonly [string, string, number | null]) => (
     <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k as Tab)} type="button">
@@ -377,7 +377,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
       )}
 
       {independentPanel}
-      {tab === 'phoi_hop' && <AICollaborationPanel agents={agents} canAssign={canAttempt(can, 'assign').allowed} />}
+      {tab === 'phoi_hop' && <AICollaborationPanel agents={agents} canAssign={canAttempt(can, 'assign').allowed} tenantId={tenantId} />}
 
       {tab === 'doi' && (
         <>

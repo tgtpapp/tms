@@ -5,7 +5,7 @@ import {
   cancelCollaborationRun, createCollaborationRun, getCollaborationRun, listCollaborationRuns, runTask,
   type AiAgent, type CollaborationRun, type CollaborationRunSummary, type CollaborationTaskInput,
 } from '../lib/aiWorkforce';
-import { getNextCollaborationWave } from '../lib/aiCollaborationLogic';
+import { getNextCollaborationWave, validCollaborationDraft, type CollaborationDraft } from '../lib/aiCollaborationLogic';
 
 const RUN_LABEL: Record<string, string> = {
   queued: 'Chờ chạy', running: 'Đang chạy', waiting_approval: 'Chờ phê duyệt',
@@ -26,10 +26,10 @@ function ToneBadge({ status, children }: { status: string; children: React.React
 }
 
 type DraftTask = CollaborationTaskInput;
-type RunDraft = { goal: string; tasks: DraftTask[]; maxParallel: number; deadline: string; key: string };
+type RunDraft = CollaborationDraft;
 const newKey = (): string => globalThis.crypto?.randomUUID?.() ?? `tms-collab-${Date.now()}-${Math.random()}`;
 
-export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[]; canAssign: boolean }) {
+export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: AiAgent[]; canAssign: boolean; tenantId?: string | null }) {
   const toast = useToast();
   const activeAgents = useMemo(() => agents.filter((agent) => agent.status === 'hoat_dong'), [agents]);
   const [runs, setRuns] = useState<CollaborationRunSummary[]>([]);
@@ -40,12 +40,14 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
   const [deadline, setDeadline] = useState('');
   const [requestKey, setRequestKey] = useState(newKey);
   const initialized = useRef(false);
-  const draft = useAiDraft<RunDraft>('collaboration');
+  const draft = useAiDraft<RunDraft>('collaboration', 'new', tenantId, validCollaborationDraft);
   const [draftTasks, setDraftTasks] = useState<DraftTask[]>([]);
   const [loadingRuns, setLoadingRuns] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
+  useEffect(() => { requestGeneration.current++; setRuns([]); setSelectedRunId(null); setDetail(null); setError(null); setBusy(false); setLoadingRuns(false); setLoadingDetail(false); }, [tenantId, draft.owner]);
 
   useEffect(() => {
     if (!draft.ready) {
@@ -62,8 +64,10 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
   useEffect(() => { if (draft.ready && initialized.current && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draftTasks.length, activeAgents]);
 
   const loadRuns = useCallback(async () => {
+    const generation = requestGeneration.current;
     setLoadingRuns(true);
     const result = await listCollaborationRuns();
+    if (generation !== requestGeneration.current) return;
     setLoadingRuns(false);
     if (!result.ok) {
       setError(result.message);
@@ -75,8 +79,10 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
   }, [selectedRunId]);
 
   const loadDetail = useCallback(async (runId: string) => {
+    const generation = requestGeneration.current;
     setLoadingDetail(true);
     const result = await getCollaborationRun(runId);
+    if (generation !== requestGeneration.current) return null;
     setLoadingDetail(false);
     if (!result.ok) {
       setError(result.message);
@@ -88,11 +94,17 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
     return result.data;
   }, []);
 
-  useEffect(() => { void loadRuns(); }, [loadRuns]);
+  useEffect(() => { if (draft.ready) void loadRuns(); }, [loadRuns, draft.ready]);
   useEffect(() => {
-    if (selectedRunId) void loadDetail(selectedRunId);
+    if (selectedRunId && draft.ready) void loadDetail(selectedRunId);
     else setDetail(null);
-  }, [selectedRunId, loadDetail]);
+  }, [selectedRunId, loadDetail, draft.ready]);
+
+  function discardDraft() {
+    if (busy || !window.confirm('Bỏ nháp quy trình này? Nội dung chưa gửi sẽ bị xóa.')) return;
+    draft.clear(); setGoal(''); setMaxParallel(2); setDeadline(''); setRequestKey(newKey());
+    setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0]?.id ?? '', title: '', depends_on: [] }]);
+  }
 
   function updateDraft(index: number, patch: Partial<DraftTask>) {
     setRequestKey(newKey());
@@ -133,11 +145,13 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
 
   async function executeReadyTasks() {
     if (!detail || !detail.can_execute || !canAssign || busy) return;
+    const generation = requestGeneration.current;
     setBusy(true);
     let rounds = 0;
     let failureMessage = '';
-    while (rounds < 32) {
+    while (rounds < 32 && generation === requestGeneration.current) {
       const current = await getCollaborationRun(detail.id);
+      if (generation !== requestGeneration.current) return;
       if (!current.ok) {
         failureMessage = current.message;
         break;
@@ -147,6 +161,7 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
       const wave = getNextCollaborationWave(current.data.tasks, current.data.max_parallel_tasks);
       if (wave.length === 0) break;
       const results = await Promise.all(wave.map((task) => runTask(task.task_id)));
+      if (generation !== requestGeneration.current) return;
       const failed = results.find((result) => !result.ok);
       rounds += 1;
       if (failed && !failed.ok) {
@@ -155,6 +170,7 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
       }
     }
     const refreshed = await getCollaborationRun(detail.id);
+    if (generation !== requestGeneration.current) return;
     if (refreshed.ok) setDetail(refreshed.data);
     await loadRuns();
     setBusy(false);
@@ -189,7 +205,7 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
           <form className="tms-ai-collab-builder" onSubmit={(event) => void submitCreate(event)}>
             <label className="tms-ai-field">
               <span>Mục tiêu tổng thể</span>
-              <textarea rows={2} required maxLength={2000} value={goal} onChange={(event) => { setRequestKey(newKey()); setGoal(event.target.value); }} placeholder="Ví dụ: phân tích tình hình vận hành ngày mai và đề xuất phương án điều phối." />
+              <textarea rows={2} required maxLength={2000} disabled={!draft.ready} value={goal} onChange={(event) => { setRequestKey(newKey()); setGoal(event.target.value); }} placeholder="Ví dụ: phân tích tình hình vận hành ngày mai và đề xuất phương án điều phối." />
             </label>
             <div className="tms-ai-collab-drafts">
               {draftTasks.map((task, index) => (
@@ -197,18 +213,18 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
                   <div className="tms-ai-collab-draft-head"><strong>Bước {index + 1}</strong><code>{task.key}</code></div>
                   <label className="tms-ai-field">
                     <span>Nhân viên AI</span>
-                    <select value={task.agent_id} onChange={(event) => updateDraft(index, { agent_id: event.target.value })}>
+                    <select disabled={!draft.ready} value={task.agent_id} onChange={(event) => updateDraft(index, { agent_id: event.target.value })}>
                       {activeAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}
                     </select>
                   </label>
                   <label className="tms-ai-field">
                     <span>Nội dung nhiệm vụ</span>
-                    <textarea rows={2} required maxLength={2000} value={task.title} onChange={(event) => updateDraft(index, { title: event.target.value })} placeholder="Mô tả rõ đầu việc và kết quả cần bàn giao." />
+                    <textarea rows={2} required maxLength={2000} disabled={!draft.ready} value={task.title} onChange={(event) => updateDraft(index, { title: event.target.value })} placeholder="Mô tả rõ đầu việc và kết quả cần bàn giao." />
                   </label>
                   {index > 0 && (
                     <label className="tms-ai-field">
                       <span>Chỉ chạy sau khi hoàn tất</span>
-                      <select multiple size={Math.min(4, index)} value={task.depends_on ?? []}
+                      <select multiple size={Math.min(4, index)} disabled={!draft.ready} value={task.depends_on ?? []}
                         onChange={(event) => updateDraft(index, { depends_on: Array.from(event.currentTarget.selectedOptions).map((option) => option.value) })}>
                         {draftTasks.slice(0, index).map((parent) => <option key={parent.key} value={parent.key}>{parent.key} · {parent.title || 'Chưa đặt tên'}</option>)}
                       </select>
@@ -220,14 +236,15 @@ export function AICollaborationPanel({ agents, canAssign }: { agents: AiAgent[];
             <div className="tms-ai-collab-form-footer">
               <label className="tms-ai-field">
                 <span>Số Agent chạy đồng thời</span>
-                <select value={maxParallel} onChange={(event) => { setRequestKey(newKey()); setMaxParallel(Number(event.target.value)); }}>
+                <select disabled={!draft.ready} value={maxParallel} onChange={(event) => { setRequestKey(newKey()); setMaxParallel(Number(event.target.value)); }}>
                   {Array.from({ length: 8 }, (_, index) => index + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </label>
-              <label className="tms-ai-field"><span>Hạn chót (tối đa 24 giờ)</span><input type="datetime-local" value={deadline} onChange={(event) => { setRequestKey(newKey()); setDeadline(event.target.value); }} /></label>
+              <label className="tms-ai-field"><span>Hạn chót (tối đa 24 giờ)</span><input type="datetime-local" disabled={!draft.ready} value={deadline} onChange={(event) => { setRequestKey(newKey()); setDeadline(event.target.value); }} /></label>
               <div className="tms-ai-card-actions">
-                <button className="btn small" type="button" onClick={addDraftTask} disabled={draftTasks.length >= 32 || busy}>+ Thêm bước</button>
-                <button className="btn primary" type="submit" disabled={busy || !canAssign || !goal.trim() || draftTasks.length === 0}>{busy ? 'Đang xử lý…' : 'Tạo quy trình'}</button>
+                <button className="btn small" type="button" onClick={addDraftTask} disabled={!draft.ready || draftTasks.length >= 32 || busy}>+ Thêm bước</button>
+                <button className="btn small" type="button" onClick={discardDraft} disabled={!draft.ready || busy || (!goal.trim() && !draftTasks.some((task) => task.title.trim()))}>Bỏ nháp</button>
+                <button className="btn primary" type="submit" disabled={!draft.ready || busy || !canAssign || !goal.trim() || draftTasks.length === 0}>{busy ? 'Đang xử lý…' : 'Tạo quy trình'}</button>
               </div>
             </div>
             <p className="tms-ai-hint">Mặc định không cấp thêm scope ghi dữ liệu. Mọi dependency phải hoàn tất và mọi đề xuất nhạy cảm phải được con người phê duyệt trước khi bước sau được chạy.</p>

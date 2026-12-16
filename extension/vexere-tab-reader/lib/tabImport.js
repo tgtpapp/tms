@@ -16,7 +16,7 @@ function parseVexere(txt) {
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
   const out = [];
   let route = "";
   let cand = "";
@@ -185,6 +185,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
   const matched = /* @__PURE__ */ new Set();
+  const explicitUnassigned = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];
   const adds = [];
@@ -196,7 +197,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       continue;
     }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    if (!it.bks && !it.lai) continue;
+    if (!it.bks && !it.lai) {
+      const unassigned = trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
+      if (unassigned.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh h\u1EE7y nh\u1EA7m.`);
+      if (unassigned[0]) explicitUnassigned.add(unassigned[0].id);
+      continue;
+    }
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
@@ -234,7 +240,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       throw new Error(`Kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c danh t\xEDnh chuy\u1EBFn \u1EDF tuy\u1EBFn/chi\u1EC1u ${routeLabel}: TMS c\xF2n ${g.trips.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp gi\u1EDD v\xE0 VeXeRe c\xF3 ${g.adds.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp. Kh\xF4ng c\xF3 m\xE3 chuy\u1EBFn \u1ED5n \u0111\u1ECBnh \u0111\u1EC3 x\xE1c nh\u1EADn \u0111\u1ED5i gi\u1EDD hay chuy\u1EBFn m\u1EDBi; \u0111\xE3 d\u1EEBng tr\u01B0\u1EDBc khi ghi d\u1EEF li\u1EC7u.`);
     }
   }
-  const missingCandidates = huyChuyenCon ? trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)) : [];
+  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

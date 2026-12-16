@@ -68,7 +68,7 @@ export function PlatformScreen() {
         <form className="card form" onSubmit={submit}>
           <h2>Tạo nhà xe mới</h2>
           <label>Mã nhà xe (chữ thường, số, gạch ngang)
-            <input value={form.code} onChange={set('code')} pattern="[a-z0-9-]{2,40}" required />
+            <input value={form.code} onChange={set('code')} pattern="[a-z0-9\-]{2,40}" required />
           </label>
           <label>Tên nhà xe
             <input value={form.name} onChange={set('name')} required />

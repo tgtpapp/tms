@@ -265,6 +265,23 @@ export function isNetworkError(msg: string | null | undefined): boolean {
   return /Failed to fetch|NetworkError|network error|ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout|Load failed|ERR_INTERNET/i.test(msg);
 }
 
+/** Kết quả RPC kiểm tra chỉ đọc do ai_workforce_probe trả về. */
+export type RpcProbeRow = { name: string; is_present: boolean; can_execute: boolean };
+
+/** Phân loại sự tồn tại và quyền EXECUTE mà không gọi bất kỳ RPC nghiệp vụ ghi nào. */
+export function buildRpcProbe(
+  target: { name: string; note: string },
+  row: RpcProbeRow | undefined,
+): BackendProbe {
+  if (!row || !row.is_present) {
+    return { name: target.name, kind: 'rpc', status: 'missing', ready: false, note: target.note, detail: 'RPC không tồn tại.' };
+  }
+  if (!row.can_execute) {
+    return { name: target.name, kind: 'rpc', status: 'permission_error', ready: false, note: target.note, detail: 'Role hiện tại không có quyền EXECUTE RPC.' };
+  }
+  return { name: target.name, kind: 'rpc', status: 'ready', ready: true, note: target.note };
+}
+
 /** Dựng một BackendProbe từ kết quả thô (dùng chung cho bảng và RPC). */
 export function buildProbe(
   target: { name: string; note: string },

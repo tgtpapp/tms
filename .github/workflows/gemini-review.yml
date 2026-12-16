@@ -99,7 +99,15 @@ jobs:
           CHUNK: ${{ matrix.chunk }}
         run: |
           printf '%s' "$GEMINI_SUMMARY" > .gemini/review/response.txt
-          python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json"
+          set +e
+          ERR=$(python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json" 2>&1)
+          RC=$?
+          if [ "$RC" -ne 0 ]; then
+            # Ghi lỗi validate thành annotation để đọc được qua GitHub API khi log bị chặn.
+            printf '%s\n' "$ERR" | tail -n 3 | sed "s/^/::error title=Validate chunk ${CHUNK}::/"
+            printf '%s\n' "$ERR"
+            exit "$RC"
+          fi
       - uses: actions/upload-artifact@v4
         if: success()
         with:

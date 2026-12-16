@@ -368,19 +368,37 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
 
 /**
  * Cổng nạp Trợ lý AI Đa phương thức: chỉ tải chunk GeminiLiveAssistant khi trình duyệt rảnh
- * để không ảnh hưởng tốc độ tải trang; khi chưa tải xong thì không vẽ gì (không đổi layout).
+ * để không ảnh hưởng tốc độ tải trang; công tắc Cấu hình → AI & Sáng tạo ẩn/hiện icon NGAY
+ * (bật = hiện nút trợ lý, tắt = ẩn nút + ngừng phiên đang mở) — không cần tải lại trang.
  */
 function LiveAssistantGate(props: { screenKey: string; screenLabel: string; tenantName: string; tenantId: string }) {
   const [Comp, setComp] = useState<ComponentType<typeof props> | null>(null);
+  const [allowed, setAllowed] = useState<boolean | null>(null); // null = chưa đọc được công tắc
+
+  // Đọc công tắc của nhà xe + nghe thay đổi tức thì từ màn Cấu hình (cùng trang).
   useEffect(() => {
     let alive = true;
-    const load = async () => {
-      // Công tắc của nhà xe (Cấu hình → AI & Sáng tạo): tắt thì không nạp chunk, không hiện gì cả.
+    const onSwitch = (e: Event) => {
+      const d = (e as CustomEvent<{ on?: unknown }>).detail;
+      if (alive && d && typeof d.on === 'boolean') setAllowed(d.on);
+    };
+    window.addEventListener('tms:ai-live-switch', onSwitch);
+    void (async () => {
       try {
         const { data } = await supabase.from('tenant_settings').select('value').eq('key', 'ai.tro_ly_da_phuong_thuc').maybeSingle();
-        if (alive && data && (data as { value?: unknown }).value === false) return;
-      } catch { /* hỏng truy vấn: vẫn cho nạp — Edge Function tự chặn khi công tắc tắt */ }
-      if (!alive) return;
+        if (alive) setAllowed(!(data && (data as { value?: unknown }).value === false));
+      } catch {
+        if (alive) setAllowed(true); // hỏng truy vấn: vẫn cho nạp — Edge Function tự chặn khi công tắc tắt
+      }
+    })();
+    return () => { alive = false; window.removeEventListener('tms:ai-live-switch', onSwitch); };
+  }, []);
+
+  // Nạp chunk khi được bật (khi tắt thì gỡ trợ lý ngay nhưng giữ chunk đã nạp — bật lại là hiện liền).
+  useEffect(() => {
+    if (allowed !== true || Comp) return;
+    let alive = true;
+    const load = async () => {
       try {
         const m = await import('../components/GeminiLiveAssistant');
         if (alive) setComp(() => m.GeminiLiveAssistant as ComponentType<typeof props>);
@@ -394,8 +412,10 @@ function LiveAssistantGate(props: { screenKey: string; screenLabel: string; tena
       if (idleId && w.cancelIdleCallback) w.cancelIdleCallback(idleId);
       if (timer) window.clearTimeout(timer);
     };
-  }, []);
-  return Comp ? <Comp {...props} /> : null;
+  }, [allowed, Comp]);
+
+  if (allowed === false || !Comp) return null;
+  return <Comp {...props} />;
 }
 
 /** Logo công ty trên thanh trên cùng + biểu tượng tab trình duyệt (đổi logo: tải lại trang để cập nhật) */

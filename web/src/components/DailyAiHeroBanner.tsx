@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 import './DailyAiHeroBanner.css';
 
 type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string; artist?: string; license?: string };
@@ -58,33 +59,22 @@ function readCache(day: string): DailyHeroImage | null {
 }
 
 async function fetchDailyImage(day: string, signal: AbortSignal): Promise<DailyHeroImage | null> {
-  const theme = THEMES[hash(day) % THEMES.length];
-  const params = new URLSearchParams({
-    action: 'query', generator: 'search', gsrsearch: theme.query, gsrnamespace: '6',
-    gsrlimit: '30', prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '2000',
-    format: 'json', origin: '*',
-  });
-  const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
-    signal, headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) throw new Error(`Wikimedia Commons HTTP ${response.status}`);
-  const payload = await response.json() as {
-    query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; extmetadata?: Record<string, { value?: string }> }> }> };
-  };
-  const pages = Object.values(payload.query?.pages ?? {})
-    .filter((page) => page.imageinfo?.[0]?.thumburl && page.title)
-    .sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
-  if (!pages.length) return null;
-  const page = pages[hash(`${day}:${theme.label}`) % pages.length];
-  const image = page.imageinfo?.[0];
-  const title = page.title ?? 'Wikimedia Commons image';
-  const metadata = image?.extmetadata ?? {};
-  const stripHtml = (value?: string) => value?.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
-  const artist = stripHtml(metadata.Artist?.value) || 'Wikimedia Commons contributor';
-  const license = stripHtml(metadata.LicenseShortName?.value) || 'See file license';
+  // Server-side singleton cache guarantees every signed-in user sees the same image for this Vietnam day.
+  const { data, error } = await supabase.functions.invoke('daily-ai-banner', { body: {} });
+  if (signal.aborted) return null;
+  if (error) throw error;
+  const payload = data as { image?: {
+    day: string; image_url: string; page_url: string; image_title: string; artist: string; license: string;
+  } } | null;
+  const shared = payload?.image;
+  if (!shared || shared.day !== day || !shared.image_url || !shared.page_url) return null;
   return {
-    url: image?.thumburl ?? image?.url ?? '', title, artist, license,
-    pageUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`, day,
+    url: shared.image_url,
+    title: shared.image_title,
+    pageUrl: shared.page_url,
+    day: shared.day,
+    artist: shared.artist,
+    license: shared.license,
   };
 }
 

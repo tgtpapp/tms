@@ -361,7 +361,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}
       {config.aiChat && perms.hasAnywhere('ai.use') && (
         <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}
-          tenantId={ctx.tenant_id} liveEnabled={config.aiLive} />
+          tenantId={ctx.tenant_id} liveEnabled={config.aiLive} hideFab={tab === 'dash'} />
       )}
     </div>
   );

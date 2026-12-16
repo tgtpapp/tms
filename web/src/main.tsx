@@ -6,6 +6,8 @@ import { initTheme } from './lib/theme';
 import { config } from './config';
 import { initExperienceMode } from './lib/experience';
 import { initPwa } from './lib/pwa';
+import { initSafeActivity } from './lib/safeActivity';
+import { watchServiceWorker } from './lib/silentUpdate';
 import { setFavicon, splashBrand } from './lib/brand';
 import { installErrorLog } from './lib/support';
 import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao tác bán vé, xếp chuyến…
@@ -19,6 +21,7 @@ if (config.uiPremium) {
   void import('./styles.premium.css');
 }
 initPwa();
+initSafeActivity();
 try { sessionStorage.removeItem('tms.tai_lai_ban_moi'); } catch { /* trình duyệt chặn lưu */ }   // đã tải được tệp chính: lần sau gặp lỗi tải lại được tiếp
 installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kèm khi báo sự cố
 
@@ -43,6 +46,7 @@ createRoot(root).render(
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+      watchServiceWorker(reg);
       // Chỉ kiểm tra bản mới; không ép kích hoạt. Việc kích hoạt tuân theo vòng đời an toàn của Service Worker.
       const checkForUpdate = () => { if (navigator.onLine) void reg.update().catch(() => undefined); };
       window.setInterval(checkForUpdate, 10 * 60 * 1000);

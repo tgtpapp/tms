@@ -137,6 +137,9 @@ export async function decideApproval(id: string, approve: boolean, note?: string
     p_id: id, p_approve: approve, p_note: note ?? null,
   });
   if (error) return toFailure(error, approve ? 'phê duyệt' : 'từ chối');
+  const after = await supabase.from(TBL.approvals).select('status').eq('id', id).maybeSingle();
+  if (after.error) return toFailure(after.error, 'kiểm tra trạng thái phê duyệt');
+  if (after.data?.status === 'het_han') return { ok: false, code: 'invalid', message: 'Yêu cầu đã hết hạn; không thể phê duyệt hoặc từ chối.' };
   return { ok: true, data: null };
 }
 

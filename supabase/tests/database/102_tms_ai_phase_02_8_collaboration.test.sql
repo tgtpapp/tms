@@ -251,6 +251,8 @@ select set_config('p28.approval_id', (
 select is(
   public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, current_setting('p28.approval_child')::uuid, 'p28-worker')->>'reason',
   'dependency_pending', 'Dependent Agent cannot start before human approval');
+select is((public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid,current_setting('p28.approval_task')::uuid,current_setting('p28.approval_token')::uuid,'{"reply":"Đề xuất, chưa thực hiện"}'::jsonb,true,'Xem xét đề xuất','Không có dữ liệu nghiệp vụ nào bị thay đổi')->>'approval_id'),current_setting('p28.approval_id'),'Replay with the same proposal result returns the existing approval');
+select is((select count(*)::int from public.ai_approvals where task_id=current_setting('p28.approval_task')::uuid),1,'Replay does not duplicate a proposal approval');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
@@ -298,6 +300,30 @@ select lives_ok(format($$ select public.ai_collaboration_cancel(%L::uuid, 'Cance
 select is((select status from public.ai_approvals where id=current_setting('p28.expire_approval')::uuid), 'het_han', 'Run cancellation expires its pending approval');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
 select throws_ok(format($$ select public.ai_approval_decide(%L::uuid, true, 'Stale approval') $$, current_setting('p28.expire_approval')), 'P0002', null, 'Expired proposal cannot be approved after run cancellation');
+
+-- An expired proposal is durably marked expired even when the decision RPC is called.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
+select set_config('p28.ttl_tasks',jsonb_build_array(jsonb_build_object('key','proposal','agent_id',current_setting('p28.dispatch_agent'),'title','TTL proposal','scope',jsonb_build_array('dispatch.assign')))::text,true);
+select set_config('p28.ttl_run',(public.ai_collaboration_create('TTL expiry',current_setting('p28.ttl_tasks')::jsonb,'p28-idem-ttl',1)->>'run_id'),true);
+select set_config('p28.ttl_task',(select task_id::text from public.ai_collaboration_tasks where run_id=current_setting('p28.ttl_run')::uuid),true);
+reset role;
+set local role service_role;
+select set_config('p28.ttl_token',(public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid,current_setting('p28.ttl_task')::uuid,'p28-worker')->>'claim_token'),true);
+select public.ai_task_worker_start(current_setting('p28.tenant_a')::uuid,current_setting('p28.ttl_task')::uuid,current_setting('p28.ttl_token')::uuid);
+select set_config('p28.ttl_approval',(public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid,current_setting('p28.ttl_task')::uuid,current_setting('p28.ttl_token')::uuid,'{"reply":"TTL"}'::jsonb,true,'TTL action','No business write')->>'approval_id'),true);
+select ok((select expires_at>now() and expires_at<=now()+interval '24 hours' from public.ai_approvals where id=current_setting('p28.ttl_approval')::uuid),'Proposal approval has a 24-hour TTL');
+reset role;
+update public.ai_approvals set expires_at=now()-interval '1 second' where id=current_setting('p28.ttl_approval')::uuid;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
+select lives_ok(format($$ select public.ai_approval_decide(%L::uuid,true,'Too late') $$,current_setting('p28.ttl_approval')),'Expired approval decision returns normally so expiry commits');
+select is((select status from public.ai_approvals where id=current_setting('p28.ttl_approval')::uuid),'het_han','Expired proposal is durably marked het_han');
+select is((select decided_by from public.ai_approvals where id=current_setting('p28.ttl_approval')::uuid),null::uuid,'System expiry does not attribute a human decision');
+select is((select status from public.ai_tasks where id=current_setting('p28.ttl_task')::uuid),'huy','Expired proposal cancels its waiting task');
+select is((select execution_state from public.ai_tasks where id=current_setting('p28.ttl_task')::uuid),'cancelled','Expired proposal synchronizes worker cancellation');
+select throws_ok(format($$ select public.ai_approval_decide(%L::uuid,true,'Again') $$,current_setting('p28.ttl_approval')),'P0002',null,'Expired approval cannot be decided again');
 
 -- A user with ai.use but without assignment permission cannot create a run.
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a4","role":"authenticated"}';

@@ -80,7 +80,7 @@ Any nonterminal state may be cancelled by an authorized human. Human cancellatio
 
 Child task execution remains the existing 02.6 state machine:
 
-`queued → claimed → running → succeeded | failed | cancelled`
+`queued → claimed → running → waiting_approval | succeeded | failed | cancelled`
 
 The Phase 02.8 replacement for `ai_task_worker_claim` adds only orchestration gates:
 
@@ -92,7 +92,7 @@ The Phase 02.8 replacement for `ai_task_worker_claim` adds only orchestration ga
 
 `ai_task_worker_start` checks run cancellation/deadline and dependency success again before transitioning the task to running. A failed/cancelled prerequisite cancels direct dependants; task triggers propagate this down the DAG. Existing 02.6 lease synchronization invalidates claim tokens on cancellation.
 
-A task failure does not cause a false successful run. The run becomes `partial` if at least one child succeeded and at least one child failed/cancelled; it becomes `failed` if no child succeeded. A pending approval places the run in `waiting_approval`. Approval decisions are made only through the existing human approval RPC.
+A proposal approval has a 24-hour expiry. Approval of a proposal completes the task; approval of an action queues it for the existing worker; rejection cancels it. Expired decisions are recorded as `het_han` with no human decision, and a stale decision cannot be reused. A task failure does not cause a false successful run. The run becomes `partial` if at least one child succeeded and at least one child failed/cancelled; it becomes `failed` if no child succeeded. A pending approval places the run in `waiting_approval`. Approval decisions are made only through the existing human approval RPC.
 
 ## Security and governance
 

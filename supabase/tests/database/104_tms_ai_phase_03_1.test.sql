@@ -258,5 +258,56 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","r
 select throws_ok($$ select public.ai_intel_export(current_setting('t31.run')::uuid) $$, '42501', null,
   'Kế toán có view nhưng không tự có quyền export');
 
+-- Office-scoped users see only assigned resources and matching runs, never unassigned data.
+reset role;
+insert into public.branches (id,tenant_id,code,name) values
+ ('00000000-0000-0000-0000-0000000003c1',(select id from public.tenants where code='p31-a'),'p31-branch-a','Chi nhánh A'),
+ ('00000000-0000-0000-0000-0000000003c2',(select id from public.tenants where code='p31-a'),'p31-branch-b','Chi nhánh B');
+insert into public.ticket_offices (id,tenant_id,branch_id,code,name) values
+ ('00000000-0000-0000-0000-0000000003d1',(select id from public.tenants where code='p31-a'),'00000000-0000-0000-0000-0000000003c1','p31-office-a','Phòng vé A'),
+ ('00000000-0000-0000-0000-0000000003d2',(select id from public.tenants where code='p31-a'),'00000000-0000-0000-0000-0000000003c2','p31-office-b','Phòng vé B');
+insert into auth.users (id,email) values ('00000000-0000-0000-0000-0000000003e1','office-p31@test.local'),('00000000-0000-0000-0000-0000000003e2','branch-p31@test.local');
+select public.svc_register_app_user('00000000-0000-0000-0000-0000000003e1', (select id from public.tenants where code='p31-a'), '0900003105', 'Phòng vé', 'driver');
+select public.svc_register_app_user('00000000-0000-0000-0000-0000000003e2', (select id from public.tenants where code='p31-a'), '0900003106', 'Chi nhánh', 'driver');
+insert into public.roles (tenant_id,code,name) select (select id from public.tenants where code='p31-a'),'p31_scoped','Phân tích phạm vi';
+insert into public.role_permissions (tenant_id,role_id,permission_code) select (select id from public.tenants where code='p31-a'),r.id,'ai.intel.view' from public.roles r where r.tenant_id=(select id from public.tenants where code='p31-a') and r.code='p31_scoped';
+insert into public.user_roles (tenant_id,user_id,role_id,scope_type,scope_id) select (select id from public.tenants where code='p31-a'),'00000000-0000-0000-0000-0000000003e1',r.id,'ticket_office','00000000-0000-0000-0000-0000000003d1' from public.roles r where r.tenant_id=(select id from public.tenants where code='p31-a') and r.code='p31_scoped';
+insert into public.user_roles (tenant_id,user_id,role_id,scope_type,scope_id) select (select id from public.tenants where code='p31-a'),'00000000-0000-0000-0000-0000000003e2',r.id,'branch','00000000-0000-0000-0000-0000000003c1' from public.roles r where r.tenant_id=(select id from public.tenants where code='p31-a') and r.code='p31_scoped';
+update public.routes set branch_id='00000000-0000-0000-0000-0000000003c1',office_id='00000000-0000-0000-0000-0000000003d1' where id=current_setting('t31.routes')::uuid;
+update public.vehicles set branch_id='00000000-0000-0000-0000-0000000003c1',office_id='00000000-0000-0000-0000-0000000003d1' where id=(select id from public.vehicles where plate='51B-31001');
+insert into public.ai_intel_route_offices(tenant_id,route_id,office_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003d2');
+insert into public.ai_intel_route_branches(tenant_id,route_id,branch_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003c2');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e1","role":"authenticated"}';
+select is((public.ai_intel_scope_options()->>'tenant_wide')::boolean,false,'Office user is not tenant-wide');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'offices'),1,'Office user only sees assigned office');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),1,'Office user sees assigned route');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'vehicles'),1,'Office user sees assigned vehicle');
+select set_config('p31.office_run',(public.ai_intel_run('doanh_thu',current_date-2,current_date,jsonb_build_object('office_id','00000000-0000-0000-0000-0000000003d1'))->>'run_id'),true);
+select is((public.ai_intel_get(current_setting('p31.office_run')::uuid)->'scope'->>'office_id'),'00000000-0000-0000-0000-0000000003d1','Office run stores office scope');
+select throws_ok($$ select public.ai_intel_run('doanh_thu',current_date-2,current_date,jsonb_build_object('office_id','00000000-0000-0000-0000-0000000003d2')) $$,'42501',null,'Office user cannot explicitly access another office');
+select throws_ok(format($$ select public.ai_intel_get(%L::uuid) $$, current_setting('t31.run')),'P0002',null,'Office user cannot read tenant-wide historic run');
+select throws_ok($$ select public.ai_intel_export(current_setting('p31.office_run')::uuid) $$,'42501',null,'Office view does not imply export permission');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e2","role":"authenticated"}';
+select is(jsonb_array_length(public.ai_intel_scope_options()->'branches'),1,'Branch user only sees assigned branch');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'offices'),1,'Branch user sees only its offices');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),1,'Branch user sees assigned route');
+select lives_ok(format($$ select public.ai_intel_get(%L::uuid) $$,current_setting('p31.office_run')),'Branch user can read office run inside assigned branch');
+reset role;
+update public.routes set branch_id=null,office_id=null where id=current_setting('t31.routes')::uuid;
+insert into public.ai_intel_route_offices(tenant_id,route_id,office_id) values((select id from public.tenants where code='p31-a'),current_setting('t31.routes')::uuid,'00000000-0000-0000-0000-0000000003d1') on conflict do nothing;
+update public.vehicles set branch_id=null,office_id=null where id=(select id from public.vehicles where plate='51B-31001');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e1","role":"authenticated"}';
+select is(jsonb_array_length(public.ai_intel_scope_options()->'vehicles'),0,'Office user cannot see unassigned vehicle');
+select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),1,'Mapped route remains visible after primary scope is removed');
+reset role;
+update public.routes set branch_id=null,office_id=null where id=current_setting('t31.routes')::uuid;
+delete from public.ai_intel_route_branches where route_id=current_setting('t31.routes')::uuid;
+delete from public.ai_intel_route_offices where route_id=current_setting('t31.routes')::uuid;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003e1","role":"authenticated"}';
+select is(jsonb_array_length(public.ai_intel_scope_options()->'routes'),0,'Office user cannot see unmapped unassigned route');
+
 select * from finish();
 rollback;

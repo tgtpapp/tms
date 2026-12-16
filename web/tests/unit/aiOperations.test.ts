@@ -24,8 +24,10 @@ test('operations UI calls only the defined Phase 03.0 RPCs for mutations', () =>
 
 test('new rules default to disabled and scheduled execution is not silently enabled', () => {
   assert.match(screen, /useState\(false\)/);
-  assert.match(screen, /Chưa cấu hình lịch chạy định kỳ/);
-  assert.match(screen, /không tự tạo cron\/job/);
+  assert.match(screen, /Chưa triển khai lịch định kỳ/);
+  assert.match(screen, /Không tự bật extension/);
+  assert.match(migration, /scheduler_enabled boolean not null default false/);
+  assert.match(migration, /scheduler_dry_run boolean not null default true/);
 });
 
 test('server preserves completed alert history and only deduplicates open alerts', () => {
@@ -35,7 +37,7 @@ test('server preserves completed alert history and only deduplicates open alerts
 });
 
 test('service worker identity is read from JWT, not SECURITY DEFINER current_user', () => {
-  assert.match(migration, /if auth\.role\(\) = 'service_role' then/);
+  assert.match(migration, /if auth\.role\(\)\s*=\s*'service_role' then/);
   assert.doesNotMatch(migration, /if current_user = 'service_role'::name then/);
 });
 
@@ -45,7 +47,9 @@ test('run history rejects both updates and deletes, including service role', () 
 
 test('automatic task routing uses read-only capability matching the detected subject', () => {
   assert.match(migration, /when 'vehicle' then 'vehicle\.read'[\s\S]*?when 'document' then 'vehicle\.read'[\s\S]*?when 'trip' then 'dispatch\.read'/);
-  assert.match(migration, /array\[v_capability\], 'cho_giao'/);
+  assert.match(migration, /array\[v_capability\], 'cho_duyet', 'waiting_approval'/);
+  assert.match(migration, /now\(\)\+interval '24 hours','action'/);
+  assert.match(migration, /revoke all on function app\.ai_ops_run_internal/);
 });
 
 test('maintenance thresholds use km range while other detectors retain day/hour limits', () => {

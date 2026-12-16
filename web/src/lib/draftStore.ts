@@ -17,6 +17,10 @@ export interface Draft<T> {
   savedAt: number;
   /** Phiên bản ứng dụng tạo ra nháp — để biết có cần chuyển đổi khi nâng cấp */
   appVersion?: string;
+  schemaVersion?: number;
+  expiresAt?: number;
+  tenantId?: string;
+  userId?: string;
 }
 
 export interface DraftStorage {
@@ -53,7 +57,9 @@ function decode<T>(raw: string | null): Draft<T> | null {
   try {
     const d = JSON.parse(raw) as Draft<T>;
     if (!d || typeof d !== 'object') return null;
-    if (typeof d.savedAt !== 'number' || !('data' in d)) return null;
+    if (typeof d.savedAt !== 'number' || !Number.isFinite(d.savedAt) || !('data' in d)) return null;
+    if (d.schemaVersion !== undefined && (!Number.isInteger(d.schemaVersion) || d.schemaVersion < 1)) return null;
+    if (d.expiresAt !== undefined && (!Number.isFinite(d.expiresAt) || d.expiresAt <= d.savedAt)) return null;
     return d;
   } catch {
     return null;
@@ -62,17 +68,18 @@ function decode<T>(raw: string | null): Draft<T> | null {
 
 const PREFIX = 'tms.nhap.';
 
-export function draftKey(form: string, owner: string): string {
+export function draftKey(form: string, owner: string, tenantId?: string | null): string {
   if (!form.trim()) throw new Error('thiếu mã biểu mẫu để tạo khóa nháp');
   if (!owner || !owner.trim()) throw new Error('thiếu định danh người dùng để tạo khóa nháp');
-  return `${PREFIX}${form}:${owner}`;
+  return tenantId ? `${PREFIX}${tenantId}:${owner}:${form}` : `${PREFIX}${form}:${owner}`;
 }
 
 /** Lưu nháp. Trả về bản ghi đã lưu, hoặc null nếu kho không dùng được. */
-export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: number, appVersion?: string): Draft<T> | null {
+export interface DraftMetadata { schemaVersion?: number; expiresAt?: number; tenantId?: string; userId?: string; }
+export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: number, appVersion?: string, metadata: DraftMetadata = {}): Draft<T> | null {
   // Chặn bí mật ở đúng ranh giới ghi dữ liệu, kể cả khi nằm sâu trong object/array.
   if (containsSecret(data)) return null;
-  const draft: Draft<T> = { key, data, savedAt: now, appVersion };
+  const draft: Draft<T> = { key, data, savedAt: now, appVersion, ...metadata };
   try {
     store.setItem(key, JSON.stringify(draft));
     return draft;
@@ -107,6 +114,10 @@ export interface RestoreOptions {
   maxAgeMs?: number;
   /** Phiên bản ứng dụng hiện tại. Nếu khác `appVersion` của nháp thì vẫn khôi phục nhưng báo `migrated: true`. */
   appVersion?: string;
+  schemaVersion?: number;
+  tenantId?: string;
+  userId?: string;
+  validate?: (data: unknown) => boolean;
 }
 
 export interface RestoreResult<T> {
@@ -119,9 +130,14 @@ export interface RestoreResult<T> {
 export function restoreDraft<T>(store: DraftStorage, key: string, opts: RestoreOptions): RestoreResult<T> {
   const d = loadDraft<T>(store, key);
   if (!d) return { draft: null, expired: false, migrated: false, reason: 'khong-co-nhap' };
+  if (d.key !== key) return { draft: null, expired: false, migrated: false, reason: 'hong-du-lieu' };
 
+  if (opts.schemaVersion !== undefined && d.schemaVersion !== opts.schemaVersion) return { draft: null, expired: false, migrated: true, reason: 'hong-du-lieu' };
+  if (opts.tenantId !== undefined && d.tenantId !== opts.tenantId) return { draft: null, expired: false, migrated: false, reason: 'hong-du-lieu' };
+  if (opts.userId !== undefined && d.userId !== opts.userId) return { draft: null, expired: false, migrated: false, reason: 'hong-du-lieu' };
+  if (opts.validate && !opts.validate(d.data)) return { draft: null, expired: false, migrated: false, reason: 'hong-du-lieu' };
   const maxAge = opts.maxAgeMs ?? 7 * 24 * 60 * 60 * 1000;
-  if (opts.now - d.savedAt > maxAge) {
+  if (opts.now - d.savedAt > maxAge || (d.expiresAt !== undefined && opts.now >= d.expiresAt)) {
     return { draft: null, expired: true, migrated: false, reason: 'het-han' };
   }
   const migrated = !!opts.appVersion && !!d.appVersion && opts.appVersion !== d.appVersion;

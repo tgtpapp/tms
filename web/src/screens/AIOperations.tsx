@@ -15,14 +15,14 @@ type Rule = {
 type Alert = {
   id: string; rule_id: string; subject_kind: string; subject_id: string; severity: Severity;
   title: string; evidence: Record<string, unknown>; suggestion: string | null; status: AlertStatus;
-  task_id: string | null; created_at: string; acknowledged_at: string | null;
+  task_id: string | null; approval_id: string | null; created_at: string; acknowledged_at: string | null;
 };
 type OpsRun = {
   id: string; started_at: string; finished_at: string | null; source: string;
   rules_checked: number; alerts_created: number; alerts_suppressed: number;
   status: string; error: string | null;
 };
-type Settings = { emergency_stop: boolean; emergency_reason?: string | null; max_alerts_per_run: number };
+type Settings = { emergency_stop: boolean; emergency_reason?: string | null; max_alerts_per_run: number; scheduler_enabled?: boolean; scheduler_dry_run?: boolean; scheduler_interval_minutes?: number; scheduler_timeout_seconds?: number; scheduler_max_attempts?: number; scheduler_next_run_at?: string | null; scheduler_last_run_at?: string | null; scheduler_attempts?: number; scheduler_last_status?: string | null };
 
 const DETECTORS: { value: Detector; label: string; unit: string; description: string }[] = [
   { value: 'bao_duong_qua_han', label: 'Bảo dưỡng quá hạn', unit: 'km', description: 'Km đã chạy kể từ lần bảo dưỡng gần nhất.' },
@@ -34,6 +34,7 @@ const DETECTORS: { value: Detector; label: string; unit: string; description: st
 const SEVERITIES: { value: Severity; label: string }[] = [
   { value: 'thap', label: 'Thấp' }, { value: 'canh_bao', label: 'Cảnh báo' }, { value: 'nghiem_trong', label: 'Nghiêm trọng' },
 ];
+const RUN_STATUSES: Record<string, string> = { xong: 'Hoàn tất', loi: 'Lỗi', dung_khan_cap: 'Dừng khẩn cấp', timeout: 'Hết thời gian' };
 const ALERT_STATUSES: Record<AlertStatus, string> = {
   moi: 'Mới', dang_xu_ly: 'Đang xử lý', da_xu_ly: 'Đã xử lý', bo_qua: 'Bỏ qua',
 };
@@ -60,6 +61,12 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
   const [filter, setFilter] = useState<AlertStatus | 'all'>('all');
   const [reason, setReason] = useState('');
   const [result, setResult] = useState('');
+  const [scheduler, setScheduler] = useState<{ available: boolean; pg_cron: boolean; job: boolean } | null>(null);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleDry, setScheduleDry] = useState(true);
+  const [intervalMinutes, setIntervalMinutes] = useState('60');
+  const [timeoutSeconds, setTimeoutSeconds] = useState('30');
+  const [attempts, setAttempts] = useState('3');
 
   const [editing, setEditing] = useState<Rule | null>(null);
   const [code, setCode] = useState('');
@@ -73,17 +80,21 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [settingsRes, rulesRes, alertsRes, runsRes] = await Promise.all([
+    const [settingsRes, rulesRes, alertsRes, runsRes, schedulerRes] = await Promise.all([
       supabase.rpc('ai_ops_settings_get'),
       supabase.from('ai_ops_rules').select('id,code,name,detector,severity,threshold,enabled,auto_action,cooldown_hours,last_run_at,created_at').order('created_at', { ascending: false }),
-      supabase.from('ai_ops_alerts').select('id,rule_id,subject_kind,subject_id,severity,title,evidence,suggestion,status,task_id,created_at,acknowledged_at').order('created_at', { ascending: false }).limit(200),
+      supabase.from('ai_ops_alerts').select('id,rule_id,subject_kind,subject_id,severity,title,evidence,suggestion,status,task_id,approval_id,created_at,acknowledged_at').order('created_at', { ascending: false }).limit(200),
       supabase.from('ai_ops_runs').select('id,started_at,finished_at,source,rules_checked,alerts_created,alerts_suppressed,status,error').order('started_at', { ascending: false }).limit(50),
+      supabase.rpc('ai_ops_scheduler_status'),
     ]);
-    const firstError = settingsRes.error || rulesRes.error || alertsRes.error || runsRes.error;
+    const firstError = settingsRes.error || rulesRes.error || alertsRes.error || runsRes.error || schedulerRes.error;
     if (firstError) {
       setError(firstError.message);
     } else {
-      setSettings((settingsRes.data ?? { emergency_stop: false, max_alerts_per_run: 50 }) as Settings);
+      const s = (settingsRes.data ?? { emergency_stop: false, max_alerts_per_run: 50 }) as Settings;
+      setSettings(s); setScheduleEnabled(!!s.scheduler_enabled); setScheduleDry(s.scheduler_dry_run !== false);
+      setIntervalMinutes(String(s.scheduler_interval_minutes ?? 60)); setTimeoutSeconds(String(s.scheduler_timeout_seconds ?? 30)); setAttempts(String(s.scheduler_max_attempts ?? 3));
+      if (schedulerRes.data && typeof schedulerRes.data === 'object') setScheduler(schedulerRes.data as typeof scheduler);
       setRules((rulesRes.data ?? []) as Rule[]);
       setAlerts((alertsRes.data ?? []) as Alert[]);
       setRuns((runsRes.data ?? []) as OpsRun[]);
@@ -134,14 +145,14 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
   async function setAuto(rule: Rule, value: boolean) {
     if (!canApprove || busy) return;
     const warning = value
-      ? 'Cho phép quy tắc tạo nhiệm vụ AI để con người xử lý. Không tự sửa dữ liệu nghiệp vụ. Tiếp tục?'
-      : 'Tắt việc tự động tạo nhiệm vụ AI cho quy tắc này?';
+      ? 'Cho phép quy tắc tạo đề xuất nhiệm vụ AI. Mỗi hành động vẫn cần người duyệt riêng trước khi chạy. Tiếp tục?'
+      : 'Tắt việc tự động tạo đề xuất nhiệm vụ AI cho quy tắc này?';
     if (!window.confirm(warning)) return;
     setBusy(true);
     const { error: rpcError } = await supabase.rpc('ai_ops_rule_set_auto', { p_rule: rule.id, p_auto: value });
     setBusy(false);
     if (rpcError) return toast('error', rpcError.message);
-    toast('ok', value ? 'Đã bật tạo nhiệm vụ AI.' : 'Đã tắt tạo nhiệm vụ AI.');
+    toast('ok', value ? 'Đã bật tạo đề xuất nhiệm vụ AI.' : 'Đã tắt tạo đề xuất nhiệm vụ AI.');
     await load();
   }
 
@@ -173,6 +184,16 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
       ? payload.message ?? 'Đang bật dừng khẩn cấp.'
       : `${dryRun ? 'Chạy thử' : 'Đã chạy'}: ${payload.rules_checked ?? 0} quy tắc, ${payload.created ?? 0} cảnh báo, ${payload.suppressed ?? 0} cảnh báo được chống lặp.`);
     await load();
+  }
+
+  async function saveScheduler() {
+    if (!canApprove || busy) return;
+    if (!window.confirm(scheduleEnabled ? (scheduleDry ? 'Bật lịch chạy thử định kỳ? Không tạo cảnh báo thật.' : 'Bật lịch giám sát thật? Mọi hành động vẫn phải được người duyệt riêng.') : 'Tắt lịch giám sát định kỳ?')) return;
+    setBusy(true);
+    const { error: rpcError } = await supabase.rpc('ai_ops_scheduler_config', { p_enabled: scheduleEnabled, p_dry_run: scheduleDry, p_interval: Number(intervalMinutes), p_timeout: Number(timeoutSeconds), p_attempts: Number(attempts) });
+    setBusy(false);
+    if (rpcError) return toast('error', rpcError.message);
+    toast('ok', 'Đã lưu cấu hình lịch giám sát.'); await load();
   }
 
   async function updateAlert(alert: Alert, status: Exclude<AlertStatus, 'moi'>) {
@@ -218,7 +239,9 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
           {canRun && <><button type="button" className="btn small" disabled={busy || settings.emergency_stop} onClick={() => void run(true)}>Chạy thử</button>
             <button type="button" className="btn small primary" disabled={busy || settings.emergency_stop} onClick={() => void run(false)}>Chạy giám sát</button></>}
         </div>
-        <p className="tms-ops-note">Chưa cấu hình lịch chạy định kỳ. Chức năng này chỉ chạy khi người có quyền chủ động yêu cầu; không tự tạo cron/job.</p>
+        <p className="tms-ops-note">{scheduler?.available ? 'Đã có dispatcher pg_cron; mỗi nhà xe phải bật lịch riêng. Mặc định chạy thử, không tự bật Agent.' : 'Chưa triển khai lịch định kỳ: môi trường chưa có pg_cron hoặc job chưa đăng ký. Không tự bật extension; vẫn chạy thủ công được.'}</p>
+        {settings.scheduler_enabled && <p className="tms-ops-note">Lần chạy gần nhất: {fmt(settings.scheduler_last_run_at)} · Lần kế: {fmt(settings.scheduler_next_run_at)} · Thử lại: {settings.scheduler_attempts ?? 0} · Trạng thái: {RUN_STATUSES[settings.scheduler_last_status ?? ''] ?? settings.scheduler_last_status ?? '—'}</p>}
+        {canApprove && <div className="tms-ops-form-grid"><label className="tms-ops-check"><input type="checkbox" checked={scheduleEnabled} onChange={(e) => setScheduleEnabled(e.target.checked)} /> Bật lịch cho nhà xe</label><label className="tms-ops-check"><input type="checkbox" checked={scheduleDry} onChange={(e) => setScheduleDry(e.target.checked)} /> Chỉ chạy thử (mặc định)</label><label>Chu kỳ (phút)<input type="number" min="5" max="1440" value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} /></label><label>Timeout (giây)<input type="number" min="5" max="300" value={timeoutSeconds} onChange={(e) => setTimeoutSeconds(e.target.value)} /></label><label>Số lần thử<input type="number" min="1" max="5" value={attempts} onChange={(e) => setAttempts(e.target.value)} /></label><button type="button" className="btn small" disabled={busy} onClick={() => void saveScheduler()}>Lưu lịch</button></div>}
       </section>
 
       <section className="tms-ops-panel">
@@ -233,9 +256,9 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
               <div className="tms-ops-rule-actions">
                 {canEdit && <button type="button" className="btn small" disabled={busy} onClick={() => editRule(rule)}>Sửa</button>}
                 {canApprove && <button type="button" className="btn small" disabled={busy} onClick={() => void setAuto(rule, !rule.auto_action)}>
-                  {rule.auto_action ? 'Tắt tạo nhiệm vụ AI' : 'Cho phép tạo nhiệm vụ AI'}
+                  {rule.auto_action ? 'Tắt tạo đề xuất nhiệm vụ AI' : 'Cho phép tạo đề xuất nhiệm vụ AI'}
                 </button>}
-                <Pill tone={rule.auto_action ? 'warn' : 'muted'}>{rule.auto_action ? 'Có tạo nhiệm vụ AI' : 'Không tự tạo nhiệm vụ'}</Pill>
+                <Pill tone={rule.auto_action ? 'warn' : 'muted'}>{rule.auto_action ? 'Có tạo đề xuất nhiệm vụ AI' : 'Không tự tạo nhiệm vụ'}</Pill>
               </div>
             </article>;
           })}</div>}
@@ -252,7 +275,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
           <label className="tms-ops-check"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Bật quy tắc ngay sau khi lưu</label>
           <div className="tms-ops-form-actions"><button type="submit" className="btn small primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu quy tắc'}</button>
             {editing && <button type="button" className="btn small" onClick={resetForm} disabled={busy}>Hủy sửa</button>}</div>
-          <p className="tms-ops-note">Quyền bật quy tắc không đồng nghĩa với quyền bật tự động tạo nhiệm vụ AI; hai thao tác được kiểm soát riêng.</p>
+          <p className="tms-ops-note">Quyền bật quy tắc không đồng nghĩa với quyền bật tự động tạo đề xuất nhiệm vụ AI; hai thao tác được kiểm soát riêng.</p>
         </form>}
       </section>
 
@@ -266,7 +289,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
             <div className="tms-ops-alert-head"><strong>{alert.title}</strong><Pill tone={alert.severity === 'nghiem_trong' ? 'bad' : alert.severity === 'canh_bao' ? 'warn' : 'muted'}>{SEVERITIES.find((s) => s.value === alert.severity)?.label ?? alert.severity}</Pill></div>
             <p>{alert.suggestion ?? 'Chưa có đề xuất xử lý.'}</p>
             <details><summary>Xem căn cứ dữ liệu</summary><pre>{JSON.stringify(alert.evidence ?? {}, null, 2)}</pre></details>
-            <div className="tms-ops-alert-foot"><span>{ALERT_STATUSES[alert.status]} · {fmt(alert.created_at)}{alert.task_id ? ' · Đã tạo nhiệm vụ AI' : ''}</span>
+            <div className="tms-ops-alert-foot"><span>{ALERT_STATUSES[alert.status]} · {fmt(alert.created_at)}{alert.task_id ? ' · Đã tạo đề xuất nhiệm vụ AI' : ''}</span>
               {canRun && alert.status === 'moi' && <button type="button" className="btn small" disabled={busy} onClick={() => void updateAlert(alert, 'dang_xu_ly')}>Nhận xử lý</button>}
               {canRun && alert.status === 'dang_xu_ly' && <><button type="button" className="btn small" disabled={busy} onClick={() => void updateAlert(alert, 'da_xu_ly')}>Hoàn tất</button><button type="button" className="btn small" disabled={busy} onClick={() => void updateAlert(alert, 'bo_qua')}>Bỏ qua</button></>}
             </div>
@@ -278,7 +301,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
         {loading ? <p className="tms-ops-muted">Đang tải lịch sử…</p> : runs.length === 0 ? <p className="tms-ops-muted">Chưa có lần chạy nào.</p> :
           <div className="tms-ops-runs">{runs.map((item) => <article className="tms-ops-run" key={item.id}>
             <div><strong>{fmt(item.started_at)}</strong><small>{item.source === 'ai' ? 'Worker' : 'Người vận hành'} · {item.rules_checked} quy tắc · {item.alerts_created} cảnh báo · {item.alerts_suppressed} bỏ qua</small></div>
-            <Pill tone={item.status === 'xong' ? 'ok' : item.status === 'loi' ? 'bad' : 'warn'}>{item.status}</Pill>
+            <Pill tone={item.status === 'xong' ? 'ok' : item.status === 'loi' ? 'bad' : 'warn'}>{RUN_STATUSES[item.status] ?? item.status}</Pill>
             {item.error && <p>{item.error}</p>}
           </article>)}</div>}
       </section>

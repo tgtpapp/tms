@@ -30,6 +30,8 @@ import type { Permissions } from '../lib/permissions';
 import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { cachedRows } from '../lib/rowCache';
+import { formChanged, mergeStaff, mergeValues, privateDocChanged, privateDocSnapshot, record, safeValues, staffSafe, strings, useBusinessDraft, validUuid } from '../lib/businessDraft';
+import { markUnsaved } from '../lib/safeActivity';
 
 type Position = 'lai_xe' | 'phu_xe' | 'nhan_vien';
 type Gender = 'nam' | 'nu';
@@ -234,6 +236,8 @@ const EMPTY = {
   bhxh_no: '', bank_account: '',
 };
 type Form = typeof EMPTY;
+type StaffDraft = { id: string; f: Form; pending: { key: string; code: string; values: Values; aiNote: string; warnings: string[] }[]; docVals: Record<string, Values> };
+const validStaff = (v: unknown): v is StaffDraft => record(v) && validUuid(v.id) && strings(v.f, Object.keys(EMPTY).filter((k) => k !== 'is_active')) && record(v.f) && typeof v.f.is_active === 'boolean' && Array.isArray(v.pending) && v.pending.every((p) => record(p) && validUuid(p.key) && typeof p.code === 'string' && !!docTypeOf(p.code) && STAFF_DOCS.some((d) => d.code === p.code) && strings(p.values, Object.keys(record(p.values) ? p.values : {})) && typeof p.aiNote === 'string' && Array.isArray(p.warnings) && p.warnings.every((w) => typeof w === 'string')) && record(v.docVals) && Object.entries(v.docVals).every(([k, x]) => STAFF_DOCS.some((d) => d.code === k) && record(x) && Object.values(x).every((y) => typeof y === 'string'));
 
 function formOf(s: Staff, p: StaffPrivate | undefined): Form {
   return {
@@ -285,13 +289,35 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
   const curDoc = (code: string) => (editing ? props.docs.find((d) => d.staff_id === editing.id && d.doc_type === code && d.is_current) : undefined);
   const [docVals0] = useState<Record<string, Values>>(() => Object.fromEntries(docDefs.flatMap((def) => { const d = curDoc(def.code); return d ? [[def.code, valuesFromDoc(def, d)]] : []; })));
   const [docVals, setDocVals] = useState<Record<string, Values>>(docVals0);
+  const [applied, setApplied] = useState(''); const baseline = useRef<StaffDraft | null>(null); const rawBaseline = useRef(f); const rawDocBaseline = useRef(docVals0);
+  const draft = useBusinessDraft<StaffDraft>({ form: 'staff', scope: editing?.id ?? 'new', tenantId, userId: props.myUserId, schema: 1, validate: validStaff });
+  const privateKey = draft.key ? `${draft.key}:private` : '';
+  useEffect(() => () => { if (privateKey) markUnsaved(privateKey, false); }, [privateKey]);
+  useEffect(() => {
+    if (!draft.ready || applied === draft.key) return;
+    setApplied(draft.key);
+    if (draft.restored && (!editing || draft.restored.id === editing.id)) {
+      setF((cur) => mergeStaff(cur, draft.restored!.f)); rawBaseline.current = mergeStaff(f, draft.restored.f); if (!editing) setId(draft.restored.id);
+      setPending(draft.restored.pending.map((p) => ({ key: p.key, def: docTypeOf(p.code)!, scanned: { files: [], values: safeValues(p.values, docTypeOf(p.code)!.fields.map((x) => x.key)), aiNote: 'Ảnh giấy tờ không lưu trong nháp; chọn lại ảnh trước khi lưu.', warnings: [] } })));
+      const restoredDocs = Object.fromEntries(Object.entries(draft.restored.docVals).map(([k, v]) => [k, mergeValues(docVals0[k] ?? {}, safeValues(v, docTypeOf(k)!.fields.map((x) => x.key)))])); setDocVals((cur) => ({ ...cur, ...restoredDocs })); rawDocBaseline.current = { ...docVals0, ...restoredDocs }; baseline.current = draft.restored;
+    } else baseline.current = { id, f: staffSafe(f), pending: [], docVals: Object.fromEntries(Object.entries(docVals0).map(([k, v]) => [k, safeValues(v, docTypeOf(k)!.fields.map((x) => x.key))])) };
+  }, [draft.ready, draft.key, draft.restored, editing, id, f, docVals0, applied]);
+  useEffect(() => {
+    if (!draft.ready || applied !== draft.key) return;
+    const next = { id, f: staffSafe(f), pending: pending.map((p) => ({ key: p.key, code: p.def.code, values: safeValues(p.scanned.values, p.def.fields.map((x) => x.key)), aiNote: '', warnings: [] })), docVals: Object.fromEntries(Object.entries(docVals).map(([k, v]) => [k, safeValues(v, docTypeOf(k)!.fields.map((x) => x.key))])) };
+    if (formChanged(next, baseline.current)) draft.save(next);
+    if (privateKey) markUnsaved(privateKey, JSON.stringify(f) !== JSON.stringify(rawBaseline.current) || pending.some((p) => p.scanned.files.length > 0 || privateDocChanged(p.scanned.values)) || privateDocSnapshot(docVals) !== privateDocSnapshot(rawDocBaseline.current));
+  }, [id, f, pending, docVals, draft.ready, draft.key, draft.save, privateKey, applied]);
 
   function onScanned(def: DocTypeDef, s: Scanned) {
     if (s.files.length === 0) return toast('error', s.aiNote);
     // giữ thông tin giấy đang có, AI đọc được ô nào thì thay ô đó (ô AI không đọc được không bị xóa trắng); giấy hết hạn không giữ ngày cấp / hết hạn cũ
     const d = curDoc(def.code), expired = !!d?.expires_on && d.expires_on < today();
     const old = d ? valuesFromDoc(def, d) : {};
+    const restored = pending.find((p) => p.def.code === def.code)?.scanned.values ?? {};
+    const edited = docVals[def.code] ?? {};
     const vals: Values = { ...s.values };
+    for (const [k, v] of Object.entries(mergeValues(edited, restored))) if (v && !(vals[k] ?? '').trim()) vals[k] = v;
     for (const [k, v] of Object.entries(old)) if (v && !(vals[k] ?? '').trim() && !(expired && ['ngay_cap', 'hieu_luc_tu', 'het_han'].includes(k))) vals[k] = v;
     setPending((p) => [...p.filter((x) => x.def.code !== def.code), { key: crypto.randomUUID(), def, scanned: { ...s, values: vals } }]);
     setF((cur) => applyToForm(cur, s.values));
@@ -308,6 +334,7 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
     if (f.joined_on > today()) return toast('error', 'Ngày vào công ty không được sau hôm nay');
     if (f.phone && !/^0[0-9]{9}$/.test(f.phone.trim())) return toast('error', 'Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
     if (f.left_on && f.joined_on && f.left_on < f.joined_on) return toast('error', 'Ngày nghỉ việc không được trước ngày vào công ty');
+    if (pending.some((p) => p.scanned.files.length === 0)) return toast('error', 'Chọn lại hoặc bỏ ảnh giấy tờ trước khi lưu; ảnh không được lưu trong nháp.');
     setBusy(true);
     try {
       await rpc('save_staff', { p_id: id, p: { ...f, full_name: f.full_name.trim(), phone: f.phone.trim(), is_active: !f.left_on } });
@@ -350,21 +377,26 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
     await reload();
     // Giấy lỗi: giữ nguyên form và ảnh đã đọc để sửa ô báo đỏ rồi bấm Lưu lại (không phải chụp, đọc lại)
     if (failed) return toast('error', `Đã lưu ${name}, còn ${failed} giấy tờ chưa lưu được – sửa ô báo đỏ rồi bấm Lưu lại`);
+    draft.clear(); baseline.current = null; rawBaseline.current = f; rawDocBaseline.current = docVals; if (privateKey) markUnsaved(privateKey, false);
     toast('ok', editing ? `Đã lưu hồ sơ ${name}` : `Đã thêm ${name}`);
     if (editing) onDone?.();
     else {
       setF(EMPTY);
-      setPending([]);
-      setId(crypto.randomUUID());
+      setPending([]); setDocVals({});
+      setId(crypto.randomUUID()); setApplied(''); rawBaseline.current = EMPTY; rawDocBaseline.current = {};
     }
   }
 
+  function cancelNew() {
+    draft.clear(); if (privateKey) markUnsaved(privateKey, false); setF(EMPTY); setPending([]); setDocVals({}); setId(crypto.randomUUID()); rawBaseline.current = EMPTY; rawDocBaseline.current = {}; baseline.current = null; setApplied('');
+  }
   const scanDef = docTypeOf(scanType)!;
   const Wrap = editing ? 'div' : 'section';
 
   return (
     <Wrap className={editing ? 'form' : 'card form'} id={editing ? undefined : 'nv-moi'}>
       {!editing && <h2>Thêm lái xe / nhân viên</h2>}
+      <p className="small muted">Nháp trên máy theo tài khoản; không lưu ảnh giấy tờ, số giấy, kết luận sức khỏe, BHXH, tài khoản ngân hàng hoặc địa chỉ cá nhân.</p>
       {!editing && (
         <div className="sub">
           <b className="small">Đọc nhanh từ giấy tờ</b>
@@ -372,6 +404,7 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
             {STAFF_DOCS.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
           </select>
           <Scanner key={scanDef.code} def={scanDef} onScanned={(s) => onScanned(scanDef, s)} />
+          {pending.some((p) => p.scanned.files.length === 0) && <p className="small muted">Ảnh giấy tờ không lưu trong nháp; chọn lại ảnh trước khi lưu.</p>}
           {pending.map((p) => (
             <div key={p.key} className="item sub-item">
               <div className="item-head">
@@ -444,13 +477,13 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
               <legend><b>{def.name}</b></legend>
               {errs[def.code] && <p className="nsx-err">Chưa lưu được: {errs[def.code]}</p>}
               {expired && !pd && <p className="nsx-expired">Đã hết hạn {fmtDate(d!.expires_on)}. Tải ảnh giấy mới bên dưới; lưu xong giấy cũ tự chuyển vào mục giấy cũ.</p>}
-              {pd ? null : (
+              {pd && pd.scanned.files.length ? null : (
                 <div className="inline-form">
                   {d && d.files.length > 0 && <FilesButton files={d.files} />}
                   <span className="small muted">{d ? (expired ? 'Tải ảnh giấy mới:' : 'Tải ảnh mới (thay giấy đang dùng):') : 'Tải ảnh giấy tờ:'}</span>
                 </div>
               )}
-              {!pd && <Scanner def={def} onScanned={(sc) => onScanned(def, sc)} />}
+              {(!pd || !pd.scanned.files.length) && <Scanner def={def} onScanned={(sc) => onScanned(def, sc)} />}
               {d && !pd && !expired ? <DocFields def={def} values={docVals[def.code] ?? {}} onChange={(v) => setDocVals({ ...docVals, [def.code]: v })} />
                 : pd ? (
                   <>
@@ -466,7 +499,8 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
         })}
         <div className="actions prof-actions">
           <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : editing ? 'Lưu hồ sơ' : 'Lưu nhân viên'}</button>
-          {editing && <button type="button" className="btn link" onClick={onDone}>Hủy</button>}
+          {!editing && <button type="button" className="btn link" onClick={cancelNew}>Hủy nháp</button>}
+          {editing && <button type="button" className="btn link" onClick={() => { draft.clear(); if (privateKey) markUnsaved(privateKey, false); onDone?.(); }}>Hủy</button>}
         </div>
       </form>
     </Wrap>

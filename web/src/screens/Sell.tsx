@@ -25,6 +25,9 @@ import { loadUi } from '../lib/theme';
 import { meter } from '../lib/egress';
 import { cachedRows } from '../lib/rowCache';
 import { formatVnd, sumBy, toNumber } from '../lib/figures';
+import { draftKey } from '../lib/draftStore';
+import { markUnsaved } from '../lib/safeActivity';
+import { checkoutPrivateChanged, checkoutSafe, discardBusinessDraft, formChanged, mergeCheckout, record, strings, useBusinessDraft } from '../lib/businessDraft';
 
 type Dir = 'di' | 've';
 type SeatStatus = 'giu' | 'dat' | 'da_tt' | 'cho_xep' | 'het_han' | 'huy';
@@ -898,7 +901,7 @@ function TripSell(props: TripSellProps) {
         <div className="pick-bar">
           <span><b>{myHolds.length}</b> vé đã chọn · ghế {myHolds.map((h) => sn(h.seat_label)).join(', ')} <span className="small">(bấm thêm ghế để chọn tiếp, bấm lại ghế để bỏ)</span></span>
           <span className="actions">
-            <button className="btn small" onClick={() => void (async () => { for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined); setBookingId(null); await load(); })()}>Bỏ chọn</button>
+            <button className="btn small" onClick={() => void (async () => { for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined); clearCheckout(bookingId, ctx.tenant_id, ctx.user_id); setBookingId(null); await load(); })()}>Bỏ chọn</button>
             <button className="btn small primary" onClick={() => setCkOpen(true)}>Tiếp tục</button>
           </span>
         </div>
@@ -906,7 +909,7 @@ function TripSell(props: TripSellProps) {
       {myHolds.length > 0 && bookingId && ckOpen && (
         <Modal xwide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setCkOpen(false)}>
         <Tabs tabs={['Thông tin chung']} />
-        <Checkout trip={trip} holds={myHolds} bookingId={bookingId} stopName={stopName} from={from} to={to} bank={props.bank} ticketBase={ticketData}
+        <Checkout key={bookingId} tenantId={ctx.tenant_id} userId={ctx.user_id} trip={trip} holds={myHolds} bookingId={bookingId} stopName={stopName} from={from} to={to} bank={props.bank} ticketBase={ticketData}
                   segs={segs} fareOf={fareOf} onSegment={async (a, b) => { setFrom(a); setTo(b); await load(); }}
                   onDone={async (code, printed) => {
                     setBookingId(null);
@@ -914,6 +917,7 @@ function TripSell(props: TripSellProps) {
                     await onChanged();
                     if (printed) printList(printed, code);
                   }} onCancelAll={async () => {
+                    clearCheckout(bookingId, ctx.tenant_id, ctx.user_id);
                     for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined);
                     setBookingId(null);
                     await load();
@@ -1104,8 +1108,16 @@ function SegSelect(props: { segs: Fare[]; from: string; to: string; stopName: (i
   );
 }
 
+type CheckoutForm = { phone: string; name: string; pickup: string; dropoff: string; note: string; mode: 'thu_tien' | 'dat_cho' | 'chuyen_khoan' | 'coc'; keep: boolean; reason: string; tcDon: boolean; tcTra: boolean; coc: string; cocMethod: 'tien_mat' | 'chuyen_khoan' };
+const validCheckout = (v: unknown): v is CheckoutForm => record(v) && strings(v, ['phone','name','pickup','dropoff','note','reason','coc']) && ['thu_tien','dat_cho','chuyen_khoan','coc'].includes(String(v.mode)) && ['tien_mat','chuyen_khoan'].includes(String(v.cocMethod)) && ['keep','tcDon','tcTra'].every((k) => typeof v[k] === 'boolean');
+const CHECKOUT_TTL = 30 * 60 * 1000;
+// Giữ dữ liệu khách khi bấm “Chọn thêm ghế” trong cùng phiên; không ghi vào localStorage.
+const checkoutMemory = new Map<string, { data: CheckoutForm; at: number }>();
+function checkoutKey(booking: string, tenant: string | null, user: string | null) { return tenant && user ? draftKey(`sell-checkout:${booking}`, user, tenant) : ''; }
+function clearCheckout(booking: string, tenant: string | null, user: string | null) { const key = checkoutKey(booking, tenant, user); if (key) { checkoutMemory.delete(key); markUnsaved(`${key}:private`, false); } discardBusinessDraft('sell-checkout', booking, tenant, user); }
+function transientCheckout(key: string) { const now = Date.now(); for (const [k, v] of checkoutMemory) if (now - v.at >= CHECKOUT_TTL) checkoutMemory.delete(k); return checkoutMemory.get(key)?.data ?? null; }
 function Checkout(props: {
-  trip: Trip; holds: Ticket[]; bookingId: string; stopName: (id: string | null) => string; from: string; to: string;
+  tenantId: string | null; userId: string | null; trip: Trip; holds: Ticket[]; bookingId: string; stopName: (id: string | null) => string; from: string; to: string;
   bank: BankAccount | null; ticketBase: (list: Ticket[], code: string) => TicketPrintData;
   segs: Fare[]; fareOf: (a: string, b: string) => number | null; onSegment: (from: string, to: string) => Promise<void>;
   onDone: (code: string, printList: Ticket[] | null) => Promise<void>; onCancelAll: () => Promise<void>; onMore: () => void;
@@ -1113,8 +1125,26 @@ function Checkout(props: {
   const sn = useSeatName();
   const { holds, bookingId, stopName, onDone, onCancelAll, bank, onMore } = props;
   const toast = useToast();
-  const [f, setF] = useState({ phone: '', name: '', pickup: '', dropoff: '', note: '', mode: 'thu_tien' as 'thu_tien' | 'dat_cho' | 'chuyen_khoan' | 'coc', keep: false, reason: '', tcDon: false, tcTra: false,
-    coc: '', cocMethod: 'tien_mat' as 'tien_mat' | 'chuyen_khoan' });
+  const EMPTY = useMemo<CheckoutForm>(() => ({ phone: '', name: '', pickup: '', dropoff: '', note: '', mode: 'thu_tien', keep: false, reason: '', tcDon: false, tcTra: false, coc: '', cocMethod: 'tien_mat' }), []);
+  const [f, setF] = useState(EMPTY);
+  const [applied, setApplied] = useState(''); const baseline = useRef<typeof EMPTY | null>(null);
+  const draft = useBusinessDraft<typeof EMPTY>({ form: 'sell-checkout', scope: bookingId, tenantId: props.tenantId, userId: props.userId, schema: 1, maxAge: CHECKOUT_TTL, validate: validCheckout, sanitize: checkoutSafe });
+  const privateKey = draft.key ? `${draft.key}:private` : '';
+  const clearCheckoutDraft = () => { draft.clear(); clearCheckout(bookingId, props.tenantId, props.userId); };
+  useEffect(() => () => { if (privateKey) markUnsaved(privateKey, false); }, [privateKey]);
+  useEffect(() => {
+    if (!draft.ready || applied === draft.key) return; setApplied(draft.key);
+    const stored = draft.restored ? mergeCheckout(EMPTY, draft.restored) : EMPTY;
+    const transient = transientCheckout(draft.key);
+    if (transient) setF({ ...stored, ...transient }); else if (draft.restored) setF(stored);
+    baseline.current = checkoutSafe(stored);
+  }, [draft.ready, draft.key, draft.restored, applied, EMPTY]);
+  useEffect(() => {
+    if (!draft.ready || applied !== draft.key) return;
+    const next = checkoutSafe(f); if (formChanged(next, baseline.current)) draft.save(next);
+    if (checkoutPrivateChanged(f)) checkoutMemory.set(draft.key, { data: f, at: Date.now() }); else checkoutMemory.delete(draft.key);
+    if (privateKey) markUnsaved(privateKey, checkoutPrivateChanged(f));
+  }, [f, draft.ready, draft.key, draft.save, applied, privateKey]);
   const [transfer, setTransfer] = useState<{ code: string; total: number; holdUntil: string | null } | null>(null);
   const [known, setKnown] = useState<Customer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1122,7 +1152,7 @@ function Checkout(props: {
   const total = sumBy(holds, (t) => t.price).total;
   const [pvOpen, setPvOpen] = useState(true);
   // Xem trước vé K80 ngay khi nhập (như phiếu gửi hàng)
-  const draft = props.ticketBase(holds.map((h) => ({
+  const ticketDraft = props.ticketBase(holds.map((h) => ({
     ...h, passenger_name: f.name.trim() || KHACH_LE, passenger_phone: f.phone || null, pickup_note: f.pickup || null, dropoff_note: f.dropoff || null,
     status: (f.mode === 'thu_tien' ? 'da_tt' : 'dat') as SeatStatus, deposit: f.mode === 'coc' && h.id === holds[0]?.id ? Number(f.coc || 0) : 0,
   })), '(cấp khi lưu)');
@@ -1160,13 +1190,14 @@ function Checkout(props: {
       const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'da_tt']);
       const list = (data ?? []) as Ticket[];
       if (f.mode === 'chuyen_khoan') {
+        clearCheckoutDraft();
         // Hiện QR, chờ nhân viên xác nhận tiền đã về
         setTransfer({ code: r.code, total: sumBy(list, (t) => t.price).total, holdUntil: list[0]?.hold_until ?? null });
         return;
       }
       toast('ok', f.mode === 'thu_tien' ? `Đã bán vé ${r.code} · thu ${money(total)}` : f.mode === 'coc' ? `Đã nhận cọc ${money(coc)} vé ${r.code} · còn ${money(total - coc)}` : `Đã đặt chỗ ${r.code}`);
       zaloKick();
-      await onDone(r.code, print ? list : null);
+      clearCheckoutDraft(); await onDone(r.code, print ? list : null);
     } catch (e) {
       toast('error', errMsg(e));
     } finally {
@@ -1180,7 +1211,7 @@ function Checkout(props: {
     try {
       await rpc('pay_booking', { p_booking_id: bookingId, p_ticket_ids: null, p_method: 'chuyen_khoan' });
       toast('ok', `Đã nhận chuyển khoản vé ${transfer.code} · ${money(transfer.total)}`);
-      zaloKick();
+      zaloKick(); clearCheckoutDraft();
       const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).eq('status', 'da_tt');
       await onDone(transfer.code, (data ?? []) as Ticket[]);
     } catch (e) {
@@ -1195,7 +1226,7 @@ function Checkout(props: {
       <section className="form checkout">
         <h2>Chuyển khoản vé {transfer.code}</h2>
         <TransferQR bank={bank} amount={transfer.total} code={transfer.code} holdUntil={transfer.holdUntil} busy={busy}
-                    onConfirm={() => void received()} onLater={() => { toast('ok', `Vé ${transfer.code} đang chờ chuyển khoản`); void onDone(transfer.code, null); }} />
+                    onConfirm={() => void received()} onLater={() => { clearCheckoutDraft(); toast('ok', `Vé ${transfer.code} đang chờ chuyển khoản`); void onDone(transfer.code, null); }} />
       </section>
     );
   }
@@ -1218,6 +1249,7 @@ function Checkout(props: {
                      } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
                    })()} />
       </p>
+      <p className="small muted">Nháp chỉ lưu lựa chọn thanh toán; tên, số điện thoại, địa chỉ/ghi chú khách không lưu trên máy qua lần tải lại.</p>
       <div className="grid2">
         <label>Số điện thoại khách
           <input inputMode="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); void lookup(e.target.value); }} />
@@ -1265,7 +1297,7 @@ function Checkout(props: {
       </div>
       <aside className="gh-pv no-print" aria-label="Xem trước vé K80">
         <div className="gh-pvh">Xem trước vé K80<button type="button" className="btn small link" onClick={() => setPvOpen(!pvOpen)}>{pvOpen ? 'Thu gọn' : 'Mở'}</button></div>
-        {pvOpen && <div className="gh-pvb"><TicketSlip data={draft} i={0} qr={null} /></div>}
+        {pvOpen && <div className="gh-pvb"><TicketSlip data={ticketDraft} i={0} qr={null} /></div>}
       </aside>
       </div>
       <div className="actions">
@@ -1278,7 +1310,7 @@ function Checkout(props: {
           </>
         )}
         <button className="btn" disabled={busy} onClick={onMore}>+ Chọn thêm ghế</button>
-        <button className="btn link" disabled={busy} onClick={() => void onCancelAll()}>Bỏ chọn ghế</button>
+        <button className="btn link" disabled={busy} onClick={() => { clearCheckoutDraft(); void onCancelAll(); }}>Bỏ chọn ghế</button>
       </div>
     </section>
   );

@@ -57,7 +57,7 @@ trigger `app.ai_intel_immutable()` chặn (`42501`). Tính lại thì tạo lư�
 
 | RPC | Việc |
 | --- | --- |
-| `ai_intel_run(metric_set, from, to, scope)` | Tính và lưu một lượt, trả JSON tổng hợp |
+| `ai_intel_run(metric_set, from, to, scope)` | Tính và lưu một lượt; `scope` nhận `route_id`, `vehicle_id`, `branch_id`, `office_id` (UUID) |
 | `ai_intel_get(run_id)` | Đọc lại một lượt (chỉ số + yếu tố) |
 | `ai_intel_history(limit)` | Danh sách lượt gần đây |
 | `ai_intel_export(run_id)` | Người có `ai.intel.export` xuất snapshot; ghi `audit_logs` |
@@ -110,8 +110,8 @@ supabase migration repair --status reverted 20261227150000
 
 ## 10. Giới hạn
 
-- Có tab **Phân tích & dự báo** trong Command Center: chọn bộ chỉ số/khoảng ngày/tuyến/xe, xem lịch sử, căn cứ, biểu đồ và xuất CSV có BOM/escape công thức.
-- Bộ lọc tuyến/xe được xác minh thuộc nhà xe và áp dụng vào các nguồn có thể gắn trực tiếp (chuyến/vé/xe/km/sửa chữa); phạm vi được lưu cùng lượt.
+- Có tab **Phân tích & dự báo** trong Command Center: chọn bộ chỉ số/khoảng ngày/tuyến/xe/chi nhánh/văn phòng, xem lịch sử, căn cứ, biểu đồ và xuất CSV có BOM/escape công thức. Bộ lọc văn phòng lấy từ `public.ticket_offices` thật, giữ đúng chi nhánh khi chọn.
+- Bộ lọc tuyến/xe/chi nhánh/văn phòng được xác minh thuộc nhà xe và áp dụng vào các nguồn có thể gắn trực tiếp (chuyến/vé/xe/km/sửa chữa); phạm vi được lưu cùng lượt. Xe có thể gắn theo `vehicles.branch_id`/`office_id`; chuyến theo `trips.branch_id`/`office_id` nếu có; không tự gán dữ liệu không có quan hệ rõ ràng.
 - Chi phí chỉ gồm sửa chữa (sổ quỹ chi phí chưa có trong hệ thống), nên `lai_gop` là **ước tính**.
 - Chưa có dự báo nhu cầu theo mùa (mới là thống kê thực tế theo thứ).
 - Không triển khai Production; tính chỉ số ghi snapshot kiểm toán, không sửa dữ liệu nghiệp vụ.

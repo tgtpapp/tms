@@ -25,6 +25,10 @@ self.addEventListener('activate', (e) => {
   )));
 });
 
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'TMS_UPDATE_SAFE') e.source?.postMessage?.({ type: 'TMS_UPDATE_READY', build: BUILD_ID });
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);

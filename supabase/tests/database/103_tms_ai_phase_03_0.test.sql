@@ -11,6 +11,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'p30@test.local'),
   ('00000000-0000-0000-0000-0000000000b1', 'owner-a30@test.local'),
   ('00000000-0000-0000-0000-0000000000b2', 'viewer-a30@test.local'),
+  ('00000000-0000-0000-0000-0000000000b3', 'admin-a30@test.local'),
   ('00000000-0000-0000-0000-0000000000c1', 'owner-b30@test.local');
 
 set local role authenticated;
@@ -23,6 +24,7 @@ reset role;
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'p30-a'), '0900003001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'p30-b'), '0900003002', 'Chủ B', 'owner') $$, 'Chủ B');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select id from public.tenants where code = 'p30-a'), '0900003003', 'Xem A', 'driver') $$, 'Nhân viên xem A');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b3', (select id from public.tenants where code = 'p30-a'), '0900003004', 'Quản lý A', 'admin') $$, 'Quản lý A');
 
 -- ------------------------------------------------------------------ Dữ liệu nghiệp vụ THẬT để giám sát có cái phát hiện
 set local role service_role;
@@ -282,6 +284,24 @@ select is((select count(*)::int from public.vehicle_km), current_setting('t30.km
 select is((select count(*)::int from public.vehicles), current_setting('t30.veh_truoc')::int,
   'Giám sát KHÔNG ghi vào bảng xe');
 
+-- Every automatic task is an action approval, never a business write.
+reset role;
+select set_config('t30.action_ids',(select jsonb_agg(id order by id)::text from public.ai_approvals where kind='action' and tenant_id=(select id from public.tenants where code='p30-a')),true);
+select set_config('t30.action_one',(current_setting('t30.action_ids')::jsonb->>0),true);
+select set_config('t30.action_two',(current_setting('t30.action_ids')::jsonb->>1),true);
+select is((select kind from public.ai_approvals where id=current_setting('t30.action_one')::uuid),'action','Operations creates action approval, not a proposal');
+select is((select t.status from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_one')::uuid),'cho_duyet','Auto task waits before execution');
+select is((select t.execution_state from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_one')::uuid),'waiting_approval','Auto task worker state is waiting_approval');
+select ok((select expires_at>now() and expires_at<=now()+interval '24 hours' from public.ai_approvals where id=current_setting('t30.action_one')::uuid),'Auto action approval has a 24-hour TTL');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
+select lives_ok(format($$ select public.ai_approval_decide(%L::uuid,true,'Reviewed action') $$,current_setting('t30.action_one')),'A different authorized human approves an auto action');
+select is((select t.status from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_one')::uuid),'cho_giao','Approved action becomes queued, not completed');
+select is((select t.execution_state from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_one')::uuid),'queued','Approved action is queued for the existing worker');
+select lives_ok(format($$ select public.ai_approval_decide(%L::uuid,false,'Rejected action') $$,current_setting('t30.action_two')),'A different authorized human can reject an auto action');
+select is((select t.status from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_two')::uuid),'huy','Rejected action is cancelled');
+select is((select t.execution_state from public.ai_tasks t join public.ai_approvals a on a.task_id=t.id where a.id=current_setting('t30.action_two')::uuid),'cancelled','Rejected action worker state is cancelled');
+
 -- ------------------------------------------------------------------ 8. Xử lý cảnh báo
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
@@ -380,6 +400,51 @@ select throws_ok(
   $$ insert into public.ai_ops_alerts (tenant_id, rule_id, subject_kind, subject_id, severity, title)
      values (app.current_tenant_id(), gen_random_uuid(), 'vehicle', gen_random_uuid(), 'thap', 'Chèn trực tiếp') $$,
   '42501', null, 'Trình duyệt không chèn trực tiếp được cảnh báo');
+
+-- The scheduler is opt-in; public RPCs cannot impersonate another tenant.
+reset role;
+select set_config('t30.tenant_b',(select id::text from public.tenants where code='p30-b'),true);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is((public.ai_ops_settings_get()->>'scheduler_enabled'), 'false', 'Scheduler is disabled by default');
+select is((public.ai_ops_settings_get()->>'scheduler_dry_run'), 'true', 'Scheduler defaults to dry-run');
+select ok(jsonb_typeof(public.ai_ops_scheduler_status()->'available')='boolean' and jsonb_typeof(public.ai_ops_scheduler_status()->'pg_cron')='boolean', 'Scheduler status exposes deployment availability');
+select ok(not has_function_privilege('authenticated','app.ai_ops_scheduler_tick()','EXECUTE') and not has_function_privilege('service_role','app.ai_ops_scheduler_tick()','EXECUTE') and not has_function_privilege('authenticated','app.ai_ops_run_internal(uuid,boolean,text,uuid)','EXECUTE'), 'Private scheduler and internal run cannot be called from browser or service role');
+select throws_ok(format($$ select public.ai_ops_run(%L::uuid, true) $$,current_setting('t30.tenant_b')), '42501', null, 'Public run cannot impersonate another tenant');
+select throws_ok($$ select public.ai_ops_scheduler_config(true,true,1,30,3) $$, '22023', null, 'Invalid scheduler interval is rejected');
+select throws_ok($$ select public.ai_ops_scheduler_config(true,true,60,2,3) $$, '22023', null, 'Invalid scheduler timeout is rejected');
+select throws_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,6) $$, '22023', null, 'Invalid scheduler attempts is rejected');
+select lives_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,3) $$, 'Owner can enable an opt-in dry-run scheduler');
+select is((public.ai_ops_settings_get()->>'scheduler_next_run_at') is not null, true, 'Opt-in scheduler is scheduled');
+select lives_ok($$ select public.ai_ops_scheduler_config(false,true,60,30,3) $$, 'Owner can disable scheduler');
+select is((public.ai_ops_settings_get()->>'scheduler_next_run_at') is null, true, 'Disabling clears the next scheduled run');
+reset role;
+select is((app.ai_ops_scheduler_tick()->>'skipped'), 'no_due_tenants', 'Scheduler tick skips when no tenant is due');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+select throws_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,3) $$, '42501', null, 'Viewer cannot enable scheduler');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.ai_ops_scheduler_config(true,true,60,30,3) $$, 'Re-enable scheduler for due tick');
+reset role;
+update public.ai_ops_settings set scheduler_next_run_at=now()-interval '1 minute' where tenant_id=(select id from public.tenants where code='p30-a');
+select is((app.ai_ops_scheduler_tick()->>'ran')::int, 1, 'A due tenant executes exactly once in a dry-run tick');
+select is((select scheduler_attempts from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')), 0, 'Successful scheduler resets retry attempts');
+select is((select scheduler_last_status from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')), 'xong', 'Successful scheduler records xong');
+select is((app.ai_ops_scheduler_tick()->>'skipped'), 'no_due_tenants', 'The next tick is skipped until the interval expires');
+update public.ai_ops_settings set scheduler_next_run_at=now()-interval '1 minute',scheduler_attempts=3 where tenant_id=(select id from public.tenants where code='p30-a');
+select is((app.ai_ops_scheduler_tick()->>'ran')::int, 1, 'Capped attempts reset before a new due tick');
+select is((select scheduler_attempts from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')), 0, 'A fresh successful tick clears capped attempts');
+-- Simulate the exact PostgreSQL timeout SQLSTATE without sleeping; verify retry and history.
+update public.ai_ops_settings set scheduler_next_run_at=now()-interval '1 minute',scheduler_attempts=0 where tenant_id=(select id from public.tenants where code='p30-a');
+create or replace function app.ai_ops_run_internal(p_tenant uuid,p_dry_run boolean,p_source text,p_requester uuid) returns jsonb language plpgsql security definer set search_path='' as $$ begin raise exception 'simulated scheduler timeout' using errcode='57014'; end $$;
+select is((app.ai_ops_scheduler_tick()->>'failed')::int,1,'Scheduler reports a timed-out tenant as failed');
+select is((select scheduler_last_status from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')),'timeout','Scheduler records timeout separately from generic failure');
+select is((select scheduler_attempts from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')),1,'Timeout increments retry attempts');
+select ok((select scheduler_next_run_at>now() and scheduler_next_run_at<=now()+interval '10 seconds' from public.ai_ops_settings where tenant_id=(select id from public.tenants where code='p30-a')),'Timeout schedules exponential retry');
+select is((select status from public.ai_ops_runs where tenant_id=(select id from public.tenants where code='p30-a') order by finished_at desc limit 1),'timeout','Timeout is retained in immutable run history');
+
 
 select * from finish();
 rollback;

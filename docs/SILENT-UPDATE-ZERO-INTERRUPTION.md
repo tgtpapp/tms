@@ -91,14 +91,16 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 ### 8.1. Cơ chế đã có trong mã nguồn (đã xác minh bằng đọc code)
 
-Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị nút tải lại và không gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng, tức phiên bản đang chạy không bị thay thế giữa phiên.
+`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị nút tải lại và không tự gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
 
 ### 8.2. Bổ sung của PR này — thư viện thuần (logic)
 
 | Tệp | Nội dung |
 |---|---|
 | `web/src/lib/safeState.ts` | `evaluateSafeState`, `shouldActivateUpdate`, `createActivityTracker` — quyết định "điểm an toàn" theo kiểu **fail-closed** |
-| `web/src/lib/draftStore.ts` | `draftKey`, `saveDraft`, `loadDraft`, `clearDraft`, `restoreDraft`, `mergeDraftWithServer`, `memoryStore`, `browserDraftStore`, `looksSecret` — lõi lưu/khôi phục nháp, adapter localStorage có kiểm tra khả dụng, từ chối lưu dữ liệu giống bí mật |
+| `web/src/lib/draftStore.ts` | `draftKey`, `saveDraft`, `loadDraft`, `clearDraft`, `restoreDraft`, `mergeDraftWithServer`, `memoryStore`, `browserDraftStore`, `looksSecret` — lõi lưu/khôi phục; hỗ trợ tenant/user, schema, expiry và validator; adapter localStorage không fallback sang bộ nhớ; từ chối lưu dữ liệu giống bí mật |
+| `web/src/lib/businessDraft.ts` | Hook nháp cho biểu mẫu nghiệp vụ; tenant/user/form/scope, baseline, active, xóa sau lưu/hủy, bộ lọc dữ liệu nhạy cảm và giới hạn tệp |
+| `web/src/lib/safeActivity.ts` / `silentUpdate.ts` | Theo dõi trạng thái an toàn thực tế, đăng ký flush khi rời trang/ẩn tab và gửi tín hiệu cho worker đang chờ |
 
 `evaluateSafeState` chỉ trả `safe = true` khi **đồng thời**: có bản mới đang chờ (`updateWaiting === true`), **không** mất mạng, và cả bốn tín hiệu `unsavedEdits` / `dialogOpen` / `writeInFlight` / `transferInFlight` đều là `false` **một cách tường minh**. Bất kỳ tín hiệu nào `undefined` hoặc `null` → `safe = false` với lý do `khong-xac-dinh-duoc-trang-thai` (đúng mục 2, quy tắc "không rõ trạng thái → giữ nguyên phiên bản đang chạy").
 
@@ -106,9 +108,10 @@ Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ ki�
 
 | Bộ kiểm thử | Kết quả |
 |---|---|
-| `web/tests/unit/silentUpdate.test.ts` | Hiện có 32 test case trong mã nguồn (nhóm A–H); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
-| `web/tests/unit/silentUpdateSw.test.ts` | Hiện có 15 test case trong mã nguồn (SW1–SW8, M1–M7); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
-| `npm run test:unit`, `npx tsc --noEmit`, `npm run build`, `npm run check` | Có kết quả thành công trong các lần chạy lịch sử được ghi ở mục 8.5; phải xác minh lại trên HEAD hiện tại trước nghiệm thu |
+| `web/tests/unit/silentUpdate.test.ts` | Nhóm A–H: fail-closed, tracker, merge, expiry, storage và bí mật |
+| `web/tests/unit/silentUpdateSw.test.ts` | SW1–SW8, M1–M7: worker, cache, đăng ký và không tự tải lại |
+| `web/tests/unit/businessDraft.test.ts` | Tenant/user/form/scope, schema/expiry, validation, dữ liệu nhạy cảm và tệp sửa chữa |
+| `npm run test:unit`, `npx tsc --noEmit`, `npm run build`, `npm run check` | Kết quả local và GitHub phải ghi riêng theo HEAD; không kế thừa trạng thái cũ |
 | `web/e2e/silent-update.spec.ts` | Hiện có 8 test case Playwright; kết quả chạy phải đối chiếu đúng CI/commit, không suy ra từ việc test có trong repository |
 
 Kiểm thử tĩnh `silentUpdateSw.test.ts` đã từng được xác minh bằng mutation thử nghiệm: chèn `self.skipWaiting()` vào `sw.js` làm ca SW1 chuyển sang lỗi, khôi phục tệp thì trở lại đạt. Đây là bằng chứng lịch sử, không thay thế lần chạy CI trên HEAD hiện tại.
@@ -124,15 +127,17 @@ Bản đồ tình huống logic → kiểm thử hiện có (không đồng ngh�
 | Thao tác nghiệp vụ chưa xong | A4 (đang ghi dữ liệu), A5 (đang tải tệp / nhiều bước) | – |
 | Mất mạng / cập nhật thất bại | A6 (mất mạng → không kích hoạt), A7 (chưa có bản mới), B1–B4 (trạng thái không xác định → fail-closed) | N1, N2 |
 
-### 8.4. Chưa đạt — giới hạn phải nói rõ
+### 8.4. Tích hợp và giới hạn phải nói rõ
 
-- **`safeState.ts` và `draftStore.ts` là mô-đun thuần; `safeState.ts` chưa được nối vào `main.tsx` để tự kích hoạt cập nhật ở điểm an toàn. `draftStore.ts` đã được tích hợp qua `web/src/lib/aiDraft.ts` vào biểu mẫu Collaboration và Kho tri thức; các biểu mẫu khác chưa dùng chung thư viện này.** Vì vậy PR này **chưa** chứng minh được việc bảo toàn dữ liệu đang nhập trong ứng dụng thật; nó chỉ chứng minh ở tầng logic và ở tầng trình duyệt rằng (a) trang không tự tải lại, (b) không còn nút ép cập nhật, (c) nội dung đang gõ trong ô nhập và hộp thoại đang mở không bị mất khi cơ chế kiểm tra cập nhật chạy, (d) dữ liệu trong `localStorage` sống sót qua một lần tải lại.
-- **Chưa có bản nháp tự động (autosave) ở tầng biểu mẫu thật.** Trước PR này `web/src` không có cơ chế nháp nào; PR bổ sung thư viện nháp và adapter `browserDraftStore()` nhưng chưa gọi chúng từ UI hay form nghiệp vụ.
-- **Giới hạn quan trọng của E2E hiện tại:** D1 tự tạo form bằng cách thay `document.body.innerHTML`; D2 tự tạo modal DOM; D3 ghi trực tiếp một chuỗi vào `localStorage` rồi gọi `page.reload()`. Các ca này chỉ chứng minh trang kiểm tra cập nhật không tự xóa DOM/nháp mô phỏng; chúng **không** kiểm tra component/form React thật, không gọi `saveDraft()`/`restoreDraft()` trong UI và không chứng minh autosave/khôi phục nháp nghiệp vụ.
+- `safeState.ts` đã được nối qua `safeActivity.ts` vào `main.tsx`, `Modal.tsx`, `ScreenGuard.tsx` và Supabase fetch. Ứng dụng không tự kích hoạt worker mới hoặc tải lại tab; chỉ báo trạng thái an toàn và để vòng đời worker tự xử lý.
+- `aiDraft.ts` phục vụ Collaboration/Kho tri thức. `businessDraft.ts` phục vụ phiếu sửa chữa, Km tay/GPS, Staff, chuyến tăng cường/xếp xe và Checkout. Nháp có tenant/user/form/scope; schema/validator và expiry 7 ngày (Checkout 30 phút); không fallback bộ nhớ. Dữ liệu nháp xóa sau khi máy chủ xác nhận lưu hoặc người dùng hủy; tệp sửa chữa: data URL tối đa 2 MiB/tệp và tổng 2 MiB, tối đa 20 tệp; GPS lưu dữ liệu phân tích, không lưu tệp gốc.
+- Staff không lưu ảnh giấy tờ, số giấy, ngày sinh, địa chỉ cá nhân/quê quán, BHXH, tài khoản ngân hàng, đặc điểm nhận dạng hoặc kết luận sức khỏe vào nháp. Checkout chỉ lưu lựa chọn vận hành; tên, số điện thoại, địa chỉ/ghi chú khách chỉ giữ trong bộ nhớ cùng phiên để bấm “Chọn thêm ghế” không mất, không lưu qua tải lại. Các trường/tệp không lưu vẫn được theo dõi khi đang mở; phải nhập/chọn lại sau lần tải mới.
+- Chưa có kiểm thử trình duyệt đăng nhập riêng cho toàn bộ các biểu mẫu nghiệp vụ trên; unit kiểm tra validator, scope, privacy và file. Bộ Silent Update không cần đăng nhập chỉ chứng minh vòng đời worker và dữ liệu mô phỏng ở trình duyệt, không thay thế kiểm thử form React thật.
+- **Giới hạn quan trọng của E2E hiện tại:** D1 tự tạo form bằng cách thay `document.body.innerHTML`; D2 tự tạo modal DOM; D3 ghi trực tiếp một chuỗi vào `localStorage` rồi gọi `page.reload()`. Các ca này chỉ chứng minh trang kiểm tra cập nhật không tự xóa DOM/nháp mô phỏng; chúng **không** kiểm tra component/form React thật hoặc chứng minh phục hồi các biểu mẫu nghiệp vụ qua đăng nhập.
 - Unit test H1/H2 kiểm tra `browserDraftStore()` bằng một storage giả được inject, không phải localStorage thật của trình duyệt. E2E D3 kiểm tra localStorage trực tiếp, không đi qua adapter `browserDraftStore()`.
 - **Bộ E2E Silent Update riêng không cần đăng nhập; bộ E2E AI chính có đăng nhập và kiểm tra các màn hình mới trên Supabase local nếu môi trường/CI sẵn sàng. Không suy ra kiểm thử cho mọi biểu mẫu từ hai bộ này. Chưa kiểm thử toàn bộ biểu mẫu nghiệp vụ trên trình duyệt thật với Supabase local + đăng nhập** (bộ e2e mới chạy không cần đăng nhập, không cần backend).
 - **Chưa kiểm chứng đường rollback trên hạ tầng thật** (Cloudflare/Supabase); phần này chỉ được mô tả ở mục 6 và bảo đảm ở mức thiết kế worker (không `skipWaiting`, giữ worker cũ phục vụ client đang mở).
-- Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Mọi tuyên bố "đã bảo toàn dữ liệu người dùng" ở phạm vi ứng dụng thật **chưa** đủ căn cứ cho tới khi thư viện trên được nối vào biểu mẫu và có kiểm thử chứng minh.
+- Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Tích hợp mã và unit không thay thế kiểm thử đăng nhập/serving thực tế cho mọi biểu mẫu.
 
 ### 8.5. Bằng chứng CI — phân biệt kết quả lịch sử và HEAD hiện tại
 

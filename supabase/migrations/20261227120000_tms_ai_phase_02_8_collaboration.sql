@@ -2,6 +2,174 @@
 -- This migration extends the existing ai_tasks queue; it does not create a second runner.
 -- No business-table writes are performed by an Agent. Write intents remain in ai_approvals.
 
+-- Forward compatibility for installations that already applied 02.4/02.6 from main.
+-- Keep historical migrations immutable; new deployments and existing databases get the
+-- same approval/worker contract here before creating collaboration objects.
+alter table public.ai_approvals add column if not exists expires_at timestamptz;
+alter table public.ai_approvals add column if not exists kind text not null default 'proposal';
+do $$ declare v_name text; begin
+  if not exists(select 1 from pg_constraint where conrelid='public.ai_approvals'::regclass and conname='ai_approvals_kind_check') then
+    alter table public.ai_approvals add constraint ai_approvals_kind_check check (kind in ('proposal','action'));
+  end if;
+  for v_name in select conname from pg_constraint where conrelid='public.ai_approvals'::regclass and contype='c' and pg_get_constraintdef(oid) like '%decided_at%' and pg_get_constraintdef(oid) like '%decided_by%' and conname <> 'ai_approvals_decision_state_check' loop
+    execute format('alter table public.ai_approvals drop constraint %I',v_name);
+  end loop;
+  if not exists(select 1 from pg_constraint where conrelid='public.ai_approvals'::regclass and conname='ai_approvals_decision_state_check') then
+    alter table public.ai_approvals add constraint ai_approvals_decision_state_check check ((status='cho_duyet' and decided_at is null and decided_by is null) or (status in ('da_duyet','tu_choi') and decided_at is not null and decided_by is not null) or (status='het_han' and decided_at is not null));
+  end if;
+  if not exists(select 1 from pg_constraint where conrelid='public.ai_tasks'::regclass and conname='ai_tasks_execution_state_check' and pg_get_constraintdef(oid) like '%waiting_approval%') then
+    alter table public.ai_tasks drop constraint if exists ai_tasks_execution_state_check;
+    alter table public.ai_tasks add constraint ai_tasks_execution_state_check check (execution_state in ('queued','claimed','running','waiting_approval','succeeded','failed','cancelled'));
+  end if;
+end $$;
+create unique index if not exists ai_approvals_tenant_id_idx on public.ai_approvals(tenant_id,id);
+update public.ai_tasks set execution_state='waiting_approval',claim_token=null,lease_expires_at=null,worker_id=null
+ where status='cho_duyet' and execution_state is distinct from 'waiting_approval';
+
+create or replace function app.ai_task_sync_execution_state()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status = 'huy' then
+    new.execution_state := 'cancelled';
+    new.claim_token := null;
+    new.lease_expires_at := null;
+    new.worker_id := null;
+  elsif new.status = 'cho_duyet' then
+    new.execution_state := 'waiting_approval';
+    new.claim_token := null;
+    new.lease_expires_at := null;
+    new.worker_id := null;
+  elsif new.status = 'xong' then
+    new.execution_state := 'succeeded';
+    new.claim_token := null;
+    new.lease_expires_at := null;
+    new.worker_id := null;
+  elsif new.status = 'loi' then
+    new.execution_state := 'failed';
+    new.claim_token := null;
+    new.lease_expires_at := null;
+    new.worker_id := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app.ai_task_sync_execution_state() from public, anon, authenticated;
+drop trigger if exists ai_tasks_sync_execution_state on public.ai_tasks;
+create trigger ai_tasks_sync_execution_state
+  before insert or update of status on public.ai_tasks
+  for each row execute function app.ai_task_sync_execution_state();
+
+create or replace function public.ai_task_cancel(p_task uuid, p_reason text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_tenant uuid := app.ai_require_permission('ai.task.assign');
+  v_agent uuid;
+begin
+  if p_task is null then
+    raise exception 'Thiếu mã nhiệm vụ' using errcode = '22023';
+  end if;
+
+  update public.ai_tasks
+     set status = 'huy',
+         error = nullif(left(trim(coalesce(p_reason, '')), 1000), ''),
+         finished_at = now()
+   where tenant_id = v_tenant and id = p_task
+     and status in ('cho_giao', 'dang_chay', 'cho_duyet')
+  returning agent_id into v_agent;
+  if not found then
+    raise exception 'Không tìm thấy nhiệm vụ hoặc nhiệm vụ đã kết thúc' using errcode = 'P0002';
+  end if;
+  update public.ai_approvals set status='het_han', decided_at=now(), decided_by=auth.uid(), decision_note=left(coalesce(nullif(trim(p_reason),''),'Nhiệm vụ đã bị hủy.'),1000)
+   where tenant_id=v_tenant and task_id=p_task and status='cho_duyet';
+
+  insert into public.ai_activity_log (tenant_id, agent_id, task_id, level, message, actor_id)
+  values (v_tenant, v_agent, p_task, 'canh_bao',
+          'Nhiệm vụ đã được người quản lý dừng' ||
+          case when nullif(trim(coalesce(p_reason, '')), '') is null then '' else ': ' || left(trim(p_reason), 1000) end,
+          auth.uid());
+end;
+$$;
+
+create or replace function public.ai_task_worker_succeed(
+  p_tenant uuid, p_task uuid, p_token uuid, p_result jsonb,
+  p_requires_approval boolean default false,
+  p_approval_action text default null,
+  p_approval_impact text default null
+)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_task public.ai_tasks;
+  v_approval uuid;
+  v_existing uuid;
+begin
+  if p_result is null or pg_column_size(p_result) > 65536 then
+    raise exception 'Kết quả Worker không hợp lệ hoặc vượt 64 KB' using errcode = '22023';
+  end if;
+  if coalesce(p_requires_approval, false)
+     and (p_approval_action is null or length(trim(p_approval_action)) not between 1 and 160) then
+    raise exception 'Thiếu mô tả hành động cần phê duyệt' using errcode = '22023';
+  end if;
+
+  select * into v_task from public.ai_tasks t
+   where t.tenant_id = p_tenant and t.id = p_task
+     and t.execution_state = 'running' and t.claim_token = p_token
+     and t.lease_expires_at > now()
+     and exists (
+       select 1 from public.ai_agents a
+        where a.tenant_id = p_tenant and a.id = t.agent_id
+          and a.status = 'hoat_dong' and a.revoked_at is null
+     )
+   for update;
+  if not found then
+    if coalesce(p_requires_approval,false) and exists(select 1 from public.ai_tasks t where t.tenant_id=p_tenant and t.id=p_task and t.status in ('cho_duyet','xong','huy') and t.result=p_result) then
+      select id into v_existing from public.ai_approvals where tenant_id=p_tenant and task_id=p_task and kind='proposal' order by requested_at desc limit 1;
+      if v_existing is not null then return jsonb_build_object('succeeded',true,'approval_id',v_existing,'existing',true); end if;
+    end if;
+    if not coalesce(p_requires_approval,false) and exists(select 1 from public.ai_tasks t where t.tenant_id=p_tenant and t.id=p_task and t.status='xong' and t.result=p_result) then
+      return jsonb_build_object('succeeded',true,'approval_id',null,'existing',true);
+    end if;
+    raise exception 'Claim đã hết hạn, bị hủy hoặc đã được Worker khác tiếp nhận'
+      using errcode = 'P0002';
+  end if;
+
+  update public.ai_tasks
+     set status = case when coalesce(p_requires_approval, false) then 'cho_duyet' else 'xong' end,
+         execution_state = case when coalesce(p_requires_approval, false) then 'waiting_approval' else 'succeeded' end,
+         progress = case when coalesce(p_requires_approval, false) then 90 else 100 end, result = p_result, error = null,
+         finished_at = case when coalesce(p_requires_approval, false) then null else now() end, claim_token = null, lease_expires_at = null, worker_id = null
+   where tenant_id = p_tenant and id = p_task;
+
+  if coalesce(p_requires_approval, false) then
+    insert into public.ai_approvals
+      (tenant_id, agent_id, task_id, action, impact, requested_by, expires_at)
+    values
+      (p_tenant, v_task.agent_id, p_task, trim(p_approval_action),
+       nullif(left(trim(coalesce(p_approval_impact, '')), 1000), ''),
+       v_task.created_by, now() + interval '24 hours')
+    returning id into v_approval;
+  end if;
+
+  insert into public.ai_activity_log (tenant_id, agent_id, task_id, level, message)
+  values (p_tenant, v_task.agent_id, p_task, 'info',
+          case when v_approval is null
+            then 'Worker hoàn tất nhiệm vụ'
+            else 'Worker hoàn tất bản đề xuất; đã tạo yêu cầu người có thẩm quyền xem xét' end);
+
+  return jsonb_build_object('succeeded', true, 'approval_id', v_approval);
+end;
+$$;
+
+revoke all on function public.ai_task_worker_succeed(uuid,uuid,uuid,jsonb,boolean,text,text) from public,anon,authenticated;
+grant execute on function public.ai_task_worker_succeed(uuid,uuid,uuid,jsonb,boolean,text,text) to service_role;
+comment on column public.ai_tasks.execution_state is 'Worker state machine: queued -> claimed -> running -> waiting_approval/succeeded/failed/cancelled; legacy status stays synchronized.';
+
 -- Private transaction marker used only by SECURITY DEFINER cancellation paths.
 -- A client-controlled GUC must never be able to suppress dependency/audit triggers.
 create table app.ai_collaboration_internal_flags (
@@ -245,6 +413,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op='UPDATE' and old.status <> 'cho_duyet' and new.status is distinct from old.status then
+    raise exception 'Quyết định đã kết thúc không thể thay đổi' using errcode='22023';
+  end if;
+  if new.status in ('da_duyet','tu_choi') and (new.decided_at is null or new.decided_by is null) then
+    raise exception 'Quyết định cần người duyệt và thời điểm' using errcode='22023';
+  end if;
   if new.status in ('da_duyet','tu_choi') and exists (
     select 1
       from public.ai_collaboration_tasks ct
@@ -741,7 +915,7 @@ begin
       join public.ai_tasks dep
         on dep.tenant_id = d.tenant_id and dep.id = d.depends_on_task_id
      where d.tenant_id = v_tenant and d.run_id = v_run.id and d.task_id = p_task
-       and dep.execution_state <> 'succeeded'
+       and (dep.execution_state <> 'succeeded' or dep.status <> 'xong')
   ) then
     raise exception 'Kết quả phụ thuộc chưa sẵn sàng để bàn giao' using errcode = '22023';
   end if;
@@ -793,6 +967,10 @@ declare
   v_action text;
   v_status text;
   v_run uuid;
+  v_old text;
+  v_decided_by uuid;
+  v_expires timestamptz;
+  v_kind text;
 begin
   if p_id is null or p_approve is null then
     raise exception 'Quyết định phê duyệt không hợp lệ' using errcode = '22023';
@@ -807,19 +985,31 @@ begin
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_run::text, 0));
   end if;
 
-  select agent_id, task_id, requested_by, action
-    into v_agent, v_task, v_requester, v_action
+  select agent_id, task_id, requested_by, action, status, decided_by, expires_at, kind
+    into v_agent, v_task, v_requester, v_action, v_old, v_decided_by, v_expires, v_kind
     from public.ai_approvals
-   where tenant_id = v_tenant and id = p_id and status = 'cho_duyet'
+   where tenant_id = v_tenant and id = p_id
    for update;
-  if not found then
+  if not found or v_old='het_han' then
     raise exception 'Yêu cầu không tồn tại hoặc đã được xử lý' using errcode = 'P0002';
+  end if;
+  v_status := case when p_approve then 'da_duyet' else 'tu_choi' end;
+  if v_old <> 'cho_duyet' then
+    if v_old = v_status and v_decided_by=auth.uid() then return; end if;
+    raise exception 'Yêu cầu đã có quyết định khác' using errcode='22023';
+  end if;
+  if v_expires is not null and v_expires <= now() then
+    -- Do not raise after writes: PostgreSQL rolls back the whole RPC, including expiry.
+    -- Return normally and let the client read the durable 'het_han' status.
+    update public.ai_approvals set status='het_han', decided_at=now(), decided_by=null, decision_note='Yêu cầu đã hết hạn' where tenant_id=v_tenant and id=p_id;
+    update public.ai_tasks set status='huy', finished_at=now(), error='Yêu cầu phê duyệt đã hết hạn' where tenant_id=v_tenant and id=v_task and status='cho_duyet';
+    if v_run is not null then perform app.ai_collaboration_refresh_run(v_run); end if;
+    return;
   end if;
   if v_requester is not null and v_requester = auth.uid() then
     raise exception 'Người gửi yêu cầu không được tự phê duyệt' using errcode = '42501';
   end if;
 
-  v_status := case when p_approve then 'da_duyet' else 'tu_choi' end;
   update public.ai_approvals
      set status = v_status,
          decided_at = now(),
@@ -831,6 +1021,13 @@ begin
   values (v_tenant, v_agent, v_task, 'info',
           case when p_approve then 'Đã phê duyệt: ' else 'Đã từ chối: ' end || v_action,
           auth.uid());
+  update public.ai_tasks
+    set status=case when not p_approve then 'huy' when v_kind='action' then 'cho_giao' else 'xong' end,
+        execution_state=case when not p_approve then 'cancelled' when v_kind='action' then 'queued' else 'succeeded' end,
+        progress=case when not p_approve then progress when v_kind='action' then 0 else 100 end,
+        finished_at=case when not p_approve or v_kind='proposal' then now() else null end,
+        error=case when p_approve then null else left(coalesce(nullif(trim(p_note),''),'Đề xuất bị từ chối.'),1000) end
+   where tenant_id=v_tenant and id=v_task and status='cho_duyet';
   if v_run is not null then
     perform app.ai_collaboration_refresh_run(v_run);
   end if;
@@ -889,6 +1086,8 @@ begin
          and t.id in (select task_id from public.ai_collaboration_tasks
                        where tenant_id = p_tenant and run_id = v_run_id)
          and t.execution_state not in ('succeeded','failed','cancelled');
+      update public.ai_approvals ap set status='het_han', decided_at=now(), decision_note='Collaboration run đã hết thời hạn'
+       where ap.tenant_id=p_tenant and ap.status='cho_duyet' and ap.task_id in (select task_id from public.ai_collaboration_tasks where tenant_id=p_tenant and run_id=v_run_id);
       update public.ai_collaboration_runs r
          set status = 'cancelled', error = 'Collaboration run đã hết thời hạn.',
              final_result = coalesce((
@@ -1051,7 +1250,7 @@ begin
        join public.ai_tasks dep
          on dep.tenant_id = d.tenant_id and dep.id = d.depends_on_task_id
        where d.tenant_id = p_tenant and d.task_id = p_task
-         and dep.execution_state <> 'succeeded'
+         and (dep.execution_state <> 'succeeded' or dep.status <> 'xong')
      );
   get diagnostics v_count = row_count;
   if v_count <> 1 then return false; end if;

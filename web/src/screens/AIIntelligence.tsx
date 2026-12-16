@@ -15,9 +15,14 @@ export function AIIntelligenceScreen({ perms }: { perms?: Permissions | null }) 
   const [from, setFrom] = useState(() => dateAgo(30));
   const [to, setTo] = useState(() => dateAgo(0));
   const [route, setRoute] = useState('');
+  const [branch, setBranch] = useState('');
+  const [office, setOffice] = useState('');
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [offices, setOffices] = useState<{ id: string; name: string; branch_id: string }[]>([]);
+  const [tenantWide, setTenantWide] = useState(false);
   const [vehicle, setVehicle] = useState('');
-  const [routes, setRoutes] = useState<{ id: string; code: string; name: string }[]>([]);
-  const [vehicles, setVehicles] = useState<{ id: string; plate: string }[]>([]);
+  const [routes, setRoutes] = useState<{ id: string; code: string; name: string; branch_id?: string | null; office_id?: string | null; branch_ids?: string[]; office_ids?: string[] }[]>([]);
+  const [vehicles, setVehicles] = useState<{ id: string; plate: string; branch_id?: string | null; office_id?: string | null }[]>([]);
   const [history, setHistory] = useState<IntelHistory[]>([]);
   const [run, setRun] = useState<IntelRun | null>(null);
   const [loading, setLoading] = useState(false);
@@ -34,8 +39,15 @@ export function AIIntelligenceScreen({ perms }: { perms?: Permissions | null }) 
   useEffect(() => {
     if (!canView) return;
     void historyLoad();
-    void supabase.from('routes').select('id,code,name').order('name').then(({ data }) => setRoutes((data ?? []) as typeof routes));
-    void supabase.from('vehicles').select('id,plate').order('plate').then(({ data }) => setVehicles((data ?? []) as typeof vehicles));
+    void supabase.rpc('ai_intel_scope_options').then(({ data, error: err }) => {
+      if (err) { setError(err.message); return; }
+      if (!data || typeof data !== 'object') return;
+      setTenantWide(data.tenant_wide === true);
+      setBranches(Array.isArray(data.branches) ? data.branches : []);
+      setOffices(Array.isArray(data.offices) ? data.offices : []);
+      setRoutes(Array.isArray(data.routes) ? data.routes : []);
+      setVehicles(Array.isArray(data.vehicles) ? data.vehicles : []);
+    });
   }, [canView, historyLoad]);
 
   async function detail(id: string) {
@@ -49,7 +61,7 @@ export function AIIntelligenceScreen({ perms }: { perms?: Permissions | null }) 
     if (!canView || busy) return;
     if (!validDates(from, to)) { setError('Khoảng ngày không hợp lệ (tối đa 3 năm).'); return; }
     setBusy(true); setError(''); setExportError('');
-    const scope = { ...(route ? { route_id: route } : {}), ...(vehicle ? { vehicle_id: vehicle } : {}) };
+    const scope = { ...(branch ? { branch_id: branch } : {}), ...(office ? { office_id: office } : {}), ...(route ? { route_id: route } : {}), ...(vehicle ? { vehicle_id: vehicle } : {}) };
     const { data, error: err } = await supabase.rpc('ai_intel_run', { p_metric_set: set, p_from: from, p_to: to, p_scope: scope });
     if (err) setError(err.message);
     else if (data && typeof data.run_id === 'string') {
@@ -76,8 +88,10 @@ export function AIIntelligenceScreen({ perms }: { perms?: Permissions | null }) 
       <label>Bộ chỉ số<select value={set} onChange={(e) => setSet(e.target.value)}>{METRIC_SETS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
       <label>Từ ngày<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required /></label>
       <label>Đến ngày<input type="date" value={to} onChange={(e) => setTo(e.target.value)} required /></label>
-      <label>Tuyến (không bắt buộc)<select value={route} onChange={(e) => setRoute(e.target.value)}><option value="">Tất cả tuyến</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}</select></label>
-      <label>Xe (không bắt buộc)<select value={vehicle} onChange={(e) => setVehicle(e.target.value)}><option value="">Tất cả xe</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
+      {(tenantWide || branches.length > 0) && <label>Chi nhánh (không bắt buộc)<select value={branch} onChange={(e) => { setBranch(e.target.value); setOffice(''); setRoute(''); setVehicle(''); }}><option value="">Tất cả chi nhánh được cấp quyền</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+      {offices.length > 0 && <label>Phòng vé (không bắt buộc)<select value={office} onChange={(e) => { setOffice(e.target.value); setRoute(''); setVehicle(''); }}><option value="">Tất cả phòng vé được cấp quyền</option>{offices.filter((o) => !branch || o.branch_id === branch).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+      <label>Tuyến (không bắt buộc)<select value={route} onChange={(e) => setRoute(e.target.value)}><option value="">Tất cả tuyến</option>{routes.filter((r) => !branch || r.branch_id === branch || r.branch_ids?.includes(branch) || !r.branch_id).filter((r) => !office || r.office_id === office || r.office_ids?.includes(office)).map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}</select></label>
+      <label>Xe (không bắt buộc)<select value={vehicle} onChange={(e) => setVehicle(e.target.value)}><option value="">Tất cả xe</option>{vehicles.filter((v) => !branch || v.branch_id === branch || !v.branch_id).filter((v) => !office || v.office_id === office).map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></label>
       <button className="btn primary" disabled={busy} type="submit">{busy ? 'Đang xử lý…' : 'Tính phân tích'}</button>
     </form>
     {error && <div className="tms-intel-empty is-error" role="alert">{error}</div>}

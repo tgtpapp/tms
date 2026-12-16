@@ -6,6 +6,7 @@
 // - Gọi công cụ nghiệp vụ qua utils/aiTransportTools (chỉ đọc chạy ngay; thao tác ghi dữ liệu chờ người dùng Xác nhận).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { decodeWsFrame } from '../lib/wsFrame';
 import {
   isConfirmTool,
   prepareAction,
@@ -471,11 +472,21 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
       const t = await fetchToken();
       setupRef.current = t;
       const ws = new WebSocket(`wss://generativelanguage.googleapis.com${LIVE_WS_PATH}?access_token=${encodeURIComponent(t.token)}`);
+      // Gemini gửi frame JSON dạng binary: nhận ArrayBuffer (đồng bộ) để giữ nguyên thứ tự tin.
+      ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
       ws.onopen = () => {
         ws.send(JSON.stringify({ setup: setupRef.current!.setup }));
       };
-      ws.onmessage = (ev) => handleServerMessage(String(ev.data));
+      // Chuỗi tuần tự: mỗi khung giải xong mới tới khung kế (setupComplete phải xử lý
+      // trước serverContent dù khung sau về sớm hơn dạng async).
+      let inbound: Promise<void> = Promise.resolve();
+      ws.onmessage = (ev) => {
+        inbound = inbound.then(async () => {
+          const raw = await decodeWsFrame(ev.data);
+          if (raw !== null) handleServerMessage(raw);
+        });
+      };
       ws.onerror = () => { /* onclose sẽ lo kết nối lại */ };
       ws.onclose = (ev) => {
         readyRef.current = false;

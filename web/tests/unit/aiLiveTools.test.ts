@@ -28,6 +28,7 @@ import {
   liveToolNames,
   type LivePermissions,
 } from '../../../supabase/functions/_shared/ai_live.ts';
+import { decodeWsFrame } from '../../src/lib/wsFrame.ts';
 
 const FULL: LivePermissions = { data: true, sell: true, tripEdit: true };
 
@@ -107,6 +108,15 @@ test('setup: khóa toàn bộ — không có lối sessionResumption, phản h�
 test('setup: đường dẫn WebSocket đúng chuẩn BidiGenerateContentConstrained', () => {
   assert.ok(LIVE_WS_PATH.includes('BidiGenerateContentConstrained'));
   assert.ok(LIVE_WS_PATH.startsWith('/ws/'));
+});
+
+test('decode khung WS: string / ArrayBuffer / Blob đều ra đúng chuỗi; kiểu lạ về null', async () => {
+  const json = '{"setupComplete":true}';
+  assert.equal(await decodeWsFrame(json), json);
+  assert.equal(await decodeWsFrame(new TextEncoder().encode(json).buffer), json);
+  assert.equal(await decodeWsFrame(new Blob([json])), json);
+  assert.equal(await decodeWsFrame(123), null);
+  assert.equal(await decodeWsFrame(null), null);
 });
 
 // ---------- System instruction ----------

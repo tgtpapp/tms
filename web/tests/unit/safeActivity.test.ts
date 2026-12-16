@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { beginTransfer, beginWrite, flushDrafts, markUnsaved, openDialog, registerDraftFlush, setUpdateWaiting, snapshot, trackedFetch } from '../../src/lib/safeActivity.ts';
 import { shouldActivateUpdate } from '../../src/lib/safeState.ts';
+import { watchServiceWorker } from '../../src/lib/silentUpdate.ts';
 
 test('safe activity tracks nested writes, dialogs and transfers without going negative', () => {
   const endWriteA = beginWrite(); const endWriteB = beginWrite();
@@ -9,7 +10,7 @@ test('safe activity tracks nested writes, dialogs and transfers without going ne
   const closeA = openDialog(); const closeB = openDialog();
   markUnsaved('form-a', true); markUnsaved('form-b', true);
   assert.equal(snapshot().writeInFlight, true); assert.equal(snapshot().transferInFlight, true); assert.equal(snapshot().dialogOpen, true); assert.equal(snapshot().unsavedEdits, true);
-  endWriteA(); endWriteA(); endWriteB(); endTransferA(); endTransferA(); endTransferB(); closeA(); closeA(); closeB(); markUnsaved('form-a', false); markUnsaved('form-b', false);
+  endWriteA(); endWriteA(); assert.equal(snapshot().writeInFlight, true); endWriteB(); endTransferA(); endTransferA(); endTransferB(); closeA(); closeA(); closeB(); markUnsaved('form-a', false); markUnsaved('form-b', false);
   assert.equal(snapshot().writeInFlight, false); assert.equal(snapshot().transferInFlight, false); assert.equal(snapshot().dialogOpen, false); assert.equal(snapshot().unsavedEdits, false);
 });
 
@@ -45,4 +46,32 @@ test('tracked Supabase fetch marks writes and storage uploads only while they ar
     assert.equal(snapshot().writeInFlight, false); assert.equal(snapshot().transferInFlight, false);
     release?.(); await read;
   } finally { globalThis.fetch = original; }
+});
+
+
+test('waiting service worker never re-enters on safe-state notifications and only announces once', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const serviceWorker = new EventTarget();
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, serviceWorker } });
+  const registration = Object.assign(new EventTarget(), { waiting: null as ServiceWorker | null, installing: null as ServiceWorker | null });
+  let sent = 0;
+  const worker = { postMessage: (message: { type: string }) => { assert.equal(message.type, 'TMS_UPDATE_SAFE'); sent++; } } as unknown as ServiceWorker;
+  try {
+    setUpdateWaiting(false);
+    const unwatch = watchServiceWorker(registration as unknown as ServiceWorkerRegistration);
+    markUnsaved('watcher', true); markUnsaved('watcher', false);
+    assert.equal(sent, 0);
+    registration.waiting = worker;
+    registration.dispatchEvent(new Event('updatefound'));
+    serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(sent, 1);
+    serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(sent, 1);
+    registration.waiting = null; serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(snapshot().updateWaiting, false);
+    unwatch();
+  } finally {
+    setUpdateWaiting(false);
+    if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor); else Reflect.deleteProperty(globalThis, 'navigator');
+  }
 });

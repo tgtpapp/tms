@@ -288,25 +288,6 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [gsOpen]);
-  // Dropdown bám đúng bề rộng cột lịch/trips bên trái (.vx-left): mép phải popup dừng gọn ngay mép phải
-  // cột lịch, không tràn đè sang sơ đồ ghế bên phải. Không đo được (chưa render / màn hình xếp dọc) → mặc định.
-  const [popW, setPopW] = useState<number | null>(null);
-  useEffect(() => {
-    if (!gsOpen) { setPopW(null); return; }
-    const measure = () => {
-      const find = document.querySelector<HTMLElement>('.gs-bar .gs-find');
-      const left = document.querySelector<HTMLElement>('.vx-left');
-      if (!find || !left) { setPopW(null); return; }
-      const f = find.getBoundingClientRect();
-      const l = left.getBoundingClientRect();
-      const w = Math.round(l.right - f.left);
-      setPopW(l.width > 0 && w >= 200 ? w : null);
-    };
-    measure();
-    const t = window.setTimeout(measure, 120);   // đo lại sau khi cột/danh sách kịp render
-    window.addEventListener('resize', measure);
-    return () => { window.clearTimeout(t); window.removeEventListener('resize', measure); };
-  }, [gsOpen, mode, rview]);
   async function addExtra() {
     if (!extra) return;
     const [rid, d] = extra.key.split('|');
@@ -350,7 +331,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           Vé bán sẽ tự gửi lên khi có mạng.</p>
       )}
       {mine.length > 0 && <QueuePanel list={mine} online={online} onSync={() => void sync()} />}
-      {/* Thanh tìm kiếm toàn cục: MỘT khối — ô tìm kiếm (trái) + Ô chọn/Thẻ tuyến, Bán vé/Gửi hàng, ⚙ Cấu hình (phải) */}
+      {/* Thanh tìm kiếm toàn cục: cùng lưới cột với khung lịch (.vx) để ô tìm kiếm + dropdown căn thẳng mép trái/phải với lịch */}
       <div className="gs-bar">
         <div className="gs-find">
           <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
@@ -362,9 +343,9 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                    placeholder={mode === 'gui' ? 'Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…' : 'Tìm vé theo số điện thoại, tên khách, mã vé…'} />
             {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => { setFinding(''); setGsOpen(false); }}>✕</button>}
           </label>
-          {/* Kết quả: dropdown nổi neo mép trái ô tìm kiếm — KHÔNG che/ẩn màn hình làm việc bên dưới */}
+          {/* Kết quả: dropdown nổi khớp đúng bề rộng ô tìm kiếm / cột lịch bên dưới */}
           {gsOpen && (
-            <div className="gs-pop" style={popW ? { width: popW } : undefined}>
+            <div className="gs-pop">
               <div className="gs-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
                 {enabledTabs.map((k) => (
                   <button key={k} type="button" role="tab" aria-selected={gsTab === k} className={gsTab === k ? 'on' : ''}

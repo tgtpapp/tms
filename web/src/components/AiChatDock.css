@@ -267,3 +267,14 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
     bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Dashboard hides the floating AI button (it already has the AI control card),
+   so trim the extra bottom spacing reserved for the FAB while keeping MobileTabBar clear. */
+html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big) .content:has(.tms-db) {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big) .content:has(.tms-db) {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}

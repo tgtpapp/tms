@@ -103,8 +103,8 @@ function SparkIcon({ size = 17 }: { size?: number }) {
   );
 }
 
-export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveEnabled = true }: {
-  screenKey: string; screenLabel: string; tenantName: string; tenantId?: string | null; liveEnabled?: boolean;
+export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveEnabled = true, hideFab = false }: {
+  screenKey: string; screenLabel: string; tenantName: string; tenantId?: string | null; liveEnabled?: boolean; hideFab?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Trợ lý AI Đa phương thức (giọng nói) gom vào CÙNG khung này — composer kiểu ChatGPT:
@@ -257,11 +257,15 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
     return () => ac.abort();
   }, [open]);
 
-  // Chừa khoảng trống nhỏ dưới trang để nút nổi không che nút thao tác ở dòng cuối cùng
+  // Chừa khoảng trống nhỏ dưới trang khi nút nổi hiển thị (ẩn trên Tổng quan vì đã có khối AI điều hành)
   useEffect(() => {
+    if (hideFab) {
+      document.body.classList.remove('has-ai-fab');
+      return;
+    }
     document.body.classList.add('has-ai-fab');
     return () => { document.body.classList.remove('has-ai-fab'); };
-  }, []);
+  }, [hideFab]);
 
   // Cuộn xuống tin nhắn mới nhất + đưa con trỏ vào ô nhập khi mở
   useEffect(() => {
@@ -459,6 +463,8 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
   }
 
   const missingGemini = status !== null && !status.gemini;
+
+  if (hideFab && !open) return null;
 
   return (
     <>

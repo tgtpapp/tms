@@ -45,7 +45,7 @@ const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: ''
   packages: '1', unit: '', weight: '', value: '', fee: '', payer: '' as '' | 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
 const ROUTE_KEY = 'gui_hang.tuyen';
 
-type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
+export type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
 const KHONG_CO_XE: TripInfo = { plate: '', driver: '', phone: '', departAt: null, routeId: null, direction: null };
 
 /** Xe + lái xe của một chuyến. Mọi phiếu in ra phải dùng thông tin của chính chuyến phiếu đó,
@@ -55,8 +55,8 @@ async function tripInfo(tripId: string | null): Promise<TripInfo> {
   return (await tripInfoMap([tripId])).get(tripId) ?? KHONG_CO_XE;
 }
 
-/** Xe + lái xe cho nhiều chuyến trong MỘT lượt: chuyến → xe (biển số), lái xe (tên + SĐT) */
-async function tripInfoMap(tripIds: (string | null | undefined)[]): Promise<Map<string, TripInfo>> {
+/** Xe + lái xe cho nhiều chuyến trong MỘT lượt: chuyến → xe (biển số), lái xe (tên + SĐT) — dùng chung cho tìm kiếm Chuyến */
+export async function tripInfoMap(tripIds: (string | null | undefined)[]): Promise<Map<string, TripInfo>> {
   const ids = [...new Set(tripIds.filter((x): x is string => !!x))];
   const map = new Map<string, TripInfo>();
   if (!ids.length) return map;
@@ -89,7 +89,7 @@ async function tripInfoMap(tripIds: (string | null | undefined)[]): Promise<Map<
 }
 
 /** Ngày / tuyến / chuyến dùng chung khi Gửi hàng nằm trong màn Bán vé (không có thì tự quản lý như cũ) */
-export interface ParcelShared { day: string; setDay: (d: string) => void; rf: string; setRf: (k: string) => void; tripId: string | null; setTripId: (id: string | null) => void }
+export interface ParcelShared { day: string; setDay: (d: string) => void; rf: string; setRf: (k: string) => void; tripId: string | null; setTripId: (id: string | null) => void; focusId?: string | null }
 export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: ParcelShared }) {
   const toast = useToast();
   const [dayL, setDayL] = useState(today());
@@ -104,6 +104,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const [req, setReq] = useState(() => crypto.randomUUID());
   const [finding, setFinding] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
+  // Màn Bán vé tìm thấy phiếu thì báo sang đây để tô sáng phiếu đó (không tự đổi màn hình làm việc).
+  useEffect(() => { if (shared?.focusId) setFocus(shared.focusId); }, [shared?.focusId]);
   const [busy, setBusy] = useState(false);
   const [rfL, setRfL] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
   const rf = shared ? shared.rf : rfL;
@@ -427,18 +429,26 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   return (
     <>
       {printing && <ParcelPrint slips={printing} onClose={() => setPrinting(null)} />}
-      <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-        <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
-               placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
-        {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
-      </label>
-      {!shared && rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
-      {finding.trim() && (
-        <ParcelSearch q={finding} stopName={stopName}
-                      onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
+      {!shared && (
+        <div className="gh-sbar">
+          <div className="gs-find">
+            <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+              <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
+                     placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
+              {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
+            </label>
+            {finding.trim() && (
+              <div className="gs-pop">
+                <ParcelSearch q={finding} stopName={stopName}
+                              onPick={(x) => { setFinding(''); setDay(x.service_date); setFocus(x.id); }} />
+              </div>
+            )}
+          </div>
+        </div>
       )}
+      {!shared && rview === 'the' && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="phiếu" value={rfOk} onPick={pickRoute} />}
       {shared ? rightPart : (
-      <div className="vx" hidden={!!finding.trim()}>
+      <div className="vx">
         <aside className="vx-left">
           <RouteViewToggle view={rview} onChange={setRview} />
           {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
@@ -459,7 +469,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
 }
 
 /** Tìm phiếu gửi hàng theo số điện thoại người gửi / nhận, tên hoặc mã phiếu (như Tìm vé) */
-function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: string | null) => string; onPick: (x: Shipment) => void }) {
+export function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id: string | null) => string; onPick: (x: Shipment) => void }) {
   const toast = useToast();
   const [sortBy, setSortBy] = useState<'dat' | 'chay'>('dat');
   const [lim, setLim] = useState(100);

@@ -201,21 +201,9 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      {canViewSettings && <section className="card form">
-        <h2>Trợ lý AI Đa phương thức</h2>
-        <label className="check"><input type="checkbox" checked={sale['ai.tro_ly_da_phuong_thuc'] !== 'false'} disabled={busy}
-          onChange={(e) => void (async () => {
-            const on = e.target.checked;
-            setBusy(true);
-            const { error } = await supabase.from('tenant_settings').upsert([{ key: 'ai.tro_ly_da_phuong_thuc', value: on }], { onConflict: 'tenant_id,key' });
-            setBusy(false);
-            if (error) return toast('error', error.message);
-            toast('ok', on ? 'Đã bật Trợ lý AI Đa phương thức' : 'Đã tắt Trợ lý AI Đa phương thức');
-            await load();
-          })()} /> Bật trợ lý giọng nói: nghe, nói, camera, chia sẻ màn hình, tra cứu và thao tác có xác nhận</label>
-        <p className="muted small">Công tắc áp dụng cho cả nhà xe. Tắt thì mọi người không mở được trợ lý (phiên đang mở sẽ ngừng ở lần kết nối lại); nhân viên đang mở trang sẽ thấy thay đổi sau khi tải lại. Muốn tắt nhanh toàn hệ thống: đặt VITE_AI_LIVE=0 lúc build.</p>
-      </section>}
-      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} />
+      {/* Khối cấu hình AI thống nhất: Hỏi AI (khóa Gemini) + công tắc Trợ lý Đa phương thức trong CÙNG 1 card */}
+      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} showLiveToggle={canViewSettings}
+        liveOn={sale['ai.tro_ly_da_phuong_thuc'] !== 'false'} onLiveSaved={() => void load()} />
       {canViewSettings && <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>

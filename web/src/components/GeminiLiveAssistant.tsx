@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGeminiLive, type LiveStatus } from '../hooks/useGeminiLive';
 import { useMediaVision } from '../hooks/useMediaVision';
 
-type ViewMode = 'pill' | 'bubble';
 type Display = 'off' | LiveStatus;
 
 const STATUS_LABEL: Record<Display, string> = {
@@ -20,8 +19,20 @@ const STATUS_LABEL: Record<Display, string> = {
 
 const BUBBLE_KEY = 'tms.gla.bubble';
 
-export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: string; screenLabel: string; tenantName: string; tenantId: string }) {
-  const [view, setView] = useState<ViewMode>('pill');
+type Props = {
+  screenKey: string; screenLabel: string; tenantName: string; tenantId: string;
+  /** Nằm trong khung Hỏi AI (không vẽ bong bóng nổi riêng; nút "Trở lại chat chữ" gọi onExit). */
+  embedded?: boolean;
+  /** Yêu cầu mở phiên ngay khi vào: mở thường / mở kèm camera / mở kèm chia sẻ màn hình. */
+  wish?: 'open' | 'camera' | 'screen';
+  onExit?: () => void;
+};
+
+export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, wish, onExit }: Props) {
+  // panelOpen = ý người dùng: chỉ đóng khi người bấm "Thu gọn"/"Kết thúc" —
+  // phiên lỗi không được tự sập panel, kẻo lỗi hiện chưa kịp đọc đã mất nút bấm.
+  // Trong khung Hỏi AI (embedded): luôn hiển thị nội dung, thoát bằng nút "Trở lại chat chữ".
+  const [panelOpen, setPanelOpen] = useState(!embedded);
   const [showTranscript, setShowTranscript] = useState(true);
   const [bubblePos, setBubblePos] = useState<{ x: number; y: number } | null>(null);
   const live = useGeminiLive({ screenLabel, day: new Date().toLocaleDateString('vi-VN'), tenantId });
@@ -49,6 +60,27 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
       if (raw) setBubblePos(JSON.parse(raw) as { x: number; y: number });
     } catch { /* bỏ qua */ }
   }, []);
+
+  // Vào chế độ giọng nói từ khung Hỏi AI: tự mở phiên + (nếu yêu cầu) bật camera / chia sẻ màn hình.
+  useEffect(() => {
+    if (!embedded || !wish) return;
+    let on = true;
+    void (async () => {
+      if (live.status === 'off') await live.start();
+      if (!on) return;
+      if (wish === 'camera') await vision.startCamera();
+      if (wish === 'screen') await vision.startScreen();
+    })();
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, wish]);
+
+  // Thoát về khung chat chữ: kết thúc phiên + tắt camera/chia sẻ (lịch sử chat chữ giữ nguyên ở khung Hỏi AI).
+  const backToChat = useCallback(() => {
+    void live.end();
+    vision.stop();
+    onExit?.();
+  }, [live, vision, onExit]);
 
   const display: Display = live.status === 'off' ? 'off'
     : live.status === 'connecting' ? 'connecting'
@@ -79,20 +111,14 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
     dragRef.current = null;
     try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* bỏ qua */ }
     if (!d?.moved) {
-      // Chưa mở phiên: bấm bubble = bắt đầu nói chuyện; đang trong phiên (đã thu gọn): bấm để mở pill.
+      // Chưa mở phiên: bấm bubble = mở bảng điều khiển + bắt đầu nói chuyện;
+      // đang trong phiên (đã thu gọn): bấm để mở lại bảng. KHÔNG tự đóng khi chưa chọn xong.
+      setPanelOpen(true);
       if (live.status === 'off') void live.start();
-      setView('pill');
       return;
     }
     try { localStorage.setItem(BUBBLE_KEY, JSON.stringify(bubblePos)); } catch { /* bỏ qua */ }
   }, [bubblePos, live]);
-
-  const toggleView = useCallback(() => {
-    setView((v) => {
-      if (v === 'pill') return 'bubble';
-      return 'pill';
-    });
-  }, []);
 
   const visionOn = vision.mode !== 'off';
 
@@ -117,9 +143,10 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
     >{icon}</button>
   );
 
-  // Chưa mở phiên: chỉ hiện bubble nhỏ (không che bảng điều hành / thanh tab dưới đáy);
-  // pill đầy đủ chỉ xuất hiện trong phiên gọi. Đang trong phiên mà bấm "thu gọn" → bubble vẫn hoạt động.
-  if (view === 'bubble' || live.status === 'off') {
+  // Chưa mở bảng: chỉ hiện bubble nhỏ (không che bảng điều hành / thanh tab dưới đáy);
+  // bảng đầy đủ hiện khi người dùng bấm bubble — kể cả khi phiên đang lỗi để họ đọc lỗi và chọn chức năng.
+  // Khi nằm trong khung Hỏi AI (embedded) thì không vẽ bubble/bảng nổi riêng.
+  if (!embedded && !panelOpen) {
     if (live.status === 'off' && barVisible) return null;   // nhường chỗ cho thanh thao tác dính đáy
     return (
       <button
@@ -138,7 +165,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
   }
 
   return (
-    <div className="gla-wrap" role="region" aria-label="Trợ lý AI Đa phương thức">
+    <div className={`gla-wrap${embedded ? ' gla-embed' : ''}`} role="region" aria-label="Trợ lý AI Đa phương thức">
       {visionOn && (
         <div className="gla-preview">
           <video ref={vision.videoRef} className="gla-video" playsInline muted aria-label="Xem trước camera / màn hình chia sẻ" />
@@ -180,15 +207,21 @@ export function GeminiLiveAssistant({ screenLabel, tenantId }: { screenKey: stri
           <span className="gla-status-text">{STATUS_LABEL[display]}</span>
         </div>
         <div className="gla-acts">
-          {btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? '🔇' : '🎤', live.toggleMute, !live.muted)}
+          {live.status === 'off'
+            ? btn('Bắt đầu nói chuyện', '▶', () => void live.start())
+            : btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? '🔇' : '🎤', live.toggleMute, !live.muted)}
           {btn(visionOn && vision.mode === 'camera' ? 'Tắt camera' : 'Bật camera', '📷', () => (visionOn && vision.mode === 'camera' ? vision.stop() : void vision.startCamera()), visionOn && vision.mode === 'camera')}
           {btn(visionOn && vision.mode === 'screen' ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình', '🖥', () => (visionOn && vision.mode === 'screen' ? vision.stop() : void vision.startScreen()), visionOn && vision.mode === 'screen')}
           {btn(showTranscript ? 'Ẩn phụ đề' : 'Bật phụ đề trực tiếp', 'CC', () => setShowTranscript((s) => !s), showTranscript)}
-          {btn('Thu gọn thành bong bóng', '—', toggleView)}
-          {btn('Kết thúc cuộc gọi', '✕', () => {
+          {embedded
+            ? btn('Trở lại chat chữ', '⌨', backToChat)
+            : btn('Thu gọn thành bong bóng', '—', () => setPanelOpen(false))}
+          {btn(live.status === 'off' ? 'Đóng bảng điều khiển' : 'Kết thúc cuộc gọi', '✕', () => {
             void (async () => {
               await live.end();
               vision.stop();
+              if (embedded) { onExit?.(); return; }
+              setPanelOpen(false);
             })();
           }, false, true)}
         </div>

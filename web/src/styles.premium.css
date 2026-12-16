@@ -188,7 +188,42 @@ html[data-ui='premium'][data-experience='premium'] .btn.primary:hover:not(:disab
 html[data-ui='premium'][data-experience='premium'] .btn.primary:disabled { background: var(--primary); opacity: .5; box-shadow: none; }
 html[data-ui='premium'][data-experience='premium'] .btn.danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); }
 html[data-ui='premium'][data-experience='premium'] .btn.danger:hover:not(:disabled) { color: #fff; background: var(--danger); border-color: var(--danger); filter: none; }
-html[data-ui='premium'][data-experience='premium'] .btn.link { background: none; box-shadow: none; color: var(--primary); }
+html[data-ui='premium'][data-experience='premium'] .btn.link {
+  border: 1px solid var(--input-line);
+  background: var(--surface);
+  box-shadow: var(--pe-shadow-1);
+  color: var(--primary);
+}
+html[data-ui='premium'][data-experience='premium'] .btn.link:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--input-line));
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  color: var(--primary-d, var(--primary));
+  text-decoration: none;
+}
+html[data-ui='premium'][data-experience='premium'] .btn.link.danger-text,
+html[data-ui='premium'][data-experience='premium'] .btn.danger-text {
+  border-color: color-mix(in srgb, var(--danger) 38%, var(--input-line));
+  background: var(--surface);
+  color: var(--danger) !important;
+}
+html[data-ui='premium'][data-experience='premium'] .btn.link.danger-text:hover:not(:disabled),
+html[data-ui='premium'][data-experience='premium'] .btn.danger-text:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger) !important;
+}
+html[data-ui='premium'][data-experience='premium'] .btn.link.hs-nm,
+html[data-ui='premium'][data-experience='premium'] .hs-bc .btn.link {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-ui='premium'][data-experience='premium'] .btn.link.hs-nm:hover:not(:disabled),
+html[data-ui='premium'][data-experience='premium'] .hs-bc .btn.link:hover:not(:disabled) {
+  background: none;
+  border-color: transparent;
+  text-decoration: underline;
+}
 html[data-ui='premium'][data-experience='premium'] .btn:focus-visible { outline: none; box-shadow: var(--pe-ring); }
 
 /* ---------- 6. Bảng: tiêu đề dính, dòng thoáng, số canh phải, cuộn ngang an toàn ---------- */
@@ -2707,4 +2742,33 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-pin.on {
   background: rgba(255, 255, 255, .18);
   color: #fff;
+}
+
+/* Văn bản (.doc-tbl) trên điện thoại (Premium): sạch viền/nền ô thẻ, không bị rule .plist td ghi đè */
+@media (max-width: 719px) {
+  html[data-ui='premium'][data-experience='premium'] .main table.plist.doc-tbl {
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody tr {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--pe-shadow-1);
+  }
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody td,
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody tr:nth-child(even) td,
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody tr:hover td {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody tr:nth-child(n) td.doc-act,
+  html[data-ui='premium'][data-experience='premium'] .plist.doc-tbl tbody tr:hover td.doc-act {
+    padding-top: 8px;
+    border-top: 1px solid var(--line-soft);
+  }
 }

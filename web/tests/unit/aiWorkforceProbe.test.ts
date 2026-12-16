@@ -13,8 +13,8 @@ import assert from 'node:assert/strict';
 import {
   REQUIRED_COUNT, REQUIRED_RPCS, REQUIRED_TABLES, RPC, TBL,
   allReady, buildProbe, buildRpcProbe, buildCatalogHeaders, canAttempt, capabilitiesFrom, classifyProbe,
-  listRpcsFromSpec, listTablesFromSpec, probeRpcFromCatalog, probeTableFromCatalog, summarizeProbes,
-  type BackendProbe, type CatalogResult, type WorkforceDeps, runWorkforceLoad,
+  formatTaskResult, listRpcsFromSpec, listTablesFromSpec, probeRpcFromCatalog, probeTableFromCatalog,
+  safeWorkforceAction, summarizeProbes, type BackendProbe, type CatalogResult, type WorkforceDeps, runWorkforceLoad,
 } from '../../src/lib/aiWorkforceLogic.ts';
 
 const readyProbes = (): BackendProbe[] => [
@@ -284,6 +284,41 @@ test('load: truyền bộ lọc phê duyệt xuống lớp dữ liệu', async (
   let seen: string | null = null;
   await runWorkforceLoad(deps({ listApprovals: async (s) => { seen = s; return { ok: true, data: [] }; } }), 'da_duyet');
   assert.equal(seen, 'da_duyet');
+});
+
+test('load: query ném lỗi mạng thì trả trạng thái lỗi, không làm rơi dữ liệu giao diện', async () => {
+  const r = await runWorkforceLoad(deps({ listTasks: async () => { throw new Error('Failed to fetch'); } }));
+  assert.equal(r.ready, true, 'lỗi đọc dữ liệu không được báo nhầm backend thiếu');
+  assert.equal(r.data, null);
+  assert.equal(r.errorCode, 'network');
+  assert.match(r.error ?? '', /Mất kết nối/);
+});
+
+test('load: query ném HTTP 503 được phân biệt là lỗi máy chủ', async () => {
+  const r = await runWorkforceLoad(deps({
+    listTasks: async () => { throw Object.assign(new Error('database unavailable'), { status: 503 }); },
+  }));
+  assert.equal(r.ready, true);
+  assert.equal(r.data, null);
+  assert.equal(r.errorCode, 'server');
+  assert.match(r.error ?? '', /database unavailable/);
+});
+
+test('thao tác ném lỗi 503 được chuyển thành lỗi máy chủ, không rejection', async () => {
+  const r = await safeWorkforceAction('giao nhiệm vụ', async () => {
+    throw Object.assign(new Error('upstream failed'), { status: 503 });
+  });
+  assert.equal(r.ok, false);
+  if (!r.ok) {
+    assert.equal(r.code, 'server');
+    assert.match(r.message, /upstream failed/);
+  }
+});
+
+test('hiển thị kết quả nhiệm vụ dạng reply hoặc JSON an toàn', () => {
+  assert.equal(formatTaskResult({ reply: 'Đã rà soát lịch ngày mai.' }), 'Đã rà soát lịch ngày mai.');
+  assert.match(formatTaskResult({ detail: 'xong' }), /"detail": "xong"/);
+  assert.equal(formatTaskResult(null), '');
 });
 
 // ------------------------------------------------------------------ 8. Không thực thi, không rò bí mật

@@ -101,7 +101,10 @@ html[data-mode='dark'] .tms-ai-badge-bad{color:#f08a8a}
 
 /* ---------- Bảng nhiệm vụ ---------- */
 .tms-ai-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
-.tms-ai-table{width:100%;border-collapse:collapse;font-size:.82rem;min-width:640px}
+.tms-ai-table{width:100%;border-collapse:collapse;font-size:.82rem;min-width:820px}
+.tms-ai-result{min-width:140px;max-width:340px}
+.tms-ai-result summary{color:var(--primary);font-weight:700;cursor:pointer;white-space:nowrap}
+.tms-ai-result pre{max-width:min(340px,70vw);max-height:280px;overflow:auto;margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--primary) 4%,var(--surface));color:var(--text);font:inherit;font-size:.76rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .tms-ai-table th{position:sticky;top:0;text-align:left;padding:11px 14px;background:color-mix(in srgb,var(--primary) 4%,var(--surface));color:var(--muted);font-size:.72rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase;border-bottom:1px solid var(--line);white-space:nowrap}
 .tms-ai-table td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
 .tms-ai-table tbody tr:last-child td{border-bottom:0}

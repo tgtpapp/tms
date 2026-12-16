@@ -110,6 +110,14 @@ export async function setAgentStatus(agentId: string, status: Extract<AgentStatu
   return { ok: true, data: null };
 }
 
+/** Thu hồi quyền nhân viên AI qua RPC hiện có; backend dừng agent và ghi nhật ký. */
+export async function revokeAgent(agentId: string, reason: string): Promise<WorkforceResult<null>> {
+  if (reason.trim().length < 3) return { ok: false, code: 'invalid', message: 'Lý do thu hồi phải có ít nhất 3 ký tự.' };
+  const { error } = await supabase.rpc(RPC.revokeAgent, { p_agent: agentId, p_reason: reason.trim() });
+  if (error) return toFailure(error, 'thu hồi quyền nhân viên AI');
+  return { ok: true, data: null };
+}
+
 /** Giao nhiệm vụ cho một nhân viên AI. */
 export async function assignTask(agentId: string, title: string, scope?: string[]): Promise<WorkforceResult<{ id: string }>> {
   if (!title.trim()) return { ok: false, code: 'invalid', message: 'Nhập nội dung nhiệm vụ.' };

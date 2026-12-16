@@ -115,6 +115,18 @@ test('quyền quản lý AI Workforce dùng mã ai.agent.edit đồng bộ backe
 // `ai_agent_set_status` (02.4) CHỈ nhận 'hoat_dong' | 'tam_dung'. Nếu giao diện suy ra
 // "khác hoat_dong ⇒ kích hoạt" thì agent đã bị thu hồi quyền ('thu_hoi', do 02.7 thêm qua
 // `ai_agent_revoke`) sẽ bị gọi 'hoat_dong' — vô hiệu việc thu hồi quyền.
+test('thu hồi quyền đi qua RPC backend và yêu cầu quyền quản lý cùng lý do', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('src/screens/AICommandCenter.tsx', 'utf8');
+  const { RPC } = await import('../../src/lib/aiWorkforceLogic.ts');
+  assert.equal(RPC.revokeAgent, 'ai_agent_revoke');
+  assert.match(src, /canAttempt\(can, 'manage'\)\.allowed && a\.status !== 'thu_hoi'/,
+    'chỉ người có quyền quản lý mới thấy nút thu hồi');
+  assert.match(src, /Lý do thu hồi \(bắt buộc\)/);
+  assert.match(src, /safeWorkforceAction\('thu hồi quyền nhân viên AI', \(\) => revokeAgent/);
+  assert.match(src, /revoke\.reason\.trim\(\)\.length < 3/);
+});
+
 test('chỉ đảo trạng thái giữa hoat_dong và tam_dung; trạng thái khác bị chặn', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync('src/screens/AICommandCenter.tsx', 'utf8');

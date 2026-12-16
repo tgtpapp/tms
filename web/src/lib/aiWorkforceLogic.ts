@@ -14,7 +14,7 @@
 
 
 /** Mã lỗi nghiệp vụ của lớp dữ liệu (giao diện đổi sang câu tiếng Việt). */
-export type WorkforceErrorCode = 'not_ready' | 'denied' | 'network' | 'invalid' | 'unknown';
+export type WorkforceErrorCode = 'not_ready' | 'denied' | 'network' | 'invalid' | 'server' | 'unknown';
 
 export type WorkforceResult<T> =
   | { ok: true; data: T }
@@ -138,6 +138,7 @@ export const RPC_PROBE_OPTIONAL = 'ai_workforce_probe';
 export const RPC = {
   probe: RPC_PROBE_OPTIONAL,
   setAgentStatus: 'ai_agent_set_status',
+  revokeAgent: 'ai_agent_revoke',
   assignTask: 'ai_task_assign',
   cancelTask: 'ai_task_cancel',
   decideApproval: 'ai_approval_decide',
@@ -187,7 +188,7 @@ export function isDenied(msg: string | null | undefined): boolean {
  * Quan trọng: "chưa có bảng" KHÁC "không có quyền" — giao diện phải nói đúng
  * để người vận hành không tưởng hệ thống hỏng hoặc tưởng mình bị tước quyền.
  */
-export function toFailure(err: { message?: string; code?: string } | null, what: string): WorkforceResult<never> {
+export function toFailure(err: { message?: string; code?: string; status?: number } | null, what: string): Extract<WorkforceResult<never>, { ok: false }> {
   const msg = err?.message ?? '';
   if (isMissingRelation(msg) || err?.code === '42P01' || err?.code === '42883' || err?.code === 'PGRST202') {
     return { ok: false, code: 'not_ready', message: `Máy chủ chưa có ${what}.`, missing: [what] };
@@ -195,10 +196,42 @@ export function toFailure(err: { message?: string; code?: string } | null, what:
   if (isDenied(msg) || err?.code === '42501') {
     return { ok: false, code: 'denied', message: `Bạn không có quyền ${what}.` };
   }
-  if (/Failed to fetch|NetworkError|timeout|ECONN/i.test(msg)) {
+  if (isNetworkError(msg) || /Failed to fetch|NetworkError|timeout|ECONN/i.test(msg)) {
     return { ok: false, code: 'network', message: 'Mất kết nối máy chủ. Kiểm tra mạng rồi thử lại.' };
   }
+  if (typeof err?.status === 'number' && err.status >= 500) {
+    return { ok: false, code: 'server', message: msg || `Máy chủ gặp lỗi khi ${what}.` };
+  }
   return { ok: false, code: 'unknown', message: msg || `Không ${what} được.` };
+}
+
+/** Bọc lệnh mạng để lỗi reject cũng thành kết quả có nghĩa thay vì Promise rejection. */
+export function formatTaskResult(result: unknown): string {
+  if (typeof result === 'string') return result;
+  if (result && typeof result === 'object') {
+    const reply = (result as { reply?: unknown }).reply;
+    if (typeof reply === 'string') return reply;
+    try { return JSON.stringify(result, null, 2); } catch { return 'Không thể hiển thị kết quả.'; }
+  }
+  return '';
+}
+
+export async function safeWorkforceAction<T>(
+  what: string,
+  action: () => Promise<WorkforceResult<T>>,
+): Promise<WorkforceResult<T>> {
+  try {
+    return await action();
+  } catch (error) {
+    const e = error as { message?: unknown; code?: unknown; status?: unknown; context?: { status?: unknown } } | null;
+    const status = typeof e?.status === 'number' ? e.status
+      : typeof e?.context?.status === 'number' ? e.context.status : undefined;
+    return toFailure({
+      message: error instanceof Error ? error.message : typeof e?.message === 'string' ? e.message : String(error),
+      code: typeof e?.code === 'string' ? e.code : undefined,
+      status,
+    }, what);
+  }
 }
 
 /**
@@ -365,9 +398,26 @@ export async function runWorkforceLoad(deps: WorkforceDeps, approvalFilter: Appr
     };
   }
 
-  const [a, t, ap, ac] = await Promise.all([
-    deps.listAgents(), deps.listTasks(), deps.listApprovals(approvalFilter), deps.listActivity(),
-  ]);
+  let results: [WorkforceResult<AiAgent[]>, WorkforceResult<AiTask[]>, WorkforceResult<AiApproval[]>, WorkforceResult<AiActivity[]>];
+  try {
+    results = await Promise.all([
+      deps.listAgents(), deps.listTasks(), deps.listApprovals(approvalFilter), deps.listActivity(),
+    ]);
+  } catch (e) {
+    const thrown = e as { message?: unknown; status?: unknown; context?: { status?: unknown } } | null;
+    const status = typeof thrown?.status === 'number' ? thrown.status
+      : typeof thrown?.context?.status === 'number' ? thrown.context.status : undefined;
+    const failure = toFailure({
+      message: e instanceof Error ? e.message : typeof thrown?.message === 'string' ? thrown.message : String(e),
+      status,
+    }, 'tải dữ liệu AI Workforce');
+    return {
+      probes, ready: true, data: null,
+      error: failure.message,
+      errorCode: failure.code,
+    };
+  }
+  const [a, t, ap, ac] = results;
   const first = [a, t, ap, ac].find((r) => !r.ok);
   const data: WorkforceData = {
     agents: a.ok ? a.data : [], tasks: t.ok ? t.data : [],

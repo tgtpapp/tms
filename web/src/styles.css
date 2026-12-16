@@ -4282,14 +4282,18 @@ body:has(.lenh-bar) .ai-fab { display: none !important; }
 .gs-ctl .mode-bar .btn { white-space: nowrap; }
 .gs-gear { width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; border-radius: 10px; flex: 0 0 auto; }
 
-/* Dropdown kết quả: nổi dưới ô tìm kiếm, không che/ẩn màn hình làm việc bên dưới */
-.gs-pop { position: absolute; top: calc(100% + 6px); left: 0; width: min(520px, 100%); max-height: 60vh; overflow-y: auto; background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 14px; box-shadow: 0 12px 32px rgba(15, 23, 42, .18); z-index: 40; padding: 10px 12px 12px; }
+/* Dropdown kết quả: neo đúng mép trái ô tìm kiếm, không che/ẩn màn hình làm việc bên dưới */
+.gs-find { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.gs-find .dv-sbar { flex: 1 1 auto; width: 100%; }
+.gs-pop { position: absolute; top: calc(100% + 6px); left: 0; width: min(520px, 100%); max-height: 420px; overflow-y: auto; background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 14px; box-shadow: 0 12px 32px rgba(15, 23, 42, .18); z-index: 50; padding: 10px 12px 12px; }
 .gs-tabs { display: flex; gap: 6px; margin: 0 0 8px; }
 .gs-tabs button { border: 1px solid var(--line, #e2e8f0); background: var(--surface, #fff); border-radius: 999px; padding: 4px 14px; font: inherit; font-size: 13px; cursor: pointer; color: var(--muted); }
 .gs-tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .gs-pop .card { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; }
 .gs-pop .qs-inline { margin: 0; }
-.gs-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #e2e8f0); }
+.gs-foot { display: flex; justify-content: flex-start; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line, #e2e8f0); }
+.gs-cfg-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; border-radius: 8px; }
+.gs-cfg-link:hover { color: var(--primary); background: var(--primary-soft, rgba(37, 99, 235, .08)); }
 
 /* Modal "Cấu hình thanh tìm kiếm": công tắc gạt bật/tắt từng chế độ */
 .gs-cfg .gs-cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line, #e2e8f0); font-size: 15px; }
@@ -4313,10 +4317,14 @@ body:has(.lenh-bar) .ai-fab { display: none !important; }
   .gs-pop { max-height: 60vh; overflow-y: auto; }
 }
 
-/* Điện thoại (< 768px): ô tìm kiếm 100% dòng trên; nút + cấu hình dòng dưới — vẫn trong cùng 1 khối */
+/* Điện thoại (< 768px): ô tìm kiếm 100% dòng trên; hàng dưới gói gọn [Ô chọn][Thẻ tuyến] [Bán vé][Gửi hàng] [⚙] */
 @media (max-width: 767px) {
   .gs-bar { flex-wrap: wrap; }
-  .gs-bar .dv-sbar { flex: 1 1 100%; height: 38px; }
-  .gs-ctl { width: 100%; justify-content: space-between; }
-  .gs-pop { left: 0; right: 0; width: auto; }
+  .gs-find { flex: 1 1 100%; }
+  .gs-bar .dv-sbar { height: 38px; }
+  .gs-ctl { width: 100%; justify-content: space-between; flex-wrap: wrap; row-gap: 6px; }
+  .gs-ctl .btn { padding: 7px 8px; font-size: 12.5px; }
+  .gs-ctl .vx-rv button { padding: 7px 6px; font-size: 12.5px; }
+  .gs-gear { width: 36px; height: 36px; font-size: 16px; }
+  .gs-pop { width: 100%; }
 }

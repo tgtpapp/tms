@@ -49,7 +49,7 @@ interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
 interface Opt { id: string; dir: Dir; k: string }
-interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean }
+interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -258,7 +258,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const overwrite = (!!curV && newV !== curV) || (!!curD && newD !== curD);
     // Gửi toàn bộ chuyến được phân công trong snapshot, kể cả chuyến không đổi.
     // RPC giải phóng phân công cũ của cả lô trước khi áp dụng trạng thái cuối.
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite });
+    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite, unchanged });
   }
 
   // Chuẩn bị toàn bộ thao tác; không ghi từng RPC riêng lẻ.
@@ -309,7 +309,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!assigned.ok) throw new Error(`RPC trả về dòng xếp xe/lái lỗi: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
-      if (p?.kind === 'hit' && planRow) {
+      if (p?.kind === 'hit' && planRow && !planRow.unchanged) {
         if (planRow.overwrite) out.cap_nhat++;
         else out.bo_sung++;
       }

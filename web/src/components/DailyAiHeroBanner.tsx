@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { getNextVietnamNoonDelay, getVietnamDayKey } from '../lib/dailyAiBanner';
 import './DailyAiHeroBanner.css';
 
 type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string; artist?: string; license?: string };
@@ -7,29 +8,6 @@ type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string
 
 const CACHE_KEY = 'tms.ai-command-center.daily-hero.v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function vietnamParts(date: Date) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
-  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
-}
-
-export function getVietnamDayKey(date: Date = new Date()): string {
-  // Một ngày banner chạy từ 12:00 trưa đến 11:59:59 hôm sau (giờ Việt Nam).
-  const bannerDay = new Date(date.getTime() - 12 * 60 * 60 * 1000);
-  const p = vietnamParts(bannerDay);
-  return `${p.year}-${p.month}-${p.day}`;
-}
-
-export function getNextVietnamNoonDelay(now: Date = new Date()): number {
-  const p = vietnamParts(now);
-  const [year, month, day] = [Number(p.year), Number(p.month), Number(p.day)];
-  const todayNoonUtc = Date.UTC(year, month - 1, day, 5, 0, 0);
-  const target = now.getTime() < todayNoonUtc ? todayNoonUtc : todayNoonUtc + DAY_MS;
-  return Math.max(1000, target - now.getTime());
-}
-
 
 function readCache(day: string): DailyHeroImage | null {
   try {

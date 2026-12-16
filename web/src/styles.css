@@ -4314,3 +4314,54 @@ body:has(.lenh-bar) .ai-fab { display: none !important; }
   .gs-gear { width: 36px; height: 36px; font-size: 16px; }
   .gs-pop { width: 100%; }
 }
+
+/* ===== Khung Hỏi AI kiểu ChatGPT: composer [+] ô nhập [công cụ] [Gửi] [🎙] + chế độ giọng nói nhúng ===== */
+.ai-compose2 { align-items: flex-end; }
+.ai-plus-wrap { position: relative; flex-shrink: 0; }
+.ai-plus {
+  width: 40px; min-height: 40px; padding: 0; border-radius: 10px;
+  border: 1px solid var(--input-line); background: var(--surface); color: var(--text);
+  font-size: 20px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.ai-plus:hover { border-color: var(--primary); color: var(--primary); }
+.ai-plus[aria-expanded='true'] { background: var(--surface-2); border-color: var(--primary); }
+.ai-plus-menu {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30;
+  min-width: 240px; max-width: min(300px, calc(100vw - 48px));
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .2); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.ai-plus-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  border: 0; background: none; padding: 8px 10px; border-radius: 8px;
+  font: inherit; font-size: .84rem; color: var(--text); text-align: left; cursor: pointer;
+}
+.ai-plus-item small { color: var(--muted); font-size: .72rem; }
+.ai-plus-item:hover { background: var(--surface-2); }
+.ai-compose-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ai-ctx-chip { min-height: 40px; padding: 0 10px; font-size: .95rem; }
+.ai-ctx-chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.ai-voice-btn {
+  min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: 10px;
+  border: 1px solid var(--input-line); background: var(--surface); color: var(--text);
+  font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.ai-voice-btn:hover:not(:disabled) { border-color: var(--primary); }
+.ai-voice-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 3px var(--primary-ring); }
+.ai-voice-btn:disabled { opacity: .5; cursor: default; }
+.ai-voice { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+
+/* Trợ lý nhúng trong khung Hỏi AI: bỏ neo cố định giữa đáy màn hình, giãn full khung */
+.gla-wrap.gla-embed { position: static; transform: none; bottom: auto; z-index: auto; width: 100%; max-width: none; pointer-events: auto; align-items: stretch; }
+body.has-music .gla-wrap.gla-embed, body.has-music-big .gla-wrap.gla-embed { bottom: auto; }
+.gla-wrap.gla-embed .gla-transcript { max-height: min(36vh, 300px); }
+
+/* Card cấu hình AI gộp: đường phân cách Hỏi AI ↔ Trợ lý Đa phương thức */
+.ai-card-sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0 10px; }
+
+/* Điện thoại: composer gói gọn — [+] + ô nhập full dòng, [công cụ][Gửi][🎙] dòng dưới */
+@media (max-width: 767px) {
+  .ai-compose2 { flex-wrap: wrap; }
+  .ai-compose2 textarea { flex: 1 1 calc(100% - 46px); }
+  .ai-compose-acts { width: 100%; justify-content: flex-end; }
+}

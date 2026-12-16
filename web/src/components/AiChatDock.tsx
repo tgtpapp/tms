@@ -3,7 +3,7 @@
 //   từ giá vé / giờ chạy thật, nhân viên sửa rồi gửi qua backend Fanpage / Meta Graph API). Lưu tab vào localStorage.
 // - Gọi qua Edge Function `ai-chat` (không chứa API key ở client). Chỉ đọc & tư vấn, không sửa dữ liệu TMS.
 // - Tắt nhanh bằng VITE_AI_CHAT=0 hoặc gỡ component này nếu cần rollback.
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import {
   AI_TABS, askAi, captureScreenContext, checkAiStatus, draftMessengerReply,
   getSavedAiTab, getSavedSendCtx, setSavedAiTab, setSavedSendCtx,
@@ -19,6 +19,13 @@ import {
   type TabCmdKind, type TrangThaiMay,
 } from '../lib/tabCommand';
 import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
+import { supabase } from '../lib/supabase';
+
+/** Kiểu component Trợ lý Đa phương thức (nạp động) — chế độ nhúng trong khung Hỏi AI. */
+type LiveProps = {
+  screenKey: string; screenLabel: string; tenantName: string; tenantId: string;
+  embedded?: boolean; wish?: 'open' | 'camera' | 'screen'; onExit?: () => void;
+};
 
 interface Msg {
   id: string;
@@ -95,8 +102,18 @@ function SparkIcon({ size = 17 }: { size?: number }) {
   );
 }
 
-export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: string; screenLabel: string; tenantName: string }) {
+export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveEnabled = true }: {
+  screenKey: string; screenLabel: string; tenantName: string; tenantId?: string | null; liveEnabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  // Trợ lý AI Đa phương thức (giọng nói) gom vào CÙNG khung này — composer kiểu ChatGPT:
+  // text = chat chữ (Gemini), voice = nhúng phiên Live (nghe/nói/camera/chia sẻ màn hình) rồi trở lại chat.
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceWish, setVoiceWish] = useState<'open' | 'camera' | 'screen'>('open');
+  const [liveAllowed, setLiveAllowed] = useState<boolean | null>(null);   // null = đang đọc công tắc
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [LiveComp, setLiveComp] = useState<ComponentType<LiveProps> | null>(null);
+  const liveLoadingRef = useRef(false);
   // Màn khác (vd Dashboard Premium) nhờ mở/đóng khung chat có sẵn bằng sự kiện, không dựng lại chat.
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -105,6 +122,67 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
     window.addEventListener('tms:doi-hoi-ai', onToggle);
     return () => { window.removeEventListener('tms:mo-hoi-ai', onOpen); window.removeEventListener('tms:doi-hoi-ai', onToggle); };
   }, []);
+
+  // Công tắc Trợ lý Đa phương thức (Cấu hình → AI & Sáng tạo): đọc 1 lần + nghe đổi tức thì.
+  // Fail-open như cũ: hỏng truy vấn vẫn cho dùng — Edge Function tự chặn khi công tắc tắt.
+  // VITE_AI_LIVE=0 (liveEnabled=false) → ẩn luôn nút giọng nói, Hỏi AI chữ vẫn chạy bình thường.
+  useEffect(() => {
+    if (!liveEnabled) { setLiveAllowed(false); return; }
+    let alive = true;
+    const onSwitch = (e: Event) => {
+      const d = (e as CustomEvent<{ on?: unknown }>).detail;
+      if (alive && d && typeof d.on === 'boolean') setLiveAllowed(d.on);
+    };
+    window.addEventListener('tms:ai-live-switch', onSwitch);
+    void (async () => {
+      try {
+        const { data } = await supabase.from('tenant_settings').select('value').eq('key', 'ai.tro_ly_da_phuong_thuc').maybeSingle();
+        if (alive) setLiveAllowed(!(data && (data as { value?: unknown }).value === false));
+      } catch { if (alive) setLiveAllowed(true); }
+    })();
+    return () => { alive = false; window.removeEventListener('tms:ai-live-switch', onSwitch); };
+  }, [liveEnabled]);
+
+  // Nạp chunk trợ lý khi được bật — khi tắt thì giữ chunk (bật lại là dùng ngay), không tự đóng phiên.
+  const loadLive = useCallback(() => {
+    if (LiveComp || liveLoadingRef.current) return;
+    liveLoadingRef.current = true;
+    void import('../components/GeminiLiveAssistant')
+      .then((m) => setLiveComp(() => m.GeminiLiveAssistant as ComponentType<LiveProps>))
+      .catch(() => { liveLoadingRef.current = false; });
+  }, [LiveComp]);
+  useEffect(() => {
+    if (liveAllowed !== true || LiveComp) return;
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    const idleId = w.requestIdleCallback ? w.requestIdleCallback(() => loadLive(), { timeout: 5000 }) : 0;
+    const timer = w.requestIdleCallback ? 0 : window.setTimeout(loadLive, 2000);
+    return () => {
+      if (idleId && w.cancelIdleCallback) w.cancelIdleCallback(idleId);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [liveAllowed, LiveComp, loadLive]);
+
+  // Đóng menu "+" khi bấm ra ngoài.
+  useEffect(() => {
+    if (!plusOpen) return;
+    const onDown = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.ai-plus-wrap')) return;
+      setPlusOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [plusOpen]);
+
+  const enterVoice = (wish: 'open' | 'camera' | 'screen') => {
+    if (!liveAllowed) return;
+    setPlusOpen(false);
+    setVoiceWish(wish);
+    setVoiceOn(true);
+    if (!LiveComp) loadLive();   // bấm ngay khi idle chưa nạp xong
+  };
+  // Thoát chế độ giọng nói: unmount phiên Live (WS tự đóng, camera tự tắt) — lịch sử chat chữ giữ nguyên.
+  const exitVoice = useCallback(() => setVoiceOn(false), []);
   const [tab, setTabState] = useState<AiTab>(() => getSavedAiTab());
   const [sendCtx, setSendCtxState] = useState<boolean>(() => getSavedSendCtx());
   const [draft, setDraft] = useState('');
@@ -145,9 +223,11 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   const messengerBusy = drafting || sending;
 
   const pickTab = (t: AiTab) => {
+    setVoiceOn(false);   // rời khỏi tab Gemini thì kết thúc phiên Live nhúng (nếu đang mở)
     setTabState(t);
     setSavedAiTab(t);
   };
+  const closeDock = () => { setVoiceOn(false); setOpen(false); };
   const toggleCtx = (on: boolean) => {
     setSendCtxState(on);
     setSavedSendCtx(on);
@@ -192,7 +272,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') closeDock();
     };
     document.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => inputRef.current?.focus(), 60);
@@ -397,7 +477,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                   Xóa
                 </button>
               )}
-              <button type="button" className="ai-icon-btn" title="Thu gọn (Esc)" aria-label="Thu gọn khung Hỏi AI" onClick={() => setOpen(false)}>
+              <button type="button" className="ai-icon-btn" title="Thu gọn (Esc)" aria-label="Thu gọn khung Hỏi AI" onClick={closeDock}>
                 ✕
               </button>
             </div>
@@ -436,6 +516,13 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                 </div>
               )}
 
+              {voiceOn ? (
+                <div className="ai-voice">
+                  {LiveComp && liveAllowed
+                    ? <LiveComp embedded wish={voiceWish} onExit={exitVoice} screenKey={screenKey} screenLabel={screenLabel} tenantName={tenantName} tenantId={tenantId ?? ''} />
+                    : <p className="ai-hello">Đang nạp Trợ lý AI Đa phương thức…</p>}
+                </div>
+              ) : (
               <div className="ai-msgs" ref={listRef}>
                 {msgs.length === 0 ? (
                   <div className="ai-empty">
@@ -482,13 +569,10 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                   </div>
                 )}
               </div>
+              )}
 
               <form className="ai-foot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-                <label className="ai-ctx-opt">
-                  <input type="checkbox" checked={sendCtx} onChange={(e) => toggleCtx(e.target.checked)} />
-                  <span>Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)</span>
-                </label>
-                {vexereChip && (
+                {vexereChip && !voiceOn && (
                   <div className="ai-chips ai-chips-fixed">
                     {mayDaDoc && may && (
                       <div className={`ai-may-trangthai ${may.truc ? 'truc' : 'nghi'}`} role="status">
@@ -549,21 +633,53 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
                     </div>
                   </div>
                 )}
-                <div className="ai-compose">
+                {/* Composer kiểu ChatGPT: [+] ô nhập [công cụ] [Gửi] [🎙] — 1 thanh duy nhất cho chữ & giọng nói */}
+                <div className="ai-compose ai-compose2">
+                  <div className="ai-plus-wrap">
+                    <button type="button" className="ai-plus" aria-label="Thêm công cụ" title="Đính kèm / công cụ nhanh"
+                      aria-expanded={plusOpen} onClick={() => setPlusOpen((v) => !v)}>+</button>
+                    {plusOpen && (
+                      <div className="ai-plus-menu" role="menu" aria-label="Công cụ nhanh">
+                        <button type="button" role="menuitemcheckbox" aria-checked={sendCtx} className="ai-plus-item"
+                          onClick={() => toggleCtx(!sendCtx)}>
+                          🖥 Gửi kèm nội dung màn hình {sendCtx ? '✓' : ''}
+                          <small>Che nội dung màn hình (12 chữ số cuối)</small>
+                        </button>
+                        {liveAllowed && (
+                          <>
+                            <button type="button" role="menuitem" className="ai-plus-item" onClick={() => enterVoice('camera')}>📷 Mở camera</button>
+                            <button type="button" role="menuitem" className="ai-plus-item" onClick={() => enterVoice('screen')}>🖥 Chia sẻ màn hình</button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <textarea
                     ref={inputRef}
                     rows={2}
                     value={draft}
                     maxLength={4000}
-                    disabled={busy}
+                    disabled={busy || voiceOn}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={onInputKey}
-                    placeholder="Hỏi Gemini… (Enter để gửi, Shift+Enter xuống dòng)"
+                    placeholder={voiceOn ? 'Đang ở chế độ giọng nói — bấm ⌨ hoặc 🎙 để trở lại chat chữ' : 'Hỏi Gemini… (Enter để gửi, Shift+Enter xuống dòng)'}
                     aria-label="Nhập câu hỏi cho AI"
                   />
-                  <button type="submit" className="btn primary small ai-send" disabled={busy || !draft.trim()}>
-                    Gửi
-                  </button>
+                  <div className="ai-compose-acts">
+                    <button type="button" className={`ai-chip ai-ctx-chip${sendCtx ? ' on' : ''}`} aria-pressed={sendCtx}
+                      aria-label="Gửi kèm nội dung màn hình đang xem" title="Gửi kèm nội dung màn hình đang xem (che số 12 chữ số)"
+                      onClick={() => toggleCtx(!sendCtx)}>🖥</button>
+                    <button type="submit" className="btn primary small ai-send" disabled={busy || voiceOn || !draft.trim()}>
+                      Gửi
+                    </button>
+                    {liveAllowed !== false && (
+                      <button type="button" className={`ai-voice-btn${voiceOn ? ' on' : ''}`}
+                        aria-label="Giọng nói / Trợ lý Đa phương thức"
+                        title={voiceOn ? 'Đang bật giọng nói — bấm để trở lại chat chữ' : 'Giọng nói / Trợ lý Đa phương thức'}
+                        disabled={!liveAllowed}
+                        onClick={() => { if (voiceOn) exitVoice(); else enterVoice('open'); }}>🎙</button>
+                    )}
+                  </div>
                 </div>
                 <div className="ai-note">Chỉ đọc & tư vấn, không tự thay đổi dữ liệu TMS.</div>
               </form>
@@ -682,7 +798,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName }: { screenKey: 
         className={open ? 'ai-fab on' : 'ai-fab'}
         aria-expanded={open}
         aria-label={open ? 'Đóng khung Hỏi AI' : 'Mở trợ lý Hỏi AI'}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (open) setVoiceOn(false); setOpen((v) => !v); }}
       >
         <SparkIcon size={17} />
         <span>{open ? 'Thu gọn' : 'Hỏi AI'}</span>

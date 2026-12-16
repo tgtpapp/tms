@@ -4,7 +4,7 @@ import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
-import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
 import { companyFileUrl } from '../lib/documents';
@@ -339,64 +339,13 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </div>
       <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
-      {config.aiChat && perms.hasAnywhere('ai.use') && <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} />}
-      {config.aiLive && perms.hasAnywhere('ai.use') && ctx.tenant_id && (
-        <LiveAssistantGate screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''} tenantId={ctx.tenant_id} />
+      {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}
+      {config.aiChat && perms.hasAnywhere('ai.use') && (
+        <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}
+          tenantId={ctx.tenant_id} liveEnabled={config.aiLive} />
       )}
     </div>
   );
-}
-
-/**
- * Cổng nạp Trợ lý AI Đa phương thức: chỉ tải chunk GeminiLiveAssistant khi trình duyệt rảnh
- * để không ảnh hưởng tốc độ tải trang; công tắc Cấu hình → AI & Sáng tạo ẩn/hiện icon NGAY
- * (bật = hiện nút trợ lý, tắt = ẩn nút + ngừng phiên đang mở) — không cần tải lại trang.
- */
-function LiveAssistantGate(props: { screenKey: string; screenLabel: string; tenantName: string; tenantId: string }) {
-  const [Comp, setComp] = useState<ComponentType<typeof props> | null>(null);
-  const [allowed, setAllowed] = useState<boolean | null>(null); // null = chưa đọc được công tắc
-
-  // Đọc công tắc của nhà xe + nghe thay đổi tức thì từ màn Cấu hình (cùng trang).
-  useEffect(() => {
-    let alive = true;
-    const onSwitch = (e: Event) => {
-      const d = (e as CustomEvent<{ on?: unknown }>).detail;
-      if (alive && d && typeof d.on === 'boolean') setAllowed(d.on);
-    };
-    window.addEventListener('tms:ai-live-switch', onSwitch);
-    void (async () => {
-      try {
-        const { data } = await supabase.from('tenant_settings').select('value').eq('key', 'ai.tro_ly_da_phuong_thuc').maybeSingle();
-        if (alive) setAllowed(!(data && (data as { value?: unknown }).value === false));
-      } catch {
-        if (alive) setAllowed(true); // hỏng truy vấn: vẫn cho nạp — Edge Function tự chặn khi công tắc tắt
-      }
-    })();
-    return () => { alive = false; window.removeEventListener('tms:ai-live-switch', onSwitch); };
-  }, []);
-
-  // Nạp chunk khi được bật (khi tắt thì gỡ trợ lý ngay nhưng giữ chunk đã nạp — bật lại là hiện liền).
-  useEffect(() => {
-    if (allowed !== true || Comp) return;
-    let alive = true;
-    const load = async () => {
-      try {
-        const m = await import('../components/GeminiLiveAssistant');
-        if (alive) setComp(() => m.GeminiLiveAssistant as ComponentType<typeof props>);
-      } catch { /* bỏ qua lỗi nạp chunk */ }
-    };
-    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const idleId = w.requestIdleCallback ? w.requestIdleCallback(() => void load(), { timeout: 5000 }) : 0;
-    const timer = w.requestIdleCallback ? 0 : window.setTimeout(() => void load(), 2000);
-    return () => {
-      alive = false;
-      if (idleId && w.cancelIdleCallback) w.cancelIdleCallback(idleId);
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [allowed, Comp]);
-
-  if (allowed === false || !Comp) return null;
-  return <Comp {...props} />;
 }
 
 /** Logo công ty trên thanh trên cùng + biểu tượng tab trình duyệt (đổi logo: tải lại trang để cập nhật) */

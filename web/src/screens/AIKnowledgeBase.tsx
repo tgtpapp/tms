@@ -4,6 +4,7 @@ import type { Permissions } from '../lib/permissions';
 import { fileUrl, putFile } from '../lib/fileStore';
 import { knowledgePath, MAX_KB_FILE, readKnowledgeFile, splitKnowledgeContent } from '../lib/aiKnowledge';
 import { useAiDraft } from '../lib/aiDraft';
+import { markUnsaved, openDialog } from '../lib/safeActivity';
 
 type Category = { code: string; name: string; mo_ta: string | null; nhom: string; sort: number };
 type Document = {
@@ -40,6 +41,9 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
   const draft = useAiDraft<Draft>('knowledge');
   const restoredOnce = useRef(false);
   const editorEditable = canEdit && editor?.status !== 'luu_tru';
+  const editorOpen = !!editor;
+  useEffect(() => { if (editorOpen) return openDialog(); }, [editorOpen]);
+  useEffect(() => { markUnsaved('ai-knowledge-editor', editorOpen && editorEditable && !!(editor?.title || editor?.content || editor?.files.length)); return () => { markUnsaved('ai-knowledge-editor', false); }; }, [editorOpen, editorEditable, editor?.title, editor?.content, editor?.files.length]);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -222,11 +226,11 @@ export function AIKnowledgeBase({ perms }: { perms?: Permissions | null }) {
           {!editor.id && <label className="tms-ai-field"><span>Mã tài liệu (không dấu, duy nhất theo phiên bản)</span>
             <input required minLength={2} maxLength={60} pattern="[a-z0-9][a-z0-9_-]{1,59}" value={editor.code} onChange={(e) => setEditor({ ...editor, code: e.target.value })} placeholder="quy-trinh-xep-xe" /></label>}
           <label className="tms-ai-field"><span>Tiêu đề</span><input required minLength={3} maxLength={240} readOnly={!editorEditable} value={editor.title} onChange={(e) => setEditor({ ...editor, title: e.target.value })} /></label>
-          {!editor.id && <label className="tms-ai-field"><span>Phân loại</span><select required value={editor.category} onChange={(e) => setEditor({ ...editor, category: e.target.value })}>
+          {!editor.id && <label className="tms-ai-field"><span>Phân loại</span><select aria-label="Phân loại" required value={editor.category} onChange={(e) => setEditor({ ...editor, category: e.target.value })}>
             {categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
-          <label className="tms-ai-field"><span>Mức độ tin cậy</span><select disabled={!editorEditable} value={editor.trust} onChange={(e) => setEditor({ ...editor, trust: e.target.value as Draft['trust'] })}>
+          <label className="tms-ai-field"><span>Mức độ tin cậy</span><select aria-label="Mức độ tin cậy" disabled={!editorEditable} value={editor.trust} onChange={(e) => setEditor({ ...editor, trust: e.target.value as Draft['trust'] })}>
             <option value="chua_xac_minh">Chưa xác minh</option><option value="tham_khao">Tham khảo</option><option value="chinh_thuc">Chính thức</option></select></label>
-          {editorEditable && <><label className="tms-ai-field"><span>Quyền đọc bổ sung (không bắt buộc)</span><select value={editor.permission} onChange={(e) => setEditor({ ...editor, permission: e.target.value })}><option value="">Mọi người có ai.kb.read</option>{permissionCodes.map((code) => <option key={code} value={code}>{code}</option>)}</select></label><label className="tms-ai-field"><span>Giới hạn chi nhánh</span><select value={editor.branch} onChange={(e) => setEditor({ ...editor, branch: e.target.value })}><option value="">Toàn nhà xe</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label></>}
+          {editorEditable && <><label className="tms-ai-field"><span>Quyền đọc bổ sung (không bắt buộc)</span><select aria-label="Quyền đọc bổ sung (không bắt buộc)" value={editor.permission} onChange={(e) => setEditor({ ...editor, permission: e.target.value })}><option value="">Mọi người có ai.kb.read</option>{permissionCodes.map((code) => <option key={code} value={code}>{code}</option>)}</select></label><label className="tms-ai-field"><span>Giới hạn chi nhánh</span><select aria-label="Giới hạn chi nhánh" value={editor.branch} onChange={(e) => setEditor({ ...editor, branch: e.target.value })}><option value="">Toàn nhà xe</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label></>}
           {editorEditable && <label className="tms-ai-field"><span>Tải tài liệu (TXT, Markdown, DOCX, PDF có lớp chữ; tối đa 8 MB)</span><input type="file" accept=".txt,.md,.docx,.pdf" multiple disabled={uploading || busy} onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} /></label>}
           {uploading && <p>Đang tải và xử lý tài liệu…</p>}{notice && <p role="status">{notice}</p>}
           {editor.files.length > 0 && <div><strong>Tệp gốc</strong>{editor.files.map((path) => <div key={path}><button type="button" className="btn small" onClick={() => void openFile(path)}>{path.split('/').pop()}</button></div>)}</div>}

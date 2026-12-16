@@ -288,6 +288,25 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [gsOpen]);
+  // Dropdown bám đúng bề rộng cột lịch/trips bên trái (.vx-left): mép phải popup dừng gọn ngay mép phải
+  // cột lịch, không tràn đè sang sơ đồ ghế bên phải. Không đo được (chưa render / màn hình xếp dọc) → mặc định.
+  const [popW, setPopW] = useState<number | null>(null);
+  useEffect(() => {
+    if (!gsOpen) { setPopW(null); return; }
+    const measure = () => {
+      const find = document.querySelector<HTMLElement>('.gs-bar .gs-find');
+      const left = document.querySelector<HTMLElement>('.vx-left');
+      if (!find || !left) { setPopW(null); return; }
+      const f = find.getBoundingClientRect();
+      const l = left.getBoundingClientRect();
+      const w = Math.round(l.right - f.left);
+      setPopW(l.width > 0 && w >= 200 ? w : null);
+    };
+    measure();
+    const t = window.setTimeout(measure, 120);   // đo lại sau khi cột/danh sách kịp render
+    window.addEventListener('resize', measure);
+    return () => { window.clearTimeout(t); window.removeEventListener('resize', measure); };
+  }, [gsOpen, mode, rview]);
   async function addExtra() {
     if (!extra) return;
     const [rid, d] = extra.key.split('|');
@@ -345,7 +364,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           </label>
           {/* Kết quả: dropdown nổi neo mép trái ô tìm kiếm — KHÔNG che/ẩn màn hình làm việc bên dưới */}
           {gsOpen && (
-            <div className="gs-pop">
+            <div className="gs-pop" style={popW ? { width: popW } : undefined}>
               <div className="gs-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
                 {enabledTabs.map((k) => (
                   <button key={k} type="button" role="tab" aria-selected={gsTab === k} className={gsTab === k ? 'on' : ''}
@@ -593,7 +612,7 @@ function TripSearch({ q, day, trips, plates, routes, counts, sellable, onPick }:
 function SearchConfigModal({ modes, onCancel, onApply }: { modes: SearchModes; onCancel: () => void; onApply: (m: SearchModes) => void }) {
   const [d, setD] = useState<SearchModes>(modes);
   return (
-    <Modal title="Cấu hình thanh tìm kiếm" onClose={onCancel}>
+    <Modal title="Cấu hình thanh tìm kiếm" onClose={onCancel} cls="gs-cfg-modal">
       <div className="gs-cfg">
         <p className="muted small"><b>Hiển thị chế độ tìm kiếm</b> — Khi tắt, chế độ tương ứng sẽ bị ẩn khỏi thanh tìm kiếm và không thể dùng để tìm kiếm cho đến khi được bật lại.</p>
         {SEARCH_MODE_KEYS.map((k) => (

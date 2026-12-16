@@ -25,9 +25,11 @@ const THEMES = [
 ] as const;
 
 function vietnamDay(date = new Date()): string {
+  // Cùng một chu kỳ 12:00 trưa → 12:00 trưa theo giờ Việt Nam như giao diện.
+  const bannerDay = new Date(date.getTime() - 12 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
+  }).formatToParts(bannerDay);
   const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }

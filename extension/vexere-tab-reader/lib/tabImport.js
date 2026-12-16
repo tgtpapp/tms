@@ -106,7 +106,7 @@ function dirName(r, d) {
 }
 
 // src/lib/tabImport.ts
-var HUY_TU_VEXERE = "Kh\xF4ng c\xF3 trong l\u1ECBch Vexere (t\u1EF1 h\u1EE7y khi \u0111\u1ECDc l\u1ECBch: kh\xF4ng c\xF3 xe, l\xE1i, ch\u01B0a b\xE1n v\xE9)";
+var HUY_TU_VEXERE = "Kh\xF4ng c\xF3 trong l\u1ECBch Vexere (thi\u1EBFu xe ho\u1EB7c l\xE1i; \u0111\u1ED3ng b\u1ED9 ngu\u1ED3n chu\u1EA9n)";
 var HUY_TU_VEXERE_CU = "Kh\xF4ng c\xF3 t\xE0i x\u1EBF tr\xEAn l\u1ECBch Vexere";
 var isHuyTuVexere = (t) => {
   const lyDo = t.cancel_reason ?? "";
@@ -257,6 +257,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     if (await coVe(r.trip.id)) {
       out.giu_ve.push(r.label);
+      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
       continue;
     }
     reopenEligible.push(r);
@@ -304,8 +305,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       throw new Error("RPC kh\xF4ng x\xE1c nh\u1EADn \u0111\xFAng ng\xE0y ho\u1EB7c kh\xF4ng x\xE1c nh\u1EADn t\xEDnh nguy\xEAn t\u1EED.");
     }
     out.mo_lai = result.reopened_trip_ids?.length ?? 0;
-    out.moi = result.created_trip_ids?.length ?? 0;
     const cancelledIds = new Set(result.cancelled_trip_ids ?? []);
+    out.moi = (result.created_trip_ids ?? []).filter((id) => !cancelledIds.has(id)).length;
     out.huy = [...missing.filter((t) => cancelledIds.has(t.id)).map((t) => `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`), ...adds.filter((a) => !a.veh || !a.drv).map((a) => a.label)];
     for (const assigned of result.assignment_results ?? []) {
       if (!assigned.ok) throw new Error(`RPC tr\u1EA3 v\u1EC1 d\xF2ng x\u1EBFp xe/l\xE1i l\u1ED7i: ${assigned.error ?? assigned.trip_id}`);

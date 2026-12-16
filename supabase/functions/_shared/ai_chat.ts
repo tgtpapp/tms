@@ -28,10 +28,18 @@ export interface ChatInput {
   facts?: string;
 }
 
+/** Số liệu token do nhà cung cấp báo trong usageMetadata — chỉ ghi khi API thực sự trả, không ước tính. */
+export interface AiUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
 export interface ChatResult {
   reply: string;
   model: AiModelChoice;
   provider: string;
+  usage?: AiUsage;
 }
 
 export interface ChatEnv {
@@ -237,7 +245,7 @@ async function callProvider(
   message: string,
   timeoutMs: number,
   fetchFn: FetchFn,
-): Promise<string> {
+): Promise<{ reply: string; usage?: AiUsage }> {
   const key = nextKey(p);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -263,14 +271,26 @@ async function callProvider(
       if (res.status === 404 && p.type === 'gemini') markDeadModel(model);
       throw new Error(statusReason(res.status, body));
     }
-    const j = JSON.parse(body);
+    const j = JSON.parse(body) as {
+      candidates?: { content?: { parts?: { thought?: boolean; text?: string }[] } }[];
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+    };
     const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
-      .filter((x: { thought?: boolean }) => !x.thought)
-      .map((x: { text?: string }) => x.text ?? '')
+      .filter((x) => !x.thought)
+      .map((x) => x.text ?? '')
       .join('');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
-    return reply;
+    // Số liệu hiệu suất: chỉ ghi đúng những gì Gemini trả trong usageMetadata (không suy diễn).
+    const meta = j?.usageMetadata;
+    const usage: AiUsage | undefined = typeof meta?.totalTokenCount === 'number'
+      ? {
+          prompt_tokens: typeof meta.promptTokenCount === 'number' ? meta.promptTokenCount : 0,
+          completion_tokens: typeof meta.candidatesTokenCount === 'number' ? meta.candidatesTokenCount : 0,
+          total_tokens: meta.totalTokenCount,
+        }
+      : undefined;
+    return { reply, usage };
   } catch (e) {
     if (ctrl.signal.aborted) throw new Error(`quá thời gian chờ (${Math.round(timeoutMs / 1000)} giây)`);
     throw e;
@@ -324,9 +344,9 @@ export async function runAiChat(
         if (Date.now() - t0 > 55_000) break;
         try {
           const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
-          const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+          const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
           if (!reply) throw new Error('AI trả về nội dung trống');
-          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}` };
+          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}`, usage: raw.usage };
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
@@ -339,9 +359,9 @@ export async function runAiChat(
               if (Date.now() - t0 > 55_000) break;
               try {
                 const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
-                const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+                const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
                 if (!reply) throw new Error('AI trả về nội dung trống');
-                return { reply, model: 'gemini', provider: `gemini:${m}` };
+                return { reply, model: 'gemini', provider: `gemini:${m}`, usage: raw.usage };
               } catch (e2) {
                 const r2 = e2 instanceof Error ? e2.message : String(e2);
                 errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);

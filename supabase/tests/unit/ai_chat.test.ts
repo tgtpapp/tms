@@ -279,3 +279,24 @@ Deno.test('verify_key: giữ AIza cũ, nhận AQ. đúng cấu trúc và từ ch
   assertEquals(err.status, 400);
   assertEquals(calls, 0);
 });
+
+Deno.test('Ghi nhận usageMetadata từ Gemini; thiếu usage thì để trống (không bịa số)', async () => {
+  const withUsage = await runAiChat(
+    { model: 'gemini', message: 'Tổng hợp chuyến hôm nay' },
+    ENV,
+    () => Promise.resolve(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34, totalTokenCount: 46 },
+    }), { status: 200 })),
+  );
+  assertEquals(withUsage.usage, { prompt_tokens: 12, completion_tokens: 34, total_tokens: 46 });
+
+  const noUsage = await runAiChat(
+    { model: 'gemini', message: 'Tổng hợp chuyến hôm nay' },
+    ENV,
+    () => Promise.resolve(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+    }), { status: 200 })),
+  );
+  assertEquals(noUsage.usage, undefined);
+});

@@ -6,9 +6,14 @@ import {
   type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
+import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import './AICommandCenter.css';
+import { AICollaborationPanel } from './AICollaborationPanel';
+import { AIKnowledgeBase } from './AIKnowledgeBase';
+import { AIOperationsScreen } from './AIOperations';
+import { AIIntelligenceScreen } from './AIIntelligence';
 
-type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
+type Tab = 'doi' | 'nhiem_vu' | 'phoi_hop' | 'phe_duyet' | 'nhat_ky' | 'kho_tri_thuc' | 'giam_sat' | 'phan_tich';
 
 const TASK_LABEL: Record<string, string> = {
   cho_giao: 'Chờ giao', dang_chay: 'Đang chạy', xong: 'Hoàn tất', loi: 'Lỗi', huy: 'Đã hủy', cho_duyet: 'Chờ duyệt',
@@ -171,9 +176,9 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
 
 // ------------------------------------------------------------------ Màn hình chính
 
-export function AICommandCenterScreen({ perms }: { perms?: Permissions | null }) {
+export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions | null; tenantId?: string | null }) {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('doi');
+  const [tab, setTab] = useState<Tab>(() => perms?.hasAnywhere('ai.use') ? 'doi' : (perms?.hasAnywhere('ai.kb.read') || perms?.hasAnywhere('ai.kb.edit')) ? 'kho_tri_thuc' : perms?.hasAnywhere('ai.intel.view') ? 'phan_tich' : 'giam_sat');
   const [probing, setProbing] = useState(true);
   const [probes, setProbes] = useState<BackendProbe[]>([]);
   const [ready, setReady] = useState(false);
@@ -316,13 +321,31 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
 
   const shownTasks = useMemo(() => (agentFilter ? tasks.filter((t) => t.agent_id === agentFilter) : tasks), [tasks, agentFilter]);
   const pendingCount = approvals.filter((a) => a.status === 'cho_duyet').length;
+  // Hiệu suất thực thi: tổng hợp từ result.metrics do Worker ghi (chỉ cộng dữ liệu thật).
+  const perf = useMemo(() => summarizeTaskMetrics(tasks), [tasks]);
+  const canKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
+  const canOps = !!perms?.hasAnywhere('ai.use') || !!perms?.hasAnywhere('ai.ops.run') || !!perms?.hasAnywhere('ai.ops.edit') || !!perms?.hasAnywhere('ai.ops.approve');
+  const canIntel = !!perms?.hasAnywhere('ai.intel.view');
+  const independentTabs = [
+    ...(canKnowledge ? [['kho_tri_thuc', 'Kho tri thức', null] as const] : []),
+    ...(canOps ? [['giam_sat', 'Giám sát', null] as const] : []),
+    ...(canIntel ? [['phan_tich', 'Phân tích & dự báo', null] as const] : []),
+  ];
+  const opsPanel = tab === 'giam_sat' && <AIOperationsScreen perms={perms} />;
+  const independentPanel = tab === 'kho_tri_thuc' && canKnowledge ? <AIKnowledgeBase perms={perms} tenantId={tenantId} />
+    : opsPanel || (tab === 'phan_tich' && canIntel ? <AIIntelligenceScreen perms={perms} /> : null);
+  const tabButton = ([k, label, n]: readonly [string, string, number | null]) => (
+    <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k as Tab)} type="button">
+      {label} {n !== null && <span className="tms-ai-tab-count">{n}</span>}
+    </button>
+  );
 
   if (probing) {
-    return <section className="tms-ai-center"><StateBox kind="loading" title="Đang kiểm tra máy chủ AI Workforce…" /></section>;
+    return <section className="tms-ai-center">{independentTabs.length > 0 && <div className="tms-ai-tabs" role="tablist" aria-label="Phân hệ AI">{independentTabs.map(tabButton)}</div>}{independentPanel ?? <StateBox kind="loading" title="Đang kiểm tra máy chủ AI Workforce…" />}</section>;
   }
 
   if (!ready) {
-    return <section className="tms-ai-center"><NotReadyView probes={probes} /></section>;
+    return <section className="tms-ai-center">{!independentPanel && <NotReadyView probes={probes} />}{independentTabs.length > 0 && <div className="tms-ai-tabs" role="tablist" aria-label="Phân hệ AI">{independentTabs.map(tabButton)}</div>}{independentPanel}</section>;
   }
 
   return (
@@ -340,13 +363,11 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
         {([
           ['doi', 'Đội ngũ AI', agents.length],
           ['nhiem_vu', 'Nhiệm vụ', tasks.length],
+          ['phoi_hop', 'Phối hợp AI', null],
           ['phe_duyet', 'Chờ phê duyệt', pendingCount],
           ['nhat_ky', 'Nhật ký', activity.length],
-        ] as const).map(([k, label, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k)} type="button">
-            {label} <span className="tms-ai-tab-count">{n}</span>
-          </button>
-        ))}
+          ...independentTabs,
+        ] as const).map(tabButton)}
       </div>
 
       {error && (
@@ -357,6 +378,9 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
           action={<button className="btn small" type="button" onClick={() => void load()}>Thử lại</button>}
         />
       )}
+
+      {independentPanel}
+      {tab === 'phoi_hop' && <AICollaborationPanel agents={agents} canAssign={canAttempt(can, 'assign').allowed} tenantId={tenantId} />}
 
       {tab === 'doi' && (
         <>
@@ -477,17 +501,29 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
       {tab === 'nhat_ky' && (
         activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." />
           : (
-            <ul className="tms-ai-log">
-              {activity.map((x) => (
-                <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
-                  <span className="tms-ai-log-dot" aria-hidden="true" />
-                  <div>
-                    <div>{x.message}</div>
-                    <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              {perf.withMetrics > 0 && (
+                <div className="tms-ai-perf" role="status" aria-label="Hiệu suất thực thi AI">
+                  <strong>Hiệu suất thực thi</strong>
+                  <span>
+                    {perf.withMetrics} nhiệm vụ có số liệu · tổng {perf.totalTokens.toLocaleString('vi-VN')} token ·
+                    tổng {formatDurationMs(perf.totalDurationMs)} · trung bình {perf.avgDurationMs === null ? '—' : formatDurationMs(perf.avgDurationMs)}
+                  </span>
+                  <span className="tms-ai-muted">Chỉ tính nhiệm vụ Worker đã ghi số liệu (đo được); hệ thống chưa ước tính chi phí tiền.</span>
+                </div>
+              )}
+              <ul className="tms-ai-log">
+                {activity.map((x) => (
+                  <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
+                    <span className="tms-ai-log-dot" aria-hidden="true" />
+                    <div>
+                      <div>{x.message}</div>
+                      <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )
       )}
 

@@ -372,9 +372,9 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
                       <td>{self ? (r.unit_price != null ? num(Math.round(r.unit_price * r.liters)) : '') : m ? num(m.amount) : ''}</td>
                       <td>{m?.per100 ? <span className={`badge${lv === 'bad' ? ' locked' : lv === 'warn' ? ' warn-badge' : ''}`}>{num(m.per100, 1)} L/100km</span> : ''}</td>
                       <td className="small">{!self && r.kind !== 'ngoai' && m ? num(m.tank, 2) : ''}</td>
-                      <td className="hs-act">{!self && <button className="btn small" aria-label={`In phiếu ${r.code}`} onClick={() => void printSlips([r.id])}>In</button>}
+                      <td className="hs-act"><div className="row-acts">{!self && <button className="btn small" aria-label={`In phiếu ${r.code}`} onClick={() => void printSlips([r.id])}>In</button>}
                         {canEdit && <button className="btn small" onClick={() => open(r)}>Sửa</button>}
-                        {canDel && <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button>}</td>
+                        {canDel && <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button>}</div></td>
                     </tr>
                   );
                 })}

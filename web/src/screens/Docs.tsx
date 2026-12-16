@@ -464,23 +464,23 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       {busy && <p className="upload">{busy}</p>}
       {shown.length === 0 ? <p className="muted">Chưa có văn bản năm {year}.</p> : (
         <div className="table-wrap">
-          <table className="plist">
+          <table className="plist doc-tbl">
             <thead><tr><th>Số</th><th>Ngày ký</th><th>Loại</th><th>Trích yếu</th><th /></tr></thead>
             <tbody>{shown.map((d) => (
               <tr key={d.id} className={d.status === 'da_huy' ? 'muted' : ''}>
-                <td>{d.template === 'giay_xac_nhan' ? <><b>{giayNumLabel(d.number, 'xn')}</b><div className="small muted">{giayNumLabel(d.number, 'gt')}</div></> : <b>{d.number}</b>}</td>
-                <td>{fmtDate(d.signed_on)}</td>
-                <td>{tplOf(d.template).name}</td>
-                <td>{d.title}{nameOf(d.staff_id) && <div className="small muted">{nameOf(d.staff_id)}</div>}
+                <td className="doc-no">{d.template === 'giay_xac_nhan' ? <><b>{giayNumLabel(d.number, 'xn')}</b><div className="small muted">{giayNumLabel(d.number, 'gt')}</div></> : <b>{d.number}</b>}</td>
+                <td className="doc-dt">{fmtDate(d.signed_on)}</td>
+                <td className="doc-tp">{tplOf(d.template).name}</td>
+                <td className="doc-tt">{d.title}{nameOf(d.staff_id) && <div className="small muted">{nameOf(d.staff_id)}</div>}
                   {d.status === 'da_huy' && <div className="small error-text">Đã hủy: {d.cancel_reason}</div>}</td>
-                <td className="actions">
+                <td className="doc-act"><div className="doc-acts">
                   <button className="btn small" aria-label={`Xem văn bản ${d.number}`} onClick={() => void preview(d.template, d.number, d.signed_on, d.title, d.content, d.staff_id)}>Xem / in</button>
                   {d.status === 'hieu_luc' && <>
                     <button className="btn small" aria-label={`Sửa văn bản ${d.number}`} onClick={() => startEdit(d)}>Sửa</button>
                     {canArchive && <button className="btn small" disabled={!!busy} onClick={() => void saveOne(d)}>Lưu hồ sơ</button>}
                   </>}
                   {perms.has('doc.delete') && <button className="btn small link danger-text" aria-label={`Xóa văn bản ${d.number}`} disabled={!!busy} onClick={() => void remove(d)}>Xóa luôn</button>}
-                </td>
+                </div></td>
               </tr>
             ))}</tbody>
           </table>

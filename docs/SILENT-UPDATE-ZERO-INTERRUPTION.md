@@ -100,14 +100,16 @@ Triển khai trong nhánh `feat/enterprise-silent-update`: `main.tsx` chỉ ki�
 | `web/src/lib/safeState.ts` | `evaluateSafeState`, `shouldActivateUpdate`, `createActivityTracker` — quyết định "điểm an toàn" theo kiểu **fail-closed** |
 | `web/src/lib/draftStore.ts` | `draftKey`, `saveDraft`, `loadDraft`, `clearDraft`, `restoreDraft`, `mergeDraftWithServer`, `memoryStore`, `browserDraftStore`, `looksSecret` — lõi lưu/khôi phục nháp, adapter localStorage có kiểm tra khả dụng, từ chối lưu dữ liệu giống bí mật |
 
+Hoàn thiện bổ sung sau lần rà PR: `draftKey` tách theo biểu mẫu/tenant/tài khoản; `saveDraft` không ghi đè bản nháp mới hơn, kiểm tra dữ liệu bị hỏng và giới hạn thời gian; Service Worker precache app shell + tài nguyên `/assets`/icon/manifest và hủy cache mới khi thiếu tài nguyên; luồng đăng ký trong `push.ts` cũng dùng `updateViaCache: 'none'`.
+
 `evaluateSafeState` chỉ trả `safe = true` khi **đồng thời**: có bản mới đang chờ (`updateWaiting === true`), **không** mất mạng, và cả bốn tín hiệu `unsavedEdits` / `dialogOpen` / `writeInFlight` / `transferInFlight` đều là `false` **một cách tường minh**. Bất kỳ tín hiệu nào `undefined` hoặc `null` → `safe = false` với lý do `khong-xac-dinh-duoc-trang-thai` (đúng mục 2, quy tắc "không rõ trạng thái → giữ nguyên phiên bản đang chạy").
 
 ### 8.3. Kiểm thử đã chạy thật (bằng chứng)
 
 | Bộ kiểm thử | Kết quả |
 |---|---|
-| `web/tests/unit/silentUpdate.test.ts` | Hiện có 32 test case trong mã nguồn (nhóm A–H); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
-| `web/tests/unit/silentUpdateSw.test.ts` | Hiện có 15 test case trong mã nguồn (SW1–SW8, M1–M7); số lượng test trong tệp không tự chứng minh chúng đã chạy đạt trên HEAD hiện tại |
+| `web/tests/unit/silentUpdate.test.ts` | Bộ test điểm an toàn, tracker, nháp, tenant và bí mật trong mã nguồn; số lượng/tiêu đề test không thay thế việc chạy trên HEAD |
+| `web/tests/unit/silentUpdateSw.test.ts` | Bộ test tĩnh vòng đời SW, precache app shell, cache và điểm đăng ký; số lượng/tiêu đề test không thay thế việc chạy trên HEAD |
 | `npm run test:unit`, `npx tsc --noEmit`, `npm run build`, `npm run check` | Có kết quả thành công trong các lần chạy lịch sử được ghi ở mục 8.5; phải xác minh lại trên HEAD hiện tại trước nghiệm thu |
 | `web/e2e/silent-update.spec.ts` | Hiện có 8 test case Playwright; kết quả chạy phải đối chiếu đúng CI/commit, không suy ra từ việc test có trong repository |
 
@@ -126,10 +128,10 @@ Bản đồ tình huống logic → kiểm thử hiện có (không đồng ngh�
 
 ### 8.4. Chưa đạt — giới hạn phải nói rõ
 
-- **`safeState.ts` và `draftStore.ts` hiện là mô-đun thuần, CHƯA được nối vào `main.tsx` hay bất kỳ biểu mẫu nào của ứng dụng.** Vì vậy PR này **chưa** chứng minh được việc bảo toàn dữ liệu đang nhập trong ứng dụng thật; nó chỉ chứng minh ở tầng logic và ở tầng trình duyệt rằng (a) trang không tự tải lại, (b) không còn nút ép cập nhật, (c) nội dung đang gõ trong ô nhập và hộp thoại đang mở không bị mất khi cơ chế kiểm tra cập nhật chạy, (d) dữ liệu trong `localStorage` sống sót qua một lần tải lại.
+- **`safeState.ts` và `draftStore.ts` hiện là mô-đun thuần, CHƯA được nối vào `main.tsx` hay bất kỳ biểu mẫu nghiệp vụ nào của ứng dụng.** `draftKey` hiện tách theo biểu mẫu, tenant và tài khoản; `saveDraft` chống ghi đè nháp cũ và từ chối dữ liệu nhạy cảm, nhưng chưa có component nào gọi cơ chế này. Vì vậy PR **không** tuyên bố đã có autosave/khôi phục nháp nghiệp vụ thật.
 - **Chưa có bản nháp tự động (autosave) ở tầng biểu mẫu thật.** Trước PR này `web/src` không có cơ chế nháp nào; PR bổ sung thư viện nháp và adapter `browserDraftStore()` nhưng chưa gọi chúng từ UI hay form nghiệp vụ.
-- **Giới hạn quan trọng của E2E hiện tại:** D1 tự tạo form bằng cách thay `document.body.innerHTML`; D2 tự tạo modal DOM; D3 ghi trực tiếp một chuỗi vào `localStorage` rồi gọi `page.reload()`. Các ca này chỉ chứng minh trang kiểm tra cập nhật không tự xóa DOM/nháp mô phỏng; chúng **không** kiểm tra component/form React thật, không gọi `saveDraft()`/`restoreDraft()` trong UI và không chứng minh autosave/khôi phục nháp nghiệp vụ.
-- Unit test H1/H2 kiểm tra `browserDraftStore()` bằng một storage giả được inject, không phải localStorage thật của trình duyệt. E2E D3 kiểm tra localStorage trực tiếp, không đi qua adapter `browserDraftStore()`.
+- **Giới hạn E2E đã được thu hẹp:** D1/D2/D3 sử dụng form Đăng nhập và modal Báo sự cố thật của React; chúng **không** thay `document.body.innerHTML` hoặc dựng DOM mô phỏng. D3 chuyển tab và kiểm tra dữ liệu form vẫn nguyên. Các ca này không chứng minh autosave/khôi phục nháp nghiệp vụ vì chưa có cơ chế tích hợp trong component thật.
+- Unit test H1/H2 kiểm tra `browserDraftStore()` bằng một storage giả được inject, không phải localStorage thật của trình duyệt.
 - **Chưa kiểm thử trên trình duyệt thật với Supabase local + đăng nhập** (bộ e2e mới chạy không cần đăng nhập, không cần backend).
 - **Chưa kiểm chứng đường rollback trên hạ tầng thật** (Cloudflare/Supabase); phần này chỉ được mô tả ở mục 6 và bảo đảm ở mức thiết kế worker (không `skipWaiting`, giữ worker cũ phục vụ client đang mở).
 - Cần chạy CI và kiểm tra Preview thực tế trước khi coi thay đổi đã được nghiệm thu. Mọi tuyên bố "đã bảo toàn dữ liệu người dùng" ở phạm vi ứng dụng thật **chưa** đủ căn cứ cho tới khi thư viện trên được nối vào biểu mẫu và có kiểm thử chứng minh.

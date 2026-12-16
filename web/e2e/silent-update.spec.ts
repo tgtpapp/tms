@@ -61,77 +61,57 @@ test.describe('Silent Update — không gián đoạn', () => {
 });
 
 test.describe('Bảo toàn dữ liệu chưa lưu', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    // Không cần Supabase thật để kiểm tra form Login/component Modal thực:
+    // mock chỉ kết quả platform_initialized, không mock DOM và không nhập dữ liệu giả.
+    await context.route(/\/rest\/v1\/rpc\/platform_initialized(?:\?|$)/, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'true' });
+    });
     await page.goto('/');
     await page.waitForTimeout(600);
   });
 
-  test('D1. Đang nhập biểu mẫu: kích hoạt kiểm tra cập nhật KHÔNG xóa nội dung đã nhập', async ({ page }) => {
-    // Dựng một biểu mẫu giống thao tác thật của người dùng
-    await page.evaluate(() => {
-      document.body.innerHTML = `
-        <form id="f">
-          <input id="a" name="diem-di" value="" />
-          <textarea id="b" name="ghi-chu"></textarea>
-          <select id="c" name="tuyen"><option value="1">Tuyến 1</option><option value="2">Tuyến 2</option></select>
-        </form>`;
-    });
-    await page.fill('#a', 'Sài Gòn → Đà Lạt');
-    await page.fill('#b', 'Đón chị Lan ở ngã tư, 2 thùng hàng');
-    await page.selectOption('#c', '2');
+  test('D1. Đang nhập form Đăng nhập thật: kiểm tra cập nhật không xóa dữ liệu', async ({ page }) => {
+    const phone = page.locator('input[autocomplete="username"]');
+    await expect(phone).toBeVisible();
+    await phone.fill('0901234567');
 
-    // Trong lúc đang nhập, app kiểm tra bản mới ở nền
     await page.evaluate(async () => {
       const reg = await navigator.serviceWorker?.getRegistration('/');
       await reg?.update().catch(() => undefined);
     });
     await page.waitForTimeout(1500);
-
-    // Dữ liệu phải nguyên vẹn
-    await expect(page.locator('#a')).toHaveValue('Sài Gòn → Đà Lạt');
-    await expect(page.locator('#b')).toHaveValue('Đón chị Lan ở ngã tư, 2 thùng hàng');
-    await expect(page.locator('#c')).toHaveValue('2');
+    await expect(phone).toHaveValue('0901234567');
   });
 
-  test('D2. Đang mở hộp thoại: không bị đóng khi có kiểm tra cập nhật', async ({ page }) => {
-    await page.evaluate(() => {
-      const back = document.createElement('div');
-      back.className = 'modal-back';
-      back.innerHTML = '<div class="modal" role="dialog"><h2>Xác nhận hủy vé</h2><button id="ok">Đồng ý</button></div>';
-      document.body.appendChild(back);
-    });
+  test('D2. Đang mở modal Báo sự cố thật: không bị đóng hoặc mất nội dung', async ({ page }) => {
+    await page.getByRole('button', { name: 'Báo sự cố' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const textarea = dialog.locator('textarea');
+    await textarea.fill('Không đăng nhập được dù đã nhập đúng thông tin');
     await page.evaluate(async () => {
       const reg = await navigator.serviceWorker?.getRegistration('/');
       await reg?.update().catch(() => undefined);
     });
     await page.waitForTimeout(1200);
-    await expect(page.locator('.modal-back')).toBeVisible();
-    await expect(page.locator('#ok')).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(textarea).toHaveValue('Không đăng nhập được dù đã nhập đúng thông tin');
   });
 
-  test('D3. Nháp trong localStorage sống sót qua kiểm tra cập nhật và qua tải lại trang', async ({ page }) => {
-    const KEY = 'tms.nhap.ban-ve:test-user';
-    await page.evaluate((k) => {
-      localStorage.setItem(k, JSON.stringify({
-        key: k, data: { ghe: 'A1', diemDi: 'Sài Gòn', cuoc: 180000 }, savedAt: Date.now(), appVersion: '1.2.37',
-      }));
-    }, KEY);
-
-    // Kiểm tra cập nhật không được đụng vào nháp
+  test('D3. Chuyển tab và quay lại: form Login thật vẫn giữ nội dung', async ({ page, context }) => {
+    const phone = page.locator('input[autocomplete="username"]');
+    await phone.fill('0987654321');
+    const second = await context.newPage();
+    await second.goto('/');
+    await page.bringToFront();
     await page.evaluate(async () => {
       const reg = await navigator.serviceWorker?.getRegistration('/');
       await reg?.update().catch(() => undefined);
     });
     await page.waitForTimeout(1000);
-
-    // Tải lại trang (giả lập đóng/mở app) -> nháp phải còn
-    await page.reload();
-    await page.waitForTimeout(800);
-    const raw = await page.evaluate((k) => localStorage.getItem(k), KEY);
-    expect(raw, 'nháp phải còn sau khi tải lại').not.toBeNull();
-    const d = JSON.parse(raw!) as { data: { ghe: string; cuoc: number } };
-    expect(d.data.ghe).toBe('A1');
-    expect(d.data.cuoc).toBe(180000);
+    await expect(phone).toHaveValue('0987654321');
+    await second.close();
   });
 });
 

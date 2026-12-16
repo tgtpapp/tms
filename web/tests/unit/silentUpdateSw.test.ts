@@ -66,7 +66,20 @@ test('SW6. activate chỉ dọn cache cũ, không đổi worker của tab đang 
 
 test('SW7. Điều hướng: ưu tiên mạng, mất mạng mới dùng bản lưu (không phục vụ bản cũ khi còn mạng)', () => {
   assert.match(swCode, /cache:\s*'no-store'/);
-  assert.match(swCode, /\.catch\(\s*\(\)\s*=>\s*caches\.match\('\/'\)\s*\)/);
+  assert.match(swCode, /caches\.open\(CACHE\)/);
+  assert.match(swCode, /c\s*\.match\('\/'\)/);
+});
+
+test('SW9. Cài đặt phải tải và xác minh app shell cùng tài nguyên assets', () => {
+  assert.match(swCode, /fetch\(['"]\/['"]/);
+  assert.match(swCode, /html\.matchAll/);
+  assert.match(swCode, /không tải được app shell/);
+  assert.match(swCode, /tài nguyên app shell không hợp lệ/);
+});
+
+test('SW10. Nếu thiếu tài nguyên trong cache mới thì xóa cache và hủy worker mới', () => {
+  assert.match(swCode, /await caches\.delete\(CACHE\)/);
+  assert.match(swCode, /throw error/);
 });
 
 // ---------------------------------------------------------------------------
@@ -105,4 +118,9 @@ test('M7. Không còn tự động chuyển bản cũ -> mới theo thời gian 
   // Cơ chế cũ: quay lại app sau >= 30s thì reload. Đã bị bỏ.
   assert.equal(/30000/.test(mainCode), false,
     'chuyển phiên bản theo thời gian chờ mà không xét trạng thái bận -> cấm');
+});
+
+test('M8. Đăng ký SW từ luồng push cũng dùng updateViaCache none', () => {
+  const pushSrc = readFileSync(join(root, 'src', 'lib', 'push.ts'), 'utf8');
+  assert.match(pushSrc, /register\(\s*'\/sw\.js'\s*,\s*\{\s*updateViaCache:\s*'none'\s*\}/);
 });

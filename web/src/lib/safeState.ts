@@ -72,23 +72,40 @@ export function shouldActivateUpdate(input: SafeStateInput): boolean {
 export interface ActivityTracker {
   begin(): void;
   end(): void;
+  beginTransfer(): void;
+  endTransfer(): void;
   pending(): number;
+  transferPending(): number;
   /** Ghi nhận trạng thái "có thay đổi chưa lưu" của các biểu mẫu đang mở. */
   setUnsaved(key: string, dirty: boolean): void;
+  setDialog(open: boolean): void;
   unsavedKeys(): string[];
-  snapshot(): Required<Pick<SafeStateInput, 'unsavedEdits' | 'writeInFlight'>>;
+  snapshot(): Required<Pick<SafeStateInput, 'unsavedEdits' | 'writeInFlight' | 'dialogOpen' | 'transferInFlight'>>;
 }
 
 export function createActivityTracker(): ActivityTracker {
   let pending = 0;
+  let transferPending = 0;
+  let dialogOpen = false;
   const dirty = new Set<string>();
   return {
     begin() { pending += 1; },
     // Không để âm: gọi end() thừa (ví dụ lỗi lặp) không được làm sai trạng thái an toàn.
     end() { pending = Math.max(0, pending - 1); },
+    beginTransfer() { transferPending += 1; },
+    endTransfer() { transferPending = Math.max(0, transferPending - 1); },
     pending() { return pending; },
+    transferPending() { return transferPending; },
     setUnsaved(key, isDirty) { if (isDirty) dirty.add(key); else dirty.delete(key); },
+    setDialog(open) { dialogOpen = open; },
     unsavedKeys() { return [...dirty]; },
-    snapshot() { return { unsavedEdits: dirty.size > 0, writeInFlight: pending > 0 }; },
+    snapshot() {
+      return {
+        unsavedEdits: dirty.size > 0,
+        writeInFlight: pending > 0,
+        dialogOpen,
+        transferInFlight: transferPending > 0,
+      };
+    },
   };
 }

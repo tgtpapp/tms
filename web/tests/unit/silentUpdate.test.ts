@@ -126,28 +126,51 @@ test('C4. Tracker nối trực tiếp vào quyết định kích hoạt', () => 
   assert.equal(shouldActivateUpdate({ ...IDLE, ...t.snapshot() }), true);
 });
 
+test('C5. Tracker nhiều thao tác ghi/tải/modal được đếm đúng và hết bận', () => {
+  const t = createActivityTracker();
+  t.begin();
+  t.begin();
+  t.beginTransfer();
+  t.setDialog(true);
+  assert.deepEqual(t.snapshot(), {
+    unsavedEdits: false, writeInFlight: true, dialogOpen: true, transferInFlight: true,
+  });
+  t.end();
+  t.end();
+  t.end();
+  t.endTransfer();
+  t.setDialog(false);
+  assert.equal(t.pending(), 0);
+  assert.equal(t.transferPending(), 0);
+  assert.deepEqual(t.snapshot(), {
+    unsavedEdits: false, writeInFlight: false, dialogOpen: false, transferInFlight: false,
+  });
+});
+
 // ---------------------------------------------------------------------------
 // D. Bảo toàn dữ liệu chưa lưu
 // ---------------------------------------------------------------------------
 test('D1. Lưu rồi đọc lại nháp: dữ liệu nguyên vẹn', () => {
   const s = memoryStore();
-  const key = draftKey('ban-ve', 'user-1');
+  const key = draftKey('ban-ve', 'tenant-a', 'user-1');
   saveDraft(s, key, { diemDi: 'Sài Gòn', diemDen: 'Đà Lạt', ghe: 'A1' }, 1000);
   const d = loadDraft<{ ghe: string }>(s, key);
   assert.equal(d?.data.ghe, 'A1');
   assert.equal(d?.savedAt, 1000);
 });
 
-test('D2. Khóa nháp tách theo biểu mẫu + người dùng (không lẫn dữ liệu)', () => {
-  assert.equal(draftKey('ban-ve', 'u1'), 'tms.nhap.ban-ve:u1');
-  assert.notEqual(draftKey('ban-ve', 'u1'), draftKey('ban-ve', 'u2'));
-  assert.throws(() => draftKey('ban-ve', ''), /thiếu định danh người dùng/);
-  assert.throws(() => draftKey('', 'u1'), /thiếu mã biểu mẫu/);
+test('D2. Khóa nháp tách theo biểu mẫu + tenant + người dùng (không lẫn dữ liệu)', () => {
+  assert.equal(draftKey('ban-ve', 'tenant-a', 'u1'), 'tms.nhap.ban-ve:tenant-a:u1');
+  assert.notEqual(draftKey('ban-ve', 'tenant-a', 'u1'), draftKey('ban-ve', 'tenant-b', 'u1'));
+  assert.notEqual(draftKey('ban-ve', 'tenant-a', 'u1'), draftKey('ban-ve', 'tenant-a', 'u2'));
+  assert.throws(() => draftKey('ban-ve', 'tenant-a', ''), /thiếu định danh người dùng/);
+  assert.throws(() => draftKey('ban-ve', '', 'u1'), /thiếu định danh tenant/);
+  assert.throws(() => draftKey('', 'tenant-a', 'u1'), /thiếu mã biểu mẫu/);
 });
 
 test('D3. Khôi phục sau khi "đóng app" (kho mới đọc lại từ chuỗi đã lưu)', () => {
   const s = memoryStore();
-  const key = draftKey('gui-hang', 'u1');
+  const key = draftKey('gui-hang', 'tenant-a', 'u1');
   saveDraft(s, key, { nguoiGui: 'Chị Lan', cuoc: 180000 }, 5000);
   // Giả lập khởi động lại: chỉ còn nội dung chuỗi trong kho
   const restarted = memoryStore(s.dump());
@@ -158,7 +181,7 @@ test('D3. Khôi phục sau khi "đóng app" (kho mới đọc lại từ chuỗi
 
 test('D4. Nháp quá hạn thì KHÔNG khôi phục và báo rõ lý do', () => {
   const s = memoryStore();
-  const key = draftKey('hop-dong', 'u1');
+  const key = draftKey('hop-dong', 'tenant-a', 'u1');
   saveDraft(s, key, { a: 1 }, 0);
   const r = restoreDraft(s, key, { now: 8 * 24 * 60 * 60 * 1000 });
   assert.equal(r.draft, null);
@@ -167,21 +190,21 @@ test('D4. Nháp quá hạn thì KHÔNG khôi phục và báo rõ lý do', () => 
 });
 
 test('D5. Không có nháp => trả null, không ném lỗi', () => {
-  const r = restoreDraft(memoryStore(), draftKey('x', 'u'), { now: 1 });
+  const r = restoreDraft(memoryStore(), draftKey('x', 'tenant-a', 'u'), { now: 1 });
   assert.equal(r.draft, null);
   assert.equal(r.reason, 'khong-co-nhap');
 });
 
 test('D6. Nháp hỏng (JSON sai) => bỏ qua an toàn, không sập', () => {
   const s = memoryStore();
-  const key = draftKey('ban-ve', 'u1');
+  const key = draftKey('ban-ve', 'tenant-a', 'u1');
   s.setItem(key, '{khong-phai-json');
   assert.equal(loadDraft(s, key), null);
 });
 
 test('D7. Chỉ xóa nháp khi máy chủ xác nhận lưu thành công', () => {
   const s = memoryStore();
-  const key = draftKey('ban-ve', 'u1');
+  const key = draftKey('ban-ve', 'tenant-a', 'u1');
   saveDraft(s, key, { ghe: 'B2' }, 100);
   clearDraft(s, key);
   assert.equal(loadDraft(s, key), null);
@@ -223,12 +246,28 @@ test('E4. Không có dữ liệu nào => ném lỗi rõ ràng', () => {
   assert.throws(() => mergeDraftWithServer(null, null), /không có dữ liệu/);
 });
 
+test('E5. Lưu nháp cũ không ghi đè bản mới hơn', () => {
+  const s = memoryStore();
+  const key = draftKey('ban-ve', 'tenant-a', 'u1');
+  const newer = saveDraft(s, key, { ghe: 'A2' }, 2000);
+  const stale = saveDraft(s, key, { ghe: 'A1' }, 1000);
+  assert.equal(stale?.savedAt, newer?.savedAt);
+  assert.equal(loadDraft<{ ghe: string }>(s, key)?.data.ghe, 'A2');
+});
+
+test('E6. Nháp hỏng mang khóa sai tenant/user không được khôi phục', () => {
+  const s = memoryStore();
+  const key = draftKey('ban-ve', 'tenant-a', 'u1');
+  s.setItem(key, JSON.stringify({ key: draftKey('ban-ve', 'tenant-b', 'u1'), data: { ghe: 'A1' }, savedAt: 1000 }));
+  assert.equal(loadDraft(s, key), null);
+});
+
 // ---------------------------------------------------------------------------
 // F. Nháp sau khi nâng cấp phiên bản vẫn khôi phục được
 // ---------------------------------------------------------------------------
 test('F1. Nháp tạo bởi phiên bản cũ vẫn khôi phục, báo migrated', () => {
   const s = memoryStore();
-  const key = draftKey('ban-ve', 'u1');
+  const key = draftKey('ban-ve', 'tenant-a', 'u1');
   saveDraft(s, key, { ghe: 'C3' }, 100, '1.2.37');
   const r = restoreDraft<{ ghe: string }>(s, key, { now: 200, appVersion: '1.2.38' });
   assert.equal(r.draft?.data.ghe, 'C3');
@@ -242,7 +281,7 @@ test('H1. Browser draft store ghi/đọc qua cùng localStorage backend', () => 
   const backing = memoryStore();
   const firstApp = browserDraftStore(backing);
   assert.ok(firstApp);
-  const key = draftKey('phieu-dieu-xe', 'user-1');
+  const key = draftKey('phieu-dieu-xe', 'tenant-a', 'user-1');
   saveDraft(firstApp, key, { tuyen: 'SG-DL', ghe: 'A1' }, 1000);
 
   // Giả lập đóng/mở app: tạo adapter mới trên cùng storage bền vững.

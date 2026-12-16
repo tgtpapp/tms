@@ -48,12 +48,13 @@ export function browserDraftStore(storage?: DraftStorage): DraftStorage | null {
 }
 
 /** Mã hóa an toàn: lỗi localStorage (đầy/quyền riêng tư) không được làm sập ứng dụng. */
-function decode<T>(raw: string | null): Draft<T> | null {
+function decode<T>(raw: string | null, key: string): Draft<T> | null {
   if (!raw) return null;
   try {
     const d = JSON.parse(raw) as Draft<T>;
     if (!d || typeof d !== 'object') return null;
-    if (typeof d.savedAt !== 'number' || !('data' in d)) return null;
+    if (d.key !== key) return null;
+    if (typeof d.savedAt !== 'number' || !Number.isFinite(d.savedAt) || d.savedAt < 0 || !('data' in d)) return null;
     return d;
   } catch {
     return null;
@@ -62,16 +63,21 @@ function decode<T>(raw: string | null): Draft<T> | null {
 
 const PREFIX = 'tms.nhap.';
 
-export function draftKey(form: string, owner: string): string {
+export function draftKey(form: string, tenant: string, owner: string): string {
   if (!form.trim()) throw new Error('thiếu mã biểu mẫu để tạo khóa nháp');
+  if (!tenant || !tenant.trim()) throw new Error('thiếu định danh tenant');
   if (!owner || !owner.trim()) throw new Error('thiếu định danh người dùng để tạo khóa nháp');
-  return `${PREFIX}${form}:${owner}`;
+  return `${PREFIX}${form}:${tenant.trim()}:${owner.trim()}`;
 }
 
 /** Lưu nháp. Trả về bản ghi đã lưu, hoặc null nếu kho không dùng được. */
 export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: number, appVersion?: string): Draft<T> | null {
   // Chặn bí mật ở đúng ranh giới ghi dữ liệu, kể cả khi nằm sâu trong object/array.
   if (containsSecret(data)) return null;
+  if (!Number.isFinite(now) || now < 0) return null;
+  const existing = loadDraft<T>(store, key);
+  // Gọi lưu trễ không được ghi đè nháp mới hơn.
+  if (existing && existing.savedAt > now) return existing;
   const draft: Draft<T> = { key, data, savedAt: now, appVersion };
   try {
     store.setItem(key, JSON.stringify(draft));
@@ -83,7 +89,7 @@ export function saveDraft<T>(store: DraftStorage, key: string, data: T, now: num
 
 export function loadDraft<T>(store: DraftStorage, key: string): Draft<T> | null {
   try {
-    return decode<T>(store.getItem(key));
+    return decode<T>(store.getItem(key), key);
   } catch {
     return null;
   }

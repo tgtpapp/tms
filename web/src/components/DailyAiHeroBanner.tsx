@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './DailyAiHeroBanner.css';
 
-type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string };
+type DailyHeroImage = { url: string; title: string; pageUrl: string; day: string; artist?: string; license?: string };
 
 const THEMES = [
   { query: 'futuristic artificial intelligence data center blue server room', label: 'AI Infrastructure' },
@@ -61,7 +61,7 @@ async function fetchDailyImage(day: string, signal: AbortSignal): Promise<DailyH
   const theme = THEMES[hash(day) % THEMES.length];
   const params = new URLSearchParams({
     action: 'query', generator: 'search', gsrsearch: theme.query, gsrnamespace: '6',
-    gsrlimit: '30', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '2000',
+    gsrlimit: '30', prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '2000',
     format: 'json', origin: '*',
   });
   const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
@@ -69,7 +69,7 @@ async function fetchDailyImage(day: string, signal: AbortSignal): Promise<DailyH
   });
   if (!response.ok) throw new Error(`Wikimedia Commons HTTP ${response.status}`);
   const payload = await response.json() as {
-    query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string }> }> };
+    query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; extmetadata?: Record<string, { value?: string }> }> }> };
   };
   const pages = Object.values(payload.query?.pages ?? {})
     .filter((page) => page.imageinfo?.[0]?.thumburl && page.title)
@@ -78,8 +78,12 @@ async function fetchDailyImage(day: string, signal: AbortSignal): Promise<DailyH
   const page = pages[hash(`${day}:${theme.label}`) % pages.length];
   const image = page.imageinfo?.[0];
   const title = page.title ?? 'Wikimedia Commons image';
+  const metadata = image?.extmetadata ?? {};
+  const stripHtml = (value?: string) => value?.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+  const artist = stripHtml(metadata.Artist?.value) || 'Wikimedia Commons contributor';
+  const license = stripHtml(metadata.LicenseShortName?.value) || 'See file license';
   return {
-    url: image?.thumburl ?? image?.url ?? '', title,
+    url: image?.thumburl ?? image?.url ?? '', title, artist, license,
     pageUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`, day,
   };
 }
@@ -131,7 +135,7 @@ export function DailyAiHeroBanner() {
         <strong>Ideas that move intelligence forward.</strong>
         <span className="tms-ai-daily-banner-caption">Mỗi ngày một góc nhìn mới về trí tuệ nhân tạo</span>
       </div>
-      {image?.pageUrl && <a className="tms-ai-daily-banner-credit" href={image.pageUrl} target="_blank" rel="noreferrer">Ảnh: Wikimedia Commons</a>}
+      {image?.pageUrl && <a className="tms-ai-daily-banner-credit" href={image.pageUrl} target="_blank" rel="noreferrer">Ảnh: {image.artist} · {image.license}</a>}
     </section>
   );
 }

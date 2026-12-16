@@ -166,6 +166,10 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
     },
+    // Theo proto v1beta (googleapis generative_service.proto): activityHandling nằm ở CẤP
+    // RealtimeInputConfig (field 3), KHÔNG phải trong automaticActivityDetection — gửi sai cấp
+    // làm auth_tokens từ chối "Cannot find field" ở path …bidi_generate_content_setup.realtime….
+    // turnCoverage chỉ nhận TURN_INCLUDES_ONLY_ACTIVITY / TURN_INCLUDES_ALL_INPUT.
     realtimeInputConfig: {
       automaticActivityDetection: {
         disabled: false,
@@ -173,9 +177,9 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
         endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
         prefixPaddingMs: 20,
         silenceDurationMs: 120,
-        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
       },
-      turnCoverage: 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO',
+      activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+      turnCoverage: 'TURN_INCLUDES_ONLY_ACTIVITY',
     },
     inputAudioTranscription: {},
     outputAudioTranscription: {},

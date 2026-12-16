@@ -479,3 +479,30 @@ AUTO`;
   assert.equal(r.loi.length,0,r.loi.join(' | '));
   console.log('ok - H8: gửi toàn bộ batch để giải phóng rồi áp phân công cuối');
 }
+// H9. Gọi đồng bộ lặp lại cùng snapshot không tạo chuyến trùng và không báo cập nhật giả.
+{
+  const db = makeDb({ trips: [T('t6','r1','di','06:00','v1')], crew: [{trip_id:'t6',staff_id:'s1'}] });
+  await importNewTrips(TEXT, db, '2026-12-05');
+  const r2 = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.equal(r2.moi,0);
+  assert.equal(r2.da_co,3);
+  assert.equal(r2.bo_sung,0);
+  assert.equal(r2.cap_nhat,0);
+  assert.equal(db.state.trips.length,3);
+  assert.equal(r2.loi.length,0,r2.loi.join(' | '));
+  console.log('ok - H9: lặp lại cùng snapshot idempotent, không tạo trùng');
+}
+
+// H10. Chuyến đã hủy mềm vì thiếu lái vẫn được nhận diện ở lần đồng bộ sau, không tạo chuyến mới.
+{
+  const missingDriver = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');
+  const db = makeDb({ trips: [T('t6','r1','di','06:00','v1')], crew: [{trip_id:'t6',staff_id:'s1'}] });
+  const first = await importNewTrips(missingDriver, db, '2026-12-05');
+  assert.equal(first.huy.length,1);
+  const second = await importNewTrips(missingDriver, db, '2026-12-05');
+  assert.equal(second.huy.length,0);
+  assert.equal(db.state.trips.length,1);
+  assert.equal(db.state.trips[0].status,'huy');
+  assert.equal(second.loi.length,0,second.loi.join(' | '));
+  console.log('ok - H10: lặp lại chuyến thiếu phân công không tạo bản ghi mới');
+}

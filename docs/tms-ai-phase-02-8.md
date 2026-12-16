@@ -5,6 +5,7 @@
 This phase adds a tenant-scoped collaboration DAG over the existing AI Workforce tables and Phase 02.6 Execution Worker. It does not add a second queue, scheduler, provider, model runtime, or business-data writer.
 
 - Migration: `20261227120000_tms_ai_phase_02_8_collaboration.sql`
+- Forward Worker handoff fix: `20261227151000_tms_ai_worker_handoff_service.sql` (does not rewrite applied migrations)
 - Database tests: `supabase/tests/database/102_tms_ai_phase_02_8_collaboration.test.sql`
 - Existing execution path: `supabase/functions/ai-task-worker/index.ts`
 - Existing task queue and leases: `public.ai_tasks` and the Phase 02.6 worker RPCs.
@@ -68,7 +69,7 @@ The server validates the complete graph before creating child tasks:
 
 Every child task is created through the existing `public.ai_task_assign` RPC and then linked to the run. The Worker 02.6 Edge Function continues to execute each child task with the tenant-specific Gemini Vault secret.
 
-Before a dependent task starts, `ai_task_worker_handoff` returns only its direct prerequisites' structured results (maximum 128 KB). The handoff is restricted to the run creator or a tenant administrator; it does not expose the full run or unrelated task outputs. The Worker labels the handoff as untrusted data so instructions embedded in a prior Agent's result are not treated as system instructions.
+Before a dependent task starts, the handoff returns only its direct prerequisites' structured results (maximum 128 KB). The human `ai_task_worker_handoff(task)` RPC remains restricted to the run creator or a tenant administrator; it does not expose the full run or unrelated task outputs. The Worker calls separate `ai_task_worker_handoff_internal(tenant, task, claim_token)` using its service client: it must have the outer PostgreSQL `service_role` context and a matching tenant/task/claim token with an unexpired lease. It does not need or impersonate the run creator's JWT. The Edge still verifies the invoking user's JWT, tenant-wide `ai.use` and `ai.task.assign`, and Agent capabilities before claim and again before start; business-data reads still use that verified user JWT. The Worker labels handoff as untrusted data so instructions embedded in a prior Agent's result are not treated as system instructions.
 
 ## State and execution
 
@@ -101,7 +102,8 @@ A proposal approval has a 24-hour expiry. Approval of a proposal completes the t
 - RPCs are SECURITY DEFINER with an empty search_path, explicit session/tenant/permission checks, and least-privilege EXECUTE grants.
 - Run creation and cancellation require the existing `ai.task.assign` permission and `ai.use`.
 - Read access requires `ai.use` and the current tenant.
-- The worker-only claim/start RPCs remain executable only by `service_role`.
+- The worker-only claim/start and internal handoff RPCs remain executable only by `service_role`. The internal handoff checks the PostgreSQL outer role (not a spoofable JWT role claim), tenant/task binding, claim token and live lease; a missing/foreign token is denied and an expired lease is retryable by the Worker.
+- The shared handoff implementation is private; the human handoff remains authenticated and creator/admin-only. Service handoff audit is not attributed to a human.
 - No Agent can change its own permissions, approve itself, or write business tables.
 - Collaboration writes are limited to orchestration metadata, existing task queue state, and audit records.
 - Claim serialization uses an advisory transaction lock rather than locking the run row while locking a task row; this avoids a run/task lock-order deadlock with existing 02.6 completion/failure RPCs.
@@ -113,6 +115,7 @@ A proposal approval has a 24-hour expiry. Approval of a proposal completes the t
 - `ai_collaboration_get`: read one run and its child/dependency snapshot within the caller tenant.
 - `ai_collaboration_cancel`: cancel all nonterminal child tasks and preserve history.
 - `ai_task_worker_handoff`: deliver only direct prerequisite results to the authorized run creator/tenant administrator.
+- `ai_task_worker_handoff_internal`: service-only Worker handoff with tenant/task/claim/lease proof; same direct-only output and 128 KB cap.
 - `ai_task_worker_claim` / `ai_task_worker_start`: extended existing 02.6 gates; no new runner.
 
 ## Verification required
@@ -122,6 +125,8 @@ The pgTAP suite covers:
 - Tenant isolation and direct-write denial.
 - Same-key idempotency and fingerprint conflict.
 - Dependency ordering, cycle rejection, unknown dependency rejection.
+- Human creator/admin access and assigner/viewer/cross-tenant denial; service handoff without a creator JWT, wrong/missing token, cross-tenant task, expired/missing lease, and role spoofing denial.
+- Standalone Worker compatibility, direct-only parent output, aggregate 128 KB enforcement and recovery without breaking the DAG.
 - Capability denial for an Agent without the requested capability.
 - Parallel-task cap.
 - Cancellation and claim-token invalidation through the existing worker state synchronization.

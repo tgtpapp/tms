@@ -6,6 +6,7 @@ import { runAiChat, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { loadAiKnowledgeContext, loadAiIntelligenceContext, persistKnowledgeSources, knowledgeSourceLines, knowledgeContextText } from '../_shared/ai_phase_context.ts';
+import { loadWorkerHandoff } from '../_shared/ai_worker_handoff.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -33,17 +34,12 @@ type AuthorizedTask = {
 type Claim = {
   claimed: boolean;
   reason?: string;
+  tenant_id?: string;
+  task_id?: string;
   claim_token?: string;
   attempt_count?: number;
   max_attempts?: number;
 };
-type CollaborationHandoff = {
-  collaboration: boolean;
-  goal?: string;
-  task_key?: string;
-  dependencies?: Array<{ key: string; result: unknown }>;
-};
-
 const ACTION_INTENT = /(thực hiện|cập nhật|sửa|xóa|xoá|hủy|huỷ|điều phối|xếp xe|gửi|thanh toán|tạo|ghi nhận|phê duyệt|thay đổi|lưu|chốt)/i;
 
 function safeError(error: unknown): { message: string; retryable: boolean } {
@@ -148,6 +144,9 @@ Deno.serve(async (req) => {
     if (!claim?.claimed || !claim.claim_token) {
       return json(409, { ok: false, state: 'not_claimed', reason: claim?.reason ?? 'unknown' });
     }
+    if (claim.tenant_id !== tenantId || claim.task_id !== taskId) {
+      throw new ReaderError(503, 'Hàng đợi trả phạm vi nhiệm vụ không khớp; Worker không tiếp tục.');
+    }
     claimToken = claim.claim_token;
 
     const secret = await loadTenantSecret(tenantId);
@@ -164,7 +163,7 @@ Deno.serve(async (req) => {
     const latest = latestAuthorization as AuthorizedTask;
     const originalCaps = [...(task.capabilities ?? [])].sort().join('|');
     const latestCaps = [...(latest.capabilities ?? [])].sort().join('|');
-    if (latest.tenant_id !== tenantId || latest.agent_id !== task.agent_id || latestCaps !== originalCaps) {
+    if (latest.tenant_id !== tenantId || latest.task_id !== taskId || latest.agent_id !== task.agent_id || latestCaps !== originalCaps) {
       throw new ReaderError(403, 'Phạm vi nghiệp vụ đã thay đổi; Worker không tiếp tục nhiệm vụ.');
     }
 
@@ -205,26 +204,10 @@ Deno.serve(async (req) => {
       throw new ReaderError(503, 'Worker mất lease sau khi nạp dữ liệu; nhiệm vụ sẽ được thử lại.');
     }
 
-    // Server returns only direct prerequisite outputs for this tenant/run.
-    // The RPC enforces run-creator or tenant-admin access and a 128 KB handoff limit.
-    const { data: handoffData, error: handoffError } = await user.rpc('ai_task_worker_handoff', {
-      p_task: taskId,
-    });
-    if (handoffError) {
-      const code = typeof handoffError.code === 'string' ? handoffError.code : '';
-      const status = code === '42501' ? 403 : code === 'P0002' ? 404 : code === '22023' ? 409 : 503;
-      throw new ReaderError(status, status >= 500
-        ? 'Tạm thời không lấy được dữ liệu bàn giao; Worker sẽ thử lại theo giới hạn.'
-        : 'Không được phép hoặc trạng thái task không hợp lệ để nhận dữ liệu bàn giao.');
-    }
-    if (!handoffData || typeof handoffData !== 'object'
-        || typeof (handoffData as CollaborationHandoff).collaboration !== 'boolean') {
-      throw new ReaderError(503, 'Phản hồi bàn giao không hợp lệ; Worker sẽ thử lại.');
-    }
-    const handoff = handoffData as CollaborationHandoff;
-    if (handoff.collaboration && !Array.isArray(handoff.dependencies)) {
-      throw new ReaderError(503, 'Dữ liệu bàn giao collaboration không hợp lệ; Worker sẽ thử lại.');
-    }
+    // The caller's JWT was verified above. Handoff is a separate service-only
+    // operation: it must prove this exact tenant/task/claim and live lease, not
+    // impersonate the collaboration creator. The RPC still caps data at 128 KB.
+    const handoff = await loadWorkerHandoff(service, tenantId, taskId, claimToken);
     if (handoff.collaboration) {
       trustedData = [
         trustedData,

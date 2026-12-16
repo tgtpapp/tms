@@ -18,6 +18,7 @@ select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Bootstrap platf
 select lives_ok($$ select public.create_tenant('p28-a', 'Nhà xe A 02.8') $$, 'Create tenant A');
 select lives_ok($$ select public.create_tenant('p28-b', 'Nhà xe B 02.8') $$, 'Create tenant B');
 select set_config('p28.tenant_a', (select id::text from public.tenants where code='p28-a'), true);
+select set_config('p28.tenant_b', (select id::text from public.tenants where code='p28-b'), true);
 reset role;
 
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000002a2', (select id from public.tenants where code='p28-a'), '0900002801', 'Owner A', 'owner') $$, 'Register owner A');
@@ -59,6 +60,13 @@ select lives_ok(format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong
 select set_config('p28.dispatch_agent', (public.ai_agent_create('p28_dispatch', 'AI điều phối', 'dieu_phoi_xe_lai')->>'id'), true);
 select lives_ok(format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $$, current_setting('p28.dispatch_agent')), 'Activate dispatch agent');
 
+-- A real standalone task in B lets the service tests prove tenant/task binding in both directions.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002b1","role":"authenticated"}';
+select set_config('p28.agent_b', (public.ai_agent_create('p28_b', 'AI nhà xe B', 'dieu_hanh_van_tai')->>'id'), true);
+select lives_ok(format($$ select public.ai_agent_set_status(%L::uuid, 'hoat_dong') $$, current_setting('p28.agent_b')), 'Activate B agent');
+select set_config('p28.task_b', (public.ai_task_assign(current_setting('p28.agent_b')::uuid, 'Standalone B')->>'id'), true);
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
+
 -- A bounded chain: task two cannot be claimed until task one succeeds.
 select set_config('p28.tasks', jsonb_build_array(
   jsonb_build_object('key','first','agent_id',current_setting('p28.agent'),'title','Đọc dữ liệu chuyến'),
@@ -90,6 +98,7 @@ select is(
 select is(
   (public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, current_setting('p28.third_task')::uuid, 'p28-worker')->>'reason'),
   'dependency_pending', 'Dependent task three is also blocked before its prerequisite succeeds');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, gen_random_uuid()) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task')), '42501', null, 'A queued task with no stored claim cannot hand off data');
 select set_config('p28.token_first', (
   public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, current_setting('p28.first_task')::uuid, 'p28-worker')->>'claim_token'
 ), true);
@@ -105,9 +114,49 @@ select set_config('p28.token_third', (
 ), true);
 select ok(current_setting('p28.token_third') <> '', 'Sibling task becomes claimable after root completion');
 select is(public.ai_task_worker_start(current_setting('p28.tenant_a')::uuid, current_setting('p28.third_task')::uuid, current_setting('p28.token_third')::uuid)::text, 'true', 'Worker starts sibling task before authenticated handoff');
+select set_config('p28.token_b', (public.ai_task_worker_claim(current_setting('p28.tenant_b')::uuid, current_setting('p28.task_b')::uuid, 'p28-worker-b')->>'claim_token'), true);
+select is(public.ai_task_worker_start(current_setting('p28.tenant_b')::uuid, current_setting('p28.task_b')::uuid, current_setting('p28.token_b')::uuid)::text, 'true', 'Worker starts standalone B task');
+
+-- The internal RPC works without a user JWT, even when the outer role is
+-- service_role and auth.uid() is NULL. It returns only the direct parent.
+set local request.jwt.claims = '{"role":"service_role"}';
+select is(auth.uid(), null::uuid, 'Service handoff has no collaboration creator JWT');
+select is((public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.second_task')::uuid, current_setting('p28.token_second')::uuid)->'dependencies'->0->'result'->>'reply'), 'first complete', 'Service Worker receives the direct parent result without creator JWT');
+set local request.jwt.claims = '{}';
+select is((public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.second_task')::uuid, current_setting('p28.token_second')::uuid)->'dependencies'->0->'result'->>'reply'), 'first complete', 'The outer PostgreSQL service role is verified without relying on a JWT role claim');
+set local request.jwt.claims = '{"role":"service_role"}';
+select is(jsonb_array_length(public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.third_task')::uuid, current_setting('p28.token_third')::uuid)->'dependencies'), 1, 'Service handoff exposes exactly one direct parent for a sibling');
+select is((public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.third_task')::uuid, current_setting('p28.token_third')::uuid)->'dependencies'->0->>'key'), 'first', 'Service handoff never includes the sibling or full run');
+select is((public.ai_task_worker_handoff_internal(current_setting('p28.tenant_b')::uuid, current_setting('p28.task_b')::uuid, current_setting('p28.token_b')::uuid)->>'collaboration'), 'false', 'Standalone Worker handoff is still false after claim proof');
+select is((select actor_id from public.ai_activity_log where task_id=current_setting('p28.second_task')::uuid and message like 'Đã nhận bàn giao%' order by id desc limit 1), null::uuid, 'Service handoff is not attributed to a human');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, null) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task')), '42501', null, 'Service handoff refuses a missing claim token');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task'), current_setting('p28.token_third')), '42501', null, 'A sibling claim token cannot be reused for another task');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_b'), current_setting('p28.second_task'), current_setting('p28.token_second')), 'P0002', null, 'Service cannot use Tenant B plus Tenant A task and token');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.task_b'), current_setting('p28.token_b')), 'P0002', null, 'Service cannot use Tenant A plus Tenant B task and token');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(null, %L::uuid, %L::uuid) $$, current_setting('p28.second_task'), current_setting('p28.token_second')), '22023', null, 'Service handoff requires an explicit tenant');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, null, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.token_second')), '22023', null, 'Service handoff requires an explicit task');
+select throws_ok(format($$ select public.ai_task_worker_handoff(%L::uuid) $$, current_setting('p28.second_task')), '42501', null, 'Service role cannot call the human handoff wrapper');
+select ok(not has_function_privilege('authenticated','public.ai_task_worker_handoff_internal(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.ai_task_worker_handoff_internal(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('service_role','app.ai_task_worker_handoff_data(uuid,uuid,uuid)','EXECUTE'), 'Only service role can execute the internal wrapper; shared helper is private');
+
+-- A forged service-role claim from a privileged SQL session is not an internal
+-- PostgreSQL role. The outer role, not current_user inside the definer, is used.
 reset role;
+set local request.jwt.claim.role = 'service_role';
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task'), current_setting('p28.token_second')), '42501', null, 'A spoofed service-role JWT claim without the outer service role is denied');
+set local request.jwt.claim.role = '';
+update public.ai_tasks set lease_expires_at = now() - interval '1 second' where id=current_setting('p28.second_task')::uuid;
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task'), current_setting('p28.token_second')), '40001', null, 'Service handoff refuses an expired lease even with a matching token');
+reset role;
+update public.ai_tasks set lease_expires_at = null where id=current_setting('p28.second_task')::uuid;
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task'), current_setting('p28.token_second')), '40001', null, 'Service handoff refuses a missing lease');
+reset role;
+update public.ai_tasks set lease_expires_at = now() + interval '90 seconds' where id=current_setting('p28.second_task')::uuid;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a5","role":"authenticated"}';
+select is((public.ai_task_worker_authorize(current_setting('p28.second_task')::uuid)->>'tenant_id'), current_setting('p28.tenant_a'), 'An assigner can authorize the Worker for the same tenant without being the creator');
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.second_task'), current_setting('p28.token_second')), '42501', null, 'An authenticated assigner cannot call the internal service RPC even with a valid token');
 select is((public.ai_collaboration_get(current_setting('p28.run')::uuid)->>'can_execute'), 'false', 'Another assigner cannot operate a run created by someone else');
 select throws_ok(
   format($$ select public.ai_task_worker_handoff(%L::uuid) $$, current_setting('p28.second_task')),
@@ -120,9 +169,17 @@ select is(
 select is(
   (public.ai_task_worker_handoff(current_setting('p28.third_task')::uuid)->'dependencies'->0->'result'->>'reply'),
   'first complete', 'Sibling dependent receives the root output directly, without waiting for its sibling');
+select is((select actor_id from public.ai_activity_log where task_id=current_setting('p28.second_task')::uuid and message like 'Đã nhận bàn giao%' order by id desc limit 1), '00000000-0000-0000-0000-0000000002a2'::uuid, 'Human handoff audit remains attributed to the creator');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a3","role":"authenticated"}';
+select is((public.ai_task_worker_handoff(current_setting('p28.second_task')::uuid)->'dependencies'->0->'result'->>'reply'), 'first complete', 'A tenant administrator can still read a run created by someone else');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a4","role":"authenticated"}';
+select throws_ok(format($$ select public.ai_task_worker_handoff(%L::uuid) $$, current_setting('p28.second_task')), '42501', null, 'A viewer without assignment permission cannot read a handoff');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002b1","role":"authenticated"}';
+select throws_ok(format($$ select public.ai_task_worker_handoff(%L::uuid) $$, current_setting('p28.second_task')), 'P0002', null, 'Human handoff cannot cross tenant boundaries');
 reset role;
 set local role service_role;
 select is((public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid, current_setting('p28.second_task')::uuid, current_setting('p28.token_second')::uuid, '{"reply":"second complete"}'::jsonb)->>'succeeded'), 'true', 'Worker completes dependent task two');
+select is((public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.third_task')::uuid, current_setting('p28.token_third')::uuid)->'dependencies'->0->'result'->>'reply'), 'first complete', 'A finished sibling is still excluded from the third task handoff');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
@@ -134,6 +191,50 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
 select is((select status from public.ai_collaboration_runs where id=current_setting('p28.run')::uuid), 'succeeded', 'Run aggregates to succeeded only after all three Agent tasks complete');
+
+-- The 128 KB cap is aggregate, not per parent. Three valid Worker results can
+-- exceed it together; rejection must not corrupt the DAG or the child claim.
+select set_config('p28.limit_tasks', jsonb_build_array(
+  jsonb_build_object('key','one','agent_id',current_setting('p28.agent'),'title','Limit parent one'),
+  jsonb_build_object('key','two','agent_id',current_setting('p28.agent'),'title','Limit parent two'),
+  jsonb_build_object('key','three','agent_id',current_setting('p28.agent'),'title','Limit parent three'),
+  jsonb_build_object('key','child','agent_id',current_setting('p28.agent'),'title','Limit child','depends_on',jsonb_build_array('one','two','three'))
+)::text, true);
+select set_config('p28.limit_run', (public.ai_collaboration_create('Aggregate handoff limit', current_setting('p28.limit_tasks')::jsonb, 'p28-idem-limit', 3)->>'run_id'), true);
+select set_config('p28.limit_parent', (select task_id::text from public.ai_collaboration_tasks where run_id=current_setting('p28.limit_run')::uuid and task_key='one'), true);
+select set_config('p28.limit_child', (select task_id::text from public.ai_collaboration_tasks where run_id=current_setting('p28.limit_run')::uuid and task_key='child'), true);
+select set_config('p28.limit_parents', (select jsonb_agg(task_id order by ordinal)::text from public.ai_collaboration_tasks where run_id=current_setting('p28.limit_run')::uuid and task_key in ('one','two','three')), true);
+reset role;
+set local role service_role;
+set local request.jwt.claims = '{"role":"service_role"}';
+do $$ declare v_task uuid; v_token uuid; begin
+  for v_task in select value::uuid from jsonb_array_elements_text(current_setting('p28.limit_parents')::jsonb) loop
+    v_token := (public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, v_task, 'p28-limit-worker')->>'claim_token')::uuid;
+    if v_token is null or not public.ai_task_worker_start(current_setting('p28.tenant_a')::uuid, v_task, v_token) then raise exception 'Limit fixture could not start parent'; end if;
+    perform public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid, v_task, v_token, jsonb_build_object('reply', repeat('x', 43000)));
+  end loop;
+end $$;
+select set_config('p28.limit_token', (public.ai_task_worker_claim(current_setting('p28.tenant_a')::uuid, current_setting('p28.limit_child')::uuid, 'p28-limit-worker')->>'claim_token'), true);
+select is(public.ai_task_worker_start(current_setting('p28.tenant_a')::uuid, current_setting('p28.limit_child')::uuid, current_setting('p28.limit_token')::uuid)::text, 'true', 'Child can start after all three large parents succeed');
+select ok(pg_column_size(public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.limit_child')::uuid, current_setting('p28.limit_token')::uuid)->'dependencies') between 120000 and 131072, 'Aggregate dependency data below 128 KB is allowed');
+reset role;
+update public.ai_tasks set result=jsonb_build_object('reply', repeat('y', 48000)) where id=current_setting('p28.limit_parent')::uuid;
+select ok((select pg_column_size(result) < 65536 from public.ai_tasks where id=current_setting('p28.limit_parent')::uuid), 'Oversize fixture still respects the 64 KB per-task result limit');
+set local role service_role;
+select throws_ok(format($$ select public.ai_task_worker_handoff_internal(%L::uuid, %L::uuid, %L::uuid) $$, current_setting('p28.tenant_a'), current_setting('p28.limit_child'), current_setting('p28.limit_token')), '22023', null, 'Aggregate dependency results above 128 KB are rejected');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
+select throws_ok(format($$ select public.ai_task_worker_handoff(%L::uuid) $$, current_setting('p28.limit_child')), '22023', null, 'Human handoff also enforces the same 128 KB aggregate limit');
+reset role;
+update public.ai_tasks set result=jsonb_build_object('reply', repeat('x', 43000)) where id=current_setting('p28.limit_parent')::uuid;
+set local role service_role;
+select is(jsonb_array_length(public.ai_task_worker_handoff_internal(current_setting('p28.tenant_a')::uuid, current_setting('p28.limit_child')::uuid, current_setting('p28.limit_token')::uuid)->'dependencies'), 3, 'Handoff recovers without losing the child claim or DAG edges');
+select is((public.ai_task_worker_succeed(current_setting('p28.tenant_a')::uuid, current_setting('p28.limit_child')::uuid, current_setting('p28.limit_token')::uuid, '{"reply":"limit recovered"}'::jsonb)->>'succeeded'), 'true', 'Child can still complete after an oversized handoff is corrected');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000002a2","role":"authenticated"}';
+select is((select status from public.ai_collaboration_runs where id=current_setting('p28.limit_run')::uuid), 'succeeded', 'Aggregate handoff limit does not corrupt run completion');
 
 -- Cycle, unknown dependency, excessive depth, and unauthorized capability are rejected atomically.
 select throws_ok(

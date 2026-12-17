@@ -4839,3 +4839,11 @@ table td.actions { display: table-cell; vertical-align: middle; }
     max-height: min(85dvh, calc(var(--trip-vv-height, 100dvh) - 16px));
   }
 }
+
+
+/* Modal overlay: nền tối nhẹ, không làm mờ nội dung phía sau. Áp dụng đồng nhất mọi kích thước màn hình. */
+html .modal-back {
+  background: rgba(0, 0, 0, .4) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

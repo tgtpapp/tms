@@ -14,6 +14,10 @@ on:
         required: true
         type: boolean
         default: false
+      target_ref:
+        description: "Nhánh cần kiểm thử đầy đủ (tùy chọn)"
+        required: false
+        type: string
 
 # Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:
@@ -37,8 +41,21 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
     steps:
+      - name: Validate requested test ref
+        if: github.event_name == 'workflow_dispatch' && inputs.target_ref != ''
+        env:
+          TARGET_REF: ${{ inputs.target_ref }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ || "$TARGET_REF" == -* ]]; then
+            echo "::error::target_ref không đúng định dạng branch."
+            exit 1
+          fi
+          git check-ref-format --branch "$TARGET_REF"
+
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.target_ref || github.ref }}
           fetch-depth: 0
       - name: Xác định phần có thay đổi
         # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.

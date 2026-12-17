@@ -92,7 +92,7 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 ### 8.1. Cơ chế đã có trong mã nguồn (đã xác minh bằng đọc code)
 
-`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị nút tải lại và không tự gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
+`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không tự gọi `window.location.reload()`. Khi worker mới đã tải đủ, `UpdateAvailableNotice` hiện thông báo không chặn; nút tải lại chỉ bật khi safe-state xác nhận an toàn. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
 
 **Bổ sung lần này (hoàn thiện các lỗ hổng còn lại; các bất biến SW1–SW3/M1–M7 giữ nguyên):**
 

@@ -381,6 +381,7 @@ jobs:
             --pids-limit=512 --memory=6g --cpus=2 \
             --tmpfs /tmp:rw,nosuid,nodev,size=1g \
             -v "$GITHUB_WORKSPACE:/workspace:rw" \
+            -v "$GITHUB_WORKSPACE/.openhands-controller:/workspace/.openhands-controller:ro" \
             -v "$AGENT_TASK_FILE:/task.md:ro" \
             -e OPENHANDS_MODEL -e AGENT_BRANCH -e AGENT_TASK_FILE=/task.md -e HOME=/tmp -e USER=agent -e LOGNAME=agent \
             -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e PAGER=cat -e GIT_PAGER=cat -e GH_PAGER=cat -e TERM=dumb -e CI=1 \

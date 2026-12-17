@@ -1,6 +1,6 @@
 // Điều hành: lọc theo tuyến đường / nhóm tuyến đường (như Vexere), dạng bảng (hàng = tuyến theo chiều, cột = giờ),
 // và danh sách xe chưa điều / đã điều trong ngày.
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from './Modal';
 import { dirName, type Dir } from '../lib/routes';
 import { errMsg, supabase } from '../lib/supabase';
@@ -196,15 +196,51 @@ export function useTripSeats(trips: BTrip[], enabled = true) {
 }
 
 /** Dạng bảng: hàng = tuyến theo chiều, cột = giờ; ô = biển số | lái xe | vé đã bán / số ghế */
+const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicle, driverId, driverName, sold, capacity, highlight, canEdit, onOpen, onHover }: {
+  trip: BTrip; route?: BRoute; direction: Dir; vehicle?: BVeh; driverId: string | null; driverName: string;
+  sold: number; capacity?: number; highlight: boolean; canEdit: boolean;
+  onOpen: (trip: BTrip) => void; onHover: (staffId: string | null) => void;
+}) {
+  const ok = trip.status === 'mo' && !!vehicle && !!driverId;
+  return (
+    <button type="button" className={['dh-cell', trip.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu', highlight ? 'dh-cung' : ''].join(' ')}
+      aria-label={`Chuyến ${hhmm(trip.depart_at)} ${dirName(route, direction)}`} data-trip={trip.id}
+      disabled={!canEdit || (trip.status !== 'mo' && trip.status !== 'huy')} onClick={() => onOpen(trip)}>
+      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}</span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
+      <span className="dh-pl">{vehicle ? vehicle.plate : '—'}</span>
+      <span className="dh-who" onMouseEnter={() => onHover(driverId)} onMouseLeave={() => onHover(null)}>{driverName || '—'}</span>
+    </button>
+  );
+});
+
+/** Bảng điều hành: index dữ liệu theo ID/ô giờ; component ô memo để chỉ vẽ lại chuyến có dữ liệu đổi. */
 export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
   const { routes, trips, crew, vehicles, staff, onOpen } = props;
   const { sold, cap } = useTripSeats(trips);
-  // Rê chuột vào tên lái xe: các chuyến cùng lái xe đó được tô nổi bật
   const [hoverStaff, setHoverStaff] = useState<string | null>(null);
-  const rowsKeys = [...new Set(trips.map((t) => `${t.route_id}|${t.direction}`))]
+  const onHoverStaff = useCallback((id: string | null) => setHoverStaff(id), []);
+  const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v] as const)), [vehicles]);
+  const staffById = useMemo(() => new Map(staff.map((v) => [v.id, v] as const)), [staff]);
+  const driverByTrip = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of crew) if (c.active && c.role === 'lai_xe_1') map.set(c.trip_id, c.staff_id);
+    return map;
+  }, [crew]);
+  const rowsKeys = useMemo(() => [...new Set(trips.map((t) => `${t.route_id}|${t.direction}`))]
     .map((k) => { const [id, d] = k.split('|'); const r = routes.find((x) => x.id === id); return { k, r, d: d as Dir }; })
-    .sort((a, b) => byPair(a.r?.name ?? '', a.d, b.r?.name ?? '', b.d));
-  const hours = [...new Set(trips.map((t) => hhmm(t.depart_at).slice(0, 2)))].sort();
+    .sort((a, b) => byPair(a.r?.name ?? '', a.d, b.r?.name ?? '', b.d)), [trips, routes]);
+  const hours = useMemo(() => [...new Set(trips.map((t) => hhmm(t.depart_at).slice(0, 2)))].sort(), [trips]);
+  const cells = useMemo(() => {
+    const map = new Map<string, BTrip[]>();
+    for (const trip of trips) {
+      const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at).slice(0, 2)}`;
+      const list = map.get(key) ?? [];
+      list.push(trip);
+      map.set(key, list);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.depart_at.localeCompare(b.depart_at));
+    return map;
+  }, [trips]);
   if (!trips.length) return <p className="muted">Không có chuyến.</p>;
   return (
     <div className="table-wrap dh-grid-wrap">
@@ -215,26 +251,18 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
             <tr key={k}>
               <th title={dirName(r, d)}>{short(r, d)}<small>{dirName(r, d)}</small></th>
               {hours.map((h) => {
-                const cell = trips.filter((t) => `${t.route_id}|${t.direction}` === k && hhmm(t.depart_at).slice(0, 2) === h)
-                  .sort((a, b) => a.depart_at.localeCompare(b.depart_at));
+                const cell = cells.get(`${k}|${h}`) ?? [];
                 return (
                   <td key={h}>
                     {cell.map((t) => {
-                      const v = vehicles.find((x) => x.id === t.vehicle_id);
-                      const d1 = crew.find((c) => c.trip_id === t.id && c.role === 'lai_xe_1' && c.active);
-                      const sid = d1?.staff_id ?? null;
-                      const who = sid ? staff.find((s) => s.id === sid)?.full_name ?? '' : '';
-                      const ok = t.status === 'mo' && !!v && !!d1;
-                      const c = t.vehicle_type_id ? cap[t.vehicle_type_id] : undefined;
-                      const cung = !!hoverStaff && sid === hoverStaff;
-                      return (
-                        <button key={t.id} type="button" className={['dh-cell', t.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu', cung ? 'dh-cung' : ''].join(' ')}
-                                aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} data-trip={t.id} disabled={!props.canEdit || (t.status !== 'mo' && t.status !== 'huy')} onClick={() => onOpen(t)}>
-                          <span className="dh-top"><span className="dh-t">{hhmm(t.depart_at)}</span><span className="dh-ve"><b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span></span>
-                          <span className="dh-pl">{v ? v.plate : '—'}</span>
-                          <span className="dh-who" onMouseEnter={() => setHoverStaff(sid)} onMouseLeave={() => setHoverStaff(null)}>{who || '—'}</span>
-                        </button>
-                      );
+                      const vehicle = t.vehicle_id ? vehicleById.get(t.vehicle_id) : undefined;
+                      const driverId = driverByTrip.get(t.id) ?? null;
+                      const driverName = driverId ? staffById.get(driverId)?.full_name ?? '' : '';
+                      return <GridTripCell key={t.id} trip={t} route={r} direction={d} vehicle={vehicle}
+                        driverId={driverId} driverName={driverName} sold={sold[t.id] ?? 0}
+                        capacity={t.vehicle_type_id ? cap[t.vehicle_type_id] : undefined}
+                        highlight={!!hoverStaff && driverId === hoverStaff} canEdit={props.canEdit}
+                        onOpen={onOpen} onHover={onHoverStaff} />;
                     })}
                   </td>
                 );

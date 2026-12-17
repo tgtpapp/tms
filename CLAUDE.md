@@ -187,3 +187,12 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không cấp bypass actor cho AI chỉ để đạt mục tiêu ghi tài liệu trực tiếp, vì bypass Ruleset có thể cho phép bỏ qua bảo vệ đối với cả code và các thay đổi nguy hiểm khác.
 - Nếu sau này GitHub cung cấp cơ chế giới hạn quyền ghi trực tiếp theo đường dẫn một cách có thể kiểm chứng, chỉ được áp dụng cho đúng danh sách tài liệu nêu trên, giữ nguyên toàn bộ bảo vệ cho code và Production; phải kiểm thử bằng cả trường hợp tài liệu hợp lệ lẫn code bị từ chối.
 - Mọi cập nhật tài liệu phải không làm thay đổi code, dữ liệu, quyền, cấu hình triển khai hoặc kích hoạt Production.
+
+## 13. Prompt ngắn, thực thi sâu (bắt buộc)
+
+- Prompt giao việc mặc định chỉ 1–3 câu, nêu mục tiêu và PR/module liên quan; không lặp lại các quy tắc đã có trong file này.
+- Dù prompt ngắn, AI phải tự đọc sâu code và luồng phụ thuộc, xác định nguyên nhân gốc, triển khai hoàn chỉnh trong phạm vi, kiểm thử phù hợp, tự sửa lỗi và kiểm tra hồi quy.
+- Không dừng ở kế hoạch, phân tích, tài liệu, UI mẫu hoặc mock khi yêu cầu là chức năng thật. Không bỏ sót backend, database/RPC, quyền, tenant isolation, tích hợp và giao diện nếu chúng thuộc luồng công việc.
+- Chỉ hỏi khi thiếu thông tin/quyền thiết yếu hoặc có rủi ro cần chủ đầu tư quyết định; nếu không, chủ động làm đến giới hạn có thể nghiệm thu.
+- Chỉ báo hoàn tất bằng bằng chứng: commit SHA, phần đã làm, test/CI thực tế và blocker còn lại. Không bịa kết quả.
+- Mẫu giao việc: “Tiếp tục [PR/module], hoàn thiện [mục tiêu] trong code thật; tự điều tra, sửa sâu đến nguyên nhân gốc, kiểm thử và sửa hết lỗi trong phạm vi. Tuân thủ CLAUDE.md; không tạo PR/nhánh trùng, không mock hoặc dừng ở tài liệu; báo commit, test và blocker.”

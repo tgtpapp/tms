@@ -168,7 +168,9 @@ jobs:
             fi
           fi
       - name: Report which files were actually reviewed
-        run: python3 .github/scripts/gemini_pr_review.py review-status --output .gemini/review
+        env:
+          CHUNK: ${{ matrix.chunk }}
+        run: python3 .github/scripts/gemini_pr_review.py review-status --output .gemini/review --chunk "$CHUNK"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

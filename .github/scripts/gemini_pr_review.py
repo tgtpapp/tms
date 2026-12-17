@@ -669,12 +669,17 @@ def review_status(args):
     """Báo cáo trạng thái rà soát theo từng chunk: file nào ĐÃ rà, chunk nào bị chặn/chưa rà.
 
     Dùng để xác nhận bằng chứng "đúng danh sách file thực sự đã rà" mà không cần
-    chạy lại mô hình: đọc thẳng các tệp kết quả đã ghi."""
+    chạy lại mô hình: đọc thẳng các tệp kết quả đã ghi.
+    --chunk giới hạn phạm vi báo cáo cho đúng chunk của job đang chạy (tránh
+    báo "0/4" trong khi job này chỉ phụ trách 1 chunk)."""
     root = Path(args.output)
     meta = load(root / 'manifest.json')
+    only = chunk_key(getattr(args, 'chunk', None))
+    chunks = [chunk for chunk in meta['chunks'] if only is None or chunk_key(chunk['id']) == only]
+    scope_files = {path for chunk in chunks for path in chunk['files']}
     rows = []
     reviewed_files = set()
-    for chunk in meta['chunks']:
+    for chunk in chunks:
         path = root / f"result-{chunk['id']}.json"
         if not path.exists():
             rows.append({'chunk': chunk['id'], 'kind': chunk['kind'], 'status': 'missing', 'expected_files': chunk['files'], 'reviewed_files': []})
@@ -687,12 +692,12 @@ def review_status(args):
         rows.append({'chunk': chunk['id'], 'kind': chunk['kind'], 'status': 'reviewed' if matched else 'mismatched', 'expected_files': chunk['files'], 'reviewed_files': data['reviewed_files'], 'findings': len(data.get('findings', []))})
         if matched:
             reviewed_files.update(data['reviewed_files'])
-    report = {'head': meta['head_sha'], 'chunks': rows, 'reviewed_files': sorted(reviewed_files), 'files_not_reviewed': sorted(set(meta['files']) - reviewed_files)}
+    report = {'head': meta['head_sha'], 'scope': 'chunk' if only else 'all', 'chunks': rows, 'reviewed_files': sorted(reviewed_files), 'files_not_reviewed': sorted(scope_files - reviewed_files)}
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if args.output_json:
+    if getattr(args, 'output_json', None):
         write(Path(args.output_json), json.dumps(report, ensure_ascii=False, indent=2))
     reviewed_chunks = [row for row in rows if row['status'] == 'reviewed']
-    print(f'::notice::Đã rà thực chất {len(reviewed_chunks)}/{len(rows)} chunk; file đã rà: {len(reviewed_files)}/{len(meta["files"])}.')
+    print(f'::notice::Đã rà thực chất {len(reviewed_chunks)}/{len(rows)} chunk trong phạm vi này; file đã rà: {len(reviewed_files)}/{len(scope_files)}.')
     return report
 
 
@@ -739,7 +744,7 @@ def main():
     p = sub.add_parser('validate'); p.add_argument('--response', required=True); p.add_argument('--output', required=True); p.add_argument('--chunk', required=True); p.add_argument('--result', required=True); p.add_argument('--on-fail-unavailable', dest='on_fail_unavailable', default=None); p.add_argument('--stderr-log', dest='stderr_log', default=None); p.set_defaults(fn=validate)
     p = sub.add_parser('diagnose'); p.add_argument('--stderr', required=True); p.set_defaults(fn=lambda args: print('::notice::Gemini stderr diagnostics: ' + json.dumps(error_diagnostics(Path(args.stderr).read_text(encoding='utf-8') if Path(args.stderr).exists() else ''), separators=(',', ':'))))
     p = sub.add_parser('aggregate'); p.add_argument('--output', required=True); p.set_defaults(fn=aggregate)
-    p = sub.add_parser('review-status'); p.add_argument('--output', required=True); p.add_argument('--json'); p.set_defaults(fn=review_status)
+    p = sub.add_parser('review-status'); p.add_argument('--output', required=True); p.add_argument('--json'); p.add_argument('--chunk'); p.set_defaults(fn=review_status)
     p = sub.add_parser('post'); p.add_argument('--repo', required=True); p.add_argument('--pr', required=True); p.add_argument('--summary', required=True); p.set_defaults(fn=post)
     args = parser.parse_args()
     if not hasattr(args, 'output_json'):

@@ -247,10 +247,22 @@ class GeminiReviewTests(unittest.TestCase):
                                                           'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a.ts']}, {'id': '002', 'kind': 'diff', 'files': ['b.ts']}]}))
             (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a.ts'], 'findings': [], 'notes': []}))
             (root / 'result-002.json').write_text(json.dumps({'chunk': '002', 'status': 'blocked', 'reviewed_files': [], 'findings': [], 'notes': [], 'reason': 'quota'}))
-            report = review.review_status(type('Args', (), {'output': str(root), 'output_json': None}))
+            report = review.review_status(type('Args', (), {'output': str(root), 'output_json': None, 'chunk': None}))
             self.assertEqual(report['reviewed_files'], ['a.ts'])
             self.assertEqual(report['files_not_reviewed'], ['b.ts'])
             self.assertEqual([row['status'] for row in report['chunks']], ['reviewed', 'blocked'])
+
+    def test_review_status_chunk_scope_reports_only_that_chunk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'head_sha': 'abc', 'files': ['a.ts', 'b.ts'],
+                                                          'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a.ts']}, {'id': '002', 'kind': 'diff', 'files': ['b.ts']}]}))
+            (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a.ts'], 'findings': [], 'notes': []}))
+            report = review.review_status(type('Args', (), {'output': str(root), 'output_json': None, 'chunk': '001'}))
+            self.assertEqual(report['scope'], 'chunk')
+            self.assertEqual(len(report['chunks']), 1)
+            self.assertEqual(report['reviewed_files'], ['a.ts'])
+            self.assertEqual(report['files_not_reviewed'], [])
 
     def test_aggregate_accepts_unavailable_chunks_and_reports_them(self):
         with tempfile.TemporaryDirectory() as directory:

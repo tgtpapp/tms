@@ -505,7 +505,12 @@ def error_diagnostics(text):
     limits = [name for name, pattern in {'per_day': r'per\s*day|daily|requests per day', 'per_minute': r'per\s*minute|rpm|requests per minute', 'tokens_per_minute': r'tokens per minute|tpm'}.items() if re.search(pattern, value, re.I)]
     models = sorted({item.lower() for item in re.findall(r'\bmodel["\s:=]+(gemini[-a-z0-9._]+)', value, re.I)})
     quota_limits = sorted({int(item) for item in re.findall(r'\blimit["\s:=]+(\d+)\b', value, re.I)})
-    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)], 'retry_seconds': retry_seconds, 'limits': limits, 'models': models, 'quota_limits': quota_limits}
+    pairs = set()
+    for match in re.finditer(r'\blimit["\s:=]+(\d+)\b[^\n,;]{0,80}[,;]\s*(?:model|["\\]+model)["\s:=]+(gemini[-a-z0-9._]+)', value, re.I):
+        pairs.add((match.group(2).lower(), int(match.group(1))))
+    for match in re.finditer(r'\bmodel["\s:=]+(gemini[-a-z0-9._]+)[^\n,;]{0,80}[,;]\s*(?:limit|["\\]+limit)["\s:=]+(\d+)\b', value, re.I):
+        pairs.add((match.group(1).lower(), int(match.group(2))))
+    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)], 'retry_seconds': retry_seconds, 'limits': limits, 'models': models, 'quota_limits': quota_limits, 'quota_pairs': [{'model': model, 'limit': limit} for model, limit in sorted(pairs)]}
 
 
 def main():

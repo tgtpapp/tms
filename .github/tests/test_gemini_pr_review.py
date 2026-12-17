@@ -81,14 +81,15 @@ class GeminiReviewTests(unittest.TestCase):
     def test_error_diagnostics_classify_without_echoing_stderr(self):
         value = 'private raw output: 429 RESOURCE_EXHAUSTED; quota exceeded; API key x-secret'
         data = review.error_diagnostics(value)
-        self.assertEqual(data, {'length': len(value), 'categories': ['authentication', 'quota'], 'retry_seconds': None, 'limits': [], 'models': [], 'quota_limits': []})
+        self.assertEqual(data, {'length': len(value), 'categories': ['authentication', 'quota'], 'retry_seconds': None, 'limits': [], 'models': [], 'quota_limits': [], 'quota_pairs': []})
         self.assertNotIn('private', json.dumps(data))
-        self.assertEqual(review.error_diagnostics(''), {'length': 0, 'categories': [], 'retry_seconds': None, 'limits': [], 'models': [], 'quota_limits': []})
+        self.assertEqual(review.error_diagnostics(''), {'length': 0, 'categories': [], 'retry_seconds': None, 'limits': [], 'models': [], 'quota_limits': [], 'quota_pairs': []})
         self.assertEqual(review.error_diagnostics('Please retry in 12.5s; requests per minute quota')['retry_seconds'], 12)
         self.assertEqual(review.error_diagnostics('retryDelay: "25s"; requests per day')['limits'], ['per_day'])
         quota = review.error_diagnostics('Quota exceeded, limit: 0, model: gemini-3.1-pro-preview; private data')
         self.assertEqual(quota['models'], ['gemini-3.1-pro-preview'])
         self.assertEqual(quota['quota_limits'], [0])
+        self.assertEqual(quota['quota_pairs'], [{'model': 'gemini-3.1-pro-preview', 'limit': 0}])
         self.assertNotIn('private', json.dumps(quota))
 
     def test_secret_output_is_rejected(self):

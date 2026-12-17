@@ -3575,12 +3575,14 @@ html[data-mode='dark'] .modal-back > .modal.modal :is(input, select, textarea, .
 html[data-mode='dark'] .modal-back > .modal.modal .plist th { background: #16213a !important; }
 
 /* ===== 14b. Popup in ấn (In niêm yết trên xe / In hướng dẫn GSHT / Hồ sơ kê khai giá): fit-content =====
-   Dialog co theo nội dung (width: fit-content), cao tối đa 90% khung nhìn (90vh/90dvh), bố cục flex cột: tiêu đề
-   cố định, thân giữa tự cuộn (overflow-y-auto của .modal-body), chân thao tác dính đáy — header/footer nút bấm
-   luôn dễ bấm trên mobile, tablet và desktop. Mobile: max-width 95vw; tablet/desktop (sm ≥640px): max-width 90vw
-   để không bị khoảng trắng thừa hai bên. Không động vào dữ liệu hay mẫu in. */
+   Dialog co theo nội dung (width: fit-content, height: fit-content), cao tối đa 90% khung nhìn (90vh/90dvh)
+   chỉ làm ceiling — không có min-height / h-full / h-screen c đẩy khung bung ra. Nội dung dài thì phần thân
+   (.modal-body) tự cuộn (overflow-y-auto); nội dung ngắn thì khung popup dừng ngay dưới nút thao tác, không còn
+   mảng trắng ở đáy. Mobile: max-width 95vw; tablet/desktop (sm ≥640px): max-width 90vw, giới hạn thêm 1100px
+   trên desktop để khít màn hình. Chân thao tác không dính đáy — nút nằm sát ngay bên dưới danh sách xe. */
 html .modal-back > .modal.modal.pv-dlg {
   width: fit-content;
+  height: fit-content;
   max-width: 95vw;
   max-height: 90vh;
   max-height: 90dvh;
@@ -3588,24 +3590,28 @@ html .modal-back > .modal.modal.pv-dlg {
 @media (min-width: 640px) {
   html .modal-back > .modal.modal.pv-dlg { max-width: 90vw; }
 }
+@media (min-width: 1024px) {
+  html .modal-back > .modal.modal.pv-dlg { max-width: min(90vw, 1100px); }
+}
 @media (max-width: 639.98px) {
   html .modal-back > .modal.modal.pv-dlg .modal-head { padding: 12px 16px; }
   html .modal-back > .modal.modal.pv-dlg .modal-body { padding: 16px; }
 }
-/* Chân thao tác dính đáy khung cuộn (position sticky trong .modal-body): nội dung dài cuộn lên vẫn luôn thấy nút */
+/* Phần thân cuộn khi nội dung dài, không co giãn (flex-grow: 0) đẩy khoảng trống xuống đáy khi nội dung ngắn */
+html .modal-back > .modal.modal.pv-dlg .modal-body {
+  flex: 0 1 auto;
+}
+/* Nút thao tác (Xem & in / tải lên) nằm sát ngay bên dưới danh sách xe, không dính đáy khung cuộn */
 html .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) {
-  position: sticky;
-  bottom: 0;
+  position: static;
+  bottom: auto;
   z-index: 1;
-  margin: 10px -20px 0;
-  padding: 10px 20px 2px;
-  background: #fff;
-  box-shadow: 0 -14px 18px -14px rgba(15, 23, 42, .3);
+  margin: 12px 0 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
-html[data-mode='dark'] .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) { background: #111a2e; }
-@media (max-width: 639.98px) {
-  html .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) { margin: 10px -16px 0; padding: 10px 16px 2px; }
-}
+html[data-mode='dark'] .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) { background: inherit; }
 
 /* ===== 16. Khung Hỏi AI: nền đặc, không nhìn xuyên qua nội dung phía sau, và dòng trạng thái máy văn phòng.
    Trước đây khung để trắng 96% + kính mờ nên chữ của màn Điều hành lọt qua, khó đọc. Nay nền đặc cho mọi giao diện. ===== */

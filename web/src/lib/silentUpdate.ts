@@ -1,4 +1,4 @@
-import { setUpdateWaiting, snapshot, subscribeSafeState } from './safeActivity.ts';
+import { setUpdateWaiting, subscribeSafeState } from './safeActivity.ts';
 
 /** Announce a fully installed waiting worker; the UI alone decides when a reload is safe. */
 export function watchServiceWorker(reg: ServiceWorkerRegistration) {

@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test';
+
+test('update notice explains closing every TMS tab instead of offering an unsafe reload', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    sessionStorage.removeItem('tms.update_notice_dismissed_build');
+    localStorage.setItem('tms.update_ready_build', 'e2e-build');
+    document.dispatchEvent(new CustomEvent('tms-update-ready', {
+      detail: { build: 'e2e-build' },
+    }));
+  });
+
+  const notice = page.locator('.tms-update-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('đóng tất cả tab TMS đang mở rồi mở lại TMS');
+  await expect(notice).toContainText('trình duyệt sẽ tiếp tục giữ phiên bản cũ');
+  await expect(notice.getByRole('button', { name: 'Cập nhật ngay' })).toHaveCount(0);
+  await expect(notice.getByRole('button', { name: 'Để sau' })).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Để sau' }).click();
+  await expect(notice).toHaveCount(0);
+});

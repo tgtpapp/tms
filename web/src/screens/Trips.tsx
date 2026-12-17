@@ -495,7 +495,7 @@ const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'd
 
 const TripListCell = memo(function TripListCell({ trip, label, state, vehicle, driverName, sold, cap, tappable, onOpen }: {
   trip: Trip; label: string; state: string; vehicle?: Vehicle; driverName: string; sold: number; cap?: number;
-  tappable: boolean; onOpen: (trip: Trip, element?: HTMLButtonElement) => void;
+  tappable: boolean; onOpen: (trip: { id: string }, element?: HTMLButtonElement) => void;
 }) {
   return (
     <button type="button" className={`rc-cell ${state}`} disabled={!tappable}
@@ -546,7 +546,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   // Popup này chứa sẵn panel xếp xe + bộ chọn xe / lái xe mở ngay tại chỗ — không mở thêm lớp popup nào.
   const [tripMenu, setTripMenu] = useState<string | null>(null);
   const closeTripMenu = () => setTripMenu(null);
-  const openTrip = useCallback((trip: Trip, element?: HTMLButtonElement) => {
+  const openTrip = useCallback((trip: { id: string }, element?: HTMLButtonElement) => {
     const target = element ?? document.querySelector<HTMLButtonElement>(`[data-trip="${trip.id}"]`);
     if (target) revealEdit(target);
     setTripMenu(trip.id);

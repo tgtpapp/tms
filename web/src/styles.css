@@ -2458,7 +2458,7 @@ body.has-music-big .content { padding-bottom: 270px; }
 @media screen {
   .lenh-overlay.paper-top { display: flex; flex-direction: column; align-items: center; overflow: hidden; padding: 10px 12px; }
   .lenh-overlay.paper-top > .lenh-bar { position: static; top: auto; flex: 0 0 auto; width: min(1100px, 96vw); max-width: 100%; }
-  .lenh-overlay.paper-top > .print-stack { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .lenh-overlay.paper-top > .print-stack { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: auto; }
 }
 @media screen and (max-width: 600px) {
   .lenh-overlay.paper-top { padding: 0; }
@@ -3574,21 +3574,23 @@ html[data-mode='dark'] .modal-back > .modal.modal { background: #111a2e !importa
 html[data-mode='dark'] .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) { background: #111a2e !important; }
 html[data-mode='dark'] .modal-back > .modal.modal .plist th { background: #16213a !important; }
 
-/* ===== 14b. Popup in ấn (In niêm yết trên xe / In hướng dẫn GSHT / Hồ sơ kê khai giá): auto-fit + responsive 3 tầng =====
-   Cao tự co giãn theo nội dung (h-auto) và giới hạn tối đa 90% khung nhìn (90dvh) — không thừa khoảng trống, không tràn
-   màn hình; tiêu đề cố định, thân giữa tự cuộn (khối 14 + base), chân thao tác (nút In / tải lên) dính đáy phần cuộn luôn thấy.
-   Mobile <640px: rộng 95vw, padding p-4, nút không bị thanh trình duyệt dưới che (căn giữa + đơn vị dvh).
-   Tablet 640–1023px: chiều rộng vừa phải max-w-xl (576px), căn giữa màn hình. Desktop ≥1024px: max-w-3xl (768px) — ôm sát nội dung. */
+/* ===== 14b. Popup in ấn (In niêm yết trên xe / In hướng dẫn GSHT / Hồ sơ kê khai giá): fit-content =====
+   Dialog co theo nội dung (width: fit-content), cao tối đa 90% khung nhìn (90vh/90dvh), bố cục flex cột: tiêu đề
+   cố định, thân giữa tự cuộn (overflow-y-auto của .modal-body), chân thao tác dính đáy — header/footer nút bấm
+   luôn dễ bấm trên mobile, tablet và desktop. Mobile: max-width 95vw; tablet/desktop (sm ≥640px): max-width 90vw
+   để không bị khoảng trắng thừa hai bên. Không động vào dữ liệu hay mẫu in. */
+html .modal-back > .modal.modal.pv-dlg {
+  width: fit-content;
+  max-width: 95vw;
+  max-height: 90vh;
+  max-height: 90dvh;
+}
+@media (min-width: 640px) {
+  html .modal-back > .modal.modal.pv-dlg { max-width: 90vw; }
+}
 @media (max-width: 639.98px) {
-  html .modal-back > .modal.modal.pv-dlg { width: 95vw; max-width: 95vw; }
   html .modal-back > .modal.modal.pv-dlg .modal-head { padding: 12px 16px; }
   html .modal-back > .modal.modal.pv-dlg .modal-body { padding: 16px; }
-}
-@media (min-width: 640px) and (max-width: 1023.98px) {
-  html .modal-back > .modal.modal.pv-dlg { max-width: 576px; }
-}
-@media (min-width: 1024px) {
-  html .modal-back > .modal.modal.pv-dlg { max-width: 768px; }
 }
 /* Chân thao tác dính đáy khung cuộn (position sticky trong .modal-body): nội dung dài cuộn lên vẫn luôn thấy nút */
 html .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) {

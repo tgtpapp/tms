@@ -6,7 +6,7 @@
 
 import { supabase } from './supabase';
 import {
-  TBL, RPC, toFailure, buildProbe, buildRpcProbe, REQUIRED_TABLES, REQUIRED_RPCS,
+  TBL, RPC, toFailure, buildProbe, buildRpcProbe, classifyWorkerFailure, REQUIRED_TABLES, REQUIRED_RPCS,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
@@ -64,7 +64,7 @@ export const realDeps: WorkforceDeps = {
 
 export async function listAgents(): Promise<WorkforceResult<AiAgent[]>> {
   const { data, error } = await supabase.from(TBL.agents)
-    .select('id, code, name, role, expertise, description, status, scope, created_at, updated_at')
+    .select('id, code, name, role, expertise, description, status, scope, capabilities, template_code, revoked_at, revoked_reason, created_at, updated_at')
     .order('name', { ascending: true });
   if (error) return toFailure(error, 'danh mục nhân viên AI');
   return { ok: true, data: (data ?? []) as AiAgent[] };
@@ -151,7 +151,7 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
   const { data, error } = await supabase.functions.invoke('ai-task-worker', {
     body: { task_id: taskId },
   });
-  if (error) return toFailure(error, 'thực thi nhiệm vụ AI');
+  if (error) return await workerInvokeFailure(error);
   if (!data || data.ok !== true || typeof data.task_id !== 'string') {
     return {
       ok: false,
@@ -165,6 +165,69 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
       task_id: data.task_id,
       result: data.result,
       approval_id: typeof data.approval_id === 'string' ? data.approval_id : null,
+    },
+  };
+}
+
+/**
+ * Đọc thân phản hồi lỗi của Edge Function (JSON `{ error }` hoặc `{ ok:false, state, reason }`)
+ * rồi phân loại cho đúng nguyên nhân. supabase-js chỉ trả câu "non-2xx status code" chung chung;
+ * nếu dừng ở đó thì người vận hành sẽ không phân biệt được hết quota, chưa kết nối Gemini,
+ * nhiệm vụ đang chờ thử lại hay thiếu quyền.
+ */
+async function workerInvokeFailure(error: unknown): Promise<WorkforceResult<never>> {
+  const ctx = (error as { context?: { status?: number; json?: () => Promise<unknown> } } | null)?.context;
+  let body: unknown = null;
+  if (ctx && typeof ctx.json === 'function') {
+    try { body = await ctx.json(); } catch { body = null; }
+  }
+  const failure = classifyWorkerFailure({
+    name: (error as { name?: string } | null)?.name ?? null,
+    message: (error as { message?: string } | null)?.message ?? null,
+    status: typeof ctx?.status === 'number' ? ctx.status : null,
+    body,
+  });
+  return { ok: false, code: failure.code, message: failure.message };
+}
+
+/** Thu hồi quyền nhân viên AI (dừng agent, ghi dấu, hủy nhiệm vụ dở) — server kiểm quyền và ghi nhật ký. */
+export async function revokeAgent(agentId: string, reason: string): Promise<WorkforceResult<null>> {
+  const trimmed = reason.trim();
+  if (trimmed.length < 3) return { ok: false, code: 'invalid', message: 'Ghi lý do thu hồi (ít nhất 3 ký tự).' };
+  const { error } = await supabase.rpc(RPC.revokeAgent, { p_agent: agentId, p_reason: trimmed });
+  if (error) return toFailure(error, 'thu hồi quyền nhân viên AI');
+  return { ok: true, data: null };
+}
+
+/** Gỡ thu hồi quyền — agent về `tam_dung`, chờ người có quyền kích hoạt lại. */
+export async function restoreAgent(agentId: string): Promise<WorkforceResult<null>> {
+  const { error } = await supabase.rpc(RPC.restoreAgent, { p_agent: agentId, p_capabilities: null });
+  if (error) return toFailure(error, 'khôi phục nhân viên AI');
+  return { ok: true, data: null };
+}
+
+// ---------------------------------------------------------------- Trạng thái kết nối AI của nhà xe
+// `tenant_gemini_connection('status')` chỉ trả đã kết nối + tên model; KHÔNG trả khóa.
+// Quyền xem: ai.use hoặc settings.edit — server kiểm, lớp này chỉ phân loại lỗi.
+
+export type AiConnectionStatus = {
+  connected: boolean;
+  /** Tên model Gemini nhà xe đang cấu hình (chỉ khi connected) */
+  model: string | null;
+  connected_at: string | null;
+};
+
+export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnectionStatus>> {
+  const { data, error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'status' });
+  if (error) return toFailure(error, 'trạng thái kết nối AI của nhà xe');
+  const row = data as { connected?: unknown; model?: unknown; connected_at?: unknown } | null;
+  const connected = row?.connected === true;
+  return {
+    ok: true,
+    data: {
+      connected,
+      model: connected && typeof row?.model === 'string' && row.model ? row.model : null,
+      connected_at: connected && typeof row?.connected_at === 'string' ? row.connected_at : null,
     },
   };
 }

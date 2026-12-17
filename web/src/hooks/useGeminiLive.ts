@@ -6,6 +6,7 @@
 // - Gọi công cụ nghiệp vụ qua utils/aiTransportTools (chỉ đọc chạy ngay; thao tác ghi dữ liệu chờ người dùng Xác nhận).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { decodeWsFrame } from '../lib/wsFrame';
 import {
   isConfirmTool,
   prepareAction,
@@ -25,7 +26,10 @@ const PLAY_RATE = 24000;
 const SEND_INTERVAL_MS = 120;        // gom mic thành gói ~120ms
 const KEEPALIVE_MS = 20_000;         // giữ phiên khi tắt mic (gửi im lặng)
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000];
-const BARGE_IN_RMS = 0.035;          // ngưỡng năng lượng mic coi như người dùng cất tiếng
+const BARGE_IN_RMS = 0.06;           // ngưỡng năng lượng mic coi như người dùng cất tiếng — chỉ tiếng RÕ mới cắt lời AI
+const BARGE_IN_SUSTAIN_MS = 250;     // phải duy trì trên ngưỡng liên tục250ms mới cắt — chớp nhiễu không cắt nữa
+const VOICE_GATE_RMS = 0.02;         // lọc nhiễu: dưới ngưỡng này thay bằng số0 (im lặng kỹ thuật) trước khi gửi lên
+const VOICE_GATE_HANG_MS = 400;      // giữ gửi thêm400ms sau tiếng nói cuối để không cắt cụm từ
 
 export type LiveStatus = 'off' | 'connecting' | 'listening' | 'observing' | 'working' | 'speaking';
 
@@ -125,6 +129,8 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   const resamplerRef = useRef<Resampler16k | null>(null);
   const micBufRef = useRef<number[]>([]);
   const micRmsRef = useRef(0);
+  const lastVoiceAtRef = useRef(0);   // mốc lần cuối mic thấy tiếng đủ rõ (noise gate)
+  const bargeAtRef = useRef(0);       // mốc tiếng đủ rõ liên tục để quyết định cắt lời AI
 
   // Phát lời AI
   const playCtxRef = useRef<AudioContext | null>(null);
@@ -318,16 +324,30 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         if (!chunk?.length) return;
         let sum = 0;
         for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
-        micRmsRef.current = Math.sqrt(sum / chunk.length);
-        // Barge-in cục bộ: người dùng cất tiếng → dừng phát lời AI ngay, không chờ máy chủ.
-        if (!mutedRef.current && micRmsRef.current > BARGE_IN_RMS && (generatingRef.current || playingRef.current > 0)) {
-          clearPlayback();
-          closeOpenLines();
-          settleStatus();
-        }
+        const rms = Math.sqrt(sum / chunk.length);
+        micRmsRef.current = rms;
+        const now = performance.now();
+        // Barge-in cục bộ: chỉ cắt lời AI khi tiếng RÕ và DUY TRÌ liên tục BARGE_IN_SUSTAIN_MS —
+        // tiếng ồn chớp (ti vi, va đập) không còn cắt giữa câu nữa.
+        if (!mutedRef.current && (generatingRef.current || playingRef.current > 0)) {
+          if (rms > BARGE_IN_RMS) {
+            if (bargeAtRef.current === 0) bargeAtRef.current = now;
+            else if (now - bargeAtRef.current >= BARGE_IN_SUSTAIN_MS) {
+              bargeAtRef.current = 0;
+              clearPlayback();
+              closeOpenLines();
+              settleStatus();
+            }
+          } else bargeAtRef.current = 0;
+        } else bargeAtRef.current = 0;
         if (mutedRef.current) return;
+        // Lọc nhiễu (noise gate): âm nhỏ hơn VOICE_GATE_RMS bị thay bằng SỐ0 (im lặng kỹ thuật)
+        // nhưng vẫn bơm đều vào luồng — máy chủ chỉ "nghe" tiếng nói thật, hết tự thoại với nhiễu
+        // (nguyên nhân "mở lên tự hỏi tự trả lời" khi môi trường ồn).
+        if (rms >= VOICE_GATE_RMS) lastVoiceAtRef.current = now;
+        const voiced = now - lastVoiceAtRef.current <= VOICE_GATE_HANG_MS;
         const pcm16 = resamplerRef.current!.push(chunk);
-        for (let i = 0; i < pcm16.length; i++) micBufRef.current.push(pcm16[i] / 32768);
+        for (let i = 0; i < pcm16.length; i++) micBufRef.current.push(voiced ? pcm16[i] / 32768 : 0);
         sinceSend += chunk.length / ctx.sampleRate;
         if (sinceSend >= SEND_INTERVAL_MS / 1000) { sinceSend = 0; flushMic(); }
       };
@@ -471,11 +491,21 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
       const t = await fetchToken();
       setupRef.current = t;
       const ws = new WebSocket(`wss://generativelanguage.googleapis.com${LIVE_WS_PATH}?access_token=${encodeURIComponent(t.token)}`);
+      // Gemini gửi frame JSON dạng binary: nhận ArrayBuffer (đồng bộ) để giữ nguyên thứ tự tin.
+      ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
       ws.onopen = () => {
         ws.send(JSON.stringify({ setup: setupRef.current!.setup }));
       };
-      ws.onmessage = (ev) => handleServerMessage(String(ev.data));
+      // Chuỗi tuần tự: mỗi khung giải xong mới tới khung kế (setupComplete phải xử lý
+      // trước serverContent dù khung sau về sớm hơn dạng async).
+      let inbound: Promise<void> = Promise.resolve();
+      ws.onmessage = (ev) => {
+        inbound = inbound.then(async () => {
+          const raw = await decodeWsFrame(ev.data);
+          if (raw !== null) handleServerMessage(raw);
+        });
+      };
       ws.onerror = () => { /* onclose sẽ lo kết nối lại */ };
       ws.onclose = (ev) => {
         readyRef.current = false;

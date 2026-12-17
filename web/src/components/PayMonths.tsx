@@ -1,7 +1,7 @@
 // Đóng BHXH & lương chuyển khoản theo tháng (như Cài đặt của app cũ): chọn tháng, tick người đóng BHXH, nhập lương chuyển khoản
 // và mức lương đóng BHXH; sửa xong tự lưu. Lưu bảng thành PDF vào Năm › Tài chính - Kế toán › BHXH & lương chuyển khoản.
 import { letterhead, loadBrand, logoPages } from '../lib/brand';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { MonthPicker } from './MonthPicker';
 import { today } from './Documents';
 import { PaperView, type Me } from './ProfilePapers';
@@ -17,9 +17,26 @@ const num = (n: number) => n.toLocaleString('vi-VN');
 const parse = (s: string) => Number(s.replace(/[^0-9]/g, '')) || 0;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: Me; canArchive: boolean }) {
+export interface PayMonthsProps {
+  tenantId: string;
+  me: Me;
+  canArchive: boolean;
+  /** Khi nhúng trong Bảng chấm công: đồng bộ kỳ tháng 2 chiều với bảng chấm công */
+  month?: string;
+  onMonthChange?: (m: string) => void;
+  /** Nhúng trong khối accordion (bỏ khung card + tiêu đề h2 trùng lặp) */
+  embedded?: boolean;
+  /** Gọi sau khi lưu dữ liệu thành công để bảng chấm công tự tính lại */
+  onSaved?: () => void;
+  /** Cho phép màn cha chủ động lưu hết phần đang sửa trước khi đổi kỳ tháng */
+  flushRef?: MutableRefObject<(() => Promise<void>) | null>;
+}
+
+export function PayMonths({ tenantId, me, canArchive, month: controlledMonth, onMonthChange, embedded = false, onSaved, flushRef }: PayMonthsProps) {
   const toast = useToast();
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [innerMonth, setInnerMonth] = useState(today().slice(0, 7));
+  const month = controlledMonth ?? innerMonth;
+  const setMonth = onMonthChange ?? setInnerMonth;
   const [staff, setStaff] = useState<Staff[]>([]);
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [state, setState] = useState('');
@@ -27,43 +44,71 @@ export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: 
   const [view, setView] = useState<string | null>(null);
   const dirty = useRef<Set<string>>(new Set());
   const timer = useRef(0);
+  const rowsRef = useRef(rows);
+  const monthRef = useRef(month);
+  rowsRef.current = rows;
+  monthRef.current = month;
 
   const load = useCallback(async () => {
+    const reqMonth = month;
     const [s, p] = await Promise.all([
       supabase.from('staff_members').select('id, full_name, is_active, left_on, joined_on'),
-      supabase.from('staff_pay_months').select('staff_id, has_bhxh, transfer_pay, bhxh_pay, fixed_pay').eq('month', `${month}-01`),
+      supabase.from('staff_pay_months').select('staff_id, has_bhxh, transfer_pay, bhxh_pay, fixed_pay').eq('month', `${reqMonth}-01`),
     ]);
+    if (monthRef.current !== reqMonth) return;
     if (p.error) return toast('error', p.error.message);
     setStaff(((s.data ?? []) as Staff[]).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
-    setRows(Object.fromEntries(((p.data ?? []) as (Row & { staff_id: string })[]).map((r) => [r.staff_id, { has_bhxh: r.has_bhxh, transfer_pay: Number(r.transfer_pay), bhxh_pay: Number(r.bhxh_pay), fixed_pay: Number(r.fixed_pay) }])));
+    const nextRows = Object.fromEntries(((p.data ?? []) as (Row & { staff_id: string })[]).map((r) => [r.staff_id, { has_bhxh: r.has_bhxh, transfer_pay: Number(r.transfer_pay), bhxh_pay: Number(r.bhxh_pay), fixed_pay: Number(r.fixed_pay) }]));
+    rowsRef.current = nextRows;
+    setRows(nextRows);
     dirty.current.clear();
   }, [month, toast]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   // Người còn làm trong tháng: vào trước cuối tháng, chưa nghỉ trước đầu tháng
   const end = `${month}-31`;
   const list = staff.filter((s) => s.joined_on <= end && (s.is_active || (s.left_on && s.left_on >= `${month}-01`)));
   const val = (id: string): Row => rows[id] ?? { has_bhxh: false, transfer_pay: 0, bhxh_pay: 0, fixed_pay: 0 };
 
-  const flush = useCallback(async (data: Record<string, Row>) => {
+  const flush = useCallback(async (data?: Record<string, Row>, notify = true) => {
+    clearTimeout(timer.current);
     const ids = [...dirty.current];
     if (!ids.length) return;
+    const targetMonth = monthRef.current;
+    const payload = data ?? rowsRef.current;
     dirty.current.clear();
     setState('Đang lưu…');
     try {
-      await rpc('save_pay_month', { p_month: `${month}-01`, p_rows: ids.map((id) => ({ staff_id: id, ...(data[id] ?? { has_bhxh: false, transfer_pay: 0, bhxh_pay: 0, fixed_pay: 0 }) })) });
+      await rpc('save_pay_month', { p_month: `${targetMonth}-01`, p_rows: ids.map((id) => ({ staff_id: id, ...(payload[id] ?? { has_bhxh: false, transfer_pay: 0, bhxh_pay: 0, fixed_pay: 0 }) })) });
       setState('Đã lưu');
       profileChanged();   // Lưu trữ hồ sơ tự cập nhật bảng tháng này
+      if (notify) onSaved?.();
     } catch (e) { ids.forEach((id) => dirty.current.add(id)); setState(''); toast('error', errMsg(e)); }
-  }, [month, toast]);
+  }, [onSaved, toast]);
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = () => flush(rowsRef.current, false);
+    return () => { flushRef.current = null; };
+  }, [flush, flushRef]);
+
   function change(ids: string[], f: (r: Row) => Row) {
     setRows((cur) => {
       const next = { ...cur };
       for (const id of ids) { next[id] = f(cur[id] ?? { has_bhxh: false, transfer_pay: 0, bhxh_pay: 0, fixed_pay: 0 }); dirty.current.add(id); }
+      rowsRef.current = next;
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void flush(next), 700);
       return next;
     });
+  }
+
+  async function pickMonth(nextMonth: string) {
+    if (nextMonth === month) return;
+    await flush(rowsRef.current, false);
+    setState('');
+    setMonth(nextMonth);
   }
 
   async function fromPrev() {
@@ -108,27 +153,26 @@ export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: 
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
 
-  return (
-    <section className="card">
-      <h2>Đóng BHXH &amp; lương chuyển khoản theo tháng</h2>
+  const body = (
+    <>
       <div className="actions pay-bar">
-        <MonthPicker value={month} onChange={setMonth} />
+        <MonthPicker value={month} onChange={(v) => void pickMonth(v)} />
         <button type="button" className="btn small" onClick={() => void fromPrev()}>Lấy theo tháng trước</button>
         <button type="button" className="btn small" onClick={() => change(list.map((s) => s.id), (r) => ({ ...r, has_bhxh: true }))}>Tick đóng BHXH tất cả</button>
         <button type="button" className="btn small" disabled={!!busy} onClick={() => void preview()}>Xem / in</button>
         {canArchive && <button type="button" className="btn small primary" disabled={!!busy} onClick={() => void archive()}>Lưu hồ sơ</button>}
         {(busy || state) && <span className="small muted">{busy || state}</span>}
       </div>
-      <div className="table-wrap">
+      <div className="table-wrap pay-wrap">
         <table className="plist pay-table">
-          <thead><tr><th>Tháng</th><th>Tên nhân viên</th><th>Đóng BHXH</th><th>Lương chuyển khoản</th><th>Bảo hiểm xã hội</th><th title="Tiền công tháng của nhân viên văn phòng trên Bảng chấm công">Lương cố định</th></tr></thead>
+          <thead><tr><th>Tháng</th><th className="pay-nm">Tên nhân viên</th><th>Đóng BHXH</th><th>Lương chuyển khoản</th><th>Bảo hiểm xã hội</th><th title="Tiền công tháng của nhân viên văn phòng trên Bảng chấm công">Lương cố định</th></tr></thead>
           <tbody>
             {list.map((s) => {
               const v = val(s.id);
               return (
                 <tr key={s.id}>
-                  <td>{mo}/{y}</td>
-                  <td><b>{s.full_name}</b></td>
+                  <td className="pay-mo">{mo}/{y}</td>
+                  <td className="pay-nm"><b>{s.full_name}</b></td>
                   <td className="c"><input type="checkbox" aria-label={`Đóng BHXH ${s.full_name}`} checked={v.has_bhxh} onChange={(e) => change([s.id], (r) => ({ ...r, has_bhxh: e.target.checked }))} /></td>
                   <td><input className="money" inputMode="numeric" aria-label={`Lương chuyển khoản ${s.full_name}`} value={v.transfer_pay ? num(v.transfer_pay) : ''} placeholder="0"
                              onChange={(e) => change([s.id], (r) => ({ ...r, transfer_pay: parse(e.target.value) }))} /></td>
@@ -139,11 +183,20 @@ export function PayMonths({ tenantId, me, canArchive }: { tenantId: string; me: 
                 </tr>
               );
             })}
-            <tr className="pay-total"><td /><td>Tổng cộng</td><td className="c">{tot.n} người</td><td className="r">{num(tot.ck)}</td><td className="r">{num(tot.ml)}</td><td /></tr>
+            <tr className="pay-total"><td className="pay-mo" /><td className="pay-nm">Tổng cộng</td><td className="c">{tot.n} người</td><td className="r">{num(tot.ck)}</td><td className="r">{num(tot.ml)}</td><td /></tr>
           </tbody>
         </table>
       </div>
       {view && <PaperView title={`BHXH & lương chuyển khoản tháng ${mo}/${y}`} pages={[{ html: view, land: false }]} onClose={() => setView(null)} logoPref />}
+    </>
+  );
+
+  if (embedded) return <div className="pay-embed">{body}</div>;
+
+  return (
+    <section className="card">
+      <h2>Đóng BHXH &amp; lương chuyển khoản theo tháng</h2>
+      {body}
     </section>
   );
 }

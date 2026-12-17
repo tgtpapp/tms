@@ -117,8 +117,8 @@ export function VehicleKmScreen({ perms, ctx }: { perms: Permissions; ctx: Accou
             <tbody>
               {days.map((r) => (
                 <tr key={r.id}><td>{fmtDate(r.run_date)}</td><td>{num(r.km)}</td><td className="small muted">{SRC[r.source]}</td>
-                  <td className="hs-act">{canKmEdit && <button className="btn small" onClick={() => openOne({ id: r.id, vehicle_id: r.vehicle_id, run_date: r.run_date, km: String(r.km) })}>Sửa</button>}
-                    {canKmDel && <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button>}</td></tr>
+                  <td className="hs-act"><div className="row-acts">{canKmEdit && <button className="btn small" onClick={() => openOne({ id: r.id, vehicle_id: r.vehicle_id, run_date: r.run_date, km: String(r.km) })}>Sửa</button>}
+                    {canKmDel && <button className="btn small link danger-text" onClick={() => void del(r)}>Xóa</button>}</div></td></tr>
               ))}
             </tbody>
           </table>

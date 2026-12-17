@@ -944,18 +944,24 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(vb.getByText(/Số: 001\/\d{4}\/QĐTV/)).toBeVisible();
   await expect(vb.getByText(/Chấm dứt hợp đồng lao động và giải quyết cho nghỉ việc/)).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
-  // 5j5. Cấu hình › Đóng BHXH & lương chuyển khoản theo tháng: nhập xong tự lưu, mở lại vẫn còn
-  await mo(page, 'Cấu hình');
-  await page.getByRole('tab', { name: 'Lương', exact: true }).click();
+  // 5j5. Bảng chấm công › Đóng BHXH & lương chuyển khoản theo tháng (đã gộp từ tab Lương): nhập xong tự lưu, mở lại vẫn còn
+  await mo(page, 'Lái xe & nhân viên');
+  await page.getByRole('tab', { name: 'Bảng chấm công', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^Bảng chấm công tháng/ })).toBeVisible();
+  await page.locator('details.cc-pay > summary').click();
   await page.getByLabel('Đóng BHXH Nguyễn Văn Tài').check();
   await page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài').fill('7000000');
   await expect(page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài')).toHaveValue('7.000.000');
   await expect(page.locator('.pay-bar').getByText('Đã lưu', { exact: true })).toBeVisible();
   await mo(page, 'Văn bản');
-  await mo(page, 'Cấu hình');
-  await page.getByRole('tab', { name: 'Lương', exact: true }).click();
+  await mo(page, 'Lái xe & nhân viên');
+  await page.getByRole('tab', { name: 'Bảng chấm công', exact: true }).click();
+  await page.locator('details.cc-pay > summary').click();
   await expect(page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài')).toHaveValue('7.000.000');
   await expect(page.getByLabel('Đóng BHXH Nguyễn Văn Tài')).toBeChecked();
+  // Xác nhận tab Lương độc lập đã được gỡ khỏi Cấu hình, giữ nguyên Dữ liệu (sao lưu & khôi phục)
+  await mo(page, 'Cấu hình');
+  await expect(page.getByRole('tab', { name: 'Lương', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Dữ liệu', exact: true }).click();
   // Sao lưu & khôi phục (Chủ nhà xe): tải file .json.gz rồi khôi phục lại từ chính file đó (dữ liệu đủ: không thêm dòng nào)
   const slDl = page.waitForEvent('download');

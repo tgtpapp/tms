@@ -346,7 +346,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'vehicles' && <VehiclesScreen ctx={ctx} perms={perms} />}
           {tab === 'branches' && <BranchesScreen perms={perms} />}
           {tab === 'roles' && <RolesScreen perms={perms} />}
-          {tab === 'settings' && <SettingsScreen tenantId={ctx.tenant_id ?? ''} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} canSalary={perms.has('salary.view')} canArchive={perms.has('archive.add')} canEditFanpage={perms.has('settings.edit')} canEditAi={perms.has('settings.edit', null, null)} canUseAi={perms.hasAnywhere('ai.use')} canViewSettings={perms.has('settings.view')} />}
+          {tab === 'settings' && <SettingsScreen tenantId={ctx.tenant_id ?? ''} canEditFanpage={perms.has('settings.edit')} canEditAi={perms.has('settings.edit', null, null)} canUseAi={perms.hasAnywhere('ai.use')} canViewSettings={perms.has('settings.view')} />}
           {tab === 'audit' && <AuditScreen />}
           {tab === 'ai-center' && <AICommandCenterScreen perms={perms} tenantId={ctx.tenant_id} />}
           {tab === 'account' && <AccountScreen ctx={ctx} canManage={perms.has('staff.edit')} />}

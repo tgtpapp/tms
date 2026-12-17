@@ -60,6 +60,13 @@ html body .ai-dock[data-open='1'] > .ai-panel {
   overflow: hidden;
 }
 
+/* Chế độ giọng nói: khung bám nội dung — bỏ chiều cao cố định 84dvh/88dvh ở trên
+   (chỉ vùng tin nhắn mới cần khung cố định để cuộn). max-height phía trên vẫn giữ
+   nên không chạm thanh trên / nút nổi. Độ đặc thù +1 class nên thắng cả media ≤639px. */
+html body .ai-dock[data-open='1'] > .ai-panel.ai-voice-open {
+  height: auto;
+}
+
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-head,
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar,
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {

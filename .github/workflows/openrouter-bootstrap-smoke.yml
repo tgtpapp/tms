@@ -80,7 +80,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENHANDS_MODEL: openrouter/openrouter/free
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-bootstrap-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ inputs.issue_number }}-${{ github.run_number }}
         run: |
           set -euo pipefail
           test -n "$OPENROUTER_API_KEY"
@@ -96,13 +96,12 @@ jobs:
       - name: Publish a Draft PR for independent review
         env:
           GH_TOKEN: ${{ github.token }}
-          AGENT_BRANCH: ai/openhands-bootstrap-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ inputs.issue_number }}-${{ github.run_number }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: |
           set -euo pipefail
           gh auth setup-git
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
-          ISSUE_TITLE="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
           cat > "$RUNNER_TEMP/pr-body.md" <<EOF
           OpenHands bootstrap smoke test executed from the default-branch workflow.
 
@@ -112,4 +111,4 @@ jobs:
           - This PR is draft-only and requires independent review.
           - No auto-merge or deployment.
           EOF
-          gh pr create --draft --base main --head "$AGENT_BRANCH" --title "OpenHands bootstrap test: #$ISSUE_NUMBER - $ISSUE_TITLE" --body-file "$RUNNER_TEMP/pr-body.md"
+          gh pr create --draft --base main --head "$AGENT_BRANCH" --title "OpenHands bootstrap test: #$ISSUE_NUMBER" --body-file "$RUNNER_TEMP/pr-body.md"

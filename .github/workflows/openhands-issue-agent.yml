@@ -455,7 +455,7 @@ jobs:
       - name: Checkout trusted path validator
         uses: actions/checkout@v4
         with:
-          ref: 8394784b531a04be13327de670f4b5566113e47e
+          ref: 3279efa47d2ef43df011d34e5e149b553dd37a84
           path: .openhands-controller
           persist-credentials: false
 

@@ -5,7 +5,6 @@ type UpdateReadyDetail = { build?: string };
 
 export function UpdateAvailableNotice() {
   const [build, setBuild] = useState('');
-  const [safe, setSafe] = useState(() => document.documentElement.dataset.tmsSafeState === 'safe');
 
   useEffect(() => {
     const dismissedBuild = () => {
@@ -15,18 +14,13 @@ export function UpdateAvailableNotice() {
     const onReady = (event: Event) => {
       const detail = (event as CustomEvent<UpdateReadyDetail>).detail;
       const nextBuild = String(detail?.build ?? '');
-      const pending = undismissedUpdateBuild(nextBuild, dismissedBuild());
-      setBuild(pending);
+      setBuild(undismissedUpdateBuild(nextBuild, dismissedBuild()));
     };
     const onCleared = () => setBuild('');
-    const onSafeState = () => setSafe(document.documentElement.dataset.tmsSafeState === 'safe');
 
-    // Subscribe before reading the persisted acknowledgement: this closes the race where
-    // the worker responds between React render and this effect being installed.
+    // Subscribe before reading persisted readiness to avoid missing a worker acknowledgement.
     document.addEventListener('tms-update-ready', onReady);
     document.addEventListener('tms-update-cleared', onCleared);
-    document.addEventListener('tms-safe-state', onSafeState);
-    onSafeState();
     try {
       const storedBuild = localStorage.getItem('tms.update_ready_build');
       const pending = undismissedUpdateBuild(storedBuild, dismissedBuild());
@@ -36,7 +30,6 @@ export function UpdateAvailableNotice() {
     return () => {
       document.removeEventListener('tms-update-ready', onReady);
       document.removeEventListener('tms-update-cleared', onCleared);
-      document.removeEventListener('tms-safe-state', onSafeState);
     };
   }, []);
 
@@ -47,23 +40,13 @@ export function UpdateAvailableNotice() {
     setBuild('');
   };
 
-  const reloadWhenSafe = () => {
-    // Re-check at click time; never reload while a form, dialog, write or transfer is active.
-    if (document.documentElement.dataset.tmsSafeState !== 'safe' || !navigator.onLine) {
-      setSafe(false);
-      return;
-    }
-    window.location.reload();
-  };
-
   return (
     <aside className="tms-update-notice" role="status" aria-live="polite">
       <div className="tms-update-notice__copy">
         <strong>Có phiên bản mới</strong>
-        <span>{safe ? 'Bản mới đã tải sẵn. Anh có thể cập nhật khi thuận tiện.' : 'Ứng dụng đang có thao tác chưa an toàn để tải lại. Anh cứ làm tiếp, thông báo sẽ được giữ lại.'}</span>
+        <span>Bản mới đã tải đủ ở nền. Để áp dụng, anh hãy đóng tất cả tab TMS đang mở rồi mở lại TMS. Nếu còn tab khác đang mở, trình duyệt sẽ tiếp tục giữ phiên bản cũ để tránh gián đoạn.</span>
       </div>
       <div className="tms-update-notice__actions">
-        <button className="btn primary small" type="button" onClick={reloadWhenSafe} disabled={!safe}>Cập nhật ngay</button>
         <button className="btn small" type="button" onClick={defer}>Để sau</button>
       </div>
     </aside>

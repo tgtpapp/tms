@@ -49,7 +49,7 @@ test('tracked Supabase fetch marks writes and storage uploads only while they ar
 });
 
 
-test('waiting service worker never re-enters on safe-state notifications and only announces once', () => {
+test('waiting service worker announces once even while app work is still in progress', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   const serviceWorker = new EventTarget();
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, serviceWorker } });
@@ -61,10 +61,12 @@ test('waiting service worker never re-enters on safe-state notifications and onl
     const unwatch = watchServiceWorker(registration as unknown as ServiceWorkerRegistration);
     markUnsaved('watcher', true); markUnsaved('watcher', false);
     assert.equal(sent, 0);
+    markUnsaved('watcher', true);
     registration.waiting = worker;
     registration.dispatchEvent(new Event('updatefound'));
     serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(sent, 1);
+    markUnsaved('watcher', false);
     serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(sent, 1);
     registration.waiting = null; serviceWorker.dispatchEvent(new Event('controllerchange'));

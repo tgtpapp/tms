@@ -6,7 +6,7 @@ import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
 import { lunarShort } from '../lib/lunar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, today } from '../components/Documents';
 import { OrderIssue } from '../components/OrderIssue';
 import type { Permissions } from '../lib/permissions';
@@ -493,6 +493,24 @@ const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0
 const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'depart_at' | 'arrive_at'>) =>
   Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
 
+const TripListCell = memo(function TripListCell({ trip, label, state, vehicle, driverName, sold, cap, tappable, onOpen }: {
+  trip: Trip; label: string; state: string; vehicle?: Vehicle; driverName: string; sold: number; cap?: number;
+  tappable: boolean; onOpen: (trip: Trip, element?: HTMLButtonElement) => void;
+}) {
+  return (
+    <button type="button" className={`rc-cell ${state}`} disabled={!tappable}
+      aria-label={tappable ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={trip.id}
+      onClick={(e) => onOpen(trip, e.currentTarget)}>
+      <span className="rc-top">
+        <b className={trip.status === 'huy' ? 'huy' : undefined}>{hhmm(trip.depart_at)}</b>
+        <small>{sold}|{cap ?? '?'}</small>
+      </span>
+      <span className="rc-pl" title={vehicle?.plate}>{vehicle ? plateSuffix(vehicle.plate) : <i>Chưa xếp xe</i>}</span>
+      <span className="rc-dr">{driverName || <i>Chưa xếp lái</i>}</span>
+    </button>
+  );
+});
+
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, canEdit, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
@@ -511,11 +529,28 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
   const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
   const seats = useTripSeats(shown, view === 'ds');
+  // Index theo chuyến để không quét toàn bộ xe/lái cho từng ô khi render lại bảng 38 chuyến.
+  const crewByTrip = useMemo(() => {
+    const map = new Map<string, Crew[]>();
+    for (const row of crew) {
+      const rows = map.get(row.trip_id) ?? [];
+      rows.push(row);
+      map.set(row.trip_id, rows);
+    }
+    return map;
+  }, [crew]);
+  const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v] as const)), [vehicles]);
+  const staffById = useMemo(() => new Map(staff.map((v) => [v.id, v] as const)), [staff]);
   const toast = useToast();
   // Chạm vào ô chuyến (Dạng thẻ lẫn Dạng bảng): MỘT popup chi tiết chuyến dùng chung cho cả hai dạng.
   // Popup này chứa sẵn panel xếp xe + bộ chọn xe / lái xe mở ngay tại chỗ — không mở thêm lớp popup nào.
   const [tripMenu, setTripMenu] = useState<string | null>(null);
   const closeTripMenu = () => setTripMenu(null);
+  const openTrip = useCallback((trip: Trip, element?: HTMLButtonElement) => {
+    const target = element ?? document.querySelector<HTMLButtonElement>(`[data-trip="${trip.id}"]`);
+    if (target) revealEdit(target);
+    setTripMenu(trip.id);
+  }, []);
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const [extraApplied, setExtraApplied] = useState(''); const extraBaseline = useRef<typeof extra>(null);
   const extraDraft = useBusinessDraft<NonNullable<typeof extra>>({ form: 'trip-extra', scope: day, tenantId, userId: me.id, schema: 1, validate: validExtra, active: !!extra });
@@ -523,11 +558,10 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   useEffect(() => { if (extra && extraDraft.ready && extraApplied === extraDraft.key && formChanged(extra, extraBaseline.current)) extraDraft.save(extra); }, [extra, extraDraft.ready, extraDraft.key, extraDraft.save, extraApplied]);
   const extraDay = useRef(day);
   useEffect(() => { if (extraDay.current !== day) { extraDay.current = day; setExtra(null); setExtraApplied(''); } }, [day]);
-  const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
   const tripInfo = (t: Trip) => {
-    const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
-    const veh = vehicles.find((v) => v.id === t.vehicle_id);
+    const mine = (crewByTrip.get(t.id) ?? []).filter((c) => c.active || t.status === 'huy');
+    const veh = t.vehicle_id ? vehicleById.get(t.vehicle_id) : undefined;
     const d1 = mine.find((c) => c.role === 'lai_xe_1');
     const lai = mine.find((c) => c.role !== 'phu_xe');
     const huy = t.status === 'huy';
@@ -631,7 +665,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit}
-          onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
+          onOpen={openTrip} />
       )}
       {view === 'ds' && (
         <div className="rc-list">
@@ -661,16 +695,9 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     // chạm để mở popup thao tác: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại)
                     const tap = canEdit && (t.status === 'mo' || (i.huy && day >= today()));
                     return (
-                      <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
-                              aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
-                              onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
-                        <span className="rc-top">
-                          <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
-                          <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
-                        </span>
-                        <span className="rc-pl" title={i.veh?.plate}>{i.veh ? plateSuffix(i.veh.plate) : <i>Chưa xếp xe</i>}</span>
-                        <span className="rc-dr">{i.lai ? person(i.lai.staff_id) : <i>Chưa xếp lái</i>}</span>
-                      </button>
+                      <TripListCell key={t.id} trip={t} label={label} state={i.state} vehicle={i.veh}
+                        driverName={i.lai ? staffById.get(i.lai.staff_id)?.full_name ?? '' : ''}
+                        sold={seats.sold[t.id] ?? 0} cap={cap} tappable={tap} onOpen={openTrip} />
                     );
                   })}
                 </div>

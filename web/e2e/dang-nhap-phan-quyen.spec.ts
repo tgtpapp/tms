@@ -86,6 +86,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
+  // Banner ngày phải nằm ở khung ứng dụng, không chỉ xuất hiện trong AI Command Center.
+  await expect(page.locator('.tms-ai-daily-banner')).toBeVisible();
 
   // E2E Menu / điều hướng mobile: kiểm tra nhãn tab, nhóm nghiệp vụ và không lặp lối tắt.
   await moMenu(page);

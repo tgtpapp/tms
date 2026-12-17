@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("openrouter_agent.py")
@@ -121,7 +122,7 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
             cache = root / ".github" / "scripts" / "__pycache__"
             cache.mkdir(parents=True)
             (cache / "generated.pyc").write_bytes(b"cache")
-            with unittest.mock.patch.object(MODULE, "run_agent", side_effect=RuntimeError("agent failed")), \
+            with mock.patch.object(MODULE, "run_agent", side_effect=RuntimeError("agent failed")), \
                  unittest.mock.patch.object(MODULE, "clear_runner_command_files"), \
                  unittest.mock.patch.object(MODULE, "restore_git_metadata"):
                 with self.assertRaisesRegex(RuntimeError, "agent failed"):

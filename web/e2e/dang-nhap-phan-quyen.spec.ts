@@ -166,7 +166,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect.poll(() => page.evaluate(() => {
     const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
     if (!value) return 0;
-    try { return JSON.parse(value).data?.tasks?.length ?? 0; } catch { return 0; }
+    try { const tasks = JSON.parse(value).data?.tasks; return tasks?.length === 3 && tasks[2]?.depends_on?.[0] === 'task_1' ? 3 : 0; } catch { return 0; }
   })).toBe(3);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
   // Real authenticated React draft: explicit reload is only a test, not an update-triggered reload.
@@ -177,6 +177,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(restoredBuilder.locator('textarea').first()).toHaveValue('E2E_COLLAB_GOAL: xác minh luồng ba Agent theo DAG.');
   await expect(restoredBuilder.locator('.tms-ai-collab-draft')).toHaveCount(3);
   await expect(restoredBuilder.locator('.tms-ai-collab-draft').nth(2).locator('select[multiple]')).toHaveValues(['task_1']);
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { return JSON.parse(value).data?.tasks?.length ?? 0; } catch { return 0; }
+  })).toBe(3);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
   await restoredBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
   const collabTasks = page.locator('.tms-ai-collab-task-list .tms-ai-collab-task');

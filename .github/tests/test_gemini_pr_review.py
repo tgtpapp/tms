@@ -65,6 +65,8 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertEqual(review.parse_response('prefix ' + json.dumps(valid) + ' suffix', '001'), valid)
         self.assertEqual(review.parse_response('```json\n' + json.dumps(valid) + '\n```', '001'), valid)
         self.assertEqual(review.parse_response(json.dumps({'response': json.dumps(valid)}), '001'), valid)
+        self.assertEqual(review.parse_response(json.dumps({'response': 'BEGIN_GEMINI_REVIEW\n' + json.dumps(valid) + '\nEND_GEMINI_REVIEW'}), '001'), valid)
+        self.assertEqual(review.parse_response(json.dumps({'response': '```json\n' + json.dumps(valid) + '\n```'}), '001'), valid)
 
     def test_invalid_response_never_counts_as_review(self):
         for text in ('', 'no findings', '{"chunk":"002","status":"reviewed","reviewed_files":[],"findings":[]}', '{"chunk":"001","status":"reviewed","reviewed_files":[],"findings":"bad"}'):
@@ -75,6 +77,13 @@ class GeminiReviewTests(unittest.TestCase):
         data = review.diagnostics('private text\nBEGIN_GEMINI_REVIEW\n{"chunk":"001","reviewed_files":["a"]}\nEND_GEMINI_REVIEW')
         self.assertEqual(data, {'length': len('private text\nBEGIN_GEMINI_REVIEW\n{"chunk":"001","reviewed_files":["a"]}\nEND_GEMINI_REVIEW'), 'begin_marker': True, 'end_marker': True, 'json_object': False, 'chunk': None, 'reviewed_files': None})
         self.assertNotIn('private text', json.dumps(data))
+
+    def test_error_diagnostics_classify_without_echoing_stderr(self):
+        value = 'private raw output: 429 RESOURCE_EXHAUSTED; quota exceeded; API key x-secret'
+        data = review.error_diagnostics(value)
+        self.assertEqual(data, {'length': len(value), 'categories': ['authentication', 'quota']})
+        self.assertNotIn('private', json.dumps(data))
+        self.assertEqual(review.error_diagnostics(''), {'length': 0, 'categories': []})
 
     def test_secret_output_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'credential'):

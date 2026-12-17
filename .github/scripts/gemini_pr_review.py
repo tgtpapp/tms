@@ -383,10 +383,9 @@ def parse_response(text, chunk_id):
         except (TypeError, ValueError):
             continue
         if isinstance(data, dict) and isinstance(data.get('response'), str):
-            try:
-                data = json.loads(data['response'])
-            except (TypeError, ValueError):
-                continue
+            nested = data['response']
+            candidates.extend([nested, *re.findall(r'BEGIN_GEMINI_REVIEW\s*([\s\S]*?)\s*END_GEMINI_REVIEW', nested), *re.findall(r'```(?:json)?\s*([\s\S]*?)```', nested)])
+            continue
         if isinstance(data, dict) and data.get('chunk') == chunk_id and data.get('status') == 'reviewed':
             if not isinstance(data.get('findings'), list) or not isinstance(data.get('reviewed_files'), list) or not isinstance(data.get('notes', []), list):
                 raise ValueError('Gemini response has invalid findings/files/notes types')
@@ -485,11 +484,25 @@ def diagnostics(text):
     return {'length': len(value), 'begin_marker': 'BEGIN_GEMINI_REVIEW' in value, 'end_marker': 'END_GEMINI_REVIEW' in value, 'json_object': isinstance(parsed, dict), 'chunk': parsed.get('chunk') if isinstance(parsed, dict) else None, 'reviewed_files': len(parsed['reviewed_files']) if isinstance(parsed, dict) and isinstance(parsed.get('reviewed_files'), list) else None}
 
 
+def error_diagnostics(text):
+    value = text or ''
+    patterns = {
+        'authentication': r'\b(401|403|unauthenticated|unauthorized|api key|authentication|permission denied)\b',
+        'quota': r'\b(429|quota|rate limit|resource exhausted|too many requests)\b',
+        'model': r'\b(model not found|unknown model|not supported|model.*not available|404)\b',
+        'turn_limit': r'\b(max[_ -]?session[_ -]?turns|max[_ -]?turns|turn limit|maximum.*turns)\b',
+        'configuration': r'\b(invalid (setting|config|argument)|unknown (setting|option)|settings validation|config.*invalid)\b',
+        'network': r'\b(ECONNRESET|ENOTFOUND|ETIMEDOUT|fetch failed|network|timeout|timed out)\b',
+    }
+    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)]}
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('plan'); p.add_argument('--repo', required=True); p.add_argument('--pr', required=True); p.add_argument('--output', required=True); p.add_argument('--expected-head'); p.add_argument('--limit', type=int, default=MAX_CHUNK); p.set_defaults(fn=plan)
     p = sub.add_parser('validate'); p.add_argument('--response', required=True); p.add_argument('--output', required=True); p.add_argument('--chunk', required=True); p.add_argument('--result', required=True); p.set_defaults(fn=validate)
+    p = sub.add_parser('diagnose'); p.add_argument('--stderr', required=True); p.set_defaults(fn=lambda args: print('::notice::Gemini stderr diagnostics: ' + json.dumps(error_diagnostics(Path(args.stderr).read_text(encoding='utf-8') if Path(args.stderr).exists() else ''), separators=(',', ':'))))
     p = sub.add_parser('aggregate'); p.add_argument('--output', required=True); p.set_defaults(fn=aggregate)
     p = sub.add_parser('post'); p.add_argument('--repo', required=True); p.add_argument('--pr', required=True); p.add_argument('--summary', required=True); p.set_defaults(fn=post)
     args = parser.parse_args()

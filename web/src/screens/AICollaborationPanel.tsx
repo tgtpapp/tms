@@ -5,7 +5,7 @@ import {
   cancelCollaborationRun, createCollaborationRun, getCollaborationRun, listCollaborationRuns, runTask,
   type AiAgent, type CollaborationRun, type CollaborationRunSummary, type CollaborationTaskInput,
 } from '../lib/aiWorkforce';
-import { getNextCollaborationWave, validCollaborationDraft, type CollaborationDraft } from '../lib/aiCollaborationLogic';
+import { getNextCollaborationWave, initialCollaborationTasks, validCollaborationDraft, type CollaborationDraft } from '../lib/aiCollaborationLogic';
 
 const RUN_LABEL: Record<string, string> = {
   queued: 'Chờ chạy', running: 'Đang chạy', waiting_approval: 'Chờ phê duyệt',
@@ -55,13 +55,15 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
       initialized.current = false; return;
     }
     if (initialized.current) return;
+    const tasks = initialCollaborationTasks(draft.restored, activeAgents[0]?.id);
+    if (!tasks) return;
     initialized.current = true;
+    setDraftTasks(tasks);
     if (draft.restored) {
-      setGoal(draft.restored.goal); setDraftTasks(draft.restored.tasks); setMaxParallel(draft.restored.maxParallel); setDeadline(draft.restored.deadline); setRequestKey(draft.restored.key);
-    } else if (activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]);
+      setGoal(draft.restored.goal); setMaxParallel(draft.restored.maxParallel); setDeadline(draft.restored.deadline); setRequestKey(draft.restored.key);
+    }
   }, [draft.ready, draft.restored, activeAgents]);
-  useLayoutEffect(() => { if (draft.ready && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
-  useEffect(() => { if (draft.ready && initialized.current && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draftTasks.length, activeAgents]);
+  useLayoutEffect(() => { if (draft.ready && initialized.current && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
 
   const loadRuns = useCallback(async () => {
     const generation = requestGeneration.current;

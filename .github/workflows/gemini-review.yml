@@ -73,6 +73,7 @@ jobs:
           path: .gemini/review
       - name: Run Gemini for this exact diff chunk
         id: gemini_review
+        continue-on-error: true
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -81,7 +82,6 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
           workflow_name: gemini-pr-review
-          gemini_model: gemini-2.5-flash
           upload_artifacts: false
           prompt: |
             Perform a security-focused code review of the supplied Git diff chunk ${{ matrix.chunk }} of PR #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
@@ -92,17 +92,20 @@ jobs:
             For each actionable finding provide severity Critical/High/Medium/Low, path, changed line number, side new/old, exact changed code line without the +/- prefix (preserve whitespace), impact and concrete fix in Vietnamese. Before reporting verify that exact line exists in this chunk and the behavior follows from it. Do not invent findings or claim the entire PR was reviewed by this chunk alone. Never include credentials or customer data.
             Return exactly one JSON object, enclosed in BEGIN_GEMINI_REVIEW and END_GEMINI_REVIEW markers, and no other prose. The object must have this schema: {"chunk":"${{ matrix.chunk }}","status":"reviewed","reviewed_files":["each path in current chunk"],"findings":[{"severity":"High","path":"file","line":12,"side":"new","quote":"exact changed code","impact":"Vietnamese impact","fix":"Vietnamese fix"}],"notes":[]}. For a comments-only chunk, reviewed_files must be []; put actionable prior-thread observations in notes, not findings tied to unrelated code. Use an empty findings array if none. Use notes only for relevant prior comments/threads or material coverage limitations; empty when none. Do not output tool plans or commentary.
           settings: |
-            {"model":{"maxSessionTurns":1},"tools":{"core":[]}}
+            {"model":{"maxSessionTurns":3},"tools":{"core":[]}}
       - name: Validate machine-readable review and coverage
         env:
           GEMINI_SUMMARY: ${{ steps.gemini_review.outputs.summary }}
+          GEMINI_OUTCOME: ${{ steps.gemini_review.outcome }}
           CHUNK: ${{ matrix.chunk }}
         run: |
+          python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log
           printf '%s' "$GEMINI_SUMMARY" > .gemini/review/response.txt
           if [ ! -s .gemini/review/response.txt ] && [ -f gemini-artifacts/stdout.log ]; then
             jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt
           fi
           python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json"
+          if [ "$GEMINI_OUTCOME" != 'success' ]; then echo '::error::Gemini CLI did not complete successfully; see safe stderr diagnostics above.'; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: success()
         with:

@@ -88,7 +88,7 @@ jobs:
       - name: "Checkout OpenHands controller from PR #295 (pinned revision)"
         uses: actions/checkout@v4
         with:
-          ref: 8394784b531a04be13327de670f4b5566113e47e
+          ref: ac9603485752ce8fa2284155fe996a7c693fb194
           path: .openhands-controller
           persist-credentials: false
 
@@ -383,6 +383,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace:rw" \
             -v "$AGENT_TASK_FILE:/task.md:ro" \
             -e OPENHANDS_MODEL -e AGENT_BRANCH -e AGENT_TASK_FILE=/task.md -e HOME=/tmp -e USER=agent -e LOGNAME=agent \
+            -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e PAGER=cat -e GIT_PAGER=cat -e GH_PAGER=cat -e TERM=dumb -e CI=1 \
             -e HTTPS_PROXY="$proxy_url" -e https_proxy="$proxy_url" \
             -e HTTP_PROXY="$proxy_url" -e http_proxy="$proxy_url" \
             -e ALL_PROXY="$proxy_url" -e all_proxy="$proxy_url" \

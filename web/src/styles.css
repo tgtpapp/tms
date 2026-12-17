@@ -481,15 +481,15 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 /* Cửa sổ nổi */
 /* Không có lớp mờ phía sau popup: nền trong suốt, vẫn chặn chạm và chạm nền ngoài để đóng */
 .modal-back { position: fixed; inset: 0; z-index: 9990; background: transparent; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: hidden; }
-/* Popup co theo nội dung: cao tự động, tối đa 85% màn hình, chỉ cuộn phần thân khi dài hơn */
-.modal { background: var(--surface, #fff); color: inherit; width: 100%; max-width: 440px; height: auto; max-height: 85vh; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; }
+/* Popup co theo nội dung (auto-fit): cao tự động, tối đa 90% khung nhìn (90dvh), chỉ cuộn phần thân khi dài hơn */
+.modal { background: var(--surface, #fff); color: inherit; width: 100%; max-width: 440px; height: auto; max-height: 90vh; max-height: 90dvh; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; }
 /* Form nhiều trường / bảng nhỏ: 680px. Tài liệu, bảng lớn: xwide */
 .modal.wide { max-width: 680px; }
-.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
 .modal-head h2 { margin: 0; font-size: 1.1rem; }
 .modal-x { border: 0; background: transparent; font-size: 1.6rem; line-height: 1; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 8px; }
 .modal-x:hover { background: var(--surface-2); }
-.modal-body { padding: 18px 20px 20px; overflow-y: auto; min-height: 0; }
+.modal-body { flex: 1 1 auto; padding: 18px 20px 20px; overflow-y: auto; min-height: 0; }
 /* Sơ đồ xe: ô có biểu tượng */
 .seat { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .seat svg { opacity: .75; }
@@ -2416,6 +2416,20 @@ body.has-music-big .content { padding-bottom: 270px; }
   .lenh-overlay .lenh table[style*="width:100%"] { width: 100%; }
 }
 
+/* ===== Khung xem trước bản in mở từ popup (PaperView → .paper-top): flex-col tự fit màn hình =====
+   Thanh tiêu đề (nút In / Đóng) cố định trên cùng (shrink-0); phần trang giấy ở giữa tự cuộn dọc (flex-1 overflow-y-auto)
+   khi dài; tổng cao không vượt khung nhìn — hết trạng thái cuộn 2 tầng (overlay + stack) và không tràn màn hình.
+   Chỉ áp dụng trên màn hình (@media screen); toàn bộ quy tắc @media print giữ nguyên — bố cục bản in không đổi. */
+@media screen {
+  .lenh-overlay.paper-top { display: flex; flex-direction: column; align-items: center; overflow: hidden; padding: 10px 12px; }
+  .lenh-overlay.paper-top > .lenh-bar { position: static; top: auto; flex: 0 0 auto; width: min(1100px, 96vw); max-width: 100%; }
+  .lenh-overlay.paper-top > .print-stack { flex: 1 1 auto; min-height: 0; max-height: none; }
+}
+@media screen and (max-width: 600px) {
+  .lenh-overlay.paper-top { padding: 0; }
+  .lenh-overlay.paper-top > .lenh-bar { width: 100%; border-radius: 0; }
+}
+
 /* ===== Tài khoản → Tùy chỉnh icon ===== */
 .ip-wrap { gap: 10px; }
 .ip-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -3415,17 +3429,18 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 .edit-flash { animation: editFlash 2s ease-out 1 both; }
 @keyframes editFlash { 0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .6); } 60% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .3); } 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); } }
 /* Lớp toàn màn hình mở từ trong popup (cắt ảnh, xem tài liệu, camera, lệnh, nhạc, thông báo cập nhật) nằm trên lớp phủ popup (9990) và thẻ (9995) */
-/* ===== 14. Popup / hộp thoại: thẻ nằm phía trên màn hình (cách đỉnh ~10%), ngang giữa, nền trắng rõ, viền mỏng, bóng nhẹ; lớp phủ không blur (mục 1 trong 2 khối đầu) ===== */
+/* ===== 14. Popup / hộp thoại: căn giữa màn hình, cao tự co giãn theo nội dung (auto-fit), tối đa 90% khung nhìn (90dvh);
+   bố cục flex-col: tiêu đề (.modal-head) cố định trên cùng — shrink-0, chỉ phần thân .modal-body cuộn dọc khi nội dung
+   thực sự dài hơn màn hình (flex-1 + overflow-y-auto). Hết trạng thái cả hộp cuộn theo làm tiêu đề/nút trôi khỏi tầm nhìn. ===== */
 html .modal-back > .modal.modal {
-  position: fixed; top: clamp(12px, 10dvh, 120px); left: 50%; transform: translateX(-50%); z-index: 9995;
-  width: calc(100% - 32px); max-width: 400px; height: auto; max-height: 80dvh; overflow-y: auto;
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9995;
+  width: calc(100% - 32px); max-width: 400px; height: auto; max-height: 90vh; max-height: 90dvh; overflow: hidden;
   border-radius: 18px; background: #ffffff; border: 1px solid rgba(15, 23, 42, .12);
   box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 html .modal-back > .modal.modal.wide { max-width: 680px; }
 html .modal-back > .modal.modal.xwide { width: min(1500px, calc(100vw - 16px)); max-width: min(1500px, calc(100vw - 16px)); }
-html .modal-back > .modal.modal .modal-body { overflow: visible; }
 
 /* Băng ảnh giới thiệu (BannerSlider): đặt trên khung tên nhà xe ở màn Giới thiệu */
 .bn { position: relative; margin: 0 0 14px; user-select: none; -webkit-user-select: none; }
@@ -3523,6 +3538,37 @@ html .modal-back > .modal.modal .plist th { background: #f3f4fb !important; }
 html[data-mode='dark'] .modal-back > .modal.modal { background: #111a2e !important; }
 html[data-mode='dark'] .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) { background: #111a2e !important; }
 html[data-mode='dark'] .modal-back > .modal.modal .plist th { background: #16213a !important; }
+
+/* ===== 14b. Popup in ấn (In niêm yết trên xe / In hướng dẫn GSHT / Hồ sơ kê khai giá): auto-fit + responsive 3 tầng =====
+   Cao tự co giãn theo nội dung (h-auto) và giới hạn tối đa 90% khung nhìn (90dvh) — không thừa khoảng trống, không tràn
+   màn hình; tiêu đề cố định, thân giữa tự cuộn (khối 14 + base), chân thao tác (nút In / tải lên) dính đáy phần cuộn luôn thấy.
+   Mobile <640px: rộng 95vw, padding p-4, nút không bị thanh trình duyệt dưới che (căn giữa + đơn vị dvh).
+   Tablet 640–1023px: chiều rộng vừa phải max-w-xl (576px), căn giữa màn hình. Desktop ≥1024px: max-w-3xl (768px) — ôm sát nội dung. */
+@media (max-width: 639.98px) {
+  html .modal-back > .modal.modal.pv-dlg { width: 95vw; max-width: 95vw; }
+  html .modal-back > .modal.modal.pv-dlg .modal-head { padding: 12px 16px; }
+  html .modal-back > .modal.modal.pv-dlg .modal-body { padding: 16px; }
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  html .modal-back > .modal.modal.pv-dlg { max-width: 576px; }
+}
+@media (min-width: 1024px) {
+  html .modal-back > .modal.modal.pv-dlg { max-width: 768px; }
+}
+/* Chân thao tác dính đáy khung cuộn (position sticky trong .modal-body): nội dung dài cuộn lên vẫn luôn thấy nút */
+html .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 10px -20px 0;
+  padding: 10px 20px 2px;
+  background: #fff;
+  box-shadow: 0 -14px 18px -14px rgba(15, 23, 42, .3);
+}
+html[data-mode='dark'] .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) { background: #111a2e; }
+@media (max-width: 639.98px) {
+  html .modal-back > .modal.modal.pv-dlg .modal-body > :is(.actions, label.btn) { margin: 10px -16px 0; padding: 10px 16px 2px; }
+}
 
 /* ===== 16. Khung Hỏi AI: nền đặc, không nhìn xuyên qua nội dung phía sau, và dòng trạng thái máy văn phòng.
    Trước đây khung để trắng 96% + kính mờ nên chữ của màn Điều hành lọt qua, khó đọc. Nay nền đặc cho mọi giao diện. ===== */

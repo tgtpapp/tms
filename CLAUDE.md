@@ -152,3 +152,29 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không tự ý merge, deploy production, đóng PR, đổi branch đích hoặc chuyển công việc sang PR khác. Các hành động này cần chủ đầu tư phê duyệt.
 - Báo cáo phải ghi rõ PR/branch đã làm, file đã sửa, kiểm thử thực tế, commit SHA và blocker còn lại. Không tuyên bố đã push/commit/test nếu chưa có bằng chứng.
 - Khi nhiệm vụ không chỉ định PR/branch: kiểm tra PR hiện hữu liên quan và hỏi chủ đầu tư xác nhận trước khi tạo mới hoặc bắt đầu thay đổi có thể ghi lên GitHub.
+
+## 12. Danh mục module định danh và quyền thực thi của AI (quy tắc mới nhất)
+
+### 12.1. Định danh module
+- Danh mục chuẩn duy nhất nằm tại `docs/MODULE-REGISTRY.md`. Mọi AI agent phải đọc danh mục này trước khi nhận diện hoặc sửa module.
+- Tên tiếng Việt là tên gọi chính thức để giao tiếp. Mã M01, M02... là khóa định danh bất biến; tên branch là khóa kỹ thuật.
+- Khi chủ đầu tư gọi tên module bằng tiếng Việt, phải ánh xạ đúng mã, phạm vi, branch và PR đang hoạt động; không yêu cầu chủ đầu tư nhớ mã hoặc tên branch.
+- Mã mới cấp tuần tự M11, M12...; không tái sử dụng mã đã cấp, kể cả module ngừng hoạt động. Đổi tên không đổi mã.
+- Không tự ý tách/gộp/đổi phạm vi module hoặc đổi branch định danh. Mọi thay đổi danh mục phải cập nhật tài liệu registry trong cùng nhiệm vụ.
+- Mỗi module có một branch định danh lâu dài. Mỗi đợt công việc có PR gắn với branch/module tương ứng; PR là hồ sơ của một đợt thay đổi, không phải định danh vĩnh viễn. Sau khi PR được merge, PR chuyển thành lịch sử đã hoàn tất; công việc tiếp theo dùng lại branch module và tạo PR mới khi cần. Không tạo PR rỗng chỉ để giữ chỗ.
+- Branch module không được xóa nếu chưa có quyết định rõ ràng của chủ đầu tư. Không tự ý xóa branch khi PR merge hoặc đóng.
+
+### 12.2. Ủy quyền AI cập nhật và merge vào main
+- Chủ đầu tư đã ủy quyền thường trực cho AI coding agents được sửa code, commit/push đúng branch và **merge PR vào `main` mà không cần hỏi duyệt lại từng PR**, với điều kiện tất cả cổng an toàn dưới đây đều đạt.
+- Chỉ merge PR thuộc đúng repository, module, branch và phạm vi nhiệm vụ đã được xác định; không merge PR ngoài phạm vi hoặc PR không rõ chủ sở hữu.
+- Trước merge bắt buộc: kiểm tra diff đầy đủ; xác minh không có secret, dữ liệu thật hoặc thay đổi ngoài phạm vi; kiểm tra tương thích ngược, migration, RLS/tenant isolation và quyền nếu có ảnh hưởng; chạy `npm run check` trong `web/` cùng các test phù hợp; CI phải xanh trên đúng HEAD SHA sẽ merge; không còn review yêu cầu thay đổi, conflict hoặc blocker nghiêm trọng.
+- Nếu CI đỏ, thiếu test, có conflict, có nguy cơ mất dữ liệu, thay đổi schema không có migration/rollback phù hợp, ảnh hưởng cross-tenant, hoặc không xác minh được HEAD thì **không merge**; tự sửa tiếp trên cùng branch/PR hoặc báo blocker có bằng chứng.
+- Không được bypass branch protection, giả mạo review, bỏ qua CI, force-push hoặc merge khi HEAD đã thay đổi sau kiểm tra. Dùng expected HEAD SHA khi merge nếu công cụ hỗ trợ.
+- **Ủy quyền merge không đồng nghĩa ủy quyền Production:** không tự deploy, dispatch Production workflow, thay đổi Cloudflare/GitHub Environment, secrets, billing hoặc rollback Production. Trước khi merge phải xác minh merge không kích hoạt triển khai Production ngoài quy trình được phép; nếu repository đang tự động deploy Production khi merge thì dừng và báo chủ đầu tư trước.
+- Không tự ý đóng PR chưa merge hoặc xóa branch module. PR chỉ được đóng khi đã merge, được thay thế có ghi nhận rõ ràng, hoặc chủ đầu tư yêu cầu.
+- Sau merge phải xác minh trạng thái PR, merge commit SHA và trạng thái `main`; báo cáo ngắn gọn kết quả. Không tuyên bố deploy thành công nếu chưa kiểm tra riêng.
+
+### 12.3. Thứ tự ưu tiên khi quy tắc cũ mâu thuẫn
+- Mục 12 này là ủy quyền mới nhất của chủ đầu tư và **thay thế các câu trong mục 1, 1A, 11 hoặc tài liệu cũ yêu cầu AI luôn phải xin duyệt từng lần trước khi merge**.
+- Các giới hạn về không bypass bảo vệ nhánh, không tự deploy Production, bảo vệ dữ liệu, tenant isolation, kiểm thử và báo cáo bằng chứng vẫn giữ nguyên.
+

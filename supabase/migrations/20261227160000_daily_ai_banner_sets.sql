@@ -68,8 +68,8 @@ grant select, insert, update, delete on public.daily_ai_banner_sets, public.dail
 grant select on public.daily_ai_banner_runtime to service_role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('daily-ai-banners', 'daily-ai-banners', true, 8388608, array['image/jpeg'])
-on conflict (id) do update set public = true, file_size_limit = 8388608, allowed_mime_types = array['image/jpeg'];
+values ('daily-ai-banners', 'daily-ai-banners', false, 8388608, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = 8388608, allowed_mime_types = array['image/jpeg'];
 
 -- The bucket contains only prompt-generated, non-tenant artwork. Clients do not receive Storage write permissions.
 -- Database rows and scheduler credentials remain service_role-only; users get URLs from the authenticated Edge Function.

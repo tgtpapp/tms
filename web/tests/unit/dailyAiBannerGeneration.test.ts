@@ -43,7 +43,8 @@ test('scheduler có cơ chế retry/atomic-ready nhưng mặc định không g�
   assert.match(migration, /status = 'ready'/);
   assert.match(migration, /enable row level security/);
   assert.match(migration, /to service_role/);
-  assert.match(migration, /values \('daily-ai-banners', 'daily-ai-banners', true/);
+  assert.match(migration, /values \('daily-ai-banners', 'daily-ai-banners', false/);
+  assert.match(edge, /createSignedUrl/);
   assert.match(migration, /'daily-ai-banner-generate', '\*\/30 \* \* \* \*'/);
   assert.match(edge, /x-daily-banner-cron/);
   assert.match(edge, /!runtime\.enabled/);

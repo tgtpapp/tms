@@ -13,7 +13,7 @@ Banner ở đầu **AI Command Center** gồm 7 hình ảnh AI khác nhau, cùng
 3. `@cf/google/gemma-4-26b-a4b-it` tạo đúng 7 ý tưởng/prompt. Prompt và lịch sử ý tưởng gần đây được kiểm tra tính khác biệt; text/logo/biển số bị cấm trong ảnh.
 4. `@cf/black-forest-labs/flux-1-schnell` tạo ảnh tuần tự ở backend. Mỗi ảnh phải là JPEG có chữ ký hợp lệ, tối thiểu 768×512, 25 KB–8 MB; so sánh SHA-256 để loại trùng.
 5. `@cf/moondream/moondream3.1-9B-A2B` kiểm tra từng ảnh với prompt/alt text để xác nhận đúng chủ đề, bố cục rõ, không chữ/logo/watermark và không lỗi hình nghiêm trọng; chỉ nhận điểm 7–10. Đây là bộ lọc tự động, không thay thế kiểm tra bằng mắt.
-6. Tệp chỉ được tải lên bucket `daily-ai-banners` (ảnh minh họa không chứa dữ liệu riêng); metadata gồm prompt, model tạo ảnh, model kiểm tra, điểm chất lượng, thời điểm, kích thước và SHA-256 chỉ được đọc/ghi bởi `service_role`.
+6. Tệp được tải lên bucket private `daily-ai-banners`; Edge Function ký URL thời hạn 7 ngày sau khi xác thực người dùng. Metadata gồm prompt, model tạo ảnh, model kiểm tra, điểm chất lượng, thời điểm, kích thước và SHA-256 chỉ được đọc/ghi bởi `service_role`.
 7. Ảnh được lưu dạng staging theo ngày. Chỉ khi có đủ 7 vị trí, 7 hash duy nhất và tất cả vượt kiểm tra mới chuyển trạng thái bộ sang `ready`; nếu lỗi, bộ `ready` cũ vẫn nguyên và chỉ các vị trí thiếu được thử lại. Tối đa 3 lượt generation/ngày.
 8. Sau 12:00, API chỉ trả bộ mới nhất `ready` có ngày không vượt ngày banner Việt Nam. Khi chưa sẵn sàng, trả bộ `ready` gần nhất; không lấy ảnh Internet thay thế.
 9. Giao diện định vị slide theo thời gian máy chủ và mốc 12:00, mỗi slide 10 giây. Tại giờ đổi, component tự gọi lại endpoint, tiếp tục thử mỗi phút nếu bộ mới chưa sẵn sàng, giữ cache/bộ hợp lệ trước đó và fallback gradient nếu không tải được ảnh.
@@ -32,7 +32,7 @@ Nguồn giá tham khảo: [Cloudflare Workers AI pricing](https://developers.clo
 
 - Bộ ảnh là artwork chung, không dùng dữ liệu tenant trong prompt; mọi người dùng đã đăng nhập nhận cùng bundle/order.
 - DB metadata bật RLS và chỉ cấp quyền `service_role`; API read xác thực JWT. Frontend không nhận service key, cron secret, Cloudflare key hoặc prompt của model.
-- Bucket public chỉ chứa artwork AI chung không có tenant/customer data; URL ảnh vì vậy có thể được tải công khai. Không có upload từ người dùng hay dữ liệu nghiệp vụ. Lưu metadata/ảnh tối đa 30 ngày, luôn giữ bundle `ready` mới nhất để làm fallback.
+- Bucket ảnh là private, chỉ `service_role` upload/tạo signed URL; endpoint tạo URL chỉ sau khi xác thực JWT. Signed URL hết hạn sau 7 ngày và không chứa dữ liệu tenant/customer. Không có upload từ người dùng hay dữ liệu nghiệp vụ. Lưu metadata/ảnh tối đa 30 ngày, luôn giữ bundle `ready` mới nhất để làm fallback.
 - Scheduler credentials nằm ở bảng runtime chỉ `service_role` đọc; request cron sai khóa bị từ chối. Không ghi secret hoặc prompt vào log.
 
 ## Kiểm thử và giới hạn chứng cứ

@@ -229,15 +229,18 @@ async function fetchCurrentBundle(requestedDay: string) {
       .eq('day', set.day).order('position', { ascending: true });
     if (rows.error || rows.data?.length !== DAILY_BANNER_SIZE) continue;
     if (new Set(rows.data.map((row) => row.position)).size !== DAILY_BANNER_SIZE) continue;
-    const images = rows.data.map((row) => ({
-      position: row.position,
-      url: admin.storage.from(STORAGE_BUCKET).getPublicUrl(row.storage_path).data.publicUrl,
-      title: row.title,
-      alt_text: row.alt_text,
-      model: row.model,
-      generated_at: row.generated_at,
+    const images = await Promise.all(rows.data.map(async (row) => {
+      const signed = await admin.storage.from(STORAGE_BUCKET).createSignedUrl(row.storage_path, 7 * 24 * 60 * 60);
+      return {
+        position: row.position,
+        url: signed.error ? '' : (signed.data?.signedUrl ?? ''),
+        title: row.title,
+        alt_text: row.alt_text,
+        model: row.model,
+        generated_at: row.generated_at,
+      };
     }));
-    if (images.some((image) => !image.url)) continue;
+    if (images.some((image) => !image.url.startsWith('https://'))) continue;
     return { day: set.day, ready_at: set.ready_at, model: set.image_model, images };
   }
   return null;

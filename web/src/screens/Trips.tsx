@@ -1048,8 +1048,13 @@ function InlinePick(props: { label: string; title: string; value: string; items:
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
     // Bấm ngoài bộ chọn (ô khác / ngoài popup) → tự thu, cho phép mở thẳng bộ chọn khác
     const off = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!boxRef.current?.contains(t) && !trRef.current?.contains(t)) setOpen(false);
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      // Không đóng InlinePick ở pha pointerdown khi bấm nút đóng của modal cha.
+      // Nếu unmount picker ngay trong capture, click của nút đóng có thể bị mất;
+      // modal cha sẽ tự unmount picker khi xử lý onClick.
+      if (target.closest('.modal-head')) return;
+      if (!boxRef.current?.contains(target) && !trRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('keydown', key, true);
     document.addEventListener('pointerdown', off, true);

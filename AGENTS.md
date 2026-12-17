@@ -8,7 +8,7 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 2. Read the relevant module entry in `MODULE-REGISTRY.md` (if present) and any linked module-specific instructions.
 3. Search `docs/engineering/EVOLUTION-MEMORY.md` for lessons relevant to the assigned module, tool, error, workflow, and type of change. Read only relevant entries; do not load the entire history by default.
 4. Treat these instructions as mandatory. Do not override, weaken, or silently reinterpret `CLAUDE.md`.
-4. If instructions conflict, stop and report the exact conflict. Do not guess.
+5. If instructions conflict, stop and report the exact conflict. Do not guess.
 
 ## Work and delivery rules
 

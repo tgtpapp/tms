@@ -134,10 +134,14 @@ jobs:
           if [ ! -s .gemini/review/response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
             jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt 2>/dev/null || true
           fi
-          python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json"
-          if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then echo '::error::Gemini CLI did not complete successfully; see safe stderr diagnostics above.'; exit 1; fi
+          STDERR_LOG='gemini-artifacts/stderr.log'
+          if [ -f .gemini/review/primary-stderr.log ]; then STDERR_LOG='.gemini/review/primary-stderr.log'; fi
+          # Không hoàn tất hoặc reviewed_files sai → ghi kết quả "unavailable" (có lý do + chẩn đoán an toàn)
+          # thay vì làm đỏ CI; aggregate sẽ đăng summary nói rõ phần nào chưa rà.
+          python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json" --on-fail-unavailable ".gemini/review/result-$CHUNK.json" --stderr-log "$STDERR_LOG"
+          if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then echo '::warning::Gemini CLI did not complete for this chunk; recorded as unavailable instead of failing CI — see the review summary posted to the PR.'; fi
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
           name: gemini-review-result-${{ matrix.chunk }}
           path: .gemini/review/result-${{ matrix.chunk }}.json

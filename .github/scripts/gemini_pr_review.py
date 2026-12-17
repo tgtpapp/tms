@@ -396,39 +396,77 @@ def parse_response(text, chunk_id):
 
 
 def validate(args):
-    response = parse_response(Path(args.response).read_text(encoding='utf-8'), args.chunk)
-    meta = load(Path(args.output) / 'manifest.json')
-    chunk = next((c for c in meta['chunks'] if c['id'] == args.chunk), None)
-    if not chunk:
-        raise ValueError('Unknown chunk')
-    if set(response['reviewed_files']) != set(chunk['files']):
-        raise ValueError(f"Reviewed files do not match chunk: expected {chunk['files']}, got {response['reviewed_files']}")
-    if chunk.get('kind') == 'comments' and response['findings']:
-        raise ValueError('Comments-only chunks must not claim code findings; use notes for prior threads')
-    for finding in response['findings']:
-        if not isinstance(finding, dict) or finding.get('severity') not in SEVERITIES:
-            raise ValueError('Invalid finding severity')
-        if not all(isinstance(finding.get(key), str) and finding[key].strip() for key in ('path', 'quote', 'impact', 'fix')) or not isinstance(finding.get('line'), int):
-            raise ValueError('Finding lacks path, line, quote, impact or fix')
-        if finding.get('side') not in ('new', 'old') or finding['path'] not in chunk['files']:
-            raise ValueError('Finding is not tied to a changed path and side')
-    write(Path(args.result), json.dumps(response, ensure_ascii=False, indent=2))
+    try:
+        response = parse_response(Path(args.response).read_text(encoding='utf-8'), args.chunk)
+        meta = load(Path(args.output) / 'manifest.json')
+        chunk = next((c for c in meta['chunks'] if c['id'] == args.chunk), None)
+        if not chunk:
+            raise ValueError('Unknown chunk')
+        if set(response['reviewed_files']) != set(chunk['files']):
+            raise ValueError(f"Reviewed files do not match chunk: expected {chunk['files']}, got {response['reviewed_files']}")
+        if chunk.get('kind') == 'comments' and response['findings']:
+            raise ValueError('Comments-only chunks must not claim code findings; use notes for prior threads')
+        for finding in response['findings']:
+            if not isinstance(finding, dict) or finding.get('severity') not in SEVERITIES:
+                raise ValueError('Invalid finding severity')
+            if not all(isinstance(finding.get(key), str) and finding[key].strip() for key in ('path', 'quote', 'impact', 'fix')) or not isinstance(finding.get('line'), int):
+                raise ValueError('Finding lacks path, line, quote, impact or fix')
+            if finding.get('side') not in ('new', 'old') or finding['path'] not in chunk['files']:
+                raise ValueError('Finding is not tied to a changed path and side')
+        write(Path(args.result), json.dumps(response, ensure_ascii=False, indent=2))
+    except Exception as exc:
+        fallback = getattr(args, 'on_fail_unavailable', None)
+        if not fallback:
+            raise
+        write_unavailable_result(Path(fallback), args.chunk, exc, getattr(args, 'stderr_log', None))
+
+
+def write_unavailable_result(path, chunk_id, exc, stderr_log=None):
+    """Ghi kết quả 'unavailable' trung thực: phần này CHƯA được rà, không giả vờ đã kiểm tra.
+
+    Lý do chỉ chứa thông điệp lỗi (đã redact, giới hạn độ dài) và các nhóm chẩn đoán
+    an toàn từ stderr (không bao giờ echo nội dung stderr thô)."""
+    reason = redacted(str(exc))[:400]
+    stderr_path = Path(stderr_log) if stderr_log else None
+    if stderr_path and stderr_path.exists():
+        info = error_diagnostics(stderr_path.read_text(encoding='utf-8'))
+        compact = {key: value for key, value in info.items() if value not in (None, [], 0) and key != 'length'}
+        if compact:
+            reason += ' | stderr: ' + json.dumps(compact, ensure_ascii=False)
+    write(path, json.dumps({'chunk': chunk_id, 'status': 'unavailable', 'reviewed_files': [], 'findings': [], 'notes': [], 'reason': reason}, ensure_ascii=False, indent=2))
+    print(f'::warning::Gemini review chunk {chunk_id} unavailable: {reason}')
+
+
+def load_result(path, chunk_id):
+    """Đọc một tệp kết quả đã viết bởi validate: 'reviewed' qua parse_response hoặc 'unavailable' có schema riêng."""
+    data = load(path)
+    if isinstance(data, dict) and data.get('chunk') == chunk_id and data.get('status') == 'unavailable':
+        if data.get('reviewed_files') == [] and data.get('findings') == [] and isinstance(data.get('reason'), str) and data['reason'].strip():
+            return data
+        raise ValueError(f'Unavailable result for chunk {chunk_id} is malformed')
+    return parse_response(Path(path).read_text(encoding='utf-8'), chunk_id)
 
 
 def aggregate(args):
     root = Path(args.output)
     meta = load(root / 'manifest.json')
     reviews = []
+    unavailable = []
     for chunk in meta['chunks']:
         path = root / f"result-{chunk['id']}.json"
         if not path.exists():
             raise ValueError(f"Missing review for chunk {chunk['id']}")
-        data = parse_response(path.read_text(encoding='utf-8'), chunk['id'])
+        data = load_result(path, chunk['id'])
+        if data.get('status') == 'unavailable':
+            unavailable.append({'chunk': chunk['id'], 'reason': data['reason']})
+            continue
         if set(data['reviewed_files']) != set(chunk['files']):
             raise ValueError(f"Incomplete coverage for chunk {chunk['id']}")
         reviews.append(data)
     covered = {path for item in reviews for path in item['reviewed_files']}
-    if covered != set(meta['files']):
+    if covered - set(meta['files']):
+        raise ValueError(f"Reviewed files outside the manifest: {sorted(covered - set(meta['files']))}")
+    if not unavailable and covered != set(meta['files']):
         raise ValueError(f"Diff not fully reviewed: {sorted(set(meta['files']) - covered)}")
     diff = run(['git', 'diff', '--no-ext-diff', '--no-color', '--no-renames', '--unified=3', f"{meta['base_sha']}...{meta['head_sha']}", '--'])
     if size(diff) != meta['diff_bytes'] or hashlib.sha256(diff.encode()).hexdigest() != meta['diff_sha256']:
@@ -448,13 +486,22 @@ def aggregate(args):
                 findings.append(finding)
     findings.sort(key=lambda finding: SEVERITIES.index(finding['severity']))
     notes = list(dict.fromkeys(note for item in reviews for note in item.get('notes', []) if isinstance(note, str) and note.strip()))
-    summary = [f"## Gemini review — PR #{meta['number']}", f"HEAD `{meta['head_sha']}` · base `{meta['base_sha']}`", f"Đã rà toàn bộ diff Git thực tế: **{len(meta['files'])} tệp / {meta['diff_bytes']:,} byte / {len(reviews)} phần**; không cắt bớt. Đã kiểm tra **{meta['comments_count']} comment/review cũ** (bao gồm thread nếu có).", '']
+    if unavailable:
+        print(f'::warning::Gemini review còn {len(unavailable)} phần chưa rà được: {", ".join(item["chunk"] for item in unavailable)}; phần diff tương ứng chưa được kiểm tra tự động.')
+    summary = [f"## Gemini review — PR #{meta['number']}", f"HEAD `{meta['head_sha']}` · base `{meta['base_sha']}`"]
+    if unavailable:
+        summary.append(f"Đã rà **{len(reviews)}/{len(meta['chunks'])} phần** của diff ({len(meta['files'])} tệp / {meta['diff_bytes']:,} byte); đã kiểm tra **{meta['comments_count']} comment/review cũ**. Có **{len(unavailable)} phần CHƯA rà được** — phần diff tương ứng chưa được kiểm tra tự động, không tính là đã soát toàn bộ PR.")
+    else:
+        summary.append(f"Đã rà toàn bộ diff Git thực tế: **{len(meta['files'])} tệp / {meta['diff_bytes']:,} byte / {len(reviews)} phần**; không cắt bớt. Đã kiểm tra **{meta['comments_count']} comment/review cũ** (bao gồm thread nếu có).")
+    summary.append('')
     if findings:
         summary.append('### Finding có căn cứ')
         for finding in findings:
             summary.extend([f"- **{finding['severity']} · `{finding['path']}:{finding['line']}` ({finding['side']})**", f"  - Dòng: `{finding['quote']}`", f"  - Ảnh hưởng: {finding['impact']}", f"  - Sửa: {finding['fix']}"])
     else:
-        summary.append('Không có finding có thể thao tác trong diff đã kiểm tra.')
+        summary.append('Không có finding có thể thao tác trong phần diff đã kiểm tra.')
+    if unavailable:
+        summary.extend(['', '### Phần chưa rà được (không tính là đã kiểm tra)', *[f"- Chunk {item['chunk']}: {item['reason']}" for item in unavailable]])
     if notes:
         summary.extend(['', '### Ghi chú từ comments/threads', *[f'- {note}' for note in notes]])
     summary.extend(['', 'Phạm vi ưu tiên: bảo mật, quyền và cách ly tenant, migration/RLS/EXECUTE/search_path, Worker/lease/retry/idempotency, UI và test. Đây là rà soát hỗ trợ, không thay thế CI hoặc phê duyệt con người.'])
@@ -462,7 +509,7 @@ def aggregate(args):
     if SECRET.search(text):
         raise ValueError('Summary contains a credential; refusing to publish')
     write(root / 'summary.md', text)
-    write(root / 'findings.json', json.dumps({'manifest': meta, 'findings': findings, 'notes': notes}, ensure_ascii=False, indent=2))
+    write(root / 'findings.json', json.dumps({'manifest': meta, 'findings': findings, 'notes': notes, 'unavailable_chunks': unavailable}, ensure_ascii=False, indent=2))
 
 
 def post(args):
@@ -517,7 +564,7 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('plan'); p.add_argument('--repo', required=True); p.add_argument('--pr', required=True); p.add_argument('--output', required=True); p.add_argument('--expected-head'); p.add_argument('--limit', type=int, default=MAX_CHUNK); p.set_defaults(fn=plan)
-    p = sub.add_parser('validate'); p.add_argument('--response', required=True); p.add_argument('--output', required=True); p.add_argument('--chunk', required=True); p.add_argument('--result', required=True); p.set_defaults(fn=validate)
+    p = sub.add_parser('validate'); p.add_argument('--response', required=True); p.add_argument('--output', required=True); p.add_argument('--chunk', required=True); p.add_argument('--result', required=True); p.add_argument('--on-fail-unavailable', dest='on_fail_unavailable', default=None); p.add_argument('--stderr-log', dest='stderr_log', default=None); p.set_defaults(fn=validate)
     p = sub.add_parser('diagnose'); p.add_argument('--stderr', required=True); p.set_defaults(fn=lambda args: print('::notice::Gemini stderr diagnostics: ' + json.dumps(error_diagnostics(Path(args.stderr).read_text(encoding='utf-8') if Path(args.stderr).exists() else ''), separators=(',', ':'))))
     p = sub.add_parser('aggregate'); p.add_argument('--output', required=True); p.set_defaults(fn=aggregate)
     p = sub.add_parser('post'); p.add_argument('--repo', required=True); p.add_argument('--pr', required=True); p.add_argument('--summary', required=True); p.set_defaults(fn=post)

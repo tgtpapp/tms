@@ -220,10 +220,11 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không được đánh đồng agent im lặng, phiên Arena kết thúc, PR không có commit mới hoặc CI xanh với việc hoàn thành. Người điều phối phải kiểm tra PR, commit và CI trước khi thông báo kết quả.
 - Không tự tạo PR mới chỉ để báo trạng thái; cập nhật comment trên PR hiện hữu. Nếu chưa có PR, ghi trạng thái vào kênh/bản ghi công việc đã được chủ đầu tư chỉ định và báo rõ nơi theo dõi.
 
-## 16. Ngoại lệ Gemini cho đợt công việc hiện tại (phạm vi giới hạn)
+## 16. Chính sách Gemini trong PR và ứng dụng TMS (bắt buộc)
 
-- Chỉ áp dụng cho đợt xử lý hiện tại đối với PR #385, #387 và #401; đây không phải thay đổi chính sách AI lâu dài của TMS.
-- Trong phạm vi các PR này, không chờ Gemini Review, không yêu cầu Gemini làm reviewer và không để trạng thái/quota/API lỗi/không phản hồi của Gemini chặn tiến độ hoặc nghiệm thu.
-- Không cần thay thế Gemini bằng một nhà cung cấp AI khác chỉ để đáp ứng yêu cầu này. Tiếp tục bằng CI, kiểm thử thực tế và đánh giá độc lập khi phù hợp; nếu chưa có đánh giá độc lập thì ghi rõ chưa thực hiện, không giả PASS.
-- Đây chỉ là hướng dẫn điều phối công việc hiện tại. Không xóa, vô hiệu hóa hoặc chỉnh sửa workflow, GitHub Actions, script, dependency, secret, API key, cấu hình, tích hợp hay chức năng Gemini trong repository/TMS.
-- Không áp dụng ngoại lệ này cho các PR hoặc nhiệm vụ khác ngoài #385, #387 và #401. Khi đợt công việc này kết thúc, mục này có thể được gỡ trong một cập nhật tài liệu riêng; không tự suy rộng thành chính sách vĩnh viễn.
+- **Không sử dụng Gemini trong quy trình Pull Request:** không thêm Gemini làm reviewer, không giao Gemini review, không gọi Gemini Review/AI Code Review trong PR và không để job/check Gemini trở thành điều kiện chờ, chặn CI hoặc nghiệm thu.
+- **Áp dụng ngay cho toàn bộ 6 PR đang mở tại thời điểm ban hành:** #401, #387, #385, #384, #348 và #320. Khi tiếp tục các PR này, không đưa Gemini vào quy trình review; trạng thái Gemini đang queued, unavailable, hết quota, lỗi API hoặc không phản hồi không được xem là blocker.
+- **Áp dụng vĩnh viễn cho mọi PR mới và PR phát sinh sau này:** tuyệt đối không tự thêm Gemini vào reviewer, workflow review, checklist hoặc cổng nghiệm thu PR. Dùng CI, kiểm thử phù hợp và reviewer/agent độc lập khác khi cần; không giả PASS nếu chưa có review hoặc kiểm thử.
+- **Gemini vẫn được phép và tiếp tục hoạt động bình thường bên trong ứng dụng TMS:** giữ nguyên tính năng AI, provider, cấu hình tenant, API key/secret, tích hợp và các luồng nghiệp vụ Gemini của ứng dụng. Không gỡ, vô hiệu hóa, thay thế hoặc làm suy giảm khả năng sử dụng Gemini trong app.
+- Phạm vi chính sách này là quy trình PR/review của repository; không phải lệnh xóa Gemini khỏi toàn bộ repository. Chỉ thay đổi workflow/Actions liên quan PR khi cần để thực thi đúng chính sách trên, đồng thời phải giữ nguyên các tích hợp Gemini phục vụ ứng dụng TMS.
+- Nếu một workflow hiện tại vừa phục vụ PR review vừa phục vụ runtime/app, phải tách phạm vi an toàn; không xóa hoặc tắt thành phần dùng chung khi chưa chứng minh không ảnh hưởng ứng dụng.

@@ -11,6 +11,17 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không đẩy code có thể làm mất dữ liệu hoặc hỏng chức năng đang chạy. CI phải xanh.
 - Suy nghĩ như chuyên gia nghiệp vụ vận tải Việt Nam; chủ động đề xuất, nhưng chờ duyệt.
 
+
+## 1A. Quy trình GitHub và phát hành an toàn
+
+- Mọi thay đổi phải thực hiện trên nhánh riêng và mở Pull Request ở trạng thái Draft khi chưa nghiệm thu.
+- Không push trực tiếp lên `main`, kể cả thay đổi chỉ liên quan giao diện.
+- Trước khi đề nghị merge: rà soát diff, kiểm thử phù hợp, CI trên đúng HEAD phải xanh và các review/blocker phải được xử lý.
+- Chỉ merge sau khi có phê duyệt của chủ đầu tư/người được ủy quyền; không tự phê duyệt hoặc tự merge PR của chính mình.
+- Không tự dispatch workflow Production, deploy Production, rollback Production hoặc thay đổi cấu hình Cloudflare/GitHub Environment nếu chưa có phê duyệt rõ ràng.
+- Preview/CI không được xem là Production approval. Production phải đi qua workflow có input xác nhận rõ ràng, preflight fail-closed và cổng phê duyệt Environment.
+- Khi có xung đột hoặc thay đổi nền tảng mới trên `main`, phải đồng bộ nhánh và chạy lại kiểm thử trên HEAD mới; không dùng kết quả CI của commit cũ để nghiệm thu commit mới.
+
 ## 2. Công nghệ đã chốt
 
 - TypeScript cho mọi phần.
@@ -95,7 +106,40 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 5. Kiểm thử đơn vị cho hàm tính toán chạy bằng `npm run test:unit`. Thay đổi cách tính phải có ca kiểm thử đi kèm.
 
 
-## 10. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
+
+## 10. Một nền tảng – nhiều nhà xe độc lập (quy tắc kiến trúc bắt buộc)
+
+- **Mỗi nhà xe là một tenant độc lập** trên cùng một nền tảng TMS. Không được thiết kế hoặc triển khai theo mô hình nhiều nhà xe dùng chung dữ liệu nội bộ.
+- **Dữ liệu riêng:** mọi dữ liệu nghiệp vụ, cấu hình, tệp đính kèm, nhật ký và dữ liệu phát sinh của nhà xe phải được gắn tenant và cách ly. Nhà xe này không được đọc, tìm kiếm, suy luận hoặc truy cập dữ liệu của nhà xe khác.
+- **Nhân viên và quyền riêng:** danh sách nhân viên, tài khoản, vai trò, phân quyền, phạm vi dữ liệu và lịch sử thao tác thuộc riêng từng nhà xe. Không dùng chung quyền hoặc tự động kế thừa quyền giữa các tenant.
+- **AI Workforce riêng:** mỗi nhà xe có đội ngũ AI Workforce riêng, với danh sách agent, cấu hình, nhiệm vụ, trạng thái, nhật ký và quyền thực thi được giới hạn trong tenant đó.
+- **AI Tổng điều phối riêng:** mỗi nhà xe có một AI Tổng điều phối (AI Manager/Chief AI Coordinator) riêng để tiếp nhận yêu cầu, phân công và phối hợp các AI chuyên môn, theo dõi tiến độ và tổng hợp kết quả trong phạm vi nhà xe đó. Không có một bộ nhớ điều phối dùng chung giữa các nhà xe.
+- **Cách ly Hỏi AI:** lịch sử hội thoại, ngữ cảnh, bộ nhớ dài hạn/ngắn hạn, tài liệu tham chiếu, embeddings/vector search và dữ liệu cá nhân hóa của Hỏi AI phải được phân vùng theo tenant; người dùng và AI của tenant này tuyệt đối không được truy cập dữ liệu tương ứng của tenant khác.
+- **Cách ly nhiệm vụ:** nhiệm vụ, hàng đợi, lịch chạy, phê duyệt, kết quả, log và trạng thái thực thi của AI phải có tenant scope xuyên suốt từ lúc tạo đến lúc hoàn tất. Worker, cron, RPC, Edge Function và dịch vụ nền phải xác thực tenant ở phía server; không tin tenant ID do client tự gửi.
+- **Không chia sẻ:** không chia sẻ lịch sử Hỏi AI, bộ nhớ, nhiệm vụ, dữ liệu huấn luyện/ngữ cảnh riêng hoặc kết quả nội bộ giữa các nhà xe. Chỉ được chia sẻ tài nguyên nền tảng không chứa dữ liệu riêng của tenant (ví dụ mô hình AI hoặc mẫu dùng chung đã được kiểm duyệt).
+- **Giới hạn Super Admin:** Super Admin của nền tảng không mặc nhiên có quyền đọc, tìm kiếm, xuất, tải xuống hoặc xem nội dung dữ liệu nội bộ của nhà xe, bao gồm dữ liệu nghiệp vụ, nhân viên, hội thoại AI, memory, nhiệm vụ và tệp. Quyền quản trị nền tảng không đồng nghĩa với quyền truy cập dữ liệu tenant.
+- **Truy cập hỗ trợ đặc biệt:** nếu tương lai cần hỗ trợ kỹ thuật có truy cập dữ liệu tenant, phải có cơ chế cấp quyền riêng, có phạm vi và thời hạn, lý do được ghi nhận, được chủ thể có thẩm quyền phê duyệt, audit đầy đủ và có thể thu hồi. Không tạo backdoor hoặc quyền đọc ngầm cho Super Admin.
+- **Ngoại lệ chỉ theo ủy quyền rõ ràng:** việc chia sẻ hoặc chuyển dữ liệu giữa hai nhà xe chỉ được thực hiện khi có yêu cầu và ủy quyền hợp lệ, có kiểm tra quyền, ghi log và xác định rõ dữ liệu được phép chuyển; không có chia sẻ mặc định.
+- **Yêu cầu kỹ thuật:** mọi bảng, RPC, Edge Function, Storage path, realtime channel, AI orchestrator/worker, memory store, vector index và connector có dữ liệu tenant đều phải thực thi tenant isolation phía server. RLS là một lớp bảo vệ, không thay thế kiểm tra tenant trong các luồng đặc quyền hoặc dịch vụ nền.
+- **Kiểm thử bắt buộc:** trước khi nghiệm thu một module hoặc tính năng AI, phải có kiểm thử ít nhất hai tenant độc lập, bao gồm truy cập chéo bằng API/RPC, tìm kiếm và vector retrieval, hội thoại/memory, file/storage, nhiệm vụ/worker, realtime và luồng đặc quyền. Mọi truy cập chéo phải bị từ chối và không làm lộ sự tồn tại của dữ liệu tenant khác.
+- **Nguyên tắc nghiệm thu:** không được tuyên bố cách ly tenant an toàn chỉ vì đã có cột `tenant_id` hoặc RLS. Phải kiểm tra chính sách, quyền thực thi, đường đi dữ liệu và kết quả kiểm thử thực tế. Không tuyên bố an toàn tuyệt đối khi chưa có bằng chứng kiểm thử.
+
+## 11. Quy trình bắt buộc khi giao việc cho AI coding agents
+
+- **Một nhiệm vụ phải được giao trọn vẹn trong phạm vi đã xác định:** prompt phải yêu cầu agent điều tra, triển khai, kiểm thử, tự sửa lỗi và bàn giao; không chỉ lập kế hoạch, tạo giao diện minh họa hoặc viết tài liệu nếu nhiệm vụ yêu cầu chức năng chạy thật.
+- **Đọc sâu trước khi sửa:** đọc toàn bộ module và các file phụ thuộc liên quan; truy vết luồng Frontend → API → Backend → Database → Worker/Queue/Scheduler; kiểm tra RPC, Edge Functions, Storage, Realtime, RLS, quyền, cấu hình và tích hợp ngoài khi có liên quan.
+- **Sửa nguyên nhân gốc:** xác định Root Cause bằng bằng chứng, sửa đúng tầng gây lỗi; không vá triệu chứng, không che lỗi bằng fallback giả hoặc bỏ qua kiểm tra.
+- **Không tạo chức năng giả:** cấm placeholder, mock/demo thay cho nghiệp vụ thật, nút bấm không hoạt động, dữ liệu bịa, TODO được coi là hoàn thành hoặc báo cáo thành công khi chưa thực thi.
+- **Bảo toàn hệ thống:** kiểm tra tác động tới module hiện có, tương thích dữ liệu/API, đa tenant, phân quyền và luồng vận hành; không tự ý xóa, đổi nghĩa hoặc ghi đè thay đổi của người khác. Ưu tiên tiếp tục trên branch/PR liên quan đang mở; kiểm tra để tránh tạo PR/branch trùng.
+- **Kiểm thử theo phạm vi ảnh hưởng:** bổ sung và chạy unit, integration, E2E, API, database/RPC/RLS, worker/concurrency, scheduler, storage/realtime và responsive mobile/desktop khi phù hợp; chạy lint, typecheck, build và CI. Agent phải tự xử lý lỗi do thay đổi của mình đến khi đạt hoặc nêu blocker có bằng chứng.
+- **Bảo mật và dữ liệu:** không đưa secret/API key vào frontend, log hoặc Git; không nới quyền/RLS để làm test xanh; không sửa dữ liệu Production hoặc thực hiện thao tác đặc quyền ngoài phạm vi được duyệt.
+- **Chi phí và triển khai:** không tự tạo dịch vụ trả phí, nâng gói, phát sinh chi phí API hoặc thay đổi hạ tầng tính phí khi chưa được chủ đầu tư chấp thuận. Không tự deploy Production.
+- **Merge và branch protection:** không tự merge PR, không bypass branch protection, không tự đổi chính sách bảo vệ nhánh. Chỉ cập nhật branch/PR đã được giao; không tạo nhánh mới nếu có thể thực hiện an toàn trên branch/PR hiện tại.
+- **Bằng chứng bàn giao:** báo cáo rõ nguyên nhân gốc, giải pháp, file/module đã đổi, commit SHA, lệnh và kết quả kiểm thử/CI, ảnh hưởng tương thích, rủi ro còn lại và blocker. Không tuyên bố hoàn tất nếu chưa có bằng chứng.
+- **Nghiệm thu độc lập:** sau khi agent báo xong, phải kiểm tra diff, commit và CI; đối chiếu yêu cầu nghiệp vụ và kiểm thử thực tế. Nếu chưa đạt, giao sửa tiếp trên cùng PR/branch; chỉ chuyển nhiệm vụ khi đã nghiệm thu hoặc ghi rõ phần bị chặn.
+- **Không nhầm lẫn trạng thái:** comment yêu cầu agent làm việc không chứng minh agent đã bắt đầu; chỉ xác nhận đã thực hiện khi có commit, workflow, review hoặc phản hồi thực tế. Phân biệt rõ đã yêu cầu, đang thực hiện, đã hoàn thành, đã merge và đã deploy.
+
+## 11. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
 
 - **Một nhiệm vụ – một PR – một branch được chỉ định.** Trước khi sửa, phải xác định rõ PR và branch đích; mọi commit của nhiệm vụ phải nằm trên đúng branch đó.
 - **Cấm tự ý tạo branch mới, PR mới, fork hoặc bản sao nhiệm vụ**, kể cả khi đổi agent, đổi công cụ, gặp xung đột hoặc muốn chia nhỏ công việc. Chỉ được làm khi chủ đầu tư cho phép rõ ràng.

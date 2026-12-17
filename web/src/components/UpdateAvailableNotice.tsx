@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { undismissedUpdateBuild } from '../lib/updateNoticeState.ts';
 
 type UpdateReadyDetail = { build?: string };
 
@@ -7,19 +8,34 @@ export function UpdateAvailableNotice() {
   const [safe, setSafe] = useState(() => document.documentElement.dataset.tmsSafeState === 'safe');
 
   useEffect(() => {
+    const dismissedBuild = () => {
+      try { return sessionStorage.getItem('tms.update_notice_dismissed_build'); }
+      catch { return null; /* storage may be blocked */ }
+    };
     const onReady = (event: Event) => {
       const detail = (event as CustomEvent<UpdateReadyDetail>).detail;
       const nextBuild = String(detail?.build ?? '');
-      let dismissed = '';
-      try { dismissed = sessionStorage.getItem('tms.update_notice_dismissed_build') ?? ''; } catch { /* storage may be blocked */ }
-      if (nextBuild && dismissed === nextBuild) return;
-      setBuild(nextBuild || 'available');
+      const pending = undismissedUpdateBuild(nextBuild, dismissedBuild());
+      setBuild(pending);
     };
+    const onCleared = () => setBuild('');
     const onSafeState = () => setSafe(document.documentElement.dataset.tmsSafeState === 'safe');
+
+    // Subscribe before reading the persisted acknowledgement: this closes the race where
+    // the worker responds between React render and this effect being installed.
     document.addEventListener('tms-update-ready', onReady);
+    document.addEventListener('tms-update-cleared', onCleared);
     document.addEventListener('tms-safe-state', onSafeState);
+    onSafeState();
+    try {
+      const storedBuild = localStorage.getItem('tms.update_ready_build');
+      const pending = undismissedUpdateBuild(storedBuild, dismissedBuild());
+      if (pending) setBuild(pending);
+    } catch { /* storage may be blocked; the live event listener still works */ }
+
     return () => {
       document.removeEventListener('tms-update-ready', onReady);
+      document.removeEventListener('tms-update-cleared', onCleared);
       document.removeEventListener('tms-safe-state', onSafeState);
     };
   }, []);

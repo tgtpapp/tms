@@ -2,11 +2,11 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useToast } from '../lib/toast';
 import type { Permissions } from '../lib/permissions';
 import {
-  assignTask, cancelTask, decideApproval, getAiConnectionStatus, realDeps, restoreAgent, revokeAgent, runTask, setAgentStatus,
+  assignTask, cancelTask, decideApproval, getAiConnectionStatus, listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiConnectionStatus, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import {
-  canAttempt, capabilitiesFrom, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
+  canAttempt, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
 } from '../lib/aiWorkforceLogic';
 import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import './AICommandCenter.css';
@@ -274,6 +274,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [tasks, setTasks] = useState<AiTask[]>([]);
   const [approvals, setApprovals] = useState<AiApproval[]>([]);
+  const [deciderNames, setDeciderNames] = useState<Map<string, string>>(() => new Map());
   const [activity, setActivity] = useState<AiActivity[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -346,6 +347,18 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   }, [approvalFilter, loadConnection]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // A8: tra tên người quyết định để tab Phê duyệt hiển thị tên thay cho uuid thô.
+  // Lỗi tra tên không làm hỏng màn hình — deciderLabel tự rút gọn uuid khi thiếu tên.
+  useEffect(() => {
+    const ids = [...new Set(approvals.map((a) => a.decided_by).filter((x): x is string => !!x))];
+    if (ids.length === 0) return;
+    let stale = false;
+    void listUserNames(ids)
+      .then((r) => { if (!stale && r.ok) setDeciderNames((m) => new Map([...m, ...r.data])); })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [approvals]);
 
   // ---- Thao tác: mọi hành động đi qua `guard` để trạng thái busy không bao giờ bị kẹt
   // nếu một lời gọi mạng bất ngờ ném ra ngoài dự kiến.
@@ -662,7 +675,7 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
                       </div>
                     )}
                     {a.decided_at && (
-                      <div className="tms-ai-muted">Quyết định {fmt(a.decided_at)}{a.decided_by ? ` bởi ${a.decided_by}` : ''}{a.decision_note ? ` — ${a.decision_note}` : ''}</div>
+                      <div className="tms-ai-muted">Quyết định {fmt(a.decided_at)}{a.decided_by ? ` bởi ${deciderLabel(deciderNames.get(a.decided_by), a.decided_by)}` : ''}{a.decision_note ? ` — ${a.decision_note}` : ''}</div>
                     )}
                   </article>
                 ))}

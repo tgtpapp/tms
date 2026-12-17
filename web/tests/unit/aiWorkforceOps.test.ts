@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TASK_RESULT_MAX_CHARS, classifyWorkerFailure, describeRetry, formatTaskResult,
+  TASK_RESULT_MAX_CHARS, classifyWorkerFailure, deciderLabel, describeRetry, formatTaskResult,
   summarizeAgents, summarizeTasks,
   type AiAgent, type AiTask,
 } from '../../src/lib/aiWorkforceLogic.ts';
@@ -202,4 +202,24 @@ test('màn hình hiển thị kết quả nhiệm vụ và nút thu hồi quyề
   assert.ok(src.includes('revokeAgent'), 'nút thu hồi quyền gọi RPC backend');
   assert.ok(src.includes('restoreAgent'), 'nút khôi phục gọi RPC backend');
   assert.match(src, /canAttempt\(can, 'manage'\)\.allowed && a\.status !== 'thu_hoi'/, 'chỉ người có quyền quản lý mới thấy thu hồi quyền');
+});
+
+// A8 (follow-up Phase 02.5): tab Phê duyệt từng để lộ uuid thô của người quyết định.
+test('deciderLabel: ưu tiên tên thật, tuyệt đối không trả về uuid thô', () => {
+  const uuid = '3f6a1a2c-9d44-4a1e-8b2f-1234567890ab';
+  assert.equal(deciderLabel('Nguyễn Văn An', uuid), 'Nguyễn Văn An');
+  assert.equal(deciderLabel('', uuid), 'Người dùng 3f6a1a2c', 'tên rỗng → mã rút gọn 8 ký tự');
+  assert.equal(deciderLabel(undefined, uuid), 'Người dùng 3f6a1a2c');
+  assert.equal(deciderLabel(null, uuid), 'Người dùng 3f6a1a2c');
+  assert.equal(deciderLabel('X', null), '', 'không có id → không hiển thị gì');
+  const fallback = deciderLabel(undefined, uuid);
+  assert.ok(!fallback.includes(uuid), 'không được để uuid nguyên bản ra màn hình');
+  assert.ok(fallback.length <= 20, 'nhãn ngắn gọn');
+});
+
+test('tab Phê duyệt hiển thị tên người quyết định, không hiển thị uuid thô', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('src/screens/AICommandCenter.tsx', 'utf8');
+  assert.ok(src.includes('deciderLabel(deciderNames.get(a.decided_by), a.decided_by)'), 'dòng quyết định đi qua deciderLabel');
+  assert.ok(!src.includes('bởi ${a.decided_by}'), 'không còn nhúng uuid thô vào chỗ hiển thị tên');
 });

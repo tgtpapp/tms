@@ -194,6 +194,15 @@ export function isDenied(msg: string | null | undefined): boolean {
 }
 
 /**
+ * Nhãn người quyết định cho bản ghi phê duyệt (A8): ưu tiên tên thật từ app_users,
+ * KHÔNG bao giờ để uuid thô ra màn hình; khi không tra được tên thì mã rút gọn 8 ký tự.
+ */
+export function deciderLabel(name: string | null | undefined, id: string | null | undefined): string {
+  if (!id) return '';
+  return name || `Người dùng ${id.slice(0, 8)}`;
+}
+
+/**
  * Đổi lỗi thô của Supabase thành WorkforceResult lỗi.
  * Quan trọng: "chưa có bảng" KHÁC "không có quyền" — giao diện phải nói đúng
  * để người vận hành không tưởng hệ thống hỏng hoặc tưởng mình bị tước quyền.

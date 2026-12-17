@@ -91,6 +91,19 @@ export async function listApprovals(status: ApprovalStatus | 'all' = 'cho_duyet'
   return { ok: true, data: (data ?? []) as AiApproval[] };
 }
 
+/**
+ * Tra tên người dùng theo id (A8 — tab Phê duyệt hiển thị tên thay cho uuid thô).
+ * Chỉ lấy cột full_name trong nhà xe của mình (RLS app_users đã giới hạn); lỗi tra tên
+ * không làm hỏng màn hình — giao diện tự rút gọn uuid khi không có tên.
+ */
+export async function listUserNames(ids: string[]): Promise<WorkforceResult<Map<string, string>>> {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (uniq.length === 0) return { ok: true, data: new Map() };
+  const { data, error } = await supabase.from('app_users').select('id, full_name').in('id', uniq);
+  if (error) return toFailure(error, 'tên người quyết định');
+  return { ok: true, data: new Map(((data ?? []) as { id: string; full_name: string }[]).map((u) => [u.id, u.full_name])) };
+}
+
 export async function listActivity(agentId?: string): Promise<WorkforceResult<AiActivity[]>> {
   let q = supabase.from(TBL.activity)
     .select('id, agent_id, task_id, level, message, created_at')

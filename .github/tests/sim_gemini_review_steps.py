@@ -47,7 +47,7 @@ def run_step(step, cwd, env):
     return proc
 
 
-def scenario(name, primary_summary, fallback_summary, stdout_log, expect_status):
+def scenario(name, primary_summary, fallback_summary, stdout_log, expect_status, stderr_log=None):
     steps = steps_by_name()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -60,6 +60,8 @@ def scenario(name, primary_summary, fallback_summary, stdout_log, expect_status)
         artifacts.mkdir()
         if stdout_log is not None:
             (artifacts / 'stdout.log').write_text(stdout_log, encoding='utf-8')
+        if stderr_log is not None:
+            (artifacts / 'stderr.log').write_text(stderr_log, encoding='utf-8')
         env = {'CHUNK': '001', 'GEMINI_SUMMARY': primary_summary,
                'FALLBACK_SUMMARY': fallback_summary, 'PRIMARY_STATUS': '', 'GITHUB_OUTPUT': str(root / 'gh_output')}
         (root / 'gh_output').write_text('', encoding='utf-8')
@@ -80,6 +82,8 @@ def scenario(name, primary_summary, fallback_summary, stdout_log, expect_status)
         got = result.get('status')
         if got != expect_status:
             return f'FAIL {name}: status cuối = {got} (mong đợi {expect_status}); reason={result.get("reason")}'
+        if expect_status in ('unavailable', 'blocked') and result.get('reviewed_files'):
+            return f'FAIL {name}: chunk chưa rà được nhưng vẫn có reviewed_files — không được tính là đã review'
         return f'PASS {name}: primary_status={primary_status!r} -> status={got}'
 
 
@@ -97,6 +101,8 @@ def main():
         scenario('primary rỗng, fallback cũng rỗng', invalid, invalid, stdout_valid, 'unavailable'),
         scenario('primary không có, fallback hợp lệ', '', valid, stdout_valid, 'reviewed'),
         scenario('cả hai không có', '', '', '', 'unavailable'),
+        scenario('hết hạn mức → BLOCKED', '', '', '', 'blocked', stderr_log='429 RESOURCE_EXHAUSTED: quota exceeded for api key'),
+        scenario('lỗi xác thực → BLOCKED', '', '', '', 'blocked', stderr_log='401 Unauthorized: API key not valid'),
     ]
     for line in checks:
         print(line)

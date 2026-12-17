@@ -15,12 +15,16 @@
 - **ID / Ngày:**
 - **Nhiệm vụ / phạm vi:**
 - **Triệu chứng và bằng chứng:**
-- **Nguyên nhân gốc:** (đã xác nhận / giả thuyết / chưa rõ)
-- **Giải pháp đã thử:**
-- **Kết quả:** (đã xác nhận / chưa kiểm chứng)
-- **Known-good baseline / rollback:**
-- **Bài học tái sử dụng:**
-- **Phòng ngừa cho lần sau:**
+- **Nguyên nhân gốc:**
+  - **Đã xác nhận — lỗi dọn dẹp:** controller chỉ gọi cleanup_generated_artifacts() sau khi run_agent() kết thúc bình thường. Khi OpenHands ném lỗi do hết lượt, luồng thoát trước bước dọn dẹp; file cache còn lại và bị validator nhìn thấy.
+  - **Đã xác nhận — lỗi phân quyền/nhiệm vụ:** task #404 yêu cầu sửa workflow/script trong .github, nhưng validate_changed_paths() của controller từ chối toàn bộ đường dẫn bắt đầu bằng .github. Agent được giao việc vượt quá quyền mà controller cho phép; kể cả khi hết lỗi cache, task vẫn không thể hoàn thành.
+  - **Chưa xác nhận hoàn toàn — terminal:** log có cảnh báo thiếu PS1 metadata, sau đó Pattern not found (press RETURN), terminal soft-timeout và Agent chạm giới hạn 35 lượt. Chưa chứng minh được một lệnh duy nhất là nguyên nhân; khả năng output diff quá dài/pager tương tác cần kiểm chứng.
+  - **Chưa xác nhận — nguồn tạo bytecode:** log chứng minh thư mục cache tồn tại, nhưng chưa xác định chính xác lệnh nào sinh ra nó. Không được gán nguyên nhân cho riêng py_compile khi chưa có bằng chứng.
+- **Giải pháp đã thử:** Trên PR #320, thêm allowlist chính xác 5 file automation thuộc task #404; vẫn chặn controller, test controller và mọi đường dẫn .github khác. Chuyển dọn dẹp cache vào chuỗi finally, bổ sung __pycache__/ và *.py[cod] vào ignore, tắt pager/terminal tương tác, giới hạn output và mount controller read-only. Đây là thay đổi đã commit nhưng **chưa được CI/controller run xác nhận**.
+- **Kết quả:** Run [50094475037](https://github.com/tgtpapp/tms/actions/runs/50094475037) thất bại; không publish được code ứng dụng. PR #320 vẫn Draft, chưa nghiệm thu. Run [50100554647](https://github.com/tgtpapp/tms/actions/runs/50100554647) được tạo cho push nhưng không có job; không được tính là kiểm thử thành công.
+- **Known-good baseline / rollback:** Không sửa main; giữ PR #320 riêng trên fix/ci-explicit-production-deploy. HEAD hiện tại phải luôn lấy trực tiếp từ GitHub trước khi tiếp tục; không force-push, không merge/deploy.
+- **Bài học tái sử dụng:** Quyền Agent phải khớp chính xác phạm vi task. Không giao việc sửa CI cho Agent bị cấm sửa CI. Giữ policy theo allowlist file cụ thể, không mở quyền toàn bộ .github. Dọn dẹp transient artifact phải nằm trong finally, không phụ thuộc việc Agent thành công. Không chạy lại nguyên prompt khi terminal đã lặp lỗi; trước hết sửa môi trường, giới hạn output và xác nhận quyền.
+- **Phòng ngừa cho lần sau:** Trước khi chạy Python, đặt PYTHONDONTWRITEBYTECODE=1 và dùng python -B khi phù hợp; thêm ignore rule cho cache; dọn cache cả khi exception. Đặt PAGER=cat, GIT_PAGER=cat, GH_PAGER=cat, TERM=dumb, CI=1; dùng lệnh non-interactive, timeout hữu hạn, không dump full diff. Với task automation, khai báo allowlist chính xác và test cả đường được phép lẫn đường bị cấm. Trước khi retry, chạy policy tests và xác minh đúng workflow ref; issue_comment chạy workflow mặc định, không được giả định nó dùng bản workflow đang nằm trong PR branch. Chỉ dùng workflow dispatch trỏ đúng branch khi cần chạy bản workflow mới.
 - **Liên kết bằng chứng:** PR / issue / workflow run / commit
 
 ---
@@ -40,4 +44,4 @@
 
 ## Lịch sử cập nhật
 
-- 2026-12-17: Khởi tạo Evolution Memory và ghi nhận sự cố OpenHands #320 làm bài học đầu tiên. Phân tích nguyên nhân vẫn mở cho đến khi kiểm tra được lệnh sinh `__pycache__` và nguồn thao tác terminal tương tác.
+- 2026-12-17: Khởi tạo Evolution Memory và ghi nhận sự cố OpenHands #320. Bổ sung phân tích sau khi đọc controller source, task #404 và log chi tiết; nguồn tạo bytecode và nguyên nhân terminal vẫn còn mở.

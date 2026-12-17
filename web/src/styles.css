@@ -78,7 +78,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .users-tbl .actions { flex-wrap: nowrap; }
 .users-tbl .actions .btn { white-space: nowrap; }
 .users-tbl tr.users-panel td { background: var(--surface); }
-.item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 /* chỉ ô nằm trực tiếp trong hàng (ô trong nhãn không bị kéo cao) */
@@ -322,6 +322,41 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .btn.small.link, .btn.link.small { min-height: 40px; padding: 6px 10px; border-radius: 9px; }
 .btn.link.danger-text, .btn.danger-text { border-color: color-mix(in srgb, var(--danger) 38%, var(--input-line)); background: var(--surface); color: var(--danger) !important; }
 .btn.link.danger-text:hover:not(:disabled), .btn.danger-text:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger) !important; }
+
+/* ===== 2b. Chuẩn hóa nút bấm & cụm "nhãn chữ + nút" (toàn app, mọi mẫu giao diện) =====
+   Nguyên tắc: mọi nút cùng một trục (inline-flex căn giữa theo cả 2 chiều), cao đồng nhất theo min-height
+   phân cấp (44px thường / 40px small); khoảng cách icon–chữ đều bằng gap 6px, nút–nút đều bằng gap của
+   .actions (8px, mobile 6px) — hết margin lẻ tẻ; nền/viền đổi mượt ở hover / focus / active; cụm chữ + nút
+   thẳng hàng trục dọc, chữ dài tự bọc dòng không ép nút tràn khung. Chỉ CSS hiển thị — không đụng logic,
+   onClick hay dữ liệu. Mode Premium có tầng ghi đè riêng nạp sau vẫn thắng ở thuộc tính nó khai báo. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1.2;
+  text-align: center;
+  max-width: 100%;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease), box-shadow var(--ease), opacity var(--ease);
+}
+.btn > :is(.fi, svg, i) { flex: 0 0 auto; }
+.btn:active:not(:disabled) { filter: brightness(.96); }
+/* Nút không qua .btn (tab, nút đóng popup, pill lọc nhanh, nút icon…): focus bàn phím thấy rõ & thống nhất */
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tab { display: inline-flex; align-items: center; gap: 6px; }
+:is(.gs-tabs, .qsort) button { display: inline-flex; align-items: center; justify-content: center; transition: background-color var(--ease), border-color var(--ease), color var(--ease); }
+:is(.modal-x, .ai-icon-btn, .dv-sx) { transition: background-color var(--ease), border-color var(--ease), color var(--ease); }
+/* Cụm nhãn chữ + nút (.item-head): chữ dài tự bọc dòng (min-width: 0) không đẩy nút tràn khung;
+   h2/h3 trong cụm bỏ margin đáy (trước đây margin-bottom 12px của h2 làm hàng lệch mắt, nút trôi xuống) */
+.item-head > :first-child { min-width: 0; }
+.item-head > :is(h2, h3) { margin-bottom: 0; }
+.item-head > .actions { min-width: 0; }
+/* Mobile <640px: gap giữa các nút gọn 6px (đều trên mọi hàng .actions), vùng chạm ≥40px cho đủ dễ bấm.
+   Bảng dày đặc dùng .row-acts giữ nguyên kích thước để không phá chiều cao dòng. */
+@media (max-width: 639.98px) {
+  .actions { gap: 6px; }
+  .actions > .btn { min-height: 40px; }
+}
 .chip { background: var(--primary-soft); color: var(--text); }
 /* Nhãn trạng thái */
 .badge { border: 1px solid transparent; font-weight: 600; font-size: 0.75rem; letter-spacing: .01em; padding: 2px 9px; background: var(--ok-soft); color: var(--ok); }
@@ -394,7 +429,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 .topbar-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .topbar-title h1 { margin: 0; font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; }
 .topbar-title p { margin: 2px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar .btn .fi { margin-right: 4px; }
+/* Icon trong nút thanh đầu: khoảng cách icon–chữ do gap chuẩn 6px của .btn đảm bảo (bỏ margin lẻ 4px) */
 
 @media (min-width: 900px) {
   .shell { display: flex; }
@@ -832,7 +867,7 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .vx-bar { height: 4px; border-radius: 2px; background: #e2e8f0; overflow: hidden; }
 .vx-bar span { display: block; height: 100%; background: #3b82f6; }
 .vx-tool { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.vx-tool .btn { display: inline-flex; gap: 4px; align-items: center; }
+/* (đã gộp vào chuẩn hóa .btn: inline-flex + gap 6px) */
 .vx-tool-r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .vx-tool-r .cash-today { margin: 0; font-size: .8rem; }
 .vx-head { padding: 10px 14px; }
@@ -4683,7 +4718,7 @@ html[data-den='roomy'] .btn.link { min-height: 48px; }
   min-height: 30px;
   padding: 3px 9px;
   font-size: 0.82rem;
-  margin-left: 6px;
+  margin-left: 0;              /* gap chuẩn 8px của .item-head thay margin lẻ 6px */
   vertical-align: middle;
 }
 

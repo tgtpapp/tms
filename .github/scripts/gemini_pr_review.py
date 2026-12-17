@@ -503,7 +503,9 @@ def error_diagnostics(text):
         unit = retry.group(2).lower()
         retry_seconds = int(amount * (0.001 if unit.startswith(('ms', 'millisecond')) else 60 if unit.startswith('m') else 3600 if unit.startswith('h') else 1))
     limits = [name for name, pattern in {'per_day': r'per\s*day|daily|requests per day', 'per_minute': r'per\s*minute|rpm|requests per minute', 'tokens_per_minute': r'tokens per minute|tpm'}.items() if re.search(pattern, value, re.I)]
-    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)], 'retry_seconds': retry_seconds, 'limits': limits}
+    models = sorted({item.lower() for item in re.findall(r'\bmodel["\s:=]+(gemini[-a-z0-9._]+)', value, re.I)})
+    quota_limits = sorted({int(item) for item in re.findall(r'\blimit["\s:=]+(\d+)\b', value, re.I)})
+    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)], 'retry_seconds': retry_seconds, 'limits': limits, 'models': models, 'quota_limits': quota_limits}
 
 
 def main():

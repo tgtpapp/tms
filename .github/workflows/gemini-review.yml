@@ -82,6 +82,7 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
           workflow_name: gemini-pr-review
+          gemini_model: ${{ vars.GEMINI_REVIEW_MODEL || 'gemini-3.5-flash-lite' }}
           upload_artifacts: false
           prompt: |
             Perform a security-focused code review of the supplied Git diff chunk ${{ matrix.chunk }} of PR #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
@@ -97,7 +98,7 @@ jobs:
         if: ${{ steps.gemini_review.outcome == 'failure' }}
         run: |
           if [ -f gemini-artifacts/stderr.log ]; then cp gemini-artifacts/stderr.log .gemini/review/primary-stderr.log; fi
-      - name: Retry failed Gemini review with Gemini 2.5 Flash
+      - name: Retry failed Gemini review with Gemini 3.1 Flash Lite
         id: gemini_fallback
         if: ${{ steps.gemini_review.outcome == 'failure' }}
         continue-on-error: true
@@ -109,7 +110,7 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
           workflow_name: gemini-pr-review
-          gemini_model: gemini-2.5-flash
+          gemini_model: ${{ vars.GEMINI_REVIEW_FALLBACK_MODEL || 'gemini-3.1-flash-lite' }}
           upload_artifacts: false
           prompt: |
             Perform a security-focused code review of the supplied Git diff chunk ${{ matrix.chunk }} of PR #${{ github.event.pull_request.number || inputs.pr_number }} in ${{ github.repository }}.
@@ -130,8 +131,8 @@ jobs:
           python3 .github/scripts/gemini_pr_review.py diagnose --stderr .gemini/review/primary-stderr.log
           python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log
           printf '%s' "$GEMINI_SUMMARY" > .gemini/review/response.txt
-          if [ ! -s .gemini/review/response.txt ] && [ -f gemini-artifacts/stdout.log ]; then
-            jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt
+          if [ ! -s .gemini/review/response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
+            jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt 2>/dev/null || true
           fi
           python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json"
           if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then echo '::error::Gemini CLI did not complete successfully; see safe stderr diagnostics above.'; exit 1; fi

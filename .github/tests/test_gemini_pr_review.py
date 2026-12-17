@@ -91,6 +91,8 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertEqual(quota['quota_limits'], [0])
         self.assertEqual(quota['quota_pairs'], [{'model': 'gemini-3.1-pro-preview', 'limit': 0}])
         self.assertNotIn('private', json.dumps(quota))
+        self.assertEqual(review.error_diagnostics('404 Not Found: private model endpoint')['categories'], ['model'])
+        self.assertEqual(review.error_diagnostics('model not found: private details')['categories'], ['model'])
 
     def test_secret_output_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'credential'):

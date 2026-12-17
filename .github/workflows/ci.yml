@@ -306,6 +306,8 @@ jobs:
           supabase functions deploy creative-image --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy company-photo-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy gemini-live-token --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy daily-ai-banner --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-task-worker --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)

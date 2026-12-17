@@ -58,6 +58,30 @@ test.describe('Silent Update — không gián đoạn', () => {
     });
     expect(resp, 'trang vẫn phục vụ bình thường trong lúc SW kiểm tra bản mới').toBe(true);
   });
+
+  test('U4. Worker cài xong đã tải sẵn ĐỦ tài nguyên bản mới vào cache (silent download trọn bộ)', async ({ page }) => {
+    await watchReloads(page);
+    await page.goto('/');
+    const hasSW = await page.evaluate(() => 'serviceWorker' in navigator);
+    test.skip(!hasSW, 'Trình duyệt không hỗ trợ Service Worker');
+    // Kích hoạt kiểm tra cập nhật (như app làm mỗi 10 phút / khi quay lại tab)
+    await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      await reg?.update().catch(() => undefined);
+    });
+    // Chờ install tải xong: cache khung phải có trang gốc + ít nhất một tệp /assets/ có mã băm.
+    // Nếu install không tải đủ thì worker mới bị hủy → cache không bao giờ đủ → test đỏ.
+    await expect.poll(async () => page.evaluate(async () => {
+      const khung = (await caches.keys()).find((k) => k.startsWith('tms-khung-'));
+      if (!khung) return 0;
+      const keys = await (await caches.open(khung)).keys();
+      const coTrang = keys.some((r) => new URL(r.url).pathname === '/');
+      const coAssets = keys.filter((r) => new URL(r.url).pathname.startsWith('/assets/')).length;
+      return coTrang && coAssets > 0 ? coAssets : 0;
+    }), { timeout: 30_000 }).toBeGreaterThan(0);
+    // Trong suốt quá trình cài không được có lần tải lại nào (zero interruption)
+    expect(await reloadCount(page), 'cài bản mới ở nền không được tải lại trang').toBe(0);
+  });
 });
 
 test.describe('Bảo toàn dữ liệu chưa lưu', () => {

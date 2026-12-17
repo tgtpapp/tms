@@ -1,15 +1,59 @@
 // Lưu khung ứng dụng để mở được khi mất mạng (bán vé ngoại tuyến).
-// Trang: lấy mạng trước, mất mạng thì dùng bản đã lưu. Tệp /assets/* có mã băm: lưu một lần.
+// Trang: lấy mạng trước (có thời hạn chờ), mất mạng thì dùng bản đã lưu. Tệp /assets/* có mã băm: bất biến, lưu một lần dùng mãi.
+// Tệp tĩnh không mã băm (icon, worklet): ưu tiên bản lưu rồi tự làm mới ở nền (stale-while-revalidate).
 // Không lưu dữ liệu API (Supabase ở tên miền khác).
 // BUILD_ID được thay bằng mã bản build khi đóng gói (vite.config.ts): mỗi lần đăng bản mới, trình duyệt cài worker mới ở nền.
 // Không gọi skipWaiting() hoặc clients.claim(): worker mới phải chờ mọi tab đang chạy worker cũ đóng tự nhiên.
 const BUILD_ID = '__BUILD_ID__';
 const CACHE = `tms-khung-${BUILD_ID}`;
+// Thời hạn chờ lấy trang / tài nguyên: mạng yếu hoặc máy chủ không đáp ứng thì rớt về bản đã lưu, không treo người dùng.
+const NAV_TIMEOUT = 8000;
+const FETCH_TIMEOUT = 10000;
+
+/** Tải 1 tài nguyên có thời hạn chờ + thử lại 1 lần (mạng di động hay giật): thất bại hẳn thì trả lỗi. */
+async function fetchWithRetry(url, tries = 2) {
+  let lastError;
+  for (let i = 0; i < tries; i += 1) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
+    try {
+      const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) return res;
+      lastError = new Error(`HTTP ${res.status}: ${url}`);
+    } catch (error) {
+      clearTimeout(timer);
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+// Tài nguyên có mã băm của khung app (JS/CSS/ảnh/font trong /assets/): đọc từ HTML bản mới để tải sẵn —
+// bản mới được chuẩn bị ĐỦ ở nền trước khi kích hoạt, mở offline cũng đúng nguyên bộ bản mới.
+const SHELL_ASSET_RE = /\/assets\/[A-Za-z0-9._-]+\.(?:js|css|woff2?|png|jpe?g|svg|webp)/g;
+
+/** Tải sẵn mọi tệp /assets/ mà HTML bản mới dẫn tới. Thiếu tệp nào → ném lỗi, worker mới bị hủy (giữ worker cũ). */
+async function precacheShellAssets(cache, html) {
+  const urls = [...new Set(html.match(SHELL_ASSET_RE) ?? [])];
+  for (const path of urls) {
+    const res = await fetchWithRetry(path);
+    const type = res.headers.get('content-type') || '';
+    // tệp không còn trên máy chủ thì Cloudflare trả trang HTML: không lưu nhầm, coi như thiếu tài nguyên
+    if (type.includes('text/html')) throw new Error(`Thiếu tài nguyên bản mới: ${path}`);
+    await cache.put(path, res.clone());
+  }
+}
 
 self.addEventListener('install', (e) => {
   // Chuẩn bị cache khung app ở nền. Nếu không tải được (ví dụ mất mạng), hủy cài worker mới;
   // worker đang hoạt động tiếp tục nguyên vẹn. Không ép worker mới chiếm phiên đang dùng.
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(async (error) => {
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    const res = await fetchWithRetry('/');
+    await c.put('/', res.clone());
+    await precacheShellAssets(c, await res.text());
+    return res;
+  }).catch(async (error) => {
     // Cài đặt không đầy đủ thì phải thất bại: giữ worker/cache cũ hoạt động.
     // Xóa cache mới tạo dở rồi ném lỗi để trình duyệt hủy worker mới.
     await caches.delete(CACHE);
@@ -48,12 +92,16 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // luôn lấy trang mới nhất từ máy chủ (không dùng bản lưu tạm của trình duyệt), mất mạng mới dùng bản đã lưu
-    e.respondWith(fetch(req.url, { cache: 'no-store', credentials: 'same-origin' }).then((res) => {
+    // luôn lấy trang mới nhất từ máy chủ (không dùng bản lưu tạm của trình duyệt), có thời hạn chờ 8s:
+    // mạng yếu / máy chủ chậm quá thì rớt về bản đã lưu để người dùng vẫn làm được, không treo trắng.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), NAV_TIMEOUT);
+    e.respondWith(fetch(req.url, { cache: 'no-store', credentials: 'same-origin', signal: ctrl.signal }).then((res) => {
+      clearTimeout(timer);
       const copy = res.clone();
       if (res.ok) caches.open(CACHE).then((c) => c.put('/', copy));
       return res;
-    }).catch(() => caches.match('/')));
+    }).catch(() => caches.match('/')).finally(() => clearTimeout(timer)));
     return;
   }
   if (url.pathname.startsWith('/assets/')) {
@@ -63,6 +111,19 @@ self.addEventListener('fetch', (e) => {
       if (res.ok && !(res.headers.get('content-type') || '').includes('text/html')) caches.open(CACHE).then((c) => c.put(req, copy));
       return res;
     })));
+    return;
+  }
+  // Tệp tĩnh không mã băm ở gốc (icon, ảnh, font, worklet âm thanh): ưu tiên bản lưu để mở offline được,
+  // đồng thời tự lấy bản mới về ở nền cho lần sau (stale-while-revalidate) — không kẹt bản cũ mãi.
+  if (/\.(?:png|jpe?g|gif|webp|svg|ico|woff2?|ttf)$/.test(url.pathname) || url.pathname.startsWith('/worklets/')) {
+    e.respondWith((async () => {
+      const hit = await caches.match(req);
+      const fresh = fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => undefined);
+      return hit || (await fresh) || Response.error();
+    })());
   }
 });
 

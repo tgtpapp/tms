@@ -106,3 +106,49 @@ test('M7. Không còn tự động chuyển bản cũ -> mới theo thời gian 
   assert.equal(/30000/.test(mainCode), false,
     'chuyển phiên bản theo thời gian chờ mà không xét trạng thái bận -> cấm');
 });
+
+// ---------------------------------------------------------------------------
+// Bổ sung: tải sẵn tài nguyên bản mới, thời hạn chờ mạng và phân loại cache tĩnh
+// ---------------------------------------------------------------------------
+
+test('SW9. install tải sẵn toàn bộ /assets/ dẫn tới trong HTML bản mới (silent download đủ bộ)', () => {
+  assert.match(swCode, /precacheShellAssets/);
+  assert.match(swCode, /\/assets\\\/\[A-Za-z0-9\._-\]\+/);   // bộ gom tệp có mã băm trong HTML
+  assert.match(swCode, /cache\s*\.\s*put\(\s*path\s*,\s*res\.clone\(\)\s*\)/);
+  // thiếu tệp nào thì hủy worker mới — không bao giờ nửa cũ nửa mới
+  assert.match(swCode, /Thiếu tài nguyên bản mới/);
+});
+
+test('SW10. Tải tài nguyên có thời hạn chờ + thử lại, không treo người dùng trên mạng yếu', () => {
+  assert.match(swCode, /AbortController/);
+  assert.match(swCode, /const\s+FETCH_TIMEOUT\s*=\s*\d+/);
+  assert.match(swCode, /const\s+NAV_TIMEOUT\s*=\s*\d+/);
+  assert.match(swCode, /fetchWithRetry/);
+});
+
+test('SW11. Điều hướng có thời hạn chờ: mạng chậm quá thì rớt về bản đã lưu', () => {
+  assert.match(swCode, /setTimeout\(\s*\(\)\s*=>\s*ctrl\.abort\(\)\s*,\s*NAV_TIMEOUT\s*\)/);
+  // vẫn giữ nguyên tệp cache phông nền 'no-store' + rớt về caches.match('/') như SW7
+  assert.match(swCode, /\.finally\(\s*\(\)\s*=>\s*clearTimeout\(timer\)\s*\)/);
+});
+
+test('SW12. Tệp tĩnh không mã băm (icon, worklet) dùng stale-while-revalidate: offline vẫn có, bản mới tự cập nhật nền', () => {
+  assert.match(swCode, /worklets\//);
+  assert.match(swCode, /\(?:png\|jpe\?g\|gif\|webp\|svg\|ico\|woff2\?\|ttf\)/);
+  assert.match(swCode, /caches\.open\(CACHE\)\.then\(\(c\) => c\.put\(req, copy\)\)/);
+});
+
+test('SW13. Mọi yêu cầu không phải GET và khác tên miền vẫn đi thẳng máy chủ, không cache API', () => {
+  assert.match(swCode, /req\.method\s*!==\s*'GET'/);
+  assert.match(swCode, /url\.origin\s*!==\s*self\.location\.origin/);
+});
+
+// Điểm ghi nhận xác nhận của worker (chẩn đoán, không hành vi ép cập nhật)
+const silentUpdateSrc = readFileSync(join(root, 'src', 'lib', 'silentUpdate.ts'), 'utf8');
+
+test('M8. Ghi nhận xác nhận TMS_UPDATE_READY của worker để chẩn đoán, không reload, không ép kích hoạt', () => {
+  assert.match(silentUpdateSrc, /TMS_UPDATE_READY/);
+  assert.match(silentUpdateSrc, /tms-update-ready/);
+  assert.equal(/location\s*\.\s*reload\s*\(/.test(silentUpdateSrc), false);
+  assert.equal(/skipWaiting/.test(silentUpdateSrc), false);
+});

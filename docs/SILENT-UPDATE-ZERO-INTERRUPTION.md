@@ -93,6 +93,17 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 `main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị nút tải lại và không tự gọi `window.location.reload()`. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
 
+**Bổ sung lần này (hoàn thiện các lỗ hổng còn lại; các bất biến SW1–SW3/M1–M7 giữ nguyên):**
+
+| Lỗ hổng đã rà được | Hoàn thiện trong `sw.js` / `silentUpdate.ts` |
+|---|---|
+| install chỉ tải sẵn trang gốc — bản mới chưa được "tải đủ ở nền" | `install` đọc HTML bản mới, gom mọi tệp `/assets/` có mã băm rồi **tải sẵn toàn bộ** vào cache khung; thiếu tệp nào → hủy worker mới, giữ nguyên bản cũ (không bao giờ nửa cũ nửa mới) |
+| mạng yếu / máy chủ chậm: điều hướng treo lâu mới lỗi | điều hướng có **thời hạn chờ 8s** (AbortController) rồi rớt về bản đã lưu; tài nguyên cài đặt có **thời hạn chờ 10s + thử lại 1 lần** |
+| icon / font / worklet ở gốc (không mã băm) không được cache → offline mất icon, worklet | nhóm tệp tĩnh gốc dùng **stale-while-revalidate**: phục vụ bản lưu ngay (offline vẫn có), tự lấy bản mới về nền cho lần sau |
+| handshake `TMS_UPDATE_SAFE → TMS_UPDATE_READY` không ai tiêu thụ | client ghi nhận xác nhận của worker (log `[silent-update]`, `tms.update_ready_build`, sự kiện `tms-update-ready`) chỉ để chẩn đoán — **không** reload, không ép kích hoạt |
+
+Phân loại cache sau bổ sung: HTML điều hướng = network-first no-store + thời hạn chờ + fallback cache; `/assets/*` mã băm = cache-first bất biến; tệp tĩnh gốc (png/jpg/svg/ico/woff/worklet) = stale-while-revalidate; API/cross-origin và mọi yêu cầu không phải GET = đi thẳng máy chủ, không cache. Cache cũ chỉ dọn ở activate tự nhiên (không còn client nào dùng worker cũ). Khôi phục: `tai-lai.js` giữ nguyên — gặp tệp chính vỡ thì unregister + dọn cache + tải lại 1 lần/phiên, có chờ điểm an toàn.
+
 ### 8.2. Bổ sung của PR này — thư viện thuần (logic)
 
 | Tệp | Nội dung |
@@ -109,10 +120,10 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 | Bộ kiểm thử | Kết quả |
 |---|---|
 | `web/tests/unit/silentUpdate.test.ts` | Nhóm A–H: fail-closed, tracker, merge, expiry, storage và bí mật |
-| `web/tests/unit/silentUpdateSw.test.ts` | SW1–SW8, M1–M7: worker, cache, đăng ký và không tự tải lại |
+| `web/tests/unit/silentUpdateSw.test.ts` | SW1–SW13, M1–M8: worker, cache, đăng ký, không tự tải lại, tải sẵn tài nguyên bản mới, thời hạn chờ mạng và phân loại cache |
 | `web/tests/unit/businessDraft.test.ts` | Tenant/user/form/scope, schema/expiry, validation, dữ liệu nhạy cảm và tệp sửa chữa |
 | `npm run test:unit`, `npx tsc --noEmit`, `npm run build`, `npm run check` | Kết quả local và GitHub phải ghi riêng theo HEAD; không kế thừa trạng thái cũ |
-| `web/e2e/silent-update.spec.ts` | Hiện có 8 test case Playwright; kết quả chạy phải đối chiếu đúng CI/commit, không suy ra từ việc test có trong repository |
+| `web/e2e/silent-update.spec.ts` | Có 9 test case Playwright (U1–U4 gồm kiểm chứng cache tải đủ tài nguyên trên trình duyệt thật); kết quả chạy phải đối chiếu đúng CI/commit, không suy ra từ việc test có trong repository |
 
 Kiểm thử tĩnh `silentUpdateSw.test.ts` đã từng được xác minh bằng mutation thử nghiệm: chèn `self.skipWaiting()` vào `sw.js` làm ca SW1 chuyển sang lỗi, khôi phục tệp thì trở lại đạt. Đây là bằng chứng lịch sử, không thay thế lần chạy CI trên HEAD hiện tại.
 

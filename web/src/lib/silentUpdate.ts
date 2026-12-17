@@ -1,5 +1,7 @@
 import { setUpdateWaiting, subscribeSafeState } from './safeActivity.ts';
 
+const READY_BUILD_KEY = 'tms.update_ready_build';
+
 /** Announce a fully installed waiting worker; the UI alone decides when a reload is safe. */
 export function watchServiceWorker(reg: ServiceWorkerRegistration) {
   let announced: ServiceWorker | null = null;
@@ -10,7 +12,12 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
     try {
       const waiting = reg.waiting;
       setUpdateWaiting(!!waiting);
-      if (!waiting) { announced = null; return; }
+      if (!waiting) {
+        announced = null;
+        try { localStorage.removeItem(READY_BUILD_KEY); } catch { /* storage may be blocked */ }
+        document.dispatchEvent(new Event('tms-update-cleared'));
+        return;
+      }
       if (announced === waiting) return;
       announced = waiting;
       // This message only requests a readiness acknowledgement. The worker does not activate
@@ -21,7 +28,7 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
   const ack = (ev: MessageEvent) => {
     if ((ev.data as { type?: string } | null)?.type !== 'TMS_UPDATE_READY') return;
     const build = String((ev.data as { build?: unknown }).build ?? '');
-    try { localStorage.setItem('tms.update_ready_build', build); } catch { /* trình duyệt chặn lưu */ }
+    try { localStorage.setItem(READY_BUILD_KEY, build); } catch { /* trình duyệt chặn lưu */ }
     console.info(`[silent-update] bản mới ${build || '?'} đã tải đủ ở nền — chờ người dùng chủ động cập nhật`);
     document.dispatchEvent(new CustomEvent('tms-update-ready', { detail: { build } }));
   };

@@ -1198,6 +1198,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     expect(box.bottom, `Popup tràn dưới ở ${height}px`).toBeLessThanOrEqual(height);
     expect(box.height, `Popup vượt 85dvh ở ${height}px`).toBeLessThanOrEqual(height * .85 + 2);
     if (width >= 1024) expect(box.columns.trim().split(/\s+/)).toHaveLength(2);
+    expect(box.formColumns.trim().split(/\s+/)).toHaveLength(width >= 640 ? 2 : 1);
     const scrollRoot = page.locator(width >= 1024 ? '.trip-assign-panel' : '.modal-body');
     await scrollRoot.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const actions = await page.locator('.trip-assign-actions').evaluate((el) => {

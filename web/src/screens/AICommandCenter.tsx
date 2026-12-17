@@ -8,6 +8,7 @@ import {
 import {
   canAttempt, capabilitiesFrom, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
 } from '../lib/aiWorkforceLogic';
+import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import './AICommandCenter.css';
 
 type Tab = 'doi' | 'nhiem_vu' | 'phe_duyet' | 'nhat_ky';
@@ -472,11 +473,17 @@ export function AICommandCenterScreen({ perms }: { perms?: Permissions | null })
   }
 
   if (!ready) {
-    return <section className="tms-ai-center"><NotReadyView probes={probes} onRetry={() => { setProbing(true); void load(); }} /></section>;
+    return (
+      <section className="tms-ai-center">
+        <DailyAiHeroBanner />
+        <NotReadyView probes={probes} onRetry={() => { setProbing(true); void load(); }} />
+      </section>
+    );
   }
 
   return (
     <section className="tms-ai-center">
+      <DailyAiHeroBanner />
       <header className="tms-ai-hero tms-ai-hero-compact">
         <div className="tms-ai-hero-copy">
           <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>

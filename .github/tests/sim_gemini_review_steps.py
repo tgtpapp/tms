@@ -23,6 +23,38 @@ def steps_by_name():
     return {step.get('name'): step for step in steps if step.get('name')}
 
 
+def check_workflow_shape():
+    """Chặn lỗi làm GitHub không parse được workflow (0 job, run fail ngay).
+
+    GitHub báo lỗi kiểu này ở tầng workflow nên không có job nào chạy và log
+    không tải được — phải bắt được bằng kiểm tra tĩnh trước khi push."""
+    problems = []
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding='utf-8'))
+    for job_name, job in (doc.get('jobs') or {}).items():
+        for index, step in enumerate(job.get('steps') or []):
+            if not isinstance(step, dict):
+                problems.append(f'{job_name}[{index}]: step không phải mapping')
+                continue
+            # Mỗi step chỉ được có một khoá "uses" và một "with"/"env"/"run".
+            if list(step.keys()).count('uses') > 1:
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": có nhiều khoá `uses` trùng lặp')
+            if list(step.keys()).count('run') > 1:
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": có nhiều khoá `run` trùng lặp')
+            if list(step.keys()).count('with') > 1:
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": có nhiều khoá `with` trùng lặp')
+            if list(step.keys()).count('env') > 1:
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": có nhiều khoá `env` trùng lặp')
+            if 'uses' in step and 'run' in step:
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": vừa có `uses` vừa có `run`')
+            if 'uses' in step and 'with' in step and not isinstance(step['with'], dict):
+                problems.append(f'{job_name}[{index}] "{step.get("name", "?")}": `with` không phải mapping')
+    # `on:` phải tồn tại (PyYAML 1.1 đọc khoá "on" thành True)
+    raw = yaml.safe_load(WORKFLOW.read_text(encoding='utf-8'))
+    if True not in raw and 'on' not in raw:
+        problems.append('workflow thiếu khối kích hoạt `on:`')
+    return problems
+
+
 def make_chunk_files(root, chunk='001', files=('a.ts', 'b.ts')):
     review = root / '.gemini' / 'review'
     review.mkdir(parents=True, exist_ok=True)
@@ -91,6 +123,13 @@ def main():
     if shutil.which('jq') is None:
         print('Bỏ qua: cần jq để mô phỏng.')
         return 0
+    problems = check_workflow_shape()
+    if problems:
+        print('FAIL cấu trúc workflow (GitHub sẽ không tạo job nào):')
+        for problem in problems:
+            print('  -', problem)
+        return 1
+    print('PASS cấu trúc workflow: không có khoá trùng lặp, mọi step hợp lệ.')
     valid = response_text(['a.ts', 'b.ts'])
     invalid = response_text([])
     stdout_valid = json.dumps({'response': valid})

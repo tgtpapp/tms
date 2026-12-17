@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAiDraft } from '../lib/aiDraft';
 import { useToast } from '../lib/toast';
 import {
@@ -60,7 +60,7 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
       setGoal(draft.restored.goal); setDraftTasks(draft.restored.tasks); setMaxParallel(draft.restored.maxParallel); setDeadline(draft.restored.deadline); setRequestKey(draft.restored.key);
     } else if (activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]);
   }, [draft.ready, draft.restored, activeAgents]);
-  useEffect(() => { if (draft.ready && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
+  useLayoutEffect(() => { if (draft.ready && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
   useEffect(() => { if (draft.ready && initialized.current && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draftTasks.length, activeAgents]);
 
   const loadRuns = useCallback(async () => {

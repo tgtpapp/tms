@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Permissions } from '../lib/permissions';
 import { fileUrl, putFile } from '../lib/fileStore';
@@ -69,7 +69,7 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
 
   useEffect(() => { if (canRead) void load(); else setLoading(false); }, [canRead, load]);
   useEffect(() => { if (canEdit) { void supabase.from('branches').select('id,name').order('name').then(({data}) => setBranches((data ?? []) as typeof branches)); void supabase.rpc('my_permissions').then(({data}) => setPermissionCodes([...new Set((Array.isArray(data) ? data : []).map((r: {permission_code?: string}) => r.permission_code).filter(Boolean) as string[])])); } }, [canEdit]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!draft.ready) return;
     const identity = `${tenantId}:${draft.owner}`;
     const firstAccount = initializedAccount.current !== identity;

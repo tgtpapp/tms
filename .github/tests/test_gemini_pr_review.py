@@ -71,6 +71,11 @@ class GeminiReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.parse_response(text, '001')
 
+    def test_diagnostics_never_echo_response_content(self):
+        data = review.diagnostics('private text\nBEGIN_GEMINI_REVIEW\n{"chunk":"001","reviewed_files":["a"]}\nEND_GEMINI_REVIEW')
+        self.assertEqual(data, {'length': len('private text\nBEGIN_GEMINI_REVIEW\n{"chunk":"001","reviewed_files":["a"]}\nEND_GEMINI_REVIEW'), 'begin_marker': True, 'end_marker': True, 'json_object': False, 'chunk': None, 'reviewed_files': None})
+        self.assertNotIn('private text', json.dumps(data))
+
     def test_secret_output_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'credential'):
             review.parse_response('AIza' + 'A' * 35, '001')

@@ -163,6 +163,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
   // The third task depends directly on the root, not on its sibling.
   await collabDrafts.nth(2).locator('select[multiple]').selectOption('task_1');
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { return JSON.parse(value).data?.tasks?.length ?? 0; } catch { return 0; }
+  })).toBe(3);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
   // Real authenticated React draft: explicit reload is only a test, not an update-triggered reload.
   await page.reload();
@@ -226,6 +231,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await kbEditor.locator('input[type=file]').setInputFiles({ name: 'quy-trinh.txt', mimeType: 'text/plain', buffer: Buffer.from('Xếp xe theo sức chứa và tuyến. Không xếp lái quá 10 giờ trong 24 giờ.') });
   await expect(kbEditor.getByLabel('Nội dung tài liệu')).toHaveValue(/Xếp xe theo sức chứa/, { timeout: 30000 });
   await expect(kbEditor.getByRole('button', { name: /quy-trinh\.txt/ })).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':knowledge:new'))?.[1];
+    if (!value) return false;
+    try { const draft = JSON.parse(value).data; return draft?.title === 'Quy trình xếp xe E2E' && draft?.content?.includes('Xếp xe theo sức chứa') && draft?.files?.length === 1; } catch { return false; }
+  })).toBe(true);
   await page.reload();
   await mo(page, 'AI Command Center');
   await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();

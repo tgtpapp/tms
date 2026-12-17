@@ -476,6 +476,15 @@ def post(args):
         subprocess.run(['gh', 'api', f'repos/{args.repo}/issues/{args.pr}/comments', '--method', 'POST', '--input', '-'], input=payload, text=True, check=True, stdout=subprocess.DEVNULL)
 
 
+def diagnostics(text):
+    value = text or ''
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        parsed = None
+    return {'length': len(value), 'begin_marker': 'BEGIN_GEMINI_REVIEW' in value, 'end_marker': 'END_GEMINI_REVIEW' in value, 'json_object': isinstance(parsed, dict), 'chunk': parsed.get('chunk') if isinstance(parsed, dict) else None, 'reviewed_files': len(parsed['reviewed_files']) if isinstance(parsed, dict) and isinstance(parsed.get('reviewed_files'), list) else None}
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='command', required=True)
@@ -487,7 +496,12 @@ def main():
     try:
         args.fn(args)
     except Exception as exc:
-        print(f'Gemini review failed: {exc}', file=sys.stderr)
+        if args.command == 'validate':
+            try:
+                print('::notice::Gemini response diagnostics: ' + json.dumps(diagnostics(Path(args.response).read_text(encoding='utf-8')), separators=(',', ':')), file=sys.stderr)
+            except OSError:
+                pass
+        print(f'::error::Gemini review failed: {exc}', file=sys.stderr)
         raise SystemExit(1)
 
 

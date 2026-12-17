@@ -10,8 +10,8 @@ import {
   buildLiveSetup,
   buildLiveSystemInstruction,
   LIVE_MODEL_DEFAULT,
-  LIVE_VOICE_DEFAULT,
   liveToolDeclarations,
+  normalizeLiveVoice,
   type LivePermissions,
 } from '../_shared/ai_live.ts';
 import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
     const metaName = String((uData.user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? '').trim();
 
     const model = (Deno.env.get('GEMINI_LIVE_MODEL') ?? '').trim() || LIVE_MODEL_DEFAULT;
-    const voice = (Deno.env.get('GEMINI_LIVE_VOICE') ?? '').trim() || LIVE_VOICE_DEFAULT;
+    const voice = normalizeLiveVoice(Deno.env.get('GEMINI_LIVE_VOICE'));
     const setup = buildLiveSetup({
       model,
       voice,

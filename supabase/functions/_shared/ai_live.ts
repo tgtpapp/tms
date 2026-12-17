@@ -7,6 +7,19 @@ export const LIVE_WS_PATH = '/ws/google.ai.generativelanguage.v1beta.GenerativeS
 export const LIVE_MODEL_DEFAULT = 'gemini-3.8-live';
 export const LIVE_VOICE_DEFAULT = 'Aoede';
 
+/** Tên giọng prebuilt hợp lệ (PrebuiltVoiceConfig.voiceName): chữ cái đầu, còn lại chữ/số/_-. */
+const LIVE_VOICE_SAFE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+/**
+ * Lọc giá trị GEMINI_LIVE_VOICE từ env: rỗng / ký tự lạ → dùng giọng mặc định.
+ * Không để giá trị rác lọt vào speechConfig — API không nhận ra tên giọng thì có thể
+ * tự chọn bừa giọng cho từng phiên (nguyên nhân "lúc nam lúc nữ").
+ */
+export function normalizeLiveVoice(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim();
+  return LIVE_VOICE_SAFE.test(v) ? v : LIVE_VOICE_DEFAULT;
+}
+
 /** Quyền của người dùng đang mở phiên: quyết định công cụ nào được khai báo. */
 export interface LivePermissions {
   /** ai.data.view — được tra cứu dữ liệu nhà xe qua AI */
@@ -164,7 +177,13 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
     tools: input.tools.length ? [{ functionDeclarations: input.tools }] : [],
     generationConfig: {
       responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
+      // KHÓA GIỌNG Ở CẢ HAI ĐƯỜNG của VoiceConfig:
+      //  - prebuiltVoiceConfig.voiceName — đường cũ, model đời trước đọc;
+      //  - voice — đường mới ("Speaker name for prebuilt voices", ví dụ Orus/Kore).
+      // Nếu chỉ gửi đường cũ, model mới có thể bỏ qua và tự chọn giọng ngẫu nhiên mỗi phiên
+      // (mỗi lần nối lại mạng là một giọng khác — "lúc nam lúc nữ"). Hai trường cùng giá trị
+      // nên mọi phiên, mọi model đều phát đúng một giọng.
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice }, voice: input.voice } },
     },
     // Theo proto v1beta (googleapis generative_service.proto): activityHandling nằm ở CẤP
     // RealtimeInputConfig (field 3), KHÔNG phải trong automaticActivityDetection — gửi sai cấp

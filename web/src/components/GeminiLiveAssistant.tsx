@@ -214,6 +214,13 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
         </div>
       )}
 
+      {live.audioBlocked && (
+        <div className="gla-error" role="alert">
+          Trình duyệt đang chặn tiếng của Trợ lý — bấm để bật âm thanh.
+          <button type="button" className="btn small primary" onClick={live.unblockAudio}>🔊 Chạm để bật tiếng</button>
+        </div>
+      )}
+
       <div className={`gla-pill gla-${display}`}>
         <div className="gla-status">
           <span className="gla-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>

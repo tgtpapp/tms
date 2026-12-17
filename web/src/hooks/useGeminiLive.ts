@@ -6,6 +6,9 @@
 // - Gọi công cụ nghiệp vụ qua utils/aiTransportTools (chỉ đọc chạy ngay; thao tác ghi dữ liệu chờ người dùng Xác nhận).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import {
+  closeMicCtx, getMicCtx, getPlayCtx, parseAudioRate, primeLiveAudio, resamplePcm16,
+} from '../lib/liveAudio';
 import { decodeWsFrame } from '../lib/wsFrame';
 import {
   isConfirmTool,
@@ -46,6 +49,8 @@ export interface GeminiLiveApi {
   transcript: AiTranscriptLine[];
   pendingAction: LivePendingAction | null;
   error: string | null;
+  /** Trình duyệt đang chặn phát âm thanh (context 'suspended'): cần người dùng chạm để bật tiếng. */
+  audioBlocked: boolean;
   start: () => Promise<void>;
   end: () => Promise<void>;
   toggleMute: () => void;
@@ -54,6 +59,8 @@ export interface GeminiLiveApi {
   confirmPending: () => Promise<void>;
   cancelPending: () => void;
   clearError: () => void;
+  /** Người dùng bấm "Chạm để bật tiếng" (bản thân nút bấm = gesture hợp lệ để resume). */
+  unblockAudio: () => void;
 }
 
 interface SetupPayload { token: string; model: string; setup: Record<string, unknown>; expiresAt: string }
@@ -106,6 +113,7 @@ const WORKLET_URL = '/worklets/pcm-capture.js';
 export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId: string }): GeminiLiveApi {
   const [status, setStatusRaw] = useState<LiveStatus>('off');
   const [muted, setMuted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [transcript, setTranscript] = useState<AiTranscriptLine[]>([]);
   const [pendingAction, setPendingAction] = useState<LivePendingAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +126,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   const reconnectTimerRef = useRef<number | null>(null);
   const keepaliveRef = useRef<number | null>(null);
   const mutedRef = useRef(false);
+  const audioBlockedRef = useRef(false);
   const statusRef = useRef<LiveStatus>('off');
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -198,14 +207,22 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     generatingRef.current = false;
   }, []);
 
-  const enqueueAudio = useCallback((b64: string) => {
+  const enqueueAudio = useCallback((b64: string, mime?: string) => {
     let ctx = playCtxRef.current;
-    if (!ctx) {
-      ctx = new AudioContext();
+    if (!ctx || ctx.state === 'closed') {
+      ctx = getPlayCtx();
       playCtxRef.current = ctx;
     }
     if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
-    const bytes = b64ToBytes(b64);
+    // Trình duyệt còn treo 'suspended' (bỏ lỡ cửa gesture) → báo rõ để người dùng chạm bật tiếng,
+    // KHÔNG im lặng nuốt mất tiếng AI. Lịch phát giữ nguyên theo ctx.currentTime (đứng yên khi
+    // suspended) nên khi được resume, các gói đã xếp sẽ phát bù đúng thứ tự.
+    if (ctx.state !== 'running') { audioBlockedRef.current = true; setAudioBlocked(true); }
+    else if (audioBlockedRef.current) { audioBlockedRef.current = false; setAudioBlocked(false); }
+    const raw = b64ToBytes(b64);
+    // Model có thể trả audio/pcm với rate khác 24kHz — quy đổi trước khi phát, tránh méo
+    // cao độ (giọng nữ nghe thành giọng nam và ngược lại).
+    const bytes = resamplePcm16(raw, parseAudioRate(mime), PLAY_RATE);
     const n = Math.floor(bytes.length / 2);
     if (!n) return;
     const f32 = new Float32Array(n);
@@ -310,7 +327,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       micStreamRef.current = stream;
-      const ctx = micCtxRef.current && micCtxRef.current.state !== 'closed' ? micCtxRef.current : new AudioContext();
+      const ctx = getMicCtx();
       micCtxRef.current = ctx;
       if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
       await ctx.audioWorklet.addModule(WORKLET_URL);
@@ -365,7 +382,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     workletRef.current = null;
     for (const t of micStreamRef.current?.getTracks() ?? []) t.stop();
     micStreamRef.current = null;
-    void micCtxRef.current?.close().catch(() => undefined);
+    closeMicCtx();
     micCtxRef.current = null;
     micBufRef.current = [];
   }, []);
@@ -428,13 +445,13 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
         turnDoneRef.current = true;
         settleStatus();
       }
-      const modelTurn = sc.modelTurn as { parts?: { inlineData?: { data?: string }; text?: string }[] } | undefined;
+      const modelTurn = sc.modelTurn as { parts?: { inlineData?: { data?: string; mimeType?: string }; text?: string }[] } | undefined;
       if (modelTurn?.parts) {
         for (const p of modelTurn.parts) {
           if (p.inlineData?.data) {
             generatingRef.current = true;
             turnDoneRef.current = false;
-            enqueueAudio(p.inlineData.data);
+            enqueueAudio(p.inlineData.data, p.inlineData.mimeType);
           }
           if (p.text) pushTranscription('model', p.text, false);
         }
@@ -565,12 +582,12 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
     openLineRef.current = null;
     setError(null);
     clearPlayback();
-    // Tạo/cấp phép AudioContext NGAY trong thao tác chạm của người dùng:
-    // trình duyệt chặn autoplay có thể giữ context ở trạng thái 'suspended' vĩnh viễn nếu tạo ngoài gesture.
-    if (!playCtxRef.current || playCtxRef.current.state === 'closed') playCtxRef.current = new AudioContext();
-    if (!micCtxRef.current || micCtxRef.current.state === 'closed') micCtxRef.current = new AudioContext();
-    void playCtxRef.current.resume().catch(() => undefined);
-    void micCtxRef.current.resume().catch(() => undefined);
+    // Tạo/cấp phép AudioContext NGAY TRONG thao tác chạm (primeLiveAudio được gọi từ
+    // handler bấm chạm trước khi mở phiên); nếu lỡ tạo ngoài gesture thì lưới tự resume
+    // trong armAutoResume sẽ cứu khi người dùng chạm bất kỳ.
+    primeLiveAudio();
+    playCtxRef.current = getPlayCtx();
+    micCtxRef.current = getMicCtx();
     const ok = await startMic();
     if (!ok) { setStatus('off'); return; }
     await connect();
@@ -622,6 +639,13 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
 
   const clearError = useCallback(() => setError(null), []);
 
+  // Người dùng bấm "Chạm để bật tiếng": bản thân cú bấm là gesture hợp lệ — resume context ngay.
+  const unblockAudio = useCallback(() => {
+    primeLiveAudio();
+    audioBlockedRef.current = false;
+    setAudioBlocked(false);
+  }, []);
+
   // Keepalive: khi tắt mic mà phiên vẫn mở, bơm im lặng để máy chủ không đóng phiên (120s không hoạt động).
   useEffect(() => {
     if (status === 'off') return;
@@ -645,7 +669,7 @@ export function useGeminiLive(opts: { screenLabel: string; day: string; tenantId
   }, [clearPlayback, stopMic]);
 
   return {
-    status, muted, transcript, pendingAction, error,
-    start, end, toggleMute, sendVideoFrame, notifyScreen, confirmPending, cancelPending, clearError,
+    status, muted, transcript, pendingAction, error, audioBlocked,
+    start, end, toggleMute, sendVideoFrame, notifyScreen, confirmPending, cancelPending, clearError, unblockAudio,
   };
 }

@@ -1,6 +1,7 @@
 import { Avatar, useAvatars } from '../components/StaffAvatar';
 import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
+import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
@@ -311,6 +312,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </aside>
       <div className="main">
         <main className="content">
+          <DailyAiHeroBanner />
           <ScreenGuard key={tab} name={tabs.find((x) => x.key === tab)?.label ?? ''}
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
           <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>

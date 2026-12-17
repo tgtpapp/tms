@@ -143,6 +143,9 @@ export function cloudflareSizeFor(aspect: StudioAspect): { width: string; height
 }
 
 export const MAX_RESPONSE_TEXT_BYTES = 2 * 1024 * 1024; // phản hồi lỗi/văn bản của provider chỉ cần đọc 2 MB đầu.
+/** Trần đọc phản hồi CHỨA ẢNH: base64 của ảnh ≤ 12 MiB (~16 MiB) + phong bì JSON → 20 MB. Đặt thấp hơn
+ *  sẽ nuốt ảnh hợp lệ và báo sai "không trả về ảnh nào" (do bộ test image-size phát hiện). */
+export const MAX_IMAGE_RESPONSE_TEXT_BYTES = 20 * 1024 * 1024;
 
 /**
  * Đọc thân phản hồi với trần byte cứng: phản hồi lỗi khổng lồ từ nhà cung cấp
@@ -257,7 +260,8 @@ export async function callGeminiImage(
     throw new ReaderError(502, 'Không kết nối được nhà cung cấp AI. Vui lòng thử lại sau.');
   }
 
-  const rawText = await readCappedText(response).catch(() => '');
+  // Trần đọc riêng cho phản hồi chứa ảnh base64 (2 MB mặc định chỉ dành cho phản hồi lỗi/văn bản).
+  const rawText = await readCappedText(response, MAX_IMAGE_RESPONSE_TEXT_BYTES).catch(() => '');
   let payload: unknown = null;
   try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
 

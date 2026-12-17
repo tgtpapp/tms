@@ -1,11 +1,16 @@
 name: TMS AI Agent Supervisor Watchdog
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Optional open or closed PR to audit (empty = global audit)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -14,20 +19,23 @@ permissions:
   statuses: read
 
 concurrency:
-  group: tms-ai-agent-supervisor-watchdog
-  cancel-in-progress: true
+  group: watchdog-${{ github.event.pull_request.number || inputs.pr_number || 'global' }}
+  cancel-in-progress: false
 
 jobs:
   inspect:
     name: Inspect open agent work
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Audit open pull requests and CI
+      - name: Test watchdog classification and PR scoping
+        run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v
+      - name: Inspect agent-authored pull requests
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: python3 .github/scripts/ai_agent_supervisor_watchdog.py

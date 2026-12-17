@@ -1,6 +1,7 @@
 // Sửa chữa xe (như app cũ): phiếu PSX…, xe, ngày, km, gara, hạng mục (nội dung · SL · đơn giá), ảnh hóa đơn.
 import { lineAmount, sumBy, toNumber } from '../lib/figures';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { draftToFile, DRAFT_FILE_COUNT, DRAFT_FILE_LIMIT, fileSignature, fileToDraft, formChanged, record, strings, useBusinessDraft, validDraftFile, type DraftFile } from '../lib/businessDraft';
 import { MonthPicker } from '../components/MonthPicker';
 import { RepairPrint } from '../components/RepairPrint';
 import { Modal } from '../components/Modal';
@@ -32,6 +33,8 @@ const KIND: Record<string, string> = { bao_duong: 'Bảo dưỡng', sua_chua: 'S
 const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 const total = (l: { qty: number; unit_price: number }[]) => sumBy(l, (x) => lineAmount(x.qty, x.unit_price)).total;
 const EMPTY_LINE: Line = { content: '', unit: '', qty: '1', unit_price: '', assignee: '', done_on: '', old_part: '', result: '' };
+type RepairDraft = Omit<Form, 'add'> & { attachments: DraftFile[] };
+const validRepair = (v: unknown): v is RepairDraft => record(v) && (v.id === null || typeof v.id === 'string') && strings(v, ['vehicle_id','driver_id','repaired_on','odo_km','workshop','kind','note','handover_on','warranty_months','warranty_km']) && Array.isArray(v.files) && v.files.every((x) => typeof x === 'string') && Array.isArray(v.lines) && v.lines.every((l) => strings(l, ['content','unit','qty','unit_price','assignee','done_on','old_part','result'])) && Array.isArray(v.attachments) && v.attachments.length <= DRAFT_FILE_COUNT && v.attachments.every(validDraftFile) && v.attachments.reduce((n, a) => n + a.data.length, 0) <= DRAFT_FILE_LIMIT;
 const ORDER_COLS = 'id, code, vehicle_id, driver_id, repaired_on, odo_km, workshop, kind, note, files, created_by, handover_on, warranty_months, warranty_km, pre_check, request, acceptance';
 
 /** Bảo hành (BM-06): còn bao nhiêu ngày / km. Cảnh báo khi còn ≤ 30 ngày hoặc ≤ 500 km. */
@@ -64,6 +67,42 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   const [month, setMonth] = useState(['repair.view_all', 'repair.add', 'repair.edit'].some((p) => perms.has(p)) ? today().slice(0, 7) : '');
   const [veh, setVeh] = useState('');
   const [f, setF] = useState<Form | null>(null);
+  const [attachments, setAttachments] = useState<DraftFile[]>([]);
+  const [attachmentWarning, setAttachmentWarning] = useState('');
+  const [draftScope, setDraftScope] = useState('new');
+  const [applied, setApplied] = useState(''); const baseline = useRef<RepairDraft | null>(null); const attachmentSignature = useRef('');
+  const draft = useBusinessDraft<RepairDraft>({ form: 'repair', scope: draftScope, tenantId: ctx.tenant_id, userId: ctx.user_id, schema: 1, validate: validRepair, active: !!f });
+  const fileKey = f?.add.length ? fileSignature(f.add) : '';
+  useEffect(() => {
+    if (!f || !draft.ready || applied === draft.key) return;
+    setApplied(draft.key);
+    if (draft.restored && draft.restored.id === f.id) {
+      const pairs = draft.restored.attachments.map((a) => ({ a, file: draftToFile(a) })).filter((x): x is { a: DraftFile; file: File } => !!x.file);
+      const files = pairs.map((x) => x.file); attachmentSignature.current = fileSignature(files); setAttachments(pairs.map((x) => x.a));
+      if (files.length !== draft.restored.attachments.length) setAttachmentWarning('Một số tệp trong nháp không đọc được; hãy chọn lại.');
+      const { attachments: _attachments, ...fields } = draft.restored;
+      setF({ ...fields, add: files }); baseline.current = { ...fields, attachments: pairs.map((x) => x.a) };
+    } else { const { add: _add, ...fields } = f; baseline.current = { ...fields, attachments: [] }; }
+  }, [f, draft.ready, draft.key, draft.restored, applied]);
+  useEffect(() => {
+    if (!f) { setAttachments([]); attachmentSignature.current = ''; setAttachmentWarning(''); return; }
+    if (!fileKey) { setAttachments([]); attachmentSignature.current = ''; return; }
+    let live = true;
+    if (attachmentSignature.current === fileKey) return;
+    setAttachmentWarning('');
+    void Promise.all(f.add.slice(0, DRAFT_FILE_COUNT).map(fileToDraft)).then((out) => {
+      if (!live) return; const kept = out.filter((x): x is DraftFile => !!x);
+      if (kept.reduce((n, x) => n + x.data.length, 0) > DRAFT_FILE_LIMIT) { setAttachmentWarning('Tệp quá lớn để lưu nháp; hãy giữ màn hình cho tới khi lưu phiếu.'); setAttachments([]); }
+      else { setAttachments(kept); if (kept.length !== f.add.length) setAttachmentWarning(`Một số tệp quá lớn hoặc vượt ${DRAFT_FILE_COUNT} tệp để lưu nháp; hãy chọn lại nếu đóng trang.`); }
+      attachmentSignature.current = fileKey;
+    });
+    return () => { live = false; };
+  }, [fileKey]);
+  useEffect(() => {
+    if (!f || !draft.ready || applied !== draft.key || (fileKey && attachmentSignature.current !== fileKey)) return;
+    const { add: _add, ...fields } = f; const next = { ...fields, attachments };
+    if (formChanged(next, baseline.current)) draft.save(next);
+  }, [f, attachments, draft.ready, draft.key, draft.save, fileKey, applied]);
   const [busy, setBusy] = useState(false);
   const [prn, setPrn] = useState<Order | null>(null);
   const [maintTick, setMaintTick] = useState(0);
@@ -114,6 +153,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   const sum = sumBy(orders, (o) => total(itemsOf(o.id))).total;
 
   function open(o: Order | null, preset?: { vehicle_id: string; kind: string }) {
+    setApplied(''); baseline.current = null; attachmentSignature.current = ''; setAttachments([]); setAttachmentWarning(''); setDraftScope(o?.id ?? 'new');
     setF(o ? { id: o.id, vehicle_id: o.vehicle_id, driver_id: o.driver_id ?? '', repaired_on: o.repaired_on, odo_km: o.odo_km?.toString() ?? '', workshop: o.workshop ?? '', kind: o.kind, note: o.note ?? '', files: o.files, add: [],
       handover_on: o.handover_on ?? '', warranty_months: o.warranty_months?.toString() ?? '', warranty_km: o.warranty_km?.toString() ?? '',
       lines: [...itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: String(x.qty), unit_price: String(x.unit_price), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '' })), { ...EMPTY_LINE }] }
@@ -130,6 +170,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
     });
     const bad = items.find((x) => x.qty === null || x.price === null || x.qty <= 0 || x.price < 0);
     if (bad) return toast('error', `Dòng ${bad.i + 1}: số lượng phải lớn hơn 0, đơn giá không âm và phải là số`);
+    const wm = f.warranty_months.trim() === '' ? null : Math.round(Number(f.warranty_months));
+    const wk = f.warranty_km.trim() === '' ? null : Math.round(Number(f.warranty_km));
+    if ((wm != null && (!Number.isFinite(wm) || wm < 0 || wm > 120)) || (wk != null && (!Number.isFinite(wk) || wk < 0 || wk > 1000000))) return toast('error', 'Bảo hành: tháng từ 0 đến 120, km từ 0 đến 1.000.000');
     setBusy(true);
     try {
       let files = f.files;
@@ -141,11 +184,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         p_items: items.map(({ l, qty, price }) => ({ content: l.content, unit: l.unit.trim(), qty: qty ?? 1, unit_price: price ?? 0,
           assignee: l.assignee.trim(), done_on: l.done_on || null, old_part: l.old_part.trim(), result: l.result.trim() })) });
       // bảo hành (BM-06) lưu trực tiếp trên phiếu (save_repair không đụng các cột này)
-      const wm = f.warranty_months.trim() === '' ? null : Math.round(Number(f.warranty_months));
-      const wk = f.warranty_km.trim() === '' ? null : Math.round(Number(f.warranty_km));
-      if ((wm != null && (wm < 0 || wm > 120)) || (wk != null && (wk < 0 || wk > 1000000))) throw new Error('Bảo hành: tháng từ 0 đến 120, km từ 0 đến 1.000.000');
       const bh = await supabase.from('repair_orders').update({ handover_on: f.handover_on || null, warranty_months: wm, warranty_km: wk }).eq('id', id);
       if (bh.error) throw new Error(bh.error.message);
+      draft.clear(); baseline.current = null;
       toast('ok', f.id ? 'Đã lưu phiếu sửa chữa' : 'Đã thêm phiếu sửa chữa');
       setMaintTick((n) => n + 1);
       profileChanged();   // Lưu trữ hồ sơ tự lưu / lưu đè PDF phiếu này
@@ -280,11 +321,13 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
               <input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setF({ ...f, add: [...f.add, ...Array.from(e.target.files ?? [])] })} />
             </label>
             <FilePreviews files={f.files} blobs={f.add} />
+            {f.add.length > 0 && <button type="button" className="btn small link" onClick={() => { setF({ ...f, add: [] }); setAttachments([]); attachmentSignature.current = ''; setAttachmentWarning(''); }}>Bỏ tệp vừa chọn</button>}
+            {attachmentWarning && <p className="small error-text" role="status">{attachmentWarning}</p>}
             {(f.files.length > 0 || f.add.length > 0) && <p className="small muted">{f.files.length} tệp đã lưu{f.add.length ? ` · ${f.add.length} tệp sẽ tải lên` : ''}</p>}
             <div className="actions">
               <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Đang lưu…' : 'Lưu phiếu'}</button>
               {f.id && <button type="button" className="btn" onClick={() => { const o = orders.find((x) => x.id === f.id); if (o) { setF(null); setPrn(o); } }}>In phiếu</button>}
-              <button type="button" className="btn link" onClick={() => setF(null)}>Thôi</button>
+              <button type="button" className="btn link" onClick={() => { draft.clear(); baseline.current = null; setF(null); }}>Thôi</button>
             </div>
           </div>
         </Modal>

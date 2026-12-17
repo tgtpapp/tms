@@ -254,7 +254,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
     { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
     { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
-    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isPremiumExperience && (isAdmin || perms.hasAnywhere('ai.use')) },
+    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isPremiumExperience && (isAdmin || perms.hasAnywhere('ai.use') || perms.hasAnywhere('ai.kb.read') || perms.hasAnywhere('ai.kb.edit') || perms.hasAnywhere('ai.ops.run') || perms.hasAnywhere('ai.ops.edit') || perms.hasAnywhere('ai.ops.approve') || perms.hasAnywhere('ai.intel.view')) },
     { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
     { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
     { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },
@@ -334,7 +334,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {perms.has('fuel.add') && ctx.tenant_id && <FuelReportAlert tenantId={ctx.tenant_id} onOpen={() => setTab('fuel')} />}
           {tab === 'repairs' && <RepairsScreen ctx={ctx} perms={perms} />}
           {tab === 'fuel' && <FuelScreen ctx={ctx} perms={perms} shareFiles={share?.to === 'fuel' ? share.files : null} onShareDone={() => setShare(null)} />}
-          {tab === 'km' && <VehicleKmScreen perms={perms} />}
+          {tab === 'km' && <VehicleKmScreen ctx={ctx} perms={perms} />}
           {tab === 'reports' && <ReportsScreen />}
           {tab === 'users' && <UsersScreen ctx={ctx} perms={perms} />}
           {tab === 'routes' && <RoutesScreen perms={perms} />}
@@ -348,7 +348,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'roles' && <RolesScreen perms={perms} />}
           {tab === 'settings' && <SettingsScreen tenantId={ctx.tenant_id ?? ''} canEditFanpage={perms.has('settings.edit')} canEditAi={perms.has('settings.edit', null, null)} canUseAi={perms.hasAnywhere('ai.use')} canViewSettings={perms.has('settings.view')} />}
           {tab === 'audit' && <AuditScreen />}
-          {tab === 'ai-center' && <AICommandCenterScreen perms={perms} />}
+          {tab === 'ai-center' && <AICommandCenterScreen perms={perms} tenantId={ctx.tenant_id} />}
           {tab === 'account' && <AccountScreen ctx={ctx} canManage={perms.has('staff.edit')} />}
           {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} lastKey={lastScreen || undefined}
                                                prefill={report || undefined} onPrefillUsed={clearReport} />}

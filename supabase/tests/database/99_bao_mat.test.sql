@@ -230,8 +230,8 @@ select ok(exists (
 select ok(exists (
   select 1 from storage.buckets
   where id = 'giay-to' and not public and file_size_limit = 10485760
-    and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']::text[]
-), 'giay-to riêng tư, ảnh/PDF, tối đa 10 MB');
+    and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain', 'text/markdown', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']::text[]
+), 'giay-to riêng tư, ảnh/PDF/TXT/Markdown/DOCX, tối đa 10 MB');
 select ok(exists (
   select 1 from storage.buckets
   where id = 'gioi-thieu' and not public and file_size_limit = 104857600

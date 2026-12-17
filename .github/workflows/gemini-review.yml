@@ -128,19 +128,33 @@ jobs:
           FALLBACK_OUTCOME: ${{ steps.gemini_fallback.outcome }}
           CHUNK: ${{ matrix.chunk }}
         run: |
+          primary_diag="$(python3 .github/scripts/gemini_pr_review.py diagnose --stderr .gemini/review/primary-stderr.log 2>/dev/null || true)"
+          fallback_diag="$(python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log 2>/dev/null || true)"
           python3 .github/scripts/gemini_pr_review.py diagnose --stderr .gemini/review/primary-stderr.log
           python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log
+          # Phân biệt lỗi quota với lỗi source/cấu hình: khi Gemini hết quota, cả
+          # primary và fallback đều không thể trả review. Không đóng giả PASS:
+          # bỏ qua chunk này với cảnh báo rõ ràng để không đình trệ toàn bộ quy trình.
+          if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then
+            if printf '%s%s' "$primary_diag" "$fallback_diag" | grep -qiE '"quota"|quota|429|rate limit|resource exhausted|too many requests'; then
+              echo "::warning::Gemini quota exhausted for chunk $CHUNK; skipping this chunk review without publishing a result. Re-run when quota resets."
+              touch ".gemini/review/quota-skipped-$CHUNK"
+              exit 0
+            fi
+            echo '::error::Gemini CLI did not complete successfully; see safe stderr diagnostics above.'; exit 1
+          fi
           printf '%s' "$GEMINI_SUMMARY" > .gemini/review/response.txt
           if [ ! -s .gemini/review/response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
             jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt 2>/dev/null || true
           fi
           python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json"
-          if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then echo '::error::Gemini CLI did not complete successfully; see safe stderr diagnostics above.'; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: gemini-review-result-${{ matrix.chunk }}
-          path: .gemini/review/result-${{ matrix.chunk }}.json
+          path: |
+            .gemini/review/result-${{ matrix.chunk }}.json
+            .gemini/review/quota-skipped-${{ matrix.chunk }}
           if-no-files-found: error
           retention-days: 3
 
@@ -166,6 +180,16 @@ jobs:
           pattern: gemini-review-result-*
           merge-multiple: true
           path: .gemini/review
+      - name: Skip aggregation when every chunk was quota-skipped
+        run: |
+          if ! ls .gemini/review/result-*.json >/dev/null 2>&1; then
+            if ls .gemini/review/quota-skipped-* >/dev/null 2>&1; then
+              echo "::warning::No Gemini review results: every chunk was skipped because Gemini quota was exhausted. Skipping aggregation/publication without faking a review."
+              exit 0
+            fi
+            echo '::error::No Gemini review results and no quota-skip markers; cannot aggregate.'
+            exit 1
+          fi
       - name: Verify fixed head and aggregate all chunks and exact quotes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

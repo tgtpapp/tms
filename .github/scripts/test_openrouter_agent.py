@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -34,6 +35,15 @@ class OpenHandsAgentPolicyTests(unittest.TestCase):
                 os.environ.pop("OPENROUTER_API_KEY", None)
             else:
                 os.environ["OPENROUTER_API_KEY"] = original
+
+    def test_agent_and_publisher_use_the_same_trusted_controller_revision(self):
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "openhands-issue-agent.yml"
+        source = workflow.read_text(encoding="utf-8")
+        agent_match = re.search(r"Checkout OpenHands controller.*?\\n\\s+ref: ([0-9a-f]{40})", source, re.S)
+        publisher_match = re.search(r"Checkout trusted path validator.*?\\n\\s+ref: ([0-9a-f]{40})", source, re.S)
+        self.assertIsNotNone(agent_match)
+        self.assertIsNotNone(publisher_match)
+        self.assertEqual(agent_match.group(1), publisher_match.group(1))
 
     def test_build_task_requires_project_rules_and_no_deploy(self):
         task = MODULE.build_task("Fix issue #303")

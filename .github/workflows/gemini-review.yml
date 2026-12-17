@@ -71,8 +71,29 @@ jobs:
         with:
           name: gemini-review-plan
           path: .gemini/review
+      - name: Gemini REST review có cấu trúc JSON (đường chính, ép JSON ở tầng API)
+        id: gemini_rest
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 .github/scripts/gemini_pr_review.py rest-review --output .gemini/review --chunk "${{ matrix.chunk }}" --model "${{ vars.GEMINI_REVIEW_REST_MODEL || 'gemini-3.1-flash-lite' }}"
+      - name: Kiểm tra phản hồi REST (lần 1)
+        id: validate_rest
+        if: ${{ always() }}
+        env:
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          ok=true
+          if [ ! -s .gemini/review/response.txt ]; then
+            ok=false
+          else
+            python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json" || ok=false
+          fi
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
       - name: Run Gemini for this exact diff chunk
         id: gemini_review
+        if: ${{ steps.validate_rest.outputs.ok != 'true' }}
         continue-on-error: true
         uses: google-github-actions/run-gemini-cli@v0
         env:
@@ -96,11 +117,12 @@ jobs:
           settings: |
             {"model":{"maxSessionTurns":3},"tools":{"core":[]}}
       - name: Preserve primary Gemini diagnostics
-        if: ${{ steps.gemini_review.outcome == 'failure' }}
+        if: ${{ steps.validate_rest.outputs.ok != 'true' && steps.gemini_review.outcome == 'failure' }}
         run: |
           if [ -f gemini-artifacts/stderr.log ]; then cp gemini-artifacts/stderr.log .gemini/review/primary-stderr.log; fi
       - name: Extract and validate primary Gemini response
         id: validate_primary
+        if: ${{ steps.validate_rest.outputs.ok != 'true' }}
         env:
           GEMINI_SUMMARY: ${{ steps.gemini_review.outputs.summary }}
           CHUNK: ${{ matrix.chunk }}
@@ -121,7 +143,7 @@ jobs:
           echo "primary_status=$status"
       - name: Retry with a second Gemini model when the primary response is unusable
         id: gemini_fallback
-        if: ${{ steps.validate_primary.outputs.primary_status != 'reviewed' }}
+        if: ${{ steps.validate_rest.outputs.ok != 'true' && steps.validate_primary.outputs.primary_status != 'reviewed' }}
         continue-on-error: true
         uses: google-github-actions/run-gemini-cli@v0
         env:
@@ -143,6 +165,7 @@ jobs:
           settings: |
             {"model":{"maxSessionTurns":3},"tools":{"core":[]}}
       - name: Validate machine-readable review and coverage
+        if: ${{ steps.validate_rest.outputs.ok != 'true' }}
         env:
           PRIMARY_STATUS: ${{ steps.validate_primary.outputs.primary_status }}
           FALLBACK_SUMMARY: ${{ steps.gemini_fallback.outputs.summary }}

@@ -1,0 +1,486 @@
+// Edge Function: AI Studio — tạo & chỉnh sửa hình ảnh bằng Gemini (Nano Banana) với khóa riêng từng nhà xe.
+// - Khóa AI CHỈ nằm trên máy chủ (Vault qua RPC service_role), không bao giờ trả về client.
+// - Tạo ảnh mới: chỉ tạo NỀN quảng cáo (không vẽ xe/chữ/logo) — xe thật do Canvas ghép lớp riêng.
+// - Chỉnh sửa ảnh: dùng ảnh tham chiếu thật từ Thư viện ảnh nhà xe; AI chỉ chỉnh ánh sáng/phông nền/
+//   bố cục/chất lượng, giữ nguyên màu sơn, logo, tem, biển số, nhận diện phương tiện.
+// - Không bao giờ dựng kết quả giả khi nhà cung cấp lỗi; lỗi được ánh xạ thành câu chữ rõ ràng.
+// - Lịch sử tạo ảnh lưu theo tenant (ai_studio_creations); đọc qua RLS, ghi chỉ do máy chủ thực hiện.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { ReaderError } from '../_shared/doc_reader.ts';
+import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { imageMime, MAX_IMAGE_BYTES } from '../_shared/ai_image.ts';
+import {
+  buildStudioPrompt,
+  extractGeminiImage,
+  readCappedText,
+  geminiFinishReason,
+  isStudioAspect,
+  mapProviderError,
+  MAX_RESULT_BYTES,
+  normalizeStudioPrompt,
+  type StudioBrand,
+  type StudioMode,
+} from '../_shared/studio_logic.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+// Model ảnh mặc định của Gemini (Nano Banana); cho phép đổi qua biến môi trường khi Google khai tử model cũ.
+const GEMINI_IMAGE_MODEL = Deno.env.get('GEMINI_IMAGE_MODEL') ?? 'gemini-2.5-flash-image';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+
+// Giới hạn tần suất trong bộ nhớ mỗi worker: 3 lượt tạo/chỉnh sửa mỗi phút mỗi người dùng.
+const WINDOW_MS = 60_000;
+const MAX_PER_MIN = 3;
+const hits = new Map<string, number[]>();
+function allow(uid: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(uid) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= MAX_PER_MIN) { hits.set(uid, recent); return false; }
+  recent.push(now); hits.set(uid, recent);
+  if (hits.size > 500) {
+    for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
+  }
+  return true;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(out);
+}
+
+function base64ToBytes(text: string): Uint8Array {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+interface AuthContext {
+  userId: string;
+  tenantId: string;
+  permissionCodes: string[];
+  userClient: SupabaseClient;
+  svc: SupabaseClient;
+}
+
+/** Xác thực JWT, kiểm quyền ai.use và xác định nhà xe của người dùng. */
+async function requireAuth(req: Request): Promise<AuthContext> {
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!auth.startsWith('Bearer ')) throw new ReaderError(401, 'Vui lòng đăng nhập để dùng AI Studio.');
+  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: uData, error: uErr } = await userClient.auth.getUser();
+  if (uErr || !uData?.user) throw new ReaderError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+  const { data: permissionRows, error: permErr } = await userClient.rpc('my_permissions');
+  if (permErr || !Array.isArray(permissionRows)) throw new ReaderError(403, 'Không xác minh được quyền AI Studio.');
+  const permissionCodes = permissionRows
+    .map((row: { permission_code?: unknown }) => String(row?.permission_code ?? ''))
+    .filter(Boolean);
+  if (!permissionCodes.includes('ai.use')) {
+    throw new ReaderError(403, 'Tài khoản chưa được cấp quyền Sử dụng AI. Vui lòng liên hệ quản trị viên.');
+  }
+  const { data: tenantIdRow, error: tenantIdError } = await userClient.rpc('my_tenant_id');
+  if (tenantIdError) throw new ReaderError(503, 'Không xác định được nhà xe để dùng AI Studio.');
+  const tenantId = typeof tenantIdRow === 'string' ? tenantIdRow.trim() : '';
+  if (!tenantId) throw new ReaderError(503, 'Tài khoản chưa được gắn với nhà xe hợp lệ.');
+  if (!SERVICE_KEY) throw new ReaderError(503, 'Máy chủ chưa cấu hình quyền ghi kết quả AI Studio.');
+  const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return { userId: uData.user.id, tenantId, permissionCodes, userClient, svc };
+}
+
+interface RefImage { mime: string; data: string }
+
+interface RefImages { images: RefImage[]; ids: string[] }
+
+interface AssetRow { id: string; original_path: string; processed_path: string | null; original_mime: string; original_size: number }
+
+/**
+ * Nạp ảnh AI đã tạo trước đó (chỉnh sửa nhiều lượt): dùng kết quả của một lượt trước làm ảnh cơ sở.
+ * Chỉ nhận dòng "done" thuộc ĐÚNG nhà xe (RLS + bộ lọc tenant); dòng của nhà xe khác → không thấy.
+ */
+async function loadReferenceCreation(ctx: AuthContext, id: unknown): Promise<RefImage | null> {
+  if (id === undefined || id === null || id === '') return null;
+  const creationId = String(id);
+  const { data: rowData, error } = await ctx.userClient
+    .from('ai_studio_creations')
+    .select('id, output_path, output_mime')
+    .eq('id', creationId)
+    .eq('tenant_id', ctx.tenantId)
+    .eq('status', 'done')
+    .maybeSingle();
+  if (error || !rowData?.output_path) {
+    throw new ReaderError(403, 'Ảnh AI cần chỉnh tiếp không thuộc lịch sử nhà xe của bạn.');
+  }
+  const { data: blob, error: dlErr } = await ctx.svc.storage.from('company-photos').download(rowData.output_path as string);
+  if (dlErr || !blob) throw new ReaderError(502, 'Không đọc được tệp ảnh AI cần chỉnh tiếp.');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new ReaderError(400, 'Ảnh AI cần chỉnh tiếp vượt giới hạn 12 MiB.');
+  const mime = imageMime(bytes) ?? String(rowData.output_mime ?? '');
+  if (!mime.startsWith('image/')) throw new ReaderError(400, 'Ảnh AI cần chỉnh tiếp không phải tệp ảnh hợp lệ.');
+  return { mime, data: bytesToBase64(bytes) };
+}
+
+/** Nạp ảnh tham chiếu thật từ Thư viện ảnh nhà xe; RLS quyết định người dùng được thấy ảnh nào. */
+async function loadReferenceImages(ctx: AuthContext, ids: unknown): Promise<RefImages> {
+  if (ids === undefined || ids === null) return { images: [], ids: [] };
+  if (!Array.isArray(ids) || ids.length === 0) return { images: [], ids: [] };
+  if (ids.length > 3) throw new ReaderError(400, 'Tối đa 3 ảnh tham chiếu cho mỗi lượt chỉnh sửa.');
+  const wanted = [...new Set(ids.map((v) => String(v)))];
+  const { data: rowsData, error } = await ctx.userClient
+    .from('company_photo_assets')
+    .select('id, original_path, processed_path, original_mime, original_size')
+    .eq('tenant_id', ctx.tenantId)
+    .in('id', wanted);
+  if (error) throw new ReaderError(403, 'Không đọc được ảnh tham chiếu từ thư viện nhà xe.');
+  const rows = (Array.isArray(rowsData) ? rowsData : []) as unknown as AssetRow[];
+  const found = new Map<string, AssetRow>();
+  for (const row of rows) {
+    if (row && typeof row.id === 'string') found.set(row.id, row);
+  }
+  for (const id of wanted) {
+    if (!found.has(id)) throw new ReaderError(403, 'Một ảnh tham chiếu không thuộc thư viện nhà xe của bạn.');
+  }
+  const images: RefImage[] = [];
+  for (const id of wanted) {
+    const row = found.get(id);
+    if (!row) throw new ReaderError(403, 'Một ảnh tham chiếu không thuộc thư viện nhà xe của bạn.');
+    const path = row.processed_path ?? row.original_path;
+    const { data: blob, error: dlErr } = await ctx.svc.storage.from('company-photos').download(path);
+    if (dlErr || !blob) throw new ReaderError(502, 'Không đọc được tệp ảnh tham chiếu trong kho ảnh nhà xe.');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new ReaderError(400, 'Ảnh tham chiếu vượt giới hạn 12 MiB.');
+    const mime = imageMime(bytes) ?? row.original_mime;
+    if (!mime || !mime.startsWith('image/')) throw new ReaderError(400, 'Ảnh tham chiếu không phải tệp ảnh hợp lệ.');
+    images.push({ mime, data: bytesToBase64(bytes) });
+  }
+  return { images, ids: wanted };
+}
+
+/** Đọc bảng màu thương hiệu của nhà xe (nếu người dùng có quyền xem) để định hướng màu nền. */
+async function loadBrand(ctx: AuthContext): Promise<StudioBrand | undefined> {
+  try {
+    const [paletteRow, tenantRow] = await Promise.all([
+      ctx.userClient.from('tenant_settings').select('value').eq('key', 'creative.palette').maybeSingle(),
+      ctx.userClient.from('tenants').select('name').maybeSingle(),
+    ]);
+    const palette = (paletteRow.data as { value?: Record<string, unknown> } | null)?.value;
+    return {
+      name: (tenantRow.data as { name?: unknown } | null)?.name,
+      palette: {
+        background: palette?.background,
+        accent: palette?.accent,
+        ink: palette?.ink,
+      },
+    };
+  } catch {
+    return undefined; // không đọc được bảng màu thì bỏ qua, không chặn việc tạo ảnh
+  }
+}
+
+interface VariantResult { mime: string; data: string; bytes: number }
+
+/** Gọi Gemini (Nano Banana) tạo MỘT ảnh; không có ảnh trong phản hồi → lỗi rõ ràng, không dựng giả. */
+async function callGeminiImage(
+  apiKey: string,
+  model: string,
+  mode: StudioMode,
+  userPrompt: string,
+  aspect: string,
+  variantIndex: number,
+  refs: RefImage[],
+  brand?: StudioBrand,
+  baseIsAiPlate = false,
+): Promise<VariantResult> {
+  const prompt = buildStudioPrompt(mode, userPrompt, brand);
+  const parts: Record<string, unknown>[] = [{ text: prompt }];
+  for (const ref of refs) {
+    parts.push({ inline_data: { mime_type: ref.mime, data: ref.data } });
+  }
+  if (baseIsAiPlate) {
+    parts.push({
+      text: 'The first reference image is a previously generated AI plate from this same studio; apply the same identity-preservation rules to any real vehicle, logo or text it already contains.',
+    });
+  }
+  if (variantIndex > 0) {
+    parts.push({ text: `Variation ${variantIndex + 1}: offer a clearly different composition and lighting mood than a standard take. Keep every other instruction.` });
+  }
+  parts.push({ text: `Output image aspect ratio: ${aspect}.` });
+
+  let response: Response;
+  try {
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseModalities: ['IMAGE'],
+          imageConfig: { aspectRatio: aspect },
+        },
+      }),
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+      throw new ReaderError(504, 'Nhà cung cấp AI quá thời gian chờ (90 giây). Vui lòng thử lại.');
+    }
+    throw new ReaderError(502, 'Không kết nối được nhà cung cấp AI. Vui lòng thử lại sau.');
+  }
+
+  const rawText = await readCappedText(response).catch(() => '');
+  let payload: unknown = null;
+  try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
+
+  if (!response.ok) {
+    throw new ReaderError(
+      response.status === 429 ? 429 : 502,
+      mapProviderError(response.status, payload),
+    );
+  }
+
+  const image = extractGeminiImage(payload);
+  if (!image) {
+    const reason = geminiFinishReason(payload);
+    throw new ReaderError(502, reason
+      ? `Nhà cung cấp AI không tạo được ảnh (lý do: ${reason}). Nội dung yêu cầu có thể vi phạm chính sách an toàn.`
+      : 'Nhà cung cấp AI không trả về ảnh nào. Vui lòng thử lại với mô tả khác.');
+  }
+  const bytes = base64ToBytes(image.data);
+  if (!bytes.length) throw new ReaderError(502, 'Ảnh trả về từ nhà cung cấp AI bị rỗng.');
+  if (bytes.length > MAX_RESULT_BYTES) {
+    throw new ReaderError(502, 'Ảnh kết quả vượt giới hạn lưu trữ 12 MiB. Vui lòng thử lại.');
+  }
+  const mime = imageMime(bytes) ?? image.mime;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) {
+    throw new ReaderError(502, `Nhà cung cấp AI trả định dạng ảnh (${mime}) ngoài danh sách được phép lưu trữ. Vui lòng thử lại.`);
+  }
+  if (!mime.startsWith('image/')) throw new ReaderError(502, 'Dữ liệu trả về không phải ảnh hợp lệ.');
+  return { mime, data: image.data, bytes: bytes.length };
+}
+
+const OUTPUT_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+interface SavedCreation {
+  id: string;
+  kind: StudioMode;
+  aspect: string;
+  prompt: string;
+  mime: string;
+  image: string;
+  bytes: number;
+  savedToLibrary: boolean;
+}
+
+/** Lưu một ảnh kết quả vào kho riêng tư của nhà xe + ghi dòng lịch sử. Chỉ máy chủ ghi. */
+async function persistCreation(
+  ctx: AuthContext,
+  kind: StudioMode,
+  aspect: string,
+  prompt: string,
+  refIds: string[],
+  providerModel: string,
+  variant: VariantResult,
+  seq: number,
+): Promise<SavedCreation> {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
+  const ext = OUTPUT_EXT[variant.mime] ?? 'png';
+  // Hậu tố ngẫu nhiên ngắn: hai lượt chạy trong cùng một giây không ghi đè tệp của nhau (upsert:false).
+  const nonce = crypto.randomUUID().slice(0, 8);
+  const path = `${ctx.tenantId}/ai-studio/${stamp}-${seq}-${nonce}.${ext}`;
+  const body = base64ToBytes(variant.data);
+  const { error: uploadError } = await ctx.svc.storage
+    .from('company-photos')
+    .upload(path, body, { contentType: variant.mime, upsert: false });
+  if (uploadError) throw new ReaderError(503, 'Không lưu được ảnh kết quả vào kho ảnh nhà xe.');
+
+  const { data: inserted, error: insertError } = await ctx.svc
+    .from('ai_studio_creations')
+    .insert({
+      tenant_id: ctx.tenantId,
+      created_by: ctx.userId,
+      kind,
+      aspect,
+      prompt,
+      reference_asset_ids: refIds,
+      provider: 'gemini',
+      model: providerModel,
+      status: 'done',
+      output_path: path,
+      output_mime: variant.mime,
+      output_bytes: variant.bytes,
+    })
+    .select('id, saved_to_library')
+    .single();
+  if (insertError || !inserted) throw new ReaderError(503, 'Không ghi được lịch sử tạo ảnh.');
+  return {
+    id: String(inserted.id),
+    kind,
+    aspect,
+    prompt,
+    mime: variant.mime,
+    image: variant.data,
+    bytes: variant.bytes,
+    savedToLibrary: Boolean(inserted.saved_to_library),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json(405, { error: 'Chỉ nhận POST' });
+  try {
+    const ctx = await requireAuth(req);
+    const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+    const action = typeof body?.action === 'string' ? body.action : '';
+
+    // Đọc lại ảnh của một lượt tạo trong lịch sử (xem trước / tải về). RLS quyết định thấy dòng nào.
+    if (action === 'open') {
+      const id = typeof body?.id === 'string' ? body.id : '';
+      if (!id) throw new ReaderError(400, 'Thiếu mã ảnh cần mở.');
+      const { data: row, error } = await ctx.userClient
+        .from('ai_studio_creations')
+        .select('id, output_path, output_mime, kind, created_at')
+        .eq('id', id)
+        .eq('status', 'done')
+        .maybeSingle();
+      if (error || !row?.output_path) throw new ReaderError(404, 'Không tìm thấy ảnh trong lịch sử nhà xe.');
+      const { data: blob, error: dlErr } = await ctx.svc.storage.from('company-photos').download(row.output_path as string);
+      if (dlErr || !blob) throw new ReaderError(502, 'Không đọc được tệp ảnh kết quả trong kho.');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (!bytes.length || bytes.length > MAX_RESULT_BYTES) throw new ReaderError(502, 'Tệp ảnh kết quả không hợp lệ.');
+      return json(200, {
+        id: row.id,
+        kind: row.kind,
+        mime: imageMime(bytes) ?? (row.output_mime as string),
+        image: bytesToBase64(bytes),
+        name: `ai-studio-${String(row.created_at).slice(0, 19).replace(/[-:T]/g, '')}.${OUTPUT_EXT[imageMime(bytes) ?? 'image/png']}`,
+      });
+    }
+
+    // Lưu ảnh đã chọn vào Thư viện ảnh nhà xe (company_photo_assets) để dùng lại trong Canvas/Infographic.
+    if (action === 'save_library') {
+      if (!ctx.permissionCodes.includes('settings.edit')) {
+        throw new ReaderError(403, 'Chỉ người có quyền chỉnh sửa cài đặt nhà xe mới được lưu ảnh vào thư viện.');
+      }
+      const id = typeof body?.id === 'string' ? body.id : '';
+      const category = typeof body?.category === 'string' ? body.category : '';
+      if (!id) throw new ReaderError(400, 'Thiếu mã ảnh cần lưu.');
+      const allowedCategories = ['xe', 'van_phong', 'ben_bai', 'noi_that', 'tien_ich', 'nhan_dien'];
+      if (!allowedCategories.includes(category)) throw new ReaderError(400, 'Nhóm ảnh không hợp lệ.');
+      const { data: row, error } = await ctx.userClient
+        .from('ai_studio_creations')
+        .select('id, output_path, output_mime, output_bytes, prompt, saved_to_library')
+        .eq('id', id)
+        .eq('status', 'done')
+        .maybeSingle();
+      if (error || !row?.output_path) throw new ReaderError(404, 'Không tìm thấy ảnh trong lịch sử nhà xe.');
+      if (row.saved_to_library) return json(200, { ok: true, alreadySaved: true });
+      const { data: asset, error: assetError } = await ctx.svc
+        .from('company_photo_assets')
+        .insert({
+          tenant_id: ctx.tenantId,
+          category,
+          original_path: row.output_path,
+          original_mime: row.output_mime,
+          original_size: row.output_bytes,
+          original_name: `AI Studio · ${String(row.prompt).slice(0, 60)}`,
+          created_by: ctx.userId,
+        })
+        .select('id')
+        .single();
+      if (assetError || !asset) {
+        throw new ReaderError(503, 'Không lưu được ảnh vào thư viện nhà xe. Ảnh vẫn còn trong lịch sử AI Studio.');
+      }
+      await ctx.svc.from('ai_studio_creations').update({ saved_to_library: true }).eq('id', id).eq('tenant_id', ctx.tenantId);
+      return json(200, { ok: true, assetId: String(asset.id) });
+    }
+
+    // Tạo ảnh mới hoặc chỉnh sửa ảnh tham chiếu.
+    if (action !== 'tao_moi' && action !== 'chinh_sua') {
+      throw new ReaderError(400, 'Hành động không hợp lệ. Chỉ hỗ trợ tạo mới, chỉnh sửa, mở và lưu ảnh.');
+    }
+    if (!allow(ctx.userId)) {
+      throw new ReaderError(429, 'Bạn tạo ảnh hơi nhanh, tối đa 3 lượt mỗi phút. Vui lòng chờ rồi thử lại.');
+    }
+    // Phanh thứ hai tập trung trong DB (hiệu lực cả khi nhiều instance Edge Function chạy song song):
+    // mỗi người dùng tối đa ~12 ảnh thành công mỗi phút (3 lượt × 4 phương án). Đếm qua RLS của chính
+    // người dùng (tenant + ai.use); lỗi đọc thì bỏ qua phanh này, phanh in-memory vẫn hoạt động.
+    const { count: recentCount, error: recentError } = await ctx.userClient
+      .from('ai_studio_creations')
+      .select('id', { count: 'exact', head: true })
+      .eq('created_by', ctx.userId)
+      .gte('created_at', new Date(Date.now() - 60_000).toISOString());
+    if (!recentError && typeof recentCount === 'number' && recentCount >= 12) {
+      throw new ReaderError(429, 'Bạn đã tạo quá nhiều ảnh trong một phút. Vui lòng chờ khoảng một phút rồi thử lại.');
+    }
+
+    const normalized = normalizeStudioPrompt(body?.prompt);
+    if (!normalized.ok) throw new ReaderError(400, normalized.error);
+    const aspect = isStudioAspect(body?.aspect) ? body.aspect : '16:9';
+    const rawVariants = Number(body?.variants ?? 2);
+    const variants = Number.isFinite(rawVariants) ? Math.max(1, Math.min(4, Math.trunc(rawVariants))) : 2;
+
+    const refs = action === 'chinh_sua' ? await loadReferenceImages(ctx, body?.referenceAssetIds) : { images: [], ids: [] };
+    // Chỉnh sửa nhiều lượt: ảnh cơ sở là kết quả AI của lượt trước (nếu có), cộng ảnh thật từ thư viện.
+    const baseCreation = action === 'chinh_sua' ? await loadReferenceCreation(ctx, body?.referenceCreationId) : null;
+    if (baseCreation && refs.images.length > 2) {
+      throw new ReaderError(400, 'Khi chỉnh tiếp một ảnh AI, chỉ thêm tối đa 2 ảnh tham chiếu từ thư viện (tổng 3 ảnh).');
+    }
+    const refImages = baseCreation ? [baseCreation, ...refs.images] : refs.images;
+    if (action === 'chinh_sua' && refImages.length === 0) {
+      throw new ReaderError(400, 'Chỉnh sửa ảnh cần chọn ít nhất một ảnh thật từ Thư viện ảnh nhà xe, hoặc một ảnh AI đã tạo trước đó.');
+    }
+
+    // Khóa Gemini riêng của đúng nhà xe từ Vault; chưa kết nối → hướng dẫn rõ, không dùng khóa chung.
+    const secret = await resolveTenantGeminiSecret(SERVICE_KEY, ctx.tenantId, async (tid) => {
+      return await ctx.svc.rpc('svc_tenant_gemini_secret', { p_tenant: tid });
+    });
+    if (!secret) {
+      throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.');
+    }
+    const model = GEMINI_IMAGE_MODEL;
+    const brand = await loadBrand(ctx);
+
+    const results: SavedCreation[] = [];
+    const failures: string[] = [];
+    for (let i = 0; i < variants; i++) {
+      try {
+        const variant = await callGeminiImage(secret.apiKey, model, action, normalized.prompt, aspect, i, refImages, brand, !!baseCreation);
+        results.push(await persistCreation(ctx, action, aspect, normalized.prompt, refs.ids, model, variant, i + 1));
+      } catch (e) {
+        const message = e instanceof ReaderError ? e.message : 'Không tạo được ảnh từ nhà cung cấp AI.';
+        failures.push(message);
+        break; // lỗi nhà cung cấp thì dừng, không thử tiếp để tránh đốt hạn mức
+      }
+    }
+    if (results.length === 0) {
+      throw new ReaderError(502, failures[0] ?? 'Nhà cung cấp AI không tạo được ảnh nào.');
+    }
+    return json(200, {
+      ok: true,
+      provider: 'gemini',
+      model,
+      mode: action,
+      aspect,
+      variantsRequested: variants,
+      creations: results,
+      warnings: failures.length ? [...failures] : [],
+    });
+  } catch (e) {
+    const status = e instanceof ReaderError ? e.status : 500;
+    const message = e instanceof Error ? e.message.slice(0, 400) : 'Lỗi máy chủ khi tạo ảnh.';
+    return json(status, { error: message });
+  }
+});

@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -304,6 +305,105 @@ class GeminiReviewTests(unittest.TestCase):
             (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}))
             with self.assertRaisesRegex(ValueError, 'Incomplete coverage'):
                 review.aggregate(type('Args', (), {'output': str(root)}))
+
+
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self._body = body.encode('utf-8')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class GeminiReviewStudioHardeningTests(unittest.TestCase):
+    """Các bổ sung hardened của harness: sửa JSON nhẹ, REST structured output, neo/drop finding."""
+
+    def test_parse_repairs_minor_json_defects(self):
+        valid = {'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}
+        fenced = 'BEGIN_GEMINI_REVIEW\n```json\n' + json.dumps(valid) + '\n```\nEND_GEMINI_REVIEW'
+        self.assertEqual(review.parse_response(fenced, '001')['reviewed_files'], ['a'])
+        trailing = 'BEGIN_GEMINI_REVIEW\n{"chunk":"001","status":"reviewed","reviewed_files":["a"],"findings":[],"notes":[],}\nEND_GEMINI_REVIEW'
+        self.assertEqual(review.parse_response(trailing, '001')['reviewed_files'], ['a'])
+
+    def test_marker_error_is_structural_without_content(self):
+        text = 'BEGIN_GEMINI_REVIEW\nmô tả không phải JSON\nEND_GEMINI_REVIEW'
+        with self.assertRaisesRegex(ValueError, 'markers'):
+            review.parse_response(text, '001')
+
+    def test_default_chunk_limit_keeps_every_chunk_small_enough_for_flash_models(self):
+        # Chunk quá lớn khiến model Flash-Lite bỏ hợp đồng JSON và trả văn xuôi (sự cố chunk 002).
+        self.assertLessEqual(review.MAX_CHUNK, 40_000)
+        source = ''.join(self.diff(f'src/file{i}.ts', count=300) for i in range(4))
+        chunks = review.chunk_diff(source)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(review.size(chunk['diff']) <= review.MAX_CHUNK for chunk in chunks))
+        expected = set().union(*(review.changed_lines(''.join(section)) for section in review.files_from_diff(source)))
+        result = set()
+        for chunk in chunks:
+            for section in review.files_from_diff(chunk['diff']):
+                result |= review.changed_lines(''.join(section))
+        self.assertEqual(result, expected)
+
+    def diff(self, path='src/example.ts', count=20):
+        lines = [f'diff --git a/{path} b/{path}', 'new file mode 100644', 'index 0000000..1234567', '--- /dev/null', f'+++ b/{path}', f'@@ -0,0 +1,{count} @@']
+        lines.extend(f'+line {i:03d}: ' + 'x' * 30 for i in range(1, count + 1))
+        return '\n'.join(lines) + '\n'
+
+    def test_rest_review_writes_structured_response_and_requires_api_key(self):
+        valid = {'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}
+        payload = {'candidates': [{'content': {'parts': [{'text': json.dumps(valid)}]}, 'finishReason': 'STOP'}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'chunk-001.md').write_text('# chunk fixture\n', encoding='utf-8')
+            args = type('Args', (), {'output': str(root), 'chunk': '001', 'model': 'gemini-3.1-flash-lite'})
+            with patch.dict(os.environ, {'GEMINI_API_KEY': 'AIza' + 'A' * 30}):
+                with patch.object(review.urllib.request, 'urlopen', return_value=_FakeResponse(json.dumps(payload))):
+                    review.rest_review(args)
+            self.assertEqual(json.loads((root / 'response.txt').read_text(encoding='utf-8')), valid)
+            review.parse_response((root / 'response.txt').read_text(encoding='utf-8'), '001')
+            with patch.dict(os.environ, {}, clear=True):
+                with self.assertRaisesRegex(ValueError, 'GEMINI_API_KEY'):
+                    review.rest_review(args)
+
+    def test_rest_review_reports_blocked_without_echoing_content(self):
+        payload = {'promptFeedback': {'blockReason': 'SAFETY'}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'chunk-001.md').write_text('# chunk fixture\n', encoding='utf-8')
+            args = type('Args', (), {'output': str(root), 'chunk': '001', 'model': 'gemini-3.1-flash-lite'})
+            with patch.dict(os.environ, {'GEMINI_API_KEY': 'AIza' + 'A' * 30}):
+                with patch.object(review.urllib.request, 'urlopen', return_value=_FakeResponse(json.dumps(payload))):
+                    with self.assertRaisesRegex(ValueError, 'safety filter'):
+                        review.rest_review(args)
+
+    def test_aggregate_reanchors_off_by_line_findings_and_drops_unverifiable_ones(self):
+        source = self.diff('a', 2)
+        meta = {'number': 1, 'head_sha': 'h', 'base_sha': 'b', 'files': ['a'],
+                'diff_bytes': review.size(source), 'diff_sha256': hashlib.sha256(source.encode()).hexdigest(),
+                'comments_count': 0, 'limit': 5000,
+                'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a']}]}
+        exact_quote = 'line 001: ' + 'x' * 30
+        wrong_line_finding = {'severity': 'High', 'path': 'a', 'line': 2, 'side': 'new', 'quote': exact_quote, 'impact': 'i', 'fix': 'f'}
+        fabricated_finding = {'severity': 'Low', 'path': 'a', 'line': 1, 'side': 'new', 'quote': 'dòng này không tồn tại trong diff', 'impact': 'i', 'fix': 'f'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps(meta))
+            (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [wrong_line_finding, fabricated_finding], 'notes': []}))
+            args = type('Args', (), {'output': str(root)})
+            with patch.object(review, 'run', return_value=source):
+                review.aggregate(args)
+            result = json.loads((root / 'findings.json').read_text(encoding='utf-8'))
+            self.assertEqual(len(result['findings']), 1)
+            self.assertEqual(result['findings'][0]['line'], 1)
+            self.assertTrue(any('không trích được dòng chính xác' in note for note in result['notes']))
 
 
 if __name__ == '__main__':

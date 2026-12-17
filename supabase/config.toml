@@ -61,6 +61,10 @@ verify_jwt = false
 [functions.company-photo-ai]
 verify_jwt = false
 
+# AI Studio (Nano Banana): tự xác thực phiên + quyền ai.use bên trong Edge Function
+[functions.ai-studio]
+verify_jwt = false
+
 # AI Execution Worker: tự xác thực phiên đăng nhập + quyền ở trong Edge Function
 [functions.ai-task-worker]
 verify_jwt = false

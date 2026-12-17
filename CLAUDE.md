@@ -178,3 +178,12 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Mục 12 này là ủy quyền mới nhất của chủ đầu tư và **thay thế các câu trong mục 1, 1A, 11 hoặc tài liệu cũ yêu cầu AI luôn phải xin duyệt từng lần trước khi merge**.
 - Các giới hạn về không bypass bảo vệ nhánh, không tự deploy Production, bảo vệ dữ liệu, tenant isolation, kiểm thử và báo cáo bằng chứng vẫn giữ nguyên.
 
+
+
+### 12.4. Cập nhật tài liệu quản trị nhanh (không tạo PR thủ công cho từng dòng)
+- Phạm vi tài liệu: `CLAUDE.md`, `docs/MODULE-REGISTRY.md`, các tài liệu quy tắc AI/agent, quy trình vận hành và hướng dẫn dự án. Không áp dụng cho source code, migration, workflow, secrets, cấu hình hạ tầng hoặc tài liệu có thể kích hoạt thay đổi Production.
+- Khi chủ đầu tư yêu cầu cập nhật tài liệu, AI được chủ động thực hiện mà không hỏi duyệt nội dung lần nữa; phải kiểm tra diff, chính tả, liên kết nội bộ, tính nhất quán với quy tắc hiện hành và xác minh commit SHA.
+- **Không được tự ý tắt hoặc nới lỏng Ruleset/branch protection của `main`.** Ruleset hiện tại yêu cầu Pull Request và không có ngoại lệ theo đường dẫn file. Vì vậy, khi bảo vệ này còn hiệu lực, thay đổi tài liệu phải đi qua PR chỉ chứa tài liệu; AI được ủy quyền tự merge PR đó sau khi các kiểm tra bắt buộc đạt, không cần xin duyệt lại từng PR.
+- Không cấp bypass actor cho AI chỉ để đạt mục tiêu ghi tài liệu trực tiếp, vì bypass Ruleset có thể cho phép bỏ qua bảo vệ đối với cả code và các thay đổi nguy hiểm khác.
+- Nếu sau này GitHub cung cấp cơ chế giới hạn quyền ghi trực tiếp theo đường dẫn một cách có thể kiểm chứng, chỉ được áp dụng cho đúng danh sách tài liệu nêu trên, giữ nguyên toàn bộ bảo vệ cho code và Production; phải kiểm thử bằng cả trường hợp tài liệu hợp lệ lẫn code bị từ chối.
+- Mọi cập nhật tài liệu phải không làm thay đổi code, dữ liệu, quyền, cấu hình triển khai hoặc kích hoạt Production.

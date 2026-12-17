@@ -7,7 +7,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài.
 - Làm từng bước một. Hỏi từng câu khi thiếu thông tin quan trọng.
 - Chỉ làm đúng việc được giao. Không tự ý làm thêm khi chưa được duyệt; được đề xuất nhưng phải hỏi trước.
-- Mỗi bước xong: kiểm tra kỹ rồi commit/push lên **đúng branch của PR đã được giao**; chỉ push `main` khi chủ đầu tư giao rõ nhiệm vụ làm trực tiếp trên `main`.
+- Mỗi bước xong: kiểm tra kỹ rồi commit/push lên branch làm việc khả dụng của phiên AI. Không được từ chối hoặc đứng yên chỉ vì branch phiên hiện tại khác branch/PR được nhắc tới trong yêu cầu; phải tiếp tục công việc an toàn trên branch hiện có và bảo đảm có cách bàn giao kết quả về đúng PR/mục tiêu.
 - Không đẩy code có thể làm mất dữ liệu hoặc hỏng chức năng đang chạy. CI phải xanh.
 - Suy nghĩ như chuyên gia nghiệp vụ vận tải Việt Nam; chủ động đề xuất, nhưng chờ duyệt.
 
@@ -141,17 +141,17 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 ## 11. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
 
-- **Một nhiệm vụ – một PR – một branch được chỉ định.** Trước khi sửa, phải xác định rõ PR và branch đích; mọi commit của nhiệm vụ phải nằm trên đúng branch đó.
-- **Cấm tự ý tạo branch mới, PR mới, fork hoặc bản sao nhiệm vụ**, kể cả khi đổi agent, đổi công cụ, gặp xung đột hoặc muốn chia nhỏ công việc. Chỉ được làm khi chủ đầu tư cho phép rõ ràng.
-- Claude, Gemini, Copilot, Arena, agent qua OpenRouter và mọi AI coding agent đều phải tuân thủ quy tắc này; không có ngoại lệ theo công cụ hay nhà cung cấp.
-- Trước khi sửa: đọc PR/branch được giao, đồng bộ trạng thái mới nhất, kiểm tra working tree/diff/commit mới và xác định phạm vi file để tránh đụng thay đổi đang làm.
-- Nhiều agent cùng nhiệm vụ phải dùng chung branch được chỉ định. Phân chia phạm vi file hoặc làm tuần tự; kiểm tra diff trước khi commit. Không ghi đè, xóa, reset hoặc đảo ngược thay đổi của agent khác.
-- Nếu môi trường không hỗ trợ nhiều agent cùng ghi một branch, phải điều phối tuần tự hoặc bàn giao cho một agent tích hợp. **Không được giải quyết bằng cách tự tạo branch/PR khác.**
-- Nếu thiếu quyền push, branch có xung đột hoặc không thể cập nhật an toàn: dừng thao tác ghi có rủi ro, báo chính xác blocker và chờ xử lý; không tạo PR thay thế, không force-push, không tự đổi base.
-- Trước mỗi commit: xem `git status`, kiểm tra toàn bộ diff, xác nhận không chứa thay đổi ngoài phạm vi; chạy kiểm thử phù hợp. Sau đó commit và push đúng branch của PR được giao.
-- Không tự ý merge, deploy production, đóng PR, đổi branch đích hoặc chuyển công việc sang PR khác. Các hành động này cần chủ đầu tư phê duyệt.
-- Báo cáo phải ghi rõ PR/branch đã làm, file đã sửa, kiểm thử thực tế, commit SHA và blocker còn lại. Không tuyên bố đã push/commit/test nếu chưa có bằng chứng.
-- Khi nhiệm vụ không chỉ định PR/branch: kiểm tra PR hiện hữu liên quan và hỏi chủ đầu tư xác nhận trước khi tạo mới hoặc bắt đầu thay đổi có thể ghi lên GitHub.
+- **Không khóa nhiệm vụ vào một tên branch cố định.** Mọi AI coding agent phải tiếp nhận và xử lý nhiệm vụ trên branch khả dụng của phiên làm việc, kể cả khi branch đó khác branch được ghi trong PR hoặc prompt. Khác tên branch không phải lý do từ chối, dừng việc hoặc yêu cầu người dùng mở phiên mới.
+- Trước khi sửa, kiểm tra repository, branch hiện tại, working tree, HEAD, PR liên quan và các thay đổi chưa commit. Xác định branch hiện tại có an toàn để làm việc không; tuyệt đối không xóa hoặc ghi đè thay đổi sẵn có.
+- **Ưu tiên cập nhật PR hiện hữu, không tạo PR trùng.** Nếu branch hiện tại chính là head branch của PR liên quan, tiếp tục cập nhật PR đó. Nếu branch khác, vẫn thực hiện nhiệm vụ trên branch hiện tại; sau đó chọn cách bàn giao an toàn để kết quả được đưa vào PR/mục tiêu đã giao.
+- Cách bàn giao có thể là: (a) push commit lên branch phiên hiện tại và mở PR hướng vào branch đích của PR hiện hữu nếu GitHub hỗ trợ quy trình đó; (b) tạo commit/patch có thể cherry-pick để người/agent tích hợp đưa vào branch đích; hoặc (c) dùng công cụ tích hợp đã được cấp quyền để chuyển thay đổi. Không được tự ý thay đổi head/base của PR hiện hữu, force-push, reset hoặc ghi đè branch khác.
+- Chỉ tạo PR mới khi thực sự cần để bàn giao từ branch phiên hiện tại, không có cách an toàn hơn để cập nhật PR đích, và việc tạo PR đó không vi phạm yêu cầu của chủ đầu tư. PR bàn giao phải ghi rõ liên quan PR nào, không được giả vờ đó là PR gốc.
+- Nếu phiên bị cố định ở branch khác, **vẫn phải bắt đầu điều tra, sửa code và kiểm thử** trong branch hiện tại. Chỉ báo blocker khi thiếu repository/quyền truy cập/dữ liệu cần thiết hoặc không có cách bàn giao an toàn; không được coi sai tên branch đơn thuần là blocker.
+- Nhiều agent cùng nhiệm vụ phải kiểm tra thay đổi mới nhất trước khi sửa; phân chia phạm vi file hoặc làm tuần tự. Không ghi đè, xóa, reset hoặc đảo ngược thay đổi của agent khác.
+- Trước mỗi commit: xem `git status`, kiểm tra toàn bộ diff, xác nhận không chứa thay đổi ngoài phạm vi; chạy kiểm thử phù hợp. Commit trên branch phiên hiện tại, ghi rõ mục tiêu PR trong commit/PR description.
+- Không tự ý merge, deploy Production, đóng PR, đổi base/head của PR hiện hữu hoặc thay đổi branch protection. Tuân thủ cổng kiểm thử và phê duyệt/ủy quyền merge hiện hành.
+- Báo cáo phải ghi rõ branch thực tế đã làm, PR mục tiêu, commit SHA, file đã sửa, kiểm thử thực tế và cách kết quả được bàn giao. Không tuyên bố đã push/commit/test nếu chưa có bằng chứng.
+- Khi nhiệm vụ không chỉ định PR/branch: kiểm tra PR hiện hữu liên quan và tiếp tục trên branch phiên hiện tại; chỉ hỏi người dùng nếu có nhiều mục tiêu không thể phân biệt hoặc có rủi ro ghi đè dữ liệu/công việc.
 
 ## 12. Danh mục module định danh và quyền thực thi của AI (quy tắc mới nhất)
 

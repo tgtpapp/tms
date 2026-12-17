@@ -196,3 +196,14 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Chỉ hỏi khi thiếu thông tin/quyền thiết yếu hoặc có rủi ro cần chủ đầu tư quyết định; nếu không, chủ động làm đến giới hạn có thể nghiệm thu.
 - Chỉ báo hoàn tất bằng bằng chứng: commit SHA, phần đã làm, test/CI thực tế và blocker còn lại. Không bịa kết quả.
 - Mẫu giao việc: “Tiếp tục [PR/module], hoàn thiện [mục tiêu] trong code thật; tự điều tra, sửa sâu đến nguyên nhân gốc, kiểm thử và sửa hết lỗi trong phạm vi. Tuân thủ CLAUDE.md; không tạo PR/nhánh trùng, không mock hoặc dừng ở tài liệu; báo commit, test và blocker.”
+
+
+## 14. Nghiệm thu tăng dần – giữ kết quả đã đạt
+
+- Nghiệm thu theo từng hạng mục/luồng kiểm thử độc lập; lưu trạng thái ĐẠT/KHÔNG ĐẠT, commit SHA, môi trường, lệnh kiểm thử và bằng chứng thực tế.
+- Khi sửa lỗi và nghiệm thu lại, **mặc định không chạy lại các hạng mục đã ĐẠT** nếu mã nguồn liên quan, dependency, cấu hình, migration, dữ liệu kiểm thử và môi trường của hạng mục đó không thay đổi. Không chạy lại chỉ vì bắt đầu vòng nghiệm thu mới.
+- Chỉ chạy lại hạng mục KHÔNG ĐẠT sau khi sửa, cùng các hạng mục ĐẠT có quan hệ phụ thuộc hoặc có nguy cơ bị ảnh hưởng bởi thay đổi.
+- Nếu thay đổi shared component/service, quyền/RLS, schema/migration, dependency, cấu hình build/test hoặc môi trường, phải đánh giá phạm vi ảnh hưởng và chạy lại các kiểm thử liên quan; không giữ trạng thái ĐẠT một cách máy móc.
+- Kết quả ĐẠT gắn với commit SHA và điều kiện kiểm thử đã ghi nhận. Khi commit thay đổi, giữ kết quả cũ làm bằng chứng tham khảo nhưng phải đánh giá ảnh hưởng trước khi công nhận tiếp; không tuyên bố toàn bộ phiên bản mới đã đạt nếu chưa xác minh.
+- Không bỏ qua CI bắt buộc, kiểm thử bảo mật/tenant isolation, migration hoặc kiểm thử hồi quy có liên quan. Nếu CI tự chạy toàn bộ, không tự chạy lặp lại cùng bộ test bằng tay khi không cần thiết.
+- Báo cáo rõ hạng mục nào được giữ kết quả ĐẠT, hạng mục nào chạy lại và lý do. Không tự đánh dấu ĐẠT khi chưa có bằng chứng thực tế.

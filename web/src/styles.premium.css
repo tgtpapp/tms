@@ -306,7 +306,7 @@ html[data-ui='premium'][data-experience='premium'] .mtab-bar {
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .mtab-bar { background: rgba(10, 19, 36, .95); }
 
 /* ---------- 10. Lớp nổi: hộp thoại, thông báo, trợ lý AI (chỉ tinh chỉnh bóng/bo góc) ---------- */
-html[data-ui='premium'][data-experience='premium'] .modal-back { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html[data-ui='premium'][data-experience='premium'] .modal-back { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, 0.45); }
 html[data-ui='premium'][data-experience='premium'] .modal,
 html[data-ui='premium'][data-experience='premium'] .dialog,
 html[data-ui='premium'][data-experience='premium'] [role='dialog']:not(.sss-sheet) {

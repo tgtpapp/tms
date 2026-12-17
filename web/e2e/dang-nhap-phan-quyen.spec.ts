@@ -1242,6 +1242,25 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
   await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
   await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.modal-back')).toHaveCount(0);
+  // Mở lại dạng thẻ: không được giữ bộ chọn con / nhân đôi dialog.
+  await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.ipk')).toHaveCount(0);
+  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await page.getByRole('button', { name: 'Dạng bảng', exact: true }).click();
+  await page.getByRole('button', { name: 'Chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1); // dạng bảng cũng chỉ một dialog
+  await expect(page.locator('.modal-back')).toHaveCount(1);
+  await page.getByRole('button', { name: /Xếp xe 23:55 Hố Nai – Vũng Tàu/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.sss-back')).toHaveCount(0);
+  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dạng thẻ', exact: true }).click();
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();

@@ -5,21 +5,24 @@
 //   bố cục/chất lượng, giữ nguyên màu sơn, logo, tem, biển số, nhận diện phương tiện.
 // - Không bao giờ dựng kết quả giả khi nhà cung cấp lỗi; lỗi được ánh xạ thành câu chữ rõ ràng.
 // - Lịch sử tạo ảnh lưu theo tenant (ai_studio_creations); đọc qua RLS, ghi chỉ do máy chủ thực hiện.
+// - Dựng yêu cầu/đọc phản hồi/ánh xạ lỗi tách vào _shared/studio_logic.ts để `deno test` được (fetch giả).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
 import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { imageMime, MAX_IMAGE_BYTES } from '../_shared/ai_image.ts';
 import {
-  buildStudioPrompt,
-  extractGeminiImage,
-  readCappedText,
-  geminiFinishReason,
+  base64ToBytes,
+  bytesToBase64,
+  callGeminiImage,
+  exceededDbRateBrake,
   isStudioAspect,
-  mapProviderError,
   MAX_RESULT_BYTES,
   normalizeStudioPrompt,
+  type RefImage,
+  type RefImages,
   type StudioBrand,
   type StudioMode,
+  type VariantResult,
 } from '../_shared/studio_logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -48,22 +51,6 @@ function allow(uid: string): boolean {
     for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
   }
   return true;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let out = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    out += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(out);
-}
-
-function base64ToBytes(text: string): Uint8Array {
-  const raw = atob(text);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
 }
 
 interface AuthContext {
@@ -100,10 +87,6 @@ async function requireAuth(req: Request): Promise<AuthContext> {
   const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   return { userId: uData.user.id, tenantId, permissionCodes, userClient, svc };
 }
-
-interface RefImage { mime: string; data: string }
-
-interface RefImages { images: RefImage[]; ids: string[] }
 
 interface AssetRow { id: string; original_path: string; processed_path: string | null; original_mime: string; original_size: number }
 
@@ -188,87 +171,6 @@ async function loadBrand(ctx: AuthContext): Promise<StudioBrand | undefined> {
   } catch {
     return undefined; // không đọc được bảng màu thì bỏ qua, không chặn việc tạo ảnh
   }
-}
-
-interface VariantResult { mime: string; data: string; bytes: number }
-
-/** Gọi Gemini (Nano Banana) tạo MỘT ảnh; không có ảnh trong phản hồi → lỗi rõ ràng, không dựng giả. */
-async function callGeminiImage(
-  apiKey: string,
-  model: string,
-  mode: StudioMode,
-  userPrompt: string,
-  aspect: string,
-  variantIndex: number,
-  refs: RefImage[],
-  brand?: StudioBrand,
-  baseIsAiPlate = false,
-): Promise<VariantResult> {
-  const prompt = buildStudioPrompt(mode, userPrompt, brand);
-  const parts: Record<string, unknown>[] = [{ text: prompt }];
-  for (const ref of refs) {
-    parts.push({ inline_data: { mime_type: ref.mime, data: ref.data } });
-  }
-  if (baseIsAiPlate) {
-    parts.push({
-      text: 'The first reference image is a previously generated AI plate from this same studio; apply the same identity-preservation rules to any real vehicle, logo or text it already contains.',
-    });
-  }
-  if (variantIndex > 0) {
-    parts.push({ text: `Variation ${variantIndex + 1}: offer a clearly different composition and lighting mood than a standard take. Keep every other instruction.` });
-  }
-  parts.push({ text: `Output image aspect ratio: ${aspect}.` });
-
-  let response: Response;
-  try {
-    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          responseModalities: ['IMAGE'],
-          imageConfig: { aspectRatio: aspect },
-        },
-      }),
-      signal: AbortSignal.timeout(90_000),
-    });
-  } catch (e) {
-    if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
-      throw new ReaderError(504, 'Nhà cung cấp AI quá thời gian chờ (90 giây). Vui lòng thử lại.');
-    }
-    throw new ReaderError(502, 'Không kết nối được nhà cung cấp AI. Vui lòng thử lại sau.');
-  }
-
-  const rawText = await readCappedText(response).catch(() => '');
-  let payload: unknown = null;
-  try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
-
-  if (!response.ok) {
-    throw new ReaderError(
-      response.status === 429 ? 429 : 502,
-      mapProviderError(response.status, payload),
-    );
-  }
-
-  const image = extractGeminiImage(payload);
-  if (!image) {
-    const reason = geminiFinishReason(payload);
-    throw new ReaderError(502, reason
-      ? `Nhà cung cấp AI không tạo được ảnh (lý do: ${reason}). Nội dung yêu cầu có thể vi phạm chính sách an toàn.`
-      : 'Nhà cung cấp AI không trả về ảnh nào. Vui lòng thử lại với mô tả khác.');
-  }
-  const bytes = base64ToBytes(image.data);
-  if (!bytes.length) throw new ReaderError(502, 'Ảnh trả về từ nhà cung cấp AI bị rỗng.');
-  if (bytes.length > MAX_RESULT_BYTES) {
-    throw new ReaderError(502, 'Ảnh kết quả vượt giới hạn lưu trữ 12 MiB. Vui lòng thử lại.');
-  }
-  const mime = imageMime(bytes) ?? image.mime;
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) {
-    throw new ReaderError(502, `Nhà cung cấp AI trả định dạng ảnh (${mime}) ngoài danh sách được phép lưu trữ. Vui lòng thử lại.`);
-  }
-  if (!mime.startsWith('image/')) throw new ReaderError(502, 'Dữ liệu trả về không phải ảnh hợp lệ.');
-  return { mime, data: image.data, bytes: bytes.length };
 }
 
 const OUTPUT_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
@@ -387,7 +289,9 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error || !row?.output_path) throw new ReaderError(404, 'Không tìm thấy ảnh trong lịch sử nhà xe.');
       if (row.saved_to_library) return json(200, { ok: true, alreadySaved: true });
-      const { data: asset, error: assetError } = await ctx.svc
+      // Ghi qua RLS client (không phải service role): policy của company_photo_assets tự chốt
+      // settings.edit + đúng tenant + created_by = auth.uid() ngay trong database.
+      const { data: asset, error: assetError } = await ctx.userClient
         .from('company_photo_assets')
         .insert({
           tenant_id: ctx.tenantId,
@@ -416,13 +320,8 @@ Deno.serve(async (req) => {
     }
     // Phanh thứ hai tập trung trong DB (hiệu lực cả khi nhiều instance Edge Function chạy song song):
     // mỗi người dùng tối đa ~12 ảnh thành công mỗi phút (3 lượt × 4 phương án). Đếm qua RLS của chính
-    // người dùng (tenant + ai.use); lỗi đọc thì bỏ qua phanh này, phanh in-memory vẫn hoạt động.
-    const { count: recentCount, error: recentError } = await ctx.userClient
-      .from('ai_studio_creations')
-      .select('id', { count: 'exact', head: true })
-      .eq('created_by', ctx.userId)
-      .gte('created_at', new Date(Date.now() - 60_000).toISOString());
-    if (!recentError && typeof recentCount === 'number' && recentCount >= 12) {
+    // người dùng (tenant + ai.use); lỗi đọc thì fail-open, phanh in-memory vẫn hoạt động.
+    if (await exceededDbRateBrake(ctx.userClient, ctx.userId)) {
       throw new ReaderError(429, 'Bạn đã tạo quá nhiều ảnh trong một phút. Vui lòng chờ khoảng một phút rồi thử lại.');
     }
 

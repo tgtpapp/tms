@@ -21,9 +21,15 @@ export type FieldValue = string | number | null;
 export interface Attempt { provider: string; ok: boolean; ms: number; error?: string }
 export interface ReadResult { fields: Record<string, FieldValue>; provider: string; warnings: string[]; attempts: Attempt[] }
 
+// Lưu ý: viết constructor ở dạng gán tường minh (không dùng parameter property) để file này
+// vẫn nạp được bằng node --test (chế độ strip-only TypeScript) thông qua studio_logic.ts.
 export class ReaderError extends Error {
-  constructor(public status: number, message: string, public attempts: Attempt[] = []) {
+  status: number;
+  attempts: Attempt[];
+  constructor(status: number, message: string, attempts: Attempt[] = []) {
     super(message);
+    this.status = status;
+    this.attempts = attempts;
   }
 }
 

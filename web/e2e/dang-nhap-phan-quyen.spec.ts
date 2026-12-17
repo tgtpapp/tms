@@ -194,7 +194,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   const theAnh = photoLibraryDialog.locator('.bc-photo-picker-card img');
   await expect(theAnh).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/company-photos\//);
   await expect(photoLibraryDialog.locator('.bc-photo-picker-card')).toContainText('xe-thu-vien.png');
-  expect(await theAnh.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect.poll(
+    () => theAnh.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+    { message: 'Ảnh có chữ ký trong Storage phải tải xong và có naturalWidth > 0 trước khi chèn Canvas', timeout: 10000 },
+  ).toBe(true);
   await page.screenshot({ path: 'test-results/canvas-thu-vien-anh.png' });
   // Đọc màu tại các điểm cố định trên canvas (toạ độ nội bộ 1200×750).
   // Ảnh 320×200 được vẽ trong khung 450×390 tại (700,215): rộng 450, cao ~281, nên vùng dưới y≈551 là khung trắng.

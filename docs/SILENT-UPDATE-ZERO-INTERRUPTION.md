@@ -13,7 +13,7 @@ Cập nhật ứng dụng âm thầm ở nền, không làm gián đoạn thao t
 2. Không kích hoạt Service Worker mới theo cách chiếm quyền điều khiển hoặc làm thay đổi trang đang chạy giữa chừng.
 3. Không làm mất dữ liệu biểu mẫu, nội dung soạn thảo, bộ lọc, lựa chọn, trạng thái màn hình hoặc thao tác chưa hoàn tất.
 4. Tải và chuẩn bị tài nguyên phiên bản mới ở nền; phiên bản đang chạy tiếp tục phục vụ người dùng bình thường.
-5. Chỉ chuyển phiên bản tại **điểm an toàn**: người dùng không còn thao tác chưa lưu, không có giao dịch/tiến trình nghiệp vụ đang thực hiện và ứng dụng xác nhận có thể chuyển.
+5. Với cơ chế Service Worker hiện tại, không có nút ép chuyển phiên bản ngay. Worker mới ở trạng thái waiting cho đến khi **tất cả tab TMS đang dùng worker cũ đã đóng**; sau đó người dùng mở lại TMS để nhận phiên bản mới.
 6. Nếu chưa xác định được trạng thái an toàn, tiếp tục giữ phiên bản hiện tại; không ép cập nhật theo thời gian chờ.
 7. Nếu tải/cài đặt phiên bản mới thất bại, tiếp tục dùng phiên bản ổn định hiện tại. Không để ứng dụng rơi vào trạng thái nửa cũ nửa mới.
 8. Có khả năng khôi phục bản ổn định trước đó khi phiên bản mới gặp lỗi nghiêm trọng.
@@ -72,9 +72,9 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 - Có phiên bản mới trong lúc đang mở modal, soạn thảo hoặc xử lý nghiệp vụ: không bị đóng hoặc gián đoạn.
 - Đang lưu hoặc gửi giao dịch: không bị hủy giữa chừng; không tạo giao dịch trùng.
 - Chuyển màn hình/đổi tab/quay lại ứng dụng: không tự ý reload khi còn công việc chưa hoàn tất.
-- Sau khi lưu hoặc hoàn tất công việc và đến điểm an toàn: có thể chuyển phiên bản mà không mất trạng thái cần thiết.
+- Khi bản mới đã tải đủ: thông báo hướng dẫn người dùng đóng tất cả tab TMS đang mở rồi mở lại; không có nút `window.location.reload()` giả định rằng worker mới sẽ kích hoạt ngay.
 - Mất mạng hoặc cài đặt phiên bản mới thất bại: phiên bản hiện tại vẫn hoạt động.
-- Khi bản mới tải đủ ở nền, thông báo “Có phiên bản mới” phải xuất hiện cả khi người dùng đang bận; nút cập nhật bị khóa cho đến khi trạng thái an toàn, nút “Để sau” đóng thông báo cho đúng build.
+- Khi bản mới tải đủ ở nền, thông báo “Có phiên bản mới” phải xuất hiện cả khi người dùng đang bận; thông báo hướng dẫn đóng tất cả tab TMS rồi mở lại. Không hiển thị nút “Cập nhật ngay”; “Để sau” chỉ ẩn thông báo trong tab hiện tại.
 - Đóng/mở lại ứng dụng sau sự cố: bản nháp chưa lưu được khôi phục theo thiết kế.
 - Kiểm tra trên điện thoại và máy tính, cả chế độ cài PWA và trình duyệt.
 - Không có cập nhật nào âm thầm sửa dữ liệu nghiệp vụ hoặc nâng quyền người dùng.
@@ -92,7 +92,7 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 ### 8.1. Cơ chế đã có trong mã nguồn (đã xác minh bằng đọc code)
 
-`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không tự gọi `window.location.reload()`. Khi worker mới đã tải đủ, `UpdateAvailableNotice` hiện thông báo không chặn; nút tải lại chỉ bật khi safe-state xác nhận an toàn. `sw.js` cài worker mới ở nền, không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
+`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không tự gọi `window.location.reload()`. Khi worker mới đã tải đủ, `UpdateAvailableNotice` hiện thông báo không chặn và hướng dẫn đóng tất cả tab TMS rồi mở lại. Không còn nút reload tức thời vì worker mới không gọi `skipWaiting()` và phải chờ mọi tab dùng worker cũ đóng. `sw.js` không gọi `skipWaiting()` hoặc `clients.claim()`. Worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. `safeActivity.ts` theo dõi hộp thoại, nháp bẩn, Supabase writes và tải lên Storage; `silentUpdate.ts` chỉ gửi tín hiệu an toàn cho worker đang chờ, không ép kích hoạt.
 
 **Bổ sung lần này (hoàn thiện các lỗ hổng còn lại; các bất biến SW1–SW3/M1–M7 giữ nguyên):**
 
@@ -114,7 +114,7 @@ Phân loại cache sau bổ sung: HTML điều hướng = network-first no-store
 | `web/src/lib/businessDraft.ts` | Hook nháp cho biểu mẫu nghiệp vụ; tenant/user/form/scope, baseline, active, xóa sau lưu/hủy, bộ lọc dữ liệu nhạy cảm và giới hạn tệp |
 | `web/src/lib/safeActivity.ts` / `silentUpdate.ts` | Theo dõi trạng thái an toàn thực tế, đăng ký flush khi rời trang/ẩn tab và gửi tín hiệu cho worker đang chờ |
 
-`evaluateSafeState` chỉ trả `safe = true` khi **đồng thời**: có bản mới đang chờ (`updateWaiting === true`), **không** mất mạng, và cả bốn tín hiệu `unsavedEdits` / `dialogOpen` / `writeInFlight` / `transferInFlight` đều là `false` **một cách tường minh**. Bất kỳ tín hiệu nào `undefined` hoặc `null` → `safe = false` với lý do `khong-xac-dinh-duoc-trang-thai` (đúng mục 2, quy tắc "không rõ trạng thái → giữ nguyên phiên bản đang chạy").
+`evaluateSafeState` vẫn cung cấp đánh giá fail-closed cho các tích hợp theo dõi thao tác, nhưng UI thông báo cập nhật không dùng kết quả này để bật nút reload. Với Service Worker hiện tại, điểm chuyển phiên bản là vòng đời chuẩn: mọi tab cũ đóng, worker mới tự activate, người dùng mở lại TMS.
 
 ### 8.3. Kiểm thử đã chạy thật (bằng chứng)
 

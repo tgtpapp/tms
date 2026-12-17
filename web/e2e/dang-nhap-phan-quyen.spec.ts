@@ -2710,7 +2710,8 @@ test('@ai-desktop AI Command Center: Collaboration, Knowledge, Operations, Intel
   await tenantDraft.getByRole('button', { name: 'Đóng', exact: true }).last().click();
   await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  await page.getByRole('button', { name: 'Đăng nhập nhà xe khác' }).click();
+  // Login remembers tenant B; the other-tenant form is already open after logout.
+  await expect(page.getByLabel('Mã nhà xe', { exact: true })).toHaveValue('nha-xe-b');
   await page.getByLabel('Mã nhà xe', { exact: true }).fill('thinh-phat');
   await login(page, '0901000001', 'chu123');
   await mo(page, 'AI Command Center');

@@ -88,7 +88,7 @@ jobs:
       - name: "Checkout OpenHands controller from PR #295 (pinned revision)"
         uses: actions/checkout@v4
         with:
-          ref: 3279efa47d2ef43df011d34e5e149b553dd37a84
+          ref: 6c4edf26c4a649c3168d3403a6f6f7f13c3c92ad
           path: .openhands-controller
           persist-credentials: false
 
@@ -455,7 +455,7 @@ jobs:
       - name: Checkout trusted path validator
         uses: actions/checkout@v4
         with:
-          ref: 3279efa47d2ef43df011d34e5e149b553dd37a84
+          ref: 6c4edf26c4a649c3168d3403a6f6f7f13c3c92ad
           path: .openhands-controller
           persist-credentials: false
 

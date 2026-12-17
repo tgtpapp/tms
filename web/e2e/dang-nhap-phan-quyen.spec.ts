@@ -1172,9 +1172,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
   await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
+  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái bung NGAY TRONG popup, không còn lớp bottom-sheet thứ hai
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
-  await page.getByRole('dialog', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
@@ -1204,7 +1205,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
   await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
+  await page.getByRole('listbox', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
   await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();

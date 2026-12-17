@@ -4169,6 +4169,24 @@ html .modal-back > .modal.modal.trip-pop > .modal-body > .actions {
   .sss-back { align-items: center; padding: 24px; }
   .sss-sheet { height: auto; max-height: 76vh; border-radius: 16px; box-shadow: 0 16px 48px rgba(16, 24, 40, .22); }
 }
+/* ===== InlinePick — bộ chọn xe / lái xe mở NGAY TRONG popup xếp xe (Trips): thay SelectSheet (bottom-sheet
+   chồng lên popup) bằng ô tìm kiếm + danh sách bung tại chỗ — không còn lớp popup thứ hai, không chồng chéo.
+   Ô chọn (trigger) dùng lại .sss-tr để giữ nguyên hình ảnh ô chọn như mọi nơi; danh sách bo góc, cuộn nội bộ,
+   nút bấm cao đủ 44px dễ chạm; ESC / chọn xong / bấm ngoài tự thu lại. */
+.ipk { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ipk-q { display: block; width: calc(100% - 24px); margin: 10px 12px 8px; padding: 9px 12px; border: 1px solid var(--input-line); border-radius: 9px; font: inherit; background: var(--surface); color: var(--text); }
+.ipk-q:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.ipk-list { max-height: min(46dvh, 300px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 6px 8px; }
+.ipk-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ipk-it:hover, .ipk-it:focus-visible { background: var(--primary-soft); }
+.ipk-it.on { background: var(--primary-soft); font-weight: 600; }
+.ipk-it:disabled { opacity: .55; cursor: not-allowed; }
+.ipk-name { min-width: 0; overflow-wrap: anywhere; }
+.ipk-check { flex: none; color: var(--primary); font-weight: 700; }
+.ipk-empty { margin: 8px 6px 4px; }
+@media (min-width: 1024px) {
+  .ipk-list { max-height: 320px; }
+}
 .trip-assign-actions { position: sticky; bottom: 0; z-index: 2; margin: 2px -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 18px rgba(15, 23, 42, .08); }
 .trip-assign-actions > .btn { flex: 1 1 130px; min-width: 0; min-height: 42px; white-space: normal; }

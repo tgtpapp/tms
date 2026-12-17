@@ -7,7 +7,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài.
 - Làm từng bước một. Hỏi từng câu khi thiếu thông tin quan trọng.
 - Chỉ làm đúng việc được giao. Không tự ý làm thêm khi chưa được duyệt; được đề xuất nhưng phải hỏi trước.
-- Mỗi bước xong: kiểm tra kỹ rồi commit/push lên branch làm việc khả dụng của phiên AI. Không được từ chối hoặc đứng yên chỉ vì branch phiên hiện tại khác branch/PR được nhắc tới trong yêu cầu; phải tiếp tục công việc an toàn trên branch hiện có và bảo đảm có cách bàn giao kết quả về đúng PR/mục tiêu.
+- Mỗi bước xong: kiểm tra kỹ rồi commit/push trên branch làm việc khả dụng theo quy trình GitHub tại mục 1A và mục 11B. Không được từ chối hoặc đứng yên chỉ vì branch phiên hiện tại khác branch/PR được nhắc tới; phải tiếp tục an toàn và có cách bàn giao kết quả về đúng PR/mục tiêu.
 - Không đẩy code có thể làm mất dữ liệu hoặc hỏng chức năng đang chạy. CI phải xanh.
 - Suy nghĩ như chuyên gia nghiệp vụ vận tải Việt Nam; chủ động đề xuất, nhưng chờ duyệt.
 
@@ -17,7 +17,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Mọi thay đổi phải thực hiện trên nhánh riêng và mở Pull Request ở trạng thái Draft khi chưa nghiệm thu.
 - Không push trực tiếp lên `main`, kể cả thay đổi chỉ liên quan giao diện.
 - Trước khi đề nghị merge: rà soát diff, kiểm thử phù hợp, CI trên đúng HEAD phải xanh và các review/blocker phải được xử lý.
-- Chỉ merge sau khi có phê duyệt của chủ đầu tư/người được ủy quyền; không tự phê duyệt hoặc tự merge PR của chính mình.
+- Quyền merge thực hiện theo mục 12.2 và các điều kiện an toàn tại mục 12; không tự phê duyệt review của chính mình hoặc giả mạo phê duyệt.
 - Không tự dispatch workflow Production, deploy Production, rollback Production hoặc thay đổi cấu hình Cloudflare/GitHub Environment nếu chưa có phê duyệt rõ ràng.
 - Preview/CI không được xem là Production approval. Production phải đi qua workflow có input xác nhận rõ ràng, preflight fail-closed và cổng phê duyệt Environment.
 - Khi có xung đột hoặc thay đổi nền tảng mới trên `main`, phải đồng bộ nhánh và chạy lại kiểm thử trên HEAD mới; không dùng kết quả CI của commit cũ để nghiệm thu commit mới.
@@ -72,7 +72,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 ## 7. Chất lượng
 
-- Mỗi thay đổi: `npm run check` trong `web/` phải đạt (typecheck + build). CI trên GitHub chạy lại toàn bộ.
+- Mỗi thay đổi phải chạy `npm run check` trong `web/` (typecheck + build) và các test phù hợp. CI bắt buộc phải đạt trên đúng HEAD; việc chọn chạy lại test theo phạm vi ảnh hưởng tuân thủ mục 14.
 - Không có nút bấm giả, không dùng dữ liệu demo thay nghiệp vụ thật.
 - Giao diện ưu tiên dễ dùng cho nhân viên, chạy tốt trên điện thoại.
 
@@ -124,7 +124,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - **Kiểm thử bắt buộc:** trước khi nghiệm thu một module hoặc tính năng AI, phải có kiểm thử ít nhất hai tenant độc lập, bao gồm truy cập chéo bằng API/RPC, tìm kiếm và vector retrieval, hội thoại/memory, file/storage, nhiệm vụ/worker, realtime và luồng đặc quyền. Mọi truy cập chéo phải bị từ chối và không làm lộ sự tồn tại của dữ liệu tenant khác.
 - **Nguyên tắc nghiệm thu:** không được tuyên bố cách ly tenant an toàn chỉ vì đã có cột `tenant_id` hoặc RLS. Phải kiểm tra chính sách, quyền thực thi, đường đi dữ liệu và kết quả kiểm thử thực tế. Không tuyên bố an toàn tuyệt đối khi chưa có bằng chứng kiểm thử.
 
-## 11. Quy trình bắt buộc khi giao việc cho AI coding agents
+## 11A. Quy trình thực thi nhiệm vụ của AI coding agents
 
 - **Một nhiệm vụ phải được giao trọn vẹn trong phạm vi đã xác định:** prompt phải yêu cầu agent điều tra, triển khai, kiểm thử, tự sửa lỗi và bàn giao; không chỉ lập kế hoạch, tạo giao diện minh họa hoặc viết tài liệu nếu nhiệm vụ yêu cầu chức năng chạy thật.
 - **Đọc sâu trước khi sửa:** đọc toàn bộ module và các file phụ thuộc liên quan; truy vết luồng Frontend → API → Backend → Database → Worker/Queue/Scheduler; kiểm tra RPC, Edge Functions, Storage, Realtime, RLS, quyền, cấu hình và tích hợp ngoài khi có liên quan.
@@ -139,7 +139,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - **Nghiệm thu độc lập:** sau khi agent báo xong, phải kiểm tra diff, commit và CI; đối chiếu yêu cầu nghiệp vụ và kiểm thử thực tế. Nếu chưa đạt, giao sửa tiếp trên cùng PR/branch; chỉ chuyển nhiệm vụ khi đã nghiệm thu hoặc ghi rõ phần bị chặn.
 - **Không nhầm lẫn trạng thái:** comment yêu cầu agent làm việc không chứng minh agent đã bắt đầu; chỉ xác nhận đã thực hiện khi có commit, workflow, review hoặc phản hồi thực tế. Phân biệt rõ đã yêu cầu, đang thực hiện, đã hoàn thành, đã merge và đã deploy.
 
-## 11. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
+## 11B. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
 
 - **Không khóa nhiệm vụ vào một tên branch cố định.** Mọi AI coding agent phải tiếp nhận và xử lý nhiệm vụ trên branch khả dụng của phiên làm việc, kể cả khi branch đó khác branch được ghi trong PR hoặc prompt. Khác tên branch không phải lý do từ chối, dừng việc hoặc yêu cầu người dùng mở phiên mới.
 - Trước khi sửa, kiểm tra repository, branch hiện tại, working tree, HEAD, PR liên quan và các thay đổi chưa commit. Xác định branch hiện tại có an toàn để làm việc không; tuyệt đối không xóa hoặc ghi đè thay đổi sẵn có.

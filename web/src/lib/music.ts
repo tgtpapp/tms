@@ -2,7 +2,7 @@
 // ở cuối màn hình, không mất khi chuyển màn. Điều khiển khung YouTube bằng postMessage (không tải script ngoài, CSP chỉ cho mã của app).
 // - Trợ lý đọc / nghe: nhạc tự nhỏ lại rồi to lên (iPhone không cho chỉnh âm lượng video → tạm dừng rồi phát tiếp).
 // - Lái xe gọi khách: nhạc dừng đến khi ghi xong kết quả cuộc gọi.
-import { supabase } from './supabase';
+import { supabase } from './supabase.ts';
 
 export interface Song { id: string; title: string }
 export interface MusicState { list: Song[]; label: string; playing: boolean; vol: number; ver: number }
@@ -40,7 +40,8 @@ export function attachFrame(f: HTMLIFrameElement | null) {
   const hi = () => { if (ready || frame !== f || ++n > 40) { clearInterval(hello); return; } f.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); };
   hi(); hello = setInterval(hi, 250);
 }
-window.addEventListener('message', (e) => {
+// Guard cho môi trường không có window (unit test node / SSR) — trình duyệt vẫn nhận message như cũ.
+if (typeof window !== 'undefined') window.addEventListener('message', (e) => {
   if (!frame || e.source !== frame.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
   let d: { event?: string; info?: unknown };
   try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }

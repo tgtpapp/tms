@@ -64,3 +64,7 @@ verify_jwt = false
 # AI Execution Worker: tự xác thực phiên đăng nhập + quyền ở trong Edge Function
 [functions.ai-task-worker]
 verify_jwt = false
+
+# Banner AI hằng ngày: tự xác thực phiên đăng nhập trong Edge Function.
+[functions.daily-ai-banner]
+verify_jwt = false

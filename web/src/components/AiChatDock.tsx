@@ -20,6 +20,7 @@ import {
   type TabCmdKind, type TrangThaiMay,
 } from '../lib/tabCommand';
 import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
+import { primeLiveAudio } from '../lib/liveAudio';
 import { supabase } from '../lib/supabase';
 
 /** Kiểu component Trợ lý Đa phương thức (nạp động) — chế độ nhúng trong khung Hỏi AI. */
@@ -177,6 +178,9 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
 
   const enterVoice = (wish: 'open' | 'camera' | 'screen') => {
     if (!liveAllowed) return;
+    // Prime AudioContext NGAY trong thao tác chạm này (gesture hợp lệ với trình duyệt di động):
+    // nếu để tới useEffect mới tạo context thì mic + tiếng AI có thể bị treo 'suspended'.
+    primeLiveAudio();
     setPlusOpen(false);
     setVoiceWish(wish);
     setVoiceOn(true);

@@ -15,7 +15,7 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
       if (!waiting) {
         announced = null;
         try { localStorage.removeItem(READY_BUILD_KEY); } catch { /* storage may be blocked */ }
-        document.dispatchEvent(new Event('tms-update-cleared'));
+        if (typeof document !== 'undefined') document.dispatchEvent(new Event('tms-update-cleared'));
         return;
       }
       if (announced === waiting) return;

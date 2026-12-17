@@ -4821,3 +4821,29 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .hs-acts { gap: 6px; }
   .hs-acts .btn { white-space: normal; text-align: center; line-height: 1.2; font-size: 0.8rem; padding: 6px 6px; }
 }
+
+/* Thông báo phiên bản mới: không che toàn màn hình, thích ứng điện thoại và desktop. */
+.tms-update-notice {
+  position: fixed;
+  z-index: 9998;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(460px, calc(100vw - 28px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--primary-ring);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgba(16, 24, 40, .2);
+}
+.tms-update-notice__copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tms-update-notice__copy span { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.tms-update-notice__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (max-width: 520px) {
+  .tms-update-notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; align-items: stretch; flex-direction: column; }
+  .tms-update-notice__actions { justify-content: flex-end; }
+}

@@ -9,7 +9,7 @@ Cập nhật ứng dụng âm thầm ở nền, không làm gián đoạn thao t
 
 ## 2. Quy tắc bắt buộc
 
-1. Không tự động tải lại trang, đóng phiên hoặc điều hướng người dùng chỉ vì có phiên bản mới.
+1. Không tự động tải lại trang, đóng phiên hoặc điều hướng người dùng chỉ vì có phiên bản mới. Khi worker mới đã tải đủ ở nền, phải hiện thông báo không chặn công việc để người dùng biết có phiên bản mới.
 2. Không kích hoạt Service Worker mới theo cách chiếm quyền điều khiển hoặc làm thay đổi trang đang chạy giữa chừng.
 3. Không làm mất dữ liệu biểu mẫu, nội dung soạn thảo, bộ lọc, lựa chọn, trạng thái màn hình hoặc thao tác chưa hoàn tất.
 4. Tải và chuẩn bị tài nguyên phiên bản mới ở nền; phiên bản đang chạy tiếp tục phục vụ người dùng bình thường.
@@ -74,6 +74,7 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 - Chuyển màn hình/đổi tab/quay lại ứng dụng: không tự ý reload khi còn công việc chưa hoàn tất.
 - Sau khi lưu hoặc hoàn tất công việc và đến điểm an toàn: có thể chuyển phiên bản mà không mất trạng thái cần thiết.
 - Mất mạng hoặc cài đặt phiên bản mới thất bại: phiên bản hiện tại vẫn hoạt động.
+- Khi bản mới tải đủ ở nền, thông báo “Có phiên bản mới” phải xuất hiện cả khi người dùng đang bận; nút cập nhật bị khóa cho đến khi trạng thái an toàn, nút “Để sau” đóng thông báo cho đúng build.
 - Đóng/mở lại ứng dụng sau sự cố: bản nháp chưa lưu được khôi phục theo thiết kế.
 - Kiểm tra trên điện thoại và máy tính, cả chế độ cài PWA và trình duyệt.
 - Không có cập nhật nào âm thầm sửa dữ liệu nghiệp vụ hoặc nâng quyền người dùng.

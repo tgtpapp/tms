@@ -87,3 +87,37 @@ if [ "$SUCCESS" -ne 1 ] || [ "$COUNT" -ne 1 ] || [ "$DUPLICATE_REJECTIONS" -ne 1
 fi
 
 echo "PASS: hai RPC đồng thời trên hai connection; đúng một request tạo chuyến, request còn lại nhận lỗi duplicate sau khi chờ advisory lock; trips=$COUNT"
+
+# Khóa chuyến phải được lấy trước khi kiểm tra ghế, kể cả khi chuyến chưa có vé.
+# Kết nối độc lập đổi trạng thái chuyến nhưng chưa commit; RPC phải chờ khóa
+# và xác minh lại trạng thái đã commit, không preflight trên ảnh cũ.
+TRIP="$(psql "$DB" -Atq -v ON_ERROR_STOP=1 <<SQL
+set role authenticated;
+set request.jwt.claims = '{"sub":"$OWNER","role":"authenticated"}';
+select public.add_extra_trip('$ROUTE'::uuid, 'di', '$DATE'::date, '11:00'::time, null);
+SQL
+)"
+test -n "$TRIP"
+PGAPPNAME=vexere_trip_lock_holder psql "$DB" -v ON_ERROR_STOP=1 -q -c \
+  "begin; update public.trips set status='huy', cancel_reason='concurrency test' where id='$TRIP'::uuid; select pg_sleep(8); commit" \
+  >"$TMP/trip-lock.log" 2>&1 &
+LOCK_PID=$!
+sleep 1
+PGAPPNAME=vexere_trip_lock_rpc psql "$DB" -v ON_ERROR_STOP=1 --set=VERBOSITY=verbose -q -c \
+  "set role authenticated; set request.jwt.claims = '{\"sub\":\"$OWNER\",\"role\":\"authenticated\"}'; select public.sync_vexere_day('$DATE'::date, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb, array['$TRIP'::uuid]);" \
+  >"$TMP/trip-rpc.log" 2>&1 &
+P3=$!
+sleep 1
+WAITING="$(psql "$DB" -Atq -c "select count(*) from pg_stat_activity where application_name='vexere_trip_lock_rpc' and wait_event_type='Lock'")"
+set +e
+wait "$P3"; S3=$?
+wait "$LOCK_PID"; SLOCK=$?
+set -e
+LOCK_PID=""
+STATUS="$(psql "$DB" -Atq -c "select status from public.trips where tenant_id='$TENANT'::uuid and id='$TRIP'::uuid")"
+if [ "$WAITING" -ne 1 ] || [ "$S3" -eq 0 ] || [ "$SLOCK" -ne 0 ] || [ "$STATUS" != 'huy' ] || ! grep -q '22023' "$TMP/trip-rpc.log"; then
+  echo "FAIL: trip_lock_waiting=$WAITING rpc_status=$S3 holder_status=$SLOCK trip_status=$STATUS"
+  cat "$TMP/trip-lock.log" "$TMP/trip-rpc.log"
+  exit 1
+fi
+echo "PASS: RPC chờ row lock rồi từ chối trạng thái chuyến đã thay đổi với SQLSTATE 22023"

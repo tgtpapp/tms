@@ -2561,11 +2561,17 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
           const r = f.getBoundingClientRect();
           const save = [...document.querySelectorAll<HTMLElement>('.ux-page .btn')].find((b) => /Khôi phục mặc định/.test(b.textContent ?? ''));
           const sr = save?.getBoundingClientRect();
+          const probe = document.createElement('div');
+          probe.style.cssText = 'position:absolute;visibility:hidden;box-shadow:var(--shadow)';
+          document.body.appendChild(probe);
+          const expectedShadow = getComputedStyle(probe).boxShadow;
+          probe.remove();
           return {
             right: Math.round(window.innerWidth - r.right),
             bottom: Math.round(window.innerHeight - r.bottom),
             radius: getComputedStyle(f).borderRadius,
             shadow: getComputedStyle(f).boxShadow,
+            expectedShadow,
             overlapsSave: sr ? (r.left < sr.right && r.right > sr.left && r.top < sr.bottom && r.bottom > sr.top) : false,
           };
         })(),
@@ -2577,11 +2583,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(desk.cols, `1440px phải 4 cột, đang ${desk.cols}`).toBe(4);
   expect(desk.docW, 'Desktop tràn ngang').toBeLessThanOrEqual(1441);
 
-  // Nút Hỏi AI: pill, bóng 0 4px 12px, cách mép, không che nút Khôi phục
+  // Nút Hỏi AI: pill, bóng nhẹ theo token giao diện, cách mép, không che nút Khôi phục
   expect(desk.fab, 'Không thấy nút Hỏi AI').not.toBeNull();
   if (desk.fab) {
     expect(desk.fab.radius).toBe('999px');
-    expect(desk.fab.shadow).toContain('rgba(0, 0, 0, 0.15)');
+    expect(desk.fab.shadow, 'Nút AI phải dùng bóng nhẹ của theme hiện tại').toBe(desk.fab.expectedShadow);
+    expect(desk.fab.shadow).not.toBe('none');
     expect(desk.fab.right, 'Nút AI sát mép phải').toBeGreaterThanOrEqual(12);
     expect(desk.fab.bottom, 'Nút AI sát mép dưới').toBeGreaterThanOrEqual(12);
     expect(desk.fab.overlapsSave, 'Nút AI che nút Khôi phục mặc định').toBe(false);

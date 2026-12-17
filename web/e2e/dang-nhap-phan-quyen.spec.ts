@@ -1176,6 +1176,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(page.locator('.modal-back')).toHaveCount(1);
+  await expect.poll(() => page.locator('.modal-back').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { background: style.backgroundColor, blur: style.backdropFilter, webkitBlur: style.getPropertyValue('-webkit-backdrop-filter') };
+  })).toEqual({ background: 'rgba(0, 0, 0, 0.4)', blur: 'none', webkitBlur: 'none' });
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(page.locator('.modal-back')).toHaveCount(1);

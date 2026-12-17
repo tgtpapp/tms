@@ -81,9 +81,11 @@ class GeminiReviewTests(unittest.TestCase):
     def test_error_diagnostics_classify_without_echoing_stderr(self):
         value = 'private raw output: 429 RESOURCE_EXHAUSTED; quota exceeded; API key x-secret'
         data = review.error_diagnostics(value)
-        self.assertEqual(data, {'length': len(value), 'categories': ['authentication', 'quota']})
+        self.assertEqual(data, {'length': len(value), 'categories': ['authentication', 'quota'], 'retry_seconds': None, 'limits': []})
         self.assertNotIn('private', json.dumps(data))
-        self.assertEqual(review.error_diagnostics(''), {'length': 0, 'categories': []})
+        self.assertEqual(review.error_diagnostics(''), {'length': 0, 'categories': [], 'retry_seconds': None, 'limits': []})
+        self.assertEqual(review.error_diagnostics('Please retry in 12.5s; requests per minute quota')['retry_seconds'], 12)
+        self.assertEqual(review.error_diagnostics('retryDelay: "25s"; requests per day')['limits'], ['per_day'])
 
     def test_secret_output_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'credential'):

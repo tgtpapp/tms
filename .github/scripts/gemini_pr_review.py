@@ -12,7 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAX_CHUNK = 36_000
+# 100 KB UTF-8 is comfortably below Gemini's context window and reduces quota use;
+# each chunk still retains file headers, exact changed lines and lossless coverage.
+MAX_CHUNK = 100_000
 SECRET = re.compile(r"AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{10,}|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_.-]+")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$")
 SEVERITIES = ('Critical', 'High', 'Medium', 'Low')
@@ -494,7 +496,14 @@ def error_diagnostics(text):
         'configuration': r'\b(invalid (setting|config|argument)|unknown (setting|option)|settings validation|config.*invalid)\b',
         'network': r'\b(ECONNRESET|ENOTFOUND|ETIMEDOUT|fetch failed|network|timeout|timed out)\b',
     }
-    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)]}
+    retry = re.search(r'(?:retry(?:\s+in|\s+after|delay["\s:]+)|reset(?:\s+in|\s+after)|wait(?:\s+for)?)[\s:"=]*(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|s|minutes?|m|hours?|h)\b', value, re.I)
+    retry_seconds = None
+    if retry:
+        amount = float(retry.group(1))
+        unit = retry.group(2).lower()
+        retry_seconds = int(amount * (0.001 if unit.startswith(('ms', 'millisecond')) else 60 if unit.startswith('m') else 3600 if unit.startswith('h') else 1))
+    limits = [name for name, pattern in {'per_day': r'per\s*day|daily|requests per day', 'per_minute': r'per\s*minute|rpm|requests per minute', 'tokens_per_minute': r'tokens per minute|tpm'}.items() if re.search(pattern, value, re.I)]
+    return {'length': len(value), 'categories': [name for name, pattern in patterns.items() if re.search(pattern, value, re.I)], 'retry_seconds': retry_seconds, 'limits': limits}
 
 
 def main():

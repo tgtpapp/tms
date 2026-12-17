@@ -2176,7 +2176,9 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 
 /* Bán vé / Gửi hàng: ô tìm trực tiếp trên thanh, thẻ tuyến hàng ngang dưới thanh tìm, cột chọn chuyến rộng gấp rưỡi, 2 cột giờ chạy */
 .dv-sbar { cursor: text; }
-.dv-sbar input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; padding: 0; }
+/* Ô nhập bên trong thanh tìm: KHÔNG có viền/outline/ring riêng — toàn bộ viền (bao gồm đổi màu khi focus) thuộc về thẻ .dv-sbar bọc ngoài.
+   !important để thắng các rule toàn cục nạp sau (input:focus, theme premium `.main input:focus-visible`, …) — trước đây chúng tạo viền thứ 2 xếp chồng viền bo tròn của thẻ bọc khi focus. */
+.dv-sbar input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important; font: inherit; color: inherit; padding: 0; }
 .dv-sbar input::-webkit-search-cancel-button { display: none; }
 .dv-sx { border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px 6px; }
 .dv-sbar + .vx-rcards, .gh-sbar + .vx-rcards, .sell-routes > .vx-rcards { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 0 10px; padding-bottom: 2px; }
@@ -2212,7 +2214,7 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 .dv-sbar input { color: var(--text); }
 /* thanh tìm là <label>: giữ 1 hàng ngang (label chung xếp dọc), ô nhập không viền riêng */
 .dv-sbar { flex-direction: row; font-weight: 400; }
-.dv-sbar input, .dv-sbar input:focus { flex: 1 1 auto; width: auto; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: 0; background: transparent; }
+.dv-sbar input, .dv-sbar input:focus, .dv-sbar input:focus-visible { flex: 1 1 auto; width: auto; min-height: 0; height: 100%; padding: 0; border: 0 !important; border-radius: 0; box-shadow: none !important; outline: 0 !important; background: transparent !important; }
 .dv-sbar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-ring); }
 /* Thanh bên thu nhỏ: mục đang mở không tô nền cả dòng (lộ thành 2 vạch màu trên / dưới biểu tượng), chỉ viền quanh biểu tượng */
 @media (min-width: 900px) {

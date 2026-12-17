@@ -17,11 +17,18 @@ function parseVexere(txt) {
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
   const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const CHUA_XE = /^chua (?:xep|co) xe\b/;
+  const CHUA_LAI = /^chua (?:xep|co) lai\b/;
+  const laChuaXep = (x) => {
+    const n = norm(x);
+    return CHUA_XE.test(n) || CHUA_LAI.test(n);
+  };
+  const laNoise = (x) => NOISE.test(x) || laChuaXep(x);
   const out = [];
   let route = "";
   let cand = "";
   let cur = null;
-  const isRouteName = (x) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(" - ").length === 2;
+  const isRouteName = (x) => !laNoise(x) && x.length <= 80 && !/\d/.test(x) && x.split(" - ").length === 2;
   const nextNon = (i) => {
     let k = i + 1;
     while (k < L.length && !L[k]) k++;
@@ -45,7 +52,7 @@ function parseVexere(txt) {
     if (h) {
       const prev = L.slice(0, i).reverse().find((x) => x) ?? "";
       if (cand) route = cand;
-      else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      else if (prev && !laNoise(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
       cand = "";
       if (route) hdr[route] = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
       cur = null;
@@ -59,11 +66,12 @@ function parseVexere(txt) {
       continue;
     }
     if (!cur || cur.fin) continue;
-    if (/^Chưa (?:xếp|có) xe$/i.test(s)) {
+    const nhan = norm(s);
+    if (CHUA_XE.test(nhan)) {
       cur.xacNhanChuaXe = true;
       continue;
     }
-    if (/^Chưa (?:xếp|có) lái$/i.test(s)) {
+    if (CHUA_LAI.test(nhan)) {
       cur.xacNhanChuaLai = true;
       continue;
     }
@@ -85,7 +93,7 @@ function parseVexere(txt) {
       cur.fin = true;
       continue;
     }
-    if (NOISE.test(s)) continue;
+    if (laNoise(s)) continue;
     if (!cur.lai) cur.lai = s;
   }
   for (const r of Object.keys(hdr)) {
@@ -208,7 +216,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const hasVehicle = !!it.bks.trim();
     const hasDriver = !!it.lai.trim();
     if (!hasVehicle && it.xacNhanChuaXe !== true) throw new Error(`${label}: kh\xF4ng c\xF3 bi\u1EC3n s\u1ED1 nh\u01B0ng VeXeRe ch\u01B0a x\xE1c nh\u1EADn "Ch\u01B0a x\u1EBFp xe". D\u1EEBng to\xE0n b\u1ED9 ng\xE0y.`);
-    if (!hasDriver && it.xacNhanChuaLai !== true) throw new Error(`${label}: kh\xF4ng c\xF3 l\xE1i xe nh\u01B0ng VeXeRe ch\u01B0a x\xE1c nh\u1EADn "Ch\u01B0a x\u1EBFp l\xE1i". D\u1EEBng to\xE0n b\u1ED9 ng\xE0y.`);
+    if (!hasDriver && it.xacNhanChuaLai !== true && it.xacNhanChuaXe !== true) throw new Error(`${label}: kh\xF4ng c\xF3 l\xE1i xe nh\u01B0ng VeXeRe ch\u01B0a x\xE1c nh\u1EADn "Ch\u01B0a x\u1EBFp l\xE1i". D\u1EEBng to\xE0n b\u1ED9 ng\xE0y.`);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
@@ -245,15 +253,24 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     nhom.set(k, g);
   }
   for (const a of adds) nhom.get(`${a.route.id}|${a.route.dir}`)?.adds.push(a);
+  const protectedLeftoverIds = /* @__PURE__ */ new Set();
+  const protectedLeftoverKeys = /* @__PURE__ */ new Set();
   for (const [groupKey, g] of nhom) {
-    if (g.trips.length > 0 && g.adds.length > 0) {
+    if (g.trips.length === 0 || g.adds.length === 0) continue;
+    const coPhanCong = g.adds.filter((a) => a.veh && a.drv);
+    if (coPhanCong.length > 0) {
       const [routeId, direction] = groupKey.split("|");
       const routeLabel = routeName(routeId, direction);
       throw new Error(`Kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c danh t\xEDnh chuy\u1EBFn \u1EDF tuy\u1EBFn/chi\u1EC1u ${routeLabel}: TMS c\xF2n ${g.trips.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp gi\u1EDD v\xE0 VeXeRe c\xF3 ${g.adds.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp. Kh\xF4ng c\xF3 m\xE3 chuy\u1EBFn \u1ED5n \u0111\u1ECBnh \u0111\u1EC3 x\xE1c nh\u1EADn \u0111\u1ED5i gi\u1EDD hay chuy\u1EBFn m\u1EDBi; \u0111\xE3 d\u1EEBng tr\u01B0\u1EDBc khi ghi d\u1EEF li\u1EC7u.`);
     }
+    for (const t of g.trips) {
+      protectedLeftoverIds.add(t.id);
+      protectedLeftoverKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+      out.can_sua.push(`${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)} (VeXeRe c\xF3 chuy\u1EBFn ch\u01B0a x\u1EBFp xe \u1EDF gi\u1EDD kh\xE1c; gi\u1EEF nguy\xEAn chuy\u1EBFn n\xE0y \u0111\u1EC3 kh\xF4ng b\u1ECF s\xF3t v\xE9, c\u1EA7n \u0111\u1ED1i chi\u1EBFu tay)`);
+    }
   }
   const protectedAssignmentKeys = /* @__PURE__ */ new Set();
-  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
+  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && !protectedLeftoverIds.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
@@ -380,6 +397,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (huyChuyenCon) {
       for (const trip of readBackTrips.filter((t) => t.status === "mo" && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
         const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
+        if (protectedLeftoverKeys.has(key)) continue;
         if (!sourceKeys.has(key)) parityErrors.push(`TMS c\xF2n chuy\u1EBFn th\u1EEBa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
       }
     }

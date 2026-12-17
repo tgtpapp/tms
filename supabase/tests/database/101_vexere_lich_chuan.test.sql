@@ -588,5 +588,108 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X2'), 'Hoán đổi lái: T21 giữ X2');
 
+-- ---------------------------------------------------------------- 11) Ngày 19/12/2026: chuyến thực sự chưa xếp xe ở giờ mới được tạo rồi hủy mềm;
+-- hủy mềm không xóa vé, ghế, thanh toán hay lịch sử.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 've', 'depart_time', '19:30',
+    'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb, '{}'::uuid[]
+), 'Chuyến mới chưa có xe lẫn lái được tạo rồi hủy mềm nguyên tử');
+reset role;
+insert into t.ids select 'T_CHUA_XEP_XE', id from public.trips
+ where tenant_id = (select v from t.ids where k = 'A')
+   and route_id = (select v from t.ids where k = 'R')
+   and direction = 've'
+   and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '19:30';
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_CHUA_XEP_XE')),
+  'huy', 'Chuyến mới chưa xếp xe bị ẩn ngay, không để ở lịch hoạt động');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_CHUA_XEP_XE')),
+  null, 'Chuyến mới chưa xếp xe không giữ xe');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_CHUA_XEP_XE') and active),
+  0, 'Chuyến mới chưa xếp xe không có tổ lái hoạt động');
+select is((select cancel_reason from public.trips where id = (select v from t.ids where k = 'T_CHUA_XEP_XE')),
+  'Không có trong lịch Vexere (thiếu xe hoặc lái; đồng bộ nguồn chuẩn)',
+  'Lý do hủy mềm ghi đúng để điều hành ẩn chuyến');
+select is((select count(*)::int from public.trips where id = (select v from t.ids where k = 'T_CHUA_XEP_XE')),
+  1, 'Chuyến chưa xếp xe chỉ tạo đúng một bản ghi, không nhân bản');
+
+-- Hủy mềm chuyến đang có vé: vé vẫn giữ nguyên, chỉ đổi trạng thái chuyến.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '23:00', null) $$,
+  'Tạo chuyến có vé để kiểm thử hủy mềm giữ vé');
+reset role;
+insert into t.ids select 'T_CO_VE', id from public.trips
+ where tenant_id = (select v from t.ids where k = 'A')
+   and route_id = (select v from t.ids where k = 'R')
+   and direction = 'di'
+   and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '23:00';
+with b2 as (
+  insert into public.bookings (tenant_id, code, created_by)
+  values ((select v from t.ids where k = 'A'), 'VEXERE-UNASSIGNED-BOOKING', '00000000-0000-0000-0000-0000000000b1')
+  returning id
+)
+insert into t.ids (k, v) select 'BOOK2', id from b2;
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, hold_until, created_by
+)
+values (
+  (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK2'),
+  (select v from t.ids where k = 'T_CO_VE'), 'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  0, 1, 100000, 'giu', now() + interval '5 minutes',
+  '00000000-0000-0000-0000-0000000000b1'
+);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  array[(select v from t.ids where k = 'T_CO_VE')]
+), 'Hủy mềm chuyến đang có vé vẫn ghi được trong một transaction');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_CO_VE')),
+  'huy', 'Chuyến có vé bị ẩn sau khi hủy mềm');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_CO_VE')),
+  1, 'Vé của chuyến bị hủy mềm vẫn được giữ, không bị xóa');
+select is((select status from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_CO_VE')),
+  'giu', 'Trạng thái vé của chuyến bị hủy mềm không bị sửa');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_CO_VE')),
+  null, 'Chuyến bị hủy mềm không còn giữ xe');
+
+-- Nhà xe B không hủy được chuyến của nhà xe A.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '23:30', null) $$,
+  'Tạo chuyến của nhà xe A để kiểm thử cách ly nhà xe');
+reset role;
+insert into t.ids select 'T_NHA_A', id from public.trips
+ where tenant_id = (select v from t.ids where k = 'A')
+   and route_id = (select v from t.ids where k = 'R')
+   and direction = 'di'
+   and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '23:30';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  array[(select v from t.ids where k = 'T_NHA_A')]
+), '22023', null, 'Nhà xe khác không hủy được chuyến của nhà xe này');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_NHA_A')),
+  'mo', 'Chuyến của nhà xe A vẫn mở sau khi nhà xe khác thử hủy');
+
 select * from finish();
 rollback;

@@ -118,12 +118,21 @@ export function parseVexere(txt: string): Parsed {
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
   const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  // Nhãn xác nhận VeXeRe "chuyến chưa có xe / chưa có lái". So sánh sau khi bỏ dấu và
+  // thường hóa, chấp nhận cả hậu tố trong ngoặc ("Chưa xếp xe (tạm)"), chữ viết không dấu
+  // và chữ thường: cùng một ý "chưa xếp", không phải dữ liệu mơ hồ.
+  const CHUA_XE = /^chua (?:xep|co) xe\b/;
+  const CHUA_LAI = /^chua (?:xep|co) lai\b/;
+  const laChuaXep = (x: string) => { const n = norm(x); return CHUA_XE.test(n) || CHUA_LAI.test(n); };
+  // Ô nhãn phải bị bỏ qua như nhiễu, nếu không chữ "chưa xếp xe" sẽ bị đọc nhầm là tên lái xe
+  // hoặc tên tuyến.
+  const laNoise = (x: string) => NOISE.test(x) || laChuaXep(x);
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number; xacNhanChuaXe: boolean; xacNhanChuaLai: boolean };
   const out: Cur[] = [];
   let route = '';
   let cand = '';   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
   let cur: Cur | null = null;
-  const isRouteName = (x: string) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
+  const isRouteName = (x: string) => !laNoise(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
   const nextNon = (i: number) => { let k = i + 1; while (k < L.length && !L[k]) k++; return k < L.length ? L[k] : ''; };
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
@@ -137,7 +146,7 @@ export function parseVexere(txt: string): Parsed {
       // Tên tuyến: dòng "X - Y" gần nhất; nếu không có thì dòng không trống ngay trước (giao diện cũ)
       const prev = L.slice(0, i).reverse().find((x) => x) ?? '';
       if (cand) route = cand;
-      else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      else if (prev && !laNoise(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
       cand = '';
       if (route) hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
       cur = null;
@@ -146,14 +155,15 @@ export function parseVexere(txt: string): Parsed {
     const t = s.match(tmRe);
     if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
     if (!cur || cur.fin) continue;
-    if (/^Chưa (?:xếp|có) xe$/i.test(s)) { cur.xacNhanChuaXe = true; continue; }
-    if (/^Chưa (?:xếp|có) lái$/i.test(s)) { cur.xacNhanChuaLai = true; continue; }
+    const nhan = norm(s);
+    if (CHUA_XE.test(nhan)) { cur.xacNhanChuaXe = true; continue; }
+    if (CHUA_LAI.test(nhan)) { cur.xacNhanChuaLai = true; continue; }
     if (/^(đã\s*)?hủy\b/i.test(s)) { cur.huy = true; continue; }
     if (plateRe.test(s)) { cur.bks = s; continue; }
     const gh = s.match(/^(?:Ghế ngồi|Giường nằm|Limousine)\s+(\d+)\s*(chỗ|giường)/i);
     if (gh) { cur.cho = +gh[1]; continue; }
     if (/^\d+%\s*\(\s*\d+\s*vé/i.test(s)) { if (/hủy/i.test(s.slice(s.indexOf(')') + 1))) cur.huy = true; cur.fin = true; continue; }
-    if (NOISE.test(s)) continue;
+    if (laNoise(s)) continue;
     if (!cur.lai) cur.lai = s;
   }
   for (const r of Object.keys(hdr)) {

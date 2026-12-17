@@ -144,7 +144,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
   const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere có phân công
-  const explicitUnassigned = new Set<string>(); // chuyến hiện rõ trong snapshot nhưng cả xe và lái đều trống
+  const explicitUnassigned = new Set<string>(); // chuyến hiện rõ trong snapshot nhưng thiếu xe hoặc thiếu lái
   const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
@@ -158,7 +158,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const hasVehicle = !!it.bks.trim();
     const hasDriver = !!it.lai.trim();
     if (!hasVehicle && it.xacNhanChuaXe !== true) throw new Error(`${label}: không có biển số nhưng VeXeRe chưa xác nhận "Chưa xếp xe". Dừng toàn bộ ngày.`);
-    if (!hasDriver && it.xacNhanChuaLai !== true) throw new Error(`${label}: không có lái xe nhưng VeXeRe chưa xác nhận "Chưa xếp lái". Dừng toàn bộ ngày.`);
+    // Đã xác nhận "Chưa xếp xe" thì chuyến không thể chạy dù ô lái trống, là "-" hay có tên:
+    // thiếu xe đã đủ để ẩn chuyến theo quy tắc hủy mềm, nên không được dừng cả ngày vì
+    // thiếu nhãn "Chưa xếp lái" (VeXeRe có thể để trống ô lái khi chuyến chưa xếp).
+    if (!hasDriver && it.xacNhanChuaLai !== true && it.xacNhanChuaXe !== true) throw new Error(`${label}: không có lái xe nhưng VeXeRe chưa xác nhận "Chưa xếp lái". Dừng toàn bộ ngày.`);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
@@ -201,11 +204,27 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Vì vậy chỉ được ghép theo khóa chính xác tuyến/chiều/giờ ở phần trên.
   // Nếu còn chuyến TMS và chuyến VeXeRe lệch giờ trong cùng nhóm, không thể biết
   // đó là đổi giờ hay chuyến mới: dừng toàn bộ ngày, tuyệt đối không ghép gần nhất.
+  //
+  // Ngoại lệ cho chuyến thực sự chưa xếp xe: một chuyến VeXeRe chưa có xe (và chưa có lái)
+  // không mang theo phân công nào nên không thể là "đổi giờ" của chuyến TMS còn lại.
+  // Chuyến đó phải được tạo rồi hủy mềm/ẩn theo quy tắc, không được làm hỏng cả ngày.
+  // Chuyến TMS còn lại trong nhóm được giữ nguyên (không ẩn) và báo cần sửa tay để
+  // không bỏ sót vé của chuyến có thể chỉ là chuyến đã đổi giờ.
+  const protectedLeftoverIds = new Set<string>();
+  const protectedLeftoverKeys = new Set<string>();
   for (const [groupKey, g] of nhom) {
-    if (g.trips.length > 0 && g.adds.length > 0) {
+    if (g.trips.length === 0 || g.adds.length === 0) continue;
+    const coPhanCong = g.adds.filter((a) => a.veh && a.drv);
+    if (coPhanCong.length > 0) {
       const [routeId, direction] = groupKey.split('|');
       const routeLabel = routeName(routeId, direction as Dir);
       throw new Error(`Không xác định được danh tính chuyến ở tuyến/chiều ${routeLabel}: TMS còn ${g.trips.length} chuyến chưa khớp giờ và VeXeRe có ${g.adds.length} chuyến chưa khớp. Không có mã chuyến ổn định để xác nhận đổi giờ hay chuyến mới; đã dừng trước khi ghi dữ liệu.`);
+    }
+    // Nhóm chỉ có chuyến VeXeRe chưa xếp xe: giữ chuyến TMS còn lại, không ẩn.
+    for (const t of g.trips) {
+      protectedLeftoverIds.add(t.id);
+      protectedLeftoverKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+      out.can_sua.push(`${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)} (VeXeRe có chuyến chưa xếp xe ở giờ khác; giữ nguyên chuyến này để không bỏ sót vé, cần đối chiếu tay)`);
     }
   }
 
@@ -215,6 +234,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const protectedAssignmentKeys = new Set<string>();
   const missingCandidates = trips.filter((t) =>
     t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
+      && !protectedLeftoverIds.has(t.id)
       && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
@@ -368,6 +388,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (huyChuyenCon) {
       for (const trip of readBackTrips.filter((t) => t.status === 'mo' && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
         const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
+        if (protectedLeftoverKeys.has(key)) continue;   // chuyến giữ lại có chủ đích, không phải chuyến thừa
         if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
       }
     }

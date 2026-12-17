@@ -1,6 +1,8 @@
 name: "OpenHands Issue Agent (controller from PR #295)"
 
 on:
+  push:
+    branches: [fix/ci-explicit-production-deploy]
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -36,6 +38,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  controller-policy-tests:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/ci-explicit-production-deploy'
+    name: Kiểm thử policy và dọn dẹp OpenHands controller
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test controller policy and failure cleanup
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUNBUFFERED: "1"
+          PAGER: cat
+          GIT_PAGER: cat
+          GH_PAGER: cat
+          TERM: dumb
+          CI: "1"
+        run: python3 -B .github/scripts/test_openrouter_agent.py
+
   cancel-agent:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'cancel'
     runs-on: ubuntu-latest

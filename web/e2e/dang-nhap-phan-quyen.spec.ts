@@ -1172,14 +1172,32 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
+  // Chạm vào thẻ chuyến → chỉ một dialog thao tác; bộ chọn xe/lái phải nằm inline bên trong.
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.modal-back')).toHaveCount(1);
   await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
-  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái bung NGAY TRONG popup, không còn lớp bottom-sheet thứ hai
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.modal-back')).toHaveCount(1);
+  await expect(page.locator('.sss-back')).toHaveCount(0); // không được tạo bottom-sheet chồng lên
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1); // mở bộ chọn xe vẫn chỉ có dialog chuyến
+  await expect(page.locator('.modal-back')).toHaveCount(1);
+  await expect(page.locator('.ipk')).toHaveCount(1);
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1); // mở bộ chọn tài xế không tạo dialog/bottom-sheet thứ hai
+  await expect(page.locator('.modal-back')).toHaveCount(1);
+  await expect(page.locator('.ipk')).toHaveCount(1);
+  await page.getByRole('listbox', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.ipk')).toHaveCount(0); // chọn xong đóng panel con
+  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.ipk')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click(); // đóng bộ chọn bằng cách bấm lại ô
+  await expect(page.locator('.ipk')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.

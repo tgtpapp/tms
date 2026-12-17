@@ -5,7 +5,15 @@ import { shouldActivateUpdate } from '../../src/lib/safeState.ts';
 import { watchServiceWorker } from '../../src/lib/silentUpdate.ts';
 import { undismissedUpdateBuild } from '../../src/lib/updateNoticeState.ts';
 
-test('update notice recovers a persisted ready build and respects tab dismissal', () => {\n  assert.equal(undismissedUpdateBuild(null, null), '');\n  assert.equal(undismissedUpdateBuild('build-42', null), 'build-42');\n  assert.equal(undismissedUpdateBuild('build-42', 'build-42'), '');\n  assert.equal(undismissedUpdateBuild('', null), 'available');\n  assert.equal(undismissedUpdateBuild('', 'available'), '');\n});\n\ntest('safe activity tracks nested writes, dialogs and transfers without going negative', () => {
+test('update notice recovers a persisted ready build and respects tab dismissal', () => {
+  assert.equal(undismissedUpdateBuild(null, null), '');
+  assert.equal(undismissedUpdateBuild('build-42', null), 'build-42');
+  assert.equal(undismissedUpdateBuild('build-42', 'build-42'), '');
+  assert.equal(undismissedUpdateBuild('', null), 'available');
+  assert.equal(undismissedUpdateBuild('', 'available'), '');
+});
+
+test('safe activity tracks nested writes, dialogs and transfers without going negative', () => {
   const endWriteA = beginWrite(); const endWriteB = beginWrite();
   const endTransferA = beginTransfer(); const endTransferB = beginTransfer();
   const closeA = openDialog(); const closeB = openDialog();

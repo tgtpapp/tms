@@ -11,7 +11,7 @@ export function UpdateAvailableNotice() {
       const detail = (event as CustomEvent<UpdateReadyDetail>).detail;
       const nextBuild = String(detail?.build ?? '');
       let dismissed = '';
-      try { dismissed = localStorage.getItem('tms.update_notice_dismissed_build') ?? ''; } catch { /* storage may be blocked */ }
+      try { dismissed = sessionStorage.getItem('tms.update_notice_dismissed_build') ?? ''; } catch { /* storage may be blocked */ }
       if (nextBuild && dismissed === nextBuild) return;
       setBuild(nextBuild || 'available');
     };
@@ -27,7 +27,7 @@ export function UpdateAvailableNotice() {
   if (!build) return null;
 
   const defer = () => {
-    try { localStorage.setItem('tms.update_notice_dismissed_build', build); } catch { /* storage may be blocked */ }
+    try { sessionStorage.setItem('tms.update_notice_dismissed_build', build); } catch { /* storage may be blocked */ }
     setBuild('');
   };
 

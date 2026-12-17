@@ -4821,3 +4821,21 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .hs-acts { gap: 6px; }
   .hs-acts .btn { white-space: normal; text-align: center; line-height: 1.2; font-size: 0.8rem; padding: 6px 6px; }
 }
+
+
+/* Điều hành: bố cục chọn xe/lái gọn trên tablet và desktop; giữ 1 cột trên điện thoại. */
+.trip-current-status { color: var(--muted); font-weight: 600; }
+.trip-assign-grid > label { min-width: 0; }
+.trip-assign-grid .sss-tr { min-height: 44px; }
+@media (min-width: 640px) {
+  .trip-assign-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Khi bàn phím ảo bật, visualViewport co lại: neo modal xếp xe vào đáy vùng còn nhìn thấy,
+   phần nội dung vẫn cuộn nội bộ và thanh Lưu không bị bàn phím che. */
+@media (max-width: 639px) {
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
+    top: calc(var(--trip-vv-top, 0px) + var(--trip-vv-height, 100dvh) - 8px);
+    transform: translate(-50%, 0);
+    max-height: calc(var(--trip-vv-height, 100dvh) - 16px);
+  }
+}

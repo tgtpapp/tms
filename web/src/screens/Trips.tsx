@@ -146,7 +146,9 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       if (run === loadRunRef.current) toast('error', orderResult.error.message);
       return;
     }
-    const orderById = new Map(((orderResult.data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[]).map((o) => [o.id, o]));
+    const orderById = new Map<string, Omit<Order, 'trip_id'> & { id: string }>(
+      ((orderResult.data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[]).map((o) => [o.id, o] as const),
+    );
     const orderRows = legRows.flatMap((x) => {
       const order = orderById.get(x.order_id);
       return order ? [{ ...order, trip_id: x.trip_id }] : [];

@@ -13,6 +13,7 @@
 - Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
 - Chuyến thiếu xe HOẶC thiếu lái (Vexere xác nhận rõ) được hủy mềm và ẩn khỏi lịch điều hành; không xóa vé, ghế, thanh toán hoặc giao dịch.
 - Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
+- Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
 - TMS yêu cầu tối thiểu tiện ích 1.2.40. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)

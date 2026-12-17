@@ -265,7 +265,8 @@ const rowOf = (db, id) => {
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1, 'hủy mềm đúng chuyến hiện rõ nhưng thiếu cả xe và lái');
   assert.equal(db.state.trips.find((t) => t.id === 't_later')?.status, 'mo', 'không hủy chuyến vắng khỏi snapshot ngày tương lai');
-  console.log('ok - H2: ngày tương lai hủy đúng chuyến VeXeRe thiếu cả xe và lái');
+  assert.equal(r.loi.length, 0, 'chuyến được giữ lại chủ đích không được báo là lỗi đối chiếu sau ghi: ' + r.loi.join(' | '));
+  console.log('ok - H2: ngày tương lai hủy đúng chuyến VeXeRe thiếu cả xe và lái, không báo lỗi giả cho chuyến giữ lại');
 }
 
 // H3. Chuyến thiếu cả xe và lái có vé: hủy mềm/ẩn nhưng giữ nguyên bản ghi vé.

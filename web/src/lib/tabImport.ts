@@ -362,9 +362,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
       }
     }
-    for (const trip of readBackTrips.filter((t) => t.status === 'mo' && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
-      const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
-      if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
+    // "Chuyến thừa" chỉ là lỗi khi đồng bộ đầy đủ cả ngày (hôm nay / quá khứ):
+    // VeXeRe là nguồn chuẩn cho toàn bộ ngày đó. Ngày tương lai (khong_huy) cố tình
+    // giữ lại các chuyến vắng khỏi snapshot (chưa đăng đủ lịch) nên không đối chiếu mục này.
+    if (huyChuyenCon) {
+      for (const trip of readBackTrips.filter((t) => t.status === 'mo' && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
+        const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
+        if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
+      }
     }
     if (parityErrors.length) out.loi.push(`Đối chiếu lại sau đồng bộ không đạt: ${parityErrors.slice(0, 20).join(' | ')}`);
   } catch (err) {
@@ -377,7 +382,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 /** Tóm tắt một dòng để báo trong khung chat / thông báo trên điện thoại */
 export function summarizeImport(r: TabImportResult): string {
   const d = r.ngay.split('-');
-  const parts = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có`];
+  // Có lỗi thì phải nói chưa hoàn tất ngay từ đầu: không được báo cập nhật thành công
+  // khi dữ liệu thực tế chưa chắc đã ghi vào TMS.
+  const parts = r.loi.length
+    ? [`Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} CHƯA HOÀN TẤT, không tính là đã cập nhật theo Vexere`]
+    : [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có`];
   if (r.mo_lai) parts.push(`mở lại ${r.mo_lai} chuyến Vexere có lại`);
   if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);
   if (r.cap_nhat) parts.push(`cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến`);

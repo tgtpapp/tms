@@ -273,3 +273,18 @@ TMS được thiết kế như một hệ sinh thái phần mềm có khả năn
 - **Quy tắc bất biến:** tiến bộ không đồng nghĩa thay đổi liên tục. Nếu chưa chứng minh được phương án mới tốt hơn và an toàn hơn, giữ nguyên phiên bản đúng hiện tại. Ưu tiên bảo toàn tính đúng đắn và khả năng vận hành liên tục hơn việc chạy theo công nghệ mới.
 
 **Chu trình cải tiến chuẩn:** Đóng băng mốc đúng → Nêu giả thuyết cải tiến → Tạo ứng viên độc lập → Kiểm thử và so sánh → Nếu sai: dừng, rollback, phân tích nguyên nhân và thử giải pháp khác → Nếu tốt hơn và an toàn: rollout có kiểm soát → Theo dõi, nghiệm thu → Ghi nhận thành mốc chuẩn mới. Mỗi lần tiến hóa phải có bằng chứng; không có bằng chứng thì không thay thế baseline.
+
+## 19. Evolution Memory dành riêng cho AI coding agents (bắt buộc)
+
+Phạm vi: trí nhớ và bài học của đội ngũ agent phát triển repository. Đây KHÔNG phải tính năng runtime, bộ nhớ người dùng, telemetry hay dữ liệu của ứng dụng TMS.
+
+- Trước mỗi nhiệm vụ, agent phải đọc AGENTS.md và CLAUDE.md; sau đó chỉ truy xuất các bài học liên quan trong `docs/engineering/EVOLUTION-MEMORY.md`. Không nạp toàn bộ lịch sử nếu không cần.
+- Bộ nhớ có ba tầng: (1) quy tắc cốt lõi trong AGENTS.md/CLAUDE.md; (2) bài học liên quan được truy xuất theo nhiệm vụ; (3) hồ sơ sự cố/thử nghiệm chi tiết lưu trong kho tài liệu kỹ thuật hoặc artifact có thời hạn. Git chỉ lưu tri thức đã làm sạch, có giá trị lâu dài; không dùng Git làm kho log runtime dung lượng lớn.
+- Mỗi bài học phải có: mã/ngày, nhiệm vụ và môi trường, triệu chứng, bằng chứng, nguyên nhân gốc (hoặc ghi rõ chưa xác định), biện pháp, kết quả đã kiểm chứng/chưa kiểm chứng, baseline/rollback, bài học tái sử dụng và cách phòng ngừa.
+- Không biến giả thuyết thành sự thật. Phân biệt rõ quan sát, suy luận, nguyên nhân đã xác nhận và biện pháp mới chỉ đề xuất. Chỉ nâng một bài học thành quy tắc bắt buộc sau khi có bằng chứng và review.
+- Trước khi sửa, tìm kiếm bài học theo module, công cụ, lỗi, workflow và loại thay đổi. Khi gặp sự cố tương tự, phải nêu cách bài học cũ được áp dụng; nếu không áp dụng được, ghi rõ lý do.
+- Sau nhiệm vụ có lỗi, regression, CI/agent failure hoặc cách xử lý mới đáng kể, cập nhật log: nguyên nhân, điều kiện tái hiện, ảnh hưởng, giải pháp đã thử, kết quả và phương án khác cho lần sau. Không ghi log cho mọi thao tác nhỏ hoặc lặp nội dung; định kỳ gộp bài học trùng lặp và giữ liên kết tới bằng chứng.
+- Không lưu secrets, tokens, credentials, dữ liệu cá nhân, nội dung tenant, dữ liệu Production hoặc payload nhạy cảm trong Evolution Memory. Chỉ ghi metadata đã làm sạch và thông tin kỹ thuật tối thiểu.
+- Không tự ý ghi vào hoặc đọc bộ nhớ riêng của tenant/app. Evolution Memory thuộc repository coding agents בלבד; tuyệt đối không thêm UI, bảng database, RPC, Edge Function, worker hay chức năng runtime TMS cho cơ chế này nếu chưa có yêu cầu riêng.
+- Khi phiên bản mới gây lỗi, dừng thử nghiệm và quay lại known-good baseline; ghi lại thất bại trước khi thử hướng khác. Chỉ thay thế baseline khi ứng viên mới vượt qua kiểm thử hồi quy và chứng minh tốt hơn bằng tiêu chí đo được.
+- Mục tiêu là giảm token: luôn đọc quy tắc cốt lõi, truy xuất có chọn lọc theo nhiệm vụ, tóm tắt bài học ngắn gọn và chỉ mở hồ sơ chi tiết khi cần điều tra.

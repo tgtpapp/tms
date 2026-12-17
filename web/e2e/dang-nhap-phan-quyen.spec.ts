@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
@@ -86,6 +87,238 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
+
+  // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
+  // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
+  const testDb = process.env.TMS_TEST_DB;
+  if (!testDb) throw new Error('Thiếu TMS_TEST_DB cho E2E AI Collaboration.');
+  const collaborationFixtureSql = String.raw`DO $fixture$
+  DECLARE
+    v_tenant uuid;
+    v_owner uuid;
+    v_secret uuid;
+  BEGIN
+    SELECT tenant_id, id INTO v_tenant, v_owner
+      FROM public.app_users WHERE phone = '0901000001';
+    IF v_tenant IS NULL OR v_owner IS NULL THEN
+      RAISE EXCEPTION 'Không tìm thấy chủ nhà xe fixture cho AI Collaboration';
+    END IF;
+
+    SELECT secret_id INTO v_secret
+      FROM public.tenant_ai_connections WHERE tenant_id = v_tenant;
+    IF v_secret IS NULL THEN
+      v_secret := vault.create_secret(
+        'AIzaE2EOnlyFakeKeyForLocalTests0000000000',
+        'tms-e2e-gemini-' || v_tenant::text,
+        'Local CI deterministic provider only'
+      );
+      INSERT INTO public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
+      VALUES (v_tenant, v_secret, 'gemini-2.5-flash', v_owner)
+      ON CONFLICT (tenant_id) DO UPDATE
+        SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
+    END IF;
+
+    INSERT INTO public.ai_agents
+      (tenant_id, code, name, role, description, status, scope, capabilities, template_code, created_by)
+    VALUES
+      (v_tenant, 'e2e_root', 'E2E Root Agent', 'AI phân tích', 'CI collaboration root', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner),
+      (v_tenant, 'e2e_branch_a', 'E2E Branch A Agent', 'AI phân tích', 'CI collaboration branch A', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner),
+      (v_tenant, 'e2e_branch_b', 'E2E Branch B Agent', 'AI phân tích', 'CI collaboration branch B', 'hoat_dong', '{}', ARRAY['report.build'], 'phan_tich_bao_cao', v_owner)
+    ON CONFLICT (tenant_id, code) DO UPDATE
+      SET name = EXCLUDED.name, role = EXCLUDED.role, description = EXCLUDED.description,
+          status = 'hoat_dong', capabilities = EXCLUDED.capabilities,
+          template_code = EXCLUDED.template_code;
+  END;
+  $fixture$;`;
+  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
+
+  // Premium is explicitly enabled only for this test, then restored to Classic below.
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'premium');
+    document.documentElement.dataset.experience = 'premium';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Phối hợp AI', exact: true }).click();
+  const collabBuilder = page.locator('.tms-ai-collab-builder');
+  await expect(collabBuilder).toBeVisible();
+  await collabBuilder.locator('textarea').first().fill('E2E_COLLAB_GOAL: xác minh luồng ba Agent theo DAG.');
+  await collabBuilder.getByRole('button', { name: '+ Thêm bước' }).click();
+  await collabBuilder.getByRole('button', { name: '+ Thêm bước' }).click();
+  const collabDrafts = collabBuilder.locator('.tms-ai-collab-draft');
+  await expect(collabDrafts).toHaveCount(3);
+  const agentLabels = [
+    'E2E Root Agent · AI phân tích',
+    'E2E Branch A Agent · AI phân tích',
+    'E2E Branch B Agent · AI phân tích',
+  ];
+  const taskTitles = [
+    'E2E_ROOT_MARKER: phân tích dữ liệu nền',
+    'E2E_BRANCH_A_MARKER: tổng hợp nhánh A từ kết quả gốc',
+    'E2E_BRANCH_B_MARKER: kiểm tra nhánh B độc lập từ kết quả gốc',
+  ];
+  for (let i = 0; i < 3; i++) {
+    await collabDrafts.nth(i).locator('select').first().selectOption({ label: agentLabels[i] });
+    await collabDrafts.nth(i).locator('textarea').fill(taskTitles[i]);
+  }
+  // The third task depends directly on the root, not on its sibling.
+  await collabDrafts.nth(2).locator('select[multiple]').selectOption('task_1');
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { const tasks = JSON.parse(value).data?.tasks; return tasks?.length === 3 && tasks[2]?.depends_on?.[0] === 'task_1' ? 3 : 0; } catch { return 0; }
+  })).toBe(3);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
+  // Real authenticated React draft: explicit reload is only a test, not an update-triggered reload.
+  await page.reload();
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Phối hợp AI', exact: true }).click();
+  const restoredBuilder = page.locator('.tms-ai-collab-builder');
+  await expect(restoredBuilder.locator('textarea').first()).toHaveValue('E2E_COLLAB_GOAL: xác minh luồng ba Agent theo DAG.');
+  await expect(restoredBuilder.locator('.tms-ai-collab-draft')).toHaveCount(3);
+  await expect(restoredBuilder.locator('.tms-ai-collab-draft').nth(2).locator('select[multiple]')).toHaveValues(['task_1']);
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { return JSON.parse(value).data?.tasks?.length ?? 0; } catch { return 0; }
+  })).toBe(3);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
+  await restoredBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
+  const collabTasks = page.locator('.tms-ai-collab-task-list .tms-ai-collab-task');
+  await expect(collabTasks).toHaveCount(3, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Chạy các bước sẵn sàng' }).click();
+  await expect(collabTasks.nth(0).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  await expect(collabTasks.nth(1).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  await expect(collabTasks.nth(2).locator('.tms-ai-badge')).toContainText('Hoàn tất', { timeout: 90000 });
+  const rootResult = await collabTasks.nth(0).locator('.tms-ai-collab-result pre').textContent();
+  const branchBResult = await collabTasks.nth(2).locator('.tms-ai-collab-result pre').textContent();
+  expect(rootResult).toContain('TMS_E2E_RESULT:');
+  expect(rootResult).toContain('E2E_ROOT_MARKER');
+  expect(branchBResult).toContain('E2E_ROOT_MARKER');
+  expect(branchBResult).not.toContain('E2E_BRANCH_A_MARKER');
+
+  // Explicit discard must survive a reload; it must not delete existing server runs.
+  await expect(collabDrafts).toHaveCount(1);
+  await collabBuilder.locator('textarea').first().fill('E2E_DISCARD_COLLAB: nháp chỉ để kiểm tra bỏ.');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await collabBuilder.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await expect(collabBuilder.locator('textarea').first()).toHaveValue('');
+  await page.reload();
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Phối hợp AI', exact: true }).click();
+  await expect(collabBuilder.locator('textarea').first()).toHaveValue('');
+
+  // A second real run creates a human approval; cancelling it must expire that approval.
+  await expect(collabDrafts).toHaveCount(1);
+  await collabBuilder.locator('textarea').first().fill('E2E_APPROVAL_GOAL: kiểm tra hủy đề xuất đang chờ duyệt.');
+  await collabDrafts.nth(0).locator('select').first().selectOption({ label: agentLabels[0] });
+  await collabDrafts.nth(0).locator('textarea').fill('Tạo đề xuất E2E approval');
+  await collabBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
+  await expect(collabTasks).toHaveCount(1, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Chạy các bước sẵn sàng' }).click();
+  await expect(collabTasks.nth(0).locator('.tms-ai-badge')).toContainText('Chờ duyệt', { timeout: 90000 });
+  await page.getByRole('button', { name: 'Hủy quy trình', exact: true }).click();
+  await expect(page.locator('.tms-ai-collab-task-list')).toContainText('Đã hủy', { timeout: 30000 });
+  await page.getByRole('tab', { name: 'Chờ phê duyệt' }).click();
+  await page.getByLabel('Lọc trạng thái phê duyệt').selectOption('het_han');
+  const expiredApproval = page.locator('.tms-ai-approval').filter({ hasText: 'Xem xét đề xuất AI: Tạo đề xuất E2E approval' });
+  await expect(expiredApproval).toBeVisible({ timeout: 30000 });
+  await expect(expiredApproval).toContainText('Hết hạn');
+
+  // Phase 02.9–03.1: real UI, file-store, permissions, history and CSV (no fake provider for these screens).
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
+  const kbEditor = page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' });
+  await expect(kbEditor).toBeVisible();
+  await kbEditor.getByLabel('Mã tài liệu (không dấu, duy nhất theo phiên bản)').fill('quy-trinh-e2e');
+  await kbEditor.getByLabel('Tiêu đề', { exact: true }).fill('Quy trình xếp xe E2E');
+  await kbEditor.getByLabel('Phân loại', { exact: true }).selectOption('quy_trinh_dieu_hanh', { timeout: 15000 });
+  await kbEditor.locator('input[type=file]').setInputFiles({ name: 'quy-trinh.txt', mimeType: 'text/plain', buffer: Buffer.from('Xếp xe theo sức chứa và tuyến. Không xếp lái quá 10 giờ trong 24 giờ.') });
+  await expect(kbEditor.getByLabel('Nội dung tài liệu')).toHaveValue(/Xếp xe theo sức chứa/, { timeout: 30000 });
+  await expect(kbEditor.getByRole('button', { name: /quy-trinh\.txt/ })).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':knowledge:new'))?.[1];
+    if (!value) return false;
+    try { const draft = JSON.parse(value).data; return draft?.title === 'Quy trình xếp xe E2E' && draft?.content?.includes('Xếp xe theo sức chứa') && draft?.files?.length === 1; } catch { return false; }
+  })).toBe(true);
+  await page.reload();
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  const restoredKb = page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' });
+  await expect(restoredKb).toBeVisible({ timeout: 30000 });
+  await expect(restoredKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('Quy trình xếp xe E2E');
+  await expect(restoredKb.getByLabel('Nội dung tài liệu')).toHaveValue(/Xếp xe theo sức chứa/);
+  await expect(restoredKb.getByRole('button', { name: /quy-trinh\.txt/ })).toBeVisible();
+  await restoredKb.getByRole('button', { name: 'Lưu tài liệu' }).click();
+  await expect(kbEditor).not.toBeVisible({ timeout: 30000 });
+  const kbDoc = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).first();
+  await expect(kbDoc).toContainText('Phiên bản 1');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await kbDoc.getByRole('button', { name: 'Xuất bản' }).click();
+  await expect(kbDoc).toContainText('Đang hiệu lực');
+  await page.getByLabel('Tra cứu tri thức').fill('xep xe');
+  await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+  await expect(page.locator('.tms-kb-results')).toContainText('Quy trình xếp xe E2E');
+  await kbDoc.getByRole('button', { name: 'Tạo phiên bản mới' }).click();
+  const kbVersion = page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' });
+  await kbVersion.getByLabel('Tiêu đề', { exact: true }).fill('Quy trình xếp xe E2E phiên bản 2');
+  await kbVersion.getByRole('button', { name: 'Lưu tài liệu' }).click();
+  await expect(kbVersion).not.toBeVisible();
+  const kbV2 = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E phiên bản 2' });
+  await expect(kbV2).toContainText('Phiên bản 2');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await kbV2.getByRole('button', { name: 'Xuất bản' }).click();
+  await expect(kbV2).toContainText('Đang hiệu lực');
+  await expect(page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).filter({ hasText: 'Phiên bản 1' })).toContainText('Đã lưu trữ');
+  await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();
+  const editKb = page.getByRole('dialog', { name: 'Sửa tài liệu tri thức' });
+  await editKb.getByLabel('Tiêu đề', { exact: true }).fill('Quy trình xếp xe E2E phiên bản 2 (nháp local)');
+  await editKb.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+  await expect(editKb).toBeHidden();
+  await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
+  const discardKb = page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' });
+  await expect(discardKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('');
+  await discardKb.getByLabel('Tiêu đề', { exact: true }).fill('E2E_DISCARD_KB: nháp kiểm tra');
+  await discardKb.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+  await expect(discardKb).toBeHidden();
+  await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();
+  await expect(editKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('Quy trình xếp xe E2E phiên bản 2 (nháp local)');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await editKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await expect(editKb).toBeHidden();
+  await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
+  await expect(discardKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_DISCARD_KB: nháp kiểm tra');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await discardKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await expect(discardKb).toBeHidden();
+  await page.reload();
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' })).toBeHidden();
+
+  await page.getByRole('tab', { name: 'Giám sát', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Giám sát vận hành tự động' })).toBeVisible();
+  await page.getByRole('button', { name: 'Chạy thử', exact: true }).click();
+  await expect(page.locator('.tms-ops [role=status]')).toContainText('Chạy thử:');
+
+  await page.getByRole('tab', { name: 'Phân tích & dự báo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Phân tích & dự báo' })).toBeVisible();
+  const intelHistory = page.locator('.tms-intel-history button');
+  await expect.poll(async () => (await intelHistory.count()) > 0 || await page.getByText('Chưa có lượt phân tích nào.', { exact: false }).isVisible()).toBe(true);
+  const intelBefore = await intelHistory.count(); // Collaboration may already have requested a real Intelligence run.
+  await page.getByRole('button', { name: 'Tính phân tích', exact: true }).click();
+  await expect(page.locator('.tms-intel-cards')).toBeVisible({ timeout: 30000 });
+  await expect(intelHistory).toHaveCount(intelBefore + 1);
+  await expect(page.locator('.tms-intel-history button.is-active')).toHaveCount(1);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Xuất CSV', exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^tms-intelligence-.*\.csv$/);
+
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'classic');
+    document.documentElement.dataset.experience = 'classic';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
 
   // E2E Menu / điều hướng mobile: kiểm tra nhãn tab, nhóm nghiệp vụ và không lặp lối tắt.
   await moMenu(page);
@@ -2329,11 +2562,17 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
           const r = f.getBoundingClientRect();
           const save = [...document.querySelectorAll<HTMLElement>('.ux-page .btn')].find((b) => /Khôi phục mặc định/.test(b.textContent ?? ''));
           const sr = save?.getBoundingClientRect();
+          const probe = document.createElement('div');
+          probe.style.cssText = 'position:absolute;visibility:hidden;box-shadow:var(--shadow)';
+          document.body.appendChild(probe);
+          const expectedShadow = getComputedStyle(probe).boxShadow;
+          probe.remove();
           return {
             right: Math.round(window.innerWidth - r.right),
             bottom: Math.round(window.innerHeight - r.bottom),
             radius: getComputedStyle(f).borderRadius,
             shadow: getComputedStyle(f).boxShadow,
+            expectedShadow,
             overlapsSave: sr ? (r.left < sr.right && r.right > sr.left && r.top < sr.bottom && r.bottom > sr.top) : false,
           };
         })(),
@@ -2345,11 +2584,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(desk.cols, `1440px phải 4 cột, đang ${desk.cols}`).toBe(4);
   expect(desk.docW, 'Desktop tràn ngang').toBeLessThanOrEqual(1441);
 
-  // Nút Hỏi AI: pill, bóng 0 4px 12px, cách mép, không che nút Khôi phục
+  // Nút Hỏi AI: pill, bóng nhẹ theo token giao diện, cách mép, không che nút Khôi phục
   expect(desk.fab, 'Không thấy nút Hỏi AI').not.toBeNull();
   if (desk.fab) {
     expect(desk.fab.radius).toBe('999px');
-    expect(desk.fab.shadow).toContain('rgba(0, 0, 0, 0.15)');
+    expect(desk.fab.shadow, 'Nút AI phải dùng bóng nhẹ của theme hiện tại').toBe(desk.fab.expectedShadow);
+    expect(desk.fab.shadow).not.toBe('none');
     expect(desk.fab.right, 'Nút AI sát mép phải').toBeGreaterThanOrEqual(12);
     expect(desk.fab.bottom, 'Nút AI sát mép dưới').toBeGreaterThanOrEqual(12);
     expect(desk.fab.overlapsSave, 'Nút AI che nút Khôi phục mặc định').toBe(false);
@@ -2429,4 +2669,63 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(classic.preBorderW, 'Classic bị ảnh hưởng: theme card bị đổi viền').toBe('1px');
   expect(classic.accentToken, 'Classic bị ảnh hưởng: còn token --ux-accent của Premium').toBe('');
   await page.screenshot({ path: 'test-results/ux-classic-desktop.png', fullPage: false });
+});
+
+/** Desktop AI smoke uses the real owner created by the mobile project, not mocked data. */
+test('@ai-desktop AI Command Center: Collaboration, Knowledge, Operations, Intelligence và Workforce', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/');
+  await login(page, '0901000001', 'chu123');
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'premium');
+    document.documentElement.dataset.experience = 'premium';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
+  await mo(page, 'AI Command Center');
+  await expect(page.getByRole('heading', { name: 'AI Command Center', exact: true })).toBeVisible();
+  const width = async () => page.evaluate(() => document.documentElement.scrollWidth);
+  for (const [tab, selector] of [
+    ['Phối hợp AI', '.tms-ai-collab'], ['Kho tri thức', '.tms-kb'], ['Giám sát', '.tms-ops'], ['Phân tích & dự báo', '.tms-intel'],
+  ] as const) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await expect(page.locator(selector)).toBeVisible();
+    expect(await width(), `${tab} tràn ngang trên desktop`).toBeLessThanOrEqual(1367);
+  }
+  await page.getByRole('tab', { name: 'Đội ngũ AI' }).click();
+  await expect(page.getByLabel('Tìm nhân viên AI')).toBeVisible();
+  await expect(page.getByText('E2E Root Agent', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Nhiệm vụ' }).click();
+  await expect(page.getByLabel('Lọc theo nhân viên AI')).toBeVisible();
+  await page.getByRole('tab', { name: 'Chờ phê duyệt' }).click();
+  await expect(page.getByLabel('Lọc trạng thái phê duyệt')).toBeVisible();
+
+  // The same browser switches to another real tenant: drafts must not leak, then return for the owner.
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
+  const tenantDraft = page.getByRole('dialog', { name: 'Thêm tài liệu tri thức' });
+  await tenantDraft.getByLabel('Tiêu đề', { exact: true }).fill('E2E_TENANT_DRAFT: chỉ chủ nhà xe A');
+  await tenantDraft.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.getByRole('button', { name: 'Đăng nhập nhà xe khác' }).click();
+  await page.getByLabel('Mã nhà xe', { exact: true }).fill('nha-xe-b');
+  await login(page, '0903000003', 'chub123');
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  await expect(tenantDraft).toBeHidden();
+  await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
+  await expect(tenantDraft.getByLabel('Tiêu đề', { exact: true })).toHaveValue('');
+  await tenantDraft.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+  await mo(page, 'Tài khoản của tôi');
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  // Login remembers tenant B; the other-tenant form is already open after logout.
+  await expect(page.getByLabel('Mã nhà xe', { exact: true })).toHaveValue('nha-xe-b');
+  await page.getByLabel('Mã nhà xe', { exact: true }).fill('thinh-phat');
+  await login(page, '0901000001', 'chu123');
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
+  await expect(tenantDraft.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_TENANT_DRAFT: chỉ chủ nhà xe A');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await tenantDraft.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await expect(tenantDraft).toBeHidden();
 });

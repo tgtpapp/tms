@@ -59,8 +59,14 @@ function parseVexere(txt) {
       continue;
     }
     if (!cur || cur.fin) continue;
-    if (/^Chưa (?:xếp|có) xe$/i.test(s)) { cur.xacNhanChuaXe = true; continue; }
-    if (/^Chưa (?:xếp|có) lái$/i.test(s)) { cur.xacNhanChuaLai = true; continue; }
+    if (/^Chưa (?:xếp|có) xe$/i.test(s)) {
+      cur.xacNhanChuaXe = true;
+      continue;
+    }
+    if (/^Chưa (?:xếp|có) lái$/i.test(s)) {
+      cur.xacNhanChuaLai = true;
+      continue;
+    }
     if (/^(đã\s*)?hủy\b/i.test(s)) {
       cur.huy = true;
       continue;

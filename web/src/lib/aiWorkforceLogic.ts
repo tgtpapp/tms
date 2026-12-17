@@ -88,7 +88,7 @@ export type AiTask = {
   error: string | null;
   created_at: string;
   finished_at: string | null;
-  execution_state?: 'queued' | 'claimed' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  execution_state?: 'queued' | 'claimed' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled';
   attempt_count?: number;
   max_attempts?: number;
   retry_after?: string | null;

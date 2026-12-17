@@ -60,3 +60,20 @@ export async function pdfAllPages(bytes: Uint8Array, width = Math.max(1200, scre
     return out;
   } finally { d.close(); }
 }
+
+/** Trích văn bản PDF có lớp chữ; không OCR ảnh. Báo lỗi nếu vượt giới hạn để tránh chỉ mục thiếu trang. */
+export async function pdfText(bytes: Uint8Array, maxPages = 100): Promise<string> {
+  const m = await pdfjs();
+  const doc = await m.getDocument({ data: bytes.slice() }).promise;
+  try {
+    if (doc.numPages > maxPages) throw new Error(`PDF có quá ${maxPages} trang; chia nhỏ tệp trước khi lập chỉ mục.`);
+    const pages: string[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      pages.push(content.items.map((item) => 'str' in item ? `${item.str}${item.hasEOL ? '\n' : ' '}` : '').join('').trim());
+      page.cleanup();
+    }
+    return pages.filter(Boolean).join('\n\n').trim();
+  } finally { await doc.loadingTask.destroy(); }
+}

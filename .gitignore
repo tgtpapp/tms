@@ -166,3 +166,7 @@ test-results/
 
 # Bản chạy trên máy cá nhân (tools/may-ca-nhan)
 web/.env.local
+
+# Local review tooling and Python test caches
+.gemini/
+__pycache__/

@@ -1,10 +1,11 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
 import { config } from '../config.ts';
+import { trackedFetch } from './safeActivity.ts';
 
 export const supabase = createClient(
   config.supabaseUrl || 'http://cau-hinh-thieu.invalid',
   config.supabasePublishableKey || 'cau-hinh-thieu',
-  { auth: { persistSession: true, autoRefreshToken: true } },
+  { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: trackedFetch } },
 );
 
 export function errMsg(e: unknown): string {

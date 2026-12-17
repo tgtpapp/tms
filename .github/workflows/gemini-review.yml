@@ -98,9 +98,29 @@ jobs:
         if: ${{ steps.gemini_review.outcome == 'failure' }}
         run: |
           if [ -f gemini-artifacts/stderr.log ]; then cp gemini-artifacts/stderr.log .gemini/review/primary-stderr.log; fi
-      - name: Retry failed Gemini review with Gemini 3.1 Flash Lite
+      - name: Extract and validate primary Gemini response
+        id: validate_primary
+        env:
+          GEMINI_SUMMARY: ${{ steps.gemini_review.outputs.summary }}
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          python3 .github/scripts/gemini_pr_review.py diagnose --stderr .gemini/review/primary-stderr.log
+          python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log
+          printf '%s' "$GEMINI_SUMMARY" > .gemini/review/primary-response.txt
+          if [ ! -s .gemini/review/primary-response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
+            jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/primary-response.txt 2>/dev/null || true
+          fi
+          STDERR_LOG='gemini-artifacts/stderr.log'
+          if [ -f .gemini/review/primary-stderr.log ]; then STDERR_LOG='.gemini/review/primary-stderr.log'; fi
+          # Model có thể trả về reviewed_files rỗng hoặc sai khớp chunk → ghi nhận "unavailable"
+          # kèm lý do thay vì làm hỏng job; bước sau sẽ thử model dự phòng.
+          python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/primary-response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-primary-$CHUNK.json" --on-fail-unavailable ".gemini/review/result-primary-$CHUNK.json" --stderr-log "$STDERR_LOG"
+          status=$(jq -r '.status // "unavailable"' ".gemini/review/result-primary-$CHUNK.json")
+          echo "primary_status=$status" >> "$GITHUB_OUTPUT"
+          echo "primary_status=$status"
+      - name: Retry with Gemini 3.1 Flash Lite when the primary response is unusable
         id: gemini_fallback
-        if: ${{ steps.gemini_review.outcome == 'failure' }}
+        if: ${{ steps.validate_primary.outputs.primary_status != 'reviewed' }}
         continue-on-error: true
         uses: google-github-actions/run-gemini-cli@v0
         env:
@@ -123,23 +143,27 @@ jobs:
             {"model":{"maxSessionTurns":3},"tools":{"core":[]}}
       - name: Validate machine-readable review and coverage
         env:
-          GEMINI_SUMMARY: ${{ steps.gemini_fallback.outputs.summary || steps.gemini_review.outputs.summary }}
-          PRIMARY_OUTCOME: ${{ steps.gemini_review.outcome }}
-          FALLBACK_OUTCOME: ${{ steps.gemini_fallback.outcome }}
+          PRIMARY_STATUS: ${{ steps.validate_primary.outputs.primary_status }}
+          FALLBACK_SUMMARY: ${{ steps.gemini_fallback.outputs.summary }}
           CHUNK: ${{ matrix.chunk }}
         run: |
-          python3 .github/scripts/gemini_pr_review.py diagnose --stderr .gemini/review/primary-stderr.log
-          python3 .github/scripts/gemini_pr_review.py diagnose --stderr gemini-artifacts/stderr.log
-          printf '%s' "$GEMINI_SUMMARY" > .gemini/review/response.txt
-          if [ ! -s .gemini/review/response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
-            jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/response.txt 2>/dev/null || true
-          fi
           STDERR_LOG='gemini-artifacts/stderr.log'
-          if [ -f .gemini/review/primary-stderr.log ]; then STDERR_LOG='.gemini/review/primary-stderr.log'; fi
-          # Không hoàn tất hoặc reviewed_files sai → ghi kết quả "unavailable" (có lý do + chẩn đoán an toàn)
-          # thay vì làm đỏ CI; aggregate sẽ đăng summary nói rõ phần nào chưa rà.
-          python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json" --on-fail-unavailable ".gemini/review/result-$CHUNK.json" --stderr-log "$STDERR_LOG"
-          if [ "$PRIMARY_OUTCOME" != 'success' ] && [ "$FALLBACK_OUTCOME" != 'success' ]; then echo '::warning::Gemini CLI did not complete for this chunk; recorded as unavailable instead of failing CI — see the review summary posted to the PR.'; fi
+          if [ "$PRIMARY_STATUS" = 'reviewed' ]; then
+            cp ".gemini/review/result-primary-$CHUNK.json" ".gemini/review/result-$CHUNK.json"
+            echo "::notice::Gemini review chunk $CHUNK dùng kết quả model chính."
+          else
+            printf '%s' "$FALLBACK_SUMMARY" > .gemini/review/fallback-response.txt
+            if [ ! -s .gemini/review/fallback-response.txt ] && [ -s gemini-artifacts/stdout.log ]; then
+              jq -r '.response // empty' gemini-artifacts/stdout.log > .gemini/review/fallback-response.txt 2>/dev/null || true
+            fi
+            python3 .github/scripts/gemini_pr_review.py validate --response .gemini/review/fallback-response.txt --output .gemini/review --chunk "$CHUNK" --result ".gemini/review/result-$CHUNK.json" --on-fail-unavailable ".gemini/review/result-$CHUNK.json" --stderr-log "$STDERR_LOG"
+            final=$(jq -r '.status // "unavailable"' ".gemini/review/result-$CHUNK.json")
+            if [ "$final" = 'reviewed' ]; then
+              echo "::notice::Gemini review chunk $CHUNK dùng kết quả model dự phòng (3.1 Flash Lite)."
+            else
+              echo "::warning::Gemini review chunk $CHUNK không có kết quả dùng được từ cả model chính lẫn model dự phòng — đã ghi nhận là unavailable, KHÔNG tính là đã soát phần diff này."
+            fi
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

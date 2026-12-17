@@ -52,6 +52,7 @@ MANDATORY ENGINEERING RULES:
 - If AGENTS.md exists, read it; read CLAUDE.md first and consult only relevant module/engineering memory entries.
 - Use non-interactive commands only. Pagers are disabled: never invoke less, more, an editor, or a command that waits for input.
 - Keep terminal output bounded. Never print the complete repository diff or entire large workflow files in one command. Use --no-pager, --stat, --check, targeted file diffs, and small line ranges; inspect the five authorized files separately.
+- The only automation files authorized for PR #320 are exactly: .github/scripts/test_cloudflare_deploy_guard.py, .github/scripts/validate_cloudflare_deploy.py, .github/workflows/ci.yml, .github/workflows/openhands-issue-agent.yml, and .github/workflows/openrouter-bootstrap-smoke.yml. Do not create, modify, rename, or delete any other .github path.
 - Before finalizing, report the exact changed paths and concise test results; do not paste huge diffs into the terminal.
 """
 

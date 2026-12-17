@@ -1,7 +1,6 @@
-import { shouldActivateUpdate } from './safeState.ts';
 import { setUpdateWaiting, snapshot, subscribeSafeState } from './safeActivity.ts';
 
-/** Coordinate with a waiting worker without claiming a tab or reloading it. Browser activation remains natural. */
+/** Announce a fully installed waiting worker; the UI alone decides when a reload is safe. */
 export function watchServiceWorker(reg: ServiceWorkerRegistration) {
   let announced: ServiceWorker | null = null;
   let checking = false;
@@ -12,19 +11,18 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
       const waiting = reg.waiting;
       setUpdateWaiting(!!waiting);
       if (!waiting) { announced = null; return; }
-      if (announced === waiting || !shouldActivateUpdate(snapshot(true))) return;
+      if (announced === waiting) return;
       announced = waiting;
+      // This message only requests a readiness acknowledgement. The worker does not activate
+      // or claim clients; a visible notice lets the user choose when to reload.
       try { waiting.postMessage({ type: 'TMS_UPDATE_SAFE' }); } catch { announced = null; }
     } finally { checking = false; }
   };
-  // Worker đang chờ xác nhận đã nhận tín hiệu an toàn (TMS_UPDATE_READY): chỉ ghi nhận để chẩn đoán
-  // (mục 7 tài liệu Silent Update — có log phiên bản và kết quả cập nhật), KHÔNG tự kích hoạt hay tải lại;
-  // việc kích hoạt vẫn theo vòng đời chuẩn: mọi tab dùng worker cũ đóng tự nhiên thì worker mới chiếm phiên.
   const ack = (ev: MessageEvent) => {
     if ((ev.data as { type?: string } | null)?.type !== 'TMS_UPDATE_READY') return;
     const build = String((ev.data as { build?: unknown }).build ?? '');
     try { localStorage.setItem('tms.update_ready_build', build); } catch { /* trình duyệt chặn lưu */ }
-    console.info(`[silent-update] bản mới ${build || '?' } đã tải đủ ở nền và sẵn sàng — chỉ kích hoạt khi an toàn (đóng app tự nhiên)`);
+    console.info(`[silent-update] bản mới ${build || '?'} đã tải đủ ở nền — chờ người dùng chủ động cập nhật`);
     document.dispatchEvent(new CustomEvent('tms-update-ready', { detail: { build } }));
   };
   const unsubscribe = subscribeSafeState(check);

@@ -15,10 +15,15 @@ import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { Transfers } from './Transfers';
 import { LICH_DOI_EVENT } from '../lib/tabCommand';
+import { formChanged, record, strings, useBusinessDraft } from '../lib/businessDraft';
 
 type Dir = 'di' | 've';
 /** Từ số chỗ này trở lên mới hiện ô lái xe 2 và phụ xe khi xếp xe */
 const CREW_BIG_SEATS = 30;
+type ExtraDraft = { route_id: string; direction: Dir; time: string; note: string };
+const validExtra = (v: unknown): v is ExtraDraft => record(v) && strings(v, ['route_id','time','note']) && ['di','ve'].includes(String(v.direction));
+type AssignDraft = { vehicle: string; d1: string; d2: string; px: string; reason: string };
+const validAssign = (v: unknown): v is AssignDraft => strings(v, ['vehicle','d1','d2','px','reason']);
 interface Route { id: string; code: string; name: string; registered_code: string | null; distance_km: number | null; itinerary: string | null; itinerary_ve: string | null; name_ve: string | null; is_active: boolean }
 interface RouteStop { route_id: string; seq: number; stop_id: string; minutes_from_start: number }
 interface Stop { id: string; name: string }
@@ -444,6 +449,12 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const [assignInline, setAssignInline] = useState(false);
   const closeTripMenu = () => { setTripMenu(null); setAssignInline(false); };
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
+  const [extraApplied, setExtraApplied] = useState(''); const extraBaseline = useRef<typeof extra>(null);
+  const extraDraft = useBusinessDraft<NonNullable<typeof extra>>({ form: 'trip-extra', scope: day, tenantId, userId: me.id, schema: 1, validate: validExtra, active: !!extra });
+  useEffect(() => { if (!extra || !extraDraft.ready || extraApplied === extraDraft.key) return; setExtraApplied(extraDraft.key); if (extraDraft.restored) { setExtra(extraDraft.restored); extraBaseline.current = extraDraft.restored; } else extraBaseline.current = extra; }, [extra, extraDraft.ready, extraDraft.key, extraDraft.restored, extraApplied]);
+  useEffect(() => { if (extra && extraDraft.ready && extraApplied === extraDraft.key && formChanged(extra, extraBaseline.current)) extraDraft.save(extra); }, [extra, extraDraft.ready, extraDraft.key, extraDraft.save, extraApplied]);
+  const extraDay = useRef(day);
+  useEffect(() => { if (extraDay.current !== day) { extraDay.current = day; setExtra(null); setExtraApplied(''); } }, [day]);
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
   const tripInfo = (t: Trip) => {
@@ -476,7 +487,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     if (!extra?.route_id || !extra.time) return toast('error', 'Chọn tuyến và giờ');
     try {
       await rpc('add_extra_trip', { p_route_id: extra.route_id, p_direction: extra.direction, p_date: day, p_time: extra.time, p_note: extra.note || null });
-      toast('ok', `Đã thêm chuyến tăng cường ${extra.time}`);
+      extraDraft.clear(); extraBaseline.current = null; toast('ok', `Đã thêm chuyến tăng cường ${extra.time}`);
       setExtra(null);
       await reload();
     } catch (e) {
@@ -510,7 +521,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
       <div className="dh-actions">
         {canEdit && !extra && day >= today() && (
-          <button type="button" className="btn small primary" onClick={() => setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' })}>
+          <button type="button" className="btn small primary" onClick={() => { setExtraApplied(''); setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' }); }}>
             + Chuyến tăng cường
           </button>
         )}
@@ -543,7 +554,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           <label>Giờ<input type="time" value={extra.time} onChange={(e) => setExtra({ ...extra, time: e.target.value })} /></label>
           <label>Ghi chú<input value={extra.note} onChange={(e) => setExtra({ ...extra, note: e.target.value })} placeholder="vd: Tết" /></label>
           <button className="btn small primary" onClick={() => void addExtra()}>Thêm chuyến</button>
-          <button className="btn small link" onClick={() => setExtra(null)}>Thôi</button>
+          <button className="btn small link" onClick={() => { extraDraft.clear(); setExtra(null); }}>Thôi</button>
         </div>
       )}
 
@@ -571,7 +582,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                   </div>
                   {canEdit && day >= today() && r && (
                     <button type="button" className="btn small" aria-label={`Tăng cường ${name}`}
-                      onClick={() => { setExtra({ route_id: r.id, direction: d, time: '', note: '' }); document.getElementById('dh-extra')?.scrollIntoView({ block: 'center' }); }}>Tăng cường +</button>
+                      onClick={() => { setExtraApplied(''); setExtra({ route_id: r.id, direction: d, time: '', note: '' }); document.getElementById('dh-extra')?.scrollIntoView({ block: 'center' }); }}>Tăng cường +</button>
                   )}
                 </header>
                 <div className="rc-grid">
@@ -642,7 +653,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
               </section>
               {assignInline && t.status === 'mo' && canEdit && (
                 <section className="trip-assign-panel" id={`trip-assign-${t.id}`} aria-label={`Xếp xe ${label}`}>
-                  <Assign {...props} trip={t} inline onClose={() => setAssignInline(false)} />
+                  <Assign key={t.id} {...props} trip={t} inline onClose={() => setAssignInline(false)} />
                 </section>
               )}
             </div>
@@ -680,6 +691,10 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [applied, setApplied] = useState(''); const baseline = useRef<AssignDraft | null>(null);
+  const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
+  useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, d1: draft.restored.d1, d2: draft.restored.d2, px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
+  useEffect(() => { if (draft.ready && applied === draft.key) { const next = { ...f, reason }; if (formChanged(next, baseline.current)) draft.save(next); } }, [f, reason, draft.ready, draft.key, draft.save, applied]);
   // Chuyến đã xuất bến và chưa mở khóa: không sửa xe / lái / vé (DB chặn), chỉ mở khóa
   const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   const vType = vehicles.find((v) => v.id === f.vehicle)?.vehicle_type_id;
@@ -755,7 +770,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
         setWarnings(r.warnings);
         return;
       }
-      toast('ok', 'Đã xếp xe cho chuyến');
+      draft.clear(); baseline.current = null; toast('ok', 'Đã xếp xe cho chuyến');
       if (inline) {
         // Cập nhật trips + trip_crew trước, để popup chi tiết và thẻ lịch phía sau cùng nhận dữ liệu mới.
         await reload();
@@ -832,7 +847,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean
       <div className={`actions trip-acts${inline ? ' trip-assign-actions' : ''}`}>
         {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
         {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
-        <button type="button" className="btn small link" onClick={onClose}>{inline ? 'Hủy thay đổi' : 'Đóng'}</button>
+        <button type="button" className="btn small link" onClick={() => { if (inline) draft.clear(); onClose(); }}>{inline ? 'Hủy thay đổi' : 'Đóng'}</button>
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
         {/* Chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được: database kiểm tra lại điều kiện */}
         {!inline && trip.status === 'mo' && canCancel && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}

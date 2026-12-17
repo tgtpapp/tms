@@ -167,7 +167,7 @@ export function PriceNotice({ perms }: { perms: Permissions }) {
         </ul>
       )}
       {(dlg === 'ny' || dlg === 'gsht') && (
-        <Modal title={dlg === 'ny' ? 'In niêm yết trên xe' : 'In hướng dẫn sử dụng thiết bị giám sát hành trình'} onClose={() => setDlg('')}>
+        <Modal title={dlg === 'ny' ? 'In niêm yết trên xe' : 'In hướng dẫn sử dụng thiết bị giám sát hành trình'} onClose={() => setDlg('')} cls="pv-dlg">
           {dlg === 'ny' && <label>Tuyến<select value={route} onChange={(e) => setRoute(e.target.value)}>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
           <div className="item-head"><b>Xe ({pick.size}/{vehs.length})</b>
             <button className="btn small link" onClick={() => setPick(pick.size === vehs.length ? new Set() : new Set(vehs.map((v) => v.id)))}>{pick.size === vehs.length ? 'Bỏ chọn hết' : 'Chọn hết'}</button></div>
@@ -224,7 +224,7 @@ function PriceFiling({ canEdit, onClose }: { canEdit: boolean; onClose: () => vo
   }
   const years = Array.from({ length: 8 }, (_, i) => String(Number(todayIso().slice(0, 4)) - i));
   return (
-    <Modal title="Hồ sơ kê khai giá cước" onClose={onClose}>
+    <Modal title="Hồ sơ kê khai giá cước" onClose={onClose} cls="pv-dlg">
       <label>Năm<select value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select></label>
       {items === null ? <p className="muted">Đang tải…</p> : items.length === 0 ? <p className="muted">Năm {year} chưa có hồ sơ kê khai giá.</p> : (
         <ul className="list">{items.map((it) => (

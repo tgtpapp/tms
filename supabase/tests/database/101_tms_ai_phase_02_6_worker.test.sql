@@ -214,6 +214,11 @@ select is(
 select is(
   (select requested_by from public.ai_approvals where task_id=current_setting('p26.task_approval')::uuid),
   '00000000-0000-0000-0000-0000000000d1'::uuid, 'Yêu cầu phê duyệt gắn với người giao task');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok(format($$ select public.ai_task_cancel(%L::uuid,'Human cancellation') $$,current_setting('p26.task_approval')),'Standalone pending proposal can be cancelled');
+select is((select status from public.ai_approvals where task_id=current_setting('p26.task_approval')::uuid),'het_han','Standalone cancellation expires pending approval');
 
 -- Failure retry: retryable lỗi quay về queue; non-retryable lỗi kết thúc.
 reset role;

@@ -805,7 +805,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
         aria-label={open ? 'Đóng khung Hỏi AI' : 'Mở trợ lý Hỏi AI'}
         onClick={() => { if (open) setVoiceOn(false); setOpen((v) => !v); }}
       >
-        <SparkIcon size={17} />
+        <SparkIcon size={16} />
         <span>{open ? 'Thu gọn' : 'Hỏi AI'}</span>
       </button>
     </div>

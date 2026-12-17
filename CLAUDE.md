@@ -139,7 +139,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - **Nghiệm thu độc lập:** sau khi agent báo xong, phải kiểm tra diff, commit và CI; đối chiếu yêu cầu nghiệp vụ và kiểm thử thực tế. Nếu chưa đạt, giao sửa tiếp trên cùng PR/branch; chỉ chuyển nhiệm vụ khi đã nghiệm thu hoặc ghi rõ phần bị chặn.
 - **Không nhầm lẫn trạng thái:** comment yêu cầu agent làm việc không chứng minh agent đã bắt đầu; chỉ xác nhận đã thực hiện khi có commit, workflow, review hoặc phản hồi thực tế. Phân biệt rõ đã yêu cầu, đang thực hiện, đã hoàn thành, đã merge và đã deploy.
 
-## 11. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
+### 11.1. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
 
 - **Mục tiêu công việc là PR/issue được giao, không phải tên branch của phiên agent.** Trước khi sửa, xác định repository, PR mục tiêu, head branch và HEAD SHA từ GitHub.
 - **Branch của phiên có thể khác branch của PR.** Một phiên Arena/Claude/Copilot/OpenHands bị ghim checkout vào branch riêng là giới hạn môi trường, KHÔNG phải lý do từ chối, dừng việc, yêu cầu người dùng mở phiên mới hoặc yêu cầu người dùng tự chuyển branch.

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getNextVietnamNoonDelay, getVietnamDayKey } from '../../src/lib/dailyAiBanner.ts';
+import { getDailyBannerRotationIndex, getNextVietnamNoonDelay, getVietnamCalendarDayKey, getVietnamDayKey } from '../../src/lib/dailyAiBanner.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const webCopy = path.join(repoRoot, 'web/src/lib/dailyAiBanner.ts');
@@ -19,6 +19,14 @@ test('khóa ngày banner đổi đúng 12:00 trưa giờ Việt Nam', () => {
   assert.equal(getVietnamDayKey(new Date('2026-12-17T05:00:00.000Z')), '2026-12-17'); // 12:00:00
   assert.equal(getVietnamDayKey(new Date('2026-12-18T04:59:59.000Z')), '2026-12-17');
   assert.equal(getVietnamDayKey(new Date('2026-12-18T05:00:00.000Z')), '2026-12-18');
+});
+
+test('ngày lịch Việt Nam dùng để dựng bộ trước giờ trưa; chỉ số luân phiên thống nhất sau 12:00', () => {
+  assert.equal(getVietnamCalendarDayKey(new Date('2026-12-16T20:00:00.000Z')), '2026-12-17'); // 03:00 VN
+  assert.equal(getDailyBannerRotationIndex('2026-12-17', new Date('2026-12-17T05:00:00.000Z')), 0);
+  assert.equal(getDailyBannerRotationIndex('2026-12-17', new Date('2026-12-17T05:00:10.000Z')), 1);
+  assert.equal(getDailyBannerRotationIndex('2026-12-17', new Date('2026-12-17T05:01:00.000Z')), 6);
+  assert.equal(getDailyBannerRotationIndex('2026-12-17', new Date('2026-12-17T05:01:10.000Z')), 0);
 });
 
 test('đếm ngược đến 12:00 trưa Việt Nam kế tiếp', () => {

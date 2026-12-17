@@ -2991,7 +2991,7 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-head,
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-foot { border-color: var(--line); }
 
 /* 4. Hộp thoại: nền dịu, kính mờ */
-html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { background: transparent; }
+html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { background: rgba(0, 0, 0, 0.45); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay,
 html[data-icon-pack='glassy']:not([data-mode='dark']) .crop-overlay { background: rgba(76, 29, 149, .16); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-bar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
@@ -3563,7 +3563,7 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .cc thead th.nm { backgrou
    thẻ của giao diện "Kính mờ Pastel" có backdrop-filter + chuyển động nên tự tạo khung tham chiếu cho position: fixed,
    làm hộp thoại chỉ phủ đúng phạm vi thẻ, bị lệch chỗ, che mờ và nút nằm ngoài tầm bấm. Các luật dưới đây giữ nền
    hộp thoại và ô nhập bên trong đặc (đè cả luật kính mờ của Glassy, nên phải !important), cho mọi giao diện. ===== */
-html .modal-back { background: transparent !important; }
+html .modal-back { background: rgba(0, 0, 0, 0.45) !important; }
 html .modal-back > .modal.modal { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html .modal-back > .modal.modal :is(input, select, textarea, .plist, .paste-box, .drop-zone, .table-wrap, .check) {
   background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;

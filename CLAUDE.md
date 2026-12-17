@@ -207,3 +207,15 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Kết quả ĐẠT gắn với commit SHA và điều kiện kiểm thử đã ghi nhận. Khi commit thay đổi, giữ kết quả cũ làm bằng chứng tham khảo nhưng phải đánh giá ảnh hưởng trước khi công nhận tiếp; không tuyên bố toàn bộ phiên bản mới đã đạt nếu chưa xác minh.
 - Không bỏ qua CI bắt buộc, kiểm thử bảo mật/tenant isolation, migration hoặc kiểm thử hồi quy có liên quan. Nếu CI tự chạy toàn bộ, không tự chạy lặp lại cùng bộ test bằng tay khi không cần thiết.
 - Báo cáo rõ hạng mục nào được giữ kết quả ĐẠT, hạng mục nào chạy lại và lý do. Không tự đánh dấu ĐẠT khi chưa có bằng chứng thực tế.
+
+## 15. Theo dõi tiến độ và thông báo hoàn tất của AI coding agent (bắt buộc)
+
+- **GitHub PR là nơi ghi nhận trạng thái chính thức**, không phụ thuộc người dùng có mở Arena hay không. Mọi agent làm việc qua Arena hoặc công cụ khác phải cập nhật đúng PR/module được giao.
+- Khi bắt đầu, agent ghi comment ngắn: `IN_PROGRESS`, phạm vi đang xử lý và branch/HEAD hiện tại. Không tuyên bố đã bắt đầu nếu chưa thực sự truy cập và làm việc trên repository.
+- Khi có thay đổi đáng kể, chỉ cập nhật khi trạng thái hoặc kết quả thực sự đổi; không gửi comment lặp lại chỉ để báo “đang làm”.
+- Khi hoàn tất, agent phải ghi comment `DONE` kèm commit SHA cuối, các hạng mục đã hoàn thành, lệnh/test và kết quả thực tế, CI tương ứng, phần còn thiếu/rủi ro (nếu có). Chỉ ghi `DONE` khi đã push thay đổi lên đúng PR và có bằng chứng.
+- Khi không thể tiếp tục, ghi `BLOCKED` kèm nguyên nhân cụ thể, bằng chứng/lỗi, việc cần quyền hoặc quyết định nào từ chủ đầu tư. Không im lặng hoặc để người dùng phải hỏi “xong chưa”.
+- Nếu PR đã được cập nhật bởi agent khác, phải đọc trạng thái và HEAD mới nhất trước khi tiếp tục; không ghi đè comment/kết quả của agent khác.
+- Trạng thái chuẩn: `IN_PROGRESS` = đang làm; `BLOCKED` = bị chặn; `READY_FOR_REVIEW` = đã hoàn tất phần việc và chờ nghiệm thu; `DONE` = đã nghiệm thu theo phạm vi được giao; `MERGED` = PR đã merge; `DEPLOYED` = đã xác minh bản Production/Preview tương ứng. Không dùng các trạng thái này thay thế bằng chứng.
+- Không được đánh đồng agent im lặng, phiên Arena kết thúc, PR không có commit mới hoặc CI xanh với việc hoàn thành. Người điều phối phải kiểm tra PR, commit và CI trước khi thông báo kết quả.
+- Không tự tạo PR mới chỉ để báo trạng thái; cập nhật comment trên PR hiện hữu. Nếu chưa có PR, ghi trạng thái vào kênh/bản ghi công việc đã được chủ đầu tư chỉ định và báo rõ nơi theo dõi.

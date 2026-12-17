@@ -403,7 +403,8 @@ def validate(args):
         if not chunk:
             raise ValueError('Unknown chunk')
         if set(response['reviewed_files']) != set(chunk['files']):
-            raise ValueError(f"Reviewed files do not match chunk: expected {chunk['files']}, got {response['reviewed_files']}")
+            reply = json.dumps(response, ensure_ascii=False)
+            raise ValueError(f"Reviewed files do not match chunk: expected {chunk['files']}, got {response['reviewed_files']} | model reply keys={sorted(response)} chars={len(reply)}")
         if chunk.get('kind') == 'comments' and response['findings']:
             raise ValueError('Comments-only chunks must not claim code findings; use notes for prior threads')
         for finding in response['findings']:

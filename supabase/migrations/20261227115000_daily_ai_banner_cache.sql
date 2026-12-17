@@ -14,7 +14,9 @@ create table public.ai_daily_banner_cache (
 );
 
 alter table public.ai_daily_banner_cache enable row level security;
-revoke all on public.ai_daily_banner_cache from public, anon, authenticated;
+-- Default privileges của Supabase grant ALL cho service_role khi tạo bảng —
+-- phải revoke cả service_role rồi mới cấp lại đúng 3 quyền dưới đây (không có UPDATE).
+revoke all on public.ai_daily_banner_cache from public, anon, authenticated, service_role;
 grant select, insert, delete on public.ai_daily_banner_cache to service_role;
 
 comment on table public.ai_daily_banner_cache is

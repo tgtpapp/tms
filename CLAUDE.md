@@ -219,3 +219,11 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Trạng thái chuẩn: `IN_PROGRESS` = đang làm; `BLOCKED` = bị chặn; `READY_FOR_REVIEW` = đã hoàn tất phần việc và chờ nghiệm thu; `DONE` = đã nghiệm thu theo phạm vi được giao; `MERGED` = PR đã merge; `DEPLOYED` = đã xác minh bản Production/Preview tương ứng. Không dùng các trạng thái này thay thế bằng chứng.
 - Không được đánh đồng agent im lặng, phiên Arena kết thúc, PR không có commit mới hoặc CI xanh với việc hoàn thành. Người điều phối phải kiểm tra PR, commit và CI trước khi thông báo kết quả.
 - Không tự tạo PR mới chỉ để báo trạng thái; cập nhật comment trên PR hiện hữu. Nếu chưa có PR, ghi trạng thái vào kênh/bản ghi công việc đã được chủ đầu tư chỉ định và báo rõ nơi theo dõi.
+
+## 16. Ngoại lệ Gemini cho đợt công việc hiện tại (phạm vi giới hạn)
+
+- Chỉ áp dụng cho đợt xử lý hiện tại đối với PR #385, #387 và #401; đây không phải thay đổi chính sách AI lâu dài của TMS.
+- Trong phạm vi các PR này, không chờ Gemini Review, không yêu cầu Gemini làm reviewer và không để trạng thái/quota/API lỗi/không phản hồi của Gemini chặn tiến độ hoặc nghiệm thu.
+- Không cần thay thế Gemini bằng một nhà cung cấp AI khác chỉ để đáp ứng yêu cầu này. Tiếp tục bằng CI, kiểm thử thực tế và đánh giá độc lập khi phù hợp; nếu chưa có đánh giá độc lập thì ghi rõ chưa thực hiện, không giả PASS.
+- Đây chỉ là hướng dẫn điều phối công việc hiện tại. Không xóa, vô hiệu hóa hoặc chỉnh sửa workflow, GitHub Actions, script, dependency, secret, API key, cấu hình, tích hợp hay chức năng Gemini trong repository/TMS.
+- Không áp dụng ngoại lệ này cho các PR hoặc nhiệm vụ khác ngoài #385, #387 và #401. Khi đợt công việc này kết thúc, mục này có thể được gỡ trong một cập nhật tài liệu riêng; không tự suy rộng thành chính sách vĩnh viễn.

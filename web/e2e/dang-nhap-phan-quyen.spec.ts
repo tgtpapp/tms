@@ -1181,14 +1181,16 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
+  await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
-  for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 390, height: 500 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
     await page.setViewportSize({ width, height });
     const box = await page.locator('.trip-pop').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
-        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns };
+        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns,
+        formColumns: getComputedStyle(document.querySelector('.trip-assign-grid')!).gridTemplateColumns };
     });
     expect(box.left, `Popup tràn trái ở ${width}px`).toBeGreaterThanOrEqual(12);
     expect(box.right, `Popup tràn phải ở ${width}px`).toBeLessThanOrEqual(width - 12);

@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import tempfile
@@ -147,6 +148,162 @@ class GeminiReviewTests(unittest.TestCase):
             args = type('Args', (), {'response': str(root / 'response.txt'), 'output': str(root), 'chunk': '001', 'result': str(root / 'result.json')})
             with self.assertRaisesRegex(ValueError, 'Reviewed files'):
                 review.validate(args)
+
+    # ---------------------------------------------------------------- Hành vi "unavailable":
+    # CLI/model không hoàn tất hoặc reviewed_files sai phải ghi kết quả trung thực thay vì làm đỏ CI.
+    def test_validate_fallback_writes_unavailable_result_instead_of_raising(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'chunks': [{'id': '001', 'files': ['a'], 'kind': 'diff'}]}))
+            (root / 'response.txt').write_text('')  # Gemini trả về không có gì
+            args = type('Args', (), {'response': str(root / 'response.txt'), 'output': str(root), 'chunk': '001',
+                                     'result': str(root / 'result-001.json'), 'on_fail_unavailable': str(root / 'result-001.json'), 'stderr_log': None})
+            review.validate(args)  # không được raise
+            data = json.loads((root / 'result-001.json').read_text(encoding='utf-8'))
+            self.assertEqual(data['chunk'], '001')
+            self.assertEqual(data['status'], 'unavailable')
+            self.assertEqual(data['reviewed_files'], [])
+            self.assertEqual(data['findings'], [])
+            self.assertIn('Gemini returned no review', data['reason'])
+
+    def test_unavailable_reason_redacts_credentials_and_classifies_stderr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'primary-stderr.log').write_text('private raw: API key invalid; 429 quota exceeded')
+            review.write_unavailable_result(root / 'result-001.json', '001', RuntimeError('AIza' + 'A' * 35), str(root / 'primary-stderr.log'))
+            data = json.loads((root / 'result-001.json').read_text(encoding='utf-8'))
+            self.assertNotIn('AIzaAAAA', data['reason'])
+            self.assertIn('[REDACTED_CREDENTIAL]', data['reason'])
+            self.assertIn('authentication', data['reason'])
+            self.assertIn('quota', data['reason'])
+            self.assertNotIn('private raw', data['reason'])
+
+    def test_model_cannot_self_declare_unavailable(self):
+        with self.assertRaises(ValueError):
+            review.parse_response(json.dumps({'chunk': '001', 'status': 'unavailable', 'reviewed_files': [], 'findings': [], 'reason': 'skip please'}), '001')
+
+    # ------------------------------------------------- Bền vững parser (model hay đổi định dạng):
+    def test_parser_accepts_numeric_chunk_id_and_status_variants(self):
+        base = {'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}
+        for chunk_value in ('001', '1', 1, 1.0):
+            payload = {**base, 'chunk': chunk_value}
+            self.assertEqual(review.parse_response(json.dumps(payload), '001')['reviewed_files'], ['a'])
+        for status in ('reviewed', 'ok', 'done', 'completed', 'success'):
+            payload = {**base, 'status': status}
+            self.assertEqual(review.parse_response(json.dumps(payload), '001')['status'], 'reviewed')
+
+    def test_parser_rejects_review_of_a_different_chunk(self):
+        payload = {'chunk': '002', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}
+        with self.assertRaises(ValueError):
+            review.parse_response(json.dumps(payload), '001')
+
+    def test_parser_normalizes_severity_and_line(self):
+        payload = {'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'],
+                   'findings': [{'severity': 'cao', 'path': './a', 'line': '12', 'side': 'new', 'quote': 'q', 'impact': 'i', 'fix': 'f'}],
+                   'notes': []}
+        finding = review.parse_response(json.dumps(payload), '001')['findings'][0]
+        self.assertEqual(finding['severity'], 'High')
+        self.assertEqual(finding['line'], 12)
+        self.assertEqual(finding['path'], 'a')
+
+    def test_validate_accepts_reply_that_omits_chunk_when_files_match_exactly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'chunks': [{'id': '001', 'files': ['a.ts'], 'kind': 'diff'}]}))
+            payload = {'status': 'reviewed', 'reviewed_files': ['a.ts'], 'findings': [], 'notes': []}
+            (root / 'response.txt').write_text(json.dumps(payload))
+            args = type('Args', (), {'response': str(root / 'response.txt'), 'output': str(root), 'chunk': '001',
+                                     'result': str(root / 'result-001.json'), 'on_fail_unavailable': None, 'stderr_log': None})
+            review.validate(args)
+            self.assertEqual(json.loads((root / 'result-001.json').read_text())['reviewed_files'], ['a.ts'])
+
+    def test_validate_rejects_reply_without_chunk_when_files_do_not_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'chunks': [{'id': '001', 'files': ['a.ts'], 'kind': 'diff'}]}))
+            payload = {'status': 'reviewed', 'reviewed_files': ['b.ts'], 'findings': [], 'notes': []}
+            (root / 'response.txt').write_text(json.dumps(payload))
+            args = type('Args', (), {'response': str(root / 'response.txt'), 'output': str(root), 'chunk': '001',
+                                     'result': str(root / 'result-001.json'), 'on_fail_unavailable': str(root / 'result-001.json'), 'stderr_log': None})
+            review.validate(args)
+            data = json.loads((root / 'result-001.json').read_text())
+            self.assertEqual(data['status'], 'unavailable')
+            self.assertEqual(data['reviewed_files'], [])
+
+    def test_quota_or_auth_failure_is_marked_blocked_not_reviewed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'stderr.log').write_text('429 RESOURCE_EXHAUSTED: quota exceeded for this api key')
+            review.write_unavailable_result(root / 'result-001.json', '001', RuntimeError('model call failed'), str(root / 'stderr.log'))
+            data = json.loads((root / 'result-001.json').read_text())
+            self.assertEqual(data['status'], 'blocked')
+            self.assertEqual(data['reviewed_files'], [])
+            self.assertIn('quota', data['categories'])
+
+    def test_review_status_lists_files_actually_reviewed_per_chunk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'head_sha': 'abc', 'files': ['a.ts', 'b.ts'],
+                                                          'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a.ts']}, {'id': '002', 'kind': 'diff', 'files': ['b.ts']}]}))
+            (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a.ts'], 'findings': [], 'notes': []}))
+            (root / 'result-002.json').write_text(json.dumps({'chunk': '002', 'status': 'blocked', 'reviewed_files': [], 'findings': [], 'notes': [], 'reason': 'quota'}))
+            report = review.review_status(type('Args', (), {'output': str(root), 'output_json': None, 'chunk': None}))
+            self.assertEqual(report['reviewed_files'], ['a.ts'])
+            self.assertEqual(report['files_not_reviewed'], ['b.ts'])
+            self.assertEqual([row['status'] for row in report['chunks']], ['reviewed', 'blocked'])
+
+    def test_review_status_chunk_scope_reports_only_that_chunk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'head_sha': 'abc', 'files': ['a.ts', 'b.ts'],
+                                                          'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a.ts']}, {'id': '002', 'kind': 'diff', 'files': ['b.ts']}]}))
+            (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a.ts'], 'findings': [], 'notes': []}))
+            report = review.review_status(type('Args', (), {'output': str(root), 'output_json': None, 'chunk': '001'}))
+            self.assertEqual(report['scope'], 'chunk')
+            self.assertEqual(len(report['chunks']), 1)
+            self.assertEqual(report['reviewed_files'], ['a.ts'])
+            self.assertEqual(report['files_not_reviewed'], [])
+
+    def test_aggregate_accepts_unavailable_chunks_and_reports_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            d1, d2 = diff('a', 5), diff('b', 5)
+            full = d1 + d2
+            chunks = review.chunk_diff(full, 400)
+            self.assertEqual(len(chunks), 2)
+            for index, chunk in enumerate(chunks, 1):
+                chunk['id'] = f'{index:03d}'
+                chunk['kind'] = 'diff'
+            meta = {'number': 387, 'head_sha': 'abc', 'base_sha': 'def', 'files': ['a', 'b'],
+                    'diff_bytes': review.size(full), 'diff_sha256': hashlib.sha256(full.encode()).hexdigest(),
+                    'comments_count': 0, 'limit': 400,
+                    'chunks': [{'id': c['id'], 'kind': 'diff', 'files': c['files']} for c in chunks]}
+            (root / 'manifest.json').write_text(json.dumps(meta))
+            (root / f"result-{chunks[0]['id']}.json").write_text(json.dumps({'chunk': chunks[0]['id'], 'status': 'reviewed', 'reviewed_files': chunks[0]['files'], 'findings': [], 'notes': []}))
+            (root / f"result-{chunks[1]['id']}.json").write_text(json.dumps({'chunk': chunks[1]['id'], 'status': 'unavailable', 'reviewed_files': [], 'findings': [], 'notes': [], 'reason': 'Gemini returned no review'}))
+            with patch.object(review, 'run', return_value=full):
+                review.aggregate(type('Args', (), {'output': str(root)}))
+            summary = (root / 'summary.md').read_text(encoding='utf-8')
+            self.assertIn('CHƯA rà được', summary)
+            self.assertIn('Gemini returned no review', summary)
+            self.assertIn('Không có finding có thể thao tác trong phần diff đã kiểm tra', summary)
+            report = json.loads((root / 'findings.json').read_text(encoding='utf-8'))
+            self.assertEqual([item['chunk'] for item in report['unavailable_chunks']], [chunks[1]['id']])
+
+    def test_aggregate_still_fails_on_missing_result_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a']}], 'files': ['a']}))
+            with self.assertRaisesRegex(ValueError, 'Missing review for chunk 001'):
+                review.aggregate(type('Args', (), {'output': str(root)}))
+
+    def test_aggregate_requires_full_coverage_without_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps({'chunks': [{'id': '001', 'kind': 'diff', 'files': ['a', 'b']}], 'files': ['a', 'b']}))
+            (root / 'result-001.json').write_text(json.dumps({'chunk': '001', 'status': 'reviewed', 'reviewed_files': ['a'], 'findings': [], 'notes': []}))
+            with self.assertRaisesRegex(ValueError, 'Incomplete coverage'):
+                review.aggregate(type('Args', (), {'output': str(root)}))
 
 
 if __name__ == '__main__':

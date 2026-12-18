@@ -25,8 +25,10 @@ async function processCommand(token, userId, cmd) {
     const claimed = await patch(token, cmd.id, '&status=eq.cho', { status: 'dang_xu_ly', claimed_by: userId });
     if (!claimed?.length) return;
     const day = hintNgay(cmd.hint) || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
-    const tabs = candidateTabs(await chrome.tabs.query({}), 'vexere');
-    if (!tabs.length) throw new Error('Không tìm thấy tab VeXeRe đang mở.');
+    const tabs = candidateTabs(await chrome.tabs.query({}), 'vexere').filter((tab) =>
+      /nhaxe\\.vexere\\.com\\/bus-management-ver2/i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
+    );
+    if (!tabs.length) throw new Error('Không tìm thấy tab Điều hành xe VeXeRe đang mở.');
     let snapshot = null;
     let lastError = null;
     for (const tab of tabs) {
@@ -35,13 +37,16 @@ async function processCommand(token, userId, cmd) {
         if (read.complete !== true || read.pageDate !== day || read.allRoutesVerified !== true) {
           throw new Error('Snapshot chưa xác minh đủ ngày và tất cả tuyến; từ chối gửi dữ liệu thiếu.');
         }
-        const scheduleText = String(read.tablesText ?? '').replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, '[đã ẩn số điện thoại]').trim();
+        const scheduleText = String(read.tablesText ?? '')
+          .replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, '[đã ẩn số điện thoại]')
+          .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[đã ẩn email]')
+          .trim();
         if (!scheduleText) throw new Error('Không tìm thấy bảng lịch VeXeRe để tạo snapshot an toàn; không gửi nội dung trang có thể chứa dữ liệu ngoài lịch.');
         snapshot = {
           source: 'vexere', mode: 'read_only', captured_at: new Date().toISOString(),
           requested_date: day, page_date: read.pageDate, complete: true,
           all_routes_verified: true, page_count: read.pageCount,
-          title: read.title, url: read.url, raw_text: scheduleText,
+          raw_text: scheduleText,
         };
         break;
       } catch (e) { lastError = e; }

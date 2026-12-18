@@ -2,6 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Modal } from '../components/Modal';
 import { supabase } from '../lib/supabase';
 
+function normalizeVietnamesePhone(value: string): string {
+  const digits = value.replace(/\\D/g, '');
+  if (digits.startsWith('0')) return `+84${digits.slice(1)}`;
+  if (digits.startsWith('84')) return `+${digits}`;
+  return value.trim().startsWith('+') ? `+${digits}` : `+${digits}`;
+}
+
 export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');

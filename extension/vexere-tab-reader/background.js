@@ -2,7 +2,20 @@
 // (2) nghe hàng đợi điều khiển từ xa (extension_commands) và tự thực thi khi đã đăng nhập.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
-import { tick } from './queue.js';
+import { tick, getSession } from './queue.js';
+import { startAiReadRealtime, stopAiReadRealtime } from './aiReadRealtime.js';
+
+let aiRealtime = null;
+async function refreshAiRealtime() {
+  await stopAiReadRealtime(aiRealtime).catch(() => {});
+  aiRealtime = null;
+  const session = await getSession().catch(() => null);
+  if (session) aiRealtime = await startAiReadRealtime(session).catch(() => null);
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.aiReadRealtimeEnabled || changes.session)) void refreshAiRealtime();
+});
+void refreshAiRealtime();
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];

@@ -323,3 +323,27 @@ Mục tiêu: TMS phải tự làm chủ toàn bộ cơ chế xây dựng, kiểm
 - **Ranh giới bất biến:** Self-Build/Self-Heal không được tự ý thay đổi dữ liệu nghiệp vụ, quyền truy cập, tenant isolation, secrets, billing hoặc Production. Không tự deploy/rollback Production khi chưa được phê duyệt theo chính sách. Mọi hành động có ảnh hưởng phải có audit trail, trạng thái rõ ràng và đường lui đã kiểm chứng.
 
 **Nguyên tắc kiến trúc:** TMS sở hữu quy trình Build, kiểm định và tự phục hồi; hosting chỉ là hạ tầng thực thi được thay thế. Khi đổi nhà cung cấp, chỉ thay adapter/cấu hình triển khai và xác minh tương thích, không viết lại lõi Self-Build & Self-Heal.
+
+
+## 21. Super Admin Control Center – quản trị nền tảng và di dời host (bắt buộc)
+
+Mục tiêu: xây dựng một khu vực quản trị nền tảng riêng trong TMS, đăng nhập bằng tài khoản Super Admin (email/mật khẩu) và cơ chế xác thực tăng cường. Đây là control plane quản trị hạ tầng/nền tảng, tách biệt với giao diện vận hành của từng nhà xe.
+
+- **Đăng nhập và bảo mật:** Super Admin dùng danh tính riêng, không dùng chung tài khoản với nhà xe. Bắt buộc có MFA hoặc cơ chế xác thực tăng cường tương đương, rate limit, chống dò mật khẩu, quản lý phiên, thu hồi phiên, audit log và quy trình khôi phục tài khoản an toàn. Không hardcode email/mật khẩu quản trị hoặc tạo backdoor.
+- **Tổng quan nền tảng:** hiển thị tình trạng hệ thống, host, dịch vụ, dung lượng, sức khỏe, phiên bản, cảnh báo, số tenant và trạng thái vận hành; chỉ hiển thị metadata cần thiết, không mặc nhiên mở nội dung dữ liệu riêng của tenant.
+- **Quản lý tenant:** tạo, cấu hình trạng thái và quản lý vòng đời nhà xe; quản lý gói/tính năng nếu được phê duyệt. Không cho Super Admin đọc/xuất nội dung nghiệp vụ, hội thoại AI, hồ sơ nhân viên hoặc file riêng của nhà xe nếu không có ủy quyền hỗ trợ riêng theo mục 10.
+- **Quản lý host và hạ tầng:** đăng ký nhiều host/provider, lưu metadata và tham chiếu secrets an toàn, theo dõi runtime, database, storage, domain, TLS, API, Edge/Server Functions, cron/queue, webhook, trạng thái kết nối và năng lực từng host. Không phụ thuộc riêng Cloudflare; provider-specific operations đi qua deployment/migration adapters.
+- **Phân hệ riêng “Di dời sang host khác” (Host Migration Center):** phải xuất hiện rõ trong menu Super Admin, không ẩn như một bước kỹ thuật của Self-Build. Cho phép chọn host nguồn, host đích và phạm vi di dời: (a) frontend/app hosting; (b) backend/dịch vụ; (c) database và storage; hoặc (d) toàn bộ nền tảng TMS cùng các tenant được chọn. Mặc định đề xuất di dời toàn bộ thành phần phụ thuộc để không bỏ sót dịch vụ.
+  - TMS tự khám phá và lập dependency map; kiểm tra khả năng tương thích, dung lượng, quyền truy cập, chi phí nếu có, giới hạn nhà cung cấp và các thành phần chưa hỗ trợ trên host đích.
+  - Tạo migration plan và báo cáo preflight: thành phần sẽ chuyển/giữ nguyên, artifact có thể tái sử dụng hay cần build/repackage, dữ liệu cần sao chép/đồng bộ, secrets cần cấu hình lại, downtime dự kiến, rủi ro, blocker và phương án rollback.
+  - Cung cấp thao tác backup/snapshot, dry-run, chuyển ứng dụng và dữ liệu, incremental sync/replication nếu hỗ trợ, đối chiếu tính toàn vẹn, test deployment, kiểm thử tenant isolation, Auth/RLS, file/storage, API, AI, cron, webhook, domain/DNS/TLS và health/performance.
+  - Có tiến độ theo từng thành phần, log kiểm toán đã làm sạch secrets, số liệu trước/sau, lỗi và hướng xử lý. Cho phép tạm dừng an toàn và tiếp tục từ checkpoint nếu quy trình hỗ trợ.
+  - Chỉ cho phép cutover sau khi mọi kiểm tra bắt buộc đạt và Super Admin có thẩm quyền xác nhận rõ ràng. Có kế hoạch đồng bộ cuối, chuyển traffic/domain, theo dõi sau cutover và rollback; ngăn split-brain hoặc hai nguồn cùng ghi độc lập.
+  - Giữ host nguồn và backup theo thời hạn/chính sách đã duyệt; không tự xóa host cũ, backup hoặc dữ liệu nguồn. Không ghi đè dữ liệu đích nếu chưa có backup và phê duyệt riêng.
+  - Có chế độ di dời toàn bộ nền tảng và chế độ di dời chọn tenant khi kiến trúc cho phép; mỗi tenant phải được kiểm tra và đối chiếu độc lập, giữ nguyên tenant_id/ownership hoặc có mapping được phê duyệt, không trộn dữ liệu giữa các nhà xe.
+- **Self-Build & Self-Heal:** cung cấp trạng thái, lịch sử build, artifact, known-good baseline, lỗi, phục hồi và đề xuất promote. Các hành động Production hoặc ảnh hưởng dữ liệu/quyền vẫn cần phê duyệt theo chính sách.
+- **AI Workforce nền tảng:** quản lý agent cấp nền tảng, nhiệm vụ và quyền hạn; không nhập nhằng với AI Workforce riêng của từng tenant. Agent chỉ thực thi trong scope được cấp.
+- **Audit, phân quyền và kiểm soát:** RBAC cho các vai trò quản trị nền tảng; nguyên tắc least privilege; audit mọi thay đổi host, tenant, cấu hình, backup, restore, migration, cutover và rollback. Tách người khởi tạo, người phê duyệt khi mức rủi ro yêu cầu; không cho agent tự cấp quyền hoặc tự phê duyệt hành động của chính nó.
+- **Triển khai thực chất:** đây là module TMS-native có UI, backend/API, schema/RPC/worker phù hợp, adapter, permission checks, audit và test; không được dừng ở mockup hoặc tài liệu. Chỉ tuyên bố hoàn thành sau khi có triển khai và kiểm thử thực tế. Bảo toàn nguyên tắc tại mục 4 và mục 10 về tenant isolation, quyền riêng tư và giới hạn truy cập Super Admin.
+
+**Nguyên tắc:** Super Admin Control Center quản trị nền tảng; Host Migration Center là phân hệ riêng để chuyển TMS sang host/provider khác, bao gồm ứng dụng, dịch vụ, cấu hình và dữ liệu theo phạm vi được duyệt. Không được hiểu “đổi host” chỉ là đổi domain hoặc deploy lại frontend.

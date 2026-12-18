@@ -99,11 +99,32 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   };
 }
 
+/** Khi build cho Cloudflare project tmsadmin, chỉ đóng gói admin.html + admin.tsx thành index.html.
+ *  Không import App.tsx/main.tsx nên bundle quản trị không chứa bootstrap hoặc màn đăng nhập tenant. */
+function standaloneAdminEntry(): Plugin {
+  return {
+    name: 'standalone-super-admin-entry',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const page = bundle['admin.html'];
+      if (!page || page.type !== 'asset') throw new Error('Build Super Admin không tạo được admin.html');
+      page.fileName = 'index.html';
+      bundle['index.html'] = page;
+      delete bundle['admin.html'];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID)],
+    plugins: [
+      react(),
+      ...(env.VITE_APP_TARGET === 'super-admin' ? [standaloneAdminEntry()] : [manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS')]),
+      security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''),
+      cacheVersion(BUILD_ID),
+    ],
     build: {
       outDir: 'dist',
       sourcemap: true,

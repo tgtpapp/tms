@@ -2,7 +2,7 @@
 alter table public.extension_commands drop constraint if exists extension_commands_kind_check;
 alter table public.extension_commands
   add constraint extension_commands_kind_check
-  check (kind in ('doc_lich_tab', 'ai_read_vexere'));
+  check (kind in ('doc_lich_tab', 'lam_moi_tab', 'ai_read_vexere'));
 
 -- Bảo đảm client realtime nhận INSERT/UPDATE của hàng đợi.
 do $$

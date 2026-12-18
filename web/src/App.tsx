@@ -6,7 +6,6 @@ import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { BootstrapScreen } from './screens/Bootstrap';
 import { LoginReport, LoginScreen } from './screens/Login';
-import { SuperAdminLogin } from './screens/SuperAdminLogin';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import { TenantShell } from './screens/TenantShell';
 import { DeviceApprovals, deviceHello, PendingDevice } from './components/DeviceGate';
@@ -22,61 +21,11 @@ type View =
   | { kind: 'pending_device'; manager?: boolean };
 
 export function App() {
-  const standaloneAdminHost = typeof window !== 'undefined' && (window.location.hostname === 'tmsadmin.pages.dev' || window.location.hostname.endsWith('.tmsadmin.pages.dev'));
   return (
     <ToastProvider>
-      {standaloneAdminHost ? <SuperAdminRoot /> : <Root />}
+      <Root />
     </ToastProvider>
   );
-}
-
-/** Cổng riêng trên tmsadmin.pages.dev: không chạy luồng tenant, không hiển thị LoginScreen của nhà xe. */
-function SuperAdminRoot() {
-  const [view, setView] = useState<'loading' | 'login' | 'ready' | 'error'>('loading');
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const seq = useRef(0);
-
-  const resolve = useCallback(async () => {
-    const mine = ++seq.current;
-    const apply = (next: typeof view) => { if (mine === seq.current) setView(next); };
-    try {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) { apply('login'); return; }
-      // Cổng Super Admin luôn xác minh trực tiếp với DB; tuyệt đối không dùng bản sao offline của quyền quản trị.
-      const { data: account, error: accountError } = await supabase.rpc('my_account_context').single();
-      if (accountError) throw new Error(accountError.message);
-      if ((account as AccountContext | null)?.is_platform_admin !== true) {
-        setNotice('Tài khoản này không có quyền Super Admin. Hãy đăng nhập bằng tài khoản quản trị nền tảng.');
-        await supabase.auth.signOut({ scope: 'local' });
-        apply('login');
-        return;
-      }
-      setNotice('');
-      apply('ready');
-    } catch (e) {
-      if (mine === seq.current) {
-        setError(e instanceof Error ? e.message : String(e));
-        apply('error');
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (missingConfig.length) return;
-    void resolve();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN') window.setTimeout(() => void resolve(), 0);
-      if (event === 'SIGNED_OUT') setView('login');
-    });
-    return () => data.subscription.unsubscribe();
-  }, [resolve]);
-
-  if (missingConfig.length) return <Centered><p className="error-text">Thiếu cấu hình: {missingConfig.join(', ')}</p></Centered>;
-  if (view === 'loading') return <Centered><p className="muted">Đang kiểm tra quyền quản trị…</p></Centered>;
-  if (view === 'error') return <Centered><p className="error-text">Không xác thực được tài khoản: {error}</p><button className="btn" onClick={() => void resolve()}>Thử lại</button></Centered>;
-  if (view === 'login') return <SuperAdminLogin notice={notice} />;
-  return <SuperAdminControlCenter />;
 }
 
 function Root() {
@@ -167,7 +116,7 @@ function Root() {
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
     case 'platform':
-      return <><Centered><h2>Quản trị nền tảng đã được tách riêng</h2><p>Vui lòng mở cổng Super Admin để tiếp tục.</p><a className="btn primary" href="https://tmsadmin.pages.dev">Mở Trung tâm Super Admin</a></Centered><DeviceApprovals /></>;
+      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
     case 'tenant':
       return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':

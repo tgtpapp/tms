@@ -70,7 +70,18 @@ export async function startAiReadRealtime(session) {
         void processCommand(session.access_token, session.user_id, cmd);
       }
     })
-    .subscribe();
+    .subscribe((status) => {
+      // Bắt lại lệnh đang chờ khi vừa kết nối / tự kết nối lại, phòng trường hợp INSERT đến lúc socket chưa sẵn sàng.
+      if (status === 'SUBSCRIBED') {
+        void fetch(`${api('extension_commands')}?select=id,kind,hint,status&tenant_id=eq.${encodeURIComponent(session.tenant_id)}&kind=eq.ai_read_vexere&status=eq.cho&order=created_at.asc&limit=10`, {
+          headers: { ...HDR, Authorization: `Bearer ${session.access_token}` },
+        }).then(async (response) => {
+          if (!response.ok) return [];
+          return response.json();
+        }).then((rows) => rows.forEach((cmd) => void processCommand(session.access_token, session.user_id, cmd)))
+          .catch(() => {});
+      }
+    });
   return { client, channel };
 }
 

@@ -65,24 +65,38 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // 2. Super Admin tạo nhà xe Thịnh Phát + Chủ nhà xe
-  await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới' })).toBeVisible();
-  await expect(page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)')).toHaveValue('thinh-phat');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe Thịnh Phát');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ Thịnh Phát');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0901000001');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chu123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (1)' })).toBeVisible();
+  // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
+  // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
+  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
+  await expect(tenantTab).toBeVisible();
+  await tenantTab.click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
-  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới)
-  await page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)').fill('nha-xe-b');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe B');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ nhà xe B');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0903000003');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chub123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (2)' })).toBeVisible();
+  async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
+    await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới', exact: true })).toBeVisible();
+    await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);
+    await page.getByLabel('Tên nhà xe', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Tạo nhà xe', exact: true }).click();
+
+    const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
+    await expect(tenant).toBeVisible();
+    await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    const ownerForm = tenant.locator('form');
+    await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
+    await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
+    await ownerForm.getByLabel('Mật khẩu ban đầu', { exact: true }).fill(password);
+    await ownerForm.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    await expect(tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true })).toHaveCount(0);
+  }
+
+  // Tạo nhà xe Thịnh Phát và Chủ nhà xe.
+  await createPlatformTenant('thinh-phat', 'Nhà xe Thịnh Phát', 'Chủ Thịnh Phát', '0901000001', 'chu123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(1);
+
+  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
+  await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại

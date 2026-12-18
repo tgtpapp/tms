@@ -1228,10 +1228,22 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('listbox', { name: 'Chọn lái xe' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
   await expect(page.locator('.multi-chips[aria-label="Lái xe đã chọn"]')).toContainText('Nguyễn Văn Tài');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
+  const assignmentCalls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/rest/v1/rpc/')) assignmentCalls.push(path);
+  });
   const assignmentResponsePromise = page.waitForResponse((response) =>
-    response.url().includes('/rest/v1/rpc/assign_trip_multi') && response.request().method() === 'POST');
+    response.url().includes('/rpc/assign_trip_multi') && response.request().method() === 'POST', { timeout: 30_000 });
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
-  const assignmentResponse = await assignmentResponsePromise;
+  let assignmentResponse;
+  try {
+    assignmentResponse = await assignmentResponsePromise;
+  } catch (error) {
+    const buttonDisabled = await page.getByRole('button', { name: 'Lưu xếp xe' }).isDisabled().catch(() => null);
+    const modalText = await page.locator('.trip-pop').innerText().catch(() => '<đã đóng>');
+    throw new Error(`${String(error)}; RPC đã gọi: ${assignmentCalls.join(', ') || '<không có>'}; nút bị khóa: ${buttonDisabled}; popup: ${modalText}`);
+  }
   const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
   expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
   expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);

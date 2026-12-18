@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      admin: ${{ steps.chg.outputs.admin }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +40,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=""
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
           fi
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -48,8 +51,10 @@ jobs:
             files=ALL
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(web/admin\.html|web/src/admin\.tsx|web/src/screens/SuperAdmin[^/]*\.tsx|web/src/lib/(superAdmin|supabase|toast)\.ts|web/src/config\.ts|web/src/components/(Centered|Modal)\.tsx|web/src/styles\.css|web/vite\.config\.ts|web/scripts/build-admin\.mjs|web/package(-lock)?\.json|supabase/migrations/.*super_admin|supabase/functions/platform-(health|infrastructure|migration)/)'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "So với: ${base:-không có} · có sửa supabase/: $sb · có thay đổi cổng quản trị: $admin"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -368,6 +373,71 @@ jobs:
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
       - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-preview:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR)
+    needs: [test]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-admin-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: tmsadmin
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview Super Admin
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Lấy cấu hình công khai từ Cloudflare project tmsadmin
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-admin-pages.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-admin-pages.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          required = {'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'}
+          names = set()
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              for key, item in envs.items():
+                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
+                      continue
+                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
+                      raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
+                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
+                  value = str(item['value'])
+                  delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  while delimiter in value:
+                      delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
+                  names.add(key)
+          missing = required - names
+          if missing:
+              raise SystemExit('Thiếu biến môi trường bắt buộc trên tmsadmin: ' + ', '.join(sorted(missing)))
+          print('Đã lấy cấu hình công khai cho cổng Super Admin.')
+          PY
+      - name: Cài thư viện và dựng cổng Super Admin độc lập
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:admin
+      - name: Triển khai Preview riêng cho cổng Super Admin
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
 

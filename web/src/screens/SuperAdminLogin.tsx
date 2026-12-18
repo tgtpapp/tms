@@ -1,0 +1,84 @@
+import { useState, type FormEvent } from 'react';
+import { Centered } from '../components/Centered';
+import { QrLogin } from './Login';
+import { supabase } from '../lib/supabase';
+
+type Mode = 'email' | 'phone' | 'qr';
+
+export function SuperAdminLogin({ notice }: { notice?: string }) {
+  const [mode, setMode] = useState<Mode>('email');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('+84937745254');
+  const [otp, setOtp] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function emailLogin(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    setBusy(false);
+    if (err) setError('Email hoặc mật khẩu không chính xác.');
+  }
+
+  async function sendPhoneOtp(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const normalized = phone.replace(/[\\s().-]/g, '');
+    const { error: err } = await supabase.auth.signInWithOtp({
+      phone: normalized,
+      options: { shouldCreateUser: false },
+    });
+    setBusy(false);
+    if (err) setError('Không gửi được OTP. Số điện thoại phải được liên kết và xác minh với tài khoản Super Admin trước.');
+    else setSent(true);
+  }
+
+  async function verifyPhoneOtp(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const normalized = phone.replace(/[\\s().-]/g, '');
+    const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'sms' });
+    setBusy(false);
+    if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');
+  }
+
+  if (mode === 'qr') return <Centered><QrLogin onBack={() => { setMode('email'); setError(''); }} /></Centered>;
+
+  return (
+    <Centered>
+      <section className="card form narrow super-admin-auth">
+        <div style={{ textAlign: 'center', marginBottom: 8 }}>
+          <div className="brand">TMS</div>
+          <h2>TRUNG TÂM QUẢN TRỊ NỀN TẢNG</h2>
+          <p className="muted small">Cổng đăng nhập dành riêng cho Super Admin</p>
+        </div>
+        {notice && <p className="error-text">{notice}</p>}
+        <div className="actions" style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className={mode === 'email' ? 'btn primary' : 'btn'} onClick={() => { setMode('email'); setError(''); }}>Email</button>
+          <button type="button" className={mode === 'phone' ? 'btn primary' : 'btn'} onClick={() => { setMode('phone'); setError(''); }}>Điện thoại OTP</button>
+          <button type="button" className="btn" onClick={() => setMode('qr')}>Quét QR</button>
+        </div>
+        {mode === 'email' && (
+          <form onSubmit={emailLogin}>
+            <label>Email Super Admin<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
+            <label>Mật khẩu<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang xác thực…' : 'Đăng nhập quản trị'}</button>
+          </form>
+        )}
+        {mode === 'phone' && (
+          <form onSubmit={sent ? verifyPhoneOtp : sendPhoneOtp}>
+            <label>Số điện thoại đã xác minh<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" required disabled={sent} /></label>
+            {sent && <label>Mã OTP<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e => setOtp(e.target.value)} required /></label>}
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang xử lý…' : sent ? 'Xác nhận OTP và đăng nhập' : 'Gửi mã OTP'}</button>
+            {sent && <button type="button" className="btn link" onClick={() => { setSent(false); setOtp(''); }}>Đổi số điện thoại</button>}
+          </form>
+        )}
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <p className="muted small">Mọi phương thức đều được máy chủ kiểm tra quyền Super Admin. Tài khoản nhà xe không thể vào trung tâm quản trị.</p>
+      </section>
+    </Centered>
+  );
+}

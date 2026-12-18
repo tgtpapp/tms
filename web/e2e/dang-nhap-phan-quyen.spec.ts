@@ -1188,11 +1188,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
+  // Chạm vào thẻ chuyến → popup thao tác; bộ chọn xếp xe đã nằm sẵn ngay trong popup.
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
-  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái bung NGAY TRONG popup, không còn lớp bottom-sheet thứ hai
+  await expect(page.locator('.trip-pop')).toHaveCount(1);
+  await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
+  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();

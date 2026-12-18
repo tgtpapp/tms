@@ -142,7 +142,7 @@ async function patchCmd(s, id, cond, fields) {
 
 async function expireStale(s) {
   const before = new Date(Date.now() - STALE_MS).toISOString();
-  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?status=eq.dang_xu_ly&updated_at=lt.${encodeURIComponent(before)}`, {
+  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?kind=eq.doc_lich_tab&status=eq.dang_xu_ly&updated_at=lt.${encodeURIComponent(before)}`, {
     method: 'PATCH',
     headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}`, Prefer: 'return=minimal' },
     body: JSON.stringify({ status: 'loi', error: 'Máy văn phòng dừng giữa chừng. Gửi lại yêu cầu.', updated_at: new Date().toISOString() }),

@@ -122,6 +122,7 @@ export function SuperAdminMigration() {
         </button>
       </div>
       <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Cutover khi chủ sở hữu phê duyệt. Có thể Rollback nếu phát hiện lỗi nghiêm trọng.</p>
+      <p className="muted small" role="note">Lưu ý: phiên bản hiện tại ghi nhận checklist và trạng thái từng bước; chưa tự động sao lưu, sao chép dữ liệu, chuyển DNS/cutover hoặc khôi phục. Chỉ đánh dấu hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng.</p>
 
       {/* Progress bar */}
       <div className="migration-progress">

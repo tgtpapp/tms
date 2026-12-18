@@ -11,7 +11,7 @@ create or replace function app.platform_config_has_secret_keys(p_value jsonb)
 returns boolean
 language sql immutable
 set search_path = ''
-as $
+as $$
   select case jsonb_typeof(p_value)
     when 'object' then exists (
       select 1
@@ -26,7 +26,7 @@ as $
     )
     else false
   end;
-$;
+$$;
 revoke execute on function app.platform_config_has_secret_keys(jsonb) from public, anon, authenticated;
 
 create or replace function public.platform_infrastructure_list()
@@ -244,7 +244,7 @@ $$;
 
 create or replace function public.platform_migration_add_tenant(p_job_id uuid, p_tenant_code text)
 returns void
-language plpgsql security definer set search_path = '' as $
+language plpgsql security definer set search_path = '' as $$
 declare
   v_tenant_id uuid;
 begin
@@ -261,7 +261,7 @@ begin
   values (p_job_id, v_tenant_id, 'pending')
   on conflict (job_id, tenant_id) do nothing;
 end;
-$;
+$$;
 
 create or replace function public.platform_migration_add_asset(
   p_job_id uuid, p_asset_type text, p_asset_name text

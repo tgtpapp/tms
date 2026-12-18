@@ -214,7 +214,7 @@ async function readOnlySnapshot(s, hint) {
   if (!enabled) throw new Error('AI đọc VeXeRe đang tắt trong tiện ích.');
   const day = hintNgay(hint) || todayVn();
   const tabs = candidateTabs(await chrome.tabs.query({}), hintTab(hint)).filter((tab) =>
-    /(^|\.)vexere\.com\//i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
+    /^https?:\/\/(?:[^/]+\.)?vexere\.com\//i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
   );
   if (!tabs.length) throw fail('no_tab', 'Không tìm thấy tab Điều hành xe VeXeRe đang mở.');
   let lastError = null;

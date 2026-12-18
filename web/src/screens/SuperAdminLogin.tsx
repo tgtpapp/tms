@@ -46,7 +46,7 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
   async function verifyPhoneOtp(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
-    const normalized = phone.replace(/[\s().-]/g, '');
+    const normalized = normalizeVietnamesePhone(phone);
     const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'sms' });
     setBusy(false);
     if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');

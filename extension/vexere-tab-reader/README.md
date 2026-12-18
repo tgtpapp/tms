@@ -82,3 +82,8 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 
 
 - Bản 1.2.39 khôi phục luồng chọn ngày của bản trước; giữ nguyên cơ chế xác minh phân trang và chặn đồng bộ snapshot thiếu từ 1.2.38.
+
+### Quyền cho chế độ AI đọc realtime
+- Chỉ cần quyền xem chuyến (`trip.view`) để gửi lệnh và nhận snapshot AI `ai_read_vexere`.
+- Lệnh cập nhật lịch cũ `doc_lich_tab` vẫn giữ nguyên yêu cầu quyền điều hành (`trip.manage`).
+- Quyền AI chỉ cho phép cập nhật trạng thái/kết quả của lệnh AI trong đúng tenant; không được đổi tenant, loại lệnh hoặc nội dung yêu cầu.

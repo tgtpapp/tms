@@ -16,7 +16,8 @@ function infrastructureStatusLabel(status: string | null): string {
   return labels[status ?? 'pending'] ?? 'Chưa xác định';
 }
 
-function componentTypeLabel(value: string): string {
+function componentTypeLabel(value: string | null): string {
+  if (!value) return 'Chưa phân loại';
   const labels: Record<string, string> = {
     frontend: 'Giao diện',
     backend: 'Máy chủ ứng dụng',

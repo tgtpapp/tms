@@ -1,10 +1,10 @@
--- Luồng đọc VeXeRe realtime dành riêng cho AI; tuyệt đối không gọi bộ import lịch.
+-- Lệnh AI đọc VeXeRe qua hàng đợi hiện có; tuyệt đối không dùng luồng Realtime riêng hoặc gọi bộ import lịch.
 alter table public.extension_commands drop constraint if exists extension_commands_kind_check;
 alter table public.extension_commands
   add constraint extension_commands_kind_check
   check (kind in ('doc_lich_tab', 'lam_moi_tab', 'ai_read_vexere'));
 
--- Bảo đảm client realtime nhận INSERT/UPDATE của hàng đợi.
+-- Giữ bảng hàng đợi trong publication để khung chat TMS nhận trạng thái/kết quả như các lệnh hiện có.
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')

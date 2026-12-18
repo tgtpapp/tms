@@ -210,11 +210,11 @@ function chuaCoLich(ngay) {
 
 /** Đọc snapshot VeXeRe cho AI qua hàng đợi hiện có. Chỉ đọc, tuyệt đối không gọi importNewTrips / RPC. */
 async function readOnlySnapshot(s, hint) {
-  const enabled = (await chrome.storage.local.get('aiReadRealtimeEnabled')).aiReadRealtimeEnabled === true;
+  const enabled = (await chrome.storage.local.get('aiReadEnabled')).aiReadEnabled === true;
   if (!enabled) throw new Error('AI đọc VeXeRe đang tắt trong tiện ích.');
   const day = hintNgay(hint) || todayVn();
   const tabs = candidateTabs(await chrome.tabs.query({}), hintTab(hint)).filter((tab) =>
-    /(^|\\.)vexere\\.com\\//i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
+    /(^|\.)vexere\.com\//i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
   );
   if (!tabs.length) throw fail('no_tab', 'Không tìm thấy tab Điều hành xe VeXeRe đang mở.');
   let lastError = null;
@@ -225,11 +225,11 @@ async function readOnlySnapshot(s, hint) {
         throw fail('incomplete', 'Lịch VeXeRe chưa xác minh đủ ngày và tất cả tuyến; không gửi snapshot.');
       }
       const scheduleText = String(read.tablesText || '')
-        .replace(/(?<!\\d)(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}(?!\\d)/g, '[đã ẩn số điện thoại]')
-        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[đã ẩn email]')
+        .replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, '[đã ẩn số điện thoại]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[đã ẩn email]')
         .trim();
       if (!scheduleText) throw fail('no_table', 'Không tìm thấy bảng lịch VeXeRe; không gửi nội dung trang khác.');
-      if ((await chrome.storage.local.get('aiReadRealtimeEnabled')).aiReadRealtimeEnabled !== true) {
+      if ((await chrome.storage.local.get('aiReadEnabled')).aiReadEnabled !== true) {
         throw new Error('AI đọc VeXeRe đã được tắt; không gửi snapshot.');
       }
       return {

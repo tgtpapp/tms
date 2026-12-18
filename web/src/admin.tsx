@@ -49,13 +49,13 @@ function AdminApp() {
     return () => data.subscription.unsubscribe();
   }, [resolve]);
 
-  if (missingConfig.length) return <main className="centered"><h1>Super Admin</h1><p className="error-text">Thiếu cấu hình: {missingConfig.join(', ')}</p></main>;
-  if (view === 'loading') return <main className="centered"><h1>Super Admin</h1><p className="muted">Đang xác thực quyền quản trị…</p></main>;
-  if (view === 'error') return <main className="centered"><h1>Super Admin</h1><p className="error-text">Không xác thực được: {error}</p><button className="btn" onClick={() => void resolve()}>Thử lại</button></main>;
+  if (missingConfig.length) return <main className="centered"><h1>Quản trị hệ thống</h1><p className="error-text">Thiếu cấu hình: {missingConfig.join(', ')}</p></main>;
+  if (view === 'loading') return <main className="centered"><h1>Quản trị hệ thống</h1><p className="muted">Đang xác thực quyền quản trị…</p></main>;
+  if (view === 'error') return <main className="centered"><h1>Quản trị hệ thống</h1><p className="error-text">Không xác thực được quyền quản trị: {error}</p><button className="btn" onClick={() => void resolve()}>Thử lại</button></main>;
   if (view === 'login') return <SuperAdminLogin notice={notice} />;
   return <SuperAdminControlCenter />;
 }
 
 const root = document.getElementById('root');
-if (!root) throw new Error('Không tìm thấy phần tử #root của cổng Super Admin');
+if (!root) throw new Error('Không tìm thấy vùng hiển thị của cổng quản trị');
 createRoot(root).render(<StrictMode><ToastProvider><AdminApp /></ToastProvider></StrictMode>);

@@ -1827,19 +1827,19 @@ html[data-ui='premium'][data-experience='premium'] .main .vx-trip.tc.on {
   html[data-ui='premium'][data-experience='premium'] .dh-grid thead th { min-width: 178px; }
 }
 
-/* ---------- 20.3 Dạng thẻ tuyến: nhiều cột hơn trên màn rộng ---------- */
+/* ---------- 20.3 Dạng thẻ tuyến: hai cột cân đối trên màn rộng ---------- */
 @media (min-width: 1200px) {
   html[data-ui='premium'][data-experience='premium'] .rc-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     align-items: start;
   }
+  html[data-ui='premium'][data-experience='premium'] .rc-list.rc-list-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (min-width: 1600px) {
-  html[data-ui='premium'][data-experience='premium'] .rc-list {
-    grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
-  }
   /* Ô chuyến trong thẻ tuyến: rộng hơn ⇒ tên lái / biển số không bị cắt. */
   html[data-ui='premium'][data-experience='premium'] .rc-grid { gap: 6px; }
 }

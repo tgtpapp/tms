@@ -606,7 +606,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
           onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
       )}
       {view === 'ds' && (
-        <div className="rc-list">
+        <div className={routeKeys.length === 1 ? 'rc-list rc-list-single' : 'rc-list'}>
           {routeKeys.map(({ k, r, d }) => {
             const T = shown.filter((t) => `${t.route_id}|${t.direction}` === k).sort((a, b) => a.depart_at.localeCompare(b.depart_at));
             const nHuy = T.filter((t) => t.status === 'huy').length;

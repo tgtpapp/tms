@@ -19,7 +19,7 @@ select is((select has_owner from public.platform_tenants() where code = 'nha-xe-
 select is((select has_owner from public.platform_tenants() where code = 'nha-xe-b'), false, 'Nhà xe B chưa có Chủ');
 select is((select count(*)::int from public.app_users), 0, 'Super Admin không đọc tài khoản nhà xe');
 select lives_ok(
-  $$ select public.platform_migration_create_job('tenants', null, null, '{}'::jsonb) $$,
+  $$ insert into test_platform_migration_job select public.platform_migration_create_job('tenants', null, null, '{}'::jsonb) $$,
   'Super Admin tạo được kế hoạch chuyển đổi'
 );
 select lives_ok(

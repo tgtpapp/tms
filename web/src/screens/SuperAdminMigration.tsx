@@ -1,28 +1,28 @@
-/** Trung tâm di dời server (Host Migration Center) - Giai đoạn 3.
- *  Quy trình 8 bước: chọn nguồn/đích → kiểm tra tương thích → lập kế hoạch
- *  → backup & dry run → di dời → kiểm thử → cutover → rollback.
- *  Phạm vi di dời: frontend, backend, database, storage, auth, tenant được chọn, hoặc toàn nền tảng.
+/** Trung tâm chuyển đổi máy chủ - Giai đoạn 3.
+ *  Quy trình 8 bước: chọn máy chủ nguồn/đích → kiểm tra tương thích → lập kế hoạch
+ *  → sao lưu và chạy thử → di dời → kiểm thử → chuyển vận hành → khôi phục.
+ *  Phạm vi di dời: giao diện, máy chủ ứng dụng, cơ sở dữ liệu, kho lưu trữ, xác thực, nhà xe được chọn, hoặc toàn nền tảng.
  */
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
 import { invokeMigration } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
-  1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
+  1: { title: 'Chọn nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và tương thích' },
   2: { title: 'Kiểm tra trước khi di dời', hint: 'Runtime, dependencies, environment variables, database version, extensions, schema, RLS/policies, auth, storage, Edge Functions, Worker, cron, webhook, domain, TLS, AI, phụ thuộc bên ngoài' },
-  3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, secrets cần cung cấp, bước cần phê duyệt' },
-  4: { title: 'Backup và Dry Run', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tenant isolation, không ghi đè nguồn' },
-  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và integrations, hỗ trợ incremental sync nếu có' },
+  3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, thông tin bí mật cần cung cấp, bước cần phê duyệt' },
+  4: { title: 'Sao lưu và chạy thử', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tách biệt dữ liệu giữa các nhà xe, không ghi đè nguồn' },
+  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và các kết nối dịch vụ, hỗ trợ incremental sync nếu có' },
   6: { title: 'Kiểm thử server mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu tenant, API, AI, upload/download, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, health checks' },
-  7: { title: 'Cutover', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh split-brain, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
-  8: { title: 'Rollback', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
+  7: { title: 'Chuyển vận hành', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh xung đột do hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
+  8: { title: 'Khôi phục', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
 
 const SCOPES: Record<string, string> = {
   frontend: 'Chỉ Frontend',
   frontend_backend: 'Frontend và Backend',
   database: 'Database',
-  storage: 'Storage và tệp',
+  storage: 'Kho lưu trữ và tệp',
   authentication: 'Xác thực và người dùng',
   tenants: 'Một hoặc nhiều tenant được chọn',
   platform: 'Toàn bộ nền tảng TMS',
@@ -68,7 +68,7 @@ export function SuperAdminMigration() {
       setJob(newJob);
       await loadJob(newJob.id);
       setCurrentStep(2);
-      toast('ok', `Đã tạo job di dời (${SCOPES[form1.scope]})`);
+      toast('ok', `Đã tạo kế hoạch chuyển đổi (${SCOPES[form1.scope]})`);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
@@ -121,7 +121,7 @@ export function SuperAdminMigration() {
           Bắt đầu lại
         </button>
       </div>
-      <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Cutover khi chủ sở hữu phê duyệt. Có thể Rollback nếu phát hiện lỗi nghiêm trọng.</p>
+      <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Chuyển vận hành khi chủ sở hữu phê duyệt. Có thể Khôi phục nếu phát hiện lỗi nghiêm trọng.</p>
       <p className="muted small" role="note">Lưu ý: phiên bản hiện tại ghi nhận checklist và trạng thái từng bước; chưa tự động sao lưu, sao chép dữ liệu, chuyển DNS/cutover hoặc khôi phục. Chỉ đánh dấu hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng.</p>
 
       {/* Progress bar */}
@@ -150,21 +150,21 @@ export function SuperAdminMigration() {
                 </select>
               </label>
               <label>
-                Nguồn (server/provider hiện tại)
-                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" />
+                Nguồn (máy chủ/nhà cung cấp hiện tại)
+                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Dự án Supabase A" />
               </label>
               <label>
-                Đích (server/provider mới)
-                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" />
+                Đích (máy chủ/nhà cung cấp mới)
+                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Dự án Neon B" />
               </label>
             </div>
             {form1.scope === 'tenants' && (
               <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginBottom: 4 }}>Chọn tenant (thêm theo mã nhà xe)</label>
+                <label style={{ display: 'block', marginBottom: 4 }}>Chọn nhà xe (thêm theo mã nhà xe)</label>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="ID hoặc mã nhà xe" style={{ flex: 1 }} />
+                  <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Mã nhà xe" style={{ flex: 1 }} />
                   <button className="btn small" type="button" onClick={handleAddTenant}>
-                    Thêm tenant
+                    Thêm nhà xe
                   </button>
                 </div>
               </div>
@@ -173,13 +173,13 @@ export function SuperAdminMigration() {
               {job ? (
                 <button className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
               ) : (
-                <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo job…' : 'Tạo job di dời'}</button>
+                <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo kế hoạch…' : 'Tạo kế hoạch chuyển đổi'}</button>
               )}
             </div>
           </form>
           {job && tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant đã chọn:</b> {tenants.map((t) => t.tenant_id).join(', ')}
+              <b>Nhà xe đã chọn:</b> {tenants.map((t) => t.tenant_id).join(', ')}
             </div>
           )}
           {assets.length > 0 && (
@@ -197,20 +197,20 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[2].hint}</p>
           <div className="migration-checks">
             {[
-              'Runtime (Node.js / Deno / Python)',
-              'Dependencies (thư viện, phiên bản)',
-              'Environment variables',
-              'Phiên bản Database',
-              'Extensions cơ sở dữ liệu',
-              'Schema và RLS / policies',
+              'Môi trường chạy (Node.js / Deno / Python)',
+              'Thư viện phụ thuộc và phiên bản',
+              'Biến môi trường',
+              'Phiên bản cơ sở dữ liệu',
+              'Tiện ích mở rộng cơ sở dữ liệu',
+              'Cấu trúc dữ liệu và chính sách RLS',
               'Xác thực (Supabase Auth, …)',
-              'Storage và tệp',
+              'Kho lưu trữ và tệp',
               'Edge Functions',
-              'Worker và cron jobs',
-              'Webhook và tích hợp',
-              'Domain và TLS',
+              'Tác vụ nền và lịch chạy tự động',
+              'Webhook và kết nối dịch vụ',
+              'Tên miền và chứng chỉ bảo mật TLS',
               'Dịch vụ AI',
-              'Phụ thuộc bên ngoài',
+              'Dịch vụ bên ngoài có liên quan',
             ].map((check) => (
               <div key={check} className="migration-check">
                 <input type="checkbox" id={`check-${check}`} />
@@ -234,18 +234,18 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[3].hint}</p>
           <form className="form" onSubmit={(e) => { e.preventDefault(); void updateStep(3, 'ok', { notes: planNotes }); }}>
             <label>
-              Ghi chú kế hoạch (thành phần chuyển, cần cấu hình lại, không tương thích, secrets, bước phê duyệt)
+              Ghi chú kế hoạch (thành phần chuyển, cần cấu hình lại, không tương thích, thông tin bí mật, bước phê duyệt)
               <textarea value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} rows={6} required />
             </label>
             <div className="migration-actions" style={{ marginTop: 12 }}>
               <button className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
-              <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Backup & Dry Run'}</button>
+              <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Sao lưu & Chạy thử'}</button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Bước 4: Backup và Dry Run */}
+      {/* Bước 4: Sao lưu và chạy thử */}
       {currentStep === 4 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[4].title}</h3>
@@ -256,7 +256,7 @@ export function SuperAdminMigration() {
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
-          <p className="muted small" style={{ marginTop: 8 }}>⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra tenant isolation trước khi tiếp tục.</p>
+          <p className="muted small" style={{ marginTop: 8 }}>⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra tách biệt dữ liệu giữa các nhà xe trước khi tiếp tục.</p>
         </div>
       )}
 
@@ -281,39 +281,39 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[6].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(6, 'ok', { tested: 'passed' })}>
-              Kiểm thử passed → Cutover
+              Kiểm thử đạt → Chuyển vận hành
             </button>
             <button className="btn" onClick={() => setCurrentStep(5)}>Trở lại</button>
           </div>
         </div>
       )}
 
-      {/* Bước 7: Cutover */}
+      {/* Bước 7: Chuyển vận hành */}
       {currentStep === 7 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[7].title}</h3>
           <p className="muted small">{STEPS[7].hint}</p>
-          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (split-brain).</p>
+          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (xung đột do hai máy chủ cùng ghi dữ liệu).</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
-              Tôi đã phê duyệt → Cutover
+              Tôi đã phê duyệt → Chuyển vận hành
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
-            <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang Rollback</button>
+            <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang Khôi phục</button>
           </div>
         </div>
       )}
 
-      {/* Bước 8: Rollback */}
+      {/* Bước 8: Khôi phục */}
       {currentStep === 8 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[8].title}</h3>
           <p className="muted small">{STEPS[8].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
-              Xác nhận Rollback về nguồn
+              Xác nhận Khôi phục về nguồn
             </button>
-            <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại Cutover</button>
+            <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại Chuyển vận hành</button>
           </div>
         </div>
       )}
@@ -321,9 +321,9 @@ export function SuperAdminMigration() {
       {/* Chi tiết job + các bước */}
       {job && (
         <div className="migration-job-detail">
-          <h3>Chi tiết job di dời</h3>
+          <h3>Chi tiết kế hoạch chuyển đổi</h3>
           <div className="migration-job-meta">
-            <span><b>Job ID:</b> {job.id}</span>
+            <span><b>Mã kế hoạch:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
             <span><b>Trạng thái:</b> {job.status}</span>
           </div>
@@ -352,8 +352,8 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${t.status})`).join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tenant khác</button>
+              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${t.status})`).join(', ')}
+              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (

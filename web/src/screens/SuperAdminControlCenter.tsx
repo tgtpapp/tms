@@ -33,7 +33,7 @@ export function SuperAdminControlCenter() {
       <header className="topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <b style={{ fontSize: '1.1rem' }}>{config.appName}</b>
-          <span className="muted" style={{ fontSize: '0.85rem', marginLeft: 6 }}>› Super Admin</span>
+          <span className="muted" style={{ fontSize: '0.85rem', marginLeft: 6 }}>› Quản trị hệ thống</span>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
           <button className="btn" onClick={() => setPhoneLink(true)}>Liên kết số điện thoại</button>
@@ -60,7 +60,7 @@ export function SuperAdminControlCenter() {
           })}
           <div className="super-admin-divider"></div>
           <div className="super-admin-caption">
-            Cấp nền.platform · {config.appEnv}
+            Quản trị cấp nền tảng · {config.appEnv}
           </div>
         </nav>
         <main className="super-admin-content">

@@ -100,7 +100,7 @@ export function SuperAdminInfrastructure() {
         <h2>Quản lý hạ tầng</h2>
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bib mật chỉ được gửi qua máy chủ, không đọt trực tiếp từ trình duyệt.</p>
+      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Phiên bản này chỉ lưu thông tin cấu hình không bí mật; chưa bật nhập hoặc lưu API token / service-role key.</p>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
@@ -197,7 +197,7 @@ export function SuperAdminInfrastructure() {
             Cấu hình (JSON, không bí mật)
             <textarea value={addForm.config} onChange={setField('config')} rows={3} placeholder="{}" />
           </label>
-          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp.</p>
+          <p className="muted small">Không nhập API token hoặc service-role key tại đây. Tích hợp Vault/KMS sẽ được thực hiện riêng trước khi bật chức năng lưu bí mật.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

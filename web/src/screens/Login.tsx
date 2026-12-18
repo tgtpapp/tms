@@ -151,7 +151,7 @@ export function LoginReport({ code, askCode, phone, onClose }: { code: string; a
 }
 
 /** Đăng nhập máy tính bằng mã QR (như Zalo PC): quét bằng camera điện thoại đang đăng nhập app, bấm Đồng ý */
-function QrLogin({ onBack, note }: { onBack: () => void; note?: string }) {
+export function QrLogin({ onBack, note }: { onBack: () => void; note?: string }) {
   const [code, setCode] = useState<{ id: string; secret: string } | null>(null);
   const [img, setImg] = useState('');
   const [state, setState] = useState<'cho' | 'het_han' | 'tu_choi' | 'dang_vao' | 'loi'>('cho');

@@ -5,7 +5,7 @@
  */
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra } from '../lib/superAdmin';
+import { invokeMigration } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
@@ -40,12 +40,13 @@ export function SuperAdminMigration() {
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
 
-  const loadJob = useCallback(async () => {
-    if (!job) return;
+  const loadJob = useCallback(async (jobId?: string) => {
+    const targetJobId = jobId ?? job?.id;
+    if (!targetJobId) return;
     const [s, t, a] = await Promise.all([
-      invokeInfra<any[]>({ action: 'get_steps', job_id: job.id }),
-      invokeInfra<any[]>({ action: 'get_tenants', job_id: job.id }),
-      invokeInfra<any[]>({ action: 'get_assets', job_id: job.id }),
+      invokeMigration<any[]>({ action: 'get_steps', job_id: targetJobId }),
+      invokeMigration<any[]>({ action: 'get_tenants', job_id: targetJobId }),
+      invokeMigration<any[]>({ action: 'get_assets', job_id: targetJobId }),
     ]);
     setSteps(s);
     setTenants(t);
@@ -56,7 +57,7 @@ export function SuperAdminMigration() {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await invokeInfra<{ job_id: string }>({
+      const res = await invokeMigration<{ job_id: string }>({
         action: 'create_job',
         scope: form1.scope,
         source_ref: form1.source_ref.trim() || null,
@@ -65,7 +66,7 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
-      await loadJob();
+      await loadJob(newJob.id);
       setCurrentStep(2);
       toast('ok', `Đã tạo job di dời (${SCOPES[form1.scope]})`);
     } catch (e2) {
@@ -79,7 +80,7 @@ export function SuperAdminMigration() {
     if (!job) return;
     setBusy(true);
     try {
-      await invokeInfra<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
+      await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
       toast(status === 'ok' ? 'ok' : 'error', `Bước ${stepNumber}: ${status}`);
     } catch (e2) {
@@ -92,7 +93,7 @@ export function SuperAdminMigration() {
   const addTenant = useCallback(async (tenantId: string) => {
     if (!job || !tenantId.trim()) return;
     try {
-      await invokeInfra<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
+      await invokeMigration<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
       await loadJob();
       toast('ok', 'Đã thêm tenant vào phạm vi di dời');
     } catch (e2) {

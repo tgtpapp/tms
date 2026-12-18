@@ -16,7 +16,6 @@ function cacheVersion(build: string): Plugin {
         .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta name="tms-build" content="${build}" />`);
     },
     writeBundle(opts) {
-      // public/sw.js được chép vào thư mục build trước bước này: đóng dấu mã bản build vào đó
       const dir = opts.dir ?? 'dist';
       const file = join(dir, 'sw.js');
       if (!existsSync(file)) return;
@@ -27,9 +26,9 @@ function cacheVersion(build: string): Plugin {
   };
 }
 
-/** Tệp cài app (PWA): tên app lấy từ cấu hình VITE_APP_NAME; nhận ảnh chia sẻ từ Zalo / thư viện ảnh (share_target). */
+/** Tệp cài app (PWA). */
 function manifest(name: string): Plugin {
-  const short = name.replace(/^\s*nhà\s*xe\s+/i, '').trim() || name;
+  const short = name.replace(/^\\s*nhà\\s*xe\\s+/i, '').trim() || name;
   const body = JSON.stringify({
     name, short_name: short, id: '/', start_url: '/', scope: '/', display: 'standalone', lang: 'vi',
     background_color: '#13508a', theme_color: '#13508a',
@@ -47,22 +46,14 @@ function manifest(name: string): Plugin {
   };
 }
 
-/** Chính sách bảo mật nội dung (CSP) + header bảo mật: chỉ chạy mã của chính app, chỉ kết nối tới máy chủ Supabase của cấu hình,
- *  không cho trang khác nhúng app (chống lừa bấm), không đoán kiểu tệp. Địa chỉ máy chủ lấy từ VITE_SUPABASE_URL (không viết cứng). */
-// Worker tạo ảnh nền AI cho infographic (gọi thẳng từ trình duyệt nên phải cho phép kết nối)
+/** Chính sách bảo mật nội dung (CSP) + header bảo mật. */
 const AI_WORKER = 'https://ai-banner.tgtp-app.workers.dev';
 function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Plugin {
   let sb = '', geo = '', tiles = '';
-  try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
-  // Dịch vụ tra tọa độ điểm dừng (VITE_GEOCODE_URL): trình duyệt gọi thẳng nên phải cho phép kết nối, nếu không CSP chặn mất
-  try { if (geocodeUrl) geo = new URL(geocodeUrl).origin; } catch { /* sai dạng: không mở */ }
-  // Ảnh nền bản đồ (VITE_MAP_TILES) cho màn Vị trí xe + các nguồn dự phòng trong LiveMap.tsx
-  // (nguồn chính bị chặn thì app tự đổi nguồn; CSP phải mở sẵn cả 3, nếu không ảnh dự phòng vẫn bị chặn)
+  try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình */ }
+  try { if (geocodeUrl) geo = new URL(geocodeUrl).origin; } catch { /* sai dạng */ }
   const TILE_HOSTS = ['https://basemaps.cartocdn.com', 'https://tile.openstreetmap.de'];
   try { if (mapTiles) tiles = [new URL(mapTiles.replace(/[{}]/g, '')).origin, ...TILE_HOSTS].join(' '); } catch { tiles = TILE_HOSTS.join(' '); }
-  // fonts.googleapis.com / fonts.gstatic.com: font chữ tự chọn trong Giao diện của tôi (Google Fonts)
-  // generativelanguage.googleapis.com (+ wss): WebSocket phiên Gemini Live của Trợ lý AI Đa phương thức
-  // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles}`.trimEnd(),
@@ -99,15 +90,14 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   };
 }
 
-/** Khi build cho Cloudflare project tmsadmin, chỉ đóng gói admin.html + admin.tsx thành index.html.
- *  Không import App.tsx/main.tsx nên bundle quản trị không chứa bootstrap hoặc màn đăng nhập tenant. */
+/** Chuyển trang admin.html thành index.html cho Cloudflare Pages. */
 function standaloneAdminEntry(): Plugin {
   return {
     name: 'standalone-super-admin-entry',
     apply: 'build',
     generateBundle(_options, bundle) {
       const page = bundle['admin.html'];
-      if (!page || page.type !== 'asset') throw new Error('Build Super Admin không tạo được admin.html');
+      if (!page || page.type !== 'asset') throw new Error('Build Super Admin không tạo được admin.html — kiểm tra build.rollupOptions.input');
       page.fileName = 'index.html';
       bundle['index.html'] = page;
       delete bundle['admin.html'];
@@ -116,18 +106,23 @@ function standaloneAdminEntry(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
+  const isAdminBuild = process.env.TMS_BUILD_TARGET === 'super-admin';
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
     plugins: [
       react(),
-      ...(process.env.TMS_BUILD_TARGET === 'super-admin' ? [standaloneAdminEntry()] : [manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS')]),
+      ...(isAdminBuild ? [standaloneAdminEntry()] : [manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS')]),
       security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''),
       cacheVersion(BUILD_ID),
     ],
     build: {
       outDir: 'dist',
       sourcemap: true,
+      // Vite mặc định chỉ build index.html. Phải chỉ rõ admin.html cho cổng Super Admin độc lập.
+      rollupOptions: {
+        input: join(process.cwd(), isAdminBuild ? 'admin.html' : 'index.html'),
+      },
     },
   };
 });

@@ -106,7 +106,7 @@ insert into app.infrastructure_categories (code, name, description) values
   ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
 
 -- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có)
-do $
+do $trigger$
 begin
   if not exists (
     select 1 from pg_catalog.pg_trigger
@@ -148,7 +148,7 @@ begin
       for each row execute function app.touch_updated_at();
   end if;
 end;
-$;
+$trigger$;
 
 -- Hàm RPC: liệt kê hạ tầng (chỉ Super Admin)
 create function app.infrastructure_list()

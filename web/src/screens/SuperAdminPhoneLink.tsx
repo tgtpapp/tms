@@ -3,7 +3,7 @@ import { Modal } from '../components/Modal';
 import { supabase } from '../lib/supabase';
 
 export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
-  const [phone, setPhone] = useState('+84937745254');
+  const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [sent, setSent] = useState(false);
   const [done, setDone] = useState(false);

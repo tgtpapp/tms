@@ -48,8 +48,8 @@ select throws_ok(
   '22023', null, 'Không cho lưu mật khẩu lồng trong cấu hình nhà cung cấp'
 );
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok($$ select * from public.platform_tenants() $, '42501', null, 'Chủ nhà xe không gọi được');
-select throws_ok($$ select * from public.platform_infrastructure_list() $, '42501', null, 'Tài khoản nhà xe không xem được hạ tầng nền tảng');
+select throws_ok($$ select * from public.platform_tenants() $$, '42501', null, 'Chủ nhà xe không gọi được');
+select throws_ok($$ select * from public.platform_infrastructure_list() $$, '42501', null, 'Tài khoản nhà xe không xem được hạ tầng nền tảng');
 select throws_ok(
   $$ select public.platform_migration_add_tenant(null, 'nha-xe-a') $$,
   '42501', null, 'Tài khoản nhà xe không sửa được phạm vi chuyển đổi'

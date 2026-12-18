@@ -96,11 +96,20 @@ function standaloneAdminEntry(): Plugin {
     name: 'standalone-super-admin-entry',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const page = bundle['admin.html'];
-      if (!page || page.type !== 'asset') throw new Error('Build Super Admin không tạo được admin.html — kiểm tra build.rollupOptions.input');
+      // Vite/Rollup có thể dùng fileName làm key hoặc key nội bộ khác; tìm theo fileName.
+      const pageEntry = Object.entries(bundle).find(([, item]) =>
+        item.type === 'asset' && item.fileName.endsWith('admin.html')
+      );
+      if (!pageEntry) {
+        const htmlFiles = Object.values(bundle)
+          .filter((item) => item.type === 'asset' && item.fileName.endsWith('.html'))
+          .map((item) => item.fileName);
+        throw new Error(`Build Super Admin thiếu admin.html. HTML được tạo: ${htmlFiles.join(', ') || '(không có)'}`);
+      }
+      const [bundleKey, page] = pageEntry;
       page.fileName = 'index.html';
       bundle['index.html'] = page;
-      delete bundle['admin.html'];
+      if (bundleKey !== 'index.html') delete bundle[bundleKey];
     },
   };
 }

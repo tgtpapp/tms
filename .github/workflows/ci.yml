@@ -433,7 +433,7 @@ jobs:
                   names.add(key)
               for key, value in defaults.items():
                   if key not in names:
-                      out.write(f'{key}={value}\\n')
+                      out.write(f'{key}={value}\n')
           missing = required - names
           if missing:
               raise SystemExit('Thiếu biến môi trường bắt buộc trên tmsadmin: ' + ', '.join(sorted(missing)))

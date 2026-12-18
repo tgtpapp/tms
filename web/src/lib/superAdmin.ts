@@ -92,6 +92,16 @@ export async function invokeInfra<T = unknown>(body: Record<string, unknown>): P
   return data as T;
 }
 
+/** Gọi Edge Function riêng của Trung tâm di dời server. */
+export async function invokeMigration<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-migration', { body });
+  if (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(String(error));
+  }
+  return data as T;
+}
+
 /** Tạo chủ nhà xe cho một nhà xe chưa có chủ (gắn vào Edge Function admin-users hiện có). */
 export async function createTenantOwner({
   tenantId,

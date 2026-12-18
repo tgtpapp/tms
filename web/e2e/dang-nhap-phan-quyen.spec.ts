@@ -1224,9 +1224,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
-  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
-  await page.getByRole('listbox', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
-  await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
+  await page.getByRole('button', { name: 'Lái xe', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Chọn lái xe' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
+  await expect(page.locator('.multi-chips[aria-label="Lái xe đã chọn"]')).toContainText('Nguyễn Văn Tài');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();

@@ -9,6 +9,7 @@ import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
 import { SuperAdminMigration } from './SuperAdminMigration';
+import { SuperAdminPhoneLink } from './SuperAdminPhoneLink';
 
 type Tab = 'overview' | 'tenants' | 'infrastructure' | 'migration';
 
@@ -21,6 +22,7 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
 
 export function SuperAdminControlCenter() {
   const [tab, setTab] = useState<Tab>('overview');
+  const [phoneLink, setPhoneLink] = useState(false);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -34,9 +36,11 @@ export function SuperAdminControlCenter() {
           <span className="muted" style={{ fontSize: '0.85rem', marginLeft: 6 }}>› Super Admin</span>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button className="btn" onClick={() => setPhoneLink(true)}>Liên kết số điện thoại</button>
           <button className="btn link" onClick={() => void signOut()}>Đăng xuất</button>
         </div>
       </header>
+      {phoneLink && <SuperAdminPhoneLink onClose={() => setPhoneLink(false)} />}
       <div className="super-admin-body">
         <nav className="super-admin-sidebar">
           <div className="super-admin-brand">{config.appName}</div>

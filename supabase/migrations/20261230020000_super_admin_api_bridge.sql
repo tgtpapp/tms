@@ -234,7 +234,20 @@ begin
 end;
 $$;
 
-revoke execute on all functions in schema public from public, anon;
+revoke execute on function public.platform_infrastructure_list() from public, anon;
+revoke execute on function public.platform_infrastructure_create_provider(uuid,text,text,text,text,jsonb) from public, anon;
+revoke execute on function public.platform_infrastructure_update_provider(uuid,text,text,jsonb,boolean) from public, anon;
+revoke execute on function public.platform_infrastructure_delete_provider(uuid) from public, anon;
+revoke execute on function public.platform_infrastructure_get_component(uuid) from public, anon;
+revoke execute on function public.platform_infrastructure_record_health(uuid,text,integer,text) from public, anon;
+revoke execute on function public.platform_migration_create_job(text,text,text,jsonb) from public, anon;
+revoke execute on function public.platform_migration_list_jobs() from public, anon;
+revoke execute on function public.platform_migration_get_steps(uuid) from public, anon;
+revoke execute on function public.platform_migration_get_tenants(uuid) from public, anon;
+revoke execute on function public.platform_migration_get_assets(uuid) from public, anon;
+revoke execute on function public.platform_migration_update_step(uuid,integer,text,jsonb,text) from public, anon;
+revoke execute on function public.platform_migration_add_tenant(uuid,uuid) from public, anon;
+revoke execute on function public.platform_migration_add_asset(uuid,text,text) from public, anon;
 grant execute on function public.platform_infrastructure_list() to authenticated;
 grant execute on function public.platform_infrastructure_create_provider(uuid,text,text,text,text,jsonb) to authenticated;
 grant execute on function public.platform_infrastructure_update_provider(uuid,text,text,jsonb,boolean) to authenticated;

@@ -116,7 +116,7 @@ export function SuperAdminMigration() {
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
       await loadJob(newJob.id);
-      setCurrentStep(2);
+      setCurrentStep(1);
       toast('ok', `Đã tạo kế hoạch chuyển đổi (${SCOPES[form1.scope]})`);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));

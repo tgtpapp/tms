@@ -9,12 +9,12 @@ import { invokeMigration } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và tương thích' },
-  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, thư viện phụ thuộc, biến môi trường, phiên bản cơ sở dữ liệu, tiện ích mở rộng, cấu trúc dữ liệu, RLS/policies, xác thực, kho lưu trữ, Chức năng Edge, Worker, lịch chạy tự động, webhook, tên miền, TLS, AI, phụ thuộc bên ngoài' },
+  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, thư viện phụ thuộc, biến môi trường, phiên bản cơ sở dữ liệu, tiện ích mở rộng, cấu trúc dữ liệu, chính sách RLS, xác thực, kho lưu trữ, Chức năng Edge, tác vụ Worker, lịch chạy tự động, Webhook, tên miền, TLS, AI và các phụ thuộc bên ngoài' },
   3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, thông tin bí mật cần cung cấp, bước cần phê duyệt' },
   4: { title: 'Sao lưu và chạy thử', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tách biệt dữ liệu giữa các nhà xe, không ghi đè nguồn' },
-  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và các kết nối dịch vụ, hỗ trợ đồng bộ dữ liệu tăng dần nếu có' },
+  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, cơ sở dữ liệu, kho lưu trữ và tệp; cấu hình xác thực, dịch vụ phụ trợ, AI và các kết nối dịch vụ; hỗ trợ đồng bộ dữ liệu tăng dần nếu có' },
   6: { title: 'Kiểm thử máy chủ mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu nhà xe, API, AI, tải lên/tải xuống, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, kiểm tra tình trạng hệ thống' },
-  7: { title: 'Chuyển vận hành', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh xung đột do hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
+  7: { title: 'Chuyển vận hành', hint: 'Chuyển lưu lượng sang máy chủ mới (chỉ khi chủ sở hữu phê duyệt), tránh xung đột do hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu cuối cùng và theo dõi sau chuyển đổi' },
   8: { title: 'Khôi phục', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
 
@@ -25,6 +25,17 @@ const MIGRATION_STATUS_LABELS: Record<string, string> = {
   in_progress: 'Đang thực hiện',
   ok: 'Đã hoàn tất',
   completed: 'Đã hoàn tất',
+  checking: 'Đang kiểm tra',
+  planned: 'Đã lập kế hoạch',
+  backing_up: 'Đang sao lưu',
+  dry_run: 'Đang chạy thử',
+  migrating: 'Đang chuyển đổi',
+  testing: 'Đang kiểm thử',
+  cutover: 'Đang chuyển vận hành',
+  done: 'Đã hoàn tất',
+  rolled_back: 'Đã khôi phục',
+  migrated: 'Đã chuyển đổi',
+  verified: 'Đã xác minh',
   failed: 'Thất bại',
   error: 'Có lỗi',
   skipped: 'Đã bỏ qua',
@@ -32,6 +43,27 @@ const MIGRATION_STATUS_LABELS: Record<string, string> = {
 
 function migrationStatusLabel(status: string): string {
   return MIGRATION_STATUS_LABELS[status] ?? 'Chưa xác định';
+}
+
+const ASSET_TYPE_LABELS: Record<string, string> = {
+  database: 'Cơ sở dữ liệu',
+  storage: 'Kho lưu trữ',
+  domain: 'Tên miền',
+  tls: 'Chứng chỉ bảo mật TLS',
+  auth: 'Xác thực',
+  edge_function: 'Chức năng Edge',
+  worker: 'Tác vụ Worker',
+  cron: 'Lịch chạy tự động',
+  webhook: 'Webhook',
+  frontend_build: 'Bản dựng giao diện',
+};
+
+function assetTypeLabel(value: string): string {
+  return ASSET_TYPE_LABELS[value] ?? 'Thành phần khác';
+}
+
+function tenantStatusLabel(value: string): string {
+  return MIGRATION_STATUS_LABELS[value] ?? 'Chưa xác định';
 }
 
 const SCOPES: Record<string, string> = {
@@ -55,6 +87,7 @@ export function SuperAdminMigration() {
 
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
+  const [tenantInput, setTenantInput] = useState('');
 
   const loadJob = useCallback(async (jobId?: string) => {
     const targetJobId = jobId ?? job?.id;
@@ -98,13 +131,14 @@ export function SuperAdminMigration() {
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'ok' ? 'ok' : 'error', `Bước ${stepNumber}: ${status}`);
+      if (status === 'ok' && stepNumber === currentStep && stepNumber < 8) setCurrentStep(stepNumber + 1);
+      toast(status === 'ok' ? 'ok' : 'error', `Bước ${stepNumber}: ${migrationStatusLabel(status)}`);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
       setBusy(false);
     }
-  }, [job, loadJob]);
+  }, [job, loadJob, currentStep]);
 
   const addTenant = useCallback(async (tenantId: string) => {
     if (!job || !tenantId.trim()) return;
@@ -118,11 +152,11 @@ export function SuperAdminMigration() {
   }, [job, loadJob]);
 
   const handleAddTenant = useCallback(() => {
-    if (form1.source_ref.trim()) {
-      void addTenant(form1.source_ref.trim());
-      setForm1({ ...form1, source_ref: '' });
+    if (tenantInput.trim()) {
+      void addTenant(tenantInput.trim());
+      setTenantInput('');
     }
-  }, [form1.source_ref, addTenant]);
+  }, [tenantInput, addTenant]);
 
   const setField = (k: keyof typeof form1) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm1({ ...form1, [k]: e.target.value });
@@ -178,7 +212,7 @@ export function SuperAdminMigration() {
               <div style={{ marginTop: 8 }}>
                 <label style={{ display: 'block', marginBottom: 4 }}>Chọn nhà xe (thêm theo mã nhà xe)</label>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Mã nhà xe" style={{ flex: 1 }} />
+                  <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="Mã nhà xe" style={{ flex: 1 }} />
                   <button className="btn small" type="button" onClick={handleAddTenant}>
                     Thêm nhà xe
                   </button>
@@ -221,7 +255,7 @@ export function SuperAdminMigration() {
               'Cấu trúc dữ liệu và chính sách RLS',
               'Xác thực (Supabase Auth, …)',
               'Kho lưu trữ và tệp',
-              'Edge Functions',
+              'Chức năng Edge',
               'Tác vụ nền và lịch chạy tự động',
               'Webhook và kết nối dịch vụ',
               'Tên miền và chứng chỉ bảo mật TLS',
@@ -368,13 +402,13 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${t.status})`).join(', ')}
+              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${tenantStatusLabel(t.status)})`).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => `${a.asset_name} (${a.asset_type}) - ${a.status}`).join(', ')}
+              <b>Thành phần hạ tầng:</b> {assets.map((a) => `${a.asset_name} (${assetTypeLabel(a.asset_type)}) - ${migrationStatusLabel(a.status)}`).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}

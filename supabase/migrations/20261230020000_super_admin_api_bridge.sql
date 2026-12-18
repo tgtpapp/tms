@@ -14,7 +14,7 @@ returns table (
 )
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -42,7 +42,7 @@ returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   insert into app.infrastructure_providers
@@ -65,7 +65,7 @@ create or replace function public.platform_infrastructure_update_provider(
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   update app.infrastructure_providers
@@ -82,7 +82,7 @@ create or replace function public.platform_infrastructure_delete_provider(p_prov
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   delete from app.infrastructure_providers where id = p_provider_id;
@@ -94,7 +94,7 @@ create or replace function public.platform_infrastructure_get_component(p_compon
 returns table (id uuid, name text, component_type text, endpoint text, provider_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -109,7 +109,7 @@ create or replace function public.platform_infrastructure_record_health(
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   if p_status not in ('ok', 'degraded', 'down') or coalesce(p_latency_ms, -1) < 0 then
@@ -131,7 +131,7 @@ create or replace function public.platform_migration_create_job(
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return app.migration_create_job(p_scope, p_source_ref, p_dest_ref, coalesce(p_config, '{}'::jsonb));
@@ -146,7 +146,7 @@ returns table (
 )
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -160,7 +160,7 @@ create or replace function public.platform_migration_get_steps(p_job_id uuid)
 returns table (step_number integer, step_name text, status text, detail jsonb, error_message text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -173,7 +173,7 @@ create or replace function public.platform_migration_get_tenants(p_job_id uuid)
 returns table (id uuid, tenant_id uuid, status text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -185,7 +185,7 @@ create or replace function public.platform_migration_get_assets(p_job_id uuid)
 returns table (id uuid, asset_type text, asset_name text, status text, detail jsonb)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
@@ -201,7 +201,7 @@ create or replace function public.platform_migration_update_step(
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   perform app.migration_update_step(p_job_id, p_step_number, p_status, coalesce(p_detail, '{}'::jsonb), p_error_message);
@@ -212,7 +212,7 @@ create or replace function public.platform_migration_add_tenant(p_job_id uuid, p
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   insert into app.migration_job_tenants(job_id, tenant_id, status)
@@ -226,7 +226,7 @@ create or replace function public.platform_migration_add_asset(
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then
+  if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   insert into app.migration_job_assets(job_id, asset_type, asset_name, status)

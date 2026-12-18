@@ -18,6 +18,22 @@ const STEPS: Record<number, { title: string; hint: string }> = {
   8: { title: 'Khôi phục', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
 
+const MIGRATION_STATUS_LABELS: Record<string, string> = {
+  draft: 'Bản nháp',
+  pending: 'Đang chờ',
+  running: 'Đang thực hiện',
+  in_progress: 'Đang thực hiện',
+  ok: 'Đã hoàn tất',
+  completed: 'Đã hoàn tất',
+  failed: 'Thất bại',
+  error: 'Có lỗi',
+  skipped: 'Đã bỏ qua',
+};
+
+function migrationStatusLabel(status: string): string {
+  return MIGRATION_STATUS_LABELS[status] ?? 'Chưa xác định';
+}
+
 const SCOPES: Record<string, string> = {
   frontend: 'Chỉ Frontend',
   frontend_backend: 'Frontend và Backend',
@@ -325,7 +341,7 @@ export function SuperAdminMigration() {
           <div className="migration-job-meta">
             <span><b>Mã kế hoạch:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
-            <span><b>Trạng thái:</b> {job.status}</span>
+            <span><b>Trạng thái:</b> {migrationStatusLabel(job.status)}</span>
           </div>
           <h4>Các bước</h4>
           <ul className="list">

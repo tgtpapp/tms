@@ -154,7 +154,7 @@ tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều h
 
 // 4f. Lệnh AI đọc chỉ dùng hàng đợi chung, trả snapshot và tuyệt đối không gọi RPC nhập lịch
 s = await q.signIn('thinh-phat', '0901234567', 'dung');
-store.aiReadRealtimeEnabled = true;
+store.aiReadEnabled = true;
 store.__pending = true; store.__kind = 'ai_read_vexere'; store.__hint = 'vexere ngay:' + TODAY_ISO;
 patches.length = 0; rpcs.length = 0;
 await q.tick();
@@ -165,7 +165,7 @@ assert.equal(aiResult.body.result.all_routes_verified, true);
 assert.equal(rpcs.length, 0, 'AI đọc tuyệt đối không gọi RPC nghiệp vụ');
 assert.ok(!patches.some((p) => p.body.result?.moi !== undefined), 'AI không trả kết quả nhập chuyến');
 store.__kind = 'doc_lich_tab'; store.__hint = null; store.__pending = false;
-delete store.aiReadRealtimeEnabled;
+delete store.aiReadEnabled;
 ok('AI đọc qua hàng đợi chung: trả snapshot, không gọi RPC / import');
 
 // 5. Máy khác đã giành lệnh: không đọc, không nhập

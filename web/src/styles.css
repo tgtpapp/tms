@@ -4903,6 +4903,17 @@ table td.actions { display: table-cell; vertical-align: middle; }
 .super-stat-sub.warn { color: #b45309; }
 .super-updated { margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
 
+/* ===== Super Admin: Quản lý hạ tầng (cây category → provider → component) ===== */
+.infra-status { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+.infra-status.ok { background: #dcfce7; color: #166534; }
+.infra-status.warn { background: #fef3c7; color: #92400e; }
+.infra-status.err { background: #fee2e2; color: #991b1b; }
+.infra-status.muted { background: #e2e8f0; color: #475569; }
+.infra-category > .item-head { background: #f8fafc; font-weight: 700; }
+.infra-provider > .item-head { background: #f1f5f9; border-left: 3px solid var(--primary); padding-left: 14px; }
+.infra-component > .item-head { padding-left: 30px; font-size: 0.92rem; }
+.infra-component .actions { gap: 8px; }
+
 /* Mobile: sidebar thu hẹp / ăn vào dưới (đơn giản hóa: stack dọc) */
 @media (max-width: 900px) {
   .super-admin-body { flex-direction: column; }

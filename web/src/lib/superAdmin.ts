@@ -21,28 +21,43 @@ export interface PlatformHealth {
   updated_at: string | null;
 }
 
+export interface InfraRow {
+  id: string;
+  category_id: string;
+  category_code: string;
+  category_name: string;
+  provider_id: string | null;
+  provider_name: string | null;
+  provider_display_name: string | null;
+  adapter_type: string | null;
+  component_id: string | null;
+  component_name: string | null;
+  component_type: string | null;
+  status: string | null;
+  endpoint: string | null;
+  last_checked: string | null;
+}
+
+export interface InfraHealthResult {
+  status: 'ok' | 'degraded' | 'down';
+  latency_ms: number;
+  message: string;
+}
+
 /** Danh sách tất cả nhà xe (chỉ Super Admin). */
 export async function listTenants(): Promise<TenantRow[]> {
   return rpc<TenantRow[]>('platform_tenants');
 }
 
-/** Thay đổi trạng thái nhà xe (active / suspended). Chỉ Super Admin. */
-export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended'): Promise<void> {
-  // Dùng service_role qua Edge Function nếu có; hiện tại supabase.auth có thể gọi trực tiếp
-  // vì RLS cho phép platform admin update tenants qua policy? tenants không có policy update cho platform admin.
-  // Thêm RPC mới trong migration kế tiếp. Hiện nay ném lỗi rõ ràng để người dùng biết cần bổ sung DB.
-  const { error } = await supabase
-    .from('tenants')
-    .update({ status })
-    .eq('id', tenantId);
-  if (error) throw new Error(errMsg(error));
+/** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */
+export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended' | 'pending'): Promise<void> {
+  await rpc<void>('set_tenant_status', { p_tenant_id: tenantId, p_status: status });
 }
 
 /** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
 export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
   if (error) {
-    // Nếu Edge Function chưa triển khai, trả về trạng thái không xác định từ cấu hình frontend.
     return unknownHealth();
   }
   return data as PlatformHealth;
@@ -60,6 +75,21 @@ function unknownHealth(): PlatformHealth {
     hosting: 'degraded',
     updated_at: now,
   };
+}
+
+/** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
+export async function listInfrastructure(): Promise<InfraRow[]> {
+  return rpc<InfraRow[]>('infrastructure_list');
+}
+
+/** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */
+export async function invokeInfra<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-infrastructure', { body });
+  if (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(String(error));
+  }
+  return data as T;
 }
 
 /** Tạo chủ nhà xe cho một nhà xe chưa có chủ (gắn vào Edge Function admin-users hiện có). */

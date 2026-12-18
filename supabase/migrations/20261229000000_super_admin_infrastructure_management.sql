@@ -106,14 +106,49 @@ insert into app.infrastructure_categories (code, name, description) values
   ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
 
 -- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có)
-do $$
+do $
 begin
-  execute format('create trigger if not exists infra_categories_touch before update on app.infrastructure_categories for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_providers_touch before update on app.infrastructure_providers for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_components_touch before update on app.infrastructure_components for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_credentials_touch before update on app.provider_credentials for each row execute function app.touch_updated_at()');
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_categories_touch'
+      and tgrelid = 'app.infrastructure_categories'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_categories_touch before update on app.infrastructure_categories
+      for each row execute function app.touch_updated_at();
+  end if;
+
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_providers_touch'
+      and tgrelid = 'app.infrastructure_providers'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_providers_touch before update on app.infrastructure_providers
+      for each row execute function app.touch_updated_at();
+  end if;
+
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_components_touch'
+      and tgrelid = 'app.infrastructure_components'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_components_touch before update on app.infrastructure_components
+      for each row execute function app.touch_updated_at();
+  end if;
+
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_credentials_touch'
+      and tgrelid = 'app.provider_credentials'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_credentials_touch before update on app.provider_credentials
+      for each row execute function app.touch_updated_at();
+  end if;
 end;
-$$;
+$;
 
 -- Hàm RPC: liệt kê hạ tầng (chỉ Super Admin)
 create function app.infrastructure_list()

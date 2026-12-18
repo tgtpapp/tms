@@ -2,6 +2,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
+create temporary table test_platform_migration_job (id uuid);
+grant insert, select on test_platform_migration_job to authenticated;
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'p@test.local'), ('00000000-0000-0000-0000-0000000000b1', 'ua@test.local');
 set local role authenticated;
@@ -22,13 +24,13 @@ select lives_ok(
 );
 select lives_ok(
   $ select public.platform_migration_add_tenant(
-    (select id from app.migration_jobs order by created_at desc limit 1), 'nha-xe-a'
+    (select id from test_platform_migration_job), 'nha-xe-a'
   ) $,
   'Super Admin thêm nhà xe theo mã vào phạm vi kế hoạch'
 );
 select is(
   (select count(*)::int from public.platform_migration_get_tenants(
-    (select id from app.migration_jobs order by created_at desc limit 1)
+    (select id from test_platform_migration_job)
   )),
   1,
   'Kế hoạch ghi nhận đúng một nhà xe được chọn'

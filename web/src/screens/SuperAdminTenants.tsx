@@ -14,7 +14,7 @@ function badge(status: string) {
     suspended: 'Tạm ngưng',
     pending: 'Chờ kích hoạt',
   };
-  return map[status] ?? status;
+  return map[status] ?? 'Chưa xác định';
 }
 
 export function SuperAdminTenants() {

@@ -43,8 +43,10 @@ function SuperAdminRoot() {
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) { apply('login'); return; }
-      const ctx = await loadAccountContext();
-      if (!ctx.is_platform_admin) {
+      // Cổng Super Admin luôn xác minh trực tiếp với DB; tuyệt đối không dùng bản sao offline của quyền quản trị.
+      const { data: account, error: accountError } = await supabase.rpc('my_account_context').single();
+      if (accountError) throw new Error(accountError.message);
+      if ((account as AccountContext | null)?.is_platform_admin !== true) {
         setNotice('Tài khoản này không có quyền Super Admin. Hãy đăng nhập bằng tài khoản quản trị nền tảng.');
         await supabase.auth.signOut({ scope: 'local' });
         apply('login');

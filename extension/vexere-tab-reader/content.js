@@ -490,7 +490,8 @@
     }
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    return { text: text.slice(0, 200000), rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };
+    const tablesText = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).map(tableText).filter(Boolean).join('\\n\\n');
+    return { text: text.slice(0, 200000), tablesText, rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };
   }
 
   const paginationDisabled = (el) => {
@@ -564,6 +565,7 @@
     let snapshot = readPage();
     if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
     const chunks = [snapshot.text];
+    const tableChunks = [snapshot.tablesText];
     let tables = snapshot.tables;
     let pagesRead = 1;
     let paginationDetected = false;
@@ -589,12 +591,14 @@
           if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
           snapshot = after;
           chunks[0] = snapshot.text;
+          tableChunks[0] = snapshot.tablesText;
           tables = snapshot.tables;
           break;
         }
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks[0] = snapshot.text;
+        tableChunks[0] = snapshot.tablesText;
         tables = snapshot.tables;
         pagesRead++;
       } else if (state.current !== null && state.total !== null && state.current < state.total) {
@@ -608,6 +612,7 @@
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks.push(snapshot.text);
+        tableChunks.push(snapshot.tablesText);
         tables += snapshot.tables;
         pagesRead++;
         if (afterState.current !== null && afterState.total !== null && afterState.current > afterState.total) return problem('incomplete', 'Bộ phân trang VeXeRe trả về số trang không hợp lệ.');
@@ -622,6 +627,7 @@
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks.push(snapshot.text);
+        tableChunks.push(snapshot.tablesText);
         tables += snapshot.tables;
         pagesRead++;
       } else if (state.detected && state.current === null && !state.next && !state.loadMore && !state.hasNextControl && !state.hasLoadMoreControl) {
@@ -641,7 +647,7 @@
       return problem('incomplete', 'Mới đọc đến trang ' + finalState.current + '/' + finalState.total + '; lịch VeXeRe chưa đầy đủ.');
     }
     return {
-      text, tables, title: document.title, url: location.href, complete: true,
+      text, tablesText: tableChunks.filter(Boolean).join('\\n\\n'), tables, title: document.title, url: location.href, complete: true,
       pageDate: expectedDate, allRoutesVerified: routeVerified(),
       paginationDetected, pageCount: pagesRead, truncated: false,
     };

@@ -4,6 +4,7 @@ import { missingConfig } from './config';
 import { supabase, type AccountContext } from './lib/supabase';
 import { SuperAdminLogin } from './screens/SuperAdminLogin';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
+import { ToastProvider } from './lib/toast';
 import './styles.css';
 
 function AdminApp() {
@@ -57,4 +58,4 @@ function AdminApp() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Không tìm thấy phần tử #root của cổng Super Admin');
-createRoot(root).render(<StrictMode><AdminApp /></StrictMode>);
+createRoot(root).render(<StrictMode><ToastProvider><AdminApp /></ToastProvider></StrictMode>);

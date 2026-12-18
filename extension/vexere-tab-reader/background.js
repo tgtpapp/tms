@@ -3,19 +3,6 @@
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
 import { tick, getSession } from './queue.js';
-import { startAiReadRealtime, stopAiReadRealtime } from './lib/aiReadRealtime.bundle.js';
-
-let aiRealtime = null;
-async function refreshAiRealtime() {
-  await stopAiReadRealtime(aiRealtime).catch(() => {});
-  aiRealtime = null;
-  const session = await getSession().catch(() => null);
-  if (session) aiRealtime = await startAiReadRealtime(session).catch(() => null);
-}
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.aiReadRealtimeEnabled || changes.session)) void refreshAiRealtime();
-});
-void refreshAiRealtime();
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];

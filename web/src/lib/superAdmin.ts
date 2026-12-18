@@ -79,7 +79,7 @@ function unknownHealth(): PlatformHealth {
 
 /** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
 export async function listInfrastructure(): Promise<InfraRow[]> {
-  return rpc<InfraRow[]>('infrastructure_list');
+  return rpc<InfraRow[]>('platform_infrastructure_list');
 }
 
 /** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */

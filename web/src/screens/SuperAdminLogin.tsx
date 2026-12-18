@@ -14,7 +14,7 @@ function normalizeVietnamesePhone(value: string): string {
 
 export function SuperAdminLogin({ notice }: { notice?: string }) {
   const [mode, setMode] = useState<Mode>('email');
-  const [email, setThư điện tử] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -64,13 +64,13 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
         </div>
         {notice && <p className="error-text">{notice}</p>}
         <div className="actions" style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className={mode === 'email' ? 'btn primary' : 'btn'} onClick={() => { setMode('email'); setError(''); }}>Thư điện tử</button>
+          <button type="button" className={mode === 'email' ? 'btn primary' : 'btn'} onClick={() => { setMode('email'); setError(''); }}>Email</button>
           <button type="button" className={mode === 'phone' ? 'btn primary' : 'btn'} onClick={() => { setMode('phone'); setError(''); }}>Số điện thoại (mã OTP)</button>
           <button type="button" className="btn" onClick={() => setMode('qr')}>Quét mã QR</button>
         </div>
         {mode === 'email' && (
           <form className="form" onSubmit={emailLogin}>
-            <label>Thư điện tử Quản trị hệ thống<input type="email" value={email} onChange={e => setThư điện tử(e.target.value)} autoComplete="username" required autoFocus /></label>
+            <label>Email quản trị hệ thống<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
             <label>Mật khẩu<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang xác thực…' : 'Đăng nhập quản trị'}</button>
           </form>

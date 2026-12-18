@@ -1251,10 +1251,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
-  await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
-  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
-  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(page.locator('.trip-pop')).toHaveCount(0); // xếp thành công thì popup tự đóng
+  const assignedTrip = page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ });
+  await expect(assignedTrip).toHaveClass(/\bok\b/);
+  await expect(assignedTrip.locator('.rc-pl')).toHaveAttribute('title', '51B-123.45');
+  await expect(assignedTrip.locator('.rc-dr')).toContainText('Nguyễn Văn Tài');
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();

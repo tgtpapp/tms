@@ -1,5 +1,5 @@
 // Luồng AI thử nghiệm: chỉ đọc VeXeRe và trả snapshot về TMS. Không import / RPC / ghi dữ liệu nghiệp vụ.
-import { createClient } from './lib/realtimeClient.js';
+import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from './config.js';
 import { candidateTabs, readTab, hintNgay } from './reader.js';
 

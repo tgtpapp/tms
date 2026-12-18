@@ -49,7 +49,7 @@ export function SuperAdminOverview() {
   const withoutOwner = tenants.filter((t) => !t.has_owner).length;
 
   const statusLabel = (h: PlatformHealth['backend']) =>
-    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Giảm suát' : 'Ngừng hoạt động';
+    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Hoạt động không ổn định' : 'Ngừng hoạt động';
 
   return (
     <section className="card">
@@ -60,24 +60,24 @@ export function SuperAdminOverview() {
       {busy && <p className="muted small">Đang tải…</p>}
       <div className="super-stats">
         {statCard('Tổng số doanh nghiệp', String(total), `${active} hoạt động · ${suspended} tạm ngưng · ${pending} chờ kích hoạt`, true)}
-        {statCard('Doanh nghiệp chưa có Chủ', String(withoutOwner), withoutOwner === 0 ? 'Mọi nhà xe đều có Chủ' : 'Cần tạo Chủ nhà xe', withoutOwner === 0)}
-        {statCard('Backend', statusLabel(health?.backend ?? 'degraded'), 'API Gateway · Edge Functions', health?.backend === 'ok')}
-        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'degraded'), 'Supabase · RLS · RBAC', health?.database === 'ok')}
-        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'degraded'), 'Storage · tệp · bản sao lưu', health?.storage === 'ok')}
-        {statCard('Xác thực', statusLabel(health?.auth ?? 'degraded'), 'Supabase Auth · phiên · MFA', health?.auth === 'ok')}
-        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'degraded'), 'Trợ lý đa phương thức · sinh banner', health?.ai === 'ok')}
-        {statCard('Sao lưu', statusLabel(health?.backup ?? 'degraded'), 'Backup đêm · Neon · lưu trữ', health?.backup === 'ok')}
+        {statCard('Nhà xe chưa có chủ', String(withoutOwner), withoutOwner === 0 ? 'Tất cả nhà xe đều đã có chủ' : 'Cần tạo tài khoản chủ nhà xe', withoutOwner === 0)}
+        {statCard('Máy chủ xử lý', statusLabel(health?.backend ?? 'degraded'), 'Cổng API · Chức năng máy chủ', health?.backend === 'ok')}
+        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'degraded'), 'Supabase · Phân quyền dữ liệu · Phân quyền vai trò', health?.database === 'ok')}
+        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'degraded'), 'Kho lưu trữ · Tệp · Bản sao lưu', health?.storage === 'ok')}
+        {statCard('Xác thực', statusLabel(health?.auth ?? 'degraded'), 'Xác thực · Phiên đăng nhập · Xác thực nhiều lớp', health?.auth === 'ok')}
+        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'degraded'), 'Trợ lý đa phương thức · Tạo hình ảnh giới thiệu', health?.ai === 'ok')}
+        {statCard('Sao lưu', statusLabel(health?.backup ?? 'degraded'), 'Sao lưu hằng đêm · Neon · Kho lưu trữ', health?.backup === 'ok')}
       </div>
       {health && health.updated_at && (
         <div className="super-updated">
-          Cập nhật sức khỏe hệ thống: {new Date(health.updated_at).toLocaleString('vi-VN')}
+          Thời điểm cập nhật tình trạng hệ thống: {new Date(health.updated_at).toLocaleString('vi-VN')}
           {health.updated_at && new Date().getTime() - new Date(health.updated_at).getTime() > 6 * 60 * 60 * 1000 && (
-            <span className="muted small" style={{ marginLeft: 10 }}>⚠ Dữ liệu sức khỏe có thể chưa mới.</span>
+            <span className="muted small" style={{ marginLeft: 10 }}>⚠ Dữ liệu tình trạng hệ thống có thể đã cũ.</span>
           )}
         </div>
       )}
       {!health && (
-        <p className="muted small">Chức năng sức khỏe hệ thống cần Edge Function `platform-health` được triển khai lên Supabase. Số liệu doanh nghiệp đã tải từ database.</p>
+        <p className="muted small">Để xem tình trạng hệ thống, cần triển khai chức năng máy chủ `platform-health` lên Supabase. Số liệu doanh nghiệp đã được tải từ cơ sở dữ liệu.</p>
       )}
     </section>
   );

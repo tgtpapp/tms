@@ -25,6 +25,12 @@ select ok(exists (select 1 from information_schema.columns
   'Trạng thái mặc định của lệnh là cho');
 
 select ok(exists (select 1 from pg_constraint where conrelid = 'public.extension_commands'::regclass and contype = 'c'
+                  and pg_get_constraintdef(oid) like '%ai_read_vexere%'
+                  and pg_get_constraintdef(oid) like '%lam_moi_tab%'
+                  and pg_get_constraintdef(oid) like '%doc_lich_tab%'),
+  'Hàng đợi cho phép đủ lệnh cập nhật cũ, làm mới tab và AI đọc chỉ đọc');
+
+select ok(exists (select 1 from pg_constraint where conrelid = 'public.extension_commands'::regclass and contype = 'c'
                   and pg_get_constraintdef(oid) like '%dang_xu_ly%'),
   'Trạng thái lệnh bị giới hạn trong danh sách cho phép');
 
@@ -39,7 +45,7 @@ select ok(exists (select 1 from pg_policies where schemaname = 'public' and tabl
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
                   and policyname = 'extension_commands_ai_read_insert'
                   and with_check like '%trip.view%' and with_check like '%ai_read_vexere%'),
-  'AI đọc realtime chỉ cần trip.view và chỉ tạo loại lệnh ai_read_vexere');
+  'AI đọc chỉ cần trip.view và chỉ tạo loại lệnh ai_read_vexere');
 
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
                   and policyname = 'extension_commands_ai_read_update'

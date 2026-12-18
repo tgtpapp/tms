@@ -43,6 +43,8 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZon
 const VEXERE_CHIP = { label: 'Cập nhật lịch vé xe rẻ', prompt: 'Cập nhật lịch vé xe rẻ hôm nay điền vào app', tab: true };
 // Nút chọn ngày cho lệnh đọc lịch (cùng cách gửi thẳng vào hàng đợi)
 const VEXERE_MAI_CHIP = { label: 'Lịch vé xe rẻ ngày mai', prompt: 'Cập nhật lịch vé xe rẻ ngày mai điền vào app', tab: true };
+// Chế độ thử nghiệm mới: chỉ đọc snapshot và nhờ AI TMS phân tích, tuyệt đối không cập nhật lịch.
+const AI_VEXERE_CHIP = { label: 'AI đọc lịch VeXeRe (chỉ đọc)', prompt: 'Đọc lịch VeXeRe hôm nay bằng AI, chỉ đọc và báo cáo, không cập nhật dữ liệu nhà xe.' };
 
 function quickPrompts(screenKey: string, screenLabel: string): { label: string; prompt: string; tab?: boolean }[] {
   const base = [
@@ -330,7 +332,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
     setMsgs((prev) => [...prev, { id: uid(), role: 'user', text }]);
     setBusy(true);
 
-    if (viaTab || kind === 'lam_moi_tab' || isAiVexereReadRequest(text) || isVexereTabRequest(text) || isLamMoiRequest(text)) {
+    if (viaTab || kind === 'lam_moi_tab' || kind === 'ai_read_vexere' || isAiVexereReadRequest(text) || isVexereTabRequest(text) || isLamMoiRequest(text)) {
       // Đọc trạng thái máy trước khi gửi: nếu không có máy nào trực thì hết giờ sẽ báo đúng lý do.
       // Vẫn gửi lệnh: tiện ích bản cũ chưa biết báo trực nhưng vẫn nhận được lệnh.
       const t = await docTrangThaiMay();
@@ -341,7 +343,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
       setMsgs((prev) => [...prev, { id: slot, role: 'assistant', text: tabCmdStatusText('cho') }]);
       // Câu "làm mới tab Vexere" do người dùng gõ cũng chạy như nút bấm
-      const loai: TabCmdKind = isAiVexereReadRequest(text) ? 'ai_read_vexere' : kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
+      const loai: TabCmdKind = kind === 'ai_read_vexere' || isAiVexereReadRequest(text) ? 'ai_read_vexere' : kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
       const hetGio = loai === 'lam_moi_tab' ? TAB_LAM_MOI_TIMEOUT_TEXT : TAB_TIMEOUT_TEXT;
       const r = await runTabCommand(
         loai === 'lam_moi_tab' ? 'vexere' : hintTuCau(text),
@@ -620,6 +622,15 @@ ${JSON.stringify(r.result)}`,
                     )}
                     <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
                       {vexereChip.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-chip"
+                      disabled={busy}
+                      title="Đọc snapshot VeXeRe bằng AI TMS; chỉ báo cáo, không thay đổi lịch hay dữ liệu nhà xe"
+                      onClick={() => void send(AI_VEXERE_CHIP.prompt, false, 'ai_read_vexere')}
+                    >
+                      {AI_VEXERE_CHIP.label}
                     </button>
                     <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(VEXERE_MAI_CHIP.prompt, true)}>
                       {VEXERE_MAI_CHIP.label}

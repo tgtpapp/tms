@@ -16,6 +16,18 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","r
 select is((select has_owner from public.platform_tenants() where code = 'nha-xe-a'), true, 'Nhà xe A đã có Chủ');
 select is((select has_owner from public.platform_tenants() where code = 'nha-xe-b'), false, 'Nhà xe B chưa có Chủ');
 select is((select count(*)::int from public.app_users), 0, 'Super Admin không đọc tài khoản nhà xe');
+select throws_ok(
+  $ select public.platform_infrastructure_create_provider(
+    null, 'test-provider', 'Test provider', 'test', null, '{"api_key":"must-not-persist"}'::jsonb
+  ) $,
+  '22023', null, 'Không cho lưu API key trong cấu hình nhà cung cấp'
+);
+select throws_ok(
+  $ select public.platform_infrastructure_update_provider(
+    null, null, null, '{"nested":{"password":"must-not-persist"}}'::jsonb, null
+  ) $,
+  '22023', null, 'Không cho lưu mật khẩu lồng trong cấu hình nhà cung cấp'
+);
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok($$ select * from public.platform_tenants() $$, '42501', null, 'Chủ nhà xe không gọi được');
 reset role;

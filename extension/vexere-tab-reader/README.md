@@ -3,15 +3,16 @@
 Đọc bảng lịch / vé trên tab Vexere đang mở và đưa vào TMS, không cần Ctrl+A / Ctrl+C. Có hai cách dùng:
 
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.
-2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày khác hôm nay không hủy chuyến chỉ vì vắng khỏi snapshot; chuyến được Vexere hiển thị rõ nhưng thiếu xe hoặc lái vẫn được hủy mềm/ẩn.
+2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày khác hôm nay không hủy chuyến chỉ vì vắng khỏi snapshot; chuyến được Vexere hiển thị rõ nhưng thiếu xe hoặc lái được **giữ mở**, phản ánh đúng nguồn thay vì bị ẩn.
 
-## Phiên bản 1.2.42 – chuyến thực sự chưa xếp xe không làm hỏng cả ngày
+## Phiên bản 1.2.43 – chuyến chưa xếp xe được giữ mở, không bị ẩn
 
-- Lỗi ngày 19/12/2026: một chuyến **thực sự chưa xếp xe** (VeXeRe ghi "Chưa xếp xe") trước đây có thể làm dừng **toàn bộ lượt đồng bộ ngày**. Nay chuyến đó được xử lý đúng quy tắc: **hủy mềm và ẩn** khỏi lịch điều hành, giữ nguyên vé, ghế, thanh toán, giao dịch và lịch sử.
+- Lỗi ngày 19/12/2026: một chuyến **thực sự chưa xếp xe** (VeXeRe ghi "Chưa xếp xe") trước đây có thể làm dừng **toàn bộ lượt đồng bộ ngày**. Nay chuyến đó được xử lý đúng quy tắc: **giữ mở** (`status = mo`) và gỡ xe/lái để phản ánh đúng việc thiếu phân công theo nguồn, giữ nguyên vé, ghế, thanh toán, giao dịch và lịch sử.
 - Nhận diện nhãn VeXeRe bền vững hơn: "Chưa xếp xe", "Chưa có xe" và các biến thể thực tế (hậu tố trong ngoặc, chữ không dấu, chữ thường/hoa) đều được coi là xác nhận chưa xếp. Nhãn này không còn bị đọc nhầm thành tên lái xe hay tên tuyến.
-- VeXeRe để trống ô lái (hoặc để dấu "-") khi chuyến chưa xếp: không còn dừng cả ngày, vì thiếu xe đã đủ để ẩn chuyến. Ô lái trống mà **không** có nhãn xác nhận thì vẫn dừng an toàn, không ghi dữ liệu.
-- Chuyến VeXeRe chưa xếp xe ở **giờ mới** (TMS chưa có) được tạo rồi hủy mềm/ẩn ngay, không dừng cả ngày. Chuyến TMS còn lại trong cùng tuyến được **giữ nguyên** và báo cần đối chiếu tay để không bỏ sót vé.
+- VeXeRe để trống ô lái (hoặc để dấu "-") khi chuyến chưa xếp: không còn dừng cả ngày, vì thiếu xe đã đủ để giữ chuyến mở. Ô lái trống mà **không** có nhãn xác nhận thì vẫn dừng an toàn, không ghi dữ liệu.
+- Chuyến VeXeRe chưa xếp xe ở **giờ mới** (TMS chưa có) được tạo và **giữ mở** ngay, không dừng cả ngày. Chuyến TMS còn lại trong cùng tuyến được **giữ nguyên** và báo cần đối chiếu tay để không bỏ sót vé.
 - Chuyến **đủ xe và lái** ở giờ mới vẫn dừng an toàn khi còn chuyến TMS chưa khớp giờ: không có mã chuyến ổn định để biết đó là đổi giờ hay chuyến mới, nên tuyệt đối không ghép gần nhất.
+- Đổi giờ chuyến chỉ được thực hiện theo khóa nghiệp vụ xác định (cùng xe hoặc cùng lái xe duy nhất). Chuyến đã xuất bến chưa được quản trị mở khóa không được tự đổi giờ.
 
 ## Phiên bản 1.2.41 – đồng bộ đối soát toàn bộ lịch trong ngày
 
@@ -19,10 +20,10 @@
 - Chỉ hoàn tất khi xác minh đã tới trang cuối, đúng ngày và chế độ tất cả tuyến.
 - Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
 - Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
-- Chuyến thiếu xe HOẶC thiếu lái (Vexere xác nhận rõ) được hủy mềm và ẩn khỏi lịch điều hành; không xóa vé, ghế, thanh toán hoặc giao dịch. Vexere xác nhận "Chưa xếp xe" là đủ để ẩn chuyến, không cần thêm nhãn "Chưa xếp lái".
-- Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
+- Chuyến thiếu xe HOẶC thiếu lái (Vexere xác nhận rõ) được **giữ mở** và gỡ xe/lái để phản ánh đúng nguồn; không xóa vé, ghế, thanh toán hoặc giao dịch. Vexere xác nhận "Chưa xếp xe" là đủ để giữ chuyến mở, không cần thêm nhãn "Chưa xếp lái".
+- Ghi lịch, giữ mở và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
 - Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
-- TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.42 sửa lỗi đồng bộ ngày 19/12/2026: chuyến thực sự chưa xếp xe được hủy mềm/ẩn thay vì làm hỏng cả ngày.
+- TMS yêu cầu tối thiểu tiện ích 1.2.43. Bản 1.2.43 sửa lỗi đồng bộ ngày 19/12/2026: chuyến thực sự chưa xếp xe được giữ mở thay vì bị ẩn hoặc làm hỏng cả ngày.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
 
@@ -47,8 +48,8 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
   - Chờ bảng tải xong (tối đa 6 giây cho mỗi bước) rồi mới bóc chữ.
   - Nếu không đổi được, tiện ích dừng và báo lý do thay vì đọc sai ngày: hết phiên đăng nhập, không tìm thấy ô ngày, không đổi được ngày, không tìm thấy mục "Tất cả tuyến".
 - **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
-- **Vé xe rẻ (Vexere) là chuẩn**: bấm cập nhật thì TMS đối soát toàn bộ snapshot của ngày. Các chuyến khớp tuyến/chiều/giờ được gửi chung một batch, kể cả chuyến không đổi; backend giải phóng phân công cũ của cả batch trước khi gán xe/lái theo trạng thái cuối. Chuyến mới được thêm; chuyến đã hủy tự động mà Vexere có lại được mở lại nếu an toàn. Nếu Vexere xác nhận thiếu xe hoặc thiếu lái, chuyến được hủy mềm/ẩn, đồng thời giữ nguyên vé và dữ liệu giao dịch. Chuyến đã xuất bến được bảo toàn lịch sử. Nếu giờ thay đổi nhưng snapshot không có mã chuyến ổn định để nhận diện, hệ thống dừng an toàn thay vì ghép theo giờ gần nhất.
-- **Hủy mềm, không xóa dữ liệu**: chuyến thiếu xe/lái hoặc không còn trong snapshot đầy đủ có thể được chuyển sang trạng thái hủy để ẩn khỏi Điều hành; vé, ghế, thanh toán, giao dịch và lịch sử vẫn được giữ. Chuyến đã xuất bến không bị hủy tự động.
+- **Vé xe rẻ (Vexere) là chuẩn**: bấm cập nhật thì TMS đối soát toàn bộ snapshot của ngày. Các chuyến khớp tuyến/chiều/giờ được gửi chung một batch, kể cả chuyến không đổi; backend giải phóng phân công cũ của cả batch trước khi gán xe/lái theo trạng thái cuối. Chuyến mới được thêm; chuyến đã hủy tự động mà Vexere có lại được mở lại nếu an toàn. Nếu Vexere xác nhận thiếu xe hoặc thiếu lái, chuyến được **giữ mở** và gỡ xe/lái để phản ánh đúng nguồn, đồng thời giữ nguyên vé và dữ liệu giao dịch. Chuyến đã xuất bến được bảo toàn lịch sử. Nếu giờ thay đổi nhưng snapshot không có mã chuyến ổn định để nhận diện, hệ thống dừng an toàn thay vì ghép theo giờ gần nhất.
+- **Giữ mở, không xóa dữ liệu**: chuyến thiếu xe/lái được giữ ở trạng thái mở (`mo`) và gỡ phân công để phản ánh đúng nguồn; chuyến không còn trong snapshot đầy đủ mới được chuyển sang trạng thái hủy để ẩn khỏi Điều hành; vé, ghế, thanh toán, giao dịch và lịch sử luôn được giữ. Chuyến đã xuất bến không bị hủy tự động.
 - **Phiên bản**: mọi phản hồi đọc tab và mọi lỗi trong hàng đợi đều ghi số phiên bản đang chạy. TMS yêu cầu bản tối thiểu `TAB_EXT_MIN_VERSION` (web/src/lib/tabBridge.ts); máy còn bản cũ sẽ được báo cài lại thay vì báo lỗi chung chung.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
 

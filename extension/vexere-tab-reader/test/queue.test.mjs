@@ -101,6 +101,7 @@ ok('đăng nhập bằng email');
 s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
+assert.ok(patches.some((p) => p.q.includes('kind=eq.doc_lich_tab') && p.q.includes('updated_at=lt.')), 'dọn lệnh treo chỉ áp dụng cho hàng đợi cập nhật lịch cũ');
 const fin = patches.find((p) => p.body.status === 'xong');
 assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));

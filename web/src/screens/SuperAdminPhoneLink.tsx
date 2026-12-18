@@ -12,7 +12,7 @@ export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
 
   async function send(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
-    const normalized = phone.replace(/[\\s().-]/g, '');
+    const normalized = phone.replace(/[\s().-]/g, '');
     const { error: err } = await supabase.auth.updateUser({ phone: normalized });
     setBusy(false);
     if (err) setError('Không gửi được OTP. Kiểm tra cấu hình nhà cung cấp SMS trong Supabase Auth.');
@@ -21,7 +21,7 @@ export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
 
   async function verify(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
-    const normalized = phone.replace(/[\\s().-]/g, '');
+    const normalized = phone.replace(/[\s().-]/g, '');
     const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'phone_change' });
     setBusy(false);
     if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');

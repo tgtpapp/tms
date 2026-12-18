@@ -34,7 +34,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Xác định phần có thay đổi
-        # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.
+        # Với PR so sánh với nhánh đích; với push main so sánh lần CI thành công gần nhất để không bỏ sót thay đổi bị lỗi / bị chặn.
         id: chg
         env:
           GH_TOKEN: ${{ github.token }}
@@ -414,10 +414,12 @@ jobs:
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = {'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'}
+          defaults = {'VITE_APP_NAME': 'TMS AI – Quản trị nền tảng', 'VITE_APP_ENV': 'production'}
+          allowed = required | set(defaults)
           names = set()
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               for key, item in envs.items():
-                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
+                  if key not in allowed:
                       continue
                   if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
                       raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
@@ -429,6 +431,9 @@ jobs:
                       delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
                   out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
                   names.add(key)
+              for key, value in defaults.items():
+                  if key not in names:
+                      out.write(f'{key}={value}\\n')
           missing = required - names
           if missing:
               raise SystemExit('Thiếu biến môi trường bắt buộc trên tmsadmin: ' + ', '.join(sorted(missing)))

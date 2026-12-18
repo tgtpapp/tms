@@ -224,7 +224,7 @@ async function readOnlySnapshot(s, hint) {
       if (read.complete !== true || read.pageDate !== day || read.allRoutesVerified !== true) {
         throw fail('incomplete', 'Lịch VeXeRe chưa xác minh đủ ngày và tất cả tuyến; không gửi snapshot.');
       }
-      const scheduleText = String(read.tablesText || read.text || '')
+      const scheduleText = String(read.tablesText || '')
         .replace(/(?<!\\d)(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}(?!\\d)/g, '[đã ẩn số điện thoại]')
         .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[đã ẩn email]')
         .trim();

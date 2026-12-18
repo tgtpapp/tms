@@ -185,7 +185,7 @@ claimWins = true;
 ok('lệnh đã bị máy khác giành: bỏ qua');
 
 // 6. Không có tab Vexere: ghi loi kèm lý do
-tabs = []; patches.length = 0;
+tabs = []; store.__pending = true; patches.length = 0;
 await q.tick();
 const err = patches.find((p) => p.body.status === 'loi' && p.q === '?id=eq.c1');
 assert.ok(err && /Không thấy tab Vexere đang mở/.test(err.body.error));

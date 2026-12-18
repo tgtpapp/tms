@@ -38,42 +38,36 @@ html[data-ui='premium'][data-experience='premium'] body:has(.ux-page) .ai-dock {
   bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Leave room for the collapse pill below the panel and keep the page's top bar clear. */
-html body .ai-dock[data-open='1'] > .ai-panel {
+/* ============ Bố cục khi MỞ — 3 chế độ responsive ============
+   - Desktop ≥1280px : cột phải cố định 344px, cao theo viewport (≈ calc(100vh - 100px)),
+     nội dung chính được dịch trái qua body.ai-panel-open — danh sách chuyến không bị đè.
+   - Tablet 768–1279px: KHÔNG chia cột — drawer/slide-over trượt từ phải (~400px) + backdrop mờ.
+   - Mobile  <768px  : bottom sheet từ dưới lên (~85vh), danh sách chuyến chiếm 100% bề ngang.
+   Cấu trúc khung (cả 3 chế độ): flex-column — header + tab + composer cố định,
+   chỉ vùng tin nhắn ở giữa cuộn dọc (overflow-y: auto).
+   Lưu ý cascade: khối khai báo vị trí khi MỞ đặt CUỐI các luật toạ độ và dùng !important
+   cho toạ độ mobile — các luật offset legacy (music, pick-bar, ux-page…) chỉ nhằm định vị
+   nút nổi/panel popup ở trạng thái ĐÓNG, không được đẩy lệch sheet/drawer. */
+
+/* Khi mở, ẩn nút nổi: nút ✕ ở tiêu đề (Esc) và backdrop đóng vai trò đóng; nút nổi chỉ để mở lại. */
+html body .ai-dock[data-open='1'] > .ai-fab { display: none; }
+
+html body .ai-dock[data-open='1'] > .ai-panel,
+html[data-ui='premium'][data-experience='premium'] .ai-dock[data-open='1'] > .ai-panel {
   box-sizing: border-box;
   display: flex;
-  flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  height: min(700px, 84vh);
-  height: min(700px, 84dvh);
-  max-height: calc(
-    100vh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
-    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
-    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
-  );
-  max-height: calc(
-    100dvh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
-    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
-    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
-  );
   overflow: hidden;
 }
 
-/* Chế độ giọng nói: khung bám nội dung — bỏ chiều cao cố định 84dvh/88dvh ở trên
-   (chỉ vùng tin nhắn mới cần khung cố định để cuộn). max-height phía trên vẫn giữ
-   nên không chạm thanh trên / nút nổi. Độ đặc thù +1 class nên thắng cả media ≤639px. */
-html body .ai-dock[data-open='1'] > .ai-panel.ai-voice-open {
-  height: auto;
-}
-
+/* Header / tab / composer cố định trên–dưới, vùng giữa cuộn. */
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-head,
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar,
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
   box-sizing: border-box;
   flex: 0 0 auto;
 }
-
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs {
   box-sizing: border-box;
   flex: 1 1 0%;
@@ -84,29 +78,217 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs {
   -webkit-overflow-scrolling: touch;
   scrollbar-gutter: stable;
 }
-
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs > .ai-gemini-warn {
   flex: 0 0 auto;
   margin: 0 0 2px;
 }
+/* Chế độ giọng nói cũng chiếm trọn vùng giữa (khung tổng vẫn cố định chiều cao). */
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-voice {
+  flex: 1 1 auto;
+  max-height: none;
+}
 
-html body .ai-dock[data-open='1'] > .ai-fab {
+/* Backdrop thật cho tablet/mobile (bấm ra ngoài = đóng); desktop giữ trong suốt, nền vẫn thao tác được. */
+@media (max-width: 1279px) {
+  html body .ai-scrim {
+    background: rgba(15, 23, 42, .44);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    pointer-events: auto;
+  }
+}
+
+/* ---------------- Desktop ≥1280px: cột phải 344px, cao theo viewport ---------------- */
+@media (min-width: 1280px) {
+  html body .ai-dock[data-open='1'],
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock[data-open='1'] {
+    top: calc(var(--ai-panel-top-clearance, 64px) + 8px);
+    bottom: calc(var(--ai-dock-bottom-offset, 16px) + env(safe-area-inset-bottom, 0px));
+    right: calc(var(--ai-dock-right-offset, 16px) + env(safe-area-inset-right, 0px));
+    left: auto;
+    width: 344px;
+    align-items: stretch;
+    gap: 0;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    animation: ai-panel-in .16s ease;
+  }
+  /* Dịch nội dung chính sang trái (max-width 960px vẫn tự căn giữa trong khoảng còn lại) — hết bị "bóp nghẹt". */
+  html body.ai-panel-open .content,
+  html[data-ui='premium'][data-experience='premium'] body.ai-panel-open .content {
+    margin-right: 376px;
+  }
+}
+
+/* ---------------- Tablet 768–1279px: drawer trượt từ phải + backdrop ---------------- */
+@media (min-width: 768px) and (max-width: 1279px) {
+  html body .ai-dock[data-open='1'],
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock[data-open='1'] {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: min(400px, calc(100vw - 48px - env(safe-area-inset-left, 0px)));
+    align-items: stretch;
+    gap: 0;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel,
+  html[data-ui='premium'][data-experience='premium'] .ai-dock[data-open='1'] > .ai-panel {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    border-radius: 16px 0 0 16px;
+    animation: ai-drawer-in .2s ease;
+  }
+}
+
+/* ---------------- Mobile <768px: bottom sheet ~85vh ---------------- */
+@media (max-width: 767px) {
+  html body .ai-dock[data-open='1'],
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock[data-open='1'] {
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100%;
+    align-items: stretch;
+    gap: 0;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel,
+  html[data-ui='premium'][data-experience='premium'] .ai-dock[data-open='1'] > .ai-panel {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: min(85vh, 780px);
+    height: min(85dvh, 780px);
+    border-radius: 16px 16px 0 0;
+    animation: ai-sheet-in .22s ease;
+  }
+  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Chống iOS Safari tự zoom khi focus ô nhập. */
+  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea { font-size: 16px; }
+}
+
+@keyframes ai-panel-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ai-drawer-in {
+  from { opacity: .4; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ai-sheet-in {
+  from { transform: translateY(36%); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .ai-dock[data-open='1'] > .ai-panel { animation: none; }
+}
+
+/* ============ Gọn gàng bên trong khung ============ */
+
+/* Tab Gemini / Messenger: segmented control mỏng. */
+html body .ai-dock .ai-model-bar { padding: 4px 8px; gap: 4px; }
+html body .ai-dock .ai-model-bar .ai-seg { padding: 4px 8px; font-size: .8rem; }
+
+/* 4 nút gợi ý nhanh: lưới 2 cột đều nhau, chữ 12px, padding gọn. */
+html body .ai-dock .ai-chips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+html body .ai-dock .ai-chips-grid .ai-chip {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  padding: 6px 8px;
+  line-height: 1.25;
+  border-radius: 9px;
+}
+
+/* Thẻ thu gọn "Lịch Vexere + máy văn phòng": mặc định 1–2 dòng trạng thái, bấm mở các nút. */
+html body .ai-dock .ai-vexere-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  margin: 0 0 8px;
+  overflow: hidden;
+}
+html body .ai-dock .ai-vexere-card > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: .78rem;
+  min-width: 0;
+}
+html body .ai-dock .ai-vexere-card > summary::-webkit-details-marker { display: none; }
+html body .ai-dock .ai-vexere-title {
   flex: 0 0 auto;
+  font-weight: 700;
+  font-size: .74rem;
+  color: var(--muted);
+  white-space: nowrap;
 }
+html body .ai-dock .ai-vexere-card .ai-may-trangthai {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 8px;
+  font-size: .72rem;
+  line-height: 1.3;
+}
+html body .ai-dock .ai-vexere-chev {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform var(--ease);
+}
+html body .ai-dock .ai-vexere-card[open] .ai-vexere-chev { transform: rotate(225deg); }
+html body .ai-dock .ai-vexere-card > .ai-chips-fixed {
+  margin: 0;
+  padding: 2px 10px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html body .ai-dock .ai-may-hint {
+  flex: 1 1 100%;
+  font-size: .73rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+/* Khi mở rộng: ô chọn ngày + nút "Lấy lịch ngày đã chọn" cùng 1 hàng ngang. */
+html body .ai-dock .ai-vexere-card .ai-date-row { flex-wrap: nowrap; gap: 6px; }
+html body .ai-dock .ai-vexere-card .ai-date-row input[type="date"] { flex: 1 1 auto; min-width: 0; }
+html body .ai-dock .ai-vexere-card .ai-date-row .ai-chip { flex: 0 0 auto; white-space: nowrap; }
 
-/* The composer stays visible while the larger suggestion/status content scrolls with the conversation. */
-html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
-  min-width: 0;
-}
+/* Composer đáy: 1 hàng ngang [+] [ô nhập ≤3 dòng] [🖥] [Gửi] [🎙], căn giữa theo chiều dọc. */
+html body .ai-dock .ai-compose2 { align-items: center; gap: 6px; }
+html body .ai-dock .ai-compose textarea { max-height: 80px; }
+html body .ai-dock .ai-plus { width: 38px; min-height: 38px; }
+html body .ai-dock .ai-send { min-height: 38px; padding: 0 12px; }
+html body .ai-dock .ai-ctx-chip { min-height: 38px; padding: 0 8px; }
+html body .ai-dock .ai-voice-btn { min-width: 38px; min-height: 38px; padding: 0 8px; }
+html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot { padding: 8px 10px 10px; gap: 6px; min-width: 0; }
 
-/* Global label styles stack children by default; the context checkbox belongs inline. */
-html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt {
-  flex-direction: row;
-  min-width: 0;
-}
-html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
-  min-width: 0;
-}
+/* ============ Các khoảng bù nền tảng cũ (giữ nguyên hành vị nút nổi khi ĐÓNG) ============ */
 
 @media (max-width: 719px) {
   html body .ai-dock {
@@ -147,17 +329,6 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
   }
 }
 
-@media (max-width: 639px) {
-  html body .ai-dock[data-open='1'] > .ai-panel {
-    width: min(392px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-    height: min(720px, 88vh);
-    height: min(720px, 88dvh);
-  }
-
-  /* Prevent iOS Safari's focus zoom from shifting the panel when the composer opens. */
-  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea { font-size: 16px; }
-}
-
 /* A mobile keyboard may reduce the dynamic viewport considerably. Keep the composer
    usable and allow the message region—not the popup shell—to absorb the height change. */
 @media (max-height: 560px) {
@@ -167,10 +338,6 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
   html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
     gap: 4px;
     padding: 6px 8px;
-  }
-  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt {
-    font-size: .7rem;
-    line-height: 1.2;
   }
   html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
     min-height: 36px;
@@ -205,13 +372,6 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
     gap: 2px;
     padding-block: 4px;
   }
-  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt { font-size: .67rem; }
-  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
     height: 34px;
     min-height: 34px;
@@ -244,7 +404,6 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
   html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar { padding-block: 1px; }
   html body .ai-dock[data-open='1'] > .ai-panel > .ai-model-bar .ai-seg { padding-block: 1px; }
   html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot { gap: 0; padding-block: 1px; }
-  html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot .ai-ctx-opt input { width: 12px; height: 12px; }
   html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea {
     height: 24px;
     min-height: 24px;
@@ -255,21 +414,26 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
 }
 
 /* The Premium stylesheet has a more specific legacy mobile offset. Keep the local
-   dock offset and its max-height calculation in sync with the active bottom UI. */
+   dock offset and its max-height calculation in sync with the active bottom UI.
+   (Chỉ áp dụng cho nút nổi trạng thái ĐÓNG — chế độ mở đã neo mép bằng !important phía trên.) */
 @media (max-width: 719px) {
-  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):not(:has(.ux-page)) .ai-dock[data-open] {
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):not(:has(.ux-page)) .ai-dock[data-open='0'],
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big) .ai-dock:not([data-open='1']) {
     --ai-dock-bottom-offset: calc(16px + 65px);
     bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
   }
-  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):has(.ux-page) .ai-dock[data-open] {
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):has(.ux-page) .ai-dock[data-open='0'],
+  html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has-music-big):has(.ux-page) .ai-dock:not([data-open='1']) {
     --ai-dock-bottom-offset: 88px;
     bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
   }
-  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock[data-open] {
+  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock[data-open='0'],
+  html[data-ui='premium'][data-experience='premium'] body.has-music .ai-dock:not([data-open='1']) {
     --ai-dock-bottom-offset: 126px;
     bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
   }
-  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock[data-open] {
+  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock[data-open='0'],
+  html[data-ui='premium'][data-experience='premium'] body.has-music-big .ai-dock:not([data-open='1']) {
     --ai-dock-bottom-offset: 300px;
     bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
   }

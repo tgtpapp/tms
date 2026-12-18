@@ -271,6 +271,12 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
     return () => { document.body.classList.remove('has-ai-fab'); };
   }, [hideFab]);
 
+  // Chế độ mở: đánh dấu lên body để bố cục responsive dịch nội dung chính ra khỏi cột "Hỏi AI" (desktop ≥1280px).
+  useEffect(() => {
+    document.body.classList.toggle('ai-panel-open', open);
+    return () => document.body.classList.remove('ai-panel-open');
+  }, [open]);
+
   // Cuộn xuống tin nhắn mới nhất + đưa con trỏ vào ô nhập khi mở
   useEffect(() => {
     if (!open) return;
@@ -472,7 +478,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
 
   return (
     <>
-    {open && <div className="ai-scrim no-print" aria-hidden="true" />}
+    {open && <div className="ai-scrim no-print" aria-hidden="true" onClick={closeDock} />}
     <div className="ai-dock no-print" data-open={open ? '1' : '0'}>
       {open && (
         <section className={voiceOn ? 'ai-panel ai-voice-open' : 'ai-panel'} role="dialog" aria-label="Hỏi AI" aria-modal="false">
@@ -539,7 +545,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                     <p className="ai-hello">
                       Đang dùng <b>Gemini</b> cho mục <b>{label}</b>. Chọn nhanh hoặc nhập câu hỏi bên dưới:
                     </p>
-                    <div className="ai-chips">
+                    <div className="ai-chips ai-chips-grid">
                       {suggestions.filter((s) => !s.tab).map((s) => (
                         <button key={s.label} type="button" className="ai-chip" disabled={busy} onClick={() => void send(s.prompt)}>
                           {s.label}
@@ -579,65 +585,77 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                   </div>
                 )}
                 {vexereChip && !voiceOn && (
-                  <div className="ai-chips ai-chips-fixed">
-                    {mayDaDoc && may && (
-                      <div className={`ai-may-trangthai ${may.truc ? 'truc' : 'nghi'}`} role="status">
-                        {may.truc ? (
-                          <>
-                            <b>Máy văn phòng đang trực</b>
-                            {may.version && <span> (tiện ích {may.version})</span>}
-                            {may.loi && <span className="ai-may-loi"> — lỗi gần nhất: {may.loi}</span>}
-                          </>
-                        ) : (
-                          <>
-                            <b>Máy văn phòng không trực</b>
-                            <span>
-                              {may.giay == null
-                                ? ' — chưa lần nào bật tiện ích đọc tab Vexere.'
-                                : ` — báo lần cuối ${may.giay < 120 ? `${may.giay} giây` : `${Math.round(may.giay / 60)} phút`} trước.`}
-                            </span>
-                            <span> Bật Chrome và đăng nhập tiện ích trên máy văn phòng.</span>
-                            <a className="ai-may-tai" href={TAB_EXT_DOWNLOAD} download>Tải tiện ích</a>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
-                      {vexereChip.label}
-                    </button>
-                    <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(VEXERE_MAI_CHIP.prompt, true)}>
-                      {VEXERE_MAI_CHIP.label}
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-chip"
-                      disabled={busy}
-                      title="Tải lại trang Vexere trên máy văn phòng khi trang bị treo hoặc hiện dữ liệu cũ"
-                      onClick={() => void send('Làm mới tab Vexere trên máy văn phòng', false, 'lam_moi_tab')}
-                    >
-                      Làm mới tab Vexere
-                    </button>
-                    <div className="ai-date-row">
-                      <input
-                        type="date"
-                        aria-label="Chọn ngày lấy lịch vé xe rẻ"
-                        value={ngayChon}
-                        disabled={busy}
-                        onChange={(e) => setNgayChon(e.target.value)}
-                      />
+                  <details className="ai-vexere-card">
+                    <summary className="ai-vexere-sum" title="Trạng thái máy văn phòng & các nút lấy lịch Vexere — bấm để mở/thu gọn">
+                      <span className="ai-vexere-title">Lịch Vexere</span>
+                      {mayDaDoc && may ? (
+                        <span className={`ai-may-trangthai ${may.truc ? 'truc' : 'nghi'}`} role="status">
+                          {may.truc ? (
+                            <>
+                              <b>Máy văn phòng đang trực</b>
+                              {may.version && <span> (tiện ích {may.version})</span>}
+                              {may.loi && <span className="ai-may-loi"> — lỗi gần nhất: {may.loi}</span>}
+                            </>
+                          ) : (
+                            <>
+                              <b>Máy văn phòng không trực</b>
+                              <span>
+                                {may.giay == null
+                                  ? ' — chưa lần nào bật tiện ích đọc tab Vexere.'
+                                  : ` — báo lần cuối ${may.giay < 120 ? `${may.giay} giây` : `${Math.round(may.giay / 60)} phút`} trước.`}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="ai-may-trangthai" role="status"><b>Máy văn phòng</b><span> — đang kiểm tra…</span></span>
+                      )}
+                      <span className="ai-vexere-chev" aria-hidden="true" />
+                    </summary>
+                    <div className="ai-chips ai-chips-fixed">
+                      {mayDaDoc && may && !may.truc && (
+                        <span className="ai-may-hint">
+                          Bật Chrome và đăng nhập tiện ích trên máy văn phòng.
+                          <a className="ai-may-tai" href={TAB_EXT_DOWNLOAD} download>Tải tiện ích</a>
+                        </span>
+                      )}
+                      <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(vexereChip.prompt, true)}>
+                        {vexereChip.label}
+                      </button>
+                      <button type="button" className="ai-chip" disabled={busy} onClick={() => void send(VEXERE_MAI_CHIP.prompt, true)}>
+                        {VEXERE_MAI_CHIP.label}
+                      </button>
                       <button
                         type="button"
                         className="ai-chip"
-                        disabled={busy || !ngayChon}
-                        onClick={() => {
-                          const [y, mo, d] = ngayChon.split('-');
-                          void send(`Cập nhật lịch vé xe rẻ ngày ${d}/${mo}/${y} điền vào app`, true);
-                        }}
+                        disabled={busy}
+                        title="Tải lại trang Vexere trên máy văn phòng khi trang bị treo hoặc hiện dữ liệu cũ"
+                        onClick={() => void send('Làm mới tab Vexere trên máy văn phòng', false, 'lam_moi_tab')}
                       >
-                        Lấy lịch ngày đã chọn
+                        Làm mới tab Vexere
                       </button>
+                      <div className="ai-date-row">
+                        <input
+                          type="date"
+                          aria-label="Chọn ngày lấy lịch vé xe rẻ"
+                          value={ngayChon}
+                          disabled={busy}
+                          onChange={(e) => setNgayChon(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="ai-chip"
+                          disabled={busy || !ngayChon}
+                          onClick={() => {
+                            const [y, mo, d] = ngayChon.split('-');
+                            void send(`Cập nhật lịch vé xe rẻ ngày ${d}/${mo}/${y} điền vào app`, true);
+                          }}
+                        >
+                          Lấy lịch ngày đã chọn
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  </details>
                 )}
               </div>
               )}

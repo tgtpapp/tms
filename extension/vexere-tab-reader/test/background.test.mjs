@@ -10,7 +10,7 @@ function install(tabs, execImpl) {
     runtime: { onMessageExternal: { addListener: (f) => { listener = f; } }, getManifest: () => ({ version: '1.1.0' }) },
     tabs: { query: async () => tabs },
     scripting: { executeScript: execImpl || (async (o) => (o.files ? [] : [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 't', url: 'u', complete: true, pageDate: TODAY_ISO, allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }])) },
-    storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
+    storage: { onChanged: { addListener: () => {} }, local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
     alarms: { create() {}, onAlarm: { addListener() {} } },
   };
 }

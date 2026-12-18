@@ -2,7 +2,7 @@
 // (2) nghe hàng đợi điều khiển từ xa (extension_commands) và tự thực thi khi đã đăng nhập.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
-import { tick } from './queue.js';
+import { tick, getSession } from './queue.js';
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];

@@ -120,7 +120,7 @@ export async function readTab(tab, ngay) {
       }
     }
     return {
-      text: res.text, title: t.title ?? '', url: t.url ?? '', tables: res.tables,
+      text: res.text, tablesText: res.tablesText ?? '', title: t.title ?? '', url: t.url ?? '', tables: res.tables,
       complete: res.complete === true, pageDate: res.pageDate ?? null,
       allRoutesVerified: res.allRoutesVerified === true,
       paginationDetected: res.paginationDetected === true, pageCount: res.pageCount ?? 1,

@@ -142,7 +142,7 @@ async function patchCmd(s, id, cond, fields) {
 
 async function expireStale(s) {
   const before = new Date(Date.now() - STALE_MS).toISOString();
-  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?status=eq.dang_xu_ly&updated_at=lt.${encodeURIComponent(before)}`, {
+  const res = await fetch(`${CONFIG.url}/rest/v1/extension_commands?kind=in.(doc_lich_tab,lam_moi_tab,ai_read_vexere)&status=eq.dang_xu_ly&updated_at=lt.${encodeURIComponent(before)}`, {
     method: 'PATCH',
     headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}`, Prefer: 'return=minimal' },
     body: JSON.stringify({ status: 'loi', error: 'Máy văn phòng dừng giữa chừng. Gửi lại yêu cầu.', updated_at: new Date().toISOString() }),
@@ -184,7 +184,7 @@ const NHUONG_MS = 15_000;
 
 async function nextCommand(s) {
   const rows = await parse(await fetch(
-    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
+    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&kind=in.(doc_lich_tab,lam_moi_tab,ai_read_vexere)&status=eq.cho&order=created_at.asc&limit=1`,
     { headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}` } },
   ));
   const cmd = rows?.[0];
@@ -205,6 +205,41 @@ const NOT_FOUND = 'Không nhận ra lịch Vexere';
 function chuaCoLich(ngay) {
   return { ngay, chua_co_lich: true, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0,
     can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+}
+
+
+/** Đọc snapshot VeXeRe cho AI qua hàng đợi hiện có. Chỉ đọc, tuyệt đối không gọi importNewTrips / RPC. */
+async function readOnlySnapshot(s, hint) {
+  const enabled = (await chrome.storage.local.get('aiReadEnabled')).aiReadEnabled === true;
+  if (!enabled) throw new Error('AI đọc VeXeRe đang tắt trong tiện ích.');
+  const day = hintNgay(hint) || todayVn();
+  const tabs = candidateTabs(await chrome.tabs.query({}), hintTab(hint)).filter((tab) =>
+    /^https?:\/\/(?:[^/]+\.)?vexere\.com\//i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
+  );
+  if (!tabs.length) throw fail('no_tab', 'Không tìm thấy tab Điều hành xe VeXeRe đang mở.');
+  let lastError = null;
+  for (const tab of tabs) {
+    try {
+      const read = await readTab(tab, day);
+      if (read.complete !== true || read.pageDate !== day || read.allRoutesVerified !== true) {
+        throw fail('incomplete', 'Lịch VeXeRe chưa xác minh đủ ngày và tất cả tuyến; không gửi snapshot.');
+      }
+      const scheduleText = String(read.tablesText || '')
+        .replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, '[đã ẩn số điện thoại]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[đã ẩn email]')
+        .trim();
+      if (!scheduleText) throw fail('no_table', 'Không tìm thấy bảng lịch VeXeRe; không gửi nội dung trang khác.');
+      if ((await chrome.storage.local.get('aiReadEnabled')).aiReadEnabled !== true) {
+        throw new Error('AI đọc VeXeRe đã được tắt; không gửi snapshot.');
+      }
+      return {
+        source: 'vexere', mode: 'read_only', captured_at: new Date().toISOString(),
+        requested_date: day, page_date: read.pageDate, complete: true,
+        all_routes_verified: true, page_count: read.pageCount, raw_text: scheduleText,
+      };
+    } catch (e) { lastError = e; }
+  }
+  throw lastError || new Error('Không đọc được lịch VeXeRe.');
 }
 
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
@@ -263,6 +298,12 @@ async function lamMoiTab() {
 
 async function handle(s, cmd) {
   try {
+    if (cmd.kind === 'ai_read_vexere') {
+      const result = await readOnlySnapshot(s, cmd.hint || 'vexere');
+      await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
+      await log(`Đã gửi snapshot VeXeRe ngày ${result.page_date} về TMS (chỉ đọc).`);
+      return;
+    }
     if (cmd.kind === 'lam_moi_tab') {
       const result = await lamMoiTab();
       await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });

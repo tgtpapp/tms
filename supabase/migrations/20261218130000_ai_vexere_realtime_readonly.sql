@@ -17,3 +17,32 @@ begin
     alter publication supabase_realtime add table public.extension_commands;
   end if;
 end $$;
+
+-- AI chỉ đọc lịch nên người có quyền xem chuyến được phép gửi / nhận kết quả
+-- riêng loại lệnh ai_read_vexere; không mở rộng quyền của lệnh cập nhật lịch cũ.
+drop policy if exists extension_commands_ai_read_insert on public.extension_commands;
+create policy extension_commands_ai_read_insert on public.extension_commands for insert to authenticated
+  with check (
+    tenant_id = app.current_tenant_id()
+    and app.has_permission('trip.view')
+    and kind = 'ai_read_vexere'
+    and status = 'cho'
+    and result is null
+  );
+
+drop policy if exists extension_commands_ai_read_update on public.extension_commands;
+create policy extension_commands_ai_read_update on public.extension_commands for update to authenticated
+  using (
+    tenant_id = app.current_tenant_id()
+    and app.has_permission('trip.view')
+    and kind = 'ai_read_vexere'
+  )
+  with check (
+    tenant_id = app.current_tenant_id()
+    and app.has_permission('trip.view')
+    and kind = 'ai_read_vexere'
+  );
+
+-- Giới hạn cột được cập nhật: không thể đổi tenant, loại lệnh, nội dung yêu cầu hay người gửi.
+revoke update on public.extension_commands from authenticated;
+grant update (status, claimed_by, result, error, updated_at) on public.extension_commands to authenticated;

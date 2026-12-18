@@ -9,7 +9,7 @@ import { invokeInfra, listInfrastructure, type InfraRow, type InfraHealthResult 
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
     ok: { label: 'Bình thường', cls: 'ok' },
-    degraded: { label: 'Giảm suát', cls: 'warn' },
+    degraded: { label: 'Hoạt động không ổn định', cls: 'warn' },
     down: { label: 'Ngừng hoạt động', cls: 'err' },
     pending: { label: 'Chờ kiểm tra', cls: 'muted' },
   };
@@ -65,7 +65,7 @@ export function SuperAdminInfrastructure() {
         config: addForm.config ? JSON.parse(addForm.config) : {},
         credentials: [],
       });
-      toast('ok', `Đã thêm nhà cung cấp ${addForm.display_name}`);
+      toast('ok', `Đã thêm đơn vị cung cấp ${addForm.display_name}`);
       setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}' });
       setOpenAdd(false);
       await load();
@@ -80,7 +80,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', `Kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
+      toast(res.status === 'ok' ? 'ok' : 'error', `Kết quả kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -98,10 +98,10 @@ export function SuperAdminInfrastructure() {
     <section className="card">
       <div className="item-head">
         <h2>Quản lý hạ tầng</h2>
-        <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
+        <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm đơn vị cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Phiên bản này chỉ lưu thông tin cấu hình không bí mật; chưa bật nhập hoặc lưu API token / service-role key.</p>
-      {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
+      <p className="muted small">Không phụ thuộc một nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… Mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Hiện tại chỉ lưu cấu hình thông thường; chưa hỗ trợ nhập hoặc lưu mã API hay khóa quản trị.</p>
+      {rows.length === 0 && <p className="muted">Chưa có đơn vị cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
           <li key={cat.code} className="item infra-category">
@@ -123,7 +123,7 @@ export function SuperAdminInfrastructure() {
                         className="btn small link"
                         onClick={() => checkHealth(prov.components[0]?.id ?? '')}
                         disabled={!prov.components.length}
-                        title="Kiểm tra kết nối nhà cung cấp"
+                        title="Kiểm tra kết nối đến đơn vị cung cấp"
                       >
                         Kiểm tra kết nối
                       </button>
@@ -145,7 +145,7 @@ export function SuperAdminInfrastructure() {
                             <button
                               className="btn small link"
                               onClick={() => checkHealth(comp.id)}
-                              title="Kiểm tra sức khỏe thành phần"
+                              title="Kiểm tra tình trạng thành phần"
                             >
                               Kiểm tra
                             </button>
@@ -153,7 +153,7 @@ export function SuperAdminInfrastructure() {
                         </div>
                         {comp.last_checked && (
                           <div className="muted small" style={{ paddingLeft: 20 }}>
-                            Lần kiểm tra cuối: {new Date(comp.last_checked).toLocaleString('vi-VN')}
+                            Lần kiểm tra gần nhất: {new Date(comp.last_checked).toLocaleString('vi-VN')}
                           </div>
                         )}
                       </li>
@@ -167,7 +167,7 @@ export function SuperAdminInfrastructure() {
       </ul>
       {openAdd && (
         <form className="form" onSubmit={submitAdd}>
-          <h3>Thêm nhà cung cấp hạ tầng</h3>
+          <h3>Thêm đơn vị cung cấp hạ tầng</h3>
           <label>
             Danh mục
             <select value={addForm.category_id} onChange={setField('category_id')} required>
@@ -178,7 +178,7 @@ export function SuperAdminInfrastructure() {
             </select>
           </label>
           <label>
-            Tên nhà cung cấp (code)
+            Mã đơn vị cung cấp
             <input value={addForm.name} onChange={setField('name')} pattern="[a-z0-9_]{2,60}" required />
           </label>
           <label>
@@ -186,19 +186,19 @@ export function SuperAdminInfrastructure() {
             <input value={addForm.display_name} onChange={setField('display_name')} required />
           </label>
           <label>
-            Loại adapter
+            Loại bộ tích hợp
             <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3…" required />
           </label>
           <label>
-            Endpoint mặc định
+            Địa chỉ kết nối mặc định
             <input value={addForm.endpoint} onChange={setField('endpoint')} placeholder="https://…" />
           </label>
           <label>
-            Cấu hình (JSON, không bí mật)
+            Cấu hình (JSON, không chứa thông tin bí mật)
             <textarea value={addForm.config} onChange={setField('config')} rows={3} placeholder="{}" />
           </label>
-          <p className="muted small">Không nhập API token hoặc service-role key tại đây. Tích hợp Vault/KMS sẽ được thực hiện riêng trước khi bật chức năng lưu bí mật.</p>
-          <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
+          <p className="muted small">Không nhập mã API hoặc khóa quản trị tại đây. Chức năng lưu thông tin bí mật chỉ được bật sau khi tích hợp kho khóa bảo mật.</p>
+          <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm đơn vị cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>
       )}

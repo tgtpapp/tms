@@ -52,7 +52,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 - **Vé xe rẻ (Vexere) là chuẩn**: bấm cập nhật thì TMS đối soát toàn bộ snapshot của ngày. Các chuyến khớp tuyến/chiều/giờ được gửi chung một batch, kể cả chuyến không đổi; backend giải phóng phân công cũ của cả batch trước khi gán xe/lái theo trạng thái cuối. Chuyến mới được thêm; chuyến đã hủy tự động mà Vexere có lại được mở lại nếu an toàn. Nếu Vexere xác nhận thiếu xe hoặc thiếu lái, chuyến được hủy mềm/ẩn, đồng thời giữ nguyên vé và dữ liệu giao dịch. Chuyến đã xuất bến được bảo toàn lịch sử. Nếu giờ thay đổi nhưng snapshot không có mã chuyến ổn định để nhận diện, hệ thống dừng an toàn thay vì ghép theo giờ gần nhất.
 - **Hủy mềm, không xóa dữ liệu**: chuyến thiếu xe/lái hoặc không còn trong snapshot đầy đủ có thể được chuyển sang trạng thái hủy để ẩn khỏi Điều hành; vé, ghế, thanh toán, giao dịch và lịch sử vẫn được giữ. Chuyến đã xuất bến không bị hủy tự động.
 - **Phiên bản**: mọi phản hồi đọc tab và mọi lỗi trong hàng đợi đều ghi số phiên bản đang chạy. TMS yêu cầu bản tối thiểu `TAB_EXT_MIN_VERSION` (web/src/lib/tabBridge.ts); máy còn bản cũ sẽ được báo cài lại thay vì báo lỗi chung chung.
-- **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
+- **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận kết quả qua kênh thông báo của TMS.
 
 ## Giới hạn cần biết
 - Chrome phải đang mở trên máy văn phòng. Nếu máy đang ngủ hoặc Chrome đóng, lệnh chờ đến khi Chrome mở lại.

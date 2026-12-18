@@ -35,7 +35,7 @@ async function processCommand(token, userId, cmd) {
         if (read.complete !== true || read.pageDate !== day || read.allRoutesVerified !== true) {
           throw new Error('Snapshot chưa xác minh đủ ngày và tất cả tuyến; từ chối gửi dữ liệu thiếu.');
         }
-        const scheduleText = String(read.tablesText ?? '').replace(/(?<!\\d)(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}(?!\\d)/g, '[đã ẩn số điện thoại]').trim();
+        const scheduleText = String(read.tablesText ?? '').replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, '[đã ẩn số điện thoại]').trim();
         if (!scheduleText) throw new Error('Không tìm thấy bảng lịch VeXeRe để tạo snapshot an toàn; không gửi nội dung trang có thể chứa dữ liệu ngoài lịch.');
         snapshot = {
           source: 'vexere', mode: 'read_only', captured_at: new Date().toISOString(),

@@ -143,7 +143,7 @@ export function SuperAdminMigration() {
   const addTenant = useCallback(async (tenantId: string) => {
     if (!job || !tenantId.trim()) return;
     try {
-      await invokeMigration<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
+      await invokeMigration<void>({ action: 'add_tenant', job_id: job.id, tenant_code: tenantId.trim() });
       await loadJob();
       toast('ok', 'Đã thêm nhà xe vào phạm vi chuyển đổi');
     } catch (e2) {

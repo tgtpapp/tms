@@ -15,7 +15,7 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, runTabCommand,
+  docTrangThaiMay, hintTuCau, isAiVexereReadRequest, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, runTabCommand,
   TAB_LAM_MOI_TIMEOUT_TEXT, TAB_TIMEOUT_TEXT, tabCmdResultText, tabCmdStatusText,
   type TabCmdKind, type TrangThaiMay,
 } from '../lib/tabCommand';
@@ -330,7 +330,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
     setMsgs((prev) => [...prev, { id: uid(), role: 'user', text }]);
     setBusy(true);
 
-    if (viaTab || kind === 'lam_moi_tab' || isVexereTabRequest(text) || isLamMoiRequest(text)) {
+    if (viaTab || kind === 'lam_moi_tab' || isAiVexereReadRequest(text) || isVexereTabRequest(text) || isLamMoiRequest(text)) {
       // Đọc trạng thái máy trước khi gửi: nếu không có máy nào trực thì hết giờ sẽ báo đúng lý do.
       // Vẫn gửi lệnh: tiện ích bản cũ chưa biết báo trực nhưng vẫn nhận được lệnh.
       const t = await docTrangThaiMay();
@@ -341,7 +341,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
       const patch = (id: string, fn: (m: Msg) => Msg) => setMsgs((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
       setMsgs((prev) => [...prev, { id: slot, role: 'assistant', text: tabCmdStatusText('cho') }]);
       // Câu "làm mới tab Vexere" do người dùng gõ cũng chạy như nút bấm
-      const loai: TabCmdKind = kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
+      const loai: TabCmdKind = isAiVexereReadRequest(text) ? 'ai_read_vexere' : kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
       const hetGio = loai === 'lam_moi_tab' ? TAB_LAM_MOI_TIMEOUT_TEXT : TAB_TIMEOUT_TEXT;
       const r = await runTabCommand(
         loai === 'lam_moi_tab' ? 'vexere' : hintTuCau(text),
@@ -350,7 +350,20 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
         loai,
       );
       if (r.ok) {
-        patch(slot, (m) => ({ ...m, text: loai === 'lam_moi_tab' ? 'Đã làm mới tab Vexere trên máy văn phòng. Giờ gửi lại lệnh lấy lịch.' : tabCmdResultText(r.result) }));
+        if (loai === 'ai_read_vexere') {
+          patch(slot, (m) => ({ ...m, text: 'Đã nhận snapshot VeXeRe realtime. AI TMS đang phân tích dữ liệu đọc được…' }));
+          try {
+            const analysis = await askAi({
+              message: `Phân tích snapshot VeXeRe bên dưới. Chỉ đọc, chuẩn hóa và báo cáo lịch; tuyệt đối không cập nhật hoặc ghi dữ liệu nhà xe. Nếu thiếu hoặc mơ hồ, nêu rõ.\\n\\nSNAPSHOT:\\n${JSON.stringify(r.result)}`,
+              history, screen: label, tenant: tenantName || undefined,
+            });
+            patch(slot, (m) => ({ ...m, text: analysis.reply }));
+          } catch (e) {
+            patch(slot, (m) => ({ ...m, role: 'error', text: e instanceof Error ? e.message : 'AI TMS chưa phân tích được snapshot.' }));
+          }
+        } else {
+          patch(slot, (m) => ({ ...m, text: loai === 'lam_moi_tab' ? 'Đã làm mới tab Vexere trên máy văn phòng. Giờ gửi lại lệnh lấy lịch.' : tabCmdResultText(r.result) }));
+        }
       } else {
         // Hết giờ mà biết máy văn phòng không trực: nói rõ máy báo lần cuối khi nào, thay câu chung chung
         const loi = r.error === hetGio && t && !t.truc ? mayKhongTrucText(t) : r.error;

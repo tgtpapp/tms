@@ -82,7 +82,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
     await expect(tenant).toBeVisible();
     await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
-    const ownerForm = tenant.locator('form');
+    // Form tạo chủ được render cạnh danh sách, không nằm lồng trong <li> nhà xe.
+    const ownerForm = page.locator('.super-admin-content form.form').last();
+    await expect(ownerForm.getByRole('heading', { name: 'Tạo Chủ nhà xe', exact: true })).toBeVisible();
     await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
     await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
     await ownerForm.getByLabel('Mật khẩu ban đầu', { exact: true }).fill(password);

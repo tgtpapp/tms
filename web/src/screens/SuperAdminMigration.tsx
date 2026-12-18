@@ -9,11 +9,11 @@ import { invokeMigration } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và tương thích' },
-  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, dependencies, environment variables, database version, extensions, schema, RLS/policies, auth, storage, Chức năng Edge, Worker, cron, webhook, domain, TLS, AI, phụ thuộc bên ngoài' },
+  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, thư viện phụ thuộc, biến môi trường, phiên bản cơ sở dữ liệu, tiện ích mở rộng, cấu trúc dữ liệu, RLS/policies, xác thực, kho lưu trữ, Chức năng Edge, Worker, lịch chạy tự động, webhook, tên miền, TLS, AI, phụ thuộc bên ngoài' },
   3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, thông tin bí mật cần cung cấp, bước cần phê duyệt' },
   4: { title: 'Sao lưu và chạy thử', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tách biệt dữ liệu giữa các nhà xe, không ghi đè nguồn' },
-  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và các kết nối dịch vụ, hỗ trợ incremental sync nếu có' },
-  6: { title: 'Kiểm thử server mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu nhà xe, API, AI, upload/download, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, health checks' },
+  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và các kết nối dịch vụ, hỗ trợ đồng bộ dữ liệu tăng dần nếu có' },
+  6: { title: 'Kiểm thử máy chủ mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu nhà xe, API, AI, tải lên/tải xuống, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, kiểm tra tình trạng hệ thống' },
   7: { title: 'Chuyển vận hành', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh xung đột do hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
   8: { title: 'Khôi phục', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
@@ -40,7 +40,7 @@ const SCOPES: Record<string, string> = {
   database: 'Cơ sở dữ liệu',
   storage: 'Kho lưu trữ và tệp',
   authentication: 'Xác thực và người dùng',
-  tenants: 'Một hoặc nhiều tenant được chọn',
+  tenants: 'Một hoặc nhiều nhà xe được chọn',
   platform: 'Toàn bộ nền tảng TMS',
 };
 
@@ -111,7 +111,7 @@ export function SuperAdminMigration() {
     try {
       await invokeMigration<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
       await loadJob();
-      toast('ok', 'Đã thêm tenant vào phạm vi di dời');
+      toast('ok', 'Đã thêm nhà xe vào phạm vi chuyển đổi');
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     }
@@ -138,7 +138,7 @@ export function SuperAdminMigration() {
         </button>
       </div>
       <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Chuyển vận hành khi chủ sở hữu phê duyệt. Có thể Khôi phục nếu phát hiện lỗi nghiêm trọng.</p>
-      <p className="muted small" role="note">Lưu ý: phiên bản hiện tại ghi nhận checklist và trạng thái từng bước; chưa tự động sao lưu, sao chép dữ liệu, chuyển DNS/cutover hoặc khôi phục. Chỉ đánh dấu hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng.</p>
+      <p className="muted small" role="note">Lưu ý: phiên bản hiện tại ghi nhận checklist và trạng thái từng bước; chưa tự động sao lưu, sao chép dữ liệu, chuyển DNS/chuyển vận hành hoặc khôi phục. Chỉ đánh dấu hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng.</p>
 
       {/* Progress bar */}
       <div className="migration-progress">

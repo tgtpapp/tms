@@ -22,7 +22,7 @@ type View =
   | { kind: 'pending_device'; manager?: boolean };
 
 export function App() {
-  const standaloneAdminHost = typeof window !== 'undefined' && window.location.hostname === 'tmsadmin.pages.dev';
+  const standaloneAdminHost = typeof window !== 'undefined' && (window.location.hostname === 'tmsadmin.pages.dev' || window.location.hostname.endsWith('.tmsadmin.pages.dev'));
   return (
     <ToastProvider>
       {standaloneAdminHost ? <SuperAdminRoot /> : <Root />}

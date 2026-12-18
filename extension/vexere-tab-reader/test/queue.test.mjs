@@ -30,7 +30,7 @@ globalThis.chrome = {
     if (target?.tabId === 6) return [{ result: { text: MENU_ONLY, tables: 0, title: 'x', url: 'y' } }];
     if (target?.tabId === 7) throw new Error('Cannot access contents of the page');   // trang không cho chèn mã
     if (target?.tabId === 8) throw new Error('Lỗi lạ 123');                             // lỗi khác khi đọc
-    return [{ result: { text: SAMPLE, tables: 1, title: 'x', url: 'y', complete: true, pageDate: args?.[0] || TODAY_ISO, allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
+    return [{ result: { text: SAMPLE, tablesText: SAMPLE, tables: 1, title: 'x', url: 'y', complete: true, pageDate: args?.[0] || TODAY_ISO, allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
   } },
 };
 
@@ -47,7 +47,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return json({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 });
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'GET') {
-    return json(store.__pending ? [{ id: 'c1', hint: store.__hint || 'vexere', created_at: store.__created ?? 'x' }] : []);
+    return json(store.__pending ? [{ id: 'c1', kind: store.__kind || 'doc_lich_tab', hint: store.__hint || 'vexere', created_at: store.__created ?? 'x' }] : []);
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'PATCH') {
     patches.push({ q: u.search, body });
@@ -101,7 +101,7 @@ ok('đăng nhập bằng email');
 s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
-assert.ok(patches.some((p) => p.q.includes('kind=eq.doc_lich_tab') && p.q.includes('updated_at=lt.')), 'dọn lệnh treo chỉ áp dụng cho hàng đợi cập nhật lịch cũ');
+assert.ok(patches.some((p) => p.q.includes('kind=in.(doc_lich_tab,lam_moi_tab,ai_read_vexere)') && p.q.includes('updated_at=lt.')), 'dọn lệnh treo theo đúng các loại lệnh của hàng đợi');
 const fin = patches.find((p) => p.body.status === 'xong');
 assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
@@ -151,6 +151,22 @@ const err4 = patches.find((p) => p.body.status === 'loi' && p.q === '?id=eq.c1')
 assert.ok(err4 && /Lỗi lạ 123/.test(err4.body.error), 'phải báo đúng lỗi gốc: ' + (err4?.body.error ?? ''));
 ok('chỉ có tab lỗi: báo đúng lỗi gốc');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
+// 4f. Lệnh AI đọc chỉ dùng hàng đợi chung, trả snapshot và tuyệt đối không gọi RPC nhập lịch
+s = await q.signIn('thinh-phat', '0901234567', 'dung');
+store.aiReadRealtimeEnabled = true;
+store.__pending = true; store.__kind = 'ai_read_vexere'; store.__hint = 'vexere ngay:' + TODAY_ISO;
+patches.length = 0; rpcs.length = 0;
+await q.tick();
+const aiResult = patches.find((p) => p.body.status === 'xong' && p.body.result?.mode === 'read_only');
+assert.ok(aiResult, 'AI phải trả snapshot chỉ đọc: ' + JSON.stringify(patches));
+assert.equal(aiResult.body.result.page_date, TODAY_ISO);
+assert.equal(aiResult.body.result.all_routes_verified, true);
+assert.equal(rpcs.length, 0, 'AI đọc tuyệt đối không gọi RPC nghiệp vụ');
+assert.ok(!patches.some((p) => p.body.result?.moi !== undefined), 'AI không trả kết quả nhập chuyến');
+store.__kind = 'doc_lich_tab'; store.__hint = null; store.__pending = false;
+delete store.aiReadRealtimeEnabled;
+ok('AI đọc qua hàng đợi chung: trả snapshot, không gọi RPC / import');
 
 // 5. Máy khác đã giành lệnh: không đọc, không nhập
 claimWins = false; patches.length = 0; rpcs.length = 0;

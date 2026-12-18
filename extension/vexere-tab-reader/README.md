@@ -85,5 +85,5 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 
 ### Quyền cho chế độ AI đọc realtime
 - Chỉ cần quyền xem chuyến (`trip.view`) để gửi lệnh và nhận snapshot AI `ai_read_vexere`.
-- Lệnh cập nhật lịch cũ `doc_lich_tab` vẫn giữ nguyên yêu cầu quyền điều hành (`trip.manage`).
+- Lệnh cập nhật lịch cũ `doc_lich_tab` vẫn giữ nguyên yêu cầu quyền thêm chuyến (`trip.add`).
 - Quyền AI chỉ cho phép cập nhật trạng thái/kết quả của lệnh AI trong đúng tenant; không được đổi tenant, loại lệnh hoặc nội dung yêu cầu.

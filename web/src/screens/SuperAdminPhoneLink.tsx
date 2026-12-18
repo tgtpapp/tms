@@ -22,7 +22,7 @@ export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
     const normalized = normalizeVietnamesePhone(phone);
     const { error: err } = await supabase.auth.updateUser({ phone: normalized });
     setBusy(false);
-    if (err) setError('Không gửi được OTP. Kiểm tra cấu hình nhà cung cấp SMS trong Supabase Auth.');
+    if (err) setError('Không gửi được mã xác minh. Vui lòng kiểm tra cấu hình dịch vụ tin nhắn trong hệ thống xác thực.');
     else setSent(true);
   }
 
@@ -31,19 +31,19 @@ export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
     const normalized = normalizeVietnamesePhone(phone);
     const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'phone_change' });
     setBusy(false);
-    if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');
+    if (err) setError('Mã xác minh không đúng hoặc đã hết hạn.');
     else setDone(true);
   }
 
   return (
-    <Modal title="Liên kết số điện thoại Super Admin" onClose={onClose}>
+    <Modal title="Liên kết số điện thoại quản trị" onClose={onClose}>
       {done ? <div className="form"><p>Đã xác minh số điện thoại cho tài khoản đang đăng nhập.</p><button className="btn primary" onClick={onClose}>Đóng</button></div> :
         <form className="form" onSubmit={sent ? verify : send}>
-          <p className="muted small">Số điện thoại sẽ được gắn vào chính tài khoản Super Admin hiện tại, không tạo tài khoản mới.</p>
+          <p className="muted small">Số điện thoại sẽ được gắn vào chính tài khoản quản trị hiện tại, không tạo tài khoản mới.</p>
           <label>Số điện thoại<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} required disabled={sent} /></label>
-          {sent && <label>Mã OTP SMS<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e => setOtp(e.target.value)} required /></label>}
+          {sent && <label>Mã xác minh qua tin nhắn<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e => setOtp(e.target.value)} required /></label>}
           {error && <p className="error-text" role="alert">{error}</p>}
-          <button className="btn primary" disabled={busy}>{busy ? 'Đang xử lý…' : sent ? 'Xác minh và liên kết' : 'Gửi OTP xác minh'}</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Đang xử lý…' : sent ? 'Xác minh và liên kết số điện thoại' : 'Gửi mã xác minh'}</button>
         </form>}
     </Modal>
   );

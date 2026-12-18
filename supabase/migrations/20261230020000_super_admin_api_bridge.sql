@@ -242,17 +242,26 @@ begin
 end;
 $$;
 
-create or replace function public.platform_migration_add_tenant(p_job_id uuid, p_tenant_id uuid)
+create or replace function public.platform_migration_add_tenant(p_job_id uuid, p_tenant_code text)
 returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $
+declare
+  v_tenant_id uuid;
 begin
   if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
+  select t.id into v_tenant_id
+  from public.tenants t
+  where t.code = trim(p_tenant_code);
+  if v_tenant_id is null then
+    raise exception 'Không tìm thấy nhà xe theo mã đã nhập' using errcode = 'P0002';
+  end if;
   insert into app.migration_job_tenants(job_id, tenant_id, status)
-  values (p_job_id, p_tenant_id, 'pending');
+  values (p_job_id, v_tenant_id, 'pending')
+  on conflict (job_id, tenant_id) do nothing;
 end;
-$$;
+$;
 
 create or replace function public.platform_migration_add_asset(
   p_job_id uuid, p_asset_type text, p_asset_name text
@@ -280,7 +289,7 @@ revoke execute on function public.platform_migration_get_steps(uuid) from public
 revoke execute on function public.platform_migration_get_tenants(uuid) from public, anon;
 revoke execute on function public.platform_migration_get_assets(uuid) from public, anon;
 revoke execute on function public.platform_migration_update_step(uuid,integer,text,jsonb,text) from public, anon;
-revoke execute on function public.platform_migration_add_tenant(uuid,uuid) from public, anon;
+revoke execute on function public.platform_migration_add_tenant(uuid,text) from public, anon;
 revoke execute on function public.platform_migration_add_asset(uuid,text,text) from public, anon;
 grant execute on function public.platform_infrastructure_list() to authenticated;
 grant execute on function public.platform_infrastructure_create_provider(uuid,text,text,text,text,jsonb) to authenticated;
@@ -294,5 +303,5 @@ grant execute on function public.platform_migration_get_steps(uuid) to authentic
 grant execute on function public.platform_migration_get_tenants(uuid) to authenticated;
 grant execute on function public.platform_migration_get_assets(uuid) to authenticated;
 grant execute on function public.platform_migration_update_step(uuid,integer,text,jsonb,text) to authenticated;
-grant execute on function public.platform_migration_add_tenant(uuid,uuid) to authenticated;
+grant execute on function public.platform_migration_add_tenant(uuid,text) to authenticated;
 grant execute on function public.platform_migration_add_asset(uuid,text,text) to authenticated;

@@ -4978,3 +4978,19 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .super-admin-content { padding: 8px; }
   .super-stats { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
 }
+
+/* Multi-choice lái xe trong form điều hành */
+.multi-pick { min-width: 0; }
+.multi-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 6px; border: 1px solid var(--input-line); border-radius: 10px; background: var(--surface); overflow-wrap: anywhere; }
+.multi-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 7px 4px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--text); font-size: .88rem; }
+.multi-chip button { flex: none; width: 36px; min-height: 36px; height: 36px; border: 0; border-radius: 50%; color: inherit; background: transparent; font-size: 1.15rem; cursor: pointer; }
+.multi-trigger, .trip-assign-grid .sss-tr { min-height: 44px; margin-top: 6px; }
+.trip-assign-grid .ipk-q { min-height: 44px; }
+.multi-listbox { margin-top: 6px; }
+.trip-assign-actions > .btn { min-height: 44px; }
+.trip-detail-actions > .btn { min-height: 44px; }
+@media (min-width: 1024px) { .trip-assign-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.rc-helper, .dh-helper { display: block; font-size: .78em; font-weight: 500; opacity: .84; overflow-wrap: anywhere; }
+
+.trip-detail-actions > .danger-text { border: 1px solid color-mix(in srgb, #dc2626 35%, var(--line)); background: color-mix(in srgb, #dc2626 6%, var(--surface)); }

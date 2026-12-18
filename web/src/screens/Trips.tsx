@@ -793,7 +793,9 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const showExtra = big || !!f.d2 || !!f.px;
   // Giữ cả nhân sự đang gắn với chuyến nếu đã ngừng hoạt động để hiện trạng thái rõ ràng, không làm mất lựa chọn hiện tại.
   const drivers = staff.filter((s) => s.position === 'lai_xe' && (s.is_active || s.id === f.d1 || s.id === f.d2));
-  const helpers = staff.filter((s) => s.is_active || s.id === f.px);
+  // Chỉ người có chức vụ Phụ xe (mod Nhân viên & Lái) mới hiện ở trường Chọn Phụ xe;
+  // vẫn giữ người đang gắn (dù chức vụ không còn Phụ xe hoặc ngừng hoạt động) để hiện trạng thái rõ ràng và gỡ được.
+  const helpers = staff.filter((s) => (s.position === 'phu_xe' || s.id === f.px) && (s.is_active || s.id === f.px));
   const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
   const availability = useMemo(() => {
     const byVehicle = new Map<string, Trip>();

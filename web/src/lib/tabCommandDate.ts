@@ -54,6 +54,7 @@ export interface TabCmdResult {
   bo_sung?: number;
   cap_nhat?: number;
   doi_gio?: number;
+  thieu?: string[];        // chuyến nguồn thiếu xe/lái: giữ mở, gỡ phân công theo nguồn
   mo_lai?: number;
   huy?: string[];
   giu_ve?: string[];
@@ -70,12 +71,13 @@ const ngayNgan = (iso: string) => { const d = iso.split('-'); return `${d[2]}/${
 
 function chiTietKetQua(r: TabCmdResult): string[] {
   const lines: string[] = [];
-  if (r.khong_huy) lines.push('Đọc ngày tương lai: không tự hủy các chuyến chỉ vì vắng khỏi snapshot; riêng chuyến VeXeRe hiển thị rõ nhưng thiếu xe hoặc thiếu lái vẫn được hủy mềm nếu chưa xuất bến, vé và dữ liệu giao dịch được giữ nguyên.');
+  if (r.khong_huy) lines.push('Đọc ngày tương lai: không tự hủy các chuyến chỉ vì vắng khỏi snapshot; chuyến VeXeRe hiển thị rõ nhưng thiếu xe hoặc thiếu lái được giữ mở và gỡ phân công theo nguồn.');
   if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
   if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
   if (r.doi_gio) lines.push(`Đã đổi giờ ${r.doi_gio} chuyến theo Vexere (giữ vé).`);
-  if (r.huy?.length) lines.push(`Đã hủy mềm và ẩn ${r.huy.length} chuyến thiếu xe/lái hoặc không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.join('; ')}.`);
+  if (r.thieu?.length) lines.push(`Giữ mở ${r.thieu.length} chuyến Vexere thiếu xe/lái theo nguồn (đã gỡ phân công, không ẩn): ${r.thieu.join('; ')}.`);
+  if (r.huy?.length) lines.push(`Đã hủy mềm và ẩn ${r.huy.length} chuyến không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.join('; ')}.`);
   if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
   if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);

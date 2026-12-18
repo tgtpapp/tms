@@ -179,7 +179,7 @@ export function runTabCommand(
       if (row.status === 'xong' && row.result) {
         const ok = { ok: true as const, result: row.result };
         if (kind !== 'ai_read_vexere') window.dispatchEvent(new Event(LICH_DOI_EVENT));
-        if (!done) { done = true; stop(); resolve(ok); } else { onLate(tabCmdResultText(row.result)); stop(); }
+        if (!done) { done = true; stop(); resolve(ok); } else { onLate(kind === 'ai_read_vexere' ? 'Snapshot VeXeRe realtime đã về TMS.' : tabCmdResultText(row.result)); stop(); }
         return true;
       }
       if (row.status === 'loi') {

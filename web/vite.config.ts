@@ -95,6 +95,8 @@ function standaloneAdminEntry(): Plugin {
   return {
     name: 'standalone-super-admin-entry',
     apply: 'build',
+    // Vite emits the HTML asset in its own post plugin; run after that emission.
+    enforce: 'post',
     generateBundle(_options, bundle) {
       // Vite/Rollup có thể dùng fileName làm key hoặc key nội bộ khác; tìm theo fileName.
       const pageEntry = Object.entries(bundle).find(([, item]) =>

@@ -41,6 +41,7 @@ const bundle = await build({
 });
 
 const realtimeBundle = await build({
+  nodePaths: [path.join(webDir, 'node_modules')],
   entryPoints: [path.resolve(extDir, 'aiReadRealtime.js')],
   outfile: path.join(extDir, 'lib/realtimeClient.js'),
   bundle: true, format: 'esm', platform: 'browser', target: 'chrome121',

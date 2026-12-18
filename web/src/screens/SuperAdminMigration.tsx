@@ -132,7 +132,7 @@ export function SuperAdminMigration() {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Trung tâm di dời server</h2>
+        <h2>Trung tâm chuyển đổi máy chủ</h2>
         <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); }}>
           Bắt đầu lại
         </button>
@@ -309,7 +309,7 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[7].title}</h3>
           <p className="muted small">{STEPS[7].hint}</p>
-          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (xung đột do hai máy chủ cùng ghi dữ liệu).</p>
+          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh tình trạng hai máy chủ cùng ghi dữ liệu gây xung đột.</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
               Tôi đã phê duyệt → Chuyển vận hành
@@ -350,7 +350,7 @@ export function SuperAdminMigration() {
                 <div className="item-head">
                   <div>
                     <b>Bước {s.step_number} - {s.step_name}</b>
-                    <span className={`migration-step-badge ${s.status}`}>{s.status}</span>
+                    <span className={`migration-step-badge ${s.status}`}>{migrationStatusLabel(s.status)}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
                     <button

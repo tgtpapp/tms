@@ -490,7 +490,7 @@
     }
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
-    const tablesText = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).map(tableText).filter(Boolean).join('\\n\\n');
+    const tablesText = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).map(tableText).filter(Boolean).join('\n\n');
     return { text: text.slice(0, 200000), tablesText, rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };
   }
 
@@ -647,7 +647,7 @@
       return problem('incomplete', 'Mới đọc đến trang ' + finalState.current + '/' + finalState.total + '; lịch VeXeRe chưa đầy đủ.');
     }
     return {
-      text, tablesText: tableChunks.filter(Boolean).join('\\n\\n'), tables, title: document.title, url: location.href, complete: true,
+      text, tablesText: tableChunks.filter(Boolean).join('\n\n'), tables, title: document.title, url: location.href, complete: true,
       pageDate: expectedDate, allRoutesVerified: routeVerified(),
       paginationDetected, pageCount: pagesRead, truncated: false,
     };

@@ -7,6 +7,7 @@ const FLAG = 'aiReadRealtimeEnabled';
 const ACTIVE = new Set();
 const HDR = { apikey: CONFIG.key, 'Content-Type': 'application/json' };
 const api = (path) => `${CONFIG.url}/rest/v1/${path}`;
+const aiReadEnabled = async () => (await chrome.storage.local.get(FLAG))[FLAG] === true;
 
 async function patch(token, id, cond, fields) {
   const r = await fetch(`${api('extension_commands')}?id=eq.${encodeURIComponent(id)}${cond}`, {
@@ -24,6 +25,7 @@ async function processCommand(token, userId, cmd) {
   try {
     const claimed = await patch(token, cmd.id, '&status=eq.cho', { status: 'dang_xu_ly', claimed_by: userId });
     if (!claimed?.length) return;
+    if (!(await aiReadEnabled())) throw new Error('AI đọc VeXeRe realtime đã được tắt; không gửi snapshot.');
     const day = hintNgay(cmd.hint) || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
     const tabs = candidateTabs(await chrome.tabs.query({}), 'vexere').filter((tab) =>
       /nhaxe\.vexere\.com\/bus-management-ver2/i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
@@ -52,6 +54,7 @@ async function processCommand(token, userId, cmd) {
       } catch (e) { lastError = e; }
     }
     if (!snapshot) throw lastError || new Error('Không đọc được VeXeRe.');
+    if (!(await aiReadEnabled())) throw new Error('AI đọc VeXeRe realtime đã được tắt; không gửi snapshot.');
     await patch(token, cmd.id, '&status=eq.dang_xu_ly', { status: 'xong', result: snapshot, error: null });
   } catch (e) {
     await patch(token, cmd.id, '&status=eq.dang_xu_ly', { status: 'loi', error: String(e?.message || e).slice(0, 1000) }).catch(() => {});
@@ -59,8 +62,7 @@ async function processCommand(token, userId, cmd) {
 }
 
 export async function startAiReadRealtime(session) {
-  const enabled = (await chrome.storage.local.get(FLAG))[FLAG] === true;
-  if (!enabled || !session?.access_token || !session?.tenant_id) return null;
+  if (!(await aiReadEnabled()) || !session?.access_token || !session?.tenant_id) return null;
   const client = createClient(CONFIG.url, CONFIG.key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${session.access_token}` } },

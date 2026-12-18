@@ -5,12 +5,12 @@
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.
 2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày khác hôm nay không hủy chuyến chỉ vì vắng khỏi snapshot; chuyến được Vexere hiển thị rõ nhưng thiếu xe hoặc lái vẫn được hủy mềm/ẩn.
 
-## Phiên bản 1.2.42 – AI đọc VeXeRe realtime (thử nghiệm, chỉ đọc)
+## Phiên bản 1.2.42 – AI đọc VeXeRe qua hàng đợi hiện có (thử nghiệm, chỉ đọc)
 
-- Bật/tắt độc lập trong popup tiện ích: **AI đọc VeXeRe realtime (chỉ đọc)**. Mặc định tắt.
-- AI TMS gửi lệnh `ai_read_vexere`; extension nhận qua Supabase Realtime WebSocket, không dùng hàng đợi polling cũ.
+- Bật/tắt độc lập trong popup tiện ích: **AI đọc VeXeRe (chỉ đọc)**. Mặc định tắt.
+- AI TMS gửi lệnh `ai_read_vexere`; extension nhận bằng chính hàng đợi `extension_commands` đang kiểm tra mỗi vài giây.
 - Extension chỉ đọc tab VeXeRe, xác minh đúng ngày, đủ trang và tất cả tuyến; trả snapshot thô về TMS.
-- Lệnh AI bị loại khỏi hàng đợi `doc_lich_tab` cũ; tuyệt đối không gọi `importNewTrips`, RPC phân công hoặc cập nhật chuyến.
+- Lệnh AI có loại riêng trong hàng đợi chung; bộ xử lý rẽ nhánh riêng, tuyệt đối không gọi `importNewTrips`, RPC phân công hoặc cập nhật chuyến.
 - AI TMS phân tích snapshot và chỉ báo cáo; luồng này chưa được phép ghi dữ liệu nhà xe.
 - Không có API key AI trong extension; sử dụng cấu hình AI của TMS.
 
@@ -23,7 +23,7 @@
 - Chuyến thiếu xe HOẶC thiếu lái (Vexere xác nhận rõ) được hủy mềm và ẩn khỏi lịch điều hành; không xóa vé, ghế, thanh toán hoặc giao dịch.
 - Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
 - Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
-- Luồng đọc tab cũ vẫn chấp nhận tiện ích từ 1.2.40. Riêng AI đọc VeXeRe realtime cần tiện ích 1.2.42 trở lên; nâng cấp này không làm thay đổi yêu cầu của luồng cũ. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi.
+- Luồng đọc tab cũ vẫn chấp nhận tiện ích từ 1.2.40. Riêng AI đọc VeXeRe cần tiện ích 1.2.42 trở lên; nâng cấp này không làm thay đổi yêu cầu của luồng cũ. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
 
@@ -42,7 +42,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 ## Cách hoạt động
 - **Đăng nhập**: dùng đúng cách đăng nhập của màn hình TMS (mã nhà xe + SĐT ghép thành email). Tiện ích chỉ giữ token phiên trong trình duyệt đó, tự làm mới, và xóa khi bấm **Đăng xuất** hoặc khi phiên không còn hiệu lực. Không có khóa bí mật trong tiện ích; `config.js` chỉ chứa địa chỉ máy chủ và khóa công khai (như bản web).
 - **Nhận lệnh cũ**: tiện ích hỏi hàng đợi `extension_commands` mỗi vài giây khi đang thức; bộ xử lý cũ chỉ nhận `doc_lich_tab`.
-- **Nhận lệnh AI thử nghiệm**: khi bật công tắc, tiện ích đăng ký Supabase Realtime theo `tenant_id`, nhận riêng `ai_read_vexere` và chỉ trả snapshot thô. Hai luồng không dùng chung bộ xử lý.
+- **Nhận lệnh AI thử nghiệm**: khi bật công tắc, hàng đợi hiện có nhận thêm loại lệnh `ai_read_vexere`; lệnh được rẽ nhánh sang hàm chỉ đọc, không đi qua bộ nhập lịch. Hai luồng không dùng chung bộ xử lý.
 - **Chuẩn bị trang Vexere** (chỉ với tab Vexere, trước khi bóc chữ, cả khi bấm nút lẫn khi nhận lệnh từ xa):
   - Ngày: nếu trang không hiện hôm nay thì bấm nút **Hôm nay** (hoặc đặt ngày vào ô ngày). Ngày hiện tại được đọc từ ô ngày hoặc từ tham số `d=` trên địa chỉ trang.
   - Tuyến: nếu đang lọc một tuyến thì chọn **Tất cả tuyến**. Trang không có bộ lọc tuyến thì bỏ qua.
@@ -83,7 +83,7 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
 
 - Bản 1.2.39 khôi phục luồng chọn ngày của bản trước; giữ nguyên cơ chế xác minh phân trang và chặn đồng bộ snapshot thiếu từ 1.2.38.
 
-### Quyền cho chế độ AI đọc realtime
+### Quyền cho chế độ AI đọc chỉ
 - Chỉ cần quyền xem chuyến (`trip.view`) để gửi lệnh và nhận snapshot AI `ai_read_vexere`.
 - Lệnh cập nhật lịch cũ `doc_lich_tab` vẫn giữ nguyên yêu cầu quyền thêm chuyến (`trip.add`).
 - Quyền AI chỉ cho phép cập nhật trạng thái/kết quả của lệnh AI trong đúng tenant; không được đổi tenant, loại lệnh hoặc nội dung yêu cầu.

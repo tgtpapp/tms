@@ -43,7 +43,7 @@ $('go').addEventListener('click', async () => {
 
 $('aiReadToggle').addEventListener('change', async () => {
   await chrome.storage.local.set({ aiReadRealtimeEnabled: $('aiReadToggle').checked });
-  say($('aiReadToggle').checked ? 'Đã bật AI đọc VeXeRe realtime.' : 'Đã tắt AI đọc VeXeRe realtime.', true);
+  say($('aiReadToggle').checked ? 'Đã bật AI đọc VeXeRe.' : 'Đã tắt AI đọc VeXeRe.', true);
 });
 
 $('out').addEventListener('click', async () => {

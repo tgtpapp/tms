@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
+import { SuperAdminMigration } from './SuperAdminMigration';
 
 type Tab = 'overview' | 'tenants' | 'infrastructure' | 'migration';
 
@@ -66,15 +67,5 @@ export function SuperAdminControlCenter() {
         </main>
       </div>
     </div>
-  );
-}
-
-/* ===== Placeholder: Trung tâm di dời server (Giai đoạn 3) ===== */
-function SuperAdminMigration() {
-  return (
-    <section className="card">
-      <div className="item-head"><h2>Trung tâm di dời server</h2></div>
-      <p className="muted">Sắp ra mắt trong Giai đoạn 3. Quy trình 8 bước: chọn nguồn/đích → kiểm tra tương thích → lập kế hoạch → backup &amp; dry run → di dời → kiểm thử → cutover → rollback. Phạm vi: frontend, backend, database, storage, auth, tenant được chọn, hoặc toàn nền tảng.</p>
-    </section>
   );
 }

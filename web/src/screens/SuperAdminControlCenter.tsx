@@ -7,6 +7,7 @@ import { config } from '../config';
 import { supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
+import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
 
 type Tab = 'overview' | 'tenants' | 'infrastructure' | 'migration';
 
@@ -65,16 +66,6 @@ export function SuperAdminControlCenter() {
         </main>
       </div>
     </div>
-  );
-}
-
-/* ===== Placeholder: Quản lý hạ tầng (Giai đoạn 2) ===== */
-function SuperAdminInfrastructure() {
-  return (
-    <section className="card">
-      <div className="item-head"><h2>Quản lý hạ tầng</h2></div>
-      <p className="muted">Sắp ra mắt trong Giai đoạn 2. Frontend, backend, database, storage, authentication, Edge Functions, AI providers, backup, domain &amp; TLS, webhook. Thiết kế provider-independent qua lớp adapter.</p>
-    </section>
   );
 }
 

@@ -105,15 +105,22 @@ insert into app.infrastructure_categories (code, name, description) values
   ('domain_tls',        'Domain & TLS',      'Tên miền, chứng chỉ SSL/TLS, …'),
   ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
 
--- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có)
-do $$
-begin
-  execute format('create trigger if not exists infra_categories_touch before update on app.infrastructure_categories for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_providers_touch before update on app.infrastructure_providers for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_components_touch before update on app.infrastructure_components for each row execute function app.touch_updated_at()');
-  execute format('create trigger if not exists infra_credentials_touch before update on app.provider_credentials for each row execute function app.touch_updated_at()');
-end;
-$$;
+-- Gắn trigger tự cập nhật updated_at bằng hàm đã có.
+create trigger infra_categories_touch
+  before update on app.infrastructure_categories
+  for each row execute function app.touch_updated_at();
+
+create trigger infra_providers_touch
+  before update on app.infrastructure_providers
+  for each row execute function app.touch_updated_at();
+
+create trigger infra_components_touch
+  before update on app.infrastructure_components
+  for each row execute function app.touch_updated_at();
+
+create trigger infra_credentials_touch
+  before update on app.provider_credentials
+  for each row execute function app.touch_updated_at();
 
 -- Hàm RPC: liệt kê hạ tầng (chỉ Super Admin)
 create function app.infrastructure_list()

@@ -65,24 +65,40 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // 2. Super Admin tạo nhà xe Thịnh Phát + Chủ nhà xe
-  await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới' })).toBeVisible();
-  await expect(page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)')).toHaveValue('thinh-phat');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe Thịnh Phát');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ Thịnh Phát');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0901000001');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chu123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (1)' })).toBeVisible();
+  // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
+  // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
+  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
+  await expect(tenantTab).toBeVisible();
+  await tenantTab.click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
-  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới)
-  await page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)').fill('nha-xe-b');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe B');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ nhà xe B');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0903000003');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chub123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (2)' })).toBeVisible();
+  async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
+    await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới', exact: true })).toBeVisible();
+    await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);
+    await page.getByLabel('Tên nhà xe', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Tạo nhà xe', exact: true }).click();
+
+    const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
+    await expect(tenant).toBeVisible();
+    await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    // Form tạo chủ được render cạnh danh sách, không nằm lồng trong <li> nhà xe.
+    const ownerForm = page.locator('.super-admin-content form.form').last();
+    await expect(ownerForm.getByRole('heading', { name: 'Tạo Chủ nhà xe', exact: true })).toBeVisible();
+    await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
+    await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
+    await ownerForm.getByLabel('Mật khẩu ban đầu', { exact: true }).fill(password);
+    await ownerForm.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    await expect(tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true })).toHaveCount(0);
+  }
+
+  // Tạo nhà xe Thịnh Phát và Chủ nhà xe.
+  await createPlatformTenant('thinh-phat', 'Nhà xe Thịnh Phát', 'Chủ Thịnh Phát', '0901000001', 'chu123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(1);
+
+  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
+  await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
@@ -1172,11 +1188,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
+  // Chạm vào thẻ chuyến → popup thao tác; bộ chọn xếp xe đã nằm sẵn ngay trong popup.
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
-  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái bung NGAY TRONG popup, không còn lớp bottom-sheet thứ hai
+  await expect(page.locator('.trip-pop')).toHaveCount(1);
+  await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
+  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
@@ -1208,19 +1224,38 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
-  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
-  await page.getByRole('listbox', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
-  await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
+  await page.getByRole('button', { name: 'Lái xe', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Chọn lái xe' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
+  await expect(page.locator('.multi-chips[aria-label="Lái xe đã chọn"]')).toContainText('Nguyễn Văn Tài');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
+  const assignmentCalls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/rest/v1/rpc/')) assignmentCalls.push(path);
+  });
+  const assignmentResponsePromise = page.waitForResponse((response) =>
+    response.url().includes('/rpc/assign_trip_multi') && response.request().method() === 'POST', { timeout: 30_000 });
   await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
+  let assignmentResponse;
+  try {
+    assignmentResponse = await assignmentResponsePromise;
+  } catch (error) {
+    const buttonDisabled = await page.getByRole('button', { name: 'Lưu xếp xe' }).isDisabled().catch(() => null);
+    const modalText = await page.locator('.trip-pop').innerText().catch(() => '<đã đóng>');
+    throw new Error(`${String(error)}; RPC đã gọi: ${assignmentCalls.join(', ') || '<không có>'}; nút bị khóa: ${buttonDisabled}; popup: ${modalText}`);
+  }
+  const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
+  expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
+  expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
-  await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
-  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
-  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(page.locator('.trip-pop')).toHaveCount(0); // xếp thành công thì popup tự đóng
+  const assignedTrip = page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ });
+  await expect(assignedTrip).toHaveClass(/\bok\b/);
+  await expect(assignedTrip.locator('.rc-pl')).toHaveAttribute('title', '51B-123.45');
+  await expect(assignedTrip.locator('.rc-dr')).toContainText('Nguyễn Văn Tài');
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();

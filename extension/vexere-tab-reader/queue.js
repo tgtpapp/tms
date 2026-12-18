@@ -184,7 +184,7 @@ const NHUONG_MS = 15_000;
 
 async function nextCommand(s) {
   const rows = await parse(await fetch(
-    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&status=eq.cho&order=created_at.asc&limit=1`,
+    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&kind=eq.doc_lich_tab&status=eq.cho&order=created_at.asc&limit=1`,
     { headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}` } },
   ));
   const cmd = rows?.[0];

@@ -28,7 +28,7 @@ function cacheVersion(build: string): Plugin {
 
 /** Tệp cài app (PWA). */
 function manifest(name: string): Plugin {
-  const short = name.replace(/^\\s*nhà\\s*xe\\s+/i, '').trim() || name;
+  const short = name.replace(/^\s*nhà\s*xe\s+/i, '').trim() || name;
   const body = JSON.stringify({
     name, short_name: short, id: '/', start_url: '/', scope: '/', display: 'standalone', lang: 'vi',
     background_color: '#13508a', theme_color: '#13508a',

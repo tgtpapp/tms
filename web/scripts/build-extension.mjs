@@ -40,16 +40,7 @@ const bundle = await build({
   write: false,
 });
 
-const realtimeBundle = await build({
-  nodePaths: [path.join(webDir, 'node_modules')],
-  entryPoints: [path.resolve(extDir, 'aiReadRealtime.js')],
-  outfile: path.join(extDir, 'lib/aiReadRealtime.bundle.js'),
-  bundle: true, format: 'esm', platform: 'browser', target: 'chrome121',
-  legalComments: 'none', logLevel: 'warning', write: false,
-});
-
 const files = [
-  { file: path.join(extDir, 'lib/aiReadRealtime.bundle.js'), text: realtimeBundle.outputFiles[0].text },
   { file: path.join(extDir, 'lib/tabImport.js'), text: bundle.outputFiles[0].text },
   { file: path.join(extDir, 'config.js'), text: configJs },
 ];

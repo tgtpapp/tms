@@ -6,7 +6,6 @@ import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { BootstrapScreen } from './screens/Bootstrap';
 import { LoginReport, LoginScreen } from './screens/Login';
-import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import { TenantShell } from './screens/TenantShell';
 import { DeviceApprovals, deviceHello, PendingDevice } from './components/DeviceGate';
 
@@ -116,7 +115,7 @@ function Root() {
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
     case 'platform':
-      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
+      return <Centered><h2>Trung tâm quản trị đã tách riêng</h2><p>Vui lòng sử dụng cổng Super Admin độc lập.</p><a className="btn primary" href="https://tmsadmin.pages.dev">Mở cổng Super Admin</a></Centered>;
     case 'tenant':
       return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':

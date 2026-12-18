@@ -226,7 +226,16 @@ export function runTabCommand(
         ? 'Chưa nhận được snapshot VeXeRe sau 90 giây. Kiểm tra tiện ích 1.2.42 đã bật công tắc AI đọc realtime và tab VeXeRe đang mở đúng trang Điều hành xe.'
         : TAB_TIMEOUT_TEXT;
       timer = setTimeout(() => {
-        if (!done) { done = true; resolve({ ok: false, error: timeoutText }); }
+        if (!done) {
+          done = true;
+          resolve({ ok: false, error: timeoutText });
+          // Không để lệnh AI còn chờ bị chạy muộn sau khi người dùng đã hết thời gian chờ.
+          if (kind === 'ai_read_vexere') {
+            void supabase.from('extension_commands')
+              .update({ status: 'loi', error: timeoutText, updated_at: new Date().toISOString() })
+              .eq('id', id).eq('status', 'cho');
+          }
+        }
         // Theo dõi thêm để báo kết quả muộn, rồi tự dừng
         timer = setTimeout(stop, LATE_WATCH_MS);
       }, waitMs);

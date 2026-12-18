@@ -28,7 +28,7 @@ export function SuperAdminPhoneLink({ onClose }: { onClose: () => void }) {
 
   async function verify(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
-    const normalized = phone.replace(/[\s().-]/g, '');
+    const normalized = normalizeVietnamesePhone(phone);
     const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'phone_change' });
     setBusy(false);
     if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');

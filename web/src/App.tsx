@@ -167,7 +167,7 @@ function Root() {
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
     case 'platform':
-      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
+      return <><Centered><h2>Quản trị nền tảng đã được tách riêng</h2><p>Vui lòng mở cổng Super Admin để tiếp tục.</p><a className="btn primary" href="https://tmsadmin.pages.dev">Mở Trung tâm Super Admin</a></Centered><DeviceApprovals /></>;
     case 'tenant':
       return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':

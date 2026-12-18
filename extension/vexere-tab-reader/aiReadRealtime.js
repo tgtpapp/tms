@@ -26,7 +26,7 @@ async function processCommand(token, userId, cmd) {
     if (!claimed?.length) return;
     const day = hintNgay(cmd.hint) || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
     const tabs = candidateTabs(await chrome.tabs.query({}), 'vexere').filter((tab) =>
-      /nhaxe\\.vexere\\.com\\/bus-management-ver2/i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
+      /nhaxe\.vexere\.com\/bus-management-ver2/i.test(tab.url ?? '') || /điều hành xe/i.test(tab.title ?? '')
     );
     if (!tabs.length) throw new Error('Không tìm thấy tab Điều hành xe VeXeRe đang mở.');
     let snapshot = null;

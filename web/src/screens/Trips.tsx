@@ -937,10 +937,12 @@ function MultiInlinePick(props: { label: string; title: string; values: string[]
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => { input.current?.focus({ preventScroll: true }); root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-    const off = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    // Close on click (not pointerdown): collapsing the list on pointerdown can move an outside
+    // button before its click event is dispatched, swallowing actions such as "Lưu xếp xe".
+    const off = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
-    document.addEventListener('pointerdown', off, true); document.addEventListener('keydown', key, true);
-    return () => { cancelAnimationFrame(id); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', key, true); };
+    document.addEventListener('click', off, true); document.addEventListener('keydown', key, true);
+    return () => { cancelAnimationFrame(id); document.removeEventListener('click', off, true); document.removeEventListener('keydown', key, true); };
   }, [open]);
   const selected = values.map((id) => items.find((i) => i.id === id) ?? { id, title: 'Nhân sự không còn trong danh sách' });
   const toggle = (item: PickItem) => { if (item.disabled && !values.includes(item.id)) return; onChange(values.includes(item.id) ? values.filter((x) => x !== item.id) : [...values, item.id]); setQ(''); };

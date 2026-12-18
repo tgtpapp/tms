@@ -354,7 +354,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
           patch(slot, (m) => ({ ...m, text: 'Đã nhận snapshot VeXeRe realtime. AI TMS đang phân tích dữ liệu đọc được…' }));
           try {
             const analysis = await askAi({
-              message: `Phân tích snapshot VeXeRe bên dưới. Chỉ đọc, chuẩn hóa và báo cáo lịch; tuyệt đối không cập nhật hoặc ghi dữ liệu nhà xe. Nếu thiếu hoặc mơ hồ, nêu rõ.\\n\\nSNAPSHOT:\\n${JSON.stringify(r.result)}`,
+              message: `Phân tích snapshot VeXeRe bên dưới. Chỉ đọc, chuẩn hóa và báo cáo lịch; tuyệt đối không cập nhật hoặc ghi dữ liệu nhà xe. Nếu thiếu hoặc mơ hồ, nêu rõ.\\n\nSNAPSHOT:\n${JSON.stringify(r.result)}`,
               history, screen: label, tenant: tenantName || undefined,
             });
             patch(slot, (m) => ({ ...m, text: analysis.reply }));

@@ -8,8 +8,8 @@ select ok(exists (select 1 from pg_class c join pg_namespace n on n.oid = c.reln
                   where n.nspname = 'public' and c.relname = 'extension_commands' and c.relrowsecurity),
   'Bảng extension_commands tồn tại và bật RLS');
 
-select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'extension_commands'), 3,
-  'Có đủ 3 chính sách: xem, thêm, cập nhật');
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'extension_commands'), 5,
+  'Có đủ 5 chính sách: xem, thêm/cập nhật cũ và thêm/cập nhật AI đọc riêng');
 
 select ok(not has_table_privilege('anon', 'public.extension_commands', 'select')
           and not has_table_privilege('anon', 'public.extension_commands', 'insert')
@@ -35,6 +35,23 @@ select ok(not exists (select 1 from pg_policies where schemaname = 'public' and 
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
                   and policyname = 'extension_commands_insert' and with_check like '%trip.add%'),
   'Thêm lệnh cần quyền trip.add (giống thêm chuyến mới)');
+
+select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
+                  and policyname = 'extension_commands_ai_read_insert'
+                  and with_check like '%trip.view%' and with_check like '%ai_read_vexere%'),
+  'AI đọc realtime chỉ cần trip.view và chỉ tạo loại lệnh ai_read_vexere');
+
+select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'extension_commands'
+                  and policyname = 'extension_commands_ai_read_update'
+                  and coalesce(qual, '') like '%trip.view%' and coalesce(qual, '') like '%ai_read_vexere%'),
+  'AI chỉ cập nhật trạng thái/kết quả lệnh đọc trong đúng tenant');
+
+select ok(has_column_privilege('authenticated', 'public.extension_commands', 'status', 'update')
+          and has_column_privilege('authenticated', 'public.extension_commands', 'result', 'update')
+          and not has_column_privilege('authenticated', 'public.extension_commands', 'tenant_id', 'update')
+          and not has_column_privilege('authenticated', 'public.extension_commands', 'kind', 'update')
+          and not has_column_privilege('authenticated', 'public.extension_commands', 'hint', 'update'),
+  'Người dùng chỉ được cập nhật cột trạng thái/kết quả, không đổi tenant/loại lệnh/nội dung yêu cầu');
 
 select * from finish();
 rollback;

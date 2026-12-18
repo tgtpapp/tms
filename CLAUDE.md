@@ -108,3 +108,39 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - **Theo dõi và vận hành:** ghi usage, provider/model, loại lỗi, số lần fallback, thời gian, trạng thái và ước tính chi phí (phải bằng 0 theo chính sách này) theo tenant; không ghi prompt/ảnh/tài liệu nhạy cảm vào log không cần thiết. Có cảnh báo khi toàn bộ provider miễn phí của một tác vụ đều hết khả năng phục vụ.
 - **Kiểm thử bắt buộc:** mô phỏng Gemini hết quota, Gemini rate-limit, key Gemini dự phòng hoạt động, Gemini outage, provider thay thế hoạt động, tất cả provider hết quota, lỗi auth/config không được fallback sai, tenant A không dùng key tenant B, không phát sinh chi phí, và tác vụ tạo/chỉnh sửa ảnh thực sự trả về file ảnh hợp lệ. Chỉ nghiệm thu khi có bằng chứng trên đúng luồng thực tế.
 - Quy tắc này áp dụng cho toàn bộ runtime AI của TMS, bao gồm AI Studio, Hỏi AI, AI Workforce/Command Center, OCR, soạn thảo và các module AI khác. Không áp dụng chính sách cấm Gemini trong quy trình viết code/review PR: **Gemini bị loại khỏi coding/PR review nhưng phải được tận dụng tối đa trong ứng dụng TMS.**
+
+## 18. NGUYÊN TẮC BẤT BIẾN – RANH GIỚI QUYỀN SUPER ADMIN
+
+**Super Admin có quyền quản trị tối cao đối với nền tảng TMS AI, nhưng tuyệt đối không có quyền can thiệp vào dữ liệu nghiệp vụ riêng của bất kỳ nhà xe (Tenant) nào.** Quyền tối cao chỉ có hiệu lực trong phạm vi quản trị nền tảng, không phải quyền sở hữu hoặc quyền truy cập dữ liệu của nhà xe.
+
+### Được phép quản trị trong phạm vi nền tảng
+- Tài khoản quản trị nền tảng, cấu hình và trạng thái dịch vụ cấp nền tảng.
+- Hạ tầng, máy chủ, tên miền, tài nguyên hệ thống, giám sát và bảo trì.
+- Cấu hình nhà cung cấp AI, điều phối AI và các dịch vụ dùng chung được phép.
+- Quản lý vòng đời Tenant ở cấp nền tảng theo đúng quy trình; việc tạo Tenant mới không đồng nghĩa với quyền truy cập dữ liệu bên trong Tenant.
+
+### Nghiêm cấm tuyệt đối đối với dữ liệu nhà xe
+- Không đọc, xem, truy vấn, tìm kiếm, thêm, sửa, xóa, ghi đè, xuất, tải xuống hoặc sao chép dữ liệu nghiệp vụ của bất kỳ Tenant nào.
+- Không đăng nhập thay nhà xe, giả danh người dùng, chiếm phiên, vượt quyền hoặc sử dụng quyền nền tảng để thao tác thay nhân viên/Chủ nhà xe.
+- Không can thiệp dữ liệu chuyến xe, lịch chạy, vé, ghế, tài xế, phương tiện, nhân sự, khách hàng, hợp đồng, tài chính, kế toán, chứng từ, báo cáo hoặc bất kỳ dữ liệu vận hành nào khác.
+- Không tạo đường truy cập gián tiếp qua Edge Function, RPC, service role, công cụ hỗ trợ, tác vụ nền, API quản trị hoặc giao diện ẩn để vượt qua ranh giới này.
+- Không dùng dữ liệu nhà xe cho mục đích kiểm thử, huấn luyện AI, phân tích hoặc hỗ trợ vận hành nền tảng nếu chưa có cơ chế được nhà xe cho phép riêng và phù hợp pháp luật. Không mặc định quyền truy cập chỉ vì dữ liệu nằm trên hạ tầng nền tảng.
+
+### Sao lưu, bảo trì và chuyển đổi máy chủ
+- Chỉ được vận hành hạ tầng theo cơ chế kỹ thuật bảo toàn dữ liệu nguyên trạng; không được tận dụng quy trình sao lưu/di chuyển để đọc hoặc chỉnh sửa nội dung nghiệp vụ.
+- Các tác vụ di chuyển phải bảo toàn tính toàn vẹn, phân tách Tenant, quyền truy cập và khả năng đối soát. Không tự ý biến đổi, loại bỏ hoặc hợp nhất dữ liệu.
+- Nếu một thao tác kỹ thuật không thể thực hiện mà không mở quyền truy cập nội dung dữ liệu nhà xe, phải dừng và báo cáo; không tự tạo ngoại lệ.
+
+### Kiểm soát kỹ thuật bắt buộc
+1. Ranh giới này phải được thực thi ở Backend, Database, RLS, RPC và Edge Functions; không chỉ ẩn nút hoặc giới hạn giao diện.
+2. Không cấp cho danh tính Super Admin quyền đọc/ghi bảng dữ liệu nghiệp vụ Tenant, quyền giả lập người dùng Tenant hoặc quyền dùng service role để vượt ranh giới.
+3. Tách riêng quyền quản trị nền tảng khỏi quyền truy cập dữ liệu Tenant. Mọi API/RPC phải kiểm tra quyền phía server và tuân thủ nguyên tắc đặc quyền tối thiểu.
+4. Có kiểm thử tự động chứng minh Super Admin không thể đọc hoặc ghi dữ liệu nghiệp vụ của bất kỳ Tenant nào, kể cả qua API/RPC/Edge Function và các đường truy cập gián tiếp.
+5. Mọi thao tác quản trị nền tảng phải có nhật ký kiểm toán; nhật ký không được chứa bản sao nội dung dữ liệu nghiệp vụ nhạy cảm.
+6. Khi thiết kế tính năng mới, nếu có xung đột giữa tiện ích quản trị và nguyên tắc bảo vệ dữ liệu Tenant, phải giữ nguyên ranh giới bảo vệ dữ liệu và từ chối triển khai cách làm vượt quyền.
+
+### Hiệu lực
+- Đây là nguyên tắc bất biến áp dụng cho toàn bộ TMS AI, mọi Tenant, mọi môi trường, mọi nhánh, PR, migration và dịch vụ.
+- Mọi AI, lập trình viên và quản trị viên phải tuân thủ. Không được tự ý sửa, xóa, nới lỏng hoặc tạo ngoại lệ cho nguyên tắc này.
+- Mọi thay đổi kiến trúc hoặc quyền quản trị có nguy cơ ảnh hưởng ranh giới này phải dừng để chủ đầu tư xem xét; không được tự động triển khai.
+

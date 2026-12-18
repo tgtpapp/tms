@@ -100,7 +100,7 @@ async function handle(req: Request): Promise<Response> {
     case 'add_tenant': {
       const { error } = await userClient.rpc('platform_migration_add_tenant', {
         p_job_id: body.job_id,
-        p_tenant_id: body.tenant_id,
+        p_tenant_code: body.tenant_code,
       });
       if (error) return json(400, { error: error.message });
       return json(200, { ok: true });

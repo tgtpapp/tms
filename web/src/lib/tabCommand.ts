@@ -145,7 +145,12 @@ export const TAB_TIMEOUT_TEXT =
  * Xếp lệnh và chờ kết quả. onStatus báo khi đổi trạng thái.
  * Trả về kết quả hoặc thông điệp lỗi / hết giờ. Sau khi hết 30 giây vẫn theo dõi tiếp để báo kết quả muộn qua onLate.
  */
-export type TabCmdKind = 'doc_lich_tab' | 'lam_moi_tab';
+export type TabCmdKind = 'doc_lich_tab' | 'lam_moi_tab' | 'ai_read_vexere';
+
+export function isAiVexereReadRequest(text: string): boolean {
+  const t = bo_dau(text);
+  return /(ai doc|doc lich ve xe re|doc lich vexere)/.test(t);
+}
 
 export function runTabCommand(
   hint: string,
@@ -173,7 +178,7 @@ export function runTabCommand(
       }
       if (row.status === 'xong' && row.result) {
         const ok = { ok: true as const, result: row.result };
-        window.dispatchEvent(new Event(LICH_DOI_EVENT));
+        if (kind !== 'ai_read_vexere') window.dispatchEvent(new Event(LICH_DOI_EVENT));
         if (!done) { done = true; stop(); resolve(ok); } else { onLate(tabCmdResultText(row.result)); stop(); }
         return true;
       }

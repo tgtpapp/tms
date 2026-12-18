@@ -26,7 +26,7 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
   async function sendPhoneOtp(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
-    const normalized = phone.replace(/[\\s().-]/g, '');
+    const normalized = phone.replace(/[\s().-]/g, '');
     const { error: err } = await supabase.auth.signInWithOtp({
       phone: normalized,
       options: { shouldCreateUser: false },
@@ -39,7 +39,7 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
   async function verifyPhoneOtp(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
-    const normalized = phone.replace(/[\\s().-]/g, '');
+    const normalized = phone.replace(/[\s().-]/g, '');
     const { error: err } = await supabase.auth.verifyOtp({ phone: normalized, token: otp.trim(), type: 'sms' });
     setBusy(false);
     if (err) setError('Mã OTP không đúng hoặc đã hết hạn.');
@@ -62,14 +62,14 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
           <button type="button" className="btn" onClick={() => setMode('qr')}>Quét QR</button>
         </div>
         {mode === 'email' && (
-          <form onSubmit={emailLogin}>
+          <form className="form" onSubmit={emailLogin}>
             <label>Email Super Admin<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
             <label>Mật khẩu<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang xác thực…' : 'Đăng nhập quản trị'}</button>
           </form>
         )}
         {mode === 'phone' && (
-          <form onSubmit={sent ? verifyPhoneOtp : sendPhoneOtp}>
+          <form className="form" onSubmit={sent ? verifyPhoneOtp : sendPhoneOtp}>
             <label>Số điện thoại đã xác minh<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" required disabled={sent} /></label>
             {sent && <label>Mã OTP<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e => setOtp(e.target.value)} required /></label>}
             <button className="btn primary" disabled={busy}>{busy ? 'Đang xử lý…' : sent ? 'Xác nhận OTP và đăng nhập' : 'Gửi mã OTP'}</button>

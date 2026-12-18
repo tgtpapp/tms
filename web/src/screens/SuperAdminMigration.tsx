@@ -9,11 +9,11 @@ import { invokeMigration } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và tương thích' },
-  2: { title: 'Kiểm tra trước khi di dời', hint: 'Runtime, dependencies, environment variables, database version, extensions, schema, RLS/policies, auth, storage, Edge Functions, Worker, cron, webhook, domain, TLS, AI, phụ thuộc bên ngoài' },
+  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, dependencies, environment variables, database version, extensions, schema, RLS/policies, auth, storage, Chức năng Edge, Worker, cron, webhook, domain, TLS, AI, phụ thuộc bên ngoài' },
   3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, thông tin bí mật cần cung cấp, bước cần phê duyệt' },
   4: { title: 'Sao lưu và chạy thử', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tách biệt dữ liệu giữa các nhà xe, không ghi đè nguồn' },
   5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và các kết nối dịch vụ, hỗ trợ incremental sync nếu có' },
-  6: { title: 'Kiểm thử server mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu tenant, API, AI, upload/download, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, health checks' },
+  6: { title: 'Kiểm thử server mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu nhà xe, API, AI, upload/download, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, health checks' },
   7: { title: 'Chuyển vận hành', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh xung đột do hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
   8: { title: 'Khôi phục', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
@@ -35,9 +35,9 @@ function migrationStatusLabel(status: string): string {
 }
 
 const SCOPES: Record<string, string> = {
-  frontend: 'Chỉ Frontend',
-  frontend_backend: 'Frontend và Backend',
-  database: 'Database',
+  frontend: 'Chỉ giao diện',
+  frontend_backend: 'Giao diện và máy chủ ứng dụng',
+  database: 'Cơ sở dữ liệu',
   storage: 'Kho lưu trữ và tệp',
   authentication: 'Xác thực và người dùng',
   tenants: 'Một hoặc nhiều tenant được chọn',

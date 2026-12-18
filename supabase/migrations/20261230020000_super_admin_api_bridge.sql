@@ -5,6 +5,30 @@
 alter table app.infrastructure_providers
   add column if not exists config jsonb not null default '{}'::jsonb;
 
+-- Provider config chỉ chứa thông tin không bí mật. Không cho phép lách qua
+-- trường JSONB để lưu API key/token/password thay cho Vault/KMS.
+create or replace function app.platform_config_has_secret_keys(p_value jsonb)
+returns boolean
+language sql immutable
+set search_path = ''
+as $
+  select case jsonb_typeof(p_value)
+    when 'object' then exists (
+      select 1
+      from jsonb_each(p_value) as item(key, value)
+      where lower(item.key) ~ '(api.?key|token|secret|password|credential|private.?key|service.?role)'
+         or app.platform_config_has_secret_keys(item.value)
+    )
+    when 'array' then exists (
+      select 1
+      from jsonb_array_elements(p_value) as item(value)
+      where app.platform_config_has_secret_keys(item.value)
+    )
+    else false
+  end;
+$;
+revoke execute on function app.platform_config_has_secret_keys(jsonb) from public, anon, authenticated;
+
 create or replace function public.platform_infrastructure_list()
 returns table (
   id uuid, category_id uuid, category_code text, category_name text,
@@ -45,6 +69,10 @@ begin
   if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
+  if jsonb_typeof(coalesce(p_config, '{}'::jsonb)) <> 'object'
+     or app.platform_config_has_secret_keys(coalesce(p_config, '{}'::jsonb)) then
+    raise exception 'Cấu hình chỉ được chứa thông tin không bí mật; API key và thông tin xác thực phải chờ tích hợp Vault/KMS' using errcode = '22023';
+  end if;
   insert into app.infrastructure_providers
     (category_id, name, display_name, adapter_type, endpoint, config, is_active)
   values
@@ -67,6 +95,12 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
+  end if;
+  if p_config is not null and (
+    jsonb_typeof(p_config) <> 'object'
+    or app.platform_config_has_secret_keys(p_config)
+  ) then
+    raise exception 'Cấu hình chỉ được chứa thông tin không bí mật; API key và thông tin xác thực phải chờ tích hợp Vault/KMS' using errcode = '22023';
   end if;
   update app.infrastructure_providers
   set display_name = coalesce(nullif(trim(p_display_name), ''), display_name),

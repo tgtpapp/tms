@@ -221,11 +221,15 @@ export function runTabCommand(
         if (row) handle(row as CmdRow);
       }, POLL_MS);
 
+      const waitMs = kind === 'ai_read_vexere' ? 90_000 : TAB_WAIT_MS;
+      const timeoutText = kind === 'ai_read_vexere'
+        ? 'Chưa nhận được snapshot VeXeRe sau 90 giây. Kiểm tra tiện ích 1.2.42 đã bật công tắc AI đọc realtime và tab VeXeRe đang mở đúng trang Điều hành xe.'
+        : TAB_TIMEOUT_TEXT;
       timer = setTimeout(() => {
-        if (!done) { done = true; resolve({ ok: false, error: TAB_TIMEOUT_TEXT }); }
+        if (!done) { done = true; resolve({ ok: false, error: timeoutText }); }
         // Theo dõi thêm để báo kết quả muộn, rồi tự dừng
         timer = setTimeout(stop, LATE_WATCH_MS);
-      }, TAB_WAIT_MS);
+      }, waitMs);
     })();
   });
 }

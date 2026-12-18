@@ -4914,6 +4914,49 @@ table td.actions { display: table-cell; vertical-align: middle; }
 .infra-component > .item-head { padding-left: 30px; font-size: 0.92rem; }
 .infra-component .actions { gap: 8px; }
 
+/* ===== Super Admin: Trung tâm di dời server (wizard 8 bước) ===== */
+.migration-progress {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+.migration-step {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 70px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.migration-step-number {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 0.8rem;
+}
+.migration-step.active .migration-step-number { background: var(--primary); color: #fff; border-color: var(--primary); }
+.migration-step.done .migration-step-number { background: #166534; color: #fff; border-color: #166534; }
+.migration-step.active { color: var(--primary); }
+.migration-step.done { color: #166534; }
+.migration-step-title { max-width: 60px; text-align: center; line-height: 1.25; white-space: normal; }
+
+.migration-step-panel { margin-top: 10px; }
+.migration-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 10px 0; }
+.migration-check { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.migration-checks input { width: 16px; height: 16px; flex: 0 0 auto; }
+.migration-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.migration-selected { margin-top: 8px; padding: 8px; background: #f8fafc; border-radius: 8px; font-size: 0.85rem; color: var(--muted); }
+.migration-job-detail { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.migration-job-meta { display: flex; gap: 14px; font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; }
+.migration-step-badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; margin-left: 6px; }
+.migration-step-badge.ok { background: #dcfce7; color: #166534; }
+.migration-step-badge.skipped { background: #e2e8f0; color: #475569; }
+
 /* Mobile: sidebar thu hẹp / ăn vào dưới (đơn giản hóa: stack dọc) */
 @media (max-width: 900px) {
   .super-admin-body { flex-direction: column; }

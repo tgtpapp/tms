@@ -3,7 +3,7 @@
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
 import { tick, getSession } from './queue.js';
-import { startAiReadRealtime, stopAiReadRealtime } from './aiReadRealtime.js';
+import { startAiReadRealtime, stopAiReadRealtime } from './lib/aiReadRealtime.bundle.js';
 
 let aiRealtime = null;
 async function refreshAiRealtime() {

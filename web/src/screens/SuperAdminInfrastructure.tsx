@@ -6,6 +6,31 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
 import { invokeInfra, listInfrastructure, type InfraRow, type InfraHealthResult } from '../lib/superAdmin';
 
+function infrastructureStatusLabel(status: string | null): string {
+  const labels: Record<string, string> = {
+    ok: 'Bình thường',
+    degraded: 'Hoạt động không ổn định',
+    down: 'Ngừng hoạt động',
+    pending: 'Chờ kiểm tra',
+  };
+  return labels[status ?? 'pending'] ?? 'Chưa xác định';
+}
+
+function componentTypeLabel(value: string): string {
+  const labels: Record<string, string> = {
+    frontend: 'Giao diện',
+    backend: 'Máy chủ ứng dụng',
+    database: 'Cơ sở dữ liệu',
+    storage: 'Kho lưu trữ',
+    auth: 'Xác thực',
+    authentication: 'Xác thực',
+    ai: 'Dịch vụ AI',
+    worker: 'Tác vụ nền',
+    edge_function: 'Chức năng Edge',
+  };
+  return labels[value.toLowerCase()] ?? value;
+}
+
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
     ok: { label: 'Bình thường', cls: 'ok' },
@@ -13,7 +38,7 @@ function statusBadge(status: string | null) {
     down: { label: 'Ngừng hoạt động', cls: 'err' },
     pending: { label: 'Chờ kiểm tra', cls: 'muted' },
   };
-  const m = map[status ?? 'pending'] ?? { label: status ?? '—', cls: 'muted' };
+  const m = map[status ?? 'pending'] ?? { label: 'Chưa xác định', cls: 'muted' };
   return <span className={`infra-status ${m.cls}`}>{m.label}</span>;
 }
 
@@ -80,7 +105,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', `Kết quả kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
+      toast(res.status === 'ok' ? 'ok' : 'error', `Kết quả kiểm tra: ${infrastructureStatusLabel(res.status)} · ${res.message}`);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -123,7 +148,7 @@ export function SuperAdminInfrastructure() {
                         className="btn small link"
                         onClick={() => checkHealth(prov.components[0]?.id ?? '')}
                         disabled={!prov.components.length}
-                        title="Kiểm tra kết nối đến đơn vị cung cấp"
+                        title="Kiểm tra kết nối với nhà cung cấp"
                       >
                         Kiểm tra kết nối
                       </button>
@@ -137,7 +162,7 @@ export function SuperAdminInfrastructure() {
                       <li key={comp.id} className="item infra-component">
                         <div className="item-head">
                           <div>
-                            <b>{comp.component_name}</b> <span className="muted small">· {comp.component_type}</span>
+                            <b>{comp.component_name}</b> <span className="muted small">· {componentTypeLabel(comp.component_type)}</span>
                             {comp.endpoint && <span className="muted small">· {comp.endpoint}</span>}
                           </div>
                           <div className="actions" style={{ gap: 6 }}>
@@ -145,7 +170,7 @@ export function SuperAdminInfrastructure() {
                             <button
                               className="btn small link"
                               onClick={() => checkHealth(comp.id)}
-                              title="Kiểm tra tình trạng thành phần"
+                              title="Kiểm tra tình trạng thành phần hạ tầng"
                             >
                               Kiểm tra
                             </button>

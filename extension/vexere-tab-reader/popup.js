@@ -15,8 +15,8 @@ async function render() {
   $('login').hidden = !!s;
   $('in').hidden = !s;
   if (s) $('who').textContent = `Đã đăng nhập: ${s.account}. Tiện ích đang nghe lệnh khi Chrome mở.`;
-  const flag = await chrome.storage.local.get('aiReadRealtimeEnabled');
-  $('aiReadToggle').checked = flag.aiReadRealtimeEnabled === true;
+  const flag = await chrome.storage.local.get('aiReadEnabled');
+  $('aiReadToggle').checked = flag.aiReadEnabled === true;
   $('aiReadToggle').disabled = !s;
   const last = await getLastLog();
   $('log').hidden = !last;
@@ -42,7 +42,7 @@ $('go').addEventListener('click', async () => {
 });
 
 $('aiReadToggle').addEventListener('change', async () => {
-  await chrome.storage.local.set({ aiReadRealtimeEnabled: $('aiReadToggle').checked });
+  await chrome.storage.local.set({ aiReadEnabled: $('aiReadToggle').checked });
   say($('aiReadToggle').checked ? 'Đã bật AI đọc VeXeRe.' : 'Đã tắt AI đọc VeXeRe.', true);
 });
 

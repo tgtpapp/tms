@@ -65,22 +65,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // 2. Super Admin đăng nhập vào cổng quản trị độc lập (/admin) và mở mục Quản lý doanh nghiệp.
+  // 2. Đợi bootstrap hoàn tất (app chính chuyển sang trang tách riêng),
+  //    rồi Super Admin mở cổng quản trị độc lập (/admin) và mở mục Quản lý doanh nghiệp.
   //    Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
+  await expect(page.getByRole('heading', { name: 'Trung tâm quản trị đã tách riêng' })).toBeVisible();
   await page.goto('/admin');
-  // Nếu session Super Admin còn active sau bootstrap → cổng vào thẳng Control Center;
-  // nếu không → hiện form đăng nhập quản trị.
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).or(
-    page.getByRole('heading', { name: 'TRUNG TÂM QUẢN TRỊ NỀN TẢNG', exact: true }),
-  ).first()).toBeVisible();
-  if (await page.getByRole('heading', { name: 'TRUNG TÂM QUẢN TRỊ NỀN TẢNG', exact: true }).count() > 0) {
-    await page.getByLabel('Email quản trị hệ thống').fill('superadmin.ui@gmail.com');
-    await page.getByLabel('Mật khẩu', { exact: true }).fill('Super@123');
-    await page.getByRole('button', { name: 'Đăng nhập quản trị', exact: true }).click();
-  }
-  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
-  await expect(tenantTab).toBeVisible();
-  await tenantTab.click();
+  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {

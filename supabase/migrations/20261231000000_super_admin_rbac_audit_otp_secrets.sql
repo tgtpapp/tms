@@ -433,6 +433,20 @@ grant select, insert, update, delete on app.platform_provider_secrets to service
 comment on table app.platform_provider_secrets is
   'Metadata secret của provider nền tảng. Khóa gốc chỉ nằm trong Supabase Vault; bảng này không chứa khóa.';
 
+-- Super Admin cần insert/update provider qua giao diện (function security definer
+-- vẫn kiểm tra is_platform_admin, nhưng grant + policy là defense-in-depth cho
+-- các thao tác ghi trực tiếp và pgTAP kiểm thử).
+grant insert, update on app.infrastructure_providers to authenticated;
+alter table app.infrastructure_providers enable row level security;
+drop policy if exists infra_providers_insert on app.infrastructure_providers;
+create policy infra_providers_insert on app.infrastructure_providers for insert to authenticated
+  using (app.is_platform_admin())
+  with check (app.is_platform_admin());
+drop policy if exists infra_providers_update on app.infrastructure_providers;
+create policy infra_providers_update on app.infrastructure_providers for update to authenticated
+  using (app.is_platform_admin())
+  with check (app.is_platform_admin());
+
 create or replace function public.platform_provider_secret_set(p_provider_id uuid, p_api_key text,
                                                                p_scope text default 'platform')
 returns jsonb

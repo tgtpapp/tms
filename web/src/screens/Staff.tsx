@@ -424,12 +424,19 @@ function StaffForm(props: Common & { staff: Staff[]; editing?: Staff; onDone?: (
       <form className="form" onSubmit={submit} noValidate>
         <div className="grid2">
           <label>Họ tên<input value={f.full_name} onChange={set('full_name')} required /></label>
-          <ChipInput label="Chức vụ" value={f.job_title} onChange={(v) => setF((cur) => ({ ...cur, job_title: v }))} placeholder="vd: Giám đốc, Kế toán, Điều hành, Lái xe"
+          <ChipInput label="Chức vụ" value={f.job_title} onChange={(v) => setF((cur) => {
+            const matched = (Object.entries(POSITION) as [Position, string][]).find(([, label]) => label.toLocaleLowerCase('vi') === v.trim().toLocaleLowerCase('vi'));
+            return { ...cur, job_title: v, ...(matched ? { position: matched[0] } : {}) };
+          })} placeholder="vd: Giám đốc, Kế toán, Điều hành, Lái xe, Phụ xe"
                      options={[...props.staff.map((x) => x.job_title ?? ''), 'Giám đốc', 'Phó giám đốc', 'Kế toán', 'Điều hành', 'Người điều hành vận tải', 'Bán vé', 'Lái xe', 'Phụ xe', 'Bảo vệ', 'Tạp vụ']} />
           <ChipInput label="Phòng ban" value={f.department} onChange={(v) => setF((cur) => ({ ...cur, department: v }))} placeholder="vd: Văn phòng, Điều hành, Lái xe"
                      options={props.staff.map((x) => x.department ?? '')} />
-          <label>Nhóm (để xếp chuyến, giấy tờ bắt buộc)
-            <select value={f.position} onChange={set('position')}>
+          <label>Vai trò xếp xe / nhóm nhân sự
+            <select aria-label="Vai trò xếp xe" value={f.position} onChange={(e) => setF((cur) => {
+              const next = e.target.value as Position;
+              const genericTitle = Object.values(POSITION).some((label) => label.toLocaleLowerCase('vi') === cur.job_title.trim().toLocaleLowerCase('vi'));
+              return { ...cur, position: next, ...(genericTitle ? { job_title: POSITION[next] } : {}) };
+            })}>
               {Object.entries(POSITION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
@@ -570,7 +577,7 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
   function exportXlsx() {
     const exp = (sid: string, code: string) => papers.find((d) => d.staff_id === sid && d.doc_type === code && d.is_current);
     const dd = (x: string | null | undefined) => (x ? fmtDate(x) : '');
-    const head = ['Họ và tên', 'Chức vụ', 'Nhóm', 'Bộ phận', 'Điện thoại', 'Ngày sinh', 'Giới tính', 'Ngày vào công ty', 'Thâm niên', 'Ngày nghỉ việc',
+    const head = ['Họ và tên', 'Chức vụ', 'Vai trò xếp xe', 'Bộ phận', 'Điện thoại', 'Ngày sinh', 'Giới tính', 'Ngày vào công ty', 'Thâm niên', 'Ngày nghỉ việc',
       'Hạng GPLX', 'GPLX hết hạn', 'Khám sức khỏe hết hạn', 'Tập huấn hết hạn', ...(canEdit ? ['Số CCCD', 'Quê quán', 'Nơi thường trú', 'Loại hợp đồng', 'Số sổ BHXH', 'Tài khoản ngân hàng'] : [])];
     const rows: XCell[][] = list.map((s) => {
       const p = priv.find((x) => x.staff_id === s.id);
@@ -686,13 +693,14 @@ function StaffList(props: Common & { staff: Staff[]; myUserId: string | null; op
       ) : (
       <div className="nsx-tblw">
         <table className="nsx-tbl">
-          <thead><tr><th>Họ tên</th><th>Bộ phận</th><th>Điện thoại</th><th>GPLX</th><th>Vào làm</th><th>Tình trạng</th><th /></tr></thead>
+          <thead><tr><th>Họ tên</th><th>Vai trò xếp xe</th><th>Bộ phận</th><th>Điện thoại</th><th>GPLX</th><th>Vào làm</th><th>Tình trạng</th><th /></tr></thead>
           <tbody>
             {list.map((s) => {
               const { gplx, bad, mine, canOpen } = info(s);
               return (
                 <tr key={s.id} id={`nv-${s.id}`} className={`pos-${s.position}${s.is_active ? '' : ' off'}`}>
                   <td><div className="nsx-who"><Avatar name={s.full_name} url={avas[s.id]} size={36} /><div><b>{s.full_name}</b><span className="sc-job">{jobLabel(s)}</span></div></div></td>
+                  <td>{POSITION[s.position]}</td>
                   <td>{s.department ?? ''}</td>
                   <td>{call(s)}</td>
                   <td>{s.position === 'lai_xe' ? (gplx?.data?.hang ? `Hạng ${gplx.data.hang}` : 'Chưa có') : ''}</td>
@@ -1081,7 +1089,7 @@ function WorkPay({ s, p, branches, papers }: { s: Staff; p: StaffPrivate | undef
   return (
     <dl className="info">
       <dt>Chức vụ</dt><dd>{jobLabel(s)}</dd>
-      {!sameAsGroup(s) && <><dt>Nhóm</dt><dd>{POSITION[s.position]}</dd></>}
+      <dt>Vai trò xếp xe</dt><dd>{POSITION[s.position]}</dd>
       <dt>Bộ phận</dt><dd>{s.department || '—'}</dd>
       {s.branch_id && <><dt>Chi nhánh</dt><dd>{branches.find((b) => b.id === s.branch_id)?.label ?? '—'}</dd></>}
       <dt>Ngày vào làm</dt><dd>{s.joined_on ? `${fmtDate(s.joined_on)} (${seniority(s.joined_on, s.left_on)})` : '—'}</dd>

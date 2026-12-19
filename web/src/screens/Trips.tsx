@@ -840,8 +840,8 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
   useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, drivers: draft.restored.drivers ?? [draft.restored.d1, draft.restored.d2].filter((x): x is string => !!x), px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
   useEffect(() => { if (draft.ready && applied === draft.key) { const next = { ...f, reason }; if (formChanged(next, baseline.current)) draft.save(next); } }, [f, reason, draft.ready, draft.key, draft.save, applied]);
-  // Điều hành được phép chỉnh phân công cả chuyến cũ/đã xuất bến; không khóa bộ chọn theo trạng thái chuyến.
-  const locked = false;
+  // Chuyến đã xuất bến chỉ được chỉnh phân công sau khi quản trị/điều hành mở khóa.
+  const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
   const drivers = staff.filter((s) => s.position === 'lai_xe');
   const helpers = staff.filter((s) => s.position === 'phu_xe');

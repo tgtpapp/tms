@@ -1,10 +1,12 @@
 // Mã lỗi thống nhất của TMS Browser. Mỗi lỗi có nguyên nhân dễ hiểu và hướng xử lý.
 export const ERROR_CODES = {
   AUTH_INVALID: 'AUTH_INVALID',
-  AUTH_REPLAY: 'AUTH_REPLAY',
-  AUTH_EXPIRED_TIMESTAMP: 'AUTH_EXPIRED_TIMESTAMP',
+  SESSION_EXPIRED: 'SESSION_EXPIRED',
   ORIGIN_FORBIDDEN: 'ORIGIN_FORBIDDEN',
-  DEVICE_REVOKED: 'DEVICE_REVOKED',
+  CONSENT_DENIED: 'CONSENT_DENIED',
+  CONSENT_BUSY: 'CONSENT_BUSY',
+  CONSENT_RATE_LIMITED: 'CONSENT_RATE_LIMITED',
+  TENANT_MISMATCH: 'TENANT_MISMATCH',
   BAD_REQUEST: 'BAD_REQUEST',
   BAD_DATE: 'BAD_DATE',
   BROWSER_NOT_READY: 'BROWSER_NOT_READY',
@@ -17,7 +19,7 @@ export const ERROR_CODES = {
   VEXERE_TABLE_NOT_FOUND: 'VEXERE_TABLE_NOT_FOUND',
   SNAPSHOT_INCOMPLETE: 'SNAPSHOT_INCOMPLETE',
   SNAPSHOT_DUPLICATE: 'SNAPSHOT_DUPLICATE',
-  BROWSER_CRASHED: 'BROWSER_CRASHED',
+  PORT_IN_USE: 'PORT_IN_USE',
   INTERNAL: 'INTERNAL',
 } as const;
 
@@ -25,27 +27,35 @@ export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
 export const ERROR_GUIDE: Record<ErrorCode, { message: string; action: string }> = {
   AUTH_INVALID: {
-    message: 'Chữ ký lệnh không hợp lệ hoặc thiết bị chưa được ghép nối.',
-    action: 'Ghép nối lại TMS Browser với TMS trong màn hình cài đặt.',
+    message: 'Phiên kết nối không hợp lệ hoặc đã bị thay thế.',
+    action: 'Tải lại trang TMS để kết nối lại với TMS Browser.',
   },
-  AUTH_REPLAY: {
-    message: 'Lệnh đã được gửi trước đó (phát lại).',
-    action: 'Gửi lại lệnh mới từ TMS.',
-  },
-  AUTH_EXPIRED_TIMESTAMP: {
-    message: 'Đồng hồ máy lệch quá 60 giây so với lệnh.',
-    action: 'Bật đồng bộ thời gian Windows (Set time automatically) rồi thử lại.',
+  SESSION_EXPIRED: {
+    message: 'Phiên kết nối đã hết hạn (sau 15 phút).',
+    action: 'Tải lại trang TMS; TMS Browser sẽ hỏi chấp thuận lại.',
   },
   ORIGIN_FORBIDDEN: {
-    message: 'Nguồn gọi không nằm trong danh sách TMS được phép.',
-    action: 'Chỉ dùng TMS chính thức; kiểm tra cấu hình TMS_ALLOWED_ORIGINS.',
+    message: 'Trang gọi không nằm trong danh sách TMS được phép.',
+    action: 'Chỉ dùng TMS chính thức ở địa chỉ đã cấu hình.',
   },
-  DEVICE_REVOKED: {
-    message: 'Máy này đã bị thu hồi quyền truy cập.',
-    action: 'Liên hệ chủ nhà xe để ghép nối lại nếu cần.',
+  CONSENT_DENIED: {
+    message: 'Người dùng trên máy văn phòng đã từ chối, hoặc không phản hồi trong 60 giây.',
+    action: 'Bấm kết nối lại và chọn Cho phép trên TMS Browser.',
+  },
+  CONSENT_BUSY: {
+    message: 'TMS Browser đang chờ người dùng trả lời một yêu cầu khác.',
+    action: 'Trả lời hộp thoại đang hiện trên máy văn phòng rồi thử lại.',
+  },
+  CONSENT_RATE_LIMITED: {
+    message: 'Quá nhiều yêu cầu kết nối trong một phút.',
+    action: 'Đợi một phút rồi thử lại.',
+  },
+  TENANT_MISMATCH: {
+    message: 'TMS Browser này được cấu hình cho nhà xe khác.',
+    action: 'Kiểm tra cấu hình nhà xe trong TMS Browser.',
   },
   BAD_REQUEST: {
-    message: 'Yêu cầu không đúng định dạng.',
+    message: 'Yêu cầu không đúng định dạng hoặc lệnh không được hỗ trợ.',
     action: 'Kiểm tra lại nội dung lệnh.',
   },
   BAD_DATE: {
@@ -66,7 +76,7 @@ export const ERROR_GUIDE: Record<ErrorCode, { message: string; action: string }>
   },
   VEXERE_DATE_PICKER_NOT_FOUND: {
     message: 'Không tìm thấy bộ chọn ngày trên trang VeXeRe. Giao diện có thể đã thay đổi.',
-    action: 'Chụp chẩn đoán DOM (đính kèm nhật ký) và cập nhật bộ chọn trong vexereAdapter.',
+    action: 'Xuất nhật ký chẩn đoán và gửi cho kỹ thuật.',
   },
   VEXERE_DATE_NOT_SELECTED: {
     message: 'Không chọn được ngày yêu cầu trên VeXeRe.',
@@ -74,7 +84,7 @@ export const ERROR_GUIDE: Record<ErrorCode, { message: string; action: string }>
   },
   VEXERE_DATE_MISMATCH: {
     message: 'VeXeRe đang hiển thị ngày khác ngày yêu cầu. Đã dừng, không lấy dữ liệu.',
-    action: 'Thử đọc lại; nếu lặp lại, kiểm tra bộ chọn ngày.',
+    action: 'Thử đọc lại; nếu lặp lại, xuất nhật ký chẩn đoán.',
   },
   VEXERE_DATA_NOT_LOADED: {
     message: 'Ngày đã chọn nhưng dữ liệu lịch chưa tải xong trong thời gian chờ.',
@@ -82,35 +92,33 @@ export const ERROR_GUIDE: Record<ErrorCode, { message: string; action: string }>
   },
   VEXERE_TABLE_NOT_FOUND: {
     message: 'Không tìm thấy bảng lịch trên trang VeXeRe.',
-    action: 'Kiểm tra trang đang mở đúng Điều hành xe; nếu đúng, cập nhật bộ chọn bảng.',
+    action: 'Kiểm tra trang đang mở đúng Điều hành xe; nếu đúng, xuất nhật ký chẩn đoán.',
   },
   SNAPSHOT_INCOMPLETE: {
     message: 'Dữ liệu đọc được không đầy đủ hoặc thiếu trường bắt buộc. Đã không đồng bộ.',
-    action: 'Đọc lại; nếu lặp lại, kiểm tra cấu trúc bảng VeXeRe.',
+    action: 'Đọc lại; nếu lặp lại, xuất nhật ký chẩn đoán.',
   },
   SNAPSHOT_DUPLICATE: {
     message: 'Dữ liệu có chuyến trùng mã. Đã không đồng bộ.',
     action: 'Kiểm tra lịch trên VeXeRe trước khi đọc lại.',
   },
-  BROWSER_CRASHED: {
-    message: 'Chromium bị đóng hoặc treo.',
-    action: 'TMS Browser sẽ tự khởi động lại; nếu vẫn lỗi, mở lại ứng dụng.',
+  PORT_IN_USE: {
+    message: 'Cổng 47821 đang được chương trình khác dùng.',
+    action: 'Đóng chương trình đang dùng cổng hoặc đổi cổng trong cấu hình TMS Browser.',
   },
   INTERNAL: {
     message: 'Lỗi nội bộ của TMS Browser.',
-    action: 'Xem nhật ký trong ứng dụng và báo kỹ thuật.',
+    action: 'Xuất nhật ký chẩn đoán và gửi cho kỹ thuật.',
   },
 };
 
 export class AgentError extends Error {
   readonly code: ErrorCode;
-  readonly details?: Record<string, string | number | boolean | null>;
 
-  constructor(code: ErrorCode, detail?: string, details?: Record<string, string | number | boolean | null>) {
+  constructor(code: ErrorCode, detail?: string) {
     super(detail ?? ERROR_GUIDE[code].message);
     this.name = 'AgentError';
     this.code = code;
-    this.details = details;
   }
 }
 

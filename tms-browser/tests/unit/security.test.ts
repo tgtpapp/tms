@@ -1,121 +1,87 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  NonceCache,
-  isAllowedOrigin,
-  newNonce,
-  newSecret,
-  redactForLog,
-  signRequest,
-  verifySignedRequest,
-  type DeviceRecord,
-} from '../../src/security.js';
+import { constantTimeEqual, hashToken, isAllowedOrigin, newToken, redactForLog } from '../../src/security.js';
+import { SessionStore, SESSION_TTL_MS, ConsentGate } from '../../src/session.js';
 import { AgentError } from '../../src/errors.js';
+import { validateConfig } from '../../src/config.js';
 
-const TENANT_A = '11111111-1111-4111-8111-111111111111';
-const TENANT_B = '22222222-2222-4222-8222-222222222222';
-
-function setup(now: number) {
-  const devA: DeviceRecord = { deviceId: 'dev-a', tenantId: TENANT_A, secret: newSecret(), revoked: false };
-  const devB: DeviceRecord = { deviceId: 'dev-b', tenantId: TENANT_B, secret: newSecret(), revoked: false };
-  const devices = new Map([[devA.deviceId, devA], [devB.deviceId, devB]]);
-  const nonces = new NonceCache(() => now);
-  return { devA, devB, devices, nonces };
-}
-
-function signed(dev: DeviceRecord, now: number, body: string, path = '/v1/command', nonce = newNonce()) {
-  const ts = String(now);
-  const sig = signRequest(dev.secret, { method: 'POST', path, timestamp: ts, nonce, body });
-  return {
-    'x-tms-device': dev.deviceId,
-    'x-tms-timestamp': ts,
-    'x-tms-nonce': nonce,
-    'x-tms-signature': sig,
-  };
-}
+const ORIGIN = 'https://thinhphat.pages.dev';
+const TENANT = '11111111-1111-4111-8111-111111111111';
 
 function codeOf(fn: () => unknown): string | undefined {
-  try {
-    fn();
-    return undefined;
-  } catch (e) {
-    return e instanceof AgentError ? e.code : 'OTHER';
-  }
+  try { fn(); return undefined; } catch (e) { return e instanceof AgentError ? e.code : 'OTHER'; }
 }
 
-test('chữ ký hợp lệ được chấp nhận và trả đúng tenant của thiết bị', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devices, nonces } = setup(now);
-  const body = '{"type":"status"}';
-  const r = verifySignedRequest({ method: 'POST', path: '/v1/command', headers: signed(devA, now, body), body }, devices, nonces, now);
-  assert.equal(r.tenantId, TENANT_A);
-  assert.equal(r.deviceId, 'dev-a');
+test('token ngẫu nhiên đủ dài, không trùng; hash không lộ token', () => {
+  const a = newToken();
+  const b = newToken();
+  assert.notEqual(a, b);
+  assert.ok(a.length >= 40);
+  assert.notEqual(hashToken(a), a);
+  assert.equal(hashToken(a), hashToken(a));
 });
 
-test('sửa nội dung lệnh sau khi ký thì bị từ chối', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devices, nonces } = setup(now);
-  const headers = signed(devA, now, '{"type":"status"}');
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers, body: '{"type":"read_calendar"}' }, devices, nonces, now));
-  assert.equal(code, 'AUTH_INVALID');
+test('so sánh hằng số thời gian và origin khớp chính xác', () => {
+  assert.equal(constantTimeEqual('abc', 'abc'), true);
+  assert.equal(constantTimeEqual('abc', 'abd'), false);
+  assert.equal(constantTimeEqual('abc', 'abcd'), false);
+  assert.equal(isAllowedOrigin(ORIGIN, [ORIGIN]), true);
+  assert.equal(isAllowedOrigin(`${ORIGIN}.evil.com`, [ORIGIN]), false);
+  assert.equal(isAllowedOrigin('http://thinhphat.pages.dev', [ORIGIN]), false);
+  assert.equal(isAllowedOrigin(undefined, [ORIGIN]), false);
 });
 
-test('phát lại cùng nonce bị chặn', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devices, nonces } = setup(now);
-  const body = '{"type":"status"}';
-  const headers = signed(devA, now, body, '/v1/command', 'fixed-nonce');
-  verifySignedRequest({ method: 'POST', path: '/v1/command', headers, body }, devices, nonces, now);
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers, body }, devices, nonces, now));
-  assert.equal(code, 'AUTH_REPLAY');
-});
-
-test('lệch đồng hồ quá 60 giây bị từ chối', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devices, nonces } = setup(now);
-  const body = '{"type":"status"}';
-  const old = now - 61_000;
-  const headers = signed(devA, old, body);
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers, body }, devices, nonces, now));
-  assert.equal(code, 'AUTH_EXPIRED_TIMESTAMP');
-});
-
-test('thiết bị bị thu hồi bị từ chối dù chữ ký đúng', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devices, nonces } = setup(now);
-  devA.revoked = true;
-  const body = '{"type":"status"}';
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers: signed(devA, now, body), body }, devices, nonces, now));
-  assert.equal(code, 'DEVICE_REVOKED');
-});
-
-test('thiếu header xác thực bị từ chối', () => {
-  const now = 1_800_000_000_000;
-  const { devices, nonces } = setup(now);
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers: {}, body: '' }, devices, nonces, now));
-  assert.equal(code, 'AUTH_INVALID');
-});
-
-test('secret của tenant B không ký được lệnh cho thiết bị tenant A', () => {
-  const now = 1_800_000_000_000;
-  const { devA, devB, devices, nonces } = setup(now);
-  const body = '{"type":"read_calendar","payload":{"date":"2026-12-19"}}';
-  const headers = { ...signed(devB, now, body), 'x-tms-device': devA.deviceId };
-  const code = codeOf(() => verifySignedRequest({ method: 'POST', path: '/v1/command', headers, body }, devices, nonces, now));
-  assert.equal(code, 'AUTH_INVALID');
-});
-
-test('origin chỉ khớp chính xác danh sách cho phép', () => {
-  const allowed = ['https://thinhphat.pages.dev'];
-  assert.equal(isAllowedOrigin('https://thinhphat.pages.dev', allowed), true);
-  assert.equal(isAllowedOrigin('https://thinhphat.pages.dev.evil.com', allowed), false);
-  assert.equal(isAllowedOrigin('http://thinhphat.pages.dev', allowed), false);
-  assert.equal(isAllowedOrigin(undefined, allowed), false);
-});
-
-test('nhật ký che cookie, token, mật khẩu và secret', () => {
-  const out = redactForLog({ tenantId: 'x', cookie: 'abc', nested: { accessToken: 'zzz', ok: 1 }, note: 'hello' }) as Record<string, unknown>;
+test('nhật ký che cookie, token, mật khẩu, khóa', () => {
+  const out = redactForLog({ tenantId: 'x', cookie: 'abc', nested: { accessToken: 'zzz', ok: 1 }, note: 'hello', apiKey: 'k' }) as Record<string, unknown>;
   assert.equal(out.cookie, '[đã ẩn]');
   assert.deepEqual(out.nested, { accessToken: '[đã ẩn]', ok: 1 });
+  assert.equal(out.apiKey, '[đã ẩn]');
   assert.equal(out.note, 'hello');
+});
+
+test('phiên: đúng token + đúng origin thì hợp lệ; sai origin bị từ chối', () => {
+  let t = 1_000_000;
+  const store = new SessionStore(() => t);
+  const s = store.issue(ORIGIN);
+  store.verify(s.token, ORIGIN);
+  assert.equal(codeOf(() => store.verify(s.token, 'https://evil.example')), 'ORIGIN_FORBIDDEN');
+  assert.equal(codeOf(() => store.verify('sai', ORIGIN)), 'AUTH_INVALID');
+  assert.equal(codeOf(() => store.verify(undefined, ORIGIN)), 'AUTH_INVALID');
+});
+
+test('phiên hết hạn sau 15 phút và được xóa', () => {
+  let t = 1_000_000;
+  const store = new SessionStore(() => t);
+  const s = store.issue(ORIGIN);
+  t += SESSION_TTL_MS;
+  assert.equal(codeOf(() => store.verify(s.token, ORIGIN)), 'AUTH_INVALID');
+  assert.equal(store.activeCount(), 0);
+});
+
+test('thu hồi phiên có hiệu lực ngay', () => {
+  const store = new SessionStore();
+  const s = store.issue(ORIGIN);
+  store.revoke(s.token);
+  assert.equal(codeOf(() => store.verify(s.token, ORIGIN)), 'AUTH_INVALID');
+});
+
+test('cổng chấp thuận: từ chối khi người dùng không đồng ý, và chặn yêu cầu quá dày', async () => {
+  const gate = new ConsentGate(async () => false, { maxPerMinute: 2 });
+  assert.equal(await gate.request(ORIGIN, TENANT), false);
+  assert.equal(await gate.request(ORIGIN, TENANT), false);
+  await assert.rejects(() => gate.request(ORIGIN, TENANT), (e: unknown) => e instanceof AgentError && e.code === 'CONSENT_RATE_LIMITED');
+});
+
+test('cổng chấp thuận: hết thời gian chờ thì coi như từ chối', async () => {
+  const gate = new ConsentGate(() => new Promise(() => undefined), { timeoutMs: 20 });
+  assert.equal(await gate.request(ORIGIN, TENANT), false);
+});
+
+test('cấu hình: chỉ chấp nhận https (hoặc localhost), không chấp nhận đường dẫn', () => {
+  const base = { tenantId: TENANT, port: 47821 };
+  assert.doesNotThrow(() => validateConfig({ ...base, allowedOrigins: [ORIGIN] }));
+  assert.throws(() => validateConfig({ ...base, allowedOrigins: ['http://thinhphat.pages.dev'] }));
+  assert.throws(() => validateConfig({ ...base, allowedOrigins: [`${ORIGIN}/abc`] }));
+  assert.throws(() => validateConfig({ ...base, tenantId: 'khong-phai-uuid', allowedOrigins: [ORIGIN] }));
+  assert.doesNotThrow(() => validateConfig({ ...base, allowedOrigins: ['http://localhost:5173'] }));
 });

@@ -1,0 +1,298 @@
+// Tiến trình chính Electron: cửa sổ điều khiển, khay hệ thống, hộp thoại chấp thuận, giám sát agent.
+// Agent (Playwright + API localhost) chạy trong cùng tiến trình Node của Electron.
+import { app, BrowserWindow, Tray, Menu, dialog, ipcMain, nativeImage, shell, type MessageBoxOptions } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { startRuntime, type RuntimeHandle } from '../src/runtime';
+import { loadMachineConfig, saveMachineConfig, DEFAULT_TMS_ORIGIN, DEFAULT_PORT, type MachineConfig } from '../src/config';
+import { toPublicError } from '../src/errors';
+import { findBundledChromium } from './chromium';
+import { todayInVietnam, formatIsoDate } from '../src/dates';
+
+type AgentStatus = 'needs_setup' | 'starting' | 'running' | 'error';
+
+interface UiState {
+  status: AgentStatus;
+  message: string;
+  action: string;
+  restarts: number;
+  lastDate: string | null;
+  lastReadAt: string | null;
+  lastSnapshotCount: number | null;
+  lastResult: string | null;
+}
+
+const RESTART_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
+const APP_TITLE = 'TMS Browser';
+
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let runtime: RuntimeHandle | null = null;
+let restartTimer: NodeJS.Timeout | null = null;
+let restartAttempt = 0;
+let quitting = false;
+const dataDir = path.join(app.getPath('userData'), 'data');
+const state: UiState = {
+  status: 'starting',
+  message: 'Đang khởi động TMS Browser…',
+  action: '',
+  restarts: 0,
+  lastDate: null,
+  lastReadAt: null,
+  lastSnapshotCount: null,
+  lastResult: null,
+};
+
+function setState(patch: Partial<UiState>): void {
+  Object.assign(state, patch);
+  win?.webContents.send('state:changed', snapshotState());
+}
+
+function snapshotState(): Record<string, unknown> {
+  const cfg = loadMachineConfig(dataDir);
+  return {
+    ...state,
+    config: cfg ? { tenantId: cfg.tenantId, allowedOrigins: cfg.allowedOrigins, port: cfg.port } : null,
+    defaultOrigin: DEFAULT_TMS_ORIGIN,
+    defaultPort: DEFAULT_PORT,
+    activeSessions: runtime?.agent.sessions.activeCount() ?? 0,
+    todayVn: formatIsoDate(todayInVietnam()),
+    version: app.getVersion(),
+    logFile: path.join(dataDir, 'logs', 'tms-browser.log'),
+    recentLogs: runtime?.logger.recent(120) ?? [],
+    openAtLogin: app.getLoginItemSettings().openAtLogin,
+  };
+}
+
+// Hộp thoại chấp thuận do Electron hiển thị (không do trang web điều khiển được). Mặc định: Từ chối.
+async function askConsent(req: { origin: string }): Promise<boolean> {
+  const parent = win && !win.isDestroyed() ? win : undefined;
+  if (parent) {
+    parent.show();
+    parent.focus();
+  }
+  const options: MessageBoxOptions = {
+    type: 'question',
+    title: 'TMS Browser – yêu cầu kết nối',
+    message: `Trang TMS ${req.origin} muốn điều khiển TMS Browser trên máy này.`,
+    detail:
+      'Chỉ chọn Cho phép nếu bạn đang thao tác trên TMS trong trình duyệt này.\n' +
+      'Phiên kết nối kéo dài 15 phút và có thể thu hồi bất cứ lúc nào trong TMS Browser.\n' +
+      'TMS Browser chỉ đọc lịch VeXeRe; không tự ghi dữ liệu vào TMS.',
+    buttons: ['Từ chối', 'Cho phép'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const res = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+  return res.response === 1;
+}
+
+async function startAgent(): Promise<void> {
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
+  const cfg = loadMachineConfig(dataDir);
+  if (!cfg) {
+    setState({ status: 'needs_setup', message: 'Chưa cấu hình nhà xe.', action: 'Nhập mã nhà xe và lưu cấu hình.' });
+    return;
+  }
+  setState({ status: 'starting', message: 'Đang khởi động Local Agent…', action: '' });
+  try {
+    runtime = await startRuntime({
+      dataDir,
+      consent: askConsent,
+      chromiumPath: findBundledChromium(process.resourcesPath),
+      headless: false, // người dùng cần thấy cửa sổ VeXeRe để đăng nhập
+      config: cfg,
+    });
+    restartAttempt = 0;
+    setState({ status: 'running', message: `Local Agent đang chạy tại 127.0.0.1:${cfg.port}.`, action: '' });
+  } catch (err) {
+    const pub = toPublicError(err);
+    runtime = null;
+    setState({ status: 'error', message: pub.message, action: pub.action });
+    scheduleRestart(pub.code);
+  }
+}
+
+// Tự khởi động lại có giới hạn số lần và thời gian chờ tăng dần. Hết lượt thì dừng và chờ người dùng bấm.
+function scheduleRestart(reason: string): void {
+  if (quitting) return;
+  if (restartAttempt >= RESTART_DELAYS_MS.length) {
+    setState({ status: 'error', message: `Không tự khởi động lại được (${reason}).`, action: 'Bấm "Khởi động lại Local Agent" hoặc khởi động lại máy.' });
+    return;
+  }
+  const delay = RESTART_DELAYS_MS[restartAttempt]!;
+  restartAttempt += 1;
+  setState({ restarts: state.restarts + 1, message: `Sẽ thử khởi động lại sau ${delay / 1000} giây.`, action: '' });
+  restartTimer = setTimeout(() => void startAgent(), delay);
+}
+
+async function stopAgent(): Promise<void> {
+  const r = runtime;
+  runtime = null;
+  if (r) await r.stop().catch(() => undefined);
+}
+
+async function restartAgent(): Promise<void> {
+  restartAttempt = 0;
+  await stopAgent();
+  await startAgent();
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 900,
+    minHeight: 620,
+    title: APP_TITLE,
+    icon: iconPath(),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Đóng cửa sổ = ẩn xuống khay, agent vẫn chạy nền.
+  win.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault();
+      win?.hide();
+    }
+  });
+  win.on('closed', () => {
+    win = null;
+  });
+}
+
+// dist/desktop/main.js → thư mục gốc gói → build/icon.png
+function iconPath(): string {
+  return path.join(__dirname, '..', '..', 'build', 'icon.png');
+}
+
+function createTray(): void {
+  const img = fs.existsSync(iconPath()) ? nativeImage.createFromPath(iconPath()) : nativeImage.createEmpty();
+  tray = new Tray(img);
+  tray.setToolTip(APP_TITLE);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Mở TMS Browser', click: () => showWindow() },
+      { label: 'Khởi động lại Local Agent', click: () => void restartAgent() },
+      { type: 'separator' },
+      {
+        label: 'Thoát',
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+  tray.on('click', () => showWindow());
+}
+
+function showWindow(): void {
+  if (!win) createWindow();
+  win?.show();
+  win?.focus();
+}
+
+function registerIpc(): void {
+  const requireRuntime = () => {
+    if (!runtime) throw new Error('Local Agent chưa chạy. Kiểm tra cấu hình hoặc khởi động lại.');
+    return runtime;
+  };
+  ipcMain.handle('state:get', () => snapshotState());
+
+  ipcMain.handle('config:save', async (_e, input: { tenantId: string; port?: number }) => {
+    const current = loadMachineConfig(dataDir);
+    const next: MachineConfig = {
+      tenantId: String(input.tenantId ?? '').trim(),
+      allowedOrigins: current?.allowedOrigins ?? [DEFAULT_TMS_ORIGIN],
+      port: Number(input.port ?? current?.port ?? DEFAULT_PORT),
+    };
+    const firstTime = !current;
+    saveMachineConfig(dataDir, next);
+    // Lần cấu hình đầu tiên: bật khởi động cùng Windows. Sau đó người dùng tự quyết trong ứng dụng.
+    if (firstTime && app.isPackaged && process.platform === 'win32') {
+      app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+    }
+    runtime?.logger.log('config.saved', { tenantId: next.tenantId, port: next.port });
+    await restartAgent();
+    return snapshotState();
+  });
+
+  ipcMain.handle('vexere:open', async () => requireRuntime().agent.invokeLocal('open_vexere'));
+  ipcMain.handle('vexere:diagnose', async () => requireRuntime().agent.invokeLocal('diagnose'));
+  ipcMain.handle('vexere:read', async (_e, date: string) => {
+    const r = await requireRuntime().agent.invokeLocal('read_calendar', { date });
+    const snap = r.snapshot as { date: string; readAt: string; trips: unknown[] };
+    setState({
+      lastDate: snap.date,
+      lastReadAt: snap.readAt,
+      lastSnapshotCount: snap.trips.length,
+      lastResult: `Đã đọc ${snap.trips.length} chuyến, xác minh đúng ngày ${snap.date}.`,
+    });
+    return { snapshot: snap, skipped: r.skipped };
+  });
+  ipcMain.handle('sessions:revoke', () => {
+    requireRuntime().agent.sessions.revokeAll();
+    requireRuntime().logger.log('sessions.revoked_by_user', {});
+    return snapshotState();
+  });
+  ipcMain.handle('agent:restart', async () => {
+    await restartAgent();
+    return snapshotState();
+  });
+  ipcMain.handle('logs:export', async () => {
+    const src = path.join(dataDir, 'logs', 'tms-browser.log');
+    const save = await dialog.showSaveDialog(win ?? ({} as BrowserWindow), {
+      title: 'Xuất nhật ký chẩn đoán',
+      defaultPath: `tms-browser-log-${formatIsoDate(todayInVietnam())}.log`,
+      filters: [{ name: 'Nhật ký', extensions: ['log', 'txt'] }],
+    });
+    if (save.canceled || !save.filePath) return { ok: false };
+    if (fs.existsSync(src)) fs.copyFileSync(src, save.filePath);
+    else fs.writeFileSync(save.filePath, '');
+    return { ok: true, path: save.filePath };
+  });
+  ipcMain.handle('logs:open-folder', () => shell.openPath(path.join(dataDir, 'logs')));
+  ipcMain.handle('autostart:set', (_e, enabled: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled), args: ['--hidden'] });
+    return snapshotState();
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWindow());
+  app.whenReady().then(() => {
+    registerIpc();
+    createTray();
+    createWindow();
+    if (!process.argv.includes('--hidden')) win?.show();
+    void startAgent();
+  });
+  app.on('window-all-closed', () => {
+    // Không thoát: agent vẫn chạy nền trong khay hệ thống.
+  });
+  app.on('before-quit', () => {
+    quitting = true;
+  });
+  app.on('will-quit', () => {
+    void stopAgent();
+  });
+  // Lỗi không lường trước: ghi nhật ký rồi tự khởi động lại agent (có giới hạn).
+  process.on('uncaughtException', (err) => {
+    runtime?.logger.log('process.uncaught', { message: String(err.message).slice(0, 200) });
+    void stopAgent().then(() => scheduleRestart('lỗi không mong đợi'));
+  });
+}

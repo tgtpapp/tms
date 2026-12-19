@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TMS Browser</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>TMS Browser</h1>
+      <p class="sub">Đọc lịch Điều hành xe VeXeRe cho TMS · chỉ đọc, không ghi vào TMS</p>
+    </div>
+    <span id="agentPill" class="pill">Đang khởi động</span>
+  </header>
+
+  <main class="grid">
+    <section class="card" id="cardStatus">
+      <h2>Trạng thái</h2>
+      <dl>
+        <dt>Local Agent</dt><dd id="stAgent">—</dd>
+        <dt>Trình duyệt</dt><dd>Chromium đi kèm TMS Browser</dd>
+        <dt>Phiên TMS</dt><dd id="stSession">—</dd>
+        <dt>Ngày VeXeRe đang đọc</dt><dd id="stDate">Chưa đọc</dd>
+        <dt>Lần đọc gần nhất</dt><dd id="stReadAt">—</dd>
+        <dt>Phiên bản</dt><dd id="stVersion">—</dd>
+      </dl>
+      <div id="errorBox" class="alert" hidden></div>
+    </section>
+
+    <section class="card" id="cardConfig">
+      <h2>Cấu hình nhà xe</h2>
+      <p class="hint">Dán mã nhà xe (UUID) từ TMS. Địa chỉ TMS được phép: <code id="origin">—</code></p>
+      <label>Mã nhà xe <input id="tenantId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"></label>
+      <label>Cổng nội bộ <input id="port" type="number" min="1024" max="65535" value="47821"></label>
+      <button id="btnSaveConfig" class="primary">Lưu và khởi động lại Agent</button>
+    </section>
+
+    <section class="card wide" id="cardVexere">
+      <h2>VeXeRe – Điều hành xe</h2>
+      <p class="hint">Mở VeXeRe, đăng nhập bằng tài khoản của nhà xe trong cửa sổ Chromium. Ứng dụng không lưu mật khẩu.</p>
+      <div class="row">
+        <label>Ngày cần đọc <input id="date" type="date"></label>
+        <button id="btnOpen">Mở VeXeRe</button>
+        <button id="btnDiagnose">Kiểm tra kết nối</button>
+        <button id="btnRead" class="primary">Đọc lịch</button>
+        <button id="btnRefresh">Làm mới</button>
+        <button id="btnSync" disabled title="Giai đoạn 1 chỉ đọc. Đồng bộ ghi vào TMS sẽ mở sau khi đã kiểm chứng.">Đồng bộ (chưa mở)</button>
+      </div>
+      <p id="busy" class="busy" hidden>Đang thao tác với VeXeRe, vui lòng đợi…</p>
+      <p id="readResult" class="result"></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Mã chuyến</th><th>Tuyến</th><th>Giờ</th><th>Biển số</th><th>Lái xe</th><th>Trạng thái</th></tr></thead>
+          <tbody id="tripRows"><tr><td colspan="6" class="muted">Chưa có dữ liệu.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="cardSettings">
+      <h2>Cài đặt</h2>
+      <label class="check"><input id="autostart" type="checkbox"> Khởi động cùng Windows (chạy nền)</label>
+      <div class="row">
+        <button id="btnRestart">Khởi động lại Local Agent</button>
+        <button id="btnRevoke" class="danger">Thu hồi phiên TMS</button>
+      </div>
+      <p class="hint">Thu hồi phiên sẽ buộc TMS phải xin chấp thuận lại.</p>
+    </section>
+
+    <section class="card wide" id="cardLogs">
+      <h2>Nhật ký hoạt động</h2>
+      <div class="row">
+        <button id="btnExport">Xuất nhật ký chẩn đoán</button>
+        <button id="btnLogFolder">Mở thư mục nhật ký</button>
+      </div>
+      <pre id="logs" class="logs"></pre>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

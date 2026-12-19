@@ -1,0 +1,49 @@
+# Build bộ cài Windows cho TMS Browser. Chỉ tạo artifact để kiểm thử nội bộ.
+# KHÔNG publish release, KHÔNG dùng secret Production, KHÔNG deploy.
+name: TMS Browser – Windows build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tms-browser/**'
+      - '.github/workflows/tms-browser-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tms-browser
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/tms-browser/build/browsers
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tms-browser/package-lock.json
+      - name: Cài dependency (Electron tải binary từ GitHub)
+        run: npm ci
+      - name: Kiểm tra kiểu
+        run: npm run typecheck
+      - name: Tải Chromium đi kèm (Playwright)
+        run: npx playwright-core install chromium
+      - name: Test DOM với Chromium đi kèm
+        shell: bash
+        run: |
+          export TMS_CHROMIUM_PATH="$(find build/browsers -name chrome.exe | head -1)"
+          npm test
+      - name: Đóng gói bộ cài NSIS
+        run: npm run icons && npm run build && npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TMS-Browser-Setup
+          path: tms-browser/release/*.exe
+          retention-days: 14

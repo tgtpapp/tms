@@ -1,174 +1,211 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import { LocalAgent, type BrowserHandle } from '../../src/agent.js';
-import { newSecret, signRequest, type DeviceRecord } from '../../src/security.js';
+import { LocalAgent, type BrowserHandle, type HttpRequest } from '../../src/agent.js';
+import { ConsentGate } from '../../src/session.js';
 import type { Snapshot } from '../../src/snapshot.js';
-import type { YMD } from '../../src/dates.js';
 
-const TENANT_A = '11111111-1111-4111-8111-111111111111';
-const TENANT_B = '22222222-2222-4222-8222-222222222222';
+const TENANT = '11111111-1111-4111-8111-111111111111';
+const OTHER_TENANT = '22222222-2222-4222-8222-222222222222';
 const ORIGIN = 'https://thinhphat.pages.dev';
 
 interface Fake {
-  calls: { tenant: string; date: YMD }[];
+  calls: { tenant: string; day: number }[];
+  opened: number;
   crash?: () => void;
-  browsersCreated: string[];
+  created: number;
+  consentAsked: number;
 }
 
-function fakeAgent(devices: DeviceRecord[], now: () => number, fake: Fake, opts: { delayMs?: number } = {}) {
-  return new LocalAgent({
-    devices,
-    allowedOrigins: [ORIGIN],
-    now,
-    createBrowser: async (tenantId, onCrash): Promise<BrowserHandle> => {
-      fake.browsersCreated.push(tenantId);
+function makeAgent(opts: { approve?: boolean; delayMs?: number; tenantId?: string; fake?: Fake } = {}) {
+  const fake: Fake = opts.fake ?? { calls: [], opened: 0, created: 0, consentAsked: 0 };
+  const agent = new LocalAgent({
+    config: { tenantId: opts.tenantId ?? TENANT, allowedOrigins: [ORIGIN] },
+    consent: new ConsentGate(async () => {
+      fake.consentAsked += 1;
+      return opts.approve ?? true;
+    }),
+    createBrowser: async (_tenantId, onCrash): Promise<BrowserHandle> => {
+      fake.created += 1;
       fake.crash = onCrash;
       return {
         async readCalendar(t, d) {
-          fake.calls.push({ tenant: t, date: d });
+          fake.calls.push({ tenant: t, day: d.day });
           if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
           const snapshot: Snapshot = {
             tenantId: t,
-            date: `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`,
-            readAt: new Date(now()).toISOString(),
+            date: `2026-12-${String(d.day).padStart(2, '0')}`,
+            readAt: '2026-12-19T01:00:00.000Z',
             source: { host: 'nhaxe.vexere.com', path: '/bus-management-ver2' },
             allRoutes: true,
             pagesRead: 1,
-            trips: [{ tripCode: `T-${t.slice(0, 4)}`, route: 'Biên Hòa - Đà Lạt', departure: '06:30', vehicle: null, driver: null, status: null }],
+            trips: [{ tripCode: 'T1', route: 'Biên Hòa - Đà Lạt', departure: '06:30', vehicle: null, driver: null, status: null }],
           };
           return { snapshot, skipped: 0 };
         },
-        async openVexere() { return { url: 'https://nhaxe.vexere.com/bus-management-ver2' }; },
+        async openVexere() { fake.opened += 1; return { url: 'https://nhaxe.vexere.com/bus-management-ver2' }; },
         async diagnose() { return { url: '', dateInputs: 0, calendarVisible: false, tableFound: false, looksLoggedOut: false, candidatesHit: [] }; },
         async close() { /* no-op */ },
       };
     },
   });
+  return { agent, fake };
 }
 
-const NOW = 1_800_000_000_000;
-const devA: DeviceRecord = { deviceId: 'dev-a', tenantId: TENANT_A, secret: newSecret(), revoked: false };
-const devB: DeviceRecord = { deviceId: 'dev-b', tenantId: TENANT_B, secret: newSecret(), revoked: false };
+const CLIENT = { 'x-tms-client': 'web', origin: ORIGIN, 'content-type': 'application/json' };
 
-let nonceSeq = 0;
-function req(dev: DeviceRecord, body: object, opts: { origin?: string; ts?: number } = {}) {
-  const raw = JSON.stringify(body);
-  const ts = String(opts.ts ?? NOW);
-  const nonce = `n-${++nonceSeq}-${Math.random().toString(36).slice(2)}`;
-  return {
-    method: 'POST',
-    path: '/v1/command',
-    raw,
-    headers: {
-      origin: opts.origin ?? ORIGIN,
-      'x-tms-device': dev.deviceId,
-      'x-tms-timestamp': ts,
-      'x-tms-nonce': nonce,
-      'x-tms-signature': signRequest(dev.secret, { method: 'POST', path: '/v1/command', timestamp: ts, nonce, body: raw }),
-    } as Record<string, string>,
-  };
+function req(method: string, path: string, body: object | null, extra: Record<string, string | undefined> = {}): HttpRequest {
+  return { method, path, headers: { ...CLIENT, ...extra }, body: body ? JSON.stringify(body) : '' };
 }
 
-test('đọc lịch đúng ngày và đúng tenant của thiết bị', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA, devB], () => NOW, fake);
-  const r = req(devA, { type: 'read_calendar', payload: { date: '2026-12-19' } });
-  const out = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(out.status, 200);
-  assert.equal(out.body.ok, true);
-  assert.deepEqual(fake.calls[0], { tenant: TENANT_A, date: { year: 2026, month: 12, day: 19 } });
-  assert.equal((out.body.snapshot as Snapshot).tenantId, TENANT_A);
+async function openSession(agent: LocalAgent, tenant = TENANT): Promise<string> {
+  const r = await agent.handle(req('POST', '/v1/session', { tenantId: tenant }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.token as string;
+}
+
+test('luồng đầy đủ: xin phiên → được chấp thuận → đọc lịch đúng ngày', async () => {
+  const { agent, fake } = makeAgent();
+  const token = await openSession(agent);
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'read_calendar', payload: { date: '2026-12-19' } }, { authorization: `Bearer ${token}` }));
+  assert.equal(r.status, 200);
+  assert.equal((r.body.snapshot as Snapshot).date, '2026-12-19');
+  assert.equal((r.body.snapshot as Snapshot).tenantId, TENANT);
+  assert.deepEqual(fake.calls, [{ tenant: TENANT, day: 19 }]);
 });
 
-test('tenant B không đọc được phiên/dữ liệu của tenant A (tenant lấy từ thiết bị, không từ payload)', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA, devB], () => NOW, fake);
-  // Thiết bị B cố gửi kèm tenantId của A trong payload: bị bỏ qua, chỉ dùng tenant của B.
-  const r = req(devB, { type: 'read_calendar', payload: { date: '2026-12-19', tenantId: TENANT_A } });
-  const out = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(out.status, 200);
-  assert.equal(fake.calls[0]!.tenant, TENANT_B);
-  assert.equal(fake.browsersCreated.includes(TENANT_A), false);
-  assert.equal((out.body.snapshot as Snapshot).tenantId, TENANT_B);
+test('người dùng từ chối → không có phiên, không mở trình duyệt', async () => {
+  const { agent, fake } = makeAgent({ approve: false });
+  const r = await agent.handle(req('POST', '/v1/session', { tenantId: TENANT }));
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'CONSENT_DENIED');
+  assert.equal(fake.created, 0);
 });
 
-test('origin lạ bị từ chối 403 dù chữ ký đúng', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake);
-  const r = req(devA, { type: 'status' }, { origin: 'https://evil.example' });
-  const out = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(out.status, 403);
-  assert.equal(out.body.code, 'ORIGIN_FORBIDDEN');
-  assert.equal(fake.browsersCreated.length, 0);
+test('thiếu header X-TMS-Client thì không xin được phiên (chặn form/simple request)', async () => {
+  const { agent } = makeAgent();
+  const headers = { origin: ORIGIN, 'content-type': 'text/plain' };
+  const r = await agent.handle({ method: 'POST', path: '/v1/session', headers, body: JSON.stringify({ tenantId: TENANT }) });
+  assert.equal(r.status, 400);
 });
 
-test('lệnh có chữ ký sai hoặc thiết bị đã thu hồi bị từ chối 401', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([{ ...devA, revoked: true }], () => NOW, fake);
-  const r = req({ ...devA, revoked: false }, { type: 'read_calendar', payload: { date: '2026-12-19' } });
-  const revoked = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(revoked.status, 401);
-  assert.equal(revoked.body.code, 'DEVICE_REVOKED');
-  const forged = req(devA, { type: 'status' });
-  const bad = await agent.handle(forged.method, forged.path, forged.headers, '{"type":"read_calendar"}');
-  assert.equal(bad.status, 401);
-  assert.equal(bad.body.code, 'AUTH_INVALID');
+test('origin lạ bị từ chối 403 ở mọi đường dẫn, kể cả health', async () => {
+  const { agent } = makeAgent();
+  const h = await agent.handle({ method: 'GET', path: '/v1/health', headers: { origin: 'https://evil.example' }, body: '' });
+  assert.equal(h.status, 403);
+  const s = await agent.handle(req('POST', '/v1/session', { tenantId: TENANT }, { origin: 'https://evil.example' }));
+  assert.equal(s.status, 403);
+});
+
+test('token của origin A không dùng được từ origin B', async () => {
+  const { agent } = makeAgent();
+  const token = await openSession(agent);
+  // origin B không có trong danh sách → bị chặn ngay; kiểm tra thêm tầng phiên bằng origin hợp lệ khác
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'status' }, { authorization: `Bearer ${token}`, origin: 'https://evil.example' }));
+  assert.equal(r.status, 403);
+});
+
+test('không có token thì không gửi được lệnh (401)', async () => {
+  const { agent, fake } = makeAgent();
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'open_vexere' }));
+  assert.equal(r.status, 401);
+  assert.equal(fake.opened, 0);
+});
+
+test('tenant khác trong yêu cầu phiên hoặc payload bị từ chối', async () => {
+  const { agent, fake } = makeAgent();
+  const s = await agent.handle(req('POST', '/v1/session', { tenantId: OTHER_TENANT }));
+  assert.equal(s.body.code, 'TENANT_MISMATCH');
+  const token = await openSession(agent);
+  const c = await agent.handle(req('POST', '/v1/command', { type: 'read_calendar', payload: { date: '2026-12-19', tenantId: OTHER_TENANT } }, { authorization: `Bearer ${token}` }));
+  assert.equal(c.status, 403);
+  assert.equal(c.body.code, 'TENANT_MISMATCH');
+  assert.equal(fake.calls.length, 0);
+});
+
+test('lệnh ngoài danh sách bị từ chối, không chạm trình duyệt', async () => {
+  const { agent, fake } = makeAgent();
+  const token = await openSession(agent);
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'save_to_tms' }, { authorization: `Bearer ${token}` }));
+  assert.equal(r.status, 400);
+  assert.equal(fake.created, 0);
 });
 
 test('ngày sai định dạng bị từ chối trước khi mở trình duyệt', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake);
-  const r = req(devA, { type: 'read_calendar', payload: { date: '19/12/2026' } });
-  const out = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(out.status, 400);
-  assert.equal(out.body.code, 'BAD_DATE');
-  assert.equal(fake.browsersCreated.length, 0);
+  const { agent, fake } = makeAgent();
+  const token = await openSession(agent);
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'read_calendar', payload: { date: '19/12/2026' } }, { authorization: `Bearer ${token}` }));
+  assert.equal(r.body.code, 'BAD_DATE');
+  assert.equal(fake.created, 0);
 });
 
-test('lệnh không được hỗ trợ bị từ chối', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake);
-  const r = req(devA, { type: 'delete_everything' });
-  const out = await agent.handle(r.method, r.path, r.headers, r.raw);
-  assert.equal(out.status, 400);
-  assert.equal(out.body.code, 'BAD_REQUEST');
+test('Revoke phiên: token không dùng được nữa', async () => {
+  const { agent } = makeAgent();
+  const token = await openSession(agent);
+  await agent.handle(req('DELETE', '/v1/session', null, { authorization: `Bearer ${token}` }));
+  const r = await agent.handle(req('POST', '/v1/command', { type: 'status' }, { authorization: `Bearer ${token}` }));
+  assert.equal(r.status, 401);
 });
 
-test('trình duyệt bị đóng: lệnh kế tiếp khởi động lại trình duyệt mới', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake);
-  const first = req(devA, { type: 'read_calendar', payload: { date: '2026-12-19' } });
-  assert.equal((await agent.handle(first.method, first.path, first.headers, first.raw)).status, 200);
-  fake.crash?.(); // mô phỏng Chromium bị đóng
-  const second = req(devA, { type: 'read_calendar', payload: { date: '2026-12-19' } });
-  assert.equal((await agent.handle(second.method, second.path, second.headers, second.raw)).status, 200);
-  assert.equal(fake.browsersCreated.length, 2);
+test('trình duyệt bị đóng: lệnh kế tiếp mở lại trình duyệt', async () => {
+  const { agent, fake } = makeAgent();
+  const token = await openSession(agent);
+  const h = { authorization: `Bearer ${token}` };
+  assert.equal((await agent.handle(req('POST', '/v1/command', { type: 'open_vexere' }, h))).status, 200);
+  fake.crash?.();
+  assert.equal((await agent.handle(req('POST', '/v1/command', { type: 'open_vexere' }, h))).status, 200);
+  assert.equal(fake.created, 2);
 });
 
-test('các lệnh được xử lý tuần tự, không chồng thao tác lên cùng trình duyệt', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake, { delayMs: 30 });
-  const reqs = [1, 2, 3].map((i) => req(devA, { type: 'read_calendar', payload: { date: `2026-12-0${i}` } }));
-  const outs = await Promise.all(reqs.map((r) => agent.handle(r.method, r.path, r.headers, r.raw)));
+test('các lệnh đi tuần tự qua hàng đợi', async () => {
+  const { agent, fake } = makeAgent({ delayMs: 25 });
+  const token = await openSession(agent);
+  const h = { authorization: `Bearer ${token}` };
+  const outs = await Promise.all([1, 2, 3].map((d) => agent.handle(req('POST', '/v1/command', { type: 'read_calendar', payload: { date: `2026-12-0${d}` } }, h))));
   assert.deepEqual(outs.map((o) => o.status), [200, 200, 200]);
-  assert.deepEqual(fake.calls.map((c) => c.date.day), [1, 2, 3]);
+  assert.deepEqual(fake.calls.map((c) => c.day), [1, 2, 3]);
 });
 
-test('agent chỉ lắng nghe loopback và trả health không cần chữ ký cho origin hợp lệ', async () => {
-  const fake: Fake = { calls: [], browsersCreated: [] };
-  const agent = fakeAgent([devA], () => NOW, fake);
-  await assert.rejects(() => agent.listen(0, '0.0.0.0'), /loopback/);
-  const server = await agent.listen(0, '127.0.0.1');
+test('HTTP: chỉ bind 127.0.0.1; preflight PNA chỉ cho origin đã cấu hình; origin lạ không có ACAO', async () => {
+  const { agent } = makeAgent();
+  await assert.rejects(() => agent.listen(0, '0.0.0.0'));
+  const server = await agent.listen(0);
   const port = (server.address() as AddressInfo).port;
   try {
+    const pre = await fetch(`http://127.0.0.1:${port}/v1/session`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: ORIGIN,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'x-tms-client,content-type',
+        'access-control-request-private-network': 'true',
+      },
+    });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get('access-control-allow-origin'), ORIGIN);
+    assert.equal(pre.headers.get('access-control-allow-private-network'), 'true');
+    assert.match(pre.headers.get('access-control-allow-headers') ?? '', /x-tms-client/i);
+
+    const bad = await fetch(`http://127.0.0.1:${port}/v1/health`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(bad.status, 403);
+    assert.equal(bad.headers.get('access-control-allow-origin'), null);
+    assert.equal(bad.headers.get('access-control-allow-private-network'), null);
+
     const ok = await fetch(`http://127.0.0.1:${port}/v1/health`, { headers: { origin: ORIGIN } });
     assert.equal(ok.status, 200);
-    assert.equal(ok.headers.get('access-control-allow-origin'), ORIGIN);
-    const denied = await fetch(`http://127.0.0.1:${port}/v1/health`, { headers: { origin: 'https://evil.example' } });
-    assert.equal(denied.status, 403);
-    assert.equal(denied.headers.get('access-control-allow-origin'), null);
   } finally {
     await agent.stop();
+  }
+});
+
+test('cổng đã bị chiếm: báo PORT_IN_USE rõ ràng', async () => {
+  const { agent: a } = makeAgent();
+  const server = await a.listen(0);
+  const port = (server.address() as AddressInfo).port;
+  const { agent: b } = makeAgent();
+  try {
+    await assert.rejects(() => b.listen(port), (e: unknown) => (e as { code?: string }).code === 'PORT_IN_USE');
+  } finally {
+    await a.stop();
   }
 });

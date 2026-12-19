@@ -1,123 +1,106 @@
-# TMS Browser – Local Agent (đọc lịch VeXeRe, giai đoạn 1)
+# TMS Browser – Desktop Windows + Local Agent (đọc lịch VeXeRe, giai đoạn 1)
 
-Dịch vụ cục bộ chạy trên máy văn phòng. Điều khiển một Chromium đi kèm (không dùng Chrome người dùng tự cài), đăng nhập VeXeRe trong hồ sơ riêng của từng nhà xe, chọn đúng ngày trên **Điều hành xe**, đọc lịch và trả snapshot có kiểm chứng.
+Ứng dụng Desktop (Electron) chạy trên máy văn phòng Windows. Ứng dụng khởi động Local Agent và một Chromium đi kèm (Playwright) để mở **Điều hành xe VeXeRe**, chọn ngày, xác minh ngày và đọc lịch. Giai đoạn 1 **chỉ đọc**; không ghi vào lịch TMS.
 
-> **Trạng thái:** giai đoạn 1 *chỉ đọc*. Đã có Local Agent, adapter VeXeRe và bộ kiểm thử. **Chưa có** ứng dụng Desktop Windows, bộ cài, tự cập nhật, và tích hợp màn hình TMS Web. Các phần này cần quyết định của chủ hệ thống (xem mục 7).
+> **Trạng thái kiểm chứng:** xem mục 7. Bộ cài Windows được build trên GitHub Actions (xem `.github/workflows/tms-browser-windows.yml`). Chưa có người kiểm thử trên máy Windows văn phòng với tài khoản VeXeRe thật. Các bộ chọn DOM chưa được xác nhận trên VeXeRe thật.
 
-Tiện ích Chrome `extension/vexere-tab-reader` và luồng `doc_lich_tab` / `lam_moi_tab` **không bị thay đổi**. TMS Browser là đường song song, chưa thay thế.
+Tiện ích Chrome `extension/vexere-tab-reader` và luồng `doc_lich_tab` / `lam_moi_tab` **không bị thay đổi**. Đây là đường song song, dự phòng.
 
 ## 1. Kiến trúc
 
 ```
-TMS Web (origin được phép)
-   │  lệnh có chữ ký HMAC (device, timestamp, nonce)
-   ▼
-Local Agent  ── 127.0.0.1:47821 (chỉ loopback) ──┐
-   │  hàng đợi lệnh tuần tự, một tab VeXeRe      │
-   ▼                                              │
-VexereAdapter  (Playwright-core → Chromium)       │
-   │  hồ sơ riêng: data/profiles/<tenantId>/      │
-   ▼                                              │
-nhaxe.vexere.com/bus-management-ver2  (đã đăng nhập bởi người dùng)
+Máy văn phòng Windows
+├─ TMS Browser (Electron)          giao diện, khay hệ thống, hộp thoại chấp thuận, nhật ký
+│   └─ Local Agent (cùng tiến trình Node)
+│        ├─ API 127.0.0.1:47821    chỉ loopback; Origin + Bearer token + header X-TMS-Client
+│        └─ Chromium đi kèm        hồ sơ riêng theo nhà xe → nhaxe.vexere.com/bus-management-ver2
+TMS Web (https://thinhphat.pages.dev)
+   1. POST /v1/session (tenantId)  → agent hiện hộp thoại "Cho phép?" trên máy văn phòng
+   2. Nhận token ngắn hạn (15 phút), gắn với đúng origin đã chấp thuận
+   3. POST /v1/command  Authorization: Bearer <token>
 ```
 
 | File | Vai trò |
 |---|---|
-| `src/agent.ts` | HTTP API loopback, kiểm tra origin, xác thực, hàng đợi lệnh, khôi phục khi trình duyệt đóng |
-| `src/security.ts` | HMAC-SHA256, chống phát lại (nonce), lệch đồng hồ ≤ 60 giây, che dữ liệu nhạy cảm khi ghi log |
-| `src/browser.ts` | Khởi chạy Chromium theo từng nhà xe (hồ sơ riêng, quyền thư mục 0700) |
-| `src/vexereAdapter.ts` | Tìm tab đúng đường dẫn, chọn ngày, xác minh ngày trên giao diện, chờ bảng ổn định, đọc và kiểm tra |
-| `src/tableParser.ts` | Ánh xạ cột theo tiêu đề tiếng Việt (không theo vị trí); thiếu cột bắt buộc thì báo lỗi |
-| `src/snapshot.ts` | Kiểm tra snapshot (đúng tenant, đúng ngày, không trùng mã, đủ chế độ Tất cả tuyến); đối chiếu với lịch TMS |
-| `src/dates.ts` | Xử lý ngày, tháng/năm, múi giờ Việt Nam (UTC+7) |
-| `src/errors.ts` | Mã lỗi thống nhất, mỗi mã có thông báo và hướng xử lý tiếng Việt |
-| `src/pair.ts` | Ghép nối và thu hồi thiết bị (CLI) |
+| `desktop/main.ts` | Cửa sổ, khay, hộp thoại chấp thuận (native), giám sát và tự khởi động lại agent (2s, 5s, 15s, 30s), khởi động cùng Windows, single instance |
+| `desktop/preload.ts` | Cầu nối có kiểm soát (contextIsolation + sandbox), chỉ phơi các hàm được liệt kê |
+| `desktop/renderer/` | Giao diện: trạng thái, cấu hình nhà xe, VeXeRe, nhật ký, cài đặt |
+| `desktop/chromium.ts` | Tìm Chromium đi kèm trong `resources/browsers` (không dùng Chrome người dùng cài) |
+| `src/agent.ts` | API localhost, kiểm tra Origin, phiên, lệnh trong danh sách, hàng đợi tuần tự |
+| `src/session.ts` | Token phiên ngắn hạn, cổng chấp thuận (một hộp thoại tại một thời điểm, giới hạn 5 yêu cầu/phút, hết 60 giây thì từ chối) |
+| `src/vexereAdapter.ts` | Tìm tab đúng đường dẫn, chọn ngày, xác minh ngày trên giao diện, chờ bảng ổn định, kiểm tra lại ngày |
+| `src/snapshot.ts`, `src/tableParser.ts`, `src/dates.ts` | Kiểm tra snapshot, ánh xạ cột tiếng Việt, xử lý ngày (UTC+7) |
+| `src/logger.ts` | Nhật ký JSON, che cookie/token/khóa, xoay vòng 5 MB × 3 file |
+| `src/config.ts` | Cấu hình máy (mã nhà xe, origin TMS, cổng), kiểm tra https và định dạng |
 
-## 2. Nguyên tắc đọc lịch
+## 2. Bảo mật
 
-- Không đoán ngày từ nội dung bảng. Không click theo tọa độ. Không đổi biến JavaScript thay cho thao tác giao diện.
-- Sau khi chọn ngày, đọc lại ô ngày. Nếu khác ngày yêu cầu thì dừng với `VEXERE_DATE_MISMATCH`.
-- Sau khi bảng ổn định (không còn loading, số dòng không đổi qua hai lần kiểm tra), **kiểm tra lại ngày** trước khi đọc, để không gắn dữ liệu cũ với ngày mới.
-- Snapshot luôn mang `date`, `readAt`, `source` (host + path, **không** có query), `allRoutes`. Không trả snapshot trùng mã hoặc thiếu trường.
-- Chỉ đọc tab có host và đường dẫn của VeXeRe. Không đọc tab khác.
-- Nếu tab cùng host đang ở trang đăng nhập: báo `VEXERE_SESSION_EXPIRED`. Người dùng tự đăng nhập; agent không nhập mật khẩu, không vượt CAPTCHA/MFA.
+- **Không có secret dài hạn trong trình duyệt TMS.** TMS chỉ nhận token phiên ngắn hạn (15 phút), chỉ lưu hash trong bộ nhớ agent, và token hết hiệu lực khi agent khởi động lại.
+- **Người dùng trên máy phải chấp thuận.** Hộp thoại do Electron hiển thị, không do trang web điều khiển. Mặc định là Từ chối. Hết 60 giây không trả lời thì coi như từ chối.
+- **Origin khớp chính xác** với danh sách cấu hình (ví dụ `https://thinhphat.pages.dev`). Token gắn với origin đã chấp thuận; origin khác không dùng được token.
+- **CORS và CSRF:** mọi yêu cầu phải có header `X-TMS-Client: web`. Header này buộc trình duyệt gửi preflight, nên form hay yêu cầu đơn giản từ trang lạ không gửi được lệnh. Không có `Access-Control-Allow-Origin: *`.
+- **Private Network Access (Chrome):** trang HTTPS gọi `http://127.0.0.1` cần Chrome/Edge trả `Access-Control-Allow-Private-Network: true`. Agent chỉ trả header này cho origin đã cấu hình. Chrome có thể hiện hộp thoại "truy cập thiết bị trong mạng nội bộ" lần đầu; người dùng cần chọn Cho phép. **Chưa kiểm chứng trên Chrome Windows thật.**
+- **Cổng chỉ bind 127.0.0.1.** Không mở ra mạng.
+- **Lệnh nằm trong danh sách:** `status`, `open_vexere`, `read_calendar`, `diagnose`. Tenant lấy từ cấu hình máy; payload gửi tenant khác bị từ chối.
+- **Cách ly tenant:** hồ sơ Chromium riêng theo mã nhà xe; agent chỉ phục vụ một nhà xe cho mỗi máy.
+- **Không lưu mật khẩu VeXeRe.** Người dùng đăng nhập trực tiếp trong cửa sổ Chromium.
+- **Thu hồi:** nút "Thu hồi phiên TMS" hủy mọi token ngay.
 
-## 3. Bảo mật
+## 3. Đọc lịch VeXeRe
 
-- Agent chỉ bind `127.0.0.1`; từ chối bind địa chỉ khác.
-- Chỉ các origin trong `TMS_ALLOWED_ORIGINS` được gọi (so khớp chính xác). Origin lạ bị 403, không có `Access-Control-Allow-Origin: *`.
-- Mỗi lệnh ký HMAC-SHA256 trên `method | path | timestamp | nonce | sha256(body)`. Sai chữ ký → 401.
-- Chống phát lại bằng nonce; lệch đồng hồ > 60 giây bị từ chối.
-- Tenant được lấy **từ thiết bị đã ghép nối**, không từ payload. Thiết bị tenant B không thể đọc phiên tenant A.
-- Chữ ký được kiểm tra trước trạng thái thu hồi, để người không có secret không dò được deviceId.
-- Thu hồi: `node dist/src/pair.js --revoke <deviceId>`.
-- Cookie/token/mật khẩu/secret không xuất hiện trong log (`redactForLog`).
-- Hồ sơ trình duyệt tách theo nhà xe, không chia sẻ cookie.
-- **Hạn chế đã biết:** `devices.json` lưu secret ở dạng văn bản, quyền 0600 trên Linux. Trên Windows cần bảo vệ bằng DPAPI hoặc Credential Manager trước khi triển khai thật (chưa làm).
+- Không đoán ngày từ nội dung bảng. Không click theo tọa độ.
+- Sau khi chọn ngày, đọc lại ô ngày. Khác ngày yêu cầu thì dừng với `VEXERE_DATE_MISMATCH`.
+- Sau khi bảng ổn định (không còn loading, số dòng không đổi qua 2 lần kiểm tra), **kiểm tra lại ngày** trước khi đọc.
+- Snapshot có `date`, `readAt`, `source` (host + path, không có query), `allRoutes`.
+- Trang đăng nhập cùng host → `VEXERE_SESSION_EXPIRED`. Agent không nhập mật khẩu, không vượt CAPTCHA/MFA.
+- Nếu VeXeRe đổi giao diện, lỗi báo đúng bộ phận không tìm thấy; nút "Kiểm tra kết nối" và "Xuất nhật ký chẩn đoán" giúp thu thập bằng chứng.
 
-## 4. Cài đặt và chạy (dành cho người phát triển)
+## 4. Cài đặt và chạy
 
-Yêu cầu: Node.js ≥ 20. Khi chạy trên Linux không có thư viện hệ thống đầy đủ, xem mục 6.
+### Người dùng văn phòng (bản cài)
+1. Chạy `TMS-Browser-Setup-<phiên bản>.exe` (lấy từ artifact của workflow hoặc kênh phát hành nội bộ).
+2. Mở TMS Browser, nhập **mã nhà xe** (UUID từ TMS), lưu cấu hình.
+3. Bấm **Mở VeXeRe**, đăng nhập trong cửa sổ Chromium.
+4. Mở TMS trong trình duyệt, bấm kết nối; trên TMS Browser chọn **Cho phép**.
+5. Chọn ngày, bấm **Đọc lịch**. Kiểm tra dòng "Đã xác minh ngày …" trước khi dùng dữ liệu.
 
+Gỡ cài đặt: Cài đặt Windows → Ứng dụng → TMS Browser → Gỡ. Nhật ký và hồ sơ trình duyệt nằm trong `%APPDATA%\TMS Browser\data` (xóa thủ công nếu cần).
+
+### Nhà phát triển
 ```bash
 cd tms-browser
-npm install
-export TMS_ALLOWED_ORIGINS=https://thinhphat.pages.dev
-export TMS_BROWSER_DATA_DIR=./data
-# Ghép nối một nhà xe (secret chỉ in một lần):
-node dist/src/pair.js <tenantUUID> 
-npm run build
-node dist/src/index.js
+npm ci
+npm run icons          # tạo build/icon.png và icon.ico
+npm test               # build + 56 test (đơn vị và DOM; DOM cần TMS_CHROMIUM_PATH)
+npm run build          # biên dịch dist/ (kèm giao diện)
+npx electron .         # chạy thử (cần Electron đã cài đủ binary)
 ```
 
-Biến môi trường:
+Biến môi trường (chế độ dòng lệnh `node dist/src/index.js`): `TMS_BROWSER_DATA_DIR`, `TMS_CHROMIUM_PATH`, `TMS_HEADLESS`. Chế độ này từ chối mọi yêu cầu phiên vì không có người chấp thuận.
 
-| Biến | Mặc định | Ý nghĩa |
-|---|---|---|
-| `TMS_ALLOWED_ORIGINS` | (bắt buộc) | Danh sách origin TMS, cách nhau bằng dấu phẩy, phải là https (trừ localhost) |
-| `TMS_AGENT_PORT` | `47821` | Cổng loopback |
-| `TMS_BROWSER_DATA_DIR` | `./data` | Thư mục chứa `devices.json` và hồ sơ trình duyệt |
-| `TMS_CHROMIUM_PATH` | Chromium đi kèm | Đường dẫn Chromium (dùng khi đóng gói hoặc kiểm thử) |
-| `TMS_HEADLESS` | `1` | Đặt `0` để thấy cửa sổ khi người dùng cần đăng nhập VeXeRe |
+## 5. Đóng gói Windows
 
-## 5. Kiểm thử
+- Workflow `.github/workflows/tms-browser-windows.yml` chạy trên `windows-latest`: cài dependency, typecheck, tải Chromium đi kèm, chạy test, đóng gói NSIS (`electron-builder --win nsis --x64`), đăng artifact `TMS-Browser-Setup` (lưu 14 ngày).
+- Workflow **không** publish release, không dùng secret Production, không deploy.
+- Bộ cài **chưa ký số**. Windows SmartScreen sẽ cảnh báo. Ký số cần chứng chỉ do chủ hệ thống cung cấp.
 
-```bash
-npm test   # build + toàn bộ test (đơn vị và DOM)
-```
+## 6. Kiểm thử
 
-Kết quả đo được trong sandbox (2026-12-19): **49/49 đạt**.
+Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
+- Đơn vị: bảo mật và token phiên, cổng chấp thuận, cấu hình, ngày, ánh xạ cột, snapshot, nhật ký, tìm Chromium đi kèm, agent (luồng đầy đủ, từ chối, cách ly tenant, khởi động lại khi trình duyệt đóng, hàng đợi, HTTP, PNA, cổng bị chiếm).
+- DOM (12 test, Chromium thật): chọn 19/12/2026, chuyển tháng, không có bộ chọn, ngày sai, dữ liệu chậm, thiếu bảng, đổi cột, trùng chuyến, phiên hết hạn, chưa mở VeXeRe, nhà xe khác, ngày không có chuyến. **Đây là trang mô phỏng, không phải VeXeRe thật.**
+- Giao diện: đã chụp ảnh kiểm tra bố cục trên Chromium với API giả lập.
 
-- **Đơn vị (37 test):** chữ ký, phát lại, lệch giờ, thu hồi, origin, che log; ngày, múi giờ, năm nhuận; ánh xạ cột và bỏ dòng tổng; validate và diff snapshot; agent với trình duyệt giả (cách ly tenant, khởi động lại khi Chromium đóng, xử lý tuần tự, từ chối origin lạ, health chỉ loopback).
-- **DOM (12 test, Chromium thật, trang mô phỏng):** chọn 19/12/2026 và đọc đủ chuyến; chuyển tháng tới (5/1/2027) và lùi nhiều bước (10/9/2026); không có bộ chọn ngày; giao diện hiển thị ngày khác; dữ liệu tải chậm; thiếu bảng; đổi cấu trúc cột; trùng chuyến; phiên hết hạn; chưa mở VeXeRe; nhà xe khác không dùng được phiên; ngày không có chuyến.
+**Không thể chạy trong sandbox:** Electron (binary tải từ GitHub Releases, bị chặn), electron-builder/NSIS, Windows, Chrome Windows, VeXeRe thật.
 
-**Đây là trang mô phỏng, không phải VeXeRe thật.** Các bộ chọn trong `vexereAdapter.ts` dựa trên thuộc tính ngữ nghĩa (aria-label, type=date, role=dialog/gridcell, thead). Chúng **chưa được kiểm chứng** trên giao diện VeXeRe thật, vì sandbox không truy cập được `nhaxe.vexere.com` và không có tài khoản VeXeRe.
+## 7. Chưa kiểm chứng và giới hạn
 
-Chưa kiểm thử: mất mạng giữa lúc đọc (chưa có môi trường mô phỏng mạng), Chromium treo thật (chỉ mô phỏng đóng), Local Agent bị tắt đột ngột giữa lệnh, chạy trên Windows.
-
-## 6. Môi trường sandbox (ghi chú cho người chạy test)
-
-Chromium tải từ CDN Playwright bị chặn trong sandbox. Để chạy DOM test, dùng bản đóng gói qua npm (`@sparticuz/chromium`) và trỏ thư viện hệ thống:
-
-```bash
-export TMS_CHROMIUM_PATH=/tmp/chromium
-export LD_LIBRARY_PATH=/tmp/al2x/lib:/tmp/al2x/lib64:/tmp/al2023x/lib:/tmp/al2023x/lib64
-npm test
-```
-
-Nếu không đặt `TMS_CHROMIUM_PATH`, các test DOM được bỏ qua (skip) và ghi rõ trong kết quả.
-
-## 7. Phần chưa làm và cần quyết định
-
-1. **Ứng dụng Desktop Windows và bộ cài.** Chưa làm. Đây là khối lớn cần chọn công nghệ (Electron + Playwright hoặc Node + đóng gói). Không thể build bộ cài Windows trong sandbox Linux này.
-2. **Tự cập nhật có kiểm soát.** Chưa làm. Cần kênh phát hành và chữ ký số.
-3. **Tích hợp TMS Web.** Chưa làm. Cần quyết định kênh lệnh: (a) TMS gọi thẳng `localhost` (yêu cầu máy văn phòng nhận kết nối từ trình duyệt, cần kiểm tra Private Network Access); hoặc (b) hàng đợi qua Supabase như tiện ích Chrome hiện tại (không mở cổng, nhưng cần migration mới, và CLAUDE.md yêu cầu chủ đầu tư duyệt thay đổi phân quyền). Migration và bảng thiết bị **chưa được tạo** vì chưa có phê duyệt.
-4. **Đồng bộ ghi vào TMS.** Giai đoạn này chỉ đọc. `diffAgainstTms` tạo bản xem trước; việc ghi phải đi qua RPC có sẵn sau khi người có quyền xác nhận.
-5. **Bảo vệ secret trên Windows** (DPAPI).
-6. **Hướng dẫn cài đặt, khôi phục, gỡ cài đặt cho người dùng cuối** và quy trình phát hành phiên bản: chưa viết, vì phụ thuộc bộ cài.
-7. **Kiểm thử trên VeXeRe thật:** cần máy văn phòng và tài khoản thật. Người vận hành thực hiện và báo kết quả.
-8. **Chưa đưa vào CI.** Không thêm workflow để tránh thay đổi cấu hình CI/deploy khi chưa được duyệt.
-
-## 8. Luồng cũ
-
-Tiện ích Chrome `extension/vexere-tab-reader` không được sửa trong thay đổi này. Chạy `cd web && npm run test:extension:vexere` để xác nhận vẫn đạt (xem báo cáo cuối).
+1. **Người kiểm thử tại văn phòng** chưa chạy. Cần: cài mới trên Windows, kết nối TMS Web, mở đúng trang, chọn nhiều ngày (kể cả ngày cũ), đối chiếu từng ngày với màn hình VeXeRe.
+2. **Bộ chọn DOM** chưa được xác nhận trên VeXeRe thật. Không coi là đã kiểm chứng cho đến khi người kiểm thử báo kết quả với bằng chứng.
+3. **Chrome Private Network Access** và hộp thoại quyền mạng nội bộ chưa kiểm thử trên Chrome Windows.
+4. **Tích hợp TMS Web chưa làm:** màn hình TMS hiển thị máy kết nối, trạng thái Online/Offline, phiên VeXeRe, ngày đang đọc, và gửi lệnh. Phần gọi `localhost` từ TMS cần thêm vào `web/` trong bước tiếp theo, chưa làm trong PR này.
+5. **Đồng bộ ghi vào TMS:** nút "Đồng bộ" bị khóa. Giai đoạn 1 chỉ đọc.
+6. **Tự cập nhật** chưa làm: cần chữ ký số và quyết định kênh phát hành.
+7. **Mất mạng giữa lúc đọc, Chromium treo thật, Agent bị tắt đột ngột** chưa kiểm thử.
+8. **Secret của hồ sơ:** không có secret dài hạn, nên không cần DPAPI cho token. Hồ sơ Chromium và nhật ký chứa cookie phiên VeXeRe trên máy; cần ghi nhận rủi ro này với chủ hệ thống (ai có quyền truy cập máy).
+9. **Hướng dẫn cho nhân viên** ở trên chỉ là bản nháp; cần người vận hành xác nhận sau khi thử.

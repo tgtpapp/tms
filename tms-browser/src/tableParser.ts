@@ -29,7 +29,6 @@ export function mapColumns(headers: string[]): ColumnMap {
     throw new AgentError(
       ERROR_CODES.SNAPSHOT_INCOMPLETE,
       `Thiếu cột bắt buộc trên bảng VeXeRe: ${missing.join(', ')}.`,
-      { missingColumns: missing.length },
     );
   }
   return map;

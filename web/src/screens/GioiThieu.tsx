@@ -1,6 +1,7 @@
 // Giới thiệu nhà xe (trong app): hồ sơ "Về chúng tôi" dựng từ số liệu thật trong app, khâu trước khi đón khách, liên hệ. Chưa công khai ra ngoài.
 // Số liệu đọc qua hàm company_overview: mọi vai trò trong nhà xe thấy cùng một con số (không bị giới hạn "chỉ xe của mình").
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { contacts, useBrand } from '../lib/brand';
 import { BannerSlider } from '../components/BannerSlider';
@@ -172,7 +173,7 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
   };
 
   const remove = async () => {
-    if (!window.confirm('Xóa video giới thiệu? Không thể hoàn tác.')) return;
+    if (!await confirmInApp('Xóa video giới thiệu? Không thể hoàn tác.')) return;
     setBusy('Đang xóa…'); setMsg('');
     try {
       const r = await supabase.storage.from(VIDEO_BUCKET).remove([path]);

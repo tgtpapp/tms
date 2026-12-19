@@ -1,6 +1,7 @@
 // Giám sát an toàn giao thông: sổ giám sát (cảnh báo / vi phạm / sự cố), xem / in các phụ lục,
 // hồ sơ tự lưu vào Lưu trữ hồ sơ › Năm › An toàn giao thông (checklist trước chuyến, sổ ngày, biên bản, sự cố, báo cáo tuần / tháng / năm).
 import { useCallback, useEffect, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { MonthPicker } from '../components/MonthPicker';
 import { Modal } from '../components/Modal';
 import { SelectSheet } from '../components/SelectSheet';
@@ -98,7 +99,7 @@ export function SafetyScreen({ ctx, perms }: { ctx: AccountContext; perms: Permi
     } catch (e) { toast('error', errMsg(e)); }
   }
   async function del(e: SEvent) {
-    if (!window.confirm('Xóa sự việc ghi nhầm này?')) return;
+    if (!await confirmInApp('Xóa sự việc ghi nhầm này?')) return;
     try { await rpc('delete_safety_event', { p_id: e.id }); toast('ok', 'Đã xóa'); await load(); } catch (x) { toast('error', errMsg(x)); }
   }
   async function show(kind: 'ck' | 'so' | 'w' | 'm' | 'y' | 'bb' | 'sc', e?: SEvent) {

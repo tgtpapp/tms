@@ -1,8 +1,9 @@
 // Tạo biểu tượng PNG (256px) và ICO (PNG nhúng) bằng Node thuần, không cần thư viện ngoài.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SIZE = 256;
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;

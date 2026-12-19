@@ -1,7 +1,8 @@
 // Sao chép HTML/CSS của giao diện vào dist/ (tsc chỉ biên dịch .ts).
 import fs from 'node:fs';
 import path from 'node:path';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = path.join(root, 'desktop', 'renderer');
 const dst = path.join(root, 'dist', 'desktop', 'renderer');
 fs.mkdirSync(dst, { recursive: true });

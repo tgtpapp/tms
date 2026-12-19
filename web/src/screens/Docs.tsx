@@ -1,6 +1,7 @@
 // Văn bản: sổ công văn / quyết định / thông báo có số. Soạn → xem trước → Lưu & cấp số (001 trở đi, mỗi loại 1 dãy theo năm,
 // không trùng; số đã xóa được cấp lại theo số nhỏ nhất còn trống) → xem / in, lưu PDF vào Lưu trữ hồ sơ. Xóa: bỏ hẳn, số trống lại (không còn trạng thái "đã hủy").
 import { LogoDocCheck } from '../components/LogoPrefCheck';
+import { confirmInApp } from '../lib/confirm';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
@@ -320,7 +321,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   }
   // Xóa hẳn văn bản. Số đã xóa trở thành trống, văn bản mới sẽ được cấp lại đúng số này.
   async function remove(d: OfficialDoc) {
-    if (!window.confirm(`Xóa hẳn văn bản số ${d.number}?\nKhông hoàn tác được. Số ${d.number} sẽ trống và có thể được cấp cho văn bản mới.`)) return;
+    if (!await confirmInApp(`Xóa hẳn văn bản số ${d.number}?\nKhông hoàn tác được. Số ${d.number} sẽ trống và có thể được cấp cho văn bản mới.`)) return;
     try { await rpc('delete_official_doc', { p_id: d.id }); toast('ok', `Đã xóa văn bản ${d.number}`); await load(); }
     catch (e) { toast('error', errMsg(e)); }
   }
@@ -406,7 +407,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         <div className="tv-free">
           <div className="actions">
             {!on && <button type="button" className="btn small" onClick={() => void freeEdit(w)}>✏️ Sửa tự do {name}</button>}
-            {on && <button type="button" className="btn small" onClick={() => { if (window.confirm(`Bỏ các chỗ đã sửa tay, dựng lại ${name} từ thông tin đã nhập?`)) setC(key, ''); }}>↺ Dựng lại {name} theo mẫu</button>}
+            {on && <button type="button" className="btn small" onClick={async () => { if (await confirmInApp(`Bỏ các chỗ đã sửa tay, dựng lại ${name} từ thông tin đã nhập?`)) setC(key, ''); }}>↺ Dựng lại {name} theo mẫu</button>}
           </div>
           {on && <>
             <p className="small muted">Đang sửa tự do {name}: các ô nhập phía trên không còn tự thay vào {name} này. Sửa trực tiếp, mở file Word hoặc gõ yêu cầu cho AI soạn lại.</p>

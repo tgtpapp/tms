@@ -3383,8 +3383,19 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .dh-pop { background: #fff
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 /* 11c. Dạng thẻ: thẻ tuyến lớn có lưới ô chuyến bên trong (như Lịch chạy của Vexere) */
-.rc-list { display: grid; gap: 12px; margin-bottom: 12px; }
-.rc-card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.rc-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+@media (min-width: 1024px) {
+  .rc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .rc-list.rc-list-single { grid-template-columns: minmax(0, 1fr); }
+}
+.rc-card { min-width: 0; align-self: start; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .rc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .rc-head b { display: block; font-size: 1rem; }
 .rc-head > div:first-child { min-width: 0; flex: 1 1 auto; }

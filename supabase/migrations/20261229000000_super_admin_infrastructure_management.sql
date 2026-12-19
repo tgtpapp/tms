@@ -105,7 +105,7 @@ insert into app.infrastructure_categories (code, name, description) values
   ('domain_tls',        'Domain & TLS',      'Tên miền, chứng chỉ SSL/TLS, …'),
   ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
 
--- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có)
+-- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có; idempotent để migration có thể chạy lại)
 do $trigger$
 begin
   if not exists (

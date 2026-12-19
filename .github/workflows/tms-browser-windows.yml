@@ -42,7 +42,13 @@ jobs:
           find build/browsers -name chrome.exe || echo "KHÔNG THẤY chrome.exe"
           export TMS_CHROMIUM_PATH="$(find build/browsers -name chrome.exe | head -1)"
           echo "TMS_CHROMIUM_PATH=$TMS_CHROMIUM_PATH"
-          npm test 2>&1 | tee ../test-output.txt
+          set +e
+          npm test > ../test-output.txt 2>&1
+          code=$?
+          echo "::notice::npm test exit=$code"
+          grep -E "^not ok|^# (pass|fail)|rror|Expected|ENOENT|EPERM" ../test-output.txt | head -40 | sed 's/^/::error::/'
+          tail -40 ../test-output.txt | sed 's/^/::warning::/'
+          exit $code
       - name: Lưu log test
         if: always()
         uses: actions/upload-artifact@v4

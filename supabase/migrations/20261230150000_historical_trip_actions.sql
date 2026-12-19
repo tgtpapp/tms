@@ -11,7 +11,7 @@ declare
   v_min int;
   v_id uuid;
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.add') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   if not exists (select 1 from public.routes where id = p_route_id and tenant_id = v_tid and is_active) then
@@ -43,7 +43,7 @@ declare
   v_trip public.trips;
   v_was_locked boolean;
 begin
-  if v_tid is null or not app.has_permission('trip.manage') then
+  if v_tid is null or not app.has_permission('trip.edit') then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
 

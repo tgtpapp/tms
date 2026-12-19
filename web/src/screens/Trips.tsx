@@ -678,6 +678,11 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                               onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
+                          {t.departed_at && <svg className="dh-lock-state" viewBox="0 0 16 16" width="12" height="12" aria-label={t.edit_unlocked_at ? 'Đã mở khóa sửa' : 'Đang khóa sửa'} role="img">
+                            {t.edit_unlocked_at
+                              ? <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>
+                              : <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>}
+                          </svg>}
                           <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
                         </span>
                         <span className="rc-pl" title={i.veh?.plate}>{i.veh ? plateSuffix(i.veh.plate) : <i>Chưa xếp xe</i>}</span>

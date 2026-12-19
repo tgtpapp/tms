@@ -368,3 +368,39 @@ Mục tiêu: khi có nhà xe mới, Super Admin thực hiện quy trình khởi 
 4. Kiểm thử các trường hợp: tạo Tenant; OTP đúng/sai/hết hạn; số điện thoại trùng; đổi số; chuyển Chủ; bật/tắt provider/model/quyền AI; request bị chặn khi OFF; Tenant A không ảnh hưởng Tenant B; fallback chỉ chạy trong danh mục được cấp; không phát sinh billing; Super Admin không đọc được payload nghiệp vụ.
 5. Mọi thao tác tạo Tenant, gán/đổi Chủ, cấp quyền, bật/tắt dịch vụ và thay đổi hạn mức phải có audit log bất biến phù hợp; log chỉ chứa metadata cần thiết, không sao chép dữ liệu nghiệp vụ.
 6. Đây là quy tắc kiến trúc và yêu cầu nghiệm thu, không xác nhận các màn hình/chức năng đã được triển khai. Không tự mở rộng phạm vi PR, thay đổi schema hoặc bật dịch vụ thật nếu chưa có nhiệm vụ và phê duyệt cụ thể.
+
+
+## 23. QUẢN LÝ API KEY TỪ GIAO DIỆN SUPER ADMIN – KHÔNG NHẬP THỦ CÔNG TRONG DATABASE (BẮT BUỘC)
+
+Mục tiêu: người có quyền quản trị nền tảng có thể cấu hình API Key của nhà cung cấp AI ngay trên giao diện Super Admin. Sau khi lưu, hệ thống tự lưu trữ an toàn và sử dụng cho đúng phạm vi đã cấp; không yêu cầu mở Supabase Dashboard, SQL Editor hoặc thao tác database thủ công.
+
+### 23.1. Quy trình cấu hình
+- Super Admin có màn hình quản lý Provider/API Key: chọn nhà cung cấp, nhập API Key, chọn phạm vi áp dụng (nền tảng hoặc Tenant cụ thể nếu chính sách cho phép), lưu và kiểm tra kết nối.
+- API Key được gửi trực tiếp qua HTTPS đến endpoint backend bảo mật. Không ghi key vào frontend storage, URL, analytics, client logs, error traces hoặc log hệ thống.
+- Backend tự lưu secret vào kho bí mật phía server được phê duyệt (ví dụ Supabase Vault hoặc cơ chế secret manager tương đương đã xác minh khả năng triển khai). Nếu kiến trúc hiện tại bắt buộc lưu trong database, chỉ được lưu ciphertext đã mã hóa bằng khóa mã hóa nằm ngoài database và chỉ server mới truy cập được khóa; không lưu plaintext.
+- Database chỉ lưu metadata và tham chiếu secret cần thiết: provider, phạm vi, trạng thái, thời điểm tạo/cập nhật/kiểm tra gần nhất, người thao tác, nhãn key không nhạy cảm và secret reference. Không trả lại giá trị key đầy đủ sau khi lưu.
+- Sau khi lưu, backend tự cập nhật cấu hình runtime/AI orchestrator để sử dụng key theo phạm vi được cấp; không yêu cầu sửa cấu hình môi trường hoặc thao tác SQL mỗi lần thêm/đổi key.
+- Có chức năng kiểm tra kết nối/quyền/quota nếu provider hỗ trợ; phân biệt rõ hợp lệ, sai key, thiếu quyền, hết quota, provider lỗi và chưa xác minh gói miễn phí. Kiểm tra không được tạo request tính phí.
+- Cho phép thay key, vô hiệu hóa, thu hồi và xóa secret theo quy trình an toàn. Khi thay key, hỗ trợ chuyển đổi nguyên tử hoặc rollback để tránh làm gián đoạn tác vụ đang chạy.
+
+### 23.2. Bảo mật và phân quyền
+- Chỉ Super Admin được ủy quyền mới được quản lý key cấp nền tảng. Chủ nhà xe chỉ được quản lý key riêng của Tenant mình nếu chức năng đó được cấp rõ ràng; không xem hoặc sửa key của Tenant khác hay key nền tảng.
+- Key riêng của Tenant phải được cách ly theo tenant_id và không bao giờ dùng thay cho Tenant khác. Key nền tảng chỉ được dùng cho phạm vi dịch vụ dùng chung đã phê duyệt, có chính sách dữ liệu và quota riêng.
+- API Key chỉ xuất hiện dưới dạng che/mask sau khi lưu; không có API đọc ngược plaintext. Không ghi secret vào audit log; audit chỉ lưu ai thao tác, provider, phạm vi, hành động và thời điểm.
+- Backend phải kiểm tra role, phạm vi và quyền ở mọi endpoint; không tin tenant_id/provider/scope do client tự gửi nếu chưa xác thực.
+- Không cho phép Super Admin dùng key quản trị AI làm đường truy cập dữ liệu nghiệp vụ Tenant; tuân thủ tuyệt đối Mục 18 và 22.
+- Hỗ trợ giới hạn quyền truy cập secret, rotation, revoke, chống CSRF/abuse phù hợp kiến trúc xác thực và rate limit cho thao tác kiểm tra key.
+
+### 23.3. Kết nối với cấp phát AI cho Tenant
+- Provider/API Key chỉ được dùng khi provider/model và phạm vi Tenant tương ứng đang ON, đã xác minh chính sách miễn phí và còn quota theo Mục 17, 21, 22.
+- Khi gạt OFF, backend ngừng dùng key cho request mới trong phạm vi đó; không xóa key trừ khi người có quyền chọn xóa/thu hồi.
+- Khi key lỗi/hết quota, cập nhật trạng thái và chạy fallback chỉ trong danh sách provider/model được cấp phép cho đúng phạm vi; tuyệt đối không phát sinh billing hoặc dùng key của Tenant khác.
+- Việc thêm key không tự động bật provider, model hoặc cấp quyền cho Tenant. Bước bật ON/cấp phát phải tuân thủ quy trình phê duyệt ở Mục 22.
+
+### 23.4. Kiểm thử và nghiệm thu
+1. Nhập key trên giao diện Super Admin → lưu thành công → backend xác minh → runtime sử dụng được mà không cần thao tác database thủ công.
+2. Kiểm tra database, API response, browser storage, network logs và application logs để chứng minh không có plaintext key bị lộ.
+3. Người không đủ quyền không thể thêm, đọc, thay, xóa hoặc kiểm tra key; Tenant A không thể truy cập secret của Tenant B.
+4. Kiểm tra thay key, key sai, key hết quota, revoke, provider OFF, rollback và tác vụ đang chạy.
+5. Kiểm tra không phát sinh billing ngoài chính sách miễn phí; thao tác test key phải có giới hạn và không gọi tác vụ tạo nội dung tính phí.
+6. Chỉ nghiệm thu khi có bằng chứng backend và runtime thực tế. Không tuyên bố đã tích hợp chỉ vì đã có form nhập key hoặc lưu metadata.

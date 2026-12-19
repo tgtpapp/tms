@@ -5024,3 +5024,20 @@ table td.actions { display: table-cell; vertical-align: middle; }
 .rc-helper, .dh-helper { display: block; font-size: .78em; font-weight: 500; opacity: .84; overflow-wrap: anywhere; }
 
 .trip-detail-actions > .danger-text { border: 1px solid color-mix(in srgb, #dc2626 35%, var(--line)); background: color-mix(in srgb, #dc2626 6%, var(--surface)); }
+
+
+/* Điều hành: bố cục xếp xe gọn trên tablet/desktop, một cột trên điện thoại. */
+.trip-current-status { color: var(--muted); font-weight: 600; }
+.trip-assign-grid > label { min-width: 0; }
+.trip-assign-grid .sss-tr { min-height: 44px; }
+@media (min-width: 640px) {
+  .trip-assign-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Bàn phím ảo làm co visual viewport: neo popup xếp xe vào phần màn hình còn nhìn thấy. */
+@media (max-width: 639px) {
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
+    top: calc(var(--trip-vv-top, 0px) + var(--trip-vv-height, 100dvh) - max(8px, env(safe-area-inset-bottom, 0px)));
+    transform: translate(-50%, -100%);
+    max-height: min(85dvh, calc(var(--trip-vv-height, 100dvh) - 16px));
+  }
+}

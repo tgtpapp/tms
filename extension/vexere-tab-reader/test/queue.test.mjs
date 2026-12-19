@@ -47,7 +47,10 @@ globalThis.fetch = async (url, opt = {}) => {
     return json({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 });
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'GET') {
-    return json(store.__pending ? [{ id: 'c1', kind: store.__kind || 'doc_lich_tab', hint: store.__hint || 'vexere', created_at: store.__created ?? 'x' }] : []);
+    const kinds = u.searchParams.get('kind') || '';
+    const kind = store.__kind || 'doc_lich_tab';
+    const allowed = !kinds || kinds.includes(kind);
+    return json(store.__pending && allowed ? [{ id: 'c1', kind, hint: store.__hint || 'vexere', created_at: store.__created ?? 'x' }] : []);
   }
   if (u.pathname === '/rest/v1/extension_commands' && m === 'PATCH') {
     patches.push({ q: u.search, body });
@@ -168,14 +171,14 @@ store.__kind = 'doc_lich_tab'; store.__hint = null; store.__pending = false;
 delete store.aiReadEnabled;
 ok('AI đọc qua hàng đợi chung: trả snapshot, không gọi RPC / import');
 
-// 4g. Mặc định tắt: lệnh AI không được gửi snapshot khi người dùng chưa bật công tắc
+// 4g. Mặc định tắt: máy không được claim lệnh AI; để máy đã bật AI nhận xử lý
 store.__pending = true; store.__kind = 'ai_read_vexere'; patches.length = 0; rpcs.length = 0;
 await q.tick();
-const aiDisabled = patches.find((p) => p.body.status === 'loi' && p.q === '?id=eq.c1');
-assert.ok(aiDisabled && /đang tắt/.test(aiDisabled.body.error), 'AI mặc định tắt phải từ chối xử lý');
+assert.ok(!patches.some((p) => p.q.includes('status=eq.cho')), 'máy tắt AI không được claim lệnh AI');
+assert.ok(!patches.some((p) => p.q === '?id=eq.c1' && p.body.status === 'loi'), 'không được đánh dấu lỗi lệnh AI');
 assert.equal(rpcs.length, 0);
 store.__kind = 'doc_lich_tab'; store.__pending = false;
-ok('AI mặc định tắt: không gửi snapshot, không gọi nghiệp vụ');
+ok('AI mặc định tắt: nhường lệnh AI, không claim hoặc làm lỗi lệnh');
 
 // 5. Máy khác đã giành lệnh: không đọc, không nhập
 claimWins = false; patches.length = 0; rpcs.length = 0;

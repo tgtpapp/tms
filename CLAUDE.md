@@ -222,3 +222,66 @@ Các cỡ dưới đây là giá trị mặc định khuyến nghị; phải đ�
 - Không thay đổi thiết kế toàn hệ thống chỉ vì một yêu cầu chỉnh sửa cục bộ. Nếu phát hiện xung đột giữa chuẩn mới và giao diện cũ, phải nêu phạm vi ảnh hưởng và xin phê duyệt trước khi thực hiện thay đổi lớn.
 - Quy tắc này là chuẩn mặc định cho mọi AI/lập trình viên, mọi module, nhánh và PR. Không tự ý bỏ qua hoặc tạo ngoại lệ riêng cho từng AI.
 
+## 20. KIẾN TRÚC AI WORKFORCE, TRUNG TÂM GIÁM SÁT VÀ KHO TRI THỨC (ĐỊNH HƯỚNG BẮT BUỘC)
+
+Mục tiêu: phát triển TMS AI theo mô hình tổ chức AI có quản trị, có giám sát và tích lũy tri thức lâu dài. Đây là nguyên tắc kiến trúc và định hướng triển khai theo giai đoạn; không có nghĩa mọi chức năng đã tồn tại hoặc được phép tự ý triển khai ngay. Mọi hạng mục mới phải có phạm vi, thiết kế, kiểm thử và phê duyệt phù hợp.
+
+### 20.1. Kho tri thức hợp nhất – hai nguồn học
+- Kho tri thức tiếp nhận cả (a) tài liệu do người có thẩm quyền đưa vào như quy trình, hướng dẫn, bài học, biểu mẫu, văn bản; và (b) kiến thức nghiệp vụ được trích xuất có kiểm soát từ các quy trình, sự kiện và kết quả xử lý bên trong TMS.
+- Tài liệu phải được xử lý theo pipeline có trạng thái rõ ràng: tiếp nhận → trích xuất → phân tích/lập chỉ mục → kiểm tra nguồn và quyền → xác minh/phê duyệt → công bố để AI được phép sử dụng. Không đánh dấu đã học chỉ vì tệp đã tải lên hoặc AI có quyền nhìn thấy.
+- Dữ liệu nghiệp vụ không mặc nhiên là bài học đúng. Chỉ tạo bài học từ sự kiện/kết quả đủ điều kiện, đã xác minh hoặc được người có thẩm quyền duyệt; phân biệt rõ dữ kiện, suy luận, đề xuất và quy tắc đã phê duyệt.
+- Mỗi mục tri thức phải lưu nguồn gốc, chủ sở hữu, phạm vi áp dụng, tenant/phạm vi dữ liệu, phiên bản, thời điểm hiệu lực, trạng thái xác minh/phê duyệt, lịch sử thay đổi và khả năng thu hồi/đánh dấu hết hiệu lực.
+- Khi có nội dung mới hoặc sửa đổi, phải quản lý phiên bản và thông báo AI liên quan cần cập nhật; không âm thầm ghi đè lịch sử hoặc tiếp tục dùng nội dung đã thu hồi.
+- Hỗ trợ tìm kiếm/truy xuất theo quyền (RAG hoặc cơ chế tương đương). AI chỉ nhận những phần tri thức mà danh tính, vai trò, nhiệm vụ và tenant của nó được phép truy cập. Trích dẫn/ghi nhận nguồn khi sử dụng tri thức để đưa ra kết luận hoặc thực hiện công việc.
+
+### 20.2. Cách ly tri thức và dữ liệu đa tenant
+- Tri thức chung cấp nền tảng chỉ chứa kiến thức không nhạy cảm, được phép dùng chung và không làm lộ dữ liệu của nhà xe.
+- Tri thức riêng tenant phải được cách ly tuyệt đối theo tenant_id, quyền và chính sách dữ liệu. AI của tenant này không được tìm kiếm, học, suy luận từ hoặc tiết lộ tri thức/dữ liệu của tenant khác.
+- Không đưa dữ liệu nghiệp vụ tenant vào kho tri thức toàn cục, dữ liệu huấn luyện dùng chung, log hoặc công cụ của nhà cung cấp ngoài nếu chưa có căn cứ pháp lý, sự cho phép rõ ràng và cơ chế cách ly được phê duyệt.
+- Tuân thủ tuyệt đối Mục 18: Super Admin không được đọc, truy vấn, thu thập hoặc can thiệp dữ liệu nghiệp vụ tenant. Việc giám sát AI cấp nền tảng chỉ dùng metadata vận hành tối thiểu, số liệu tổng hợp không nhận dạng hoặc dữ liệu đã được phép; không tạo đường vòng truy cập nội dung tenant.
+
+### 20.3. Trạng thái học trên từng AI
+- Mỗi AI phải có trạng thái học có thể kiểm chứng theo từng nguồn/tài liệu/phiên bản, không chỉ một nhãn tổng quát.
+- Trạng thái tối thiểu: Chưa được phân quyền/chưa áp dụng; Đang xử lý; Đã xử lý và truy xuất kiểm chứng được; Cần cập nhật do có phiên bản mới; Thất bại; Bị thu hồi/không còn hiệu lực.
+- Có icon và màu trên tab/thẻ AI theo Design System Mục 19, đồng thời có nhãn chữ để không phụ thuộc riêng vào màu sắc. Màu xanh chỉ được hiển thị khi pipeline hoàn tất và có kiểm tra truy xuất thành công; không đồng nhất “đã tải lên”, “đã lập chỉ mục” với “AI đã học/đã sẵn sàng áp dụng”.
+- Khi bấm trạng thái, người quản trị được phép xem danh sách tri thức AI có quyền dùng, phiên bản, nguồn, thời điểm xử lý, kết quả kiểm chứng và lỗi/cập nhật đang chờ.
+- Trạng thái phải được tính từ log/job và phiên bản thực tế; không dùng trạng thái giả lập hoặc dữ liệu demo.
+
+### 20.4. Đào tạo, đánh giá và vòng đời nhân viên AI
+- Mỗi AI có định danh, vai trò, mô tả nhiệm vụ, chủ quản, model/provider, quyền công cụ, phạm vi tri thức, tenant scope, giới hạn chi phí và trạng thái hoạt động riêng.
+- Vòng đời chuẩn: tạo/cấu hình → cấp quyền tối thiểu → nạp tri thức được phép → kiểm tra năng lực bằng bộ tình huống → phê duyệt đưa vào hoạt động → theo dõi/đánh giá → cập nhật/đào tạo lại → tạm dừng hoặc ngừng hoạt động.
+- Không giao quyền sản xuất chỉ dựa trên việc AI đã đọc tài liệu. Phải kiểm tra khả năng trả lời đúng, trích dẫn đúng nguồn, từ chối ngoài phạm vi và tuân thủ quyền dữ liệu.
+- Lưu lịch sử phiên bản cấu hình, năng lực, kết quả đánh giá, phản hồi và quyết định phê duyệt để có thể đối chiếu.
+
+### 20.5. Trung tâm giám sát và điều phối AI (AIOC/AI Operations)
+- Định hướng xây dựng màn hình giám sát tập trung cho các AI/agent: trạng thái, nhiệm vụ đang chạy, hàng đợi, kết quả, lỗi, thời gian phản hồi, mức sử dụng model/provider, số lần fallback và chi phí.
+- Theo dõi chất lượng theo nhiệm vụ: tỷ lệ hoàn thành, lỗi, phải làm lại, kết quả bị từ chối, mức độ cần con người can thiệp và phản hồi đã xác minh. Không dùng một điểm số tổng hợp thiếu giải thích để tự động tăng quyền AI.
+- Có nhật ký kiểm toán cho hành động của agent: ai/agent nào khởi tạo, mục tiêu, công cụ được gọi, phạm vi dữ liệu, kết quả/trạng thái và người phê duyệt. Không ghi nội dung nhạy cảm không cần thiết vào log.
+- Có cơ chế dừng khẩn cấp theo từng agent, nhóm agent hoặc toàn bộ điều phối; có thể thu hồi token/quyền công cụ và ngăn tạo tác vụ mới. Dừng phải an toàn, không làm mất giao dịch hoặc tác vụ đang ghi dữ liệu.
+- Giám sát cấp nền tảng phải tuân thủ Mục 18 và 20.2; không được biến dashboard giám sát thành công cụ xem dữ liệu nghiệp vụ tenant.
+
+### 20.6. Phối hợp nhiều AI và kiểm tra độc lập
+- AI quản lý có thể chia nhỏ nhiệm vụ, giao việc cho AI chuyên môn và tổng hợp kết quả theo quyền được cấp. Mỗi tác vụ phải có mục tiêu, đầu vào được phép, đầu ra mong đợi, giới hạn thời gian/chi phí và điều kiện hoàn thành.
+- Với nhiệm vụ quan trọng, hỗ trợ bước kiểm tra độc lập bởi agent khác hoặc quy tắc kiểm tra xác định; agent tạo kết quả không được tự coi kết quả của mình là đã kiểm toán.
+- Phải phát hiện vòng lặp giao việc, gọi agent lẫn nhau vô hạn, xung đột kết quả, trùng tác vụ và retry lặp; có giới hạn độ sâu, số lần gọi, timeout và idempotency.
+- Kết quả bất đồng hoặc rủi ro cao phải chuyển cho con người quyết định; AI không được tự nâng quyền hoặc tự phê duyệt hành động vượt quyền.
+
+### 20.7. Học từ phản hồi và cải tiến liên tục
+- AI có thể đề xuất bài học từ lỗi được xác nhận, phản hồi của người dùng, kết quả kiểm toán và các trường hợp nghiệp vụ đã giải quyết; phải lưu bằng chứng và nguồn.
+- Phân biệt phản hồi thô, đề xuất bài học và bài học chính thức. Chỉ người có thẩm quyền hoặc quy trình phê duyệt đã được giao rõ mới được công bố bài học chính thức.
+- Không học tự động từ thao tác chưa xác minh, dữ liệu lỗi, nội dung độc hại, prompt injection hoặc chỉ dẫn nằm trong tài liệu nguồn nhằm thay đổi chính sách/quyền của hệ thống.
+- Bài học mới phải được kiểm tra xung đột với quy định hiện hành, ngày hiệu lực và phạm vi áp dụng; khi có xung đột phải báo người có thẩm quyền, không tự chọn quy tắc có lợi cho AI.
+- Có thể đo hiệu quả trước/sau khi áp dụng bài học, nhưng không tự thay đổi nghiệp vụ hoặc dữ liệu thật chỉ để thử nghiệm mô hình.
+
+### 20.8. Quyền quyết định của con người và ranh giới tự động hóa
+- Con người/chủ doanh nghiệp giữ quyền quyết định cuối cùng đối với thay đổi quyền, chính sách, dữ liệu quan trọng, tài chính, giao dịch, hành động không thể đảo ngược và các nghiệp vụ rủi ro cao.
+- Chỉ cho phép AI tự thực hiện hành động nằm trong phạm vi quyền đã cấp, có kiểm tra trước/sau, nhật ký, idempotency và cơ chế hoàn tác phù hợp. Mặc định đề xuất/chờ duyệt đối với hành động nhạy cảm hoặc chưa được phê duyệt tự động hóa.
+- AI không được tự cấp quyền cho mình hoặc agent khác, tự sửa quy tắc bảo mật, tự xóa nhật ký, tự phê duyệt bài học của chính mình hoặc tự vô hiệu hóa cơ chế giám sát.
+- Nếu không xác định được quyền, nguồn dữ liệu, độ tin cậy hoặc trạng thái phê duyệt, phải dừng an toàn và yêu cầu con người xem xét.
+
+### 20.9. Triển khai theo giai đoạn và nghiệm thu
+- Đây là kiến trúc đích; không được lấy nội dung định hướng này làm lý do tự ý mở rộng phạm vi PR đang làm, thay đổi schema, cấp quyền, bật tự động hóa hoặc phát sinh chi phí.
+- Ưu tiên theo thứ tự: (1) hoàn thiện kho tri thức và pipeline xác minh; (2) trạng thái học có bằng chứng trên từng AI; (3) phân quyền/cách ly tri thức; (4) giám sát, audit và nút dừng; (5) đánh giá năng lực và phối hợp nhiều AI; (6) tự động hóa có kiểm soát.
+- Mỗi giai đoạn phải có thiết kế, migration có thể rollback khi phù hợp, kiểm thử quyền chéo tenant, kiểm thử prompt injection/nguồn độc hại, kiểm thử log và bằng chứng Preview trước khi nghiệm thu.
+- Không tuyên bố AI đã học, đã hiểu, đã sẵn sàng hoặc đã được kiểm toán nếu chỉ mới tải tệp, lập chỉ mục hoặc gọi model thành công. Phải có bằng chứng kiểm tra truy xuất/năng lực theo tiêu chí đã định.
+- Không thêm dịch vụ trả phí, không tạo billing hoặc phát sinh chi phí ngoài chính sách miễn phí đã được chủ đầu tư phê duyệt. Mọi tích hợp/provider mới phải tuân thủ Mục 17.

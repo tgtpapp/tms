@@ -4,6 +4,7 @@
 // Lệnh vận chuyển / Hợp đồng vận chuyển: AI đọc trang đầu, tự đặt tên + thư mục theo quy tắc của app cũ.
 // Ảnh xử lý trên máy; các trang đang scan lưu tạm trong máy (tải lại trang không mất), xóa khi bấm "Xóa hết".
 import { Fragment, useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { createPortal } from 'react-dom';
 import { Modal } from '../components/Modal';
 import { fmtDate, today } from '../components/Documents';
@@ -147,7 +148,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   const touch = (p: Page) => { p.thumb = null; save(); redraw(); };
   function delPage(i: number) { P.current.splice(i, 1); setCur((c) => Math.min(c >= i && c > 0 ? c - 1 : c, P.current.length - 1)); save(); redraw(); }
   function move(i: number, d: -1 | 1) { const j = i + d, L = P.current; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j]!, L[i]!]; setCur(j); save(); redraw(); }
-  function clearAll() { if (!confirm('Xóa tất cả các trang đang scan?')) return; P.current = []; setCur(-1); setReview(-1); setName(''); setFolder(''); save(); redraw(); }
+  async function clearAll() { if (!(await confirmInApp('Xóa tất cả các trang đang scan?'))) return; P.current = []; setCur(-1); setReview(-1); setName(''); setFolder(''); save(); redraw(); }
 
   /* ---------- AI đọc nội dung (nhận dạng chữ) ---------- */
   async function readDoc(p: Page): Promise<{ v: DocRead; by: string }> {

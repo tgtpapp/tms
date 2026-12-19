@@ -53,6 +53,8 @@ const addDays = (d: string, n: number) => {
 export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perms: Permissions }) {
   const toast = useToast();
   const canEdit = perms.has('trip.manage');
+  // Quyền xếp xe phải khớp app.can_issue_order() ở database.
+  const canDispatch = perms.has('trip.edit') || perms.has('order.add');
   // Hủy / xóa chuyến cần ô quyền Xóa của Điều hành (trước đây chỉ cần bất kỳ quyền Điều hành nào)
   const canCancel = perms.has('trip.delete');
   // nhập lịch Vexere / Excel: Điều hành: Sửa hoặc người được Cấp lệnh (nhân viên bán vé)
@@ -268,7 +270,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const [issuing, setIssuing] = useState<string | null>(null);
   const printOrder = useCallback(async (t: Trip) => { setIssuing(t.id); }, []);
 
-  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canCancel, canImport, ends, path, printOrder, reload: load,
+  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canDispatch, canCancel, canImport, ends, path, printOrder, reload: load,
     applyTrip, applyCrew, refreshTrips: scheduleChuyen,
     tenantId: account.tenant_id ?? '', canArchive: perms.has('archive.manage'), me: { id: account.user_id, name: account.full_name ?? '' } };
   return (
@@ -285,7 +287,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
 interface Ctx {
   tenantId: string; canArchive: boolean; me: { id: string | null; name: string };
   routes: Route[]; schedules: Schedule[]; trips: Trip[]; crew: Crew[]; vehicles: Vehicle[]; staff: Staff[]; licenses: License[];
-  orders: Order[]; vtypes: VType[]; canEdit: boolean; canCancel: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
+  orders: Order[]; vtypes: VType[]; canEdit: boolean; canDispatch: boolean; canCancel: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
   reload: () => Promise<void>;
   /** Ghi đè cục bộ 1 chuyến ngay sau khi RPC ghi thành công (optimistic) — DB vẫn được đối chiếu bằng refreshTrips */
   applyTrip: (tripId: string, patch: Partial<Trip>) => void;
@@ -492,7 +494,7 @@ const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'd
   Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
-  const { routes, trips, crew, vehicles, staff, canEdit, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
+  const { routes, trips, crew, vehicles, staff, canEdit, canDispatch, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
@@ -520,7 +522,6 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     return map;
   }, [crew]);
   const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v] as const)), [vehicles]);
-  const staffById = useMemo(() => new Map(staff.map((v) => [v.id, v] as const)), [staff]);
   const toast = useToast();
   // Chạm vào ô chuyến (Dạng thẻ lẫn Dạng bảng): MỘT popup chi tiết chuyến dùng chung cho cả hai dạng.
   // Popup này chứa sẵn panel xếp xe + bộ chọn xe / lái xe mở ngay tại chỗ — không mở thêm lớp popup nào.
@@ -640,7 +641,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         stats={`${open_.length} chuyến · ${ready} đủ · ${open_.length - ready} chưa xếp · ${trips.length - open_.length} hủy`} />
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
-        <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit}
+        <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canDispatch}
           onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
       )}
       {view === 'ds' && (
@@ -669,7 +670,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
                     const label = `${hhmm(t.depart_at)} ${name}`;
                     // Chạm để mở popup thao tác: chuyến đã hủy vẫn bấm được ở mọi ngày để khôi phục.
-                    const tap = canEdit && (t.status === 'mo' || i.huy);
+                    const tap = (canDispatch && t.status === 'mo') || (canEdit && i.huy);
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
                               aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
@@ -726,7 +727,7 @@ function Reopen({ tripId, refresh, onDone }: { tripId: string; refresh: (delayMs
  *    không rò rỉ giữa các lần mở / đóng hay giữa các chuyến.
  */
 function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: number; onClose: () => void }) {
-  const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canCancel, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
+  const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canDispatch, canCancel, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
   // Bàn phím ảo trên điện thoại làm thay đổi visual viewport; neo modal vào phần màn hình còn nhìn thấy.
   useEffect(() => {
@@ -756,7 +757,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
   // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
   const xuatBen = !!t.departed_at;
   const editLocked = xuatBen && !t.edit_unlocked_at;
-  const canAssign = t.status === 'mo' && canEdit && !editLocked;
+  const canAssign = t.status === 'mo' && canDispatch && !editLocked;
   const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
   // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
   async function cancelTrip() {

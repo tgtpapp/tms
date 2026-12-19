@@ -100,10 +100,24 @@ Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
 
 1. **Người kiểm thử tại văn phòng** chưa chạy. Cần: cài mới trên Windows, kết nối TMS Web, mở đúng trang, chọn nhiều ngày (kể cả ngày cũ), đối chiếu từng ngày với màn hình VeXeRe.
 2. **Bộ chọn DOM** chưa được xác nhận trên VeXeRe thật. Không coi là đã kiểm chứng cho đến khi người kiểm thử báo kết quả với bằng chứng.
-3. **Chrome Private Network Access** và hộp thoại quyền mạng nội bộ chưa kiểm thử trên Chrome Windows.
-4. **Tích hợp TMS Web chưa làm:** màn hình TMS hiển thị máy kết nối, trạng thái Online/Offline, phiên VeXeRe, ngày đang đọc, và gửi lệnh. Phần gọi `localhost` từ TMS cần thêm vào `web/` trong bước tiếp theo, chưa làm trong PR này.
+3. **Chrome Private Network Access (PNA) và hộp thoại quyền mạng nội bộ** đã kiểm chứng trên Chromium 131 (Linux, sandbox) bằng trang HTTPS giả lập: origin cấu hình được phép, origin lạ và origin chưa cấu hình bị chặn (không có ACAO). **Chưa kiểm chứng** trên Chrome/Edge Windows phiên bản mới, nơi có thể hiện hộp hỏi quyền mạng cục bộ.
+4. **Tích hợp TMS Web** đã có trong `web/` (menu Điều hành → Thao tác → TMS Browser (VeXeRe)): ghép nối, kiểm tra kết nối, mở VeXeRe, chọn ngày, đọc và xác minh ngày. Chưa kiểm thử end-to-end với TMS Web thật (cần đăng nhập Supabase và máy Windows văn phòng).
 5. **Đồng bộ ghi vào TMS:** nút "Đồng bộ" bị khóa. Giai đoạn 1 chỉ đọc.
 6. **Tự cập nhật** chưa làm: cần chữ ký số và quyết định kênh phát hành.
 7. **Mất mạng giữa lúc đọc, Chromium treo thật, Agent bị tắt đột ngột** chưa kiểm thử.
 8. **Secret của hồ sơ:** không có secret dài hạn, nên không cần DPAPI cho token. Hồ sơ Chromium và nhật ký chứa cookie phiên VeXeRe trên máy; cần ghi nhận rủi ro này với chủ hệ thống (ai có quyền truy cập máy).
-9. **Hướng dẫn cho nhân viên** ở trên chỉ là bản nháp; cần người vận hành xác nhận sau khi thử.
+9. **Hướng dẫn và checklist** nằm trong `docs/` (xem mục 8). Checklist ở trạng thái **Chưa đạt**: chưa có người thử.
+
+## 8. Tài liệu và tích hợp TMS Web
+
+- `docs/HUONG-DAN-CAI-DAT.md`: cài đặt, kết nối TMS Web, mở VeXeRe, đọc lịch, xuất nhật ký chẩn đoán (cho nhân viên văn phòng).
+- `docs/CHECKLIST-NGHIEM-THU.md`: checklist nghiệm thu trên máy Windows văn phòng với VeXeRe thật. Mỗi bước ghi Đạt / Không đạt / Chưa thử kèm kết quả thực tế.
+
+**Tích hợp web** (`web/src/lib/tmsBrowserAgent.ts`, `web/src/components/TmsBrowserPanel.tsx`):
+- Client chỉ gọi `http://127.0.0.1:47821` (hàm `normalizeAgentUrl` từ chối mọi địa chỉ khác). Token phiên chỉ giữ trong bộ nhớ, không lưu localStorage, không gửi `credentials`.
+- CSP `connect-src` trong `web/vite.config.ts` chỉ thêm đúng origin loopback này; không tắt CSP, không tắt cơ chế bảo vệ trình duyệt.
+- `upgrade-insecure-requests` không nâng cấp `http://127.0.0.1` (đã kiểm chứng trong Chromium).
+- Cấu hình: `VITE_TMS_BROWSER=0` để tắt nút; `VITE_TMS_BROWSER_AGENT_URL` chỉ nhận `http://127.0.0.1:<cổng>`.
+- Giai đoạn 1 chỉ đọc: màn hình không ghi lịch TMS.
+
+**Origin TMS được phép** trên máy (`allowedOrigins`) mặc định là `https://thinhphat.pages.dev`, **chưa xác nhận** là địa chỉ production. Khi thử trên môi trường khác, phải thêm origin đó vào cấu hình máy; không thêm origin lạ.

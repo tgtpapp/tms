@@ -285,3 +285,45 @@ Mục tiêu: phát triển TMS AI theo mô hình tổ chức AI có quản trị
 - Mỗi giai đoạn phải có thiết kế, migration có thể rollback khi phù hợp, kiểm thử quyền chéo tenant, kiểm thử prompt injection/nguồn độc hại, kiểm thử log và bằng chứng Preview trước khi nghiệm thu.
 - Không tuyên bố AI đã học, đã hiểu, đã sẵn sàng hoặc đã được kiểm toán nếu chỉ mới tải tệp, lập chỉ mục hoặc gọi model thành công. Phải có bằng chứng kiểm tra truy xuất/năng lực theo tiêu chí đã định.
 - Không thêm dịch vụ trả phí, không tạo billing hoặc phát sinh chi phí ngoài chính sách miễn phí đã được chủ đầu tư phê duyệt. Mọi tích hợp/provider mới phải tuân thủ Mục 17.
+
+
+## 21. DANH MỤC NHÀ CUNG CẤP AI API CÓ HẠN MỨC MIỄN PHÍ (THAM KHẢO, PHẢI XÁC MINH)
+
+Mục tiêu: mở rộng danh sách provider để TMS có thể chọn và dự phòng AI API không phát sinh chi phí. Danh sách dưới đây là nguồn ứng viên, không phải cam kết rằng mọi model, tài khoản, khu vực hoặc thời điểm đều có quota miễn phí.
+
+### 21.1. Các provider cần khảo sát/tích hợp
+
+- **Google Gemini API / Google AI Studio:** ưu tiên khảo sát cho tác vụ đa phương thức và các chức năng AI đang dùng Gemini. Kiểm tra model cụ thể, RPM/TPM/RPD, điều kiện khu vực và chính sách dữ liệu của Free Tier.
+- **Groq API:** ứng viên inference tốc độ cao cho các model được cung cấp trong gói Free. Hạn mức phụ thuộc model và có thể thay đổi; kiểm tra RPM, RPD, TPM, TPD và điều khoản lưu trữ dữ liệu trước khi dùng.
+- **Cloudflare Workers AI:** ứng viên phù hợp hệ sinh thái Cloudflare/Workers; xác minh mức Neurons miễn phí hiện hành, model được hỗ trợ và giới hạn tài khoản trước mỗi lần triển khai.
+- **OpenRouter:** chỉ sử dụng model/provider được đánh dấu miễn phí (ví dụ model có hậu tố `:free`) và chỉ khi hạn mức miễn phí còn hiệu lực. OpenRouter định tuyến qua nhiều nhà cung cấp nên phải kiểm tra chính sách dữ liệu của provider thực tế đứng sau từng model; không mặc định mọi tuyến đều có cùng chính sách.
+- **Mistral API:** khảo sát chế độ miễn phí/dev nếu tài khoản và model đủ điều kiện; xác minh hạn mức và tùy chọn sử dụng dữ liệu để cải thiện dịch vụ.
+- **NVIDIA NIM:** có thể khảo sát cho thử nghiệm/prototyping; phải phân biệt quota miễn phí có thời hạn với gói miễn phí duy trì. Không sử dụng nếu yêu cầu thẻ, trial credit hoặc điều kiện có thể phát sinh phí mà chưa được chủ đầu tư phê duyệt.
+- **Cohere API:** khảo sát trial/developer quota cho tác vụ phù hợp; không coi quota dùng thử là miễn phí lâu dài. Xác minh giới hạn và ngày hết hạn.
+- **SambaNova API:** khảo sát các model và hạn mức miễn phí nếu đang được cung cấp cho tài khoản/khu vực; xác minh chính sách dữ liệu và quota thực tế.
+- **Z.ai / GLM API:** chỉ đưa vào danh sách hoạt động khi tài liệu chính thức xác nhận có API quota miễn phí thực sự cho model cụ thể; không suy ra từ việc model/chat trên website được dùng miễn phí.
+
+### 21.2. Quy tắc xác minh miễn phí trước khi tích hợp
+
+1. Chỉ coi một API là **miễn phí** khi tài liệu giá/chính sách chính thức tại thời điểm tích hợp xác nhận có quota miễn phí không yêu cầu thanh toán và không tự động tính phí vượt hạn mức.
+2. Phải kiểm tra riêng từng model, endpoint, tài khoản, khu vực, phương thức xác thực và thời hạn chương trình. “Có tài khoản miễn phí”, “chat miễn phí”, “trial credit”, “free trial” hoặc “có thể nạp tiền để tăng quota” không đồng nghĩa API đó miễn phí lâu dài.
+3. Lưu ngày xác minh, URL tài liệu chính thức, model/endpoint, hạn mức, điều kiện, chính sách lưu giữ/huấn luyện dữ liệu và người xác minh trong cấu hình/danh mục provider. Khi không xác minh được thì đánh dấu **Chưa xác minh**, không tự động đưa vào fallback.
+4. Quota và điều khoản nhà cung cấp thay đổi thường xuyên. Không ghi cứng con số RPM/RPD/TPM/Neurons vào logic định tuyến; lấy từ cấu hình có ngày rà soát hoặc từ API/metadata chính thức nếu có.
+5. Trước khi gọi phải có chốt chặn chi phí: tắt billing/paid fallback, không tự nạp credit, không vượt quota, không chuyển sang model trả phí. Nếu provider không cung cấp cách bảo đảm không phát sinh phí thì không dùng trong chế độ “miễn phí tuyệt đối”.
+6. Không xem các khoản credit thử nghiệm, quota khuyến mại có ngày hết hạn hoặc gói yêu cầu mua credit là nguồn dự phòng miễn phí bền vững. Không giả định OpenAI API hay Anthropic API có gói API miễn phí phổ thông nếu tài liệu chính thức không xác nhận.
+7. Mọi lần xác minh hoặc thay đổi điều khoản phải cập nhật danh mục và chạy lại kiểm thử fallback; không để một provider đã hết chương trình miễn phí tiếp tục được gọi.
+
+### 21.3. Định tuyến theo năng lực và bảo vệ dữ liệu
+
+- Không chọn provider chỉ vì còn quota. Phải phù hợp tác vụ: văn bản/lập luận, phân tích cấu trúc, embeddings, OCR, đọc ảnh, tạo ảnh hoặc chỉnh sửa ảnh. Chỉ định tuyến sang model có năng lực thực sự cho tác vụ; không thay thế chức năng ảnh bằng model văn bản.
+- Thứ tự ưu tiên phải được quyết định theo năng lực, chất lượng đã kiểm thử, độ ổn định, độ trễ, quota còn lại, chính sách dữ liệu và chi phí bằng 0; không mặc định provider nào luôn đứng đầu cho mọi tác vụ.
+- Tách cấu hình provider theo tenant và theo phạm vi nền tảng. Không dùng API key của tenant A cho tenant B; không đưa secrets xuống trình duyệt hoặc ghi vào log.
+- Trước khi gửi dữ liệu tenant ra nhà cung cấp ngoài, phải kiểm tra phạm vi cho phép, chính sách lưu trữ/huấn luyện và cơ chế giảm thiểu dữ liệu. Dữ liệu nhạy cảm hoặc dữ liệu nghiệp vụ không được gửi nếu chưa có căn cứ và sự cho phép phù hợp.
+- Nếu tất cả provider miễn phí phù hợp đều hết quota/không đạt yêu cầu, dừng an toàn, lưu trạng thái tác vụ và thông báo rõ; tuyệt đối không tự chuyển sang dịch vụ trả phí.
+
+### 21.4. Nghiệm thu
+
+- Có bảng cấu hình provider/model với trạng thái: Đã xác minh miễn phí, Chưa xác minh, Hết quota, Tạm lỗi, Ngừng hỗ trợ; kèm ngày xác minh và nguồn chính thức.
+- Có kiểm thử giả lập quota hết, rate limit, outage, sai API key, model không hỗ trợ tác vụ, free tier bị gỡ và trường hợp mọi provider đều không khả dụng.
+- Có kiểm thử chứng minh không phát sinh billing/paid request, không rò rỉ key, không gửi nhầm dữ liệu giữa tenant và không làm mất/nhân đôi job khi fallback.
+- Chỉ bật provider trong môi trường thật sau khi có bằng chứng kiểm thử và chủ đầu tư phê duyệt. Danh sách này không tự cấp quyền tích hợp hoặc tự động bật provider mới.

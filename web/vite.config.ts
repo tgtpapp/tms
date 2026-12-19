@@ -51,6 +51,10 @@ function manifest(name: string): Plugin {
  *  không cho trang khác nhúng app (chống lừa bấm), không đoán kiểu tệp. Địa chỉ máy chủ lấy từ VITE_SUPABASE_URL (không viết cứng). */
 // Worker tạo ảnh nền AI cho infographic (gọi thẳng từ trình duyệt nên phải cho phép kết nối)
 const AI_WORKER = 'https://ai-banner.tgtp-app.workers.dev';
+// TMS Browser Local Agent trên máy văn phòng: CHỈ origin loopback cổng cố định, không mở rộng.
+// Trình duyệt cho phép HTTPS → http://127.0.0.1 (loopback được coi là đáng tin); không tắt CSP/PNA.
+const TMS_AGENT_ORIGIN = 'http://127.0.0.1:47821';
+
 function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Plugin {
   let sb = '', geo = '', tiles = '';
   try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
@@ -66,7 +70,7 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles}`.trimEnd(),
-    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
+    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${TMS_AGENT_ORIGIN}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
     `media-src 'self' blob: ${sb}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join('; ');
   const headers = `/*

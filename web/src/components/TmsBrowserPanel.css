@@ -1,0 +1,18 @@
+/* Màn TMS Browser (VeXeRe). Dùng biến giao diện chung của app, có giá trị dự phòng. */
+.tb-panel { display: flex; flex-direction: column; gap: 12px; min-width: min(640px, 80vw); }
+.tb-status { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2, #f3f4f6); }
+.tb-dot { width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; }
+.tb-status[data-state='ready'] .tb-dot { background: #16a34a; }
+.tb-status[data-state='connecting'] .tb-dot { background: #f59e0b; }
+.tb-status[data-state='error'] .tb-dot { background: #dc2626; }
+.tb-section { border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; }
+.tb-section h4 { margin: 0 0 8px; font-size: 14px; }
+.tb-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.tb-label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.tb-muted { color: var(--muted, #6b7280); font-size: 12px; margin: 6px 0 0; }
+.tb-alert { border: 1px solid #fca5a5; background: #fef2f2; color: #7f1d1d; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.tb-notice { background: #eff6ff; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+.tb-table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
+.tb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tb-table th, .tb-table td { padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e7eb); text-align: left; white-space: nowrap; }
+.tb-table thead th { position: sticky; top: 0; background: var(--surface, #fff); }

@@ -4,6 +4,8 @@ import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripS
 import { Modal } from '../components/Modal';
 import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
+import { TmsBrowserPanel } from '../components/TmsBrowserPanel';
+import { config } from '../config';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
 import { lunarShort } from '../lib/lunar';
@@ -45,6 +47,7 @@ interface Order { trip_id: string; order_no: string; valid_from: string; valid_t
 const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [7, 'CN']] as const;
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const tripTimeLabel = (t: Pick<Trip, 'service_date' | 'depart_at'>) => `${t.service_date} ${hhmm(t.depart_at)}`;
 const addDays = (d: string, n: number) => {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + n);
@@ -490,13 +493,11 @@ function Schedules(props: Ctx) {
 
 /** Đuôi biển số để hiện trên ô lưới (60H-126.63 → 126.63); không có dấu gạch thì giữ nguyên */
 const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
-/** Hai chuyến chồng khung giờ (để báo xe / lái trùng lịch khi xếp). */
-const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'depart_at' | 'arrive_at'>) =>
-  Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, canEdit, canDispatch, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
+  const [tbOpen, setTbOpen] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
   const [menu, setMenu] = useState(false);          // menu Thao tác ▾
@@ -596,6 +597,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       </div>
       {calOpen && <div id="dh-cal" className="cal-box"><MiniCal day={day} onPick={(d) => { setDay(d); setCalOpen(false); }} /></div>}
       {imp && <ScheduleImport day={day} onClose={() => setImp(false)} onDone={reload} />}
+      {tbOpen && <TmsBrowserPanel tenantId={tenantId} onClose={() => setTbOpen(false)} />}
       {papers && <DispatchPapers day={day} tenantId={tenantId} me={me} canSave={canArchive} onClose={() => setPapers(false)} />}
 
       {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
@@ -611,6 +613,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             {menu && (
               <div className="dh-pop" role="menu">
                 {canImport && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setImp(true); }}>⇪ Nhập lịch Vexere / Excel</button>}
+                {canImport && config.tmsBrowserEnabled && <button type="button" role="menuitem" className="dh-pop-item" title="Kết nối ứng dụng TMS Browser trên máy văn phòng để đọc lịch VeXeRe (chỉ đọc)" onClick={() => { setMenu(false); setTbOpen(true); }}>🖥 TMS Browser (VeXeRe)</button>}
                 {canEdit && <button type="button" role="menuitem" className="dh-pop-item" title="Tạo chuyến theo các giờ trong lịch chạy (đến hết năm; từ 01/12 tạo cả năm sau). Không tạo trùng." onClick={() => { setMenu(false); void generate(); }}>Tạo chuyến theo lịch</button>}
                 {canEdit && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setPapers(true); }}>Phân công &amp; nghiệm thu</button>}
               </div>
@@ -757,6 +760,8 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
   const order = orders.find((o) => o.trip_id === t.id);
   // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
   const xuatBen = !!t.departed_at;
+  // Chuyến đã xuất bến và đang khóa sửa (cần Mở khóa để thay đổi)
+  const editLocked = t.status === 'mo' && xuatBen && !t.edit_unlocked_at;
   const canAssign = t.status === 'mo' && canDispatch;
   const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
   // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
@@ -825,7 +830,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
 function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   // Form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); bộ chọn xe / lái xe bung tại chỗ bằng InlinePick.
   // Nút Mở khóa khi chuyến khóa nằm ở thanh nút của popup, không lặp trong form.
-  const { trip, crew, vehicles, staff, routes, trips, applyTrip, applyCrew, refreshTrips, onClose } = props;
+  const { trip, crew, vehicles, staff, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
   const currentDrivers = crew.filter((c) => c.trip_id === trip.id && c.role.startsWith('lai_xe') && c.active).sort((a, b) => a.role.localeCompare(b.role, 'en', { numeric: true })).map((c) => c.staff_id);
   const cur = (role: string) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';

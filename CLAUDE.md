@@ -144,3 +144,81 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Mọi AI, lập trình viên và quản trị viên phải tuân thủ. Không được tự ý sửa, xóa, nới lỏng hoặc tạo ngoại lệ cho nguyên tắc này.
 - Mọi thay đổi kiến trúc hoặc quyền quản trị có nguy cơ ảnh hưởng ranh giới này phải dừng để chủ đầu tư xem xét; không được tự động triển khai.
 
+## 19. DESIGN SYSTEM UI/UX THỐNG NHẤT – DESKTOP, TABLET, MOBILE (BẮT BUỘC)
+
+Mục tiêu: mọi AI, lập trình viên và module trong TMS phải dùng chung một hệ quy chuẩn giao diện. Không tự thiết kế mỗi trang/mỗi module một kiểu. Quy định này áp dụng cho toàn bộ TMS, bao gồm cổng Super Admin độc lập và ứng dụng nhà xe; không làm thay đổi ranh giới quyền Super Admin tại Mục 18.
+
+### 19.1. Nguyên tắc nền tảng
+- Duy trì một Design System thống nhất: design tokens, typography, màu sắc, khoảng cách, kích thước, trạng thái và các component dùng chung.
+- Một hệ thiết kế, ba cách bố trí thích ứng. Desktop, Tablet và Mobile không phải ba sản phẩm khác nhau; cũng không được lấy Desktop thu nhỏ cơ học thành Mobile.
+- Trước khi tạo component hoặc màn hình mới, bắt buộc kiểm tra component, token và pattern đang có; ưu tiên tái sử dụng/mở rộng. Không tạo biến thể trùng lặp nếu chưa có lý do nghiệp vụ rõ ràng.
+- Không tự ý đổi phong cách, font, màu thương hiệu, kích thước, vị trí thao tác hoặc hành vi component trên từng trang. Mọi thay đổi Design System phải áp dụng nhất quán và có kiểm tra ảnh hưởng.
+- Không dùng inline style hoặc giá trị rời rạc tùy tiện cho những thuộc tính đã có design token/component dùng chung. Nếu cần giá trị mới, bổ sung token có tên và lý do rõ ràng.
+- Ưu tiên khả năng đọc, thao tác nhanh, tính nhất quán, khả năng tiếp cận và độ ổn định hơn hiệu ứng trang trí.
+
+### 19.2. Breakpoint và bố cục thiết bị
+Dùng các ngưỡng mặc định sau làm chuẩn chung; có thể điều chỉnh theo hệ thống breakpoint hiện hữu nếu toàn ứng dụng đã có chuẩn khác, nhưng phải thống nhất và ghi nhận một nơi duy nhất:
+- Mobile: chiều rộng viewport dưới 768 CSS px.
+- Tablet: từ 768 đến dưới 1200 CSS px.
+- Desktop: từ 1200 CSS px trở lên.
+- Kiểm tra thêm màn hình Desktop rộng từ 1440 px, Mobile hẹp 320–375 px và các chiều rộng nằm sát breakpoint để phát hiện lỗi chuyển bố cục.
+- Responsive dựa trên chiều rộng nội dung thực tế và khả năng component, không chỉ dựa vào tên thiết bị/user-agent.
+- Tablet phải hỗ trợ cả chiều dọc và chiều ngang. Khi đổi hướng, không mất dữ liệu đang nhập, trạng thái biểu mẫu hoặc thao tác đang thực hiện.
+- Không được xuất hiện cuộn ngang toàn trang, nội dung bị cắt, nút chồng nhau hoặc chữ tràn. Cuộn ngang chỉ được phép trong vùng dữ liệu chuyên biệt có chủ đích (ví dụ bảng nhiều cột) và phải dễ nhận biết, sử dụng được.
+
+### 19.3. Typography – hệ chữ
+Các cỡ dưới đây là giá trị mặc định khuyến nghị; phải định nghĩa thành token và dùng thống nhất, không tự đặt riêng theo từng màn hình:
+- Desktop: tiêu đề trang 26–30 px; tiêu đề khu vực 18–20 px; nội dung 14–16 px; chữ bảng 13–14 px; chú thích tối thiểu 12 px.
+- Tablet: tiêu đề trang 22–26 px; tiêu đề khu vực 17–19 px; nội dung 14–15 px; chữ bảng 13–14 px.
+- Mobile: tiêu đề trang 20–24 px; tiêu đề khu vực 16–18 px; nội dung 14–16 px; chữ bảng 13–14 px.
+- Dùng một font family chính hỗ trợ tiếng Việt đầy đủ và hiển thị nhất quán; ưu tiên font hiện có của dự án. Không tự thêm font ngoài/CDN hoặc thay font toàn hệ thống nếu chưa được phê duyệt.
+- Chuẩn hóa font-weight (thường 400 nội dung, 500 nhãn/nút, 600 tiêu đề/nhấn mạnh); line-height và letter-spacing phải dễ đọc, nhất quán.
+- Không giảm chữ xuống mức khó đọc chỉ để nhét thêm nội dung. Nội dung dài phải xuống dòng, co giãn, phân cấp hoặc đổi bố cục.
+
+### 19.4. Button và vùng tương tác
+- Chuẩn hóa các biến thể Primary, Secondary, Tertiary/Ghost, Danger và Icon-only; mỗi chức năng phải dùng đúng biến thể, màu và hành vi trên toàn hệ thống.
+- Chiều cao mặc định: Small 32–36 px; Medium 40–44 px; Large 48 px. Mobile ưu tiên vùng chạm tối thiểu 44 × 44 CSS px; icon-only cũng phải có vùng chạm đủ lớn.
+- Cỡ chữ nút thường 13–16 px, font-weight 500–600; khoảng cách icon/chữ và padding phải theo token.
+- Quy định rõ các trạng thái default, hover (thiết bị có hover), focus-visible, active, disabled, loading và success/error khi phù hợp. Loading phải ngăn gửi lặp; không làm nút nhảy kích thước.
+- Nút cùng hành động phải có nhãn, thứ tự ưu tiên, màu và vị trí nhất quán. Không dùng nút giả, nút không có hành động hoặc chỉ có icon khó hiểu mà thiếu accessible name/tooltip phù hợp.
+- Trên Mobile, ưu tiên thao tác chính dễ tiếp cận; tránh đặt nút nguy hiểm sát nút xác nhận.
+
+### 19.5. Form, bảng, thẻ, modal và điều hướng
+- Form control mặc định cao 40–44 px trên Desktop/Tablet và 44–48 px trên Mobile; label, helper text, lỗi validation, required và disabled phải hiển thị nhất quán.
+- Khoảng cách form mặc định 16–20 px trên Desktop/Tablet và 12–16 px trên Mobile; không để nhãn hoặc thông báo lỗi bị cắt.
+- Bảng dùng chung quy chuẩn header, row height, alignment, trạng thái, phân trang và empty/loading/error state. Hàng dữ liệu thường 44–52 px tùy mật độ.
+- Desktop ưu tiên bảng đầy đủ khi đủ chỗ; Tablet có thể ẩn cột phụ có chủ đích hoặc cuộn ngang trong vùng bảng; Mobile ưu tiên card/list hoặc bảng cuộn ngang có nhãn và thao tác rõ ràng. Không âm thầm bỏ mất dữ liệu hoặc chức năng chỉ vì màn hình nhỏ.
+- Card, badge, tooltip, dropdown, tabs, pagination và trạng thái rỗng phải dùng component/token chung.
+- Modal có kích thước theo nội dung và viewport; trên Mobile có thể chuyển thành gần toàn màn hình/bottom sheet nếu phù hợp. Phải có cách đóng rõ ràng, quản lý focus và không mất dữ liệu biểu mẫu khi đổi kích thước.
+- Sidebar/navigation Desktop có thể cố định; Tablet/Mobile chuyển sang dạng thu gọn/drawer phù hợp. Điều hướng phải nhất quán, không che nội dung hoặc nút thao tác.
+
+### 19.6. Spacing, màu sắc, icon và hình thức
+- Dùng thang spacing thống nhất theo bội số 4 px (ví dụ 4, 8, 12, 16, 20, 24, 32); không đặt khoảng cách ngẫu nhiên từng trang.
+- Dùng design token chung cho màu nền, chữ, viền, focus, primary, success, warning, danger và trạng thái trung tính. Bảo đảm tương phản đủ đọc ở Light/Dark mode.
+- Bo góc, border, shadow, chiều cao, độ rộng và z-index phải theo token/component chung.
+- Dùng một bộ icon nhất quán; cùng ý nghĩa phải dùng cùng icon. Không trộn nhiều phong cách icon.
+- Không lạm dụng gradient, shadow, animation hoặc màu cảnh báo. Chuyển động phải ngắn, có mục đích và tôn trọng prefers-reduced-motion.
+- Dark mode phải có token riêng đầy đủ; không chỉ đảo màu máy móc và không để chữ/nút/viền mất tương phản.
+
+### 19.7. Accessibility và hành vi
+- Có thể thao tác bằng bàn phím; focus-visible rõ ràng; thứ tự tab hợp lý; label gắn đúng control; thông báo lỗi có thể nhận biết.
+- Không chỉ dùng màu để biểu đạt trạng thái; kết hợp chữ, icon hoặc mô tả.
+- Nội dung có thể zoom; không khóa phóng to trên Mobile. Tránh layout vỡ khi cỡ chữ hệ thống tăng.
+- Vùng chạm, khoảng cách giữa các thao tác và hành vi cuộn phải phù hợp thao tác cảm ứng.
+- Không làm mất nội dung, dữ liệu đang nhập, trạng thái phiên hoặc thao tác đang thực hiện khi responsive/re-render/đổi hướng.
+
+### 19.8. Quy trình bắt buộc khi tạo/sửa giao diện
+1. Đọc mục này và kiểm tra Design System/component hiện có trước khi code.
+2. Nêu rõ component/token được tái sử dụng; nếu thiếu, bổ sung vào hệ thống dùng chung thay vì tạo kiểu riêng tại từng trang.
+3. Kiểm tra đủ ba nhóm Desktop, Tablet, Mobile; không chỉ kiểm tra một viewport.
+4. Kiểm tra cả chiều ngang/dọc Tablet, Mobile hẹp, Desktop rộng, trạng thái loading/empty/error/disabled và nội dung dài.
+5. Kiểm tra tương tác thật: nút, form, modal, menu, bảng, cuộn, bàn phím và cảm ứng; không nghiệm thu chỉ bằng ảnh tĩnh.
+6. Chạy typecheck/build/test phù hợp với phạm vi thay đổi; báo rõ thiết bị/viewport đã kiểm tra và lỗi còn tồn tại.
+7. Nếu sửa một component dùng chung, phải rà soát các màn hình đang sử dụng component đó để tránh hồi quy.
+
+### 19.9. Bảo toàn giao diện và phạm vi thay đổi
+- Mọi chỉnh sửa phải giữ nguyên nghiệp vụ, dữ liệu, API, RPC, phân quyền và luồng xử lý nếu nhiệm vụ không yêu cầu thay đổi các phần đó.
+- Không làm hỏng giao diện Classic khi sửa Premium; không tự ý đổi Classic/Premium, theme, cấu hình tenant hoặc trải nghiệm đang vận hành.
+- Không thay đổi thiết kế toàn hệ thống chỉ vì một yêu cầu chỉnh sửa cục bộ. Nếu phát hiện xung đột giữa chuẩn mới và giao diện cũ, phải nêu phạm vi ảnh hưởng và xin phê duyệt trước khi thực hiện thay đổi lớn.
+- Quy tắc này là chuẩn mặc định cho mọi AI/lập trình viên, mọi module, nhánh và PR. Không tự ý bỏ qua hoặc tạo ngoại lệ riêng cho từng AI.
+

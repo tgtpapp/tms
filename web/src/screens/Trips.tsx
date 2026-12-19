@@ -490,9 +490,7 @@ function Schedules(props: Ctx) {
 
 /** Đuôi biển số để hiện trên ô lưới (60H-126.63 → 126.63); không có dấu gạch thì giữ nguyên */
 const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
-/** Hai chuyến chồng khung giờ (để báo xe / lái trùng lịch khi xếp). */
-const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'depart_at' | 'arrive_at'>) =>
-  Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
+const tripTimeLabel = (trip: Trip) => hhmm(trip.depart_at);
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, canEdit, canDispatch, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
@@ -802,7 +800,6 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
             <p className="small trip-current-status">Trạng thái: {t.status === 'huy' ? 'Đã hủy' : xuatBen ? 'Đã xuất bến' : 'Đang mở'}</p>
             <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {(() => { const names = mine.filter((c) => c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = mine.find((c) => c.role === 'phu_xe'); return `${names.length ? `Lái: ${names.join(', ')}` : 'Chưa xếp lái'}${px ? ` · Phụ xe: ${person(px.staff_id)}` : ''}`; })()}</p>
             {order && <p className="muted small">Lệnh số {order.order_no}</p>}
-            {editLocked && <p className="muted small">Chuyến đã xuất bến và đang khóa sửa. Mở khóa để thay đổi xe hoặc tổ lái.</p>}
           </div>
           <div className="actions trip-acts trip-detail-actions">
             {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { onClose(); void printOrder(t); }}>In lệnh</button>}
@@ -830,7 +827,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
 function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   // Form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); bộ chọn xe / lái xe bung tại chỗ bằng InlinePick.
   // Nút Mở khóa khi chuyến khóa nằm ở thanh nút của popup, không lặp trong form.
-  const { trip, crew, vehicles, staff, routes, trips, applyTrip, applyCrew, refreshTrips, onClose } = props;
+  const { trip, crew, vehicles, staff, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
   const currentDrivers = crew.filter((c) => c.trip_id === trip.id && c.role.startsWith('lai_xe') && c.active).sort((a, b) => a.role.localeCompare(b.role, 'en', { numeric: true })).map((c) => c.staff_id);
   const cur = (role: string) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';

@@ -404,3 +404,43 @@ Mục tiêu: người có quyền quản trị nền tảng có thể cấu hìn
 4. Kiểm tra thay key, key sai, key hết quota, revoke, provider OFF, rollback và tác vụ đang chạy.
 5. Kiểm tra không phát sinh billing ngoài chính sách miễn phí; thao tác test key phải có giới hạn và không gọi tác vụ tạo nội dung tính phí.
 6. Chỉ nghiệm thu khi có bằng chứng backend và runtime thực tế. Không tuyên bố đã tích hợp chỉ vì đã có form nhập key hoặc lưu metadata.
+
+
+## 24. CÔNG TẮC TẠM NGƯNG / KÍCH HOẠT NHÀ XE TRONG SUPER ADMIN (BẮT BUỘC)
+
+Mục tiêu: Super Admin quản lý trạng thái hoạt động của từng Tenant độc lập ngay tại khu vực quản lý danh sách/chi tiết nhà xe. Đây là chức năng quản trị nền tảng, không đặt trong giao diện quản trị của nhà xe và không phải công tắc bật/tắt AI.
+
+### 24.1. Vị trí và giao diện
+- Đặt công tắc ON/OFF tại Super Admin → Quản lý nhà xe (Tenant), hiển thị rõ trong từng dòng nhà xe và trang chi tiết Tenant.
+- Mỗi Tenant có trạng thái riêng: ON – Đang hoạt động; OFF – Tạm ngưng. Có nhãn trạng thái dễ nhận biết, đồng nhất trên desktop, tablet và mobile.
+- Có thao tác bật lại ON bất cứ lúc nào khi người thực hiện có quyền phù hợp.
+- Khi chuyển OFF phải yêu cầu xác nhận và nhập lý do; khi bật ON có xác nhận tương ứng. Hiển thị cảnh báo rõ phạm vi ảnh hưởng trước khi xác nhận.
+- Chỉ người có quyền quản trị trạng thái Tenant được phép thao tác; không mặc định mọi tài khoản Super Admin đều có quyền nếu RBAC hiện tại hỗ trợ phân quyền chi tiết.
+
+### 24.2. Hành vi bắt buộc khi OFF
+- Backend là nguồn quyết định trạng thái Tenant. Mọi API/endpoint và phiên đăng nhập của Tenant phải kiểm tra trạng thái này; không chỉ ẩn nút hoặc khóa giao diện frontend.
+- Khi Tenant OFF, chặn đăng nhập mới và chặn các request nghiệp vụ mới của Tenant theo chính sách tạm ngưng; hiển thị trang/thông báo tiếng Việt nêu rõ nhà xe đang tạm ngưng và hướng liên hệ quản trị.
+- Thu hồi hoặc vô hiệu hóa phiên/refresh token theo cơ chế xác thực hiện có để không thể tiếp tục sử dụng bằng phiên cũ. Không được gây ảnh hưởng phiên hoặc request của Tenant khác.
+- Phải xử lý an toàn các tác vụ đang chạy: không cắt ngang giao dịch đang ghi dở gây hỏng dữ liệu; chặn tác vụ mới và hoàn tất/đưa tác vụ đang chạy về trạng thái an toàn theo thiết kế.
+- OFF không xóa, không sửa, không di chuyển, không khóa mất khả năng khôi phục dữ liệu; không tự hủy vé, chuyến, giao dịch, công nợ, hồ sơ, tệp hoặc lịch sử. Dữ liệu Tenant được bảo toàn nguyên trạng.
+- Không tự động xóa cấu hình, API Key, phân quyền, tài khoản, dữ liệu hoặc tài nguyên của Tenant khi OFF.
+
+### 24.3. Hành vi khi ON trở lại
+- Backend khôi phục quyền truy cập của đúng Tenant sau khi xác nhận ON; người dùng đăng nhập lại theo cơ chế xác thực hiện có nếu phiên cũ đã bị thu hồi.
+- Khôi phục hoạt động từ dữ liệu và cấu hình còn nguyên; không tự chạy lại giao dịch, chuyến xe hoặc tác vụ đã dừng nếu chưa có cơ chế an toàn và phê duyệt riêng.
+- Không làm thay đổi trạng thái, dữ liệu hoặc phiên của Tenant khác.
+
+### 24.4. Audit, bảo mật và ranh giới quyền hạn
+- Ghi audit log cho mỗi lần ON/OFF: Tenant ID, trạng thái trước/sau, người thao tác, thời điểm, lý do và kết quả. Không ghi dữ liệu nghiệp vụ hoặc secret vào log.
+- Lịch sử bật/tắt chỉ hiển thị cho người có quyền quản trị nền tảng phù hợp.
+- Super Admin chỉ được quản lý trạng thái hoạt động của Tenant và metadata quản trị cần thiết; tuyệt đối không được xem, truy vấn, sửa hoặc can thiệp dữ liệu kinh doanh của nhà xe. Tuân thủ ranh giới Mục 18.
+- Công tắc trạng thái Tenant độc lập hoàn toàn với công tắc Provider/Model/AI tại Mục 22 và cấu hình API Key tại Mục 23. OFF Tenant không được xóa hoặc tự thay đổi các cấu hình đó.
+- Mọi thao tác phải có kiểm tra quyền ở backend, chống thao tác nhầm và bảo đảm cách ly tenant_id; không tin dữ liệu phạm vi do client tự gửi.
+
+### 24.5. Kiểm thử và nghiệm thu
+1. Chuyển OFF một Tenant thử nghiệm: đăng nhập mới bị chặn; phiên cũ không thể tiếp tục gọi API nghiệp vụ; Tenant khác vẫn hoạt động bình thường.
+2. Xác minh không có dữ liệu, vé, giao dịch, chuyến, công nợ, tệp hoặc cấu hình nào bị xóa/sửa do thao tác OFF.
+3. Chuyển ON: Tenant có thể đăng nhập và tiếp tục hoạt động với dữ liệu/cấu hình nguyên vẹn.
+4. Kiểm tra phân quyền: người không được cấp quyền không thể bật/tắt; audit log đầy đủ và không chứa dữ liệu nhạy cảm.
+5. Kiểm tra desktop, tablet, mobile; trạng thái hiển thị nhất quán tại danh sách và chi tiết Tenant.
+6. Chỉ nghiệm thu khi có bằng chứng frontend, backend, xác thực/session, kiểm thử cách ly tenant và audit log thực tế. Việc thêm quy định vào tài liệu không đồng nghĩa chức năng đã được triển khai.

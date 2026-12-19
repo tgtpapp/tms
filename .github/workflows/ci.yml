@@ -220,7 +220,7 @@ jobs:
   production_preflight:
     name: Xác minh điều kiện an toàn trước mọi thay đổi production
     needs: [test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.target_ref == '' || inputs.target_ref == 'main') && inputs.deploy_production == true
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -234,7 +234,7 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, production_preflight]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.outputs.sb == 'true' && needs.production_preflight.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.target_ref == '' || inputs.target_ref == 'main') && inputs.deploy_production == true && needs.test.outputs.sb == 'true' && needs.production_preflight.result == 'success'
     runs-on: ubuntu-latest
     environment: production
     concurrency: deploy-production
@@ -402,7 +402,7 @@ jobs:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)
     needs: [test, production_preflight, deploy]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.test.result == 'success' && needs.production_preflight.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.target_ref == '' || inputs.target_ref == 'main') && inputs.deploy_production == true && needs.test.result == 'success' && needs.production_preflight.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
     runs-on: ubuntu-latest
     environment: production
     concurrency: deploy-web

@@ -1,6 +1,7 @@
 // Quản lý kho ảnh banner (chỉ người có settings.edit). Ảnh gốc 1–14: bật/tắt, không xóa, không ghi đè.
 // Ảnh tải lên: thêm, thay (tải ảnh mới và tắt ảnh cũ), tắt/bật, xóa mềm (file giữ lại để đối chiếu lịch sử).
 import { useEffect, useMemo, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { Modal } from './Modal';
 import { activeSlots, bannerSrc, BUILTIN_SLOTS } from '../lib/bannerPick';
 import { BANNER_MAX_UPLOAD_MB, toBannerWebp } from '../lib/bannerImage';
@@ -112,10 +113,10 @@ export function BannerKhoPanel({ tenantId, rows, onChanged, onClose }: {
     });
   }
 
-  function removeUpload(slot: number) {
+  async function removeUpload(slot: number) {
     const cur = uploads.find((u) => u.slot === slot);
     if (cur?.is_active && activeCount <= MIN_ACTIVE) { setMsg(`Cần ít nhất ${MIN_ACTIVE} ảnh đang bật.`); return; }
-    if (!window.confirm('Gỡ ảnh này khỏi kho? Tệp vẫn được giữ lại để đối chiếu lịch sử.')) return;
+    if (!await confirmInApp('Gỡ ảnh này khỏi kho? Tệp vẫn được giữ lại để đối chiếu lịch sử.')) return;
     void run('Đang gỡ…', async () => {
       const r = await supabase.from('banner_kho').update({ removed: true, is_active: false })
         .eq('tenant_id', tenantId).eq('slot', slot);

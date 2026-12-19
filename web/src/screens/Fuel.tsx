@@ -1,5 +1,6 @@
 // Nhiên liệu (như app cũ): nhập dầu vào bồn, cấp dầu từ bồn cho xe, đổ ngoài cây xăng; tồn bồn, giá bình quân, tiêu hao theo xe.
 import { personSign } from '../lib/signatures';
+import { promptInApp } from '../lib/confirm';
 import { letterhead, loadBrand } from '../lib/brand';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MonthPicker } from '../components/MonthPicker';
@@ -229,7 +230,7 @@ export function FuelScreen({ ctx, perms, shareFiles, onShareDone }: { ctx: Accou
   }
   async function reject() {
     if (!f?.report) return;
-    const why = window.prompt(`Bỏ phiếu đổ dầu của ${f.report.who} (không tạo phiếu). Lý do (lái xe sẽ thấy):`, '');
+    const why = await promptInApp(`Bỏ phiếu đổ dầu của ${f.report.who} (không tạo phiếu). Lý do (lái xe sẽ thấy):`);
     if (why === null) return;
     setBusy(true);
     try { await rpc('reject_fuel_report', { p_id: f.report.id, p_reason: why }); toast('ok', 'Đã bỏ phiếu'); setF(null); window.dispatchEvent(new Event('tms-fuel-changed')); await load(); }

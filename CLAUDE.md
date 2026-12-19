@@ -123,3 +123,14 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không bypass CI gate hoặc tự sửa workflow nhằm ép Preview deploy khi chưa hiểu rõ tác động. Trước tiên sửa blocker thực tế; nếu cần cơ chế Preview độc lập, chỉ thay đổi tối thiểu và bảo đảm không ảnh hưởng Production.
 - Sau khi chủ đầu tư xác nhận Preview đạt yêu cầu, mới thực hiện bước merge/deploy Production theo đúng quy trình và quyền đã được giao. Nếu chủ đầu tư chưa chấp thuận, giữ nguyên ở Preview/nhánh hiện tại; tuyệt đối không tự merge hoặc phát hành Production.
 - **Ngoại lệ PR #414 – Super Admin portal:** tiếp tục trên PR/branch hiện có `feat/super-admin-standalone-portal`; không tạo PR/branch khác. Chỉ triển khai Preview cô lập để chủ đầu tư kiểm tra; không merge, không deploy Production, không sửa migration ledger/schema/data/secrets hoặc cấu hình Production khi chưa có chấp thuận rõ ràng.
+
+
+## 11. Vòng sửa lỗi – đưa bản chạy được cho chủ đầu tư kiểm tra ngay (bắt buộc)
+
+- Khi chủ đầu tư yêu cầu sửa, ưu tiên sửa ngay trên nhánh được chỉ định (mặc định `main`), commit/push và triển khai Preview sớm nhất có thể để chủ đầu tư trực tiếp kiểm tra. Không kéo dài công việc bằng các vòng giả lập/review lặp lại hoặc chờ những kiểm tra không liên quan.
+- Quy trình làm việc mặc định: **Sửa → Push → Deploy Preview → Gửi link → Chủ đầu tư kiểm tra → Nhận lỗi → Sửa tiếp → Deploy Preview lại**. Lặp lại đến khi chủ đầu tư xác nhận chức năng hoạt động đúng.
+- Kiểm tra code, typecheck/build và CI là các lớp hỗ trợ phát hiện lỗi; kết quả PASS không đồng nghĩa tính năng đã đúng trên ứng dụng thực tế. Không dùng kết quả giả lập để bác bỏ lỗi chủ đầu tư quan sát được trên Preview/ứng dụng.
+- Khi chủ đầu tư báo lỗi, ưu tiên tái hiện đúng thao tác, tài khoản, ngày/chuyến và dữ liệu liên quan; kiểm tra log, request/response, RPC, RLS, dữ liệu và trạng thái deploy để tìm nguyên nhân. Sửa đúng nguyên nhân, không chỉ che thông báo lỗi hoặc thêm điều kiện né lỗi.
+- Nếu pipeline hiện tại chặn Preview, phải xác định và báo rõ job/step lỗi cùng nguyên nhân; xử lý blocker tối thiểu nếu nằm trong phạm vi. Không tuyên bố đã đưa lên khi chưa có deployment thành công và URL/commit SHA xác minh được. Không tự ý bypass kiểm tra bảo mật hoặc thay đổi Production để ép deploy.
+- Mỗi lần gửi chủ đầu tư chỉ cần nêu ngắn gọn: đã sửa gì, commit nào, Preview URL và trạng thái deploy; nếu chưa lên được thì nêu chính xác blocker. Không báo cáo dài, không yêu cầu chủ đầu tư xác nhận những việc chưa cần thiết.
+- Chỉ đánh dấu hoàn thành khi chủ đầu tư kiểm tra và xác nhận đạt; nếu chủ đầu tư chưa kiểm tra hoặc còn lỗi thì ghi đúng trạng thái là đang chờ kiểm tra/đang sửa, không kết luận hoàn tất.

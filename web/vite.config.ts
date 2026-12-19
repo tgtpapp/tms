@@ -121,6 +121,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
+    // Cổng Super Admin: Cloudflare Pages serve ở root (base '/'),
+    // CI E2E serve ở /admin → base '/admin/' (TMS_ADMIN_BASE).
+    base: isAdminBuild ? (process.env.TMS_ADMIN_BASE || '/') : '/',
     plugins: [
       react(),
       ...(isAdminBuild ? [standaloneAdminEntry()] : [manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS')]),

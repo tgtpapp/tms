@@ -410,14 +410,14 @@ jobs:
       - name: Lấy cấu hình công khai từ Cloudflare project tmsadmin
         run: |
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
-            -o /tmp/cloudflare-admin-pages.json
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT/environment-variables" \
+            -o /tmp/cloudflare-admin-envs.json
           python3 - <<'PY'
           import json, os, re, secrets
-          d = json.load(open('/tmp/cloudflare-admin-pages.json'))
+          d = json.load(open('/tmp/cloudflare-admin-envs.json'))
           if not d.get('success'):
-              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
-          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+              raise SystemExit('Không đọc được biến môi trường Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          envs = {item['name']: item for item in (d.get('result') or [])}
           required = {'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'}
           defaults = {'VITE_APP_NAME': 'TMS AI – Quản trị nền tảng', 'VITE_APP_ENV': 'production'}
           allowed = required | set(defaults)
@@ -426,7 +426,7 @@ jobs:
               for key, item in envs.items():
                   if key not in allowed:
                       continue
-                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
+                  if (item.get('type') or 'plain_text') != 'plain_text' or item.get('value') is None:
                       raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
                   if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
                       raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')

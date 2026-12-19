@@ -69,8 +69,7 @@ end; $$;
 create or replace function app.subscription_active(p_tenant_id uuid) returns boolean language sql stable as $$
   select exists (select 1 from app.tenant_subscriptions ts
                  where ts.tenant_id = p_tenant_id and ts.status = 'active'
-                   and coalesce(ts.expires_at, now() + interval '30 days') > now())
-     or exists (select 1 from app.subscription_plans p where p.code = 'trial' and p.trial_days > 0);
+                   and coalesce(ts.expires_at, now() + interval '30 days') > now());
 $$;
 create or replace function app.tenant_is_active(p_tenant_id uuid) returns boolean language sql stable as $$
   select (select status from public.tenants where id = p_tenant_id) = 'active'
@@ -86,6 +85,10 @@ insert into app.subscription_plans (code, name, price, billing_period, trial_day
   ('trial', 'Gói dùng thử', 0, 'days', 14),
   ('basic', 'Gói cơ bản', 1000000, 'months', 0),
   ('premium', 'Gói cao cấp', 5000000, 'months', 0);
+
+-- t-on có gói đang hiệu lực; t-off và t-susp chưa có gói.
+insert into app.tenant_subscriptions (tenant_id, plan_code, status, expires_at)
+values ((select id from public.tenants where code = 't-on'), 'trial', 'active', now() + interval '14 days');
 
 -- Provider AI: hai tenant có key riêng khác nhau (PHẦN II.1)
 insert into app.infrastructure_categories (code, name) values ('ai_providers', 'Provider AI');
@@ -105,10 +108,10 @@ values
 create or replace function public.set_tenant_status(p_tenant_id uuid, p_status text, p_reason text default null)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin'; end if;
-  if p_status not in ('active', 'suspended', 'pending') then raise exception 'Trạng thái không hợp lệ'; end if;
+  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin' using errcode = '42501'; end if;
+  if p_status not in ('active', 'suspended', 'pending') then raise exception 'Trạng thái không hợp lệ' using errcode = '22023'; end if;
   if p_status <> 'active' and coalesce(trim(coalesce(p_reason, '')), '') = '' then
-    raise exception 'Phải ghi lý do';
+    raise exception 'Phải ghi lý do' using errcode = '22023';
   end if;
   update public.tenants set status = p_status where id = p_tenant_id;
   perform app.platform_audit('tenant_status_change', 'tenants', p_tenant_id::text,
@@ -120,10 +123,10 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_tenant public.tenants;
 begin
   select * into v_tenant from public.tenants where lower(code) = lower(trim(p_tenant_code));
-  if v_tenant.id is null then raise exception 'Không tìm thấy nhà xe'; end if;
+  if v_tenant.id is null then raise exception 'Không tìm thấy nhà xe' using errcode = 'P0002'; end if;
   if not app.tenant_is_active(v_tenant.id) then
     perform app.platform_audit('tenant_login_blocked', 'tenants', v_tenant.id::text, jsonb_build_object());
-    raise exception 'Nhà xe hiện không hoạt động';
+    raise exception 'Nhà xe hiện không hoạt động' using errcode = '42501';
   end if;
   return jsonb_build_object('ok', true, 'tenant_id', v_tenant.id);
 end; $$;
@@ -132,9 +135,9 @@ create or replace function public.subscription_assign(p_tenant_id uuid, p_plan_c
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_exp timestamptz;
 begin
-  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin'; end if;
+  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin' using errcode = '42501'; end if;
   if not exists (select 1 from app.subscription_plans where code = p_plan_code) then
-    raise exception 'Không tìm thấy gói';
+    raise exception 'Không tìm thấy gói' using errcode = 'P0002';
   end if;
   select expires_at into v_exp from app.tenant_subscriptions where tenant_id = p_tenant_id;
   if v_exp is null then

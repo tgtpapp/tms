@@ -390,9 +390,7 @@ begin
     update app.platform_owner_invites
     set otp_attempts = otp_attempts + 1
     where id = v_invite.id;
-    -- Commit ngay: nếu transaction cha rollback, số lần thử sẽ bị mất
-    -- và quy tắc "quá 5 lần sai" không còn tác dụng (vì raise sẽ rollback update).
-    commit;
+    -- Trả kết quả thất bại bình thường để transaction của RPC commit bộ đếm lượt thử.
     perform app.platform_audit('owner_claim_failed', 'platform_owner_invites', v_invite.id::text,
       jsonb_build_object('attempts', v_invite.otp_attempts + 1));
     return jsonb_build_object('ok', false, 'error', 'Mã xác minh không đúng',
@@ -446,7 +444,6 @@ grant insert, update on app.infrastructure_providers to authenticated;
 alter table app.infrastructure_providers enable row level security;
 drop policy if exists infra_providers_insert on app.infrastructure_providers;
 create policy infra_providers_insert on app.infrastructure_providers for insert to authenticated
-  using (app.is_platform_admin())
   with check (app.is_platform_admin());
 drop policy if exists infra_providers_update on app.infrastructure_providers;
 create policy infra_providers_update on app.infrastructure_providers for update to authenticated

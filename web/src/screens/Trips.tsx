@@ -728,6 +728,25 @@ function Reopen({ tripId, refresh, onDone }: { tripId: string; refresh: (delayMs
 function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: number; onClose: () => void }) {
   const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canCancel, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
+  // Bàn phím ảo trên điện thoại làm thay đổi visual viewport; neo modal vào phần màn hình còn nhìn thấy.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncViewport = () => {
+      const modal = document.querySelector<HTMLElement>('.modal-back > .modal.trip-pop');
+      if (!modal) return;
+      modal.style.setProperty('--trip-vv-height', `${viewport?.height ?? window.innerHeight}px`);
+      modal.style.setProperty('--trip-vv-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport);
+    viewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, []);
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   const label = `${hhmm(t.depart_at)} ${dirName(routes.find((r) => r.id === t.route_id), t.direction)}`;
   const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
@@ -774,6 +793,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
         <section className="trip-detail-summary" aria-label="Thông tin chuyến">
           <div className="trip-detail-overview">
             {/* Tối giản popup: chỉ giữ thông tin xe (biển số, tên lái xe) — mọi cảnh báo/văn bản phụ đã dọn */}
+            <p className="small trip-current-status">Trạng thái: {t.status === 'huy' ? 'Đã hủy' : xuatBen ? 'Đã xuất bến' : 'Đang mở'}</p>
             <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {(() => { const names = mine.filter((c) => c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = mine.find((c) => c.role === 'phu_xe'); return `${names.length ? `Lái: ${names.join(', ')}` : 'Chưa xếp lái'}${px ? ` · Phụ xe: ${person(px.staff_id)}` : ''}`; })()}</p>
             {order && <p className="muted small">Lệnh số {order.order_no}</p>}
             {editLocked && <p className="muted small">Chuyến đã xuất bến và đang khóa sửa. Mở khóa để thay đổi xe hoặc tổ lái.</p>}
@@ -812,6 +832,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const saveLockRef = useRef(false); // khóa đồng bộ trước khi React kịp render disabled
   const [applied, setApplied] = useState(''); const baseline = useRef<AssignDraft | null>(null);
   const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
   useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, drivers: draft.restored.drivers ?? [draft.restored.d1, draft.restored.d2].filter((x): x is string => !!x), px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
@@ -873,7 +894,8 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const pxItems = staffItems(helpers.filter((s) => !f.drivers.includes(s.id) || s.id === f.px), f.px).map((it) => f.drivers.includes(it.id) ? { ...it, disabled: it.id !== f.px || locked, hint: 'Đã chọn làm lái xe' } : it);
 
   async function save(withReason: boolean) {
-    if (busy) return;   // chặn bấm kép / bấm nhanh lặp request
+    if (saveLockRef.current || busy) return; // chặn bấm kép ngay trong cùng một lượt event
+    saveLockRef.current = true;
     setBusy(true);
     const tSend = performance.now();
     try {
@@ -903,6 +925,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
       toast('error', /trips_vehicle_no_overlap|trip_crew_no_overlap/.test(msg) ? 'Xe hoặc nhân sự vừa được xếp chuyến khác, tải lại để xem' : msg);
       refreshTrips(500);  // có lỗi: kéo dữ liệu mới nhất về để form không hiển thị sai trạng thái
     } finally {
+      saveLockRef.current = false;
       setBusy(false);
     }
   }

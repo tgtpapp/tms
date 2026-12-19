@@ -499,3 +499,50 @@ Mục tiêu: Super Admin quản lý tập trung ba mức dịch vụ dành cho T
 7. Kiểm tra Chủ nhà xe chỉ xem thuê bao của Tenant mình; Super Admin không thể đọc dữ liệu nghiệp vụ Tenant.
 8. Kiểm tra giao diện desktop, tablet và mobile; toàn bộ nhãn, trạng thái và thông báo hướng người dùng bằng tiếng Việt.
 9. Việc ghi quy định này vào CLAUDE.md **không đồng nghĩa** phân hệ quản lý gói, cơ chế thu phí, thanh toán hoặc khóa quyền đã được lập trình/triển khai. Chỉ nghiệm thu khi có bằng chứng frontend, backend, database, kiểm thử quyền và vận hành thực tế.
+
+## 26. HOÀN THIỆN SUPER ADMIN TMS — TÁC ĐỘNG NỀN TẢNG (BẮT BUỘC)
+
+Mục 26 bổ sung quy định cho việc hoàn thiện Super Admin TMS theo PR #414 (branch `feat/super-admin-standalone-portal`). Không xóa/thay thế nội dung mục 21–25; chỉ bổ sung các cơ chế mới bên dưới.
+
+### 26.1. Cách ly API Key theo Tenant
+- `platform_provider_secrets` có `tenant_id` (NULL = scope nền tảng) và PK thay thế; unique `(provider_id, tenant_id)`.
+- Một provider có thể có nhiều key cho nhiều tenant; tenant không dùng chung secret với tenant khác hoặc nền tảng.
+- Khóa gốc chỉ lưu Supabase Vault (`vault.create_secret`); bảng chỉ lưu metadata + dạng che. Frontend không nhận plaintext.
+- RPC `platform_provider_secret_set/status/revoke` tách biệt scope `platform` và `tenant`; audit `provider_secret_set`.
+- Kiểm thử: 2 tenant key khác, tenant A không đọc/sử dụng key tenant B, thay/thu hồi/kiểm tra sai key bị chặn.
+
+### 26.2. OTP Chủ nhà xe
+- Phone là định danh: unique `(tenant_id, phone)`; số đã dùng ở tenant khác bị chặn.
+- OTP 6 số, hạn 10 phút, tối đa 5 lần thử, chống gửi lặp (60s), chỉ lưu băm SHA-256, không log/lộ OTP.
+- Chủ phải xác thực OTP trước khi được gán vai trò owner; Super Admin chỉ mời + chuyển tiếp (`manual_relay`) — không cấp owner trước xác minh.
+- Sai mã ghi đếm phản đối (commit ngay để persist) + audit; vượt giới hạn khóa lời mời.
+
+### 26.3. ON/OFF nhà xe (backend enforcement)
+- Công tắc riêng mỗi tenant: `set_tenant_status` (active/suspended/pending), OFF bắt buộc lý do + audit.
+- `app.tenant_is_active`: hoạt động = status active VÀ gói trong hạn. Ba trạng thái độc lập: hoạt động / gói / provider AI.
+- OFF chặn đăng nhập mới (`tenant_login_allowed` + audit `tenant_login_blocked`) và chặn request backend (RLS `app_users_select` thêm điều kiện tenant active).
+- Không xóa/cắt ngang dữ liệu hoặc giao dịch; phiên đang tồn tại bị chặn ở tầng request.
+
+### 26.4. Provider AI và OpenRouter
+- OpenRouter là provider bổ sung (OFF mặc định); Gemini/Groq/Cloudflare AI/Mistral tiếp tục hoạt động; tất cả vào AI Orchestrator chung.
+- Key riêng từng tenant (scope `tenant`), bật/tắt provider, model được phép, trạng thái kết nối, kiểm tra/thay/thu hồi, fallback.
+- OpenRouter sync model qua API chính thức; **chỉ dùng model có giá input/output = 0**; ưu tiên `openrouter/free`/`:free`; không xác minh được giá thì không dùng; không nạp tiền, không chuyển trả phí.
+
+### 26.5. Gemini trong Super Admin và Xoay vòng model
+- Gemini key riêng từng tenant, model được phép, ON/OFF, hạn mức, fallback, kiểm tra; không dùng chung key giữa tenant.
+- `app.gemini_rotation_config` lưu model miễn phí theo thứ tự ưu tiên (loại trừ Neon/Carbon trả phí); model ID phải xác minh trước khi đưa vào.
+- Quota/rate-limit → tự thử model miễn phí tiếp theo; không chuyển trả phí, không retry vô hạn; circuit breaker + backoff; mọi provider mất trả trạng thái rõ (`all_unavailable`).
+
+### 26.6. AI Orchestrator, AI Command Center, AI Workforce
+- **AI Orchestrator** (`_shared/ai_orchestrator.ts`): trung tâm dispatch đa provider theo năng lực/cấu hình tenant/trạng thái/hạn mức/giá/fallback; không dùng provider tenant chưa cho phép; timeout/retry giới hạn/circuit breaker.
+- **AI Command Center** (`SuperAdminAiCenter`): hiển thị chính xác model thực tế đang chạy + trạng thái fallback; kỹ thuật chi tiết riêng có phân quyền. `app.ai_model_logs` ghi metadata mỗi lần gọi (không lưu prompt/response).
+- **AI Workforce**: danh sách AI, vai trò/nhiệm vụ, quyền, provider/model, trạng thái hoạt động/học tài liệu/học quy trình; pipeline trạng thái rõ (Chưa học/Đang xử lý/Đã học/Lỗi); không tuyên bố đã học nếu chưa thành công.
+
+### 26.7. Bảo mật, ranh giới và kiểm thử
+- RBAC backend + RLS; audit không sửa/xóa; Super Admin tuyệt đối không xem dữ liệu nghiệp vụ (hành khách/vé/lịch chạy/doanh thu/tài xế/lương/công nợ/nhập data/giả danh).
+- Việt hóa toàn bộ Super Admin; không Việt hóa sai tên model/provider/giao thức; responsive desktop/tablet/mobile.
+- Kiểm thử 29 tình huống (pgTAP 107–108 + e2e): tạo tenant, OTP hợp lệ/sai/hết hạn, không nhận owner trước xác minh, ON/OFF, đăng nhập/API khi OFF, 2 tenant key khác, tenant A không access key tenant B, thay/thu hồi/kiểm tra sai key, provider OFF/lỗi, Gemini quota, chuyển model miễn phí tiếp theo, tất cả quota hết, OpenRouter chỉ giá 0, không fallback trả phí, provider khác vẫn hoạt động khi OpenRouter lỗi, model hiển thị đúng, không có quyền không gọi RPC Super Admin, audit đúng, gói hết hạn, giới hạn tính năng backend, responsive.
+- Không deploy Production, không xóa/hỏng chức năng đang hoạt động, không fake data/mock, không dùng Gemini viết/sửa/review code, không phát sinh chi phí.
+
+### 26.8. Nghiệm thu
+- Việc ghi quy định này vào CLAUDE.md **không đồng nghĩa** các cơ chế đã được lập trình/triển khai. Chỉ nghiệm thu khi có bằng chứng frontend, backend, database/RPC, phân quyền, kiểm thử chạy được và báo cáo theo bảng 14 hàng mục (Tenant isolation, API Key Vault, Owner OTP, Tenant ON/OFF, Subscription, OpenRouter, Gemini rotation, AI Orchestrator, AI Command Center, RLS/RBAC, Audit, Vietnamese UI, Responsive, CI & database tests, Cloudflare Preview). **Không dùng từ "hoàn thành" nếu chưa có code chạy được.**

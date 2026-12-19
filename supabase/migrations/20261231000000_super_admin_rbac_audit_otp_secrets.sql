@@ -266,7 +266,7 @@ begin
   end if;
 
   -- OTP 6 số ngẫu nhiên; chỉ lưu băm SHA-256 kèm id lời mời (salt), hạn 10 phút.
-  v_otp := lpad((((('x' || encode(extensions.gen_random_bytes(8), 'hex'))::bit(64)::bigint) % 1000000))::text, 6, '0');
+  v_otp := lpad((abs((('x' || encode(extensions.gen_random_bytes(8), 'hex'))::bit(64)::bigint) % 1000000))::text, 6, '0');
   insert into app.platform_owner_invites (tenant_id, phone, otp_hash, otp_expires_at, otp_attempts,
                                           last_sent_at, created_by)
   values (p_tenant_id, v_phone,

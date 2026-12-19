@@ -246,8 +246,11 @@ select throws_ok(
 select lives_ok(
   $$ select public.platform_provider_secret_set('00000000-0000-0000-0000-0000000000f2', 'AIzaABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgh', 'platform') $$,
   'Lưu được Gemini key vào Vault');
+reset role;
 select is((select is_active from app.infrastructure_providers where id = '00000000-0000-0000-0000-0000000000f2'),
           false, 'Thêm key KHÔNG tự bật provider (Mục 23.3)');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 create temporary table test_secret_status (j jsonb);
 grant insert, select on test_secret_status to authenticated;
 select lives_ok($$
@@ -258,6 +261,7 @@ select is(((select j from test_secret_status)->>'has_key'), 'true', 'Key đã l�
 select is(((select j from test_secret_status)->>'masked'), '••••efgh', 'Chỉ trả dạng che (4 ký tự cuối)');
 select ok(((select j from test_secret_status)::text not like '%AIza%'),
   'Trạng thái không chứa plaintext key');
+reset role;
 select ok(exists (
   select 1 from vault.secrets
   where name = 'tms-platform-00000000-0000-0000-0000-0000000000f2'
@@ -266,17 +270,19 @@ select ok(not exists (
   select 1 from app.platform_audit_logs
   where action = 'provider_secret_set' and detail::text like '%AIza%'
 ), 'Audit không lưu key gốc');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select lives_ok(
   $$ select public.platform_provider_secret_record_test('00000000-0000-0000-0000-0000000000f2', 'ok', 'GET models 200 (12 ms)') $$,
   'Ghi kết quả kiểm tra kết nối');
 select lives_ok(
   $$ select public.platform_provider_secret_revoke('00000000-0000-0000-0000-0000000000f2') $$,
   'Thu hồi key');
+reset role;
 select ok(not exists (
   select 1 from vault.secrets
   where name = 'tms-platform-00000000-0000-0000-0000-0000000000f2'
 ), 'Thu hồi xóa secret trong Vault');
-reset role;
 
 -- Service nội bộ đọc được plaintext (đường runtime), tài khoản thường thì không.
 set local role service_role;

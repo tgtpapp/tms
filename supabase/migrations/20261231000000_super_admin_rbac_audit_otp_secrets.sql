@@ -388,6 +388,9 @@ begin
     update app.platform_owner_invites
     set otp_attempts = otp_attempts + 1
     where id = v_invite.id;
+    -- Commit ngay: nếu transaction cha rollback, số lần thử sẽ bị mất
+    -- và quy tắc "quá 5 lần sai" không còn tác dụng (vì raise sẽ rollback update).
+    commit;
     perform app.platform_audit('owner_claim_failed', 'platform_owner_invites', v_invite.id::text,
       jsonb_build_object('attempts', v_invite.otp_attempts + 1));
     raise exception 'Mã xác minh không đúng' using errcode = '42501';

@@ -23,3 +23,11 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 ## Agent acknowledgement
 
 At the start of each task, state that `AGENTS.md` and the applicable `CLAUDE.md` rules were read. If the tool cannot access either file, stop and ask for the instructions rather than proceeding from assumptions.
+
+## Module and engineering memory references
+
+- Read `docs/MODULE-REGISTRY.md` when assigning, locating, or changing a module. Treat GitHub as the live source of truth for branch and PR status; registry status is an index that must be refreshed when work changes.
+- Search `docs/engineering/EVOLUTION-MEMORY.md` for relevant module, error, tool, or workflow lessons. Use only relevant entries and distinguish confirmed causes from hypotheses.
+- Before publishing, inspect `git status --short` and the complete diff. Remove generated files (including Python bytecode/cache) unless required by the task. Do not weaken repository automation protections to make a publish pass.
+- Use non-interactive commands in agent runners, bounded timeouts, and explicit defaults. Avoid commands that wait for terminal input or dump unbounded output.
+- When a failure or meaningful new technique yields a reusable lesson, update Evolution Memory using its template. Keep it repository-only; never place tenant or user memory in this file.

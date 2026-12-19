@@ -2,6 +2,8 @@
 
 Ứng dụng Desktop (Electron) chạy trên máy văn phòng Windows. Ứng dụng khởi động Local Agent và một Chromium đi kèm (Playwright) để mở **Điều hành xe VeXeRe**, chọn ngày, xác minh ngày và đọc lịch. Giai đoạn 1 **chỉ đọc**; không ghi vào lịch TMS.
 
+> **Bằng chứng CI (commit `220a4a1`):** workflow `TMS Browser – Windows build` (run 50467225935) **thành công** trên windows-latest: typecheck, test DOM với Chromium, đóng gói NSIS, artifact `TMS-Browser-Setup` (~260 MB). Artifact chưa được chạy trên máy Windows thật.
+>
 > **Trạng thái kiểm chứng:** xem mục 7. Bộ cài Windows được build trên GitHub Actions (xem `.github/workflows/tms-browser-windows.yml`). Chưa có người kiểm thử trên máy Windows văn phòng với tài khoản VeXeRe thật. Các bộ chọn DOM chưa được xác nhận trên VeXeRe thật.
 
 Tiện ích Chrome `extension/vexere-tab-reader` và luồng `doc_lich_tab` / `lam_moi_tab` **không bị thay đổi**. Đây là đường song song, dự phòng.
@@ -90,6 +92,7 @@ Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
 - Đơn vị: bảo mật và token phiên, cổng chấp thuận, cấu hình, ngày, ánh xạ cột, snapshot, nhật ký, tìm Chromium đi kèm, agent (luồng đầy đủ, từ chối, cách ly tenant, khởi động lại khi trình duyệt đóng, hàng đợi, HTTP, PNA, cổng bị chiếm).
 - DOM (12 test, Chromium thật): chọn 19/12/2026, chuyển tháng, không có bộ chọn, ngày sai, dữ liệu chậm, thiếu bảng, đổi cột, trùng chuyến, phiên hết hạn, chưa mở VeXeRe, nhà xe khác, ngày không có chuyến. **Đây là trang mô phỏng, không phải VeXeRe thật.**
 - Giao diện: đã chụp ảnh kiểm tra bố cục trên Chromium với API giả lập.
+- CI Windows: test (56/56) và đóng gói NSIS đều xanh trên windows-latest. Lần chạy đầu thất bại do lỗi thật trên Windows (đường dẫn `file://` trong script build), đã sửa.
 
 **Không thể chạy trong sandbox:** Electron (binary tải từ GitHub Releases, bị chặn), electron-builder/NSIS, Windows, Chrome Windows, VeXeRe thật.
 

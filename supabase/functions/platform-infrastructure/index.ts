@@ -1,9 +1,11 @@
 // Super Admin infrastructure API.
 // Uses narrow public RPC bridges; never exposes the internal app schema or reads raw credentials.
+// Kiểm tra API Key đọc khóa từ Supabase Vault qua RPC service-only; không ghi khóa vào log/response.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -100,6 +102,89 @@ async function handle(req: Request): Promise<Response> {
       });
       if (error) return json(400, { error: error.message });
       return json(200, { ok: true });
+    }
+
+    case 'test_provider_key': {
+      // Kiểm tra kết nối API Key lưu trong Vault bằng lời gọi KHÔNG tính phí (liệt kê model / HEAD endpoint).
+      const providerId = typeof body.provider_id === 'string' ? body.provider_id : '';
+      if (!providerId) return json(400, { error: 'Thiếu provider_id' });
+      if (!SERVICE_KEY) return json(500, { error: 'Máy chủ chưa cấu hình quyền đọc secret' });
+
+      const { data: providerRows, error: providerError } = await userClient.rpc(
+        'platform_infrastructure_get_provider',
+        { p_provider_id: providerId },
+      );
+      if (providerError) return json(400, { error: providerError.message });
+      const provider = Array.isArray(providerRows) ? providerRows[0] : providerRows;
+      if (!provider) return json(404, { error: 'Không tìm thấy nhà cung cấp' });
+      // Mục 23.3: provider đang OFF thì backend không thực hiện request mới.
+      if (!provider.is_active) {
+        return json(400, { error: 'Nhà cung cấp đang OFF. Bật nhà cung cấp trước khi kiểm tra key.' });
+      }
+
+      const serviceClient = createClient(SUPABASE_URL, SERVICE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: apiKey, error: secretError } = await serviceClient.rpc('svc_platform_provider_secret', {
+        p_provider_id: providerId,
+      });
+      if (secretError) return json(500, { error: 'Không đọc được secret từ Vault.' });
+      if (!apiKey) return json(400, { error: 'Provider chưa có API Key. Hãy lưu key trước.' });
+
+      const started = Date.now();
+      let status: 'ok' | 'degraded' | 'down' = 'down';
+      let message = '';
+      try {
+        const adapter = String(provider.adapter_type ?? '').toLowerCase();
+        if (adapter === 'gemini' || adapter === 'google') {
+          // Liệt kê model là lời gọi miễn phí — không tạo nội dung, không phát sinh chi phí.
+          const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+            headers: { 'x-goog-api-key': apiKey },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const latency = Date.now() - started;
+          if (response.ok) { status = 'ok'; message = `Khóa hợp lệ — đọc được danh sách model (${latency} ms)`; }
+          else if (response.status === 401 || response.status === 400) { status = 'down'; message = 'Khóa không hợp lệ hoặc sai định dạng'; }
+          else if (response.status === 403) { status = 'down'; message = 'Khóa không có quyền hoặc chưa bật API tương ứng'; }
+          else if (response.status === 429) { status = 'degraded'; message = 'Khóa hợp lệ nhưng đang hết hạn mức (quota)'; }
+          else { status = 'down'; message = `Nhà cung cấp trả lỗi ${response.status}`; }
+        } else {
+          // Adapter khác: kiểm tra HEAD tới endpoint công khai của provider (nếu có cấu hình).
+          if (!isPublicHttpsEndpoint(provider.endpoint)) {
+            return json(400, { error: 'Provider này chưa cấu hình endpoint HTTPS công khai để kiểm tra tự động.' });
+          }
+          const response = await fetch(provider.endpoint, {
+            method: 'HEAD',
+            redirect: 'manual',
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const latency = Date.now() - started;
+          if (response.ok) { status = 'ok'; message = `Kết nối OK (${latency} ms)`; }
+          else if (response.status === 401 || response.status === 403) { status = 'down'; message = 'Khóa bị từ chối bởi nhà cung cấp'; }
+          else if (response.status === 429) { status = 'degraded'; message = 'Đang hết hạn mức (quota)'; }
+          else { status = 'down'; message = `Không kết nối được (${response.status})`; }
+        }
+      } catch (cause) {
+        status = 'down';
+        message = cause instanceof Error ? cause.message : String(cause);
+      }
+
+      const { error: saveError } = await userClient.rpc('platform_provider_secret_record_test', {
+        p_provider_id: providerId,
+        p_status: status,
+        p_message: message,
+      });
+      if (saveError) return json(500, { error: saveError.message });
+      const { data: secretStatus } = await userClient.rpc('platform_provider_secret_status', {
+        p_provider_id: providerId,
+      });
+      return json(200, {
+        status,
+        latency_ms: Date.now() - started,
+        message,
+        masked: (secretStatus as { masked?: string } | null)?.masked ?? '••••',
+      });
     }
 
     case 'check_health': {

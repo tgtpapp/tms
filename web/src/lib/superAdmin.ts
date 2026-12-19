@@ -123,4 +123,85 @@ export async function createTenantOwner({
   });
 }
 
+
+/* ===== OTP mời Chủ nhà xe (Mục 22.1) ===== */
+
+export interface OwnerInviteRow {
+  id: string;
+  phone_masked: string;
+  status: 'pending' | 'verified' | 'revoked';
+  otp_attempts: number;
+  last_sent_at: string | null;
+  created_at: string;
+  verified_at: string | null;
+}
+
+export interface OwnerInviteResult {
+  invite_id: string;
+  otp_once: string;
+  expires_in_minutes: number;
+  delivery: 'manual_relay';
+}
+
+/** Mời một số điện thoại làm Chủ nhà xe; trả về mã OTP hiển thị đúng một lần (chuyển tiếp qua kênh liên hệ). */
+export async function inviteOwner(tenantId: string, phone: string): Promise<OwnerInviteResult> {
+  return rpc<OwnerInviteResult>('platform_invite_owner', { p_tenant_id: tenantId, p_phone: phone });
+}
+
+/** Danh sách lời mời của một nhà xe (số điện thoại dạng che). */
+export async function ownerInviteStatus(tenantId: string): Promise<OwnerInviteRow[]> {
+  return rpc<OwnerInviteRow[]>('platform_invite_status', { p_tenant_id: tenantId });
+}
+
+export async function revokeOwnerInvite(inviteId: string): Promise<void> {
+  await rpc<void>('platform_invite_revoke', { p_invite_id: inviteId });
+}
+
+/** Người được mời tự xác minh OTP để nhận vai trò Chủ nhà xe (gọi từ màn đăng nhập ứng dụng). */
+export async function claimOwner(input: { tenantCode: string; phone: string; otp: string; fullName: string }):
+Promise<{ tenant_id: string; tenant_name: string }> {
+  return rpc<{ tenant_id: string; tenant_name: string }>('platform_claim_owner', {
+    p_tenant_code: input.tenantCode,
+    p_phone: input.phone,
+    p_otp: input.otp,
+    p_full_name: input.fullName,
+  });
+}
+
+/* ===== API Key nền tảng trong Vault (Mục 23) ===== */
+
+export interface ProviderSecretStatus {
+  has_key: boolean;
+  status?: 'active' | 'revoked';
+  scope?: 'platform' | 'tenant';
+  masked?: string;
+  updated_at?: string | null;
+  secret_in_vault?: boolean;
+  last_tested_at?: string | null;
+  last_test_status?: 'ok' | 'degraded' | 'down' | null;
+  last_test_message?: string | null;
+}
+
+/** Lưu API Key vào Vault; chỉ trả trạng thái dạng che, không trả key. */
+export async function setProviderSecret(providerId: string, apiKey: string,
+                                        scope: 'platform' | 'tenant' = 'platform'):
+Promise<{ ok: boolean; masked: string; provider_active: boolean }> {
+  return rpc<{ ok: boolean; masked: string; provider_active: boolean }>('platform_provider_secret_set', {
+    p_provider_id: providerId, p_api_key: apiKey, p_scope: scope,
+  });
+}
+
+export async function providerSecretStatus(providerId: string): Promise<ProviderSecretStatus> {
+  return rpc<ProviderSecretStatus>('platform_provider_secret_status', { p_provider_id: providerId });
+}
+
+export async function revokeProviderSecret(providerId: string): Promise<void> {
+  await rpc<void>('platform_provider_secret_revoke', { p_provider_id: providerId });
+}
+
+/** Kiểm tra kết nối bằng lời gọi miễn phí (liệt kê model / HEAD endpoint) qua Edge Function. */
+export async function testProviderKey(providerId: string): Promise<InfraHealthResult & { masked?: string }> {
+  return invokeInfra<InfraHealthResult & { masked?: string }>({ action: 'test_provider_key', provider_id: providerId });
+}
+
 export { errMsg };

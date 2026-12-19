@@ -6,7 +6,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MIN_PASSWORD, PHONE_RE, weakPassword } from '../lib/login';
 import { rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
-import { createTenantOwner, errMsg, type TenantRow } from '../lib/superAdmin';
+import {
+  createTenantOwner, inviteOwner, ownerInviteStatus, revokeOwnerInvite,
+  errMsg, type OwnerInviteRow, type TenantRow,
+} from '../lib/superAdmin';
 
 function badge(status: string) {
   const map: Record<string, string> = {
@@ -25,6 +28,15 @@ export function SuperAdminTenants() {
   const [openCreate, setOpenCreate] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState<string | null>(null);
   const [ownerForm, setOwnerForm] = useState({ name: '', phone: '', password: '' });
+  // Mời Chủ nhà xe qua OTP (Mục 22.1): Super Admin chỉ mời và chuyển tiếp mã; chủ tự xác minh mới nhận quyền.
+  const [otpFor, setOtpFor] = useState<{ id: string; name: string } | null>(null);
+  const [invites, setInvites] = useState<OwnerInviteRow[]>([]);
+  const [otpPhone, setOtpPhone] = useState('');
+  const [otpOnce, setOtpOnce] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
+  // Tạm ngưng nhà xe bắt buộc ghi lý do (Mục 24).
+  const [reasonFor, setReasonFor] = useState<{ id: string; name: string; next: 'suspended' | 'pending' } | null>(null);
+  const [statusReason, setStatusReason] = useState('');
 
   const load = useCallback(async () => {
     try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
@@ -59,15 +71,81 @@ export function SuperAdminTenants() {
 
   async function toggleStatus(t: TenantRow) {
     const next = t.status === 'active' ? 'suspended' : 'active';
+    if (next !== 'active') {
+      setReasonFor({ id: t.id, name: t.name, next });
+      setStatusReason('');
+      return;
+    }
     setBusy(true);
     try {
       await rpc<void>('set_tenant_status', { p_tenant_id: t.id, p_status: next });
-      toast('ok', `Đã ${next === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe ${t.name}`);
+      toast('ok', `Đã kích hoạt nhà xe ${t.name}`);
       await load();
     } catch (e) {
       toast('error', errMsg(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function submitStatusWithReason(e: FormEvent) {
+    e.preventDefault();
+    if (!reasonFor) return;
+    if (statusReason.trim().length < 5) return toast('error', 'Vui lòng ghi rõ lý do (tối thiểu 5 ký tự)');
+    setBusy(true);
+    try {
+      await rpc<void>('set_tenant_status', { p_tenant_id: reasonFor.id, p_status: reasonFor.next, p_reason: statusReason.trim() });
+      toast('ok', `Đã cập nhật trạng thái nhà xe ${reasonFor.name}`);
+      setReasonFor(null);
+      setStatusReason('');
+      await load();
+    } catch (e2) {
+      toast('error', errMsg(e2));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openOtp(t: TenantRow) {
+    setOtpFor({ id: t.id, name: t.name });
+    setOtpPhone('');
+    setOtpOnce(null);
+    setOtpBusy(true);
+    try {
+      setInvites(await ownerInviteStatus(t.id));
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function sendOtpInvite(e: FormEvent) {
+    e.preventDefault();
+    if (!otpFor) return;
+    if (!PHONE_RE.test(otpPhone.replace(/\s+/g, ''))) return toast('error', 'Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
+    setOtpBusy(true);
+    try {
+      const res = await inviteOwner(otpFor.id, otpPhone.replace(/\s+/g, ''));
+      setOtpOnce(res.otp_once);
+      setInvites(await ownerInviteStatus(otpFor.id));
+    } catch (e2) {
+      toast('error', errMsg(e2));
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function revokeInvite(id: string) {
+    if (!otpFor) return;
+    setOtpBusy(true);
+    try {
+      await revokeOwnerInvite(id);
+      setInvites(await ownerInviteStatus(otpFor.id));
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setOtpBusy(false);
     }
   }
 
@@ -122,9 +200,15 @@ export function SuperAdminTenants() {
                   {t.status === 'active' ? 'Tạm ngưng' : 'Kích hoạt'}
                 </button>
                 {!t.has_owner && (
-                  <button className="btn small link" onClick={() => setOwnerOpen(t.id)}>
-                    Tạo Chủ nhà xe
-                  </button>
+                  <>
+                    <button className="btn small link" onClick={() => void openOtp(t)}
+                            title="Mời chủ nhà xe qua mã OTP — chủ nhà xe tự xác minh mới nhận quyền">
+                      Mời chủ qua OTP
+                    </button>
+                    <button className="btn small link" onClick={() => setOwnerOpen(t.id)}>
+                      Tạo Chủ nhà xe
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -154,6 +238,63 @@ export function SuperAdminTenants() {
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
+        </form>
+      )}
+      {otpFor && (
+        <div className="form">
+          <h3>Mời Chủ nhà xe qua OTP · {otpFor.name}</h3>
+          {otpOnce ? (
+            <div className="form">
+              <p>Mã xác minh cho chủ nhà xe (hiển thị <b>một lần</b>, hết hạn sau 10 phút):</p>
+              <p style={{ fontSize: '1.4rem', letterSpacing: 4 }}><b>{otpOnce}</b></p>
+              <p className="muted small">Chuyển mã cho người được mời qua kênh liên hệ. Người đó đăng nhập ứng dụng TMS bằng tài khoản cá nhân và nhập mã để nhận quyền Chủ nhà xe. Hệ thống không lưu mã gốc và không tự gán quyền thay người được mời.</p>
+            </div>
+          ) : (
+            <form className="form" onSubmit={sendOtpInvite}>
+              <label>
+                Số điện thoại người được chỉ định làm Chủ nhà xe
+                <input value={otpPhone} onChange={(e) => setOtpPhone(e.target.value)} inputMode="tel" required />
+              </label>
+              <button className="btn primary" disabled={otpBusy}>{otpBusy ? 'Đang tạo lời mời…' : 'Tạo lời mời + mã OTP'}</button>
+            </form>
+          )}
+          {invites.length > 0 && (
+            <ul className="list">
+              {invites.map((iv) => (
+                <li key={iv.id} className="item">
+                  <div className="item-head">
+                    <div>
+                      <b>{iv.phone_masked}</b>{' '}
+                      <span className={`badge ${iv.status === 'verified' ? 'ok' : iv.status === 'pending' ? 'warn' : 'muted'}`}>
+                        {iv.status === 'pending' ? 'Chờ xác minh' : iv.status === 'verified' ? 'Đã xác minh' : 'Đã thu hồi'}
+                      </span>
+                      {iv.status === 'pending' && <span className="muted small"> · số lần thử sai: {iv.otp_attempts}</span>}
+                    </div>
+                    <div className="actions actions-sm">
+                      {iv.status === 'pending' && (
+                        <button className="btn small link" disabled={otpBusy} onClick={() => void revokeInvite(iv.id)}>Thu hồi</button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="btn link" onClick={() => setOtpFor(null)}>Đóng</button>
+        </div>
+      )}
+      {reasonFor && (
+        <form className="form" onSubmit={submitStatusWithReason}>
+          <h3>{reasonFor.next === 'suspended' ? 'Tạm ngưng nhà xe' : 'Chuyển sang chờ kích hoạt'} · {reasonFor.name}</h3>
+          <label>
+            Lý do (bắt buộc, ghi vào nhật ký nền tảng)
+            <textarea value={statusReason} onChange={(e) => setStatusReason(e.target.value)} rows={2} required />
+          </label>
+          <p className="muted small">Nhà xe bị tạm ngưng sẽ bị chặn đăng nhập và request nghiệp vụ mới; dữ liệu không bị xóa.</p>
+          <div className="actions actions-sm">
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Xác nhận'}</button>
+            <button className="btn" type="button" onClick={() => setReasonFor(null)}>Hủy</button>
+          </div>
         </form>
       )}
       {ownerOpen && (

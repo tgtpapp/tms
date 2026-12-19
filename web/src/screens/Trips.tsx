@@ -36,7 +36,7 @@ interface Trip {
 }
 interface Crew { trip_id: string; role: string; staff_id: string; active: boolean }
 interface Vehicle { id: string; plate: string; vehicle_type_id: string; is_active: boolean }
-interface Staff { id: string; full_name: string; position: 'lai_xe' | 'phu_xe' | 'nhan_vien'; is_active: boolean; user_id: string | null }
+interface Staff { id: string; full_name: string; position: 'lai_xe' | 'phu_xe' | 'nhan_vien'; job_title: string | null; is_active: boolean; user_id: string | null }
 interface License { staff_id: string; vehicle_type_id: string; license_class: string | null; ok: boolean; reason: string | null }
 interface VType { id: string; name: string; reg_seats: number; reg_berths: number; is_active: boolean }
 interface Order { trip_id: string; order_no: string; valid_from: string; valid_to: string; issued_at: string }
@@ -78,7 +78,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       supabase.from('stops').select('id, name'),
       supabase.from('schedules').select('id, route_id, direction, depart_time, days_of_week, valid_from, valid_to, is_active, note, vehicle_type_id, registered_time, trip_no, day_rule, business_type').order('depart_time'),
       supabase.from('vehicles').select('id, plate, vehicle_type_id, is_active').order('plate'),
-      supabase.from('staff_members').select('id, full_name, position, is_active, user_id').order('full_name'),
+      supabase.from('staff_members').select('id, full_name, position, job_title, is_active, user_id').order('full_name'),
       supabase.rpc('license_matrix'),
       supabase.from('vehicle_types').select('id, name, reg_seats, reg_berths, is_active').order('name'),
     ]);
@@ -841,7 +841,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
   const drivers = staff.filter((s) => s.position === 'lai_xe' && (s.is_active || f.drivers.includes(s.id)));
-  const helpers = staff.filter((s) => s.is_active || s.id === f.px);
+  const helpers = staff.filter((s) => (s.position === 'phu_xe' || /phu\\s+xe/i.test((s.job_title ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''))) && (s.is_active || s.id === f.px));
   const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
   const availability = useMemo(() => {
     const byVehicle = new Map<string, Trip>();
@@ -959,7 +959,8 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
         <label>Phụ xe
           <InlinePick label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked}
             onPick={(id) => { setF({ ...f, px: id }); setWarnings(null); }}
-            placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên nhân viên" clearLabel="Không có" />
+            placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên phụ xe" clearLabel="Không có" />
+          {helpers.length === 0 && <small className="muted">Chưa có nhân viên được phân chức vụ Phụ xe trong bảng Nhân viên.</small>}
         </label>
       </div>
       {warnings && (

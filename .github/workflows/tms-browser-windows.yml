@@ -57,6 +57,8 @@ jobs:
           path: test-output.txt
           if-no-files-found: warn
           retention-days: 14
+      - name: Loại bỏ browser phụ không dùng khi chạy ứng dụng
+        run: node scripts/prune-browsers.mjs
       - name: Đóng gói bộ cài NSIS
         run: npm run icons && npm run build && npx electron-builder --win nsis --x64 --publish never
       - uses: actions/upload-artifact@v4

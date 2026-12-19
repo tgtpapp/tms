@@ -183,8 +183,14 @@ async function markAlive(s, error = null) {
 const NHUONG_MS = 15_000;
 
 async function nextCommand(s) {
+  // Máy chưa bật AI đọc chỉ được nhận hai loại lệnh cũ; tránh chiếm lệnh AI
+  // rồi đánh dấu lỗi trước khi một máy đã bật AI có cơ hội xử lý.
+  const aiEnabled = (await chrome.storage.local.get('aiReadEnabled')).aiReadEnabled === true;
+  const allowedKinds = aiEnabled
+    ? 'doc_lich_tab,lam_moi_tab,ai_read_vexere'
+    : 'doc_lich_tab,lam_moi_tab';
   const rows = await parse(await fetch(
-    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&kind=in.(doc_lich_tab,lam_moi_tab,ai_read_vexere)&status=eq.cho&order=created_at.asc&limit=1`,
+    `${CONFIG.url}/rest/v1/extension_commands?select=id,kind,hint,created_at&kind=in.(${allowedKinds})&status=eq.cho&order=created_at.asc&limit=1`,
     { headers: { ...KEY_HDR, Authorization: `Bearer ${s.access_token}` } },
   ));
   const cmd = rows?.[0];

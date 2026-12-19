@@ -560,7 +560,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
 
       {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
       <div className="dh-actions">
-        {canEdit && !extra && day >= today() && (
+        {canEdit && !extra && (
           <button type="button" className="btn small primary" onClick={() => { setExtraApplied(''); setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' }); }}>
             + Chuyến tăng cường
           </button>
@@ -620,7 +620,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     <b>{name}</b>
                     <small>{nOpen} chuyến · {nOk} đủ xe + lái{nOpen - nOk ? ` · ${nOpen - nOk} chưa xếp` : ''}{nHuy ? ` · ${nHuy} hủy` : ''}</small>
                   </div>
-                  {canEdit && day >= today() && r && (
+                  {canEdit && r && (
                     <button type="button" className="btn small" aria-label={`Tăng cường ${name}`}
                       onClick={() => { setExtraApplied(''); setExtra({ route_id: r.id, direction: d, time: '', note: '' }); document.getElementById('dh-extra')?.scrollIntoView({ block: 'center' }); }}>Tăng cường +</button>
                   )}
@@ -630,8 +630,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const i = tripInfo(t);
                     const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
                     const label = `${hhmm(t.depart_at)} ${name}`;
-                    // chạm để mở popup thao tác: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại)
-                    const tap = canEdit && (t.status === 'mo' || (i.huy && day >= today()));
+                    // Chạm để mở popup thao tác: chuyến đã hủy vẫn bấm được ở mọi ngày để khôi phục.
+                    const tap = canEdit && (t.status === 'mo' || i.huy);
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
                               aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
@@ -688,9 +688,8 @@ function Reopen({ tripId, refresh, onDone }: { tripId: string; refresh: (delayMs
  *    không rò rỉ giữa các lần mở / đóng hay giữa các chuyến.
  */
 function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: number; onClose: () => void }) {
-  const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canCancel, day, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
+  const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canCancel, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
-  const assignOpen = true;
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   const label = `${hhmm(t.depart_at)} ${dirName(routes.find((r) => r.id === t.route_id), t.direction)}`;
   const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
@@ -699,6 +698,8 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
   const order = orders.find((o) => o.trip_id === t.id);
   // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
   const xuatBen = !!t.departed_at;
+  const editLocked = xuatBen && !t.edit_unlocked_at;
+  const canAssign = t.status === 'mo' && canEdit && !editLocked;
   const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
   // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
   async function cancelTrip() {
@@ -730,13 +731,14 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
     }
   }
   return (
-    <Modal title={label} solid cls="trip-pop trip-pop-assigning" onClose={onClose}>
-      <div className={`trip-detail-layout${assignOpen ? ' is-assigning' : ''}`}>
+    <Modal title={label} solid cls={canAssign ? 'trip-pop trip-pop-assigning' : 'trip-pop'} onClose={onClose}>
+      <div className={`trip-detail-layout${canAssign ? ' is-assigning' : ''}`}>
         <section className="trip-detail-summary" aria-label="Thông tin chuyến">
           <div className="trip-detail-overview">
             {/* Tối giản popup: chỉ giữ thông tin xe (biển số, tên lái xe) — mọi cảnh báo/văn bản phụ đã dọn */}
             <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {(() => { const names = mine.filter((c) => c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = mine.find((c) => c.role === 'phu_xe'); return `${names.length ? `Lái: ${names.join(', ')}` : 'Chưa xếp lái'}${px ? ` · Phụ xe: ${person(px.staff_id)}` : ''}`; })()}</p>
             {order && <p className="muted small">Lệnh số {order.order_no}</p>}
+            {editLocked && <p className="muted small">Chuyến đã xuất bến và đang khóa sửa. Mở khóa để thay đổi xe hoặc tổ lái.</p>}
           </div>
           <div className="actions trip-acts trip-detail-actions">
             {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { onClose(); void printOrder(t); }}>In lệnh</button>}
@@ -746,10 +748,10 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
             {huyDuoc && (
               <button type="button" className="btn small danger-text" aria-label={`Hủy chuyến ${label}`} onClick={() => void cancelTrip()}>Hủy chuyến</button>
             )}
-            {t.status === 'huy' && day >= today() && canEdit && <Reopen tripId={t.id} refresh={refreshTrips} onDone={onClose} />}
+            {t.status === 'huy' && canEdit && <Reopen tripId={t.id} refresh={refreshTrips} onDone={onClose} />}
           </div>
         </section>
-        {assignOpen && t.status === 'mo' && canEdit && (
+        {canAssign && (
           <section className="trip-assign-panel" id={`trip-assign-${t.id}`} aria-label={`Xếp xe ${label}`}>
             <Assign {...props} trip={t} onClose={onClose} />
           </section>

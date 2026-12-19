@@ -882,7 +882,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
       // Mốc thời gian phục vụ rà độ trễ: bấm → gửi RPC → nhận phản hồi → UI cập nhật xong
       console.info(`[xep-xe] ${tripTimeLabel(trip)}: bấm→nhận RPC ${Math.round(tRecv - tSend)}ms · cập nhật UI ${Math.round(performance.now() - tRecv)}ms`);
       onClose();          // đóng modal sau khi lưu thành công
-      refreshTrips(250);  // tự gộp các lần gọi: realtime / dự phòng / sau lưu không bao giờ nạp chồng
+      refreshTrips(1000); // gộp lượt đối chiếu DB với echo Realtime sau khi UI đã cập nhật cục bộ
     } catch (e) {
       const msg = errMsg(e);
       toast('error', /trips_vehicle_no_overlap|trip_crew_no_overlap/.test(msg) ? 'Xe hoặc nhân sự vừa được xếp chuyến khác, tải lại để xem' : msg);
@@ -910,18 +910,18 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
     <div className="sub form trip-assign-form">
       <div className="grid2 trip-assign-grid">
         <label>Xe
-          <InlinePick label="Xe" title="Chọn xe" value={f.vehicle} items={vehicleItems} disabled={locked}
-            onPick={(id) => { setF({ ...f, vehicle: id }); setWarnings(null); }}
+          <InlinePick label="Xe" title="Chọn xe" value={f.vehicle} items={vehicleItems} disabled={locked || busy}
+            onPick={(id) => { setF((prev) => ({ ...prev, vehicle: id })); setWarnings(null); }}
             placeholder="Chưa xếp" searchLabel="Tìm xe theo biển số" searchPlaceholder="60F-004.05 hoặc số đuôi 004.05" clearLabel="Chưa xếp xe" />
         </label>
         <label>Lái xe
-          <MultiInlinePick label="Lái xe" title="Chọn lái xe" values={f.drivers} items={driverItems}
-            onChange={(ids) => { setF({ ...f, drivers: ids, px: ids.includes(f.px) ? '' : f.px }); setWarnings(null); }}
+          <MultiInlinePick label="Lái xe" title="Chọn lái xe" values={f.drivers} items={driverItems} disabled={locked || busy}
+            onChange={(ids) => { setF((prev) => ({ ...prev, drivers: ids, px: ids.includes(prev.px) ? '' : prev.px })); setWarnings(null); }}
             placeholder="Chọn một hoặc nhiều lái xe" searchLabel="Tìm lái xe" searchPlaceholder="Tên lái xe" />
         </label>
         <label>Phụ xe
-          <InlinePick label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked}
-            onPick={(id) => { setF({ ...f, px: id }); setWarnings(null); }}
+          <InlinePick label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked || busy}
+            onPick={(id) => { setF((prev) => ({ ...prev, px: id })); setWarnings(null); }}
             placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên phụ xe" clearLabel="Không có" />
           {helpers.length === 0 && <small className="muted">Chưa có nhân viên được phân chức vụ Phụ xe trong bảng Nhân viên.</small>}
         </label>
@@ -930,13 +930,13 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
         <div className="warn small">
           <b>Cần lưu ý trước khi xếp:</b>
           <ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-          <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
+          <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
         </div>
       )}
       <div className="actions trip-acts trip-assign-actions">
         {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>{busy ? 'Đang lưu…' : 'Lưu xếp xe'}</button>}
         {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>{busy ? 'Đang lưu…' : 'Vẫn lưu'}</button>}
-        <button type="button" className="btn small link" onClick={() => { draft.clear(); onClose(); }}>Hủy thay đổi</button>
+        <button type="button" className="btn small link" disabled={busy} onClick={() => { draft.clear(); onClose(); }}>Hủy thay đổi</button>
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
       </div>
     </div>
@@ -1011,8 +1011,12 @@ function InlinePick(props: { label: string; title: string; value: string; items:
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
     // Bấm ngoài bộ chọn (ô khác / ngoài popup) → tự thu, cho phép mở thẳng bộ chọn khác
     const off = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!boxRef.current?.contains(t) && !trRef.current?.contains(t)) setOpen(false);
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      // Không unmount bộ chọn ở pha pointerdown khi người dùng bấm nút đóng modal cha.
+      // Để click của nút đóng được xử lý trước, tránh bị mất thao tác trên mobile.
+      if (target.closest('.modal-head')) return;
+      if (!boxRef.current?.contains(target) && !trRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('keydown', key, true);
     document.addEventListener('pointerdown', off, true);

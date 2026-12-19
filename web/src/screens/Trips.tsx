@@ -842,44 +842,9 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
   const drivers = staff.filter((s) => s.position === 'lai_xe');
   const helpers = staff.filter((s) => s.position === 'phu_xe');
-  const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
-  const availability = useMemo(() => {
-    const byVehicle = new Map<string, Trip>();
-    const byStaff = new Map<string, Trip>();
-    const crewByTrip = new Map<string, Crew[]>();
-    for (const member of crew) {
-      if (!member.active) continue;
-      const members = crewByTrip.get(member.trip_id) ?? [];
-      members.push(member);
-      crewByTrip.set(member.trip_id, members);
-    }
-    for (const other of trips) {
-      if (other.id === trip.id || other.status !== 'mo' || !tripsOverlap(trip, other)) continue;
-      if (other.vehicle_id && !byVehicle.has(other.vehicle_id)) byVehicle.set(other.vehicle_id, other);
-      for (const member of crewByTrip.get(other.id) ?? []) {
-        if (!byStaff.has(member.staff_id)) byStaff.set(member.staff_id, other);
-      }
-    }
-    return { byVehicle, byStaff };
-  }, [crew, trips, trip.id, trip.depart_at, trip.arrive_at]);
-  const vehicleUse = (vehicleId: string) => availability.byVehicle.get(vehicleId);
-  const staffUse = (staffId: string) => availability.byStaff.get(staffId);
-  const vehicleAvailability = (v: Vehicle) => {
-    const inUse = vehicleUse(v.id);
-    if (!v.is_active) return { label: 'Ngừng hoạt động', detail: 'Xe đang ngừng sử dụng', blocked: true, inUse: undefined as Trip | undefined };
-    if (inUse) return { label: 'Đang dùng', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
-    return { label: 'Khả dụng', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
-  };
-  const staffAvailability = (staffId: string) => {
-    const member = staff.find((s) => s.id === staffId);
-    const inUse = staffUse(staffId);
-    if (!member?.is_active) return { label: 'Ngừng hoạt động', detail: 'Nhân sự đang ngừng hoạt động', blocked: true, inUse: undefined as Trip | undefined };
-    if (inUse) return { label: 'Đang có chuyến', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
-    return { label: 'Khả dụng', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
-  };
   const vehicleOptions = [...vehicles].sort((a, b) => a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
   // Dữ liệu cho bộ chọn tại chỗ: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
-  // guard trùng giờ / ngừng hoạt động giữ nguyên qua disabled + tooltip.
+  // Không khóa lựa chọn theo lịch trùng hoặc trạng thái hoạt động.
   const staffItems = (list: { id: string; full_name: string }[]) => list.map((s) => ({ id: s.id, title: s.full_name, disabled: false }));
   const vehicleItems = vehicleOptions.map((v) => ({ id: v.id, title: v.plate, disabled: false }));
   const driverItems = staffItems(drivers);

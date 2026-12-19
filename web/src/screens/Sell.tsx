@@ -4,10 +4,11 @@ import { SeatNameCtx, useSeatName, useSeatNames } from '../lib/seatNames';
 import { TRIP_COLOR_VARS } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
-import { ParcelsScreen } from './Parcels';
+import { ParcelSearch, ParcelsScreen, tripInfoMap } from './Parcels';
 import { OrderIssue } from '../components/OrderIssue';
 import { MiniCal } from '../components/MiniCal';
 import { Modal } from '../components/Modal';
+import { SelectSheet } from '../components/SelectSheet';
 import { dirName } from '../lib/routes';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { fmtDate, today } from '../components/Documents';
@@ -24,6 +25,9 @@ import { loadUi } from '../lib/theme';
 import { meter } from '../lib/egress';
 import { cachedRows } from '../lib/rowCache';
 import { formatVnd, sumBy, toNumber } from '../lib/figures';
+import { draftKey } from '../lib/draftStore';
+import { markUnsaved } from '../lib/safeActivity';
+import { checkoutPrivateChanged, checkoutSafe, discardBusinessDraft, formChanged, mergeCheckout, record, strings, useBusinessDraft } from '../lib/businessDraft';
 
 type Dir = 'di' | 've';
 type SeatStatus = 'giu' | 'dat' | 'da_tt' | 'cho_xep' | 'het_han' | 'huy';
@@ -65,6 +69,20 @@ interface Customer { phone: string; name: string | null; last_from_stop: string 
 const TZ = 'Asia/Ho_Chi_Minh';
 /** Tên mặc định khi không điền tên khách */
 const KHACH_LE = 'Khách Lẻ';
+
+/* ---------------- Cấu hình thanh tìm kiếm: chế độ Vé / Hàng / Chuyến (nhớ trên máy) ---------------- */
+export type SearchModeKey = 've' | 'hang' | 'chuyen';
+export type SearchModes = Record<SearchModeKey, boolean>;
+export const GS_MODE_LABEL: Record<SearchModeKey, string> = { ve: 'Vé', hang: 'Hàng', chuyen: 'Chuyến' };
+const GS_KEY = 'tms.gs.che_do';
+export const readSearchModes = (): SearchModes => {
+  try {
+    const r = JSON.parse(localStorage.getItem(GS_KEY) ?? '') as Partial<SearchModes>;
+    return { ve: r?.ve !== false, hang: r?.hang !== false, chuyen: r?.chuyen !== false };
+  } catch { return { ve: true, hang: true, chuyen: true }; }
+};
+const saveSearchModes = (m: SearchModes) => { try { localStorage.setItem(GS_KEY, JSON.stringify(m)); } catch { /* trình duyệt chặn lưu: chỉ dùng trong phiên */ } };
+const SEARCH_MODE_KEYS: SearchModeKey[] = ['ve', 'hang', 'chuyen'];
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const money = formatVnd;
 const active = (t: Ticket) => (t.status === 'giu' || t.status === 'dat' || t.status === 'da_tt')
@@ -249,6 +267,30 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [finding, setFinding] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
   const [dead, setDead] = useState<Hit | null>(null);
+  // Thanh tìm kiếm toàn cục: dropdown nổi + cấu hình ẩn/hiện chế độ (không che màn hình làm việc).
+  const [gsModes, setGsModes] = useState<SearchModes>(readSearchModes);
+  const [gsTab, setGsTab] = useState<SearchModeKey>('ve');
+  const [gsOpen, setGsOpen] = useState(false);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const [parcelFocus, setParcelFocus] = useState<string | null>(null);
+  const enabledTabs = SEARCH_MODE_KEYS.filter((k) => gsModes[k]);
+  // Tab kết quả theo chế độ màn hình (Bán vé → Vé, Gửi hàng → Hàng); bị tắt thì nhảy sang tab còn bật.
+  useEffect(() => {
+    const want: SearchModeKey = mode === 'gui' ? 'hang' : 've';
+    setGsTab(gsModes[want] ? want : (enabledTabs[0] ?? 've'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, gsModes]);
+  // Bấm ra ngoài (không trong thanh tìm kiếm / modal) thì đóng dropdown, trả lại tầm nhìn màn hình làm việc.
+  useEffect(() => {
+    if (!gsOpen) return;
+    const onDown = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.gs-bar') || t?.closest('.modal-back')) return;
+      setGsOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [gsOpen]);
   async function addExtra() {
     if (!extra) return;
     const [rid, d] = extra.key.split('|');
@@ -292,16 +334,57 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           Vé bán sẽ tự gửi lên khi có mạng.</p>
       )}
       {mine.length > 0 && <QueuePanel list={mine} online={online} onSync={() => void sync()} />}
-      <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
-          <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm vé"
-                 placeholder="Tìm vé theo số điện thoại, tên khách, mã vé…" />
-          {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}
-        </label>
-
-      <div className="sell-routes">
-        {rview === 'the' && !finding.trim() && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
-        {/* Một cụm, một hàng: Ô chọn / Thẻ tuyến, Bán vé, Gửi hàng */}
-        <div className="sell-ctl">
+      {/* Thanh tìm kiếm toàn cục: cùng lưới cột với khung lịch (.vx) để ô tìm kiếm + dropdown căn thẳng mép trái/phải với lịch */}
+      <div className="gs-bar">
+        <div className="gs-find">
+          <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+            <input type="search" autoComplete="off" value={finding}
+                   onChange={(e) => { setFinding(e.target.value); setGsOpen(true); }}
+                   onFocus={() => setGsOpen(true)}
+                   onKeyDown={(e) => { if (e.key === 'Escape') setGsOpen(false); }}
+                   aria-label={mode === 'gui' ? 'Tìm hàng' : 'Tìm vé'}
+                   placeholder={mode === 'gui' ? 'Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…' : 'Tìm vé theo số điện thoại, tên khách, mã vé…'} />
+            {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => { setFinding(''); setGsOpen(false); }}>✕</button>}
+          </label>
+          {/* Kết quả: dropdown nổi khớp đúng bề rộng ô tìm kiếm / cột lịch bên dưới */}
+          {gsOpen && (
+            <div className="gs-pop">
+              <div className="gs-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
+                {enabledTabs.map((k) => (
+                  <button key={k} type="button" role="tab" aria-selected={gsTab === k} className={gsTab === k ? 'on' : ''}
+                          onClick={() => setGsTab(k)}>{GS_MODE_LABEL[k]}</button>
+                ))}
+              </div>
+              {enabledTabs.length === 0 && <p className="muted small">Tất cả chế độ tìm kiếm đang tắt. Bấm <b>⚙ Cấu hình</b> trên thanh công cụ để bật lại.</p>}
+              {gsTab === 've' && gsModes.ve && (
+                <TicketSearch q={finding} routes={routes} stopName={stopName}
+                              onPick={(x) => {
+                                setFinding(''); setGsOpen(false);
+                                if (x.status === 'huy' || x.status === 'het_han') { setDead(x); return; }
+                                setMode('ve');
+                                setDay(x.service_date); setRf(`${x.route_id}|${x.direction}`); setTripId(x.trip_id); setFocus(x.id);
+                              }} />
+              )}
+              {gsTab === 'hang' && gsModes.hang && (
+                <ParcelSearch q={finding} stopName={stopName}
+                              onPick={(x) => {
+                                setFinding(''); setGsOpen(false);
+                                setMode('gui');
+                                setDay(x.service_date); setParcelFocus(x.id);
+                              }} />
+              )}
+              {gsTab === 'chuyen' && gsModes.chuyen && (
+                <TripSearch q={finding} day={day} trips={trips} plates={plates} routes={routes}
+                            counts={counts} sellable={sellable} onPick={(t) => { setFinding(''); setGsOpen(false); pickTrip(t.id); }} />
+              )}
+              {/* Link mở cấu hình gọn trong góc dưới cùng hộp dropdown (nút ⚙ trên thanh công cụ cũng mở được) */}
+              <div className="gs-foot">
+                <button type="button" className="gs-cfg-link" onClick={() => { setGsOpen(false); setCfgOpen(true); }}>⚙ Cấu hình</button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="gs-ctl">
           <RouteViewToggle view={rview} onChange={setRview} />
           {seeVe && canGui && (
             <div className="actions mode-bar">
@@ -309,19 +392,17 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
               <button type="button" className={mode === 'gui' ? 'btn primary' : 'btn'} onClick={() => setMode('gui')}>Gửi hàng</button>
             </div>
           )}
+          <button type="button" className="btn gs-gear" aria-label="Cấu hình thanh tìm kiếm" title="Cấu hình thanh tìm kiếm"
+                  onClick={() => { setGsOpen(false); setCfgOpen(true); }}>⚙</button>
         </div>
       </div>
-      {finding.trim() && (
-        <TicketSearch q={finding} routes={routes} stopName={stopName}
-                      onPick={(x) => {
-                        setFinding('');
-                        if (x.status === 'huy' || x.status === 'het_han') { setDead(x); return; }
-                        setDay(x.service_date); setRf(`${x.route_id}|${x.direction}`); setTripId(x.trip_id); setFocus(x.id);
-                      }} />
-      )}
+
+      <div className="sell-routes">
+        {rview === 'the' && <RouteCards opts={routeOpts} trips={trips} counts={counts} unit="vé" value={rfOk} onPick={pickRoute} />}
+      </div>
       {dead && <CancelledTicket t={dead} admin={perms.has('sell_admin.cancelled')} stopName={stopName} routeName={dirName(routes.find((r) => r.id === dead.route_id), dead.direction)}
                                 onClose={() => setDead(null)} />}
-      <div className="vx" hidden={!!finding.trim()}>
+      <div className="vx">
         <aside className="vx-left">
           {rview === 'o' && <select className="vx-route" aria-label="Tuyến" value={rfOk} onChange={(e) => pickRoute(e.target.value)}>
               {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
@@ -336,7 +417,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           {pastTrips.length > 0 && <><h4 className="past-head">Đã qua giờ khởi hành</h4><div className="vx-trips">{pastTrips.map(card)}</div></>}
         </aside>
         <div className="vx-right" ref={rightRef}>
-          {mode === 'gui' && <ParcelsScreen ctx={ctx} shared={{ day, setDay, rf: rfOk, setRf, tripId, setTripId }} />}
+          {mode === 'gui' && <ParcelsScreen ctx={ctx} shared={{ day, setDay, rf: rfOk, setRf, tripId, setTripId, focusId: parcelFocus }} />}
           {mode === 've' && <>
           {!trip && <section className="card"><p className="muted">Chọn chuyến bên trái để bán vé.</p>{online && <CashToday userId={ctx.user_id} version={version} />}</section>}
           {trip && (
@@ -353,6 +434,10 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
           </>}
         </div>
       </div>
+      {cfgOpen && (
+        <SearchConfigModal modes={gsModes} onCancel={() => setCfgOpen(false)}
+                           onApply={(m) => { saveSearchModes(m); setGsModes(m); setCfgOpen(false); }} />
+      )}
       {extra && (
         <Modal title="Tăng cường chuyến" onClose={() => setExtra(null)}>
           <div className="form">
@@ -444,6 +529,92 @@ function TicketSearch({ q, routes, stopName, onPick }: { q: string; routes: Rout
         {hits && hits.length > lim && <button type="button" className="btn small" onClick={() => setLim(lim + 100)}>Xem thêm</button>}
       </div>
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Tìm chuyến theo biển số / tài xế / tuyến / giờ chạy */
+
+function TripSearch({ q, day, trips, plates, routes, counts, sellable, onPick }: {
+  q: string; day: string; trips: Trip[]; plates: Record<string, string>; routes: Route[];
+  counts: Record<string, number>; sellable: (typeId: string | null) => number; onPick: (t: Trip) => void;
+}) {
+  const [crew, setCrew] = useState<Map<string, { plate: string; driver: string }>>(new Map());
+  const raw = q.trim();
+  const short = raw.length < 2;
+  // Xe + lái xe của các chuyến trong ngày (một lượt truy vấn) để tìm theo biển số / tên tài xế.
+  useEffect(() => {
+    if (short) return;
+    let on = true;
+    void tripInfoMap(trips.map((t) => t.id))
+      .then((m) => { if (on) setCrew(new Map([...m].map(([k, v]) => [k, { plate: v.plate, driver: v.driver }]))); })
+      .catch(() => { /* vẫn tìm bằng tuyến / giờ / biển số đang có sẵn */ });
+    return () => { on = false; };
+  }, [trips, short]);
+
+  const shown = useMemo(() => {
+    if (short) return [];
+    const s = raw.toLocaleLowerCase('vi-VN');
+    const dg = raw.replace(/\D/g, '');
+    return trips.filter((t) => {
+      const info = crew.get(t.id);
+      const plate = info?.plate || plates[t.vehicle_id ?? ''] || '';
+      const name = dirName(routes.find((r) => r.id === t.route_id), t.direction);
+      const time = hhmm(t.depart_at);
+      const hay = `${plate} ${info?.driver ?? ''} ${name} ${time}`.toLocaleLowerCase('vi-VN');
+      if (hay.includes(s)) return true;
+      return dg.length >= 2 && `${plate.replace(/\D/g, '')} ${time.replace(':', '')}`.includes(dg);
+    });
+  }, [short, raw, trips, crew, plates, routes]);
+
+  return (
+    <section className="card qs-inline">
+      <p className="muted small qs-sum">
+        {short ? 'Nhập ít nhất 2 chữ hoặc 2 số: biển số, tên tài xế, tên tuyến hoặc giờ chạy.'
+          : shown.length ? <>Tìm thấy <b>{shown.length}</b> chuyến trong ngày {fmtDate(day)}</>
+          : 'Không có chuyến nào khớp trong ngày.'}
+      </p>
+      <div className="qs-list">
+        {shown.map((t) => {
+          const info = crew.get(t.id);
+          const plate = info?.plate || plates[t.vehicle_id ?? ''] || '';
+          const total = sellable(t.vehicle_type_id);
+          return (
+            <button type="button" key={t.id} className="qh" onClick={() => onPick(t)}>
+              <div className="qh-t"><b>{hhmm(t.depart_at)} · {fmtDate(day)}</b><span>{dirName(routes.find((r) => r.id === t.route_id), t.direction)}</span></div>
+              <div className="qh-m">Xe <b>{plate || 'chưa gán'}</b>{info?.driver ? <> · Lái xe <b>{info.driver}</b></> : null}</div>
+              <div className="qh-m muted">{counts[t.id] ?? 0}|{total} vé{t.departed_at ? ' · Đã xuất bến' : t.manifest_printed_at ? ' · Đã in phơi' : ''}</div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Cấu hình thanh tìm kiếm (ẩn/hiện chế độ Vé / Hàng / Chuyến) */
+
+function SearchConfigModal({ modes, onCancel, onApply }: { modes: SearchModes; onCancel: () => void; onApply: (m: SearchModes) => void }) {
+  const [d, setD] = useState<SearchModes>(modes);
+  return (
+    <Modal title="Cấu hình thanh tìm kiếm" onClose={onCancel} cls="gs-cfg-modal">
+      <div className="gs-cfg">
+        <p className="muted small"><b>Hiển thị chế độ tìm kiếm</b> — Khi tắt, chế độ tương ứng sẽ bị ẩn khỏi thanh tìm kiếm và không thể dùng để tìm kiếm cho đến khi được bật lại.</p>
+        {SEARCH_MODE_KEYS.map((k) => (
+          <div className="gs-cfg-row" key={k}>
+            <span>{GS_MODE_LABEL[k]}</span>
+            <label className="gs-switch">
+              <input type="checkbox" checked={d[k]} aria-label={`Hiển thị chế độ tìm kiếm ${GS_MODE_LABEL[k]}`}
+                     onChange={(e) => setD({ ...d, [k]: e.target.checked })} />
+              <i aria-hidden="true" />
+            </label>
+          </div>
+        ))}
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Huỷ bỏ</button>
+          <button type="button" className="btn primary" onClick={() => onApply(d)}>Áp dụng</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -897,7 +1068,7 @@ function TripSell(props: TripSellProps) {
         <div className="pick-bar">
           <span><b>{myHolds.length}</b> vé đã chọn · ghế {myHolds.map((h) => sn(h.seat_label)).join(', ')} <span className="small">(bấm thêm ghế để chọn tiếp, bấm lại ghế để bỏ)</span></span>
           <span className="actions">
-            <button className="btn small" onClick={() => void (async () => { for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined); setBookingId(null); await load(); })()}>Bỏ chọn</button>
+            <button className="btn small" onClick={() => void (async () => { for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined); clearCheckout(bookingId, ctx.tenant_id, ctx.user_id); setBookingId(null); await load(); })()}>Bỏ chọn</button>
             <button className="btn small primary" onClick={() => setCkOpen(true)}>Tiếp tục</button>
           </span>
         </div>
@@ -905,7 +1076,7 @@ function TripSell(props: TripSellProps) {
       {myHolds.length > 0 && bookingId && ckOpen && (
         <Modal xwide title={`${hhmm(trip.depart_at)} · ${fmtDate(props.day)} · ${props.routeName}`} onClose={() => setCkOpen(false)}>
         <Tabs tabs={['Thông tin chung']} />
-        <Checkout trip={trip} holds={myHolds} bookingId={bookingId} stopName={stopName} from={from} to={to} bank={props.bank} ticketBase={ticketData}
+        <Checkout key={bookingId} tenantId={ctx.tenant_id} userId={ctx.user_id} trip={trip} holds={myHolds} bookingId={bookingId} stopName={stopName} from={from} to={to} bank={props.bank} ticketBase={ticketData}
                   segs={segs} fareOf={fareOf} onSegment={async (a, b) => { setFrom(a); setTo(b); await load(); }}
                   onDone={async (code, printed) => {
                     setBookingId(null);
@@ -913,6 +1084,7 @@ function TripSell(props: TripSellProps) {
                     await onChanged();
                     if (printed) printList(printed, code);
                   }} onCancelAll={async () => {
+                    clearCheckout(bookingId, ctx.tenant_id, ctx.user_id);
                     for (const h of myHolds) await rpc('unhold_seat', { p_ticket_id: h.id }).catch(() => undefined);
                     setBookingId(null);
                     await load();
@@ -1103,8 +1275,16 @@ function SegSelect(props: { segs: Fare[]; from: string; to: string; stopName: (i
   );
 }
 
+type CheckoutForm = { phone: string; name: string; pickup: string; dropoff: string; note: string; mode: 'thu_tien' | 'dat_cho' | 'chuyen_khoan' | 'coc'; keep: boolean; reason: string; tcDon: boolean; tcTra: boolean; coc: string; cocMethod: 'tien_mat' | 'chuyen_khoan' };
+const validCheckout = (v: unknown): v is CheckoutForm => record(v) && strings(v, ['phone','name','pickup','dropoff','note','reason','coc']) && ['thu_tien','dat_cho','chuyen_khoan','coc'].includes(String(v.mode)) && ['tien_mat','chuyen_khoan'].includes(String(v.cocMethod)) && ['keep','tcDon','tcTra'].every((k) => typeof v[k] === 'boolean');
+const CHECKOUT_TTL = 30 * 60 * 1000;
+// Giữ dữ liệu khách khi bấm “Chọn thêm ghế” trong cùng phiên; không ghi vào localStorage.
+const checkoutMemory = new Map<string, { data: CheckoutForm; at: number }>();
+function checkoutKey(booking: string, tenant: string | null, user: string | null) { return tenant && user ? draftKey(`sell-checkout:${booking}`, user, tenant) : ''; }
+function clearCheckout(booking: string, tenant: string | null, user: string | null) { const key = checkoutKey(booking, tenant, user); if (key) { checkoutMemory.delete(key); markUnsaved(`${key}:private`, false); } discardBusinessDraft('sell-checkout', booking, tenant, user); }
+function transientCheckout(key: string) { const now = Date.now(); for (const [k, v] of checkoutMemory) if (now - v.at >= CHECKOUT_TTL) checkoutMemory.delete(k); return checkoutMemory.get(key)?.data ?? null; }
 function Checkout(props: {
-  trip: Trip; holds: Ticket[]; bookingId: string; stopName: (id: string | null) => string; from: string; to: string;
+  tenantId: string | null; userId: string | null; trip: Trip; holds: Ticket[]; bookingId: string; stopName: (id: string | null) => string; from: string; to: string;
   bank: BankAccount | null; ticketBase: (list: Ticket[], code: string) => TicketPrintData;
   segs: Fare[]; fareOf: (a: string, b: string) => number | null; onSegment: (from: string, to: string) => Promise<void>;
   onDone: (code: string, printList: Ticket[] | null) => Promise<void>; onCancelAll: () => Promise<void>; onMore: () => void;
@@ -1112,8 +1292,26 @@ function Checkout(props: {
   const sn = useSeatName();
   const { holds, bookingId, stopName, onDone, onCancelAll, bank, onMore } = props;
   const toast = useToast();
-  const [f, setF] = useState({ phone: '', name: '', pickup: '', dropoff: '', note: '', mode: 'thu_tien' as 'thu_tien' | 'dat_cho' | 'chuyen_khoan' | 'coc', keep: false, reason: '', tcDon: false, tcTra: false,
-    coc: '', cocMethod: 'tien_mat' as 'tien_mat' | 'chuyen_khoan' });
+  const EMPTY = useMemo<CheckoutForm>(() => ({ phone: '', name: '', pickup: '', dropoff: '', note: '', mode: 'thu_tien', keep: false, reason: '', tcDon: false, tcTra: false, coc: '', cocMethod: 'tien_mat' }), []);
+  const [f, setF] = useState(EMPTY);
+  const [applied, setApplied] = useState(''); const baseline = useRef<typeof EMPTY | null>(null);
+  const draft = useBusinessDraft<typeof EMPTY>({ form: 'sell-checkout', scope: bookingId, tenantId: props.tenantId, userId: props.userId, schema: 1, maxAge: CHECKOUT_TTL, validate: validCheckout, sanitize: checkoutSafe });
+  const privateKey = draft.key ? `${draft.key}:private` : '';
+  const clearCheckoutDraft = () => { draft.clear(); clearCheckout(bookingId, props.tenantId, props.userId); };
+  useEffect(() => () => { if (privateKey) markUnsaved(privateKey, false); }, [privateKey]);
+  useEffect(() => {
+    if (!draft.ready || applied === draft.key) return; setApplied(draft.key);
+    const stored = draft.restored ? mergeCheckout(EMPTY, draft.restored) : EMPTY;
+    const transient = transientCheckout(draft.key);
+    if (transient) setF({ ...stored, ...transient }); else if (draft.restored) setF(stored);
+    baseline.current = checkoutSafe(stored);
+  }, [draft.ready, draft.key, draft.restored, applied, EMPTY]);
+  useEffect(() => {
+    if (!draft.ready || applied !== draft.key) return;
+    const next = checkoutSafe(f); if (formChanged(next, baseline.current)) draft.save(next);
+    if (checkoutPrivateChanged(f)) checkoutMemory.set(draft.key, { data: f, at: Date.now() }); else checkoutMemory.delete(draft.key);
+    if (privateKey) markUnsaved(privateKey, checkoutPrivateChanged(f));
+  }, [f, draft.ready, draft.key, draft.save, applied, privateKey]);
   const [transfer, setTransfer] = useState<{ code: string; total: number; holdUntil: string | null } | null>(null);
   const [known, setKnown] = useState<Customer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1121,7 +1319,7 @@ function Checkout(props: {
   const total = sumBy(holds, (t) => t.price).total;
   const [pvOpen, setPvOpen] = useState(true);
   // Xem trước vé K80 ngay khi nhập (như phiếu gửi hàng)
-  const draft = props.ticketBase(holds.map((h) => ({
+  const ticketDraft = props.ticketBase(holds.map((h) => ({
     ...h, passenger_name: f.name.trim() || KHACH_LE, passenger_phone: f.phone || null, pickup_note: f.pickup || null, dropoff_note: f.dropoff || null,
     status: (f.mode === 'thu_tien' ? 'da_tt' : 'dat') as SeatStatus, deposit: f.mode === 'coc' && h.id === holds[0]?.id ? Number(f.coc || 0) : 0,
   })), '(cấp khi lưu)');
@@ -1159,13 +1357,14 @@ function Checkout(props: {
       const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'da_tt']);
       const list = (data ?? []) as Ticket[];
       if (f.mode === 'chuyen_khoan') {
+        clearCheckoutDraft();
         // Hiện QR, chờ nhân viên xác nhận tiền đã về
         setTransfer({ code: r.code, total: sumBy(list, (t) => t.price).total, holdUntil: list[0]?.hold_until ?? null });
         return;
       }
       toast('ok', f.mode === 'thu_tien' ? `Đã bán vé ${r.code} · thu ${money(total)}` : f.mode === 'coc' ? `Đã nhận cọc ${money(coc)} vé ${r.code} · còn ${money(total - coc)}` : `Đã đặt chỗ ${r.code}`);
       zaloKick();
-      await onDone(r.code, print ? list : null);
+      clearCheckoutDraft(); await onDone(r.code, print ? list : null);
     } catch (e) {
       toast('error', errMsg(e));
     } finally {
@@ -1179,7 +1378,7 @@ function Checkout(props: {
     try {
       await rpc('pay_booking', { p_booking_id: bookingId, p_ticket_ids: null, p_method: 'chuyen_khoan' });
       toast('ok', `Đã nhận chuyển khoản vé ${transfer.code} · ${money(transfer.total)}`);
-      zaloKick();
+      zaloKick(); clearCheckoutDraft();
       const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).eq('status', 'da_tt');
       await onDone(transfer.code, (data ?? []) as Ticket[]);
     } catch (e) {
@@ -1194,7 +1393,7 @@ function Checkout(props: {
       <section className="form checkout">
         <h2>Chuyển khoản vé {transfer.code}</h2>
         <TransferQR bank={bank} amount={transfer.total} code={transfer.code} holdUntil={transfer.holdUntil} busy={busy}
-                    onConfirm={() => void received()} onLater={() => { toast('ok', `Vé ${transfer.code} đang chờ chuyển khoản`); void onDone(transfer.code, null); }} />
+                    onConfirm={() => void received()} onLater={() => { clearCheckoutDraft(); toast('ok', `Vé ${transfer.code} đang chờ chuyển khoản`); void onDone(transfer.code, null); }} />
       </section>
     );
   }
@@ -1217,6 +1416,7 @@ function Checkout(props: {
                      } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
                    })()} />
       </p>
+      <p className="small muted">Nháp chỉ lưu lựa chọn thanh toán; tên, số điện thoại, địa chỉ/ghi chú khách không lưu trên máy qua lần tải lại.</p>
       <div className="grid2">
         <label>Số điện thoại khách
           <input inputMode="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); void lookup(e.target.value); }} />
@@ -1264,7 +1464,7 @@ function Checkout(props: {
       </div>
       <aside className="gh-pv no-print" aria-label="Xem trước vé K80">
         <div className="gh-pvh">Xem trước vé K80<button type="button" className="btn small link" onClick={() => setPvOpen(!pvOpen)}>{pvOpen ? 'Thu gọn' : 'Mở'}</button></div>
-        {pvOpen && <div className="gh-pvb"><TicketSlip data={draft} i={0} qr={null} /></div>}
+        {pvOpen && <div className="gh-pvb"><TicketSlip data={ticketDraft} i={0} qr={null} /></div>}
       </aside>
       </div>
       <div className="actions">
@@ -1277,7 +1477,7 @@ function Checkout(props: {
           </>
         )}
         <button className="btn" disabled={busy} onClick={onMore}>+ Chọn thêm ghế</button>
-        <button className="btn link" disabled={busy} onClick={() => void onCancelAll()}>Bỏ chọn ghế</button>
+        <button className="btn link" disabled={busy} onClick={() => { clearCheckoutDraft(); void onCancelAll(); }}>Bỏ chọn ghế</button>
       </div>
     </section>
   );
@@ -1883,16 +2083,14 @@ function QuickAssign({ tripId, vehicleId, crew, onClose, onSaved }: {
       {!lists ? <p className="muted">{err || 'Đang tải…'}</p> : (
         <div className="form">
           <label>Xe
-            <select value={f.vehicle} onChange={(e) => { setF({ ...f, vehicle: e.target.value }); setWarnings(null); }}>
-              <option value="">Chưa xếp</option>
-              {lists.vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}{v.seats ? ` · ${v.seats} chỗ` : ''}</option>)}
-            </select>
+            <SelectSheet label="Xe" title="Chọn xe" value={f.vehicle} clearLabel="Chưa xếp" placeholder="Chưa xếp"
+              searchLabel="Tìm xe theo biển số" items={lists.vehicles.map((v) => ({ id: v.id, title: v.plate, keywords: v.seats ? `${v.seats} cho` : undefined }))}
+              onPick={(v) => { setF({ ...f, vehicle: v }); setWarnings(null); }} />
           </label>
           <label>Lái xe
-            <select value={f.d1} onChange={(e) => { setF({ ...f, d1: e.target.value }); setWarnings(null); }}>
-              <option value="">Chưa xếp</option>
-              {lists.drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
+            <SelectSheet label="Lái xe" title="Chọn tài xế" value={f.d1} clearLabel="Chưa xếp" placeholder="Chưa xếp"
+              searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" items={lists.drivers.map((d) => ({ id: d.id, title: d.name }))}
+              onPick={(v) => { setF({ ...f, d1: v }); setWarnings(null); }} />
           </label>
           {warnings && (
             <div className="warn small">

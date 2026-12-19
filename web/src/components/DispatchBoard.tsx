@@ -221,18 +221,20 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
                   <td key={h}>
                     {cell.map((t) => {
                       const v = vehicles.find((x) => x.id === t.vehicle_id);
-                      const d1 = crew.find((c) => c.trip_id === t.id && c.role === 'lai_xe_1' && c.active);
-                      const sid = d1?.staff_id ?? null;
-                      const who = sid ? staff.find((s) => s.id === sid)?.full_name ?? '' : '';
-                      const ok = t.status === 'mo' && !!v && !!d1;
+                      const selectedDrivers = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy') && c.role.startsWith('lai_xe'));
+                      const sid = selectedDrivers[0]?.staff_id ?? null;
+                      const who = selectedDrivers.map((c) => staff.find((s) => s.id === c.staff_id)?.full_name).filter(Boolean).join(', ');
+                      const helper = crew.find((c) => c.trip_id === t.id && c.role === 'phu_xe' && (c.active || t.status === 'huy'));
+                      const helperName = helper ? staff.find((s) => s.id === helper.staff_id)?.full_name : '';
+                      const ok = t.status === 'mo' && !!v && selectedDrivers.length > 0;
                       const c = t.vehicle_type_id ? cap[t.vehicle_type_id] : undefined;
-                      const cung = !!hoverStaff && sid === hoverStaff;
+                      const cung = !!hoverStaff && selectedDrivers.some((c) => c.staff_id === hoverStaff);
                       return (
                         <button key={t.id} type="button" className={['dh-cell', t.status === 'huy' ? 'huy' : ok ? 'ok' : 'thieu', cung ? 'dh-cung' : ''].join(' ')}
                                 aria-label={`Chuyến ${hhmm(t.depart_at)} ${dirName(r, d)}`} data-trip={t.id} disabled={!props.canEdit || (t.status !== 'mo' && t.status !== 'huy')} onClick={() => onOpen(t)}>
                           <span className="dh-top"><span className="dh-t">{hhmm(t.depart_at)}</span><span className="dh-ve"><b>{sold[t.id] ?? 0}</b>/{c ?? '?'}</span></span>
                           <span className="dh-pl">{v ? v.plate : '—'}</span>
-                          <span className="dh-who" onMouseEnter={() => setHoverStaff(sid)} onMouseLeave={() => setHoverStaff(null)}>{who || '—'}</span>
+                          <span className="dh-who" onMouseEnter={() => setHoverStaff(sid)} onMouseLeave={() => setHoverStaff(null)}>{who || '—'}{helperName && <small className="dh-helper">Phụ: {helperName}</small>}</span>
                         </button>
                       );
                     })}

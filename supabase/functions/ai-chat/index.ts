@@ -11,6 +11,8 @@ import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
 import { canReadTenantGeminiStatus, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
+import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -141,6 +143,7 @@ Deno.serve(async (req) => {
     }
 
     const input = validateChatBody(body);
+    let knowledgeSources: Awaited<ReturnType<typeof loadAiKnowledgeContext>>['sources'] = [];
     // Hỏi AI chỉ truy vấn dữ liệu bằng JWT người dùng; RLS và quyền module vẫn có hiệu lực.
     // Quyền ai.data.view / ai.analyze phải có ở phạm vi toàn nhà xe; không nâng quyền chi nhánh/phòng vé.
     if (input.mode !== 'messenger') {
@@ -155,6 +158,10 @@ Deno.serve(async (req) => {
       // Không cho phép dùng câu trả lời cũ trong lịch sử để vượt quyền vừa bị thu hồi.
       if (historyHasRestrictedData || historyHasRestrictedAnalysis) input.history = [];
 
+      const knowledge = await loadAiKnowledgeContext(userClient, input.message, permissionCodes);
+      knowledgeSources = await persistKnowledgeSources(userClient, knowledge.sources);
+      const knowledgeText = knowledge.sources.length ? (knowledgeSources.length ? knowledgeContextText(knowledgeSources) : 'Kho tri thức: không xác minh được nguồn hiện hành; không bịa hoặc trích dẫn.') : knowledge.text;
+
       if (resources.length && analysisIntent && !permissions.includes('ai.analyze')) {
         input.history = [];
         input.trustedData = 'Người dùng chưa được cấp quyền Phân tích dữ liệu qua AI. Không thực hiện phân tích, so sánh, dự báo hoặc tổng hợp dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
@@ -162,15 +169,21 @@ Deno.serve(async (req) => {
         input.history = [];
         input.trustedData = 'Người dùng chưa được cấp quyền Tra cứu dữ liệu nhà xe qua AI. Không truy vấn, suy đoán hoặc tiết lộ dữ liệu nghiệp vụ; hướng dẫn liên hệ quản trị viên.';
       } else {
-        input.trustedData = await loadAiBusinessContext(userClient, input.message, permissions);
+        const [business, intelligence] = await Promise.all([
+          loadAiBusinessContext(userClient, input.message, permissions),
+          loadAiIntelligenceContext(userClient, input.message, permissions),
+        ]);
+        input.trustedData = [business, intelligence].filter(Boolean).join('\n\n');
       }
+      input.trustedData = [input.trustedData, knowledgeText].filter(Boolean).join('\n\n');
     }
     // Chế độ Messenger hiện hữu: máy chủ tự nạp dữ liệu thật của nhà xe (trình duyệt không được gửi facts)
     if (input.mode === 'messenger' && SERVICE_KEY && tenantId) {
       const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
       input.facts = await loadMessengerFacts(svc, tenantId);
     }
-    const result = await runAiChat(input, env);
+    const result = await runAiChat(input, env, createWorkerAiFetch(Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'), SUPABASE_URL));
+    if (knowledgeSources.length) result.reply += knowledgeSourceLines(knowledgeSources);
     return json(200, result);
   } catch (e) {
     const status = e instanceof ReaderError ? e.status : 500;

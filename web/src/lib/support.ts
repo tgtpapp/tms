@@ -1,3 +1,4 @@
+import { flushDrafts } from './safeActivity';
 // Báo sự cố: ghi lại các lỗi gần nhất trên máy (chỉ trong bộ nhớ, không gửi đi khi chưa báo sự cố)
 // và gom thông tin máy gửi kèm khi người dùng bấm "Báo sự cố".
 import { setOnRpcError, supabase } from './supabase';
@@ -91,6 +92,7 @@ export async function clientChecks(): Promise<ClientChecks> {
 
 /** Xóa bộ nhớ tạm của app (giữ vé chờ gửi và phiên đăng nhập) rồi tải lại */
 export async function clearAppCacheAndReload() {
+  flushDrafts();
   clearCache();
   try { if ('caches' in window) for (const k of await caches.keys()) if (k !== 'tms-share') await caches.delete(k); } catch { /* bỏ qua */ }
   window.location.reload();

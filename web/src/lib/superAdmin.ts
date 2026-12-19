@@ -1,0 +1,116 @@
+// Helpers gọi RPC / Edge Function dành cho Super Admin (platform level).
+// Mọi hàm đều kiểm tra is_platform_admin phía database trước khi thực hiện.
+import { supabase, rpc, adminUsers, errMsg } from './supabase';
+
+export interface TenantRow {
+  id: string;
+  code: string;
+  name: string;
+  status: 'pending' | 'active' | 'suspended';
+  has_owner: boolean;
+}
+
+export interface PlatformHealth {
+  backend: 'ok' | 'degraded' | 'down';
+  database: 'ok' | 'degraded' | 'down';
+  storage: 'ok' | 'degraded' | 'down';
+  auth: 'ok' | 'degraded' | 'down';
+  ai: 'ok' | 'degraded' | 'down';
+  backup: 'ok' | 'degraded' | 'down';
+  hosting: 'ok' | 'degraded' | 'down';
+  updated_at: string | null;
+}
+
+export interface InfraRow {
+  id: string;
+  category_id: string;
+  category_code: string;
+  category_name: string;
+  provider_id: string | null;
+  provider_name: string | null;
+  provider_display_name: string | null;
+  adapter_type: string | null;
+  component_id: string | null;
+  component_name: string | null;
+  component_type: string | null;
+  status: string | null;
+  endpoint: string | null;
+  last_checked: string | null;
+}
+
+export interface InfraHealthResult {
+  status: 'ok' | 'degraded' | 'down';
+  latency_ms: number;
+  message: string;
+}
+
+/** Danh sách tất cả nhà xe (chỉ Super Admin). */
+export async function listTenants(): Promise<TenantRow[]> {
+  return rpc<TenantRow[]>('platform_tenants');
+}
+
+/** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */
+export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended' | 'pending'): Promise<void> {
+  await rpc<void>('set_tenant_status', { p_tenant_id: tenantId, p_status: status });
+}
+
+/** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
+export async function fetchPlatformHealth(): Promise<PlatformHealth> {
+  const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
+  if (error) {
+    return unknownHealth();
+  }
+  return data as PlatformHealth;
+}
+
+function unknownHealth(): PlatformHealth {
+  const now = new Date().toISOString();
+  return {
+    backend: 'degraded',
+    database: 'degraded',
+    storage: 'degraded',
+    auth: 'degraded',
+    ai: 'degraded',
+    backup: 'degraded',
+    hosting: 'degraded',
+    updated_at: now,
+  };
+}
+
+/** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
+export async function listInfrastructure(): Promise<InfraRow[]> {
+  return rpc<InfraRow[]>('infrastructure_list');
+}
+
+/** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */
+export async function invokeInfra<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-infrastructure', { body });
+  if (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(String(error));
+  }
+  return data as T;
+}
+
+/** Tạo chủ nhà xe cho một nhà xe chưa có chủ (gắn vào Edge Function admin-users hiện có). */
+export async function createTenantOwner({
+  tenantId,
+  phone,
+  fullName,
+  password,
+}: {
+  tenantId: string;
+  phone: string;
+  fullName: string;
+  password: string;
+}): Promise<void> {
+  await adminUsers<void>({
+    action: 'create_tenant_owner',
+    tenant_id: tenantId,
+    phone,
+    full_name: fullName,
+    password,
+  });
+}
+
+export { errMsg };

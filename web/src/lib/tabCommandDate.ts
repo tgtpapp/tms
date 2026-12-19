@@ -41,3 +41,71 @@ export function hintTuCau(text: string, hom = homNayIso()): string {
   return 'vexere';
 }
 
+/** Kết quả đồng bộ lịch của lệnh tab (không phụ thuộc Supabase để kiểm thử unit được) */
+export interface TabCmdResult {
+  ngay: string;
+  ngay_den?: string;        // khi đọc nhiều ngày: ngày cuối
+  so_ngay?: number;         // số ngày đã đọc
+  ngay_chua?: string[];     // các ngày Vexere chưa xếp lịch (đã bỏ qua)
+  khong_huy?: boolean;
+  chua_co_lich?: boolean;   // ngày sau hôm nay mà Vexere chưa xếp lịch: bỏ qua
+  moi: number;
+  da_co: number;
+  bo_sung?: number;
+  cap_nhat?: number;
+  doi_gio?: number;
+  mo_lai?: number;
+  huy?: string[];
+  giu_ve?: string[];
+  can_sua: string[];
+  khong_khop: string[];
+  loi: string[];
+  ve?: {                    // vé của các chuyến trong ngày (tab Hành khách)
+    moi: number; cap_nhat: number; huy: number; giu_nguyen: number; bo_qua_xuat_ben: number;
+    khong_khop: string[]; loi: string[];
+  };
+}
+
+const ngayNgan = (iso: string) => { const d = iso.split('-'); return `${d[2]}/${d[1]}`; };
+
+function chiTietKetQua(r: TabCmdResult): string[] {
+  const lines: string[] = [];
+  if (r.khong_huy) lines.push('Đọc ngày tương lai: không tự hủy các chuyến chỉ vì vắng khỏi snapshot; riêng chuyến VeXeRe hiển thị rõ nhưng thiếu cả xe lẫn lái vẫn được hủy mềm nếu chưa có vé và chưa xuất bến.');
+  if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
+  if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
+  if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
+  if (r.doi_gio) lines.push(`Đã đổi giờ ${r.doi_gio} chuyến theo Vexere (giữ vé).`);
+  if (r.huy?.length) lines.push(`Đã hủy mềm và ẩn ${r.huy.length} chuyến thiếu xe/lái hoặc không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.join('; ')}.`);
+  if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
+  if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
+  if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);
+  if (r.loi.length) lines.push(`Lỗi: ${r.loi.join('; ')}.`);
+  if (r.ve) {
+    const v = r.ve;
+    lines.push(`Vé: thêm ${v.moi}, cập nhật ${v.cap_nhat}, hủy ${v.huy}, giữ nguyên ${v.giu_nguyen}, bỏ qua ${v.bo_qua_xuat_ben} chuyến đã xuất bến.`);
+    if (v.khong_khop.length) lines.push(`Vé chưa đồng bộ vì không khớp chuyến: ${v.khong_khop.join('; ')}.`);
+    if (v.loi.length) lines.push(`Lỗi vé: ${v.loi.join('; ')}.`);
+  }
+  return lines;
+}
+
+/** Câu báo kết quả cho khung chat. Có lỗi thì phải nói chưa hoàn tất ngay từ đầu:
+ * dữ liệu chưa chắc đã ghi vào TMS thì tuyệt đối không báo cập nhật thành công. */
+export function tabCmdResultText(r: TabCmdResult): string {
+  if (r.so_ngay && r.so_ngay > 1) {
+    const khoang = `${ngayNgan(r.ngay)} đến ${ngayNgan(r.ngay_den ?? r.ngay)}`;
+    if (r.chua_co_lich) return `Vexere chưa xếp lịch các ngày từ ${khoang}, bỏ qua.`;
+    const dong = r.loi.length
+      ? [`Đồng bộ lịch ${r.so_ngay} ngày từ ${khoang} CHƯA HOÀN TẤT, không tính là đã cập nhật theo Vexere.`]
+      : [`Lịch ${r.so_ngay} ngày từ ${khoang}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+    if (r.ngay_chua?.length) dong.push(`Chưa có lịch, bỏ qua: ${r.ngay_chua.map(ngayNgan).join(', ')}.`);
+    return [...dong, ...chiTietKetQua(r)].join('\n');
+  }
+  const d = r.ngay.split('-');
+  if (r.chua_co_lich) return `Vexere chưa xếp lịch ngày ${d[2]}/${d[1]}/${d[0]}, bỏ qua.`;
+  const dong = r.loi.length
+    ? [`Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} CHƯA HOÀN TẤT, không tính là đã cập nhật theo Vexere.`]
+    : [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
+  return [...dong, ...chiTietKetQua(r)].join('\n');
+}
+

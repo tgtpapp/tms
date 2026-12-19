@@ -220,11 +220,16 @@ async function readAndImport(s, hint) {
   for (const tab of cands) {
     try {
       const read = await readTab(tab, ngay ?? undefined);
-      // Chỉ tự hủy chuyến khi đọc đúng ngày hôm nay; ngày khác (vd. ngày mai) có thể Vexere chưa đăng đủ lịch
-      // Vexere là chuẩn cho mọi ngày: chuyến không còn trên Vexere (chưa có vé, không xe/lái) được hủy và ẩn
-      return await importNewTrips(read.text, makeDb(s), ngay ?? homNay);
+      const ngayCanDoc = ngay ?? homNay;
+      if (read.complete !== true || read.pageDate !== ngayCanDoc || read.allRoutesVerified !== true) {
+        throw fail('incomplete', 'Bản đọc VeXeRe chưa xác minh đầy đủ ngày, tất cả tuyến và các trang lịch; không ghi dữ liệu TMS.');
+      }
+      // Ngày tương lai chỉ cập nhật những chuyến đã đọc; ngày hiện tại/quá khứ mới xét chuyến không còn trên nguồn.
+      return await importNewTrips(read.text, makeDb(s), ngayCanDoc, {
+        huyChuyenCon: !tuongLai, requireDateMatch: true, verifiedDate: read.pageDate,
+      });
     } catch (e) {
-      if (tuongLai && (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND))) return chuaCoLich(ngay);
+      if (e?.code === 'no_table' || String(e?.message ?? '').startsWith(NOT_FOUND)) { notFound ??= e; continue; }
       if (e?.code === 'denied') { denied ??= e; continue; }
       if (e?.code === 'failed') { failed ??= e; continue; }
       if (!String(e?.message ?? '').startsWith(NOT_FOUND)) throw e;   // lỗi khác (hết phiên, đổi ngày...) thì dừng
@@ -232,6 +237,7 @@ async function readAndImport(s, hint) {
     }
   }
   if (!notFound) throw failed ?? denied ?? fail('no_tab', 'Không đọc được tab Vexere nào đang mở.');
+  if (tuongLai && !failed && !denied) return chuaCoLich(ngay);
   const goc = String(notFound.message).split(' [')[0];
   throw new Error(`${goc} Đã thử ${cands.length} tab Vexere, không tab nào có lịch. [${String(notFound.message).split(' [')[1] ?? ''}`);
 }
@@ -267,7 +273,9 @@ async function handle(s, cmd) {
     await patchCmd(s, cmd.id, '', { status: 'xong', result, error: null });
     await log(result.chua_co_lich
       ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
-      : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
+      : result.loi?.length
+        ? `Lệnh xong nhưng CHƯA HOÀN TẤT (không tính là đã cập nhật): ${result.loi.length} lỗi — ${result.loi[0]}`
+        : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {
     const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';
     const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;

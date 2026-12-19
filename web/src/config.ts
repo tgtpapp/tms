@@ -23,6 +23,8 @@ export interface AppConfig {
   mapTiles: string;
   /** Bật nút nổi "Hỏi AI" (mặc định bật; đặt VITE_AI_CHAT=0 để tắt nhanh khi cần rollback) */
   aiChat: boolean;
+  /** Bật Trợ lý AI Đa phương thức (giọng nói + camera + chia sẻ màn hình; đặt VITE_AI_LIVE=0 để tắt nhanh) */
+  aiLive: boolean;
   /** Lớp hoàn thiện giao diện Premium Enterprise (chỉ CSS, bật mặc định; đặt VITE_UI_PREMIUM=0 để tắt ngay nếu cần) */
   uiPremium: boolean;
 }
@@ -35,21 +37,24 @@ export interface ConfigResult {
 const ENVS: readonly AppEnv[] = ['production', 'staging', 'local'];
 
 // Đọc tĩnh từng biến để Vite thay giá trị chắc chắn lúc build.
+// Khi chạy unit test bằng node thì `import.meta.env` không tồn tại — coi như rỗng để module nạp được.
+const ENV: Record<string, string | undefined> = (import.meta.env as Record<string, string | undefined> | undefined) ?? {};
 const RAW = {
-  VITE_APP_NAME: import.meta.env.VITE_APP_NAME as string | undefined,
-  VITE_APP_ENV: import.meta.env.VITE_APP_ENV as string | undefined,
-  VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL as string | undefined,
-  VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined,
-  VITE_TENANT_CODE: import.meta.env.VITE_TENANT_CODE as string | undefined,
-  VITE_LOGIN_EMAIL_DOMAIN: import.meta.env.VITE_LOGIN_EMAIL_DOMAIN as string | undefined,
-  VITE_DB_LIMIT_MB: import.meta.env.VITE_DB_LIMIT_MB as string | undefined,
-  VITE_FILE_LIMIT_MB: import.meta.env.VITE_FILE_LIMIT_MB as string | undefined,
-  VITE_NEON_LIMIT_MB: import.meta.env.VITE_NEON_LIMIT_MB as string | undefined,
-  VITE_CREDIT: import.meta.env.VITE_CREDIT as string | undefined,
-  VITE_GEOCODE_URL: import.meta.env.VITE_GEOCODE_URL as string | undefined,
-  VITE_MAP_TILES: import.meta.env.VITE_MAP_TILES as string | undefined,
-  VITE_AI_CHAT: import.meta.env.VITE_AI_CHAT as string | undefined,
-  VITE_UI_PREMIUM: import.meta.env.VITE_UI_PREMIUM as string | undefined,
+  VITE_APP_NAME: ENV.VITE_APP_NAME,
+  VITE_APP_ENV: ENV.VITE_APP_ENV,
+  VITE_SUPABASE_URL: ENV.VITE_SUPABASE_URL,
+  VITE_SUPABASE_PUBLISHABLE_KEY: ENV.VITE_SUPABASE_PUBLISHABLE_KEY,
+  VITE_TENANT_CODE: ENV.VITE_TENANT_CODE,
+  VITE_LOGIN_EMAIL_DOMAIN: ENV.VITE_LOGIN_EMAIL_DOMAIN,
+  VITE_DB_LIMIT_MB: ENV.VITE_DB_LIMIT_MB,
+  VITE_FILE_LIMIT_MB: ENV.VITE_FILE_LIMIT_MB,
+  VITE_NEON_LIMIT_MB: ENV.VITE_NEON_LIMIT_MB,
+  VITE_CREDIT: ENV.VITE_CREDIT,
+  VITE_GEOCODE_URL: ENV.VITE_GEOCODE_URL,
+  VITE_MAP_TILES: ENV.VITE_MAP_TILES,
+  VITE_AI_CHAT: ENV.VITE_AI_CHAT,
+  VITE_AI_LIVE: ENV.VITE_AI_LIVE,
+  VITE_UI_PREMIUM: ENV.VITE_UI_PREMIUM,
 };
 
 type RawKey = keyof typeof RAW;
@@ -72,6 +77,7 @@ export function loadConfig(): ConfigResult {
     geocodeUrl: read('VITE_GEOCODE_URL', null).replace(/\/+$/, ''),
     mapTiles: read('VITE_MAP_TILES', null),
     aiChat: read('VITE_AI_CHAT', null) !== '0',
+    aiLive: read('VITE_AI_LIVE', null) !== '0',
     uiPremium: read('VITE_UI_PREMIUM', null) !== '0',
     appEnv,
     // 'same-origin': máy chủ dự phòng trên máy tính (giao diện + hệ thống cùng 1 địa chỉ, địa chỉ đổi theo tên miền / đường hầm)

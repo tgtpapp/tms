@@ -5,11 +5,8 @@
 // Quyền do DATABASE quyết định; lớp này chỉ trình bày lỗi cho đúng nghĩa.
 
 import { supabase } from './supabase';
-import { config } from '../config';
 import {
-  TBL, RPC, toFailure, buildProbe, isNetworkError, probeRpcFromCatalog, probeTableFromCatalog,
-  listRpcsFromSpec, listTablesFromSpec, buildCatalogHeaders, REQUIRED_TABLES, REQUIRED_RPCS,
-  type CatalogResult, type OpenApiSpec,
+  TBL, RPC, toFailure, buildProbe, buildRpcProbe, classifyWorkerFailure, REQUIRED_TABLES, REQUIRED_RPCS,
   type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
@@ -19,61 +16,11 @@ export * from './aiWorkforceLogic';
 // ---------------------------------------------------------------- Dò Backend đã sẵn sàng chưa
 
 /**
- * Đọc catalog của PostgREST: `GET {supabaseUrl}/rest/v1/` trả OpenAPI mô tả các bảng và RPC
- * mà API công bố. ĐÂY LÀ THAO TÁC CHỈ ĐỌC — không thực thi hàm nào.
- *
- * Vì sao không dùng `supabase.rpc(name)` để dò (lỗi đã sửa):
- *  - RPC ghi dữ liệu có thể chạy thật nếu mọi tham số có giá trị mặc định;
- *  - "hàm có nhưng thiếu tham số" và "hàm không có" đều trả lỗi, chỉ khác câu chữ ⇒ dễ nhận nhầm;
- *  - không tách được "tồn tại" với "tài khoản này có quyền gọi".
- */
-async function loadCatalog(): Promise<CatalogResult> {
-  const base = config.supabaseUrl.replace(/\/$/, '');
-  if (!base || base.includes('cau-hinh-thieu')) {
-    return { ok: false, status: 'unknown_check', detail: 'Chưa cấu hình địa chỉ máy chủ.' };
-  }
-  try {
-    // Không có phiên thì dừng, không gửi request catalog dưới vai trò anon.
-    const { data: authData, error: authError } = await supabase.auth.getSession();
-    if (authError || !authData.session?.access_token) {
-      return { ok: false, status: 'permission_error', detail: 'Không tìm thấy phiên đăng nhập để kiểm tra quyền AI Workforce.' };
-    }
-    const res = await fetch(`${base}/rest/v1/`, {
-      method: 'GET',
-      headers: buildCatalogHeaders(config.supabasePublishableKey, authData.session.access_token),
-    });
-    if (res.status === 401 || res.status === 403) {
-      // HTTP 401/403 của catalog không chứng minh từng RPC thiếu quyền.
-      return { ok: false, status: 'unknown_check', detail: `Catalog PostgREST không cho phép đọc (HTTP ${res.status}); chưa đủ căn cứ kết luận RPC thiếu quyền.` };
-    }
-    if (!res.ok) {
-      return { ok: false, status: 'server_error', detail: `Máy chủ trả HTTP ${res.status} khi đọc catalog.` };
-    }
-    const spec = (await res.json()) as OpenApiSpec;
-    return { ok: true, rpcs: listRpcsFromSpec(spec), tables: listTablesFromSpec(spec) };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return {
-      ok: false,
-      status: isNetworkError(msg) ? 'network_error' : 'unknown_check',
-      detail: `Không đọc được catalog: ${msg}`,
-    };
-  }
-}
-
-/**
- * Dò toàn bộ bảng + RPC bắt buộc của AI Workforce.
- *
- * - RPC: dựa HOÀN TOÀN vào catalog (`/rest/v1/`), không gọi hàm. Catalog nói sự tồn tại;
- *   quyền gọi là chuyện của từng người dùng, do server quyết định lúc thao tác thật.
- * - Bảng: đọc thử bằng truy vấn rỗng (`head` + `limit 0`) — chỉ đọc, và cho biết đúng
- *   "tài khoản này có đọc được bảng hay không" (RLS áp dụng), khác với "bảng có tồn tại".
- *   Đọc thử bị chặn quyền ⇒ ghi `permission_error`, không phải `missing`.
- *
- * Không bao giờ ném: mọi lỗi được ghi thành trạng thái của từng đối tượng.
+ * Dò RPC qua một hàm kiểm tra CHỈ ĐỌC được triển khai riêng.
+ * Không phụ thuộc OpenAPI catalog (có thể bị tắt trên PostgREST), và tuyệt đối
+ * không gọi thử các RPC nghiệp vụ có khả năng ghi dữ liệu.
  */
 export async function probeBackend(): Promise<BackendProbe[]> {
-  const catalog = await loadCatalog();
   const out: BackendProbe[] = [];
 
   for (const t of REQUIRED_TABLES) {
@@ -81,20 +28,26 @@ export async function probeBackend(): Promise<BackendProbe[]> {
       const { error } = await supabase.from(t.name).select('*', { head: true, count: 'exact' }).limit(0);
       if (!error) {
         out.push({ name: t.name, kind: 'table', status: 'ready', ready: true, note: t.note });
-        continue;
+      } else {
+        out.push(buildProbe(t, 'table', { kind: 'error', message: error.message, code: error.code }));
       }
-      // Bảng đọc được nhưng bị chặn quyền ⇒ vẫn là "có tồn tại", chỉ thiếu quyền
-      const p = buildProbe(t, 'table', { kind: 'error', message: error.message, code: error.code });
-      out.push(p);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // Đọc thử ném ra (mạng): dùng catalog làm nguồn thứ hai thay vì đoán
-      out.push(probeTableFromCatalog(t, catalog.ok ? catalog : { ok: false, status: isNetworkError(msg) ? 'network_error' : 'unknown_check', detail: msg }));
+      out.push(buildProbe(t, 'table', { kind: 'error', message: msg }));
     }
   }
 
-  for (const r of REQUIRED_RPCS) out.push(probeRpcFromCatalog(r, catalog));
+  const { data, error } = await supabase.rpc('ai_workforce_probe');
+  if (error) {
+    for (const r of REQUIRED_RPCS) {
+      out.push(buildProbe(r, 'rpc', { kind: 'error', message: error.message, code: error.code }));
+    }
+    return out;
+  }
 
+  const rows = Array.isArray(data) ? data as Array<{ name: string; is_present: boolean; can_execute: boolean }> : [];
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  for (const r of REQUIRED_RPCS) out.push(buildRpcProbe(r, byName.get(r.name)));
   return out;
 }
 
@@ -111,7 +64,7 @@ export const realDeps: WorkforceDeps = {
 
 export async function listAgents(): Promise<WorkforceResult<AiAgent[]>> {
   const { data, error } = await supabase.from(TBL.agents)
-    .select('id, code, name, role, expertise, description, status, scope, created_at, updated_at')
+    .select('id, code, name, role, expertise, description, status, scope, capabilities, template_code, revoked_at, revoked_reason, created_at, updated_at')
     .order('name', { ascending: true });
   if (error) return toFailure(error, 'danh mục nhân viên AI');
   return { ok: true, data: (data ?? []) as AiAgent[] };
@@ -136,6 +89,19 @@ export async function listApprovals(status: ApprovalStatus | 'all' = 'cho_duyet'
   const { data, error } = await q;
   if (error) return toFailure(error, 'hàng đợi phê duyệt');
   return { ok: true, data: (data ?? []) as AiApproval[] };
+}
+
+/**
+ * Tra tên người dùng theo id (A8 — tab Phê duyệt hiển thị tên thay cho uuid thô).
+ * Chỉ lấy cột full_name trong nhà xe của mình (RLS app_users đã giới hạn); lỗi tra tên
+ * không làm hỏng màn hình — giao diện tự rút gọn uuid khi không có tên.
+ */
+export async function listUserNames(ids: string[]): Promise<WorkforceResult<Map<string, string>>> {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (uniq.length === 0) return { ok: true, data: new Map() };
+  const { data, error } = await supabase.from('app_users').select('id, full_name').in('id', uniq);
+  if (error) return toFailure(error, 'tên người quyết định');
+  return { ok: true, data: new Map(((data ?? []) as { id: string; full_name: string }[]).map((u) => [u.id, u.full_name])) };
 }
 
 export async function listActivity(agentId?: string): Promise<WorkforceResult<AiActivity[]>> {
@@ -184,6 +150,9 @@ export async function decideApproval(id: string, approve: boolean, note?: string
     p_id: id, p_approve: approve, p_note: note ?? null,
   });
   if (error) return toFailure(error, approve ? 'phê duyệt' : 'từ chối');
+  const after = await supabase.from(TBL.approvals).select('status').eq('id', id).maybeSingle();
+  if (after.error) return toFailure(after.error, 'kiểm tra trạng thái phê duyệt');
+  if (after.data?.status === 'het_han') return { ok: false, code: 'invalid', message: 'Yêu cầu đã hết hạn; không thể phê duyệt hoặc từ chối.' };
   return { ok: true, data: null };
 }
 
@@ -198,7 +167,7 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
   const { data, error } = await supabase.functions.invoke('ai-task-worker', {
     body: { task_id: taskId },
   });
-  if (error) return toFailure(error, 'thực thi nhiệm vụ AI');
+  if (error) return await workerInvokeFailure(error);
   if (!data || data.ok !== true || typeof data.task_id !== 'string') {
     return {
       ok: false,
@@ -212,6 +181,174 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
       task_id: data.task_id,
       result: data.result,
       approval_id: typeof data.approval_id === 'string' ? data.approval_id : null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Phase 02.8 — AI Collaboration
+
+export type CollaborationRunStatus =
+  | 'queued' | 'running' | 'waiting_approval' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
+
+export type CollaborationTaskInput = {
+  key: string;
+  agent_id: string;
+  title: string;
+  depends_on?: string[];
+  scope?: string[];
+};
+
+export type CollaborationRunSummary = {
+  id: string;
+  goal: string;
+  status: CollaborationRunStatus;
+  created_by: string;
+  created_at: string;
+  finished_at: string | null;
+  deadline_at: string | null;
+  max_parallel_tasks: number;
+  error: string | null;
+};
+
+export type CollaborationTask = {
+  key: string;
+  task_id: string;
+  agent_id: string;
+  title: string;
+  status: 'queued' | 'claimed' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled';
+  progress: number | null;
+  result: unknown;
+  error: string | null;
+  retry_after: string | null;
+  depends_on: string[];
+};
+
+export type CollaborationRun = {
+  id: string;
+  goal: string;
+  status: CollaborationRunStatus;
+  created_by: string;
+  can_execute: boolean;
+  created_at: string;
+  deadline_at: string | null;
+  max_parallel_tasks: number;
+  error: string | null;
+  result: unknown;
+  tasks: CollaborationTask[];
+};
+
+/** Danh sách run theo tenant; RLS quyết định phạm vi dữ liệu được xem. */
+export async function listCollaborationRuns(): Promise<WorkforceResult<CollaborationRunSummary[]>> {
+  const { data, error } = await supabase.from('ai_collaboration_runs')
+    .select('id, goal, status, created_by, created_at, finished_at, deadline_at, max_parallel_tasks, error')
+    .order('created_at', { ascending: false }).limit(30);
+  if (error) return toFailure(error, 'danh sách phối hợp AI');
+  return { ok: true, data: (data ?? []) as CollaborationRunSummary[] };
+}
+
+/** Tạo DAG qua RPC; server kiểm tenant, capability, chu trình, giới hạn và idempotency. */
+export async function createCollaborationRun(
+  goal: string,
+  tasks: CollaborationTaskInput[],
+  idempotencyKey: string,
+  maxParallelTasks = 2,
+  deadlineAt?: string | null,
+): Promise<WorkforceResult<{ run_id: string; existing: boolean }>> {
+  if (!goal.trim() || tasks.length === 0) {
+    return { ok: false, code: 'invalid', message: 'Nhập mục tiêu và ít nhất một nhiệm vụ.' };
+  }
+  const { data, error } = await supabase.rpc('ai_collaboration_create', {
+    p_goal: goal.trim(),
+    p_tasks: tasks,
+    p_idempotency_key: idempotencyKey,
+    p_max_parallel_tasks: maxParallelTasks,
+    p_deadline_at: deadlineAt ?? null,
+  });
+  if (error) return toFailure(error, 'tạo quy trình phối hợp AI');
+  if (!data || typeof data.run_id !== 'string') {
+    return { ok: false, code: 'unknown', message: 'Máy chủ chưa xác nhận mã quy trình phối hợp.' };
+  }
+  return { ok: true, data: { run_id: data.run_id, existing: data.existing === true } };
+}
+
+/** Đọc trạng thái và kết quả từng Agent trong run. */
+export async function getCollaborationRun(runId: string): Promise<WorkforceResult<CollaborationRun>> {
+  const { data, error } = await supabase.rpc('ai_collaboration_get', { p_run: runId });
+  if (error) return toFailure(error, 'chi tiết quy trình phối hợp AI');
+  if (!data || typeof data.id !== 'string' || !Array.isArray(data.tasks)) {
+    return { ok: false, code: 'unknown', message: 'Dữ liệu quy trình phối hợp không hợp lệ.' };
+  }
+  return { ok: true, data: data as CollaborationRun };
+}
+
+/** Hủy run và các task con qua RPC; trigger xử lý đồng bộ trạng thái/audit. */
+export async function cancelCollaborationRun(runId: string, reason?: string): Promise<WorkforceResult<null>> {
+  const { error } = await supabase.rpc('ai_collaboration_cancel', {
+    p_run: runId, p_reason: reason ?? 'Người vận hành hủy',
+  });
+  if (error) return toFailure(error, 'hủy quy trình phối hợp AI');
+  return { ok: true, data: null };
+}
+
+/**
+ * Đọc thân phản hồi lỗi của Edge Function (JSON `{ error }` hoặc `{ ok:false, state, reason }`)
+ * rồi phân loại cho đúng nguyên nhân. supabase-js chỉ trả câu "non-2xx status code" chung chung;
+ * nếu dừng ở đó thì người vận hành sẽ không phân biệt được hết quota, chưa kết nối Gemini,
+ * nhiệm vụ đang chờ thử lại hay thiếu quyền.
+ */
+async function workerInvokeFailure(error: unknown): Promise<WorkforceResult<never>> {
+  const ctx = (error as { context?: { status?: number; json?: () => Promise<unknown> } } | null)?.context;
+  let body: unknown = null;
+  if (ctx && typeof ctx.json === 'function') {
+    try { body = await ctx.json(); } catch { body = null; }
+  }
+  const failure = classifyWorkerFailure({
+    name: (error as { name?: string } | null)?.name ?? null,
+    message: (error as { message?: string } | null)?.message ?? null,
+    status: typeof ctx?.status === 'number' ? ctx.status : null,
+    body,
+  });
+  return { ok: false, code: failure.code, message: failure.message };
+}
+
+/** Thu hồi quyền nhân viên AI (dừng agent, ghi dấu, hủy nhiệm vụ dở) — server kiểm quyền và ghi nhật ký. */
+export async function revokeAgent(agentId: string, reason: string): Promise<WorkforceResult<null>> {
+  const trimmed = reason.trim();
+  if (trimmed.length < 3) return { ok: false, code: 'invalid', message: 'Ghi lý do thu hồi (ít nhất 3 ký tự).' };
+  const { error } = await supabase.rpc(RPC.revokeAgent, { p_agent: agentId, p_reason: trimmed });
+  if (error) return toFailure(error, 'thu hồi quyền nhân viên AI');
+  return { ok: true, data: null };
+}
+
+/** Gỡ thu hồi quyền — agent về `tam_dung`, chờ người có quyền kích hoạt lại. */
+export async function restoreAgent(agentId: string): Promise<WorkforceResult<null>> {
+  const { error } = await supabase.rpc(RPC.restoreAgent, { p_agent: agentId, p_capabilities: null });
+  if (error) return toFailure(error, 'khôi phục nhân viên AI');
+  return { ok: true, data: null };
+}
+
+// ---------------------------------------------------------------- Trạng thái kết nối AI của nhà xe
+// `tenant_gemini_connection('status')` chỉ trả đã kết nối + tên model; KHÔNG trả khóa.
+// Quyền xem: ai.use hoặc settings.edit — server kiểm, lớp này chỉ phân loại lỗi.
+
+export type AiConnectionStatus = {
+  connected: boolean;
+  /** Tên model Gemini nhà xe đang cấu hình (chỉ khi connected) */
+  model: string | null;
+  connected_at: string | null;
+};
+
+export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnectionStatus>> {
+  const { data, error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'status' });
+  if (error) return toFailure(error, 'trạng thái kết nối AI của nhà xe');
+  const row = data as { connected?: unknown; model?: unknown; connected_at?: unknown } | null;
+  const connected = row?.connected === true;
+  return {
+    ok: true,
+    data: {
+      connected,
+      model: connected && typeof row?.model === 'string' && row.model ? row.model : null,
+      connected_at: connected && typeof row?.connected_at === 'string' ? row.connected_at : null,
     },
   };
 }

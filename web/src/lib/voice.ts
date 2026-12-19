@@ -2,7 +2,7 @@
 // Nghe / đọc bằng tính năng sẵn có của trình duyệt (không cài thêm thư viện, không gọi AI): hiểu câu hỏi theo từ khóa.
 // Câu trả lời: 1–3 câu ngắn, kiểu văn nói, không ký tự đặc biệt; giờ "14 giờ 30", tiền "1 triệu 200 nghìn", số điện thoại "đuôi 512" (3 số cuối).
 
-import { duck, unduck } from './music';
+import { duck, unduck } from './music.ts';
 
 export interface VTicket {
   id: string; from_stop_id: string; to_stop_id: string; from_idx: number; to_idx: number | null; price: number; status: 'dat' | 'da_tt';
@@ -208,11 +208,22 @@ const VOICE_KEY = 'tms.giong_doc';
 export const VOICE_DEF: VoiceCfg = { voice: '', rate: 0.95, volume: 1, news: true };
 export function voiceCfg(): VoiceCfg { try { return { ...VOICE_DEF, ...JSON.parse(localStorage.getItem(VOICE_KEY) ?? '{}') } as VoiceCfg; } catch { return VOICE_DEF; } }
 export function saveVoiceCfg(c: VoiceCfg) { try { localStorage.setItem(VOICE_KEY, JSON.stringify(c)); } catch { /* bỏ qua */ } }
-/** Các giọng tiếng Việt có trong máy (danh sách có thể tải chậm: gọi lại sau sự kiện voiceschanged) */
-export const viVoices = () => (window.speechSynthesis?.getVoices() ?? []).filter((v) => /^vi/i.test(v.lang));
+/** Các giọng tiếng Việt có trong máy (danh sách có thể tải chậm: gọi lại sau sự kiện voiceschanged).
+ *  SẮP XẾP TẤT ĐỊNH theo voiceURI: thứ tự getVoices() trên Android không ổn định giữa các lần gọi,
+ *  lấy "giọng đầu tiên" sẽ làm cùng một máy lúc đọc giọng nam lúc giọng nữ. */
+export const viVoices = (): SpeechSynthesisVoice[] =>
+  [...(window.speechSynthesis?.getVoices() ?? [])].filter((v) => /^vi/i.test(v.lang))
+    .sort((a, b) => (a.voiceURI < b.voiceURI ? -1 : a.voiceURI > b.voiceURI ? 1 : 0));
+
+/** Chọn giọng từ danh sách theo thứ tự TẤT ĐỊNH: đúng giọng người dùng đã chọn, không thì giọng
+ *  đứng đầu ĐÃ SẮP XẾP (không phụ thuộc thứ tự trình duyệt trả về). */
+export function pickViVoice<T extends { voiceURI: string }>(candidates: T[], want: string): T | null {
+  const sorted = [...candidates].sort((a, b) => (a.voiceURI < b.voiceURI ? -1 : a.voiceURI > b.voiceURI ? 1 : 0));
+  return sorted.find((v) => v.voiceURI === want) ?? sorted[0] ?? null;
+}
+
 function viVoice(): SpeechSynthesisVoice | null {
-  const vs = viVoices(), want = voiceCfg().voice;
-  return vs.find((v) => v.voiceURI === want) ?? vs[0] ?? null;
+  return pickViVoice(viVoices(), voiceCfg().voice);
 }
 let speaking = 0, spokeAt = 0;   // trợ lý đang đọc / vừa đọc xong: chế độ rảnh tay bỏ qua tiếng của chính trợ lý
 /** Đọc to (hơi chậm, âm lượng tối đa); xong thì resolve */

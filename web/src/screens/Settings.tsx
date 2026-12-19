@@ -1,6 +1,5 @@
-import { PayMonths } from '../components/PayMonths';
-import type { Me } from '../components/ProfilePapers';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import type { FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CompanyInfo } from './CompanyInfo';
 import { LegacyImport } from './LegacyImport';
 import { BackupPanel } from '../components/BackupPanel';
@@ -37,8 +36,8 @@ const DISPATCH_SETTINGS = [
 /** Cấu hình nhà xe: thông tin doanh nghiệp + thông số bán vé. */
 interface Tier { truoc_gio: number; phi_pt: number }
 
-export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFanpage, canEditAi = false, canUseAi = false, canViewSettings = true }: { tenantId: string; me: Me; canSalary: boolean; canArchive: boolean; canEditFanpage: boolean; canEditAi?: boolean; canUseAi?: boolean; canViewSettings?: boolean }) {
-  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'luong' | 'dl' | 'ai'>(canViewSettings ? 'cty' : 'ai');   // chia thẻ cho gọn
+export function SettingsScreen({ tenantId, canEditFanpage, canEditAi = false, canUseAi = false, canViewSettings = true }: { tenantId: string; canEditFanpage: boolean; canEditAi?: boolean; canUseAi?: boolean; canViewSettings?: boolean }) {
+  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'dl' | 'ai'>(canViewSettings ? 'cty' : 'ai');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
@@ -191,7 +190,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
 
   const TABS: { k: typeof tab; label: string; show: boolean }[] = [
     { k: 'cty', label: 'Công ty', show: canViewSettings }, { k: 'bm', label: 'Bảo mật', show: canViewSettings }, { k: 'bv', label: 'Bán vé', show: canViewSettings },
-    { k: 'dh', label: 'Điều hành', show: canViewSettings }, { k: 'ai', label: 'AI & Sáng tạo', show: canViewSettings || canUseAi || canEditAi }, { k: 'luong', label: 'Lương', show: canViewSettings && canSalary }, { k: 'dl', label: 'Dữ liệu', show: canViewSettings },
+    { k: 'dh', label: 'Điều hành', show: canViewSettings }, { k: 'ai', label: 'AI & Sáng tạo', show: canViewSettings || canUseAi || canEditAi }, { k: 'dl', label: 'Dữ liệu', show: canViewSettings },
   ];
   return (
     <>
@@ -201,7 +200,9 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
         ))}
       </div>
       {tab === 'ai' && <>
-      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} />
+      {/* Khối cấu hình AI thống nhất: Hỏi AI (khóa Gemini) + công tắc Trợ lý Đa phương thức trong CÙNG 1 card */}
+      <GeminiTenantSettings canEdit={canEditAi} canView={canEditAi || canUseAi} showLiveToggle={canViewSettings}
+        liveOn={sale['ai.tro_ly_da_phuong_thuc'] !== 'false'} onLiveSaved={() => void load()} />
       {canViewSettings && <section className="card form">
         <h2>AI Creative Studio · Kết nối Cloudflare Workers AI</h2>
         <p>Liên kết tài khoản Cloudflare Workers Free để tạo phông nền quảng cáo. AI chỉ tạo nền; ảnh xe thật vẫn là lớp riêng, không gửi lên AI để chỉnh sửa.</p>
@@ -233,7 +234,7 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
       <DriveSettings />
       <AppLinkQr />
       </>}
-      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'luong' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
+      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
       {loaded && (<>
       {tab === 'bm' && <section className="card form">
         <h2>Bảo mật đăng nhập</h2>
@@ -387,7 +388,6 @@ export function SettingsScreen({ tenantId, me, canSalary, canArchive, canEditFan
       <VoicePhrases />
       </>}
       </>)}
-      {tab === 'luong' && canSalary && <PayMonths tenantId={tenantId} me={me} canArchive={canArchive} />}
       {tab === 'dl' && <>
       <StorageUsage />
       <BackupPanel />

@@ -6,7 +6,7 @@ import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { BootstrapScreen } from './screens/Bootstrap';
 import { LoginReport, LoginScreen } from './screens/Login';
-import { PlatformScreen } from './screens/Platform';
+import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import { TenantShell } from './screens/TenantShell';
 import { DeviceApprovals, deviceHello, PendingDevice } from './components/DeviceGate';
 
@@ -116,7 +116,7 @@ function Root() {
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
     case 'platform':
-      return <><PlatformScreen /><DeviceApprovals /></>;
+      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
     case 'tenant':
       return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':

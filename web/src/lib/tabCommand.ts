@@ -2,6 +2,12 @@
 // Tiện ích trên máy văn phòng (đã đăng nhập) nghe hàng đợi qua realtime, đọc tab Vexere đang mở, nhập chuyến mới
 // và ghi kết quả vào chính dòng đó. Không cần mở TMS trên máy văn phòng. Không dùng AI cho bước này.
 import { supabase } from './supabase';
+import { type TabCmdResult, tabCmdResultText } from './tabCommandDate';
+
+// Báo kết quả cho khung chat nằm ở tabCommandDate.ts (module thuần, unit test được);
+// xuất lại ở đây để các nơi gọi giữ nguyên đường import cũ.
+export type { TabCmdResult };
+export { tabCmdResultText };
 
 export const TAB_WAIT_MS = 30_000;
 const POLL_MS = 3_000;
@@ -10,30 +16,6 @@ const LATE_WATCH_MS = 10 * 60_000;
 export const LICH_DOI_EVENT = 'tms-lich-doi';
 
 export type TabCmdStatus = 'cho' | 'dang_xu_ly' | 'xong' | 'loi';
-
-export interface TabCmdResult {
-  ngay: string;
-  ngay_den?: string;        // khi đọc nhiều ngày: ngày cuối
-  so_ngay?: number;         // số ngày đã đọc
-  ngay_chua?: string[];     // các ngày Vexere chưa xếp lịch (đã bỏ qua)
-  khong_huy?: boolean;
-  chua_co_lich?: boolean;   // ngày sau hôm nay mà Vexere chưa xếp lịch: bỏ qua
-  moi: number;
-  da_co: number;
-  bo_sung?: number;
-  cap_nhat?: number;
-  doi_gio?: number;
-  mo_lai?: number;
-  huy?: string[];
-  giu_ve?: string[];
-  can_sua: string[];
-  khong_khop: string[];
-  loi: string[];
-  ve?: {                    // vé của các chuyến trong ngày (tab Hành khách)
-    moi: number; cap_nhat: number; huy: number; giu_nguyen: number; bo_qua_xuat_ben: number;
-    khong_khop: string[]; loi: string[];
-  };
-}
 
 interface CmdRow { id: string; status: TabCmdStatus; result: TabCmdResult | null; error: string | null }
 
@@ -103,43 +85,6 @@ export function isLamMoiRequest(text: string): boolean {
 export function tabCmdStatusText(s: TabCmdStatus): string {
   if (s === 'dang_xu_ly') return 'Máy văn phòng đã nhận lệnh, đang đọc tab Vexere…';
   return 'Đã đưa lệnh vào hàng đợi, đang chờ máy văn phòng…';
-}
-
-const ngayNgan = (iso: string) => { const d = iso.split('-'); return `${d[2]}/${d[1]}`; };
-
-export function tabCmdResultText(r: TabCmdResult): string {
-  if (r.so_ngay && r.so_ngay > 1) {
-    const khoang = `${ngayNgan(r.ngay)} đến ${ngayNgan(r.ngay_den ?? r.ngay)}`;
-    if (r.chua_co_lich) return `Vexere chưa xếp lịch các ngày từ ${khoang}, bỏ qua.`;
-    const dong = [`Lịch ${r.so_ngay} ngày từ ${khoang}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
-    if (r.ngay_chua?.length) dong.push(`Chưa có lịch, bỏ qua: ${r.ngay_chua.map(ngayNgan).join(', ')}.`);
-    return [...dong, ...chiTietKetQua(r)].join('\n');
-  }
-  const d = r.ngay.split('-');
-  if (r.chua_co_lich) return `Vexere chưa xếp lịch ngày ${d[2]}/${d[1]}/${d[0]}, bỏ qua.`;
-  const dong = [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có.`];
-  return [...dong, ...chiTietKetQua(r)].join('\n');
-}
-
-function chiTietKetQua(r: TabCmdResult): string[] {
-  const lines: string[] = [];
-  if (r.khong_huy) lines.push('Đọc ngày khác hôm nay nên không tự hủy chuyến nào; chỉ thêm và điền xe / lái. Chuyến không còn trên Vexere, nếu có, cần xử lý tay.');
-  if (r.mo_lai) lines.push(`Đã mở lại ${r.mo_lai} chuyến Vexere có lại.`);
-  if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
-  if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
-  if (r.doi_gio) lines.push(`Đã đổi giờ ${r.doi_gio} chuyến theo Vexere (giữ vé).`);
-  if (r.huy?.length) lines.push(`Đã hủy ${r.huy.length} chuyến không còn trên Vexere (chưa có vé): ${r.huy.join('; ')}.`);
-  if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
-  if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);
-  if (r.khong_khop.length) lines.push(`Không khớp tuyến trong app, cần nhập tay: ${r.khong_khop.join('; ')}.`);
-  if (r.loi.length) lines.push(`Lỗi: ${r.loi.join('; ')}.`);
-  if (r.ve) {
-    const v = r.ve;
-    lines.push(`Vé: thêm ${v.moi}, cập nhật ${v.cap_nhat}, hủy ${v.huy}, giữ nguyên ${v.giu_nguyen}, bỏ qua ${v.bo_qua_xuat_ben} chuyến đã xuất bến.`);
-    if (v.khong_khop.length) lines.push(`Vé chưa đồng bộ vì không khớp chuyến: ${v.khong_khop.join('; ')}.`);
-    if (v.loi.length) lines.push(`Lỗi vé: ${v.loi.join('; ')}.`);
-  }
-  return lines;
 }
 
 /** Lỗi khi đưa lệnh vào hàng đợi: thiếu quyền Điều hành thì nói rõ quyền cần có */

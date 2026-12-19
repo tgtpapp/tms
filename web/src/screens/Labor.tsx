@@ -141,14 +141,14 @@ export function LaborScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
               if (!k) return (
                 <tr key={s.id} className={`pos-${s.position}`}><td className="muted">Chưa lập</td>
                   <td><div className="nsx-who"><Avatar name={s.full_name} url={avas[s.id]} size={36} /><div><b>{s.full_name}</b><span className="sc-job">{s.job_title || POSITION[s.position]}</span></div></div></td><td colSpan={5} />
-                  <td className="actions">{acts(s, k)}</td></tr>
+                  <td className="actions"><div className="row-acts">{acts(s, k)}</div></td></tr>
               );
               const [st, cls] = state(k);
               return (
                 <tr key={s.id} className={`pos-${s.position}`}>
                   <td><b>{k.number}</b></td><td><div className="nsx-who"><Avatar name={s.full_name} url={avas[s.id]} size={36} /><div><b>{s.full_name}</b><span className="sc-job">{k.position}</span></div></div></td><td>{KIND_NAME[k.kind]}</td>
                   <td>{fmtDate(k.start_on)}</td><td>{k.end_on ? fmtDate(k.end_on) : '—'}</td><td className="r">{num(Number(k.salary))}</td><td className={cls}>{st}</td>
-                  <td className="actions">{acts(s, k)}</td>
+                  <td className="actions"><div className="row-acts">{acts(s, k)}</div></td>
                 </tr>
               );
             })}

@@ -1191,20 +1191,24 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chạm vào thẻ chuyến → popup thao tác; bộ chọn xếp xe đã nằm sẵn ngay trong popup.
   await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
   await expect(page.locator('.trip-pop')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.modal-back')).toHaveCount(1);
   await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
   await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
+  await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
-  for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 390, height: 500 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
     await page.setViewportSize({ width, height });
     const box = await page.locator('.trip-pop').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
-        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns };
+        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns,
+        formColumns: getComputedStyle(document.querySelector('.trip-assign-grid')!).gridTemplateColumns };
     });
     expect(box.left, `Popup tràn trái ở ${width}px`).toBeGreaterThanOrEqual(12);
     expect(box.right, `Popup tràn phải ở ${width}px`).toBeLessThanOrEqual(width - 12);
@@ -1212,6 +1216,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     expect(box.bottom, `Popup tràn dưới ở ${height}px`).toBeLessThanOrEqual(height);
     expect(box.height, `Popup vượt 85dvh ở ${height}px`).toBeLessThanOrEqual(height * .85 + 2);
     if (width >= 1024) expect(box.columns.trim().split(/\s+/)).toHaveLength(2);
+    expect(box.formColumns.trim().split(/\s+/)).toHaveLength(width >= 640 ? 2 : 1);
     const scrollRoot = page.locator(width >= 1024 ? '.trip-assign-panel' : '.modal-body');
     await scrollRoot.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const actions = await page.locator('.trip-assign-actions').evaluate((el) => {
@@ -1235,7 +1240,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   });
   const assignmentResponsePromise = page.waitForResponse((response) =>
     response.url().includes('/rpc/assign_trip_multi') && response.request().method() === 'POST', { timeout: 30_000 });
-  await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
+  // Hai click đồng bộ trong cùng một lượt event: khóa ref phải chặn RPC trùng.
+  await page.getByRole('button', { name: 'Lưu xếp xe' }).evaluate((element) => {
+    (element as HTMLButtonElement).click();
+    (element as HTMLButtonElement).click();
+  });
   let assignmentResponse;
   try {
     assignmentResponse = await assignmentResponsePromise;
@@ -1244,6 +1253,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     const modalText = await page.locator('.trip-pop').innerText().catch(() => '<đã đóng>');
     throw new Error(`${String(error)}; RPC đã gọi: ${assignmentCalls.join(', ') || '<không có>'}; nút bị khóa: ${buttonDisabled}; popup: ${modalText}`);
   }
+  expect(assignmentCalls.filter((path) => path.endsWith('/assign_trip_multi'))).toHaveLength(1);
   const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
   expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
   expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);

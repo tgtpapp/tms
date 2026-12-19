@@ -368,3 +368,79 @@ Mục tiêu: khi có nhà xe mới, Super Admin thực hiện quy trình khởi 
 4. Kiểm thử các trường hợp: tạo Tenant; OTP đúng/sai/hết hạn; số điện thoại trùng; đổi số; chuyển Chủ; bật/tắt provider/model/quyền AI; request bị chặn khi OFF; Tenant A không ảnh hưởng Tenant B; fallback chỉ chạy trong danh mục được cấp; không phát sinh billing; Super Admin không đọc được payload nghiệp vụ.
 5. Mọi thao tác tạo Tenant, gán/đổi Chủ, cấp quyền, bật/tắt dịch vụ và thay đổi hạn mức phải có audit log bất biến phù hợp; log chỉ chứa metadata cần thiết, không sao chép dữ liệu nghiệp vụ.
 6. Đây là quy tắc kiến trúc và yêu cầu nghiệm thu, không xác nhận các màn hình/chức năng đã được triển khai. Không tự mở rộng phạm vi PR, thay đổi schema hoặc bật dịch vụ thật nếu chưa có nhiệm vụ và phê duyệt cụ thể.
+
+
+## 23. QUẢN LÝ API KEY TỪ GIAO DIỆN SUPER ADMIN – KHÔNG NHẬP THỦ CÔNG TRONG DATABASE (BẮT BUỘC)
+
+Mục tiêu: người có quyền quản trị nền tảng có thể cấu hình API Key của nhà cung cấp AI ngay trên giao diện Super Admin. Sau khi lưu, hệ thống tự lưu trữ an toàn và sử dụng cho đúng phạm vi đã cấp; không yêu cầu mở Supabase Dashboard, SQL Editor hoặc thao tác database thủ công.
+
+### 23.1. Quy trình cấu hình
+- Super Admin có màn hình quản lý Provider/API Key: chọn nhà cung cấp, nhập API Key, chọn phạm vi áp dụng (nền tảng hoặc Tenant cụ thể nếu chính sách cho phép), lưu và kiểm tra kết nối.
+- API Key được gửi trực tiếp qua HTTPS đến endpoint backend bảo mật. Không ghi key vào frontend storage, URL, analytics, client logs, error traces hoặc log hệ thống.
+- Backend tự lưu secret vào kho bí mật phía server được phê duyệt (ví dụ Supabase Vault hoặc cơ chế secret manager tương đương đã xác minh khả năng triển khai). Nếu kiến trúc hiện tại bắt buộc lưu trong database, chỉ được lưu ciphertext đã mã hóa bằng khóa mã hóa nằm ngoài database và chỉ server mới truy cập được khóa; không lưu plaintext.
+- Database chỉ lưu metadata và tham chiếu secret cần thiết: provider, phạm vi, trạng thái, thời điểm tạo/cập nhật/kiểm tra gần nhất, người thao tác, nhãn key không nhạy cảm và secret reference. Không trả lại giá trị key đầy đủ sau khi lưu.
+- Sau khi lưu, backend tự cập nhật cấu hình runtime/AI orchestrator để sử dụng key theo phạm vi được cấp; không yêu cầu sửa cấu hình môi trường hoặc thao tác SQL mỗi lần thêm/đổi key.
+- Có chức năng kiểm tra kết nối/quyền/quota nếu provider hỗ trợ; phân biệt rõ hợp lệ, sai key, thiếu quyền, hết quota, provider lỗi và chưa xác minh gói miễn phí. Kiểm tra không được tạo request tính phí.
+- Cho phép thay key, vô hiệu hóa, thu hồi và xóa secret theo quy trình an toàn. Khi thay key, hỗ trợ chuyển đổi nguyên tử hoặc rollback để tránh làm gián đoạn tác vụ đang chạy.
+
+### 23.2. Bảo mật và phân quyền
+- Chỉ Super Admin được ủy quyền mới được quản lý key cấp nền tảng. Chủ nhà xe chỉ được quản lý key riêng của Tenant mình nếu chức năng đó được cấp rõ ràng; không xem hoặc sửa key của Tenant khác hay key nền tảng.
+- Key riêng của Tenant phải được cách ly theo tenant_id và không bao giờ dùng thay cho Tenant khác. Key nền tảng chỉ được dùng cho phạm vi dịch vụ dùng chung đã phê duyệt, có chính sách dữ liệu và quota riêng.
+- API Key chỉ xuất hiện dưới dạng che/mask sau khi lưu; không có API đọc ngược plaintext. Không ghi secret vào audit log; audit chỉ lưu ai thao tác, provider, phạm vi, hành động và thời điểm.
+- Backend phải kiểm tra role, phạm vi và quyền ở mọi endpoint; không tin tenant_id/provider/scope do client tự gửi nếu chưa xác thực.
+- Không cho phép Super Admin dùng key quản trị AI làm đường truy cập dữ liệu nghiệp vụ Tenant; tuân thủ tuyệt đối Mục 18 và 22.
+- Hỗ trợ giới hạn quyền truy cập secret, rotation, revoke, chống CSRF/abuse phù hợp kiến trúc xác thực và rate limit cho thao tác kiểm tra key.
+
+### 23.3. Kết nối với cấp phát AI cho Tenant
+- Provider/API Key chỉ được dùng khi provider/model và phạm vi Tenant tương ứng đang ON, đã xác minh chính sách miễn phí và còn quota theo Mục 17, 21, 22.
+- Khi gạt OFF, backend ngừng dùng key cho request mới trong phạm vi đó; không xóa key trừ khi người có quyền chọn xóa/thu hồi.
+- Khi key lỗi/hết quota, cập nhật trạng thái và chạy fallback chỉ trong danh sách provider/model được cấp phép cho đúng phạm vi; tuyệt đối không phát sinh billing hoặc dùng key của Tenant khác.
+- Việc thêm key không tự động bật provider, model hoặc cấp quyền cho Tenant. Bước bật ON/cấp phát phải tuân thủ quy trình phê duyệt ở Mục 22.
+
+### 23.4. Kiểm thử và nghiệm thu
+1. Nhập key trên giao diện Super Admin → lưu thành công → backend xác minh → runtime sử dụng được mà không cần thao tác database thủ công.
+2. Kiểm tra database, API response, browser storage, network logs và application logs để chứng minh không có plaintext key bị lộ.
+3. Người không đủ quyền không thể thêm, đọc, thay, xóa hoặc kiểm tra key; Tenant A không thể truy cập secret của Tenant B.
+4. Kiểm tra thay key, key sai, key hết quota, revoke, provider OFF, rollback và tác vụ đang chạy.
+5. Kiểm tra không phát sinh billing ngoài chính sách miễn phí; thao tác test key phải có giới hạn và không gọi tác vụ tạo nội dung tính phí.
+6. Chỉ nghiệm thu khi có bằng chứng backend và runtime thực tế. Không tuyên bố đã tích hợp chỉ vì đã có form nhập key hoặc lưu metadata.
+
+
+## 24. CÔNG TẮC TẠM NGƯNG / KÍCH HOẠT NHÀ XE TRONG SUPER ADMIN (BẮT BUỘC)
+
+Mục tiêu: Super Admin quản lý trạng thái hoạt động của từng Tenant độc lập ngay tại khu vực quản lý danh sách/chi tiết nhà xe. Đây là chức năng quản trị nền tảng, không đặt trong giao diện quản trị của nhà xe và không phải công tắc bật/tắt AI.
+
+### 24.1. Vị trí và giao diện
+- Đặt công tắc ON/OFF tại Super Admin → Quản lý nhà xe (Tenant), hiển thị rõ trong từng dòng nhà xe và trang chi tiết Tenant.
+- Mỗi Tenant có trạng thái riêng: ON – Đang hoạt động; OFF – Tạm ngưng. Có nhãn trạng thái dễ nhận biết, đồng nhất trên desktop, tablet và mobile.
+- Có thao tác bật lại ON bất cứ lúc nào khi người thực hiện có quyền phù hợp.
+- Khi chuyển OFF phải yêu cầu xác nhận và nhập lý do; khi bật ON có xác nhận tương ứng. Hiển thị cảnh báo rõ phạm vi ảnh hưởng trước khi xác nhận.
+- Chỉ người có quyền quản trị trạng thái Tenant được phép thao tác; không mặc định mọi tài khoản Super Admin đều có quyền nếu RBAC hiện tại hỗ trợ phân quyền chi tiết.
+
+### 24.2. Hành vi bắt buộc khi OFF
+- Backend là nguồn quyết định trạng thái Tenant. Mọi API/endpoint và phiên đăng nhập của Tenant phải kiểm tra trạng thái này; không chỉ ẩn nút hoặc khóa giao diện frontend.
+- Khi Tenant OFF, chặn đăng nhập mới và chặn các request nghiệp vụ mới của Tenant theo chính sách tạm ngưng; hiển thị trang/thông báo tiếng Việt nêu rõ nhà xe đang tạm ngưng và hướng liên hệ quản trị.
+- Thu hồi hoặc vô hiệu hóa phiên/refresh token theo cơ chế xác thực hiện có để không thể tiếp tục sử dụng bằng phiên cũ. Không được gây ảnh hưởng phiên hoặc request của Tenant khác.
+- Phải xử lý an toàn các tác vụ đang chạy: không cắt ngang giao dịch đang ghi dở gây hỏng dữ liệu; chặn tác vụ mới và hoàn tất/đưa tác vụ đang chạy về trạng thái an toàn theo thiết kế.
+- OFF không xóa, không sửa, không di chuyển, không khóa mất khả năng khôi phục dữ liệu; không tự hủy vé, chuyến, giao dịch, công nợ, hồ sơ, tệp hoặc lịch sử. Dữ liệu Tenant được bảo toàn nguyên trạng.
+- Không tự động xóa cấu hình, API Key, phân quyền, tài khoản, dữ liệu hoặc tài nguyên của Tenant khi OFF.
+
+### 24.3. Hành vi khi ON trở lại
+- Backend khôi phục quyền truy cập của đúng Tenant sau khi xác nhận ON; người dùng đăng nhập lại theo cơ chế xác thực hiện có nếu phiên cũ đã bị thu hồi.
+- Khôi phục hoạt động từ dữ liệu và cấu hình còn nguyên; không tự chạy lại giao dịch, chuyến xe hoặc tác vụ đã dừng nếu chưa có cơ chế an toàn và phê duyệt riêng.
+- Không làm thay đổi trạng thái, dữ liệu hoặc phiên của Tenant khác.
+
+### 24.4. Audit, bảo mật và ranh giới quyền hạn
+- Ghi audit log cho mỗi lần ON/OFF: Tenant ID, trạng thái trước/sau, người thao tác, thời điểm, lý do và kết quả. Không ghi dữ liệu nghiệp vụ hoặc secret vào log.
+- Lịch sử bật/tắt chỉ hiển thị cho người có quyền quản trị nền tảng phù hợp.
+- Super Admin chỉ được quản lý trạng thái hoạt động của Tenant và metadata quản trị cần thiết; tuyệt đối không được xem, truy vấn, sửa hoặc can thiệp dữ liệu kinh doanh của nhà xe. Tuân thủ ranh giới Mục 18.
+- Công tắc trạng thái Tenant độc lập hoàn toàn với công tắc Provider/Model/AI tại Mục 22 và cấu hình API Key tại Mục 23. OFF Tenant không được xóa hoặc tự thay đổi các cấu hình đó.
+- Mọi thao tác phải có kiểm tra quyền ở backend, chống thao tác nhầm và bảo đảm cách ly tenant_id; không tin dữ liệu phạm vi do client tự gửi.
+
+### 24.5. Kiểm thử và nghiệm thu
+1. Chuyển OFF một Tenant thử nghiệm: đăng nhập mới bị chặn; phiên cũ không thể tiếp tục gọi API nghiệp vụ; Tenant khác vẫn hoạt động bình thường.
+2. Xác minh không có dữ liệu, vé, giao dịch, chuyến, công nợ, tệp hoặc cấu hình nào bị xóa/sửa do thao tác OFF.
+3. Chuyển ON: Tenant có thể đăng nhập và tiếp tục hoạt động với dữ liệu/cấu hình nguyên vẹn.
+4. Kiểm tra phân quyền: người không được cấp quyền không thể bật/tắt; audit log đầy đủ và không chứa dữ liệu nhạy cảm.
+5. Kiểm tra desktop, tablet, mobile; trạng thái hiển thị nhất quán tại danh sách và chi tiết Tenant.
+6. Chỉ nghiệm thu khi có bằng chứng frontend, backend, xác thực/session, kiểm thử cách ly tenant và audit log thực tế. Việc thêm quy định vào tài liệu không đồng nghĩa chức năng đã được triển khai.

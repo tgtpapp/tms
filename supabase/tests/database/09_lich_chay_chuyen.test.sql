@@ -14,7 +14,7 @@ insert into auth.users (id, email) values
 create schema t;
 create table t.ids (k text primary key, v uuid not null);
 grant usage on schema t to authenticated;
-grant select on t.ids to authenticated;
+grant select, insert on t.ids to authenticated;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
@@ -222,6 +222,41 @@ select ok(app.svc_generate_all_trips() > 0, 'Việc hằng đêm tạo chuyến 
 select ok((select max(service_date) from public.trips where schedule_id is not null and tenant_id = (select id from public.tenants where code = 'nha-xe-a'))
   >= app.trip_until((select id from public.tenants where code = 'nha-xe-a')) - 7, 'Chuyến xa nhất tới gần ngày hết hạn');
 select is(app.svc_generate_all_trips(), 0, 'Chạy lại không tạo trùng');
+
+-- Chuyến lịch sử vẫn thêm / hủy / khôi phục được; xung đột xe và lái xe vẫn bị chặn.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+insert into t.ids values ('OLD', public.add_extra_trip((select id from public.routes where code = 'HN-VT'), 'di', app.local_today() - 1, '06:00', 'Kiểm thử chuyến lịch sử'));
+insert into t.ids values ('OLD2', public.add_extra_trip((select id from public.routes where code = 'HN-VT'), 'di', app.local_today() - 1, '08:00', 'Kiểm thử chuyến chồng giờ'));
+select is((select service_date from public.trips where id = (select v from t.ids where k = 'OLD')), app.local_today() - 1,
+  'Cho phép thêm chuyến tăng cường cho ngày đã qua');
+select is((public.assign_trip((select v from t.ids where k = 'OLD'), (select v from t.ids where k = 'X1'),
+  (select v from t.ids where k = 'D1'), null, null, 'Đủ lái cho chuyến lịch sử') ->> 'saved'), 'true', 'Xếp được chuyến lịch sử');
+select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) $$,
+  '22023', null, 'Vẫn chặn xe trùng giờ ở chuyến lịch sử');
+select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), null, (select v from t.ids where k = 'D1'), null, null, null) $$,
+  '22023', null, 'Vẫn chặn lái xe trùng giờ ở chuyến lịch sử');
+select lives_ok($$ select public.trip_mark((select v from t.ids where k = 'OLD'), 'xuat_ben') $$, 'Đánh dấu xuất bến chuyến lịch sử');
+select lives_ok($$ select public.cancel_trip((select v from t.ids where k = 'OLD'), 'Kiểm thử khôi phục chuyến cũ') $$, 'Hủy mềm chuyến lịch sử đã xuất bến');
+select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'OLD'), false) $$, 'Khóa chuyến lịch sử đã hủy');
+select lives_ok($$ select public.reopen_trip((select v from t.ids where k = 'OLD')) $$, 'Khôi phục chuyến lịch sử đang khóa');
+select is((select status from public.trips where id = (select v from t.ids where k = 'OLD')), 'mo', 'Chuyến lịch sử được mở lại');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'OLD')), null::uuid,
+  'Khôi phục không giữ xe cũ đã có thể được phân cho chuyến khác');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'OLD')), 0,
+  'Khôi phục không giữ tổ lái cũ đã có thể được phân cho chuyến khác');
+select isnt((select departed_at from public.trips where id = (select v from t.ids where k = 'OLD')), null,
+  'Khôi phục giữ lại dấu xuất bến lịch sử');
+select is((select edit_unlocked_at from public.trips where id = (select v from t.ids where k = 'OLD')), null,
+  'Khôi phục giữ nguyên khóa sửa của chuyến đã xuất bến');
+select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD'), (select v from t.ids where k = 'X1'), null, null, null, null) $$,
+  '42501', null, 'Chuyến cũ đang khóa vẫn cần mở khóa trước khi sửa');
+select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'OLD'), true) $$, 'Mở khóa chuyến lịch sử');
+select is((public.assign_trip((select v from t.ids where k = 'OLD'), (select v from t.ids where k = 'X1'), null, null, null, null) ->> 'saved'),
+  'true', 'Sau khi mở khóa vẫn sửa được chuyến lịch sử');
+select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) $$,
+  '22023', null, 'Mở khóa không bỏ kiểm tra trùng giờ xe');
+reset role;
 
 select * from finish();
 rollback;

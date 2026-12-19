@@ -128,7 +128,9 @@ export default defineConfig(({ mode }) => {
       cacheVersion(BUILD_ID),
     ],
     build: {
-      outDir: 'dist',
+      // CI E2E serve cổng Super Admin ở /admin: build riêng vào dist/admin,
+      // không làm ảnh hưởng build chính (Cloudflare Pages vẫn dùng dist/index.html).
+      outDir: process.env.TMS_ADMIN_OUT_DIR || 'dist',
       sourcemap: true,
       // Vite mặc định chỉ build index.html. Phải chỉ rõ admin.html cho cổng Super Admin độc lập.
       rollupOptions: {

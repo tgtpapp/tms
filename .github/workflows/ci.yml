@@ -179,6 +179,8 @@ jobs:
           VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \
           VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
           npx vite build --mode ci
+          # Cổng Super Admin độc lập cần được build để E2E kiểm thử tạo nhà xe ở /admin.
+          TMS_ADMIN_OUT_DIR=dist/admin npm run build:admin
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:

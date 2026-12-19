@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { errMsg, supabase } from '../lib/supabase';
 
 const BUCKET = 'banner-designs';
@@ -72,7 +73,7 @@ export function BannerDesignLibrary({ tenantId, getSnapshot, onLoad }: {
   }
 
   async function remove(item: SavedDesign) {
-    if (!window.confirm('Xóa thiết kế này khỏi thư viện?')) return;
+    if (!await confirmInApp('Xóa thiết kế này khỏi thư viện?')) return;
     setBusy(true); setMessage('');
     try {
       const del = await supabase.from('banner_designs').delete().eq('tenant_id', tenantId).eq('id', item.id);

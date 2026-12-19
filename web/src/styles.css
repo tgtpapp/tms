@@ -5045,7 +5045,7 @@ table td.actions { display: table-cell; vertical-align: middle; }
 /* Thông báo phiên bản mới: không che toàn màn hình, thích ứng điện thoại và desktop. */
 .tms-update-notice {
   position: fixed;
-  z-index: 9998;
+  z-index: 8;
   right: max(14px, env(safe-area-inset-right));
   bottom: max(14px, env(safe-area-inset-bottom));
   width: min(460px, calc(100vw - 28px));

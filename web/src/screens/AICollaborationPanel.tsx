@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { useAiDraft } from '../lib/aiDraft';
 import { useToast } from '../lib/toast';
 import {
@@ -102,8 +103,8 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
     else setDetail(null);
   }, [selectedRunId, loadDetail, draft.ready]);
 
-  function discardDraft() {
-    if (busy || !window.confirm('Bỏ nháp quy trình này? Nội dung chưa gửi sẽ bị xóa.')) return;
+  async function discardDraft() {
+    if (busy || !await confirmInApp('Bỏ nháp quy trình này? Nội dung chưa gửi sẽ bị xóa.')) return;
     draft.clear(); setGoal(''); setMaxParallel(2); setDeadline(''); setRequestKey(newKey());
     setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0]?.id ?? '', title: '', depends_on: [] }]);
   }

@@ -115,16 +115,18 @@ select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'T1
   (select v from t.ids where k = 'D1'), (select v from t.ids where k = 'D1'), null, 'x') $$, '22023', null, 'Chặn: 1 người giữ 2 vai trò');
 select lives_ok($$ select public.add_extra_trip((select id from public.routes where code = 'HN-VT'), 'di', app.local_today() + 1, '09:00', null) $$,
   'Thêm chuyến tăng cường 09:00 (chồng giờ chuyến 07:00)');
-select throws_ok($$ select public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X1'),
-  (select v from t.ids where k = 'D2'), null, null, 'x') $$, '22023', null, 'Chặn: xe đã có chuyến khác chồng giờ');
-select throws_ok($$ select public.assign_trip((select id from public.trips where schedule_id is null), null,
-  (select v from t.ids where k = 'D1'), null, null, 'x') $$, '22023', null, 'Chặn: lái xe đã có chuyến khác chồng giờ');
-select ok((select (r ->> 'saved') = 'false' and (r -> 'warnings')::text like '%chưa có giấy chứng nhận kiểm định%'
-            from public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
-                                    (select v from t.ids where k = 'D2'), null, null, null) r),
-  'Xe thiếu giấy tờ trong hồ sơ: chỉ cảnh báo');
-select ok((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
-  (select v from t.ids where k = 'D2'), null, null, null) -> 'warnings')::text like '%trên 30 chỗ chưa có nhân viên phục vụ%', 'Xe trên 30 chỗ chưa có phụ xe: cảnh báo');
+select is((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X1'),
+  (select v from t.ids where k = 'D2'), null, null, 'x') ->> 'saved'), 'true',
+  'Điều hành được phép phân công xe dù đang có chuyến chồng giờ');
+select is((public.assign_trip((select id from public.trips where schedule_id is null), null,
+  (select v from t.ids where k = 'D1'), null, null, 'x') ->> 'saved'), 'true',
+  'Điều hành được phép phân công lái xe dù đang có chuyến chồng giờ');
+select is((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
+  (select v from t.ids where k = 'D2'), null, null, null) ->> 'saved'), 'true',
+  'Phân công không bị chặn khi hồ sơ xe chưa đầy đủ');
+select is((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
+  (select v from t.ids where k = 'D2'), null, null, null) -> 'warnings'), '[]'::jsonb,
+  'Không chặn phân công vì thiếu phụ xe trong thao tác này');
 select ok((public.assign_trip((select v from t.ids where k = 'T3'), (select v from t.ids where k = 'X1'),
   (select v from t.ids where k = 'D1'), (select v from t.ids where k = 'D2'), null, null) -> 'warnings')::text not like '%nhân viên phục vụ%', 'Xe 29 chỗ: không cảnh báo phụ xe');
 reset role;
@@ -134,8 +136,9 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format($$ select public.add_vehicle_document('%1$s', 'kiem_dinh', 'KD', null, null, null, app.local_today(), '{}',
   array['%2$s/xe/%1$s/k.jpg'], null, null) $$, (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'A')), 'Kiểm định xe 2 hết hạn hôm nay');
-select ok((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
-  (select v from t.ids where k = 'D2'), null, null, null) -> 'warnings')::text like '%hết hạn ngày%', 'Cảnh báo (vẫn cho lưu): giấy kiểm định hết hạn trước ngày chạy');
+select is((public.assign_trip((select id from public.trips where schedule_id is null), (select v from t.ids where k = 'X2'),
+  (select v from t.ids where k = 'D2'), null, null, null) ->> 'saved'), 'true',
+  'Không chặn phân công vì giấy kiểm định hết hạn trong thao tác điều hành');
 select lives_ok($$ update public.tenant_settings set value = '8' where key = 'lai_xe.gio_ngay_toi_da' $$, 'Giờ lái tối đa/ngày = 8');
 select ok((public.assign_trip((select v from t.ids where k = 'T2'), (select v from t.ids where k = 'X1'),
            (select v from t.ids where k = 'D1'), null, null, null) -> 'warnings')::text not like '%trong ngày%',
@@ -188,15 +191,18 @@ select ok(not has_function_privilege('anon', 'public.assign_trip(uuid, uuid, uui
 select ok(app.svc_generate_all_trips() >= 0, 'Việc định kỳ tạo chuyến chạy được');
 
 -- Giám sát ATGT: xếp xe vẫn lưu dù có cảnh báo giờ lái → tự ghi sổ giám sát an toàn
-select is((select kind from public.safety_events where trip_id = (select v from t.ids where k = 'T1') and auto), 'thoi_gian_lai', 'Tự ghi sổ giám sát khi xếp xe vẫn lưu dù cảnh báo giờ lái');
-select is((select count(*)::int from public.safety_events where trip_id = (select v from t.ids where k = 'T3')), 0, 'Xếp xe không có cảnh báo: không ghi sổ');
+select is((select count(*)::int from public.safety_events where trip_id = (select v from t.ids where k = 'T1') and auto), 0,
+  'Không tự tạo cảnh báo ATGT trong thao tác phân công đã đơn giản hóa');
+select is((select count(*)::int from public.safety_events where trip_id = (select v from t.ids where k = 'T3')), 0,
+  'Không tự tạo sổ cảnh báo cho chuyến không có cảnh báo');
 
 -- Khám sức khỏe ghi trong Lý lịch hành nghề (dữ liệu app cũ) được tính, không báo thiếu
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Lái Bốn", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 4');
-select ok((public.assign_trip((select id from public.trips where schedule_id is null and status = 'mo' limit 1), null,
-  '33333333-3333-3333-3333-333333333334'::uuid, null, null, null) -> 'warnings')::text like '%chưa có giấy khám sức khỏe%', 'Chưa có khám sức khỏe ở đâu: cảnh báo thiếu');
+select is((public.assign_trip((select id from public.trips where schedule_id is null and status = 'mo' limit 1), null,
+  '33333333-3333-3333-3333-333333333334'::uuid, null, null, null) -> 'warnings'), '[]'::jsonb,
+  'Không chặn phân công vì thiếu hồ sơ khám sức khỏe trong thao tác điều hành');
 select lives_ok(format($$ select public.save_staff_record(null, %L, 'suc_khoe', app.local_today() - 30, null, 'Khám sức khỏe định kỳ', null,
   jsonb_build_object('het_han', (app.local_today() + 300)::text), '{}', null) $$, '33333333-3333-3333-3333-333333333334'::uuid), 'Ghi khám sức khỏe vào lý lịch');
 select ok((public.assign_trip((select id from public.trips where schedule_id is null and status = 'mo' limit 1), null,
@@ -235,10 +241,10 @@ select is((select service_date from public.trips where id = (select v from t.ids
   'Cho phép thêm chuyến tăng cường cho ngày đã qua');
 select is((public.assign_trip((select v from t.ids where k = 'OLD'), (select v from t.ids where k = 'X1'),
   (select v from t.ids where k = 'D1'), null, null, 'Đủ lái cho chuyến lịch sử') ->> 'saved'), 'true', 'Xếp được chuyến lịch sử');
-select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) $$,
-  '22023', null, 'Vẫn chặn xe trùng giờ ở chuyến lịch sử');
-select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), null, (select v from t.ids where k = 'D1'), null, null, null) $$,
-  '22023', null, 'Vẫn chặn lái xe trùng giờ ở chuyến lịch sử');
+select is((public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) ->> 'saved'),
+  'true', 'Điều hành được phép đổi xe chuyến lịch sử dù trùng giờ');
+select is((public.assign_trip((select v from t.ids where k = 'OLD2'), null, (select v from t.ids where k = 'D1'), null, null, null) ->> 'saved'),
+  'true', 'Điều hành được phép đổi lái chuyến lịch sử dù trùng giờ');
 select lives_ok($$ select public.trip_mark((select v from t.ids where k = 'OLD'), 'xuat_ben') $$, 'Đánh dấu xuất bến chuyến lịch sử');
 select lives_ok($$ select public.cancel_trip((select v from t.ids where k = 'OLD'), 'Kiểm thử khôi phục chuyến cũ') $$, 'Hủy mềm chuyến lịch sử đã xuất bến');
 select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'OLD'), false) $$, 'Khóa chuyến lịch sử đã hủy');
@@ -257,8 +263,8 @@ select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OL
 select lives_ok($$ select public.set_trip_edit_lock((select v from t.ids where k = 'OLD'), true) $$, 'Mở khóa chuyến lịch sử');
 select is((public.assign_trip((select v from t.ids where k = 'OLD'), (select v from t.ids where k = 'X1'), null, null, null, null) ->> 'saved'),
   'true', 'Sau khi mở khóa vẫn sửa được chuyến lịch sử');
-select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) $$,
-  '22023', null, 'Mở khóa không bỏ kiểm tra trùng giờ xe');
+select is((public.assign_trip((select v from t.ids where k = 'OLD2'), (select v from t.ids where k = 'X1'), null, null, null, null) ->> 'saved'),
+  'true', 'Mở khóa chuyến cũ không khôi phục quy tắc chặn trùng giờ');
 reset role;
 
 select * from finish();

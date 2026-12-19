@@ -394,6 +394,7 @@ jobs:
       CF_PAGES_PROJECT: tmsadmin
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
       CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - name: Kiểm tra khóa Cloudflare cho Preview Super Admin
         run: |
@@ -407,43 +408,21 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package.json
-      - name: Lấy cấu hình công khai từ Cloudflare project tmsadmin
+      - name: Ghi cấu hình công khai cho cổng Super Admin
         run: |
-          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT/environment-variables" \
-            -o /tmp/cloudflare-admin-envs.json
-          python3 - <<'PY'
-          import json, os, re, secrets
-          d = json.load(open('/tmp/cloudflare-admin-envs.json'))
-          if not d.get('success'):
-              raise SystemExit('Không đọc được biến môi trường Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
-          envs = {item['name']: item for item in (d.get('result') or [])}
-          required = {'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'}
-          defaults = {'VITE_APP_NAME': 'TMS AI – Quản trị nền tảng', 'VITE_APP_ENV': 'production'}
-          allowed = required | set(defaults)
-          names = set()
-          with open(os.environ['GITHUB_ENV'], 'a') as out:
-              for key, item in envs.items():
-                  if key not in allowed:
-                      continue
-                  if (item.get('type') or 'plain_text') != 'plain_text' or item.get('value') is None:
-                      raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
-                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
-                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
-                  value = str(item['value'])
-                  delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
-                  while delimiter in value:
-                      delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
-                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
-                  names.add(key)
-              for key, value in defaults.items():
-                  if key not in names:
-                      out.write(f'{key}={value}\n')
-          missing = required - names
-          if missing:
-              raise SystemExit('Thiếu biến môi trường bắt buộc trên tmsadmin: ' + ', '.join(sorted(missing)))
-          print('Đã lấy cấu hình công khai cho cổng Super Admin.')
-          PY
+          # Cấu hình Supabase là công khai (project ref + anon key), không phải secret.
+          # Cloudflare Pages không có API GET cho env vars công khai, nên ghi trực tiếp.
+          # Anon key lấy từ secret SUPABASE_ANON_KEY (giữ nguyên key thật, không in lên log).
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Thiếu secret SUPABASE_ANON_KEY cho Preview cổng Super Admin."
+            exit 1
+          fi
+          {
+            echo "VITE_APP_NAME=TMS AI – Quản trị nền tảng"
+            echo "VITE_APP_ENV=production"
+            echo "VITE_SUPABASE_URL=https://vnqkmaauqygnckgtshus.supabase.co"
+            echo "VITE_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_ANON_KEY"
+          } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng cổng Super Admin độc lập
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build:admin

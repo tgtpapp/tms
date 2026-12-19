@@ -207,4 +207,56 @@ export async function testProviderKey(providerId: string): Promise<InfraHealthRe
   return invokeInfra<InfraHealthResult & { masked?: string }>({ action: 'test_provider_key', provider_id: providerId });
 }
 
+/** Lưu API Key riêng của TENANT (PHẦN II.1/IV.7): mỗi tenant key riêng, không dùng chung. */
+export async function setTenantProviderSecret(providerId: string, tenantId: string, apiKey: string): Promise<{
+  ok: boolean; masked: string; provider_active: boolean;
+}> {
+  return rpc<{ ok: boolean; masked: string; provider_active: boolean }>('platform_provider_secret_set', {
+    p_provider_id: providerId, p_api_key: apiKey, p_scope: 'tenant', p_tenant_id: tenantId,
+  });
+}
+
+/** Trạng thái key riêng của tenant (PHẦN II.1). */
+export async function tenantProviderSecretStatus(providerId: string, tenantId: string): Promise<ProviderSecretStatus> {
+  return rpc<ProviderSecretStatus>('platform_provider_secret_status', {
+    p_provider_id: providerId, p_tenant_id: tenantId,
+  });
+}
+
+/** Thu hồi key riêng của tenant (PHẦN II.1). */
+export async function revokeTenantProviderSecret(providerId: string, tenantId: string): Promise<void> {
+  await rpc<void>('platform_provider_secret_revoke', {
+    p_provider_id: providerId, p_tenant_id: tenantId,
+  });
+}
+
+export interface AiModelLog {
+  id: string;
+  tenant_id: string;
+  caller_user: string | null;
+  purpose: string;
+  provider: string;
+  model: string;
+  fallback_state: string;
+  status: string;
+  latency_ms: number | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+/** Nhật ký model AI thực tế đang chạy (AI Command Center — PHẦN V.10). */
+export async function listAiModelLogs(limit = 100): Promise<AiModelLog[]> {
+  const res = await rpc<{ ok: boolean; logs: AiModelLog[] }>('ai_model_log_list', { p_limit: limit });
+  return res.logs ?? [];
+}
+
+/** Danh sách model Gemini xoay vòng (PHẦN IV.8). */
+export async function geminiRotationList(): Promise<{
+  ok: boolean; models: { model_id: string; priority: number; is_free_tier: boolean; is_paid: boolean; capability: string }[] | null;
+}> {
+  return rpc<{ ok: boolean; models: { model_id: string; priority: number; is_free_tier: boolean; is_paid: boolean; capability: string }[] | null }>(
+    'gemini_rotation_list', { p_tenant_id: null },
+  );
+}
+
 export { errMsg };

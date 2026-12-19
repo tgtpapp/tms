@@ -184,6 +184,18 @@ Deno.serve(async (req) => {
     }
     const result = await runAiChat(input, env, createWorkerAiFetch(Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'), SUPABASE_URL));
     if (knowledgeSources.length) result.reply += knowledgeSourceLines(knowledgeSources);
+    // Ghi nhật ký model thực tế đang chạy (AI Command Center hiển thị chính xác — PHẦN V.10).
+    if (SERVICE_KEY && tenantId) {
+      const svc2 = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      await svc2.rpc('ai_model_log_insert', {
+        p_tenant_id: tenantId,
+        p_provider: result.provider ?? 'gemini',
+        p_model: result.model,
+        p_fallback: result.fallbackState ?? 'none',
+        p_status: 'ok',
+        p_purpose: input.mode === 'messenger' ? 'messenger' : 'chat',
+      });
+    }
     return json(200, result);
   } catch (e) {
     const status = e instanceof ReaderError ? e.status : 500;

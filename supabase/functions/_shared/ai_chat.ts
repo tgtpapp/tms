@@ -32,6 +32,8 @@ export interface ChatResult {
   reply: string;
   model: AiModelChoice;
   provider: string;
+  /** Trạng thái fallback thực tế (AI Command Center hiển thị chính xác — PHẦN V.10). */
+  fallbackState?: 'none' | 'gemini_fallback' | 'openrouter_fallback' | 'all_unavailable';
 }
 
 export interface ChatEnv {
@@ -326,7 +328,9 @@ export async function runAiChat(
           const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
           const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
           if (!reply) throw new Error('AI trả về nội dung trống');
-          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}` };
+          const isFallback = p0.type === 'gemini' && p0.model !== 'auto' && p.model !== p0.model;
+          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}`,
+            fallbackState: isFallback ? 'gemini_fallback' : 'none' };
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
@@ -341,7 +345,7 @@ export async function runAiChat(
                 const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
                 const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
                 if (!reply) throw new Error('AI trả về nội dung trống');
-                return { reply, model: 'gemini', provider: `gemini:${m}` };
+                return { reply, model: 'gemini', provider: `gemini:${m}`, fallbackState: 'gemini_fallback' };
               } catch (e2) {
                 const r2 = e2 instanceof Error ? e2.message : String(e2);
                 errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);

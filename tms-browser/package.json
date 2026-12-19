@@ -1,0 +1,24 @@
+{
+  "name": "tms-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TMS Browser / Local Agent: điều khiển trình duyệt Chromium đã đăng nhập VeXeRe để đọc lịch điều hành (chỉ đọc).",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
+    "start": "node dist/src/index.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.50.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

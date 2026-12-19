@@ -1,0 +1,288 @@
+// Adapter điều khiển giao diện VeXeRe bằng Chromium (Playwright).
+// Nguyên tắc: không đoán ngày từ nội dung bảng; không click theo tọa độ; luôn xác minh ngày trên giao diện
+// trước khi đọc dữ liệu; mọi bước thất bại trả mã lỗi cụ thể và không trả dữ liệu lệch ngày.
+// Bộ chọn dưới đây là danh sách ứng viên theo thuộc tính ngữ nghĩa (aria-label, title, placeholder, input type=date).
+// CHƯA được kiểm chứng trên giao diện VeXeRe thật trong sandbox; xem tài liệu kiểm thử.
+import type { BrowserContext, Locator, Page } from 'playwright-core';
+import { AgentError, ERROR_CODES } from './errors.js';
+import { formatIsoDate, formatViDate, monthsBetween, parseMonthYear, parseViDate, type YMD } from './dates.js';
+import { parseRows } from './tableParser.js';
+import { validateSnapshot, type Snapshot } from './snapshot.js';
+
+export const VEXERE_HOST = 'nhaxe.vexere.com';
+export const VEXERE_PATH = '/bus-management-ver2';
+export const VEXERE_URL = `https://${VEXERE_HOST}${VEXERE_PATH}`;
+
+export const DATE_INPUT_CANDIDATES = [
+  'input[type="date"]',
+  'input[aria-label*="ngày" i]',
+  'input[placeholder*="ngày" i]',
+  '[role="combobox"][aria-label*="ngày" i]',
+  'button[aria-label*="ngày" i]',
+  '[title*="ngày" i]',
+];
+
+export const CALENDAR_POPUP = '[role="dialog"], .ant-picker-dropdown:not(.ant-picker-dropdown-hidden), [class*="calendar" i], [class*="datepicker" i]';
+export const PREV_MONTH = 'button[aria-label*="trước" i], button[aria-label*="previous" i], [class*="prev" i][class*="month" i], [class*="prev-month" i]';
+export const NEXT_MONTH = 'button[aria-label*="sau" i], button[aria-label*="next" i], [class*="next" i][class*="month" i], [class*="next-month" i]';
+export const HEADER_TEXT = '[class*="header" i], [class*="title" i], [class*="month" i]';
+export const LOADING = '[class*="loading" i], [class*="spinner" i], [aria-busy="true"]';
+// Chỉ bảng dữ liệu (có thead). Bảng trong lịch chọn ngày không có thead nên bị loại.
+export const TABLE_HEAD = 'table:has(thead) thead th';
+export const TABLE_ROWS = 'table:has(thead) tbody tr';
+export const ALL_ROUTES_OPTION = /tất cả tuyến/i;
+
+export interface AdapterOptions {
+  dataTimeoutMs?: number;
+  navigationTimeoutMs?: number;
+  maxMonthSteps?: number;
+  now?: () => Date;
+  log?: (msg: string) => void;
+  // Mặc định là trang VeXeRe thật. Chỉ kiểm thử đổi giá trị này để trỏ tới trang mô phỏng.
+  baseUrl?: string;
+}
+
+export interface ReadResult {
+  snapshot: Snapshot;
+  skipped: number;
+}
+
+export interface DiagnosticReport {
+  url: string; // đã bỏ query
+  dateInputs: number;
+  calendarVisible: boolean;
+  tableFound: boolean;
+  looksLoggedOut: boolean;
+  candidatesHit: string[];
+}
+
+function stripQuery(url: string): { host: string; path: string } {
+  const u = new URL(url);
+  return { host: u.host, path: u.pathname };
+}
+
+export class VexereAdapter {
+  private readonly opts: Required<Omit<AdapterOptions, 'log' | 'baseUrl'>> & { log: (m: string) => void };
+  private readonly base: URL;
+
+  constructor(
+    private readonly context: BrowserContext,
+    private readonly tenantId: string,
+    options: AdapterOptions = {},
+  ) {
+    this.base = new URL(options.baseUrl ?? VEXERE_URL);
+    this.opts = {
+      dataTimeoutMs: options.dataTimeoutMs ?? 15_000,
+      navigationTimeoutMs: options.navigationTimeoutMs ?? 30_000,
+      maxMonthSteps: options.maxMonthSteps ?? 24,
+      now: options.now ?? (() => new Date()),
+      log: options.log ?? (() => undefined),
+    };
+  }
+
+  // Tìm tab Điều hành xe đúng đường dẫn. Không đọc tab khác.
+  findPage(): Page | undefined {
+    return this.context.pages().find((p) => {
+      try {
+        const u = new URL(p.url());
+        return u.host === this.base.host && u.pathname.startsWith(this.base.pathname);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  // Tab cùng host VeXeRe (bất kỳ đường dẫn). Dùng để phát hiện phiên hết hạn (trang đăng nhập cùng host).
+  findHostPage(): Page | undefined {
+    return this.context.pages().find((p) => {
+      try {
+        return new URL(p.url()).host === this.base.host;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  async openOrFocus(): Promise<Page> {
+    const existing = this.findPage();
+    if (existing) {
+      await existing.bringToFront();
+      return existing;
+    }
+    const page = await this.context.newPage();
+    await page.goto(this.base.href, { waitUntil: 'domcontentloaded', timeout: this.opts.navigationTimeoutMs });
+    return page;
+  }
+
+  private async assertLoggedIn(page: Page): Promise<void> {
+    const u = new URL(page.url());
+    const loginLike = /login|dang-nhap|signin/i.test(u.pathname) || u.host !== this.base.host;
+    if (loginLike) throw new AgentError(ERROR_CODES.VEXERE_SESSION_EXPIRED);
+  }
+
+  private async firstVisible(page: Page, selectors: string[]): Promise<{ loc: Locator; selector: string } | null> {
+    for (const sel of selectors) {
+      const loc = page.locator(sel).first();
+      if ((await loc.count()) > 0 && (await loc.isVisible().catch(() => false))) {
+        return { loc, selector: sel };
+      }
+    }
+    return null;
+  }
+
+  // Đọc ngày đang hiển thị trên ô ngày (nếu có) để xác minh trước/sau khi chọn.
+  async readDisplayedDate(page: Page): Promise<YMD | null> {
+    const hit = await this.firstVisible(page, DATE_INPUT_CANDIDATES);
+    if (!hit) return null;
+    const value = (await hit.loc.inputValue().catch(() => '')) || (await hit.loc.innerText().catch(() => ''));
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (iso) return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
+    return parseViDate(value);
+  }
+
+  // Chọn ngày và xác minh bằng trạng thái giao diện thực tế.
+  async selectDate(page: Page, target: YMD): Promise<void> {
+    const current = await this.readDisplayedDate(page);
+    if (current && formatIsoDate(current) === formatIsoDate(target)) return;
+
+    const input = await this.firstVisible(page, DATE_INPUT_CANDIDATES);
+    if (!input) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND);
+    await input.loc.click();
+
+    const popup = page.locator(CALENDAR_POPUP).first();
+    await popup.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {
+      throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND, 'Đã bấm ô ngày nhưng lịch không mở.');
+    });
+
+    // Chuyển tháng đến khi tiêu đề khớp tháng/năm mục tiêu.
+    for (let step = 0; step < this.opts.maxMonthSteps; step++) {
+      const headerText = (await popup.locator(HEADER_TEXT).allInnerTexts().catch(() => [])).join(' ');
+      const shown = parseMonthYear(headerText);
+      if (!shown) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND, 'Không đọc được tháng/năm trên lịch.');
+      const delta = monthsBetween(shown, target);
+      if (delta === 0) break;
+      const navSel = delta > 0 ? NEXT_MONTH : PREV_MONTH;
+      const btn = popup.locator(navSel).first();
+      if ((await btn.count()) === 0) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND, 'Không có nút chuyển tháng.');
+      await btn.click();
+      await page.waitForTimeout(150);
+      if (step === this.opts.maxMonthSteps - 1) throw new AgentError(ERROR_CODES.VEXERE_DATE_NOT_SELECTED, 'Vượt số bước chuyển tháng.');
+    }
+
+    // Ô ngày: không bị vô hiệu hóa, không thuộc tháng khác, khớp đúng số ngày.
+    const dayCells = popup.locator(`[role="gridcell"]:not([aria-disabled="true"]):not([class*="outside" i]):not([class*="disabled" i]), td:not([class*="outside" i]):not([class*="disabled" i]) button, button:not([disabled]):not([class*="outside" i])`);
+    const cell = dayCells.filter({ hasText: new RegExp(`^\\s*${target.day}\\s*$`) }).first();
+    if ((await cell.count()) === 0) throw new AgentError(ERROR_CODES.VEXERE_DATE_NOT_SELECTED, `Không tìm thấy ô ngày ${target.day} trong lịch.`);
+    await cell.click();
+
+    await page.waitForTimeout(200);
+    const after = await this.readDisplayedDate(page);
+    if (!after) throw new AgentError(ERROR_CODES.VEXERE_DATE_NOT_SELECTED, 'Không xác minh được ngày sau khi chọn.');
+    if (formatIsoDate(after) !== formatIsoDate(target)) {
+      throw new AgentError(ERROR_CODES.VEXERE_DATE_MISMATCH, `Giao diện hiển thị ${formatViDate(after)}, yêu cầu ${formatViDate(target)}.`);
+    }
+  }
+
+  async ensureAllRoutes(page: Page): Promise<boolean> {
+    const filter = page.getByRole('combobox', { name: /tuyến/i }).first();
+    if ((await filter.count()) === 0) return true; // trang không có bộ lọc tuyến
+    const text = (await filter.innerText().catch(() => '')) + (await filter.inputValue().catch(() => ''));
+    if (ALL_ROUTES_OPTION.test(text)) return true;
+    await filter.click();
+    const option = page.getByRole('option', { name: ALL_ROUTES_OPTION }).first();
+    if ((await option.count()) === 0) return false;
+    await option.click();
+    await page.waitForTimeout(200);
+    return true;
+  }
+
+  // Chờ bảng ổn định: không còn loading, và số dòng không đổi trong 2 lần kiểm tra liên tiếp.
+  async waitForStableTable(page: Page): Promise<void> {
+    const deadline = Date.now() + this.opts.dataTimeoutMs;
+    let prev = -1;
+    let stableHits = 0;
+    while (Date.now() < deadline) {
+      const loading = (await page.locator(LOADING).count()) > 0;
+      const rows = await page.locator(TABLE_ROWS).count();
+      if (!loading && rows === prev) {
+        stableHits += 1;
+        if (stableHits >= 2) return;
+      } else {
+        stableHits = 0;
+      }
+      prev = rows;
+      await page.waitForTimeout(400);
+    }
+    throw new AgentError(ERROR_CODES.VEXERE_DATA_NOT_LOADED);
+  }
+
+  async readTable(page: Page): Promise<{ headers: string[]; rows: string[][] }> {
+    const headers = await page.locator(TABLE_HEAD).allInnerTexts();
+    if (headers.length === 0) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+    const rowCount = await page.locator(TABLE_ROWS).count();
+    const rows: string[][] = [];
+    for (let i = 0; i < rowCount; i++) {
+      rows.push(await page.locator(TABLE_ROWS).nth(i).locator('td').allInnerTexts());
+    }
+    return { headers, rows };
+  }
+
+  // Luồng đọc đầy đủ: mở trang → kiểm tra phiên → chọn ngày → xác minh → chờ dữ liệu → đọc → kiểm tra.
+  async readCalendar(tenantId: string, target: YMD): Promise<ReadResult> {
+    if (tenantId !== this.tenantId) throw new AgentError(ERROR_CODES.VEXERE_NOT_OPEN, 'Không tìm thấy phiên của nhà xe này.');
+    let page = this.findPage();
+    if (!page) {
+      const hostPage = this.findHostPage();
+      if (!hostPage) throw new AgentError(ERROR_CODES.VEXERE_NOT_OPEN);
+      // Cùng host nhưng sai trang: nếu là trang đăng nhập thì báo hết phiên, còn lại chuyển đúng trang.
+      await this.assertLoggedIn(hostPage);
+      await hostPage.goto(this.base.href, { waitUntil: 'domcontentloaded', timeout: this.opts.navigationTimeoutMs });
+      page = hostPage;
+    }
+    await this.assertLoggedIn(page);
+    await this.selectDate(page, target);
+    const allRoutes = await this.ensureAllRoutes(page);
+    await this.waitForStableTable(page);
+    // Kiểm tra lại ngày sau khi bảng tải xong: tránh trả dữ liệu cũ gắn ngày mới.
+    const confirm = await this.readDisplayedDate(page);
+    if (!confirm || formatIsoDate(confirm) !== formatIsoDate(target)) {
+      throw new AgentError(ERROR_CODES.VEXERE_DATE_MISMATCH, 'Ngày đổi trong lúc đọc dữ liệu.');
+    }
+    const { headers, rows } = await this.readTable(page);
+    const { trips, skipped } = parseRows(headers, rows);
+    const src = stripQuery(page.url());
+    const snapshot: Snapshot = {
+      tenantId,
+      date: formatIsoDate(target),
+      readAt: this.opts.now().toISOString(),
+      source: src,
+      allRoutes,
+      pagesRead: 1,
+      trips,
+    };
+    // Không trả snapshot trùng mã hoặc thiếu trường: lỗi được báo, không gửi dữ liệu lệch đi.
+    validateSnapshot(snapshot, tenantId, formatIsoDate(target));
+    return { snapshot, skipped };
+  }
+
+  // Chẩn đoán khi không tìm thấy phần tử: không chứa cookie, không chứa nội dung bảng.
+  async diagnose(): Promise<DiagnosticReport> {
+    const page = this.findPage();
+    if (!page) {
+      return { url: '', dateInputs: 0, calendarVisible: false, tableFound: false, looksLoggedOut: false, candidatesHit: [] };
+    }
+    const hits: string[] = [];
+    for (const sel of DATE_INPUT_CANDIDATES) {
+      if ((await page.locator(sel).count()) > 0) hits.push(sel);
+    }
+    const u = new URL(page.url());
+    return {
+      url: `${u.origin}${u.pathname}`,
+      dateInputs: await page.locator(DATE_INPUT_CANDIDATES.join(', ')).count(),
+      calendarVisible: await page.locator(CALENDAR_POPUP).first().isVisible().catch(() => false),
+      tableFound: (await page.locator(TABLE_HEAD).count()) > 0,
+      looksLoggedOut: /login|dang-nhap|signin/i.test(u.pathname),
+      candidatesHit: hits,
+    };
+  }
+}

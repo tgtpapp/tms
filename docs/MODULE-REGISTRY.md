@@ -29,6 +29,7 @@
 
 | Phạm vi | PR | Trạng thái ghi nhận | Ghi chú |
 |---|---:|---|---|
+| TMS Browser / Local Agent đọc lịch VeXeRe (giai đoạn 1, chỉ đọc) | nhánh `arena/439e3e97-tms` | Đang triển khai | Gói `tms-browser/`. Chưa có bộ cài Windows, chưa tích hợp TMS Web. Xem `tms-browser/README.md`. Tiện ích Chrome và luồng `doc_lich_tab` giữ nguyên. |
 | Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Đang mở | Kiểm tra lại CI và quyền publish trước khi tiếp tục. |
 | Hiệu suất điều hành và modal xếp xe | #403 | Đang mở | Nhánh cũ; chỉ lấy thay đổi còn thiếu sau khi so với main. |
 | Tách cổng đăng nhập Super Admin | #414 | Đang mở | Kiểm tra kỹ bảo mật và migration; không chạy migration Production khi chưa được duyệt. |

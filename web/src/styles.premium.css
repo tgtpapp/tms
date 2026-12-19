@@ -1724,7 +1724,7 @@ html[data-ui='premium'][data-experience='premium'] .main :is(.empty-state, .empt
     bottom: calc(300px + env(safe-area-inset-bottom));
   }
   html[data-ui='premium'][data-experience='premium'] .ai-panel {
-    max-height: calc(100dvh - 150px - env(safe-area-inset-bottom));
+    max-height: none;
   }
 }
 

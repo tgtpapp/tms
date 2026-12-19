@@ -38,27 +38,42 @@ html[data-ui='premium'][data-experience='premium'] body:has(.ux-page) .ai-dock {
   bottom: calc(var(--ai-dock-bottom-offset) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Leave room for the collapse pill below the panel and keep the page's top bar clear. */
+/* Leave room for the collapse pill below the panel and keep the page's top bar clear.
+   Panel ghim sát mép phải viewport thực tế (fixed), không trôi vào giữa khi mở DevTools,
+   side panel trình duyệt hoặc thu nhỏ cửa sổ. */
 html body .ai-dock[data-open='1'] > .ai-panel {
   box-sizing: border-box;
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  height: min(700px, 84vh);
-  height: min(700px, 84dvh);
-  max-height: calc(
-    100vh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
-    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
-    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
-  );
-  max-height: calc(
-    100dvh - var(--ai-dock-bottom-offset, 16px) - var(--ai-dock-fab-block-size, 42px)
-    - var(--ai-dock-gap-size, 12px) - var(--ai-panel-top-clearance, 64px)
-    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
-  );
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: 360px;
+  max-width: 100vw;
+  height: 100dvh;
   overflow: hidden;
 }
+
+/* Chế độ overlay (viewport < 1280px): panel phủ toàn bộ chiều cao bên phải,
+   scrim mờ nhẹ phía sau, bấm ra ngoài để đóng. */
+@media (max-width: 1279px) {
+  html body .ai-scrim {
+    z-index: 40;
+    background: rgba(15, 23, 42, .35);
+    pointer-events: auto;
+  }
+}
+/* >= 1280px: scrim không cản click, panel không overlay — nội dung chính chừa padding-right. */
+@media (min-width: 1280px) {
+  html body .ai-scrim { z-index: 40; }
+  html body:has(.ai-dock[data-open='1']) .content { padding-right: 376px; }
+}
+/* Nút thu gọn nằm trên panel khi panel mở full-height. */
+html body .ai-dock[data-open='1'] > .ai-fab { z-index: 51; }
 
 /* Chế độ giọng nói: khung bám nội dung — bỏ chiều cao cố định 84dvh/88dvh ở trên
    (chỉ vùng tin nhắn mới cần khung cố định để cuộn). max-height phía trên vẫn giữ
@@ -78,6 +93,7 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-msgs {
   box-sizing: border-box;
   flex: 1 1 0%;
   min-height: 0;
+  max-height: none;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -150,8 +166,7 @@ html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot > .ai-ctx-opt > span {
 @media (max-width: 639px) {
   html body .ai-dock[data-open='1'] > .ai-panel {
     width: min(392px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-    height: min(720px, 88vh);
-    height: min(720px, 88dvh);
+    height: 100dvh;
   }
 
   /* Prevent iOS Safari's focus zoom from shifting the panel when the composer opens. */

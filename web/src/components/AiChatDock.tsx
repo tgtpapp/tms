@@ -472,7 +472,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
 
   return (
     <>
-    {open && <div className="ai-scrim no-print" aria-hidden="true" />}
+    {open && <div className="ai-scrim no-print" aria-hidden="true" onClick={closeDock} />}
     <div className="ai-dock no-print" data-open={open ? '1' : '0'}>
       {open && (
         <section className={voiceOn ? 'ai-panel ai-voice-open' : 'ai-panel'} role="dialog" aria-label="Hỏi AI" aria-modal="false">

@@ -1,6 +1,7 @@
 // Câu nói trợ lý giọng nói đã tự học (dùng chung cả nhà xe): Admin xem và xóa câu học sai.
 import { useEffect, useState } from 'react';
 import { confirmInApp } from '../lib/confirm';
+import { confirmInApp } from '../lib/confirm';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 

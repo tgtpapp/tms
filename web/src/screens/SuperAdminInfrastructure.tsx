@@ -29,7 +29,7 @@ function componentTypeLabel(value: string | null): string {
     worker: 'Tác vụ nền',
     edge_function: 'Chức năng Edge',
   };
-  return labels[value.toLowerCase()] ?? value;
+  return labels[value.toLowerCase()] ?? 'Loại khác';
 }
 
 function statusBadge(status: string | null) {
@@ -144,7 +144,7 @@ export function SuperAdminInfrastructure() {
                       <b>{prov.display || prov.name}</b> <span className="muted small">· {prov.adapter}</span>
                       {prov.endpoint && <span className="muted small">· {prov.endpoint}</span>}
                     </div>
-                    <div className="actions" style={{ gap: 6 }}>
+                    <div className="actions actions-sm">
                       <button
                         className="btn small link"
                         onClick={() => checkHealth(prov.components[0]?.id ?? '')}
@@ -156,7 +156,7 @@ export function SuperAdminInfrastructure() {
                     </div>
                   </div>
                   {prov.components.length === 0 && (
-                    <div className="muted small" style={{ paddingLeft: 20 }}>Chưa có thành phần nào.</div>
+                    <div className="muted small super-admin-indent">Chưa có thành phần nào.</div>
                   )}
                   <ul className="list">
                     {prov.components.map((comp) => (
@@ -166,7 +166,7 @@ export function SuperAdminInfrastructure() {
                             <b>{comp.component_name}</b> <span className="muted small">· {componentTypeLabel(comp.component_type)}</span>
                             {comp.endpoint && <span className="muted small">· {comp.endpoint}</span>}
                           </div>
-                          <div className="actions" style={{ gap: 6 }}>
+                          <div className="actions actions-sm">
                             {statusBadge(comp.status)}
                             <button
                               className="btn small link"
@@ -178,7 +178,7 @@ export function SuperAdminInfrastructure() {
                           </div>
                         </div>
                         {comp.last_checked && (
-                          <div className="muted small" style={{ paddingLeft: 20 }}>
+                          <div className="muted small super-admin-indent">
                             Lần kiểm tra gần nhất: {new Date(comp.last_checked).toLocaleString('vi-VN')}
                           </div>
                         )}

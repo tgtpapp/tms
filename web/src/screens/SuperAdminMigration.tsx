@@ -209,10 +209,10 @@ export function SuperAdminMigration() {
               </label>
             </div>
             {form1.scope === 'tenants' && (
-              <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginBottom: 4 }}>Chọn nhà xe (thêm theo mã nhà xe)</label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="Mã nhà xe" style={{ flex: 1 }} />
+              <div className="super-admin-block">
+                <label className="super-admin-block-label">Chọn nhà xe (thêm theo mã nhà xe)</label>
+                <div className="super-admin-inline-form">
+                  <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="Mã nhà xe" className="super-admin-inline-input" />
                   <button className="btn small" type="button" onClick={handleAddTenant}>
                     Thêm nhà xe
                   </button>
@@ -268,7 +268,7 @@ export function SuperAdminMigration() {
               </div>
             ))}
           </div>
-          <div className="migration-actions" style={{ marginTop: 12 }}>
+          <div className="migration-actions">
             <button className="btn" onClick={() => setCurrentStep(1)}>Trở lại</button>
             <button className="btn primary" onClick={() => void updateStep(2, 'ok', { checks: 'completed' })}>
               Kiểm tra xong → Kế hoạch
@@ -287,7 +287,7 @@ export function SuperAdminMigration() {
               Ghi chú kế hoạch (thành phần chuyển, cần cấu hình lại, không tương thích, thông tin bí mật, bước phê duyệt)
               <textarea value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} rows={6} required />
             </label>
-            <div className="migration-actions" style={{ marginTop: 12 }}>
+            <div className="migration-actions">
               <button className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
               <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Sao lưu & Chạy thử'}</button>
             </div>
@@ -300,13 +300,13 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[4].title}</h3>
           <p className="muted small">{STEPS[4].hint}</p>
-          <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="migration-actions">
             <button className="btn primary" onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' })}>
               Đã sao lưu + thử nghiệm → Di dời
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
-          <p className="muted small" style={{ marginTop: 8 }}>⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra tách biệt dữ liệu giữa các nhà xe trước khi tiếp tục.</p>
+          <p className="muted small super-admin-mt">⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra tách biệt dữ liệu giữa các nhà xe trước khi tiếp tục.</p>
         </div>
       )}
 
@@ -315,7 +315,7 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[5].title}</h3>
           <p className="muted small">{STEPS[5].hint}</p>
-          <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="migration-actions">
             <button className="btn primary" onClick={() => void updateStep(5, 'ok', { migrated: 'completed' })}>
               Đã di dời xong → Kiểm thử
             </button>
@@ -329,7 +329,7 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[6].title}</h3>
           <p className="muted small">{STEPS[6].hint}</p>
-          <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="migration-actions">
             <button className="btn primary" onClick={() => void updateStep(6, 'ok', { tested: 'passed' })}>
               Kiểm thử đạt → Chuyển vận hành
             </button>
@@ -343,8 +343,8 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[7].title}</h3>
           <p className="muted small">{STEPS[7].hint}</p>
-          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh tình trạng hai máy chủ cùng ghi dữ liệu gây xung đột.</p>
-          <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <p className="muted small super-admin-warn">⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh tình trạng hai máy chủ cùng ghi dữ liệu gây xung đột.</p>
+          <div className="migration-actions">
             <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
               Tôi đã phê duyệt → Chuyển vận hành
             </button>
@@ -359,7 +359,7 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[8].title}</h3>
           <p className="muted small">{STEPS[8].hint}</p>
-          <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="migration-actions">
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
               Xác nhận Khôi phục về nguồn
             </button>
@@ -383,10 +383,10 @@ export function SuperAdminMigration() {
               <li key={s.step_number} className="item">
                 <div className="item-head">
                   <div>
-                    <b>Bước {s.step_number} - {s.step_name}</b>
+                    <b>Bước {s.step_number} - {STEPS[s.step_number]?.title ?? s.step_name}</b>
                     <span className={`migration-step-badge ${s.status}`}>{migrationStatusLabel(s.status)}</span>
                   </div>
-                  <div className="actions" style={{ gap: 6 }}>
+                  <div className="actions actions-sm">
                     <button
                       className="btn small link"
                       onClick={() => void updateStep(s.step_number, s.status === 'ok' ? 'skipped' : 'ok')}
@@ -403,13 +403,13 @@ export function SuperAdminMigration() {
           {tenants.length > 0 && (
             <div className="migration-selected">
               <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${tenantStatusLabel(t.status)})`).join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
+              <button className="btn small super-admin-ml" onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
               <b>Thành phần hạ tầng:</b> {assets.map((a) => `${a.asset_name} (${assetTypeLabel(a.asset_type)}) - ${migrationStatusLabel(a.status)}`).join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
+              <button className="btn small super-admin-ml" onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}
         </div>

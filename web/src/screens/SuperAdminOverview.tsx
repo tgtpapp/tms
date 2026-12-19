@@ -72,7 +72,7 @@ export function SuperAdminOverview() {
         <div className="super-updated">
           Thời điểm cập nhật tình trạng hệ thống: {new Date(health.updated_at).toLocaleString('vi-VN')}
           {health.updated_at && new Date().getTime() - new Date(health.updated_at).getTime() > 6 * 60 * 60 * 1000 && (
-            <span className="muted small" style={{ marginLeft: 10 }}>⚠ Dữ liệu tình trạng hệ thống có thể đã cũ.</span>
+            <span className="muted small super-admin-ml-sm">⚠ Dữ liệu tình trạng hệ thống có thể đã cũ.</span>
           )}
         </div>
       )}

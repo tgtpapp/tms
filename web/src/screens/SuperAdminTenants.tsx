@@ -113,7 +113,7 @@ export function SuperAdminTenants() {
                 <span className={`badge ${t.status}`}>{badge(t.status)}</span>
                 {!t.has_owner && <span className="muted small">· Chưa có Chủ nhà xe</span>}
               </div>
-              <div className="actions" style={{ gap: 6 }}>
+              <div className="actions actions-sm">
                 <button
                   className="btn small"
                   onClick={() => toggleStatus(t)}

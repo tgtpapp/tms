@@ -31,11 +31,11 @@ export function SuperAdminControlCenter() {
   return (
     <div className="super-admin page">
       <header className="topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <b style={{ fontSize: '1.1rem' }}>{config.appName}</b>
-          <span className="muted" style={{ fontSize: '0.85rem', marginLeft: 6 }}>› Quản trị hệ thống</span>
+        <div className="super-admin-topbar-group">
+          <b className="super-admin-brand-name">{config.appName}</b>
+          <span className="muted super-admin-topbar-sub">› Quản trị hệ thống</span>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="super-admin-topbar-group super-admin-topbar-right">
           <button className="btn" onClick={() => setPhoneLink(true)}>Liên kết số điện thoại</button>
           <button className="btn link" onClick={() => void signOut()}>Đăng xuất</button>
         </div>

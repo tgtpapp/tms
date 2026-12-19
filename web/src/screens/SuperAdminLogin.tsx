@@ -57,13 +57,13 @@ export function SuperAdminLogin({ notice }: { notice?: string }) {
   return (
     <Centered>
       <section className="card form narrow super-admin-auth">
-        <div style={{ textAlign: 'center', marginBottom: 8 }}>
+        <div className="super-admin-auth-head">
           <div className="brand">TMS</div>
           <h2>TRUNG TÂM QUẢN TRỊ NỀN TẢNG</h2>
           <p className="muted small">Cổng đăng nhập dành riêng cho quản trị nền tảng</p>
         </div>
         {notice && <p className="error-text">{notice}</p>}
-        <div className="actions" style={{ display: 'flex', gap: 8 }}>
+        <div className="actions">
           <button type="button" className={mode === 'email' ? 'btn primary' : 'btn'} onClick={() => { setMode('email'); setError(''); }}>Email</button>
           <button type="button" className={mode === 'phone' ? 'btn primary' : 'btn'} onClick={() => { setMode('phone'); setError(''); }}>Số điện thoại (mã OTP)</button>
           <button type="button" className="btn" onClick={() => setMode('qr')}>Quét mã QR</button>

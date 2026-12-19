@@ -20,7 +20,7 @@ declare
   v_result jsonb;
   v_staff public.staff_members;
 begin
-  if v_tid is null or not app.can_issue_order() then
+  if v_tid is null or not (app.has_permission('trip.edit') or app.has_permission('order.add')) then
     raise exception 'Không có quyền điều hành' using errcode = '42501';
   end if;
   select * into v_trip from public.trips where id = p_trip_id and tenant_id = v_tid;

@@ -10,12 +10,12 @@ Deno.test('safeOrigin: https, máy thử; chặn địa chỉ lạ', () => {
   assertEquals(safeOrigin(null), null);
 });
 
-Deno.test('manifestOf: tên ngắn bỏ "Nhà xe", icon trỏ app-install + phiên bản ảnh', () => {
+Deno.test('manifestOf: tên ngắn bỏ "Nhà xe", icon trỏ app-install + phiên bản ảnh + safe area', () => {
   const m = manifestOf('https://a.dev', 'Nhà Xe Thịnh Phát', 'https://x/functions/v1/app-install', 't1', 's1', '9');
   assertEquals(m.short_name, 'Thịnh Phát');
   assertEquals(m.start_url, 'https://a.dev/');
-  // k=3: đổi từ biểu tượng ảnh đại diện sang logo công ty → máy đã cài lấy lại ảnh mới
-  assertEquals(m.icons[0]!.src, 'https://x/functions/v1/app-install?t=t1&s=s1&z=192&v=9&k=3');
+  // k=4: đổi cách hiển thị logo (giữ nguyên tỷ lệ, thu nhỏ, chừa safe area) → máy đã cài lấy lại ảnh mới
+  assertEquals(m.icons[0]!.src, 'https://x/functions/v1/app-install?t=t1&s=s1&z=192&v=9&k=4');
   assertEquals(m.icons[2]!.purpose, 'maskable');
 });
 

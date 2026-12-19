@@ -42,12 +42,15 @@ Deno.serve(async (req) => {
   if (!bytes) return new Response('Chưa có ảnh', { status: 404, headers: CORS });
   try {
     const src = await Image.decode(bytes);
-    const side = Math.min(src.width, src.height);
-    const sq = src.crop(Math.floor((src.width - side) / 2), Math.floor((src.height - side) / 2), side, side);
-    // Ảnh phủ kín cả ô (kể cả bản maskable): máy Android tự bo tròn / cắt góc, không để viền trắng xung quanh
-    const inner = z;
-    void mask;
-    const out = new Image(z, z).fill(0xffffffff).composite(sq.resize(inner, inner), Math.floor((z - inner) / 2), Math.floor((z - inner) / 2));
+    // Không crop logo thành hình vuông và không kéo giãn. Giữ nguyên toàn bộ logo, căn giữa trên nền trắng.
+    // Icon thường chừa 14% mỗi cạnh; maskable chừa rộng hơn để logo không bị Android/iOS cắt khi bo góc.
+    const maxSide = Math.round(z * (mask ? 0.58 : 0.72));
+    const scale = Math.min(maxSide / src.width, maxSide / src.height);
+    const width = Math.max(1, Math.round(src.width * scale));
+    const height = Math.max(1, Math.round(src.height * scale));
+    const fitted = src.resize(width, height);
+    const out = new Image(z, z).fill(0xffffffff)
+      .composite(fitted, Math.floor((z - width) / 2), Math.floor((z - height) / 2));
     const png = await out.encode();
     return new Response(new Blob([png as BlobPart], { type: 'image/png' }), { headers: { ...CORS, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
   } catch {

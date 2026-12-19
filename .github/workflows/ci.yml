@@ -394,7 +394,6 @@ jobs:
       CF_PAGES_PROJECT: tmsadmin
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
       CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - name: Kiểm tra khóa Cloudflare cho Preview Super Admin
         run: |
@@ -411,17 +410,18 @@ jobs:
       - name: Ghi cấu hình công khai cho cổng Super Admin
         run: |
           # Cấu hình Supabase là công khai (project ref + anon key), không phải secret.
-          # Cloudflare Pages không có API GET cho env vars công khai, nên ghi trực tiếp.
-          # Anon key lấy từ secret SUPABASE_ANON_KEY (giữ nguyên key thật, không in lên log).
-          if [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Thiếu secret SUPABASE_ANON_KEY cho Preview cổng Super Admin."
+          # Cloudflare Pages không có API GET cho env vars công khai → lấy anon key từ
+          # web/.env.production (công khai trên main, cùng workflow chan-doan-tep).
+          ANON_KEY="$(grep '^VITE_SUPABASE_PUBLISHABLE_KEY=' web/.env.production | head -1 | cut -d= -f2-)"
+          if [ -z "$ANON_KEY" ]; then
+            echo "::error::Thiếu VITE_SUPABASE_PUBLISHABLE_KEY trong web/.env.production."
             exit 1
           fi
           {
             echo "VITE_APP_NAME=TMS AI – Quản trị nền tảng"
             echo "VITE_APP_ENV=production"
             echo "VITE_SUPABASE_URL=https://vnqkmaauqygnckgtshus.supabase.co"
-            echo "VITE_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_ANON_KEY"
+            echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
           } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng cổng Super Admin độc lập
         working-directory: web

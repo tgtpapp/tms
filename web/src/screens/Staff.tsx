@@ -938,7 +938,7 @@ const IMP_COLS: { key: keyof Form; label: string; alias: string[] }[] = [
   { key: 'full_name', label: 'Họ và tên', alias: ['hovaten', 'hoten', 'ten', 'tennhanvien', 'tenlaixe'] },
   { key: 'phone', label: 'Điện thoại', alias: ['dienthoai', 'sodienthoai', 'sdt', 'didong'] },
   { key: 'job_title', label: 'Chức vụ', alias: ['chucvu', 'chucdanh', 'vitri'] },
-  { key: 'position', label: 'Nhóm', alias: ['nhom', 'loai'] },
+  { key: 'position', label: 'Vai trò xếp xe', alias: ['nhom', 'loai', 'vai trò xếp xe', 'vai tro xep xe', 'vai trò phân công', 'vai tro phan cong'] },
   { key: 'department', label: 'Bộ phận', alias: ['bophan', 'phongban', 'phong'] },
   { key: 'joined_on', label: 'Ngày vào công ty', alias: ['ngayvaocongty', 'ngayvaolam', 'ngayvao'] },
   { key: 'birth_date', label: 'Ngày sinh', alias: ['ngaysinh'] },

@@ -4228,6 +4228,17 @@ html .modal-back > .modal.modal.trip-pop > .modal-body > .actions {
 .trip-assign-actions { position: sticky; bottom: 0; z-index: 2; margin: 2px -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 18px rgba(15, 23, 42, .08); }
 .trip-assign-actions > .btn { flex: 1 1 130px; min-width: 0; min-height: 42px; white-space: normal; }
+/* Trạng thái chuyến (đang mở / đã xuất bến / đã hủy) nằm ngay trên dòng xe và lái hiện tại. */
+.trip-current-status { color: var(--muted); font-weight: 600; }
+/* Bàn phím ảo mở (popup có class kbd-open, do TripActionModal đặt): neo đáy popup vào phần màn hình còn nhìn thấy
+   để thanh Lưu xếp xe không bị bàn phím che; thân popup vẫn cuộn nội bộ. */
+@media (max-width: 639px) {
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning.kbd-open {
+    top: calc(var(--trip-vv-top, 0px) + var(--trip-vv-height, 100dvh) - max(8px, env(safe-area-inset-bottom, 0px)));
+    transform: translate(-50%, -100%);
+    max-height: min(85dvh, calc(var(--trip-vv-height, 100dvh) - 16px));
+  }
+}
 
 html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
   position: fixed; top: 50%; bottom: auto; left: 50%; right: auto;

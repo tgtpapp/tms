@@ -1,6 +1,7 @@
 // Hợp đồng thuê xe trong hồ sơ xe: lập (số tự cấp …/năm/HĐTX-…), sửa, xem / in, chấm dứt. Mỗi chủ xe 1 hợp đồng, có thể nhiều xe.
 // CCCD, chữ ký chủ xe để trống được, bổ sung sau (sửa hợp đồng). Lưu xong tự lưu PDF vào hồ sơ từng xe + Lưu trữ hồ sơ.
 import { useCallback, useEffect, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { Modal } from './Modal';
 import { LogoDocCheck } from './LogoPrefCheck';
 import { PaperView, type Me } from './ProfilePapers';
@@ -121,7 +122,7 @@ export function VehicleLeases({ v, vehicles, tenantId, me, canEdit, onSaved }: {
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function stop(k: Lease) {
-    if (!window.confirm(`Chấm dứt hợp đồng ${k.number}?`)) return;
+    if (!await confirmInApp(`Chấm dứt hợp đồng ${k.number}?`)) return;
     try { await rpc('set_vehicle_lease_status', { p_id: k.id, p_status: 'cham_dut' }); toast('ok', 'Đã chấm dứt hợp đồng'); await load(); }
     catch (e) { toast('error', errMsg(e)); }
   }

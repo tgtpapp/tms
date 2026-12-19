@@ -1,6 +1,7 @@
 // Phân quyền theo nhóm (như app cũ): chọn nhóm rồi tích quyền theo bảng Xem / Thêm / Sửa / Xóa từng màn hình.
 // Một người vào được nhiều nhóm (kiêm nhiệm, quyền cộng dồn) và có thể có quyền riêng – gán ở mục Người dùng.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { PermMatrix, quick } from '../components/PermMatrix';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, rpc, supabase } from '../lib/supabase';
@@ -93,7 +94,7 @@ export function RolesScreen({ perms }: { perms: Permissions }) {
       <div className="vx-tabs role-tabs" role="tablist" aria-label="Nhóm quyền">
         {roles.map((r) => (
           <button key={r.id} type="button" role="tab" aria-selected={r.id === role?.id} className={r.id === role?.id ? 'on' : ''}
-                  onClick={() => { if (dirty && !window.confirm('Nhóm đang sửa chưa lưu. Bỏ thay đổi?')) return; setSel(r.id); }}>
+                  onClick={async () => { if (dirty && !(await confirmInApp('Nhóm đang sửa chưa lưu. Bỏ thay đổi?'))) return; setSel(r.id); }}>
             {r.name} <small>{members[r.id] ?? 0}</small>
           </button>
         ))}

@@ -143,19 +143,19 @@ select throws_ok($$
 $$, '23505', null, 'Số điện thoại đã dùng cho nhà xe khác bị từ chối');
 reset role;
 
--- Người được mời nhập SAI mã 5 lần → khóa.
+-- Người được mời nhập SAI mã: mỗi lần bị từ chối và bị đếm (bộ đếm giữ vĩnh viễn chống dò mã).
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000001', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 1');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000002', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 2');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000003', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 3');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000004', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 4');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000005', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 5');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000001', 'Chủ C'))->>'ok'),
+  'false', 'Sai mã lần 1 bị từ chối');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000002', 'Chủ C'))->>'attempts_left'),
+  '3', 'Sai mã lần 2 còn 3 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000003', 'Chủ C'))->>'attempts_left'),
+  '2', 'Sai mã lần 3 còn 2 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000004', 'Chủ C'))->>'attempts_left'),
+  '1', 'Sai mã lần 4 còn 1 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000005', 'Chủ C'))->>'attempts_left'),
+  '0', 'Sai mã lần 5 hết lượt thử');
 -- Dù bây giờ nhập ĐÚNG mã cũng bị khóa (đã vượt giới hạn thử).
 select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', (select otp from test_invite_otp), 'Chủ C') $$,
   '42501', null, 'Quá 5 lần sai bị khóa kể cả khi nhập đúng');
@@ -212,6 +212,8 @@ select is((select status from app.platform_owner_invites
           'verified', 'Lời mời chuyển trạng thái verified');
 select is((select count(*)::int from app.platform_audit_logs where action = 'owner_claim_verified'),
           1, 'Xác minh chủ nhà xe có audit');
+select is((select count(*)::int from app.platform_audit_logs where action = 'owner_claim_failed'),
+          5, 'Mỗi lần nhập sai OTP có một dòng audit (không bị rollback); không lưu mã thử');
 select ok(not exists (
   select 1 from app.platform_audit_logs
   where action in ('owner_invite_created', 'owner_claim_verified', 'owner_claim_failed')

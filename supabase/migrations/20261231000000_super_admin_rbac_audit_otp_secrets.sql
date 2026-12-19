@@ -385,12 +385,15 @@ begin
     raise exception 'Mã xác minh đã hết hạn. Vui lòng liên hệ quản trị để gửi mã mới.' using errcode = '42501';
   end if;
   if encode(extensions.digest(v_otp || ':' || v_tenant.id::text, 'sha256'), 'hex') <> v_invite.otp_hash then
+    -- Sai mã: KHÔNG raise (raise sẽ rollback cả lượt đếm của câu gọi lỗi) — trả kết quả thất bại
+    -- để bộ đếm chống dò mã được ghi nhận vĩnh viễn; vượt giới hạn thì gọi tiếp theo bị khóa.
     update app.platform_owner_invites
     set otp_attempts = otp_attempts + 1
     where id = v_invite.id;
     perform app.platform_audit('owner_claim_failed', 'platform_owner_invites', v_invite.id::text,
       jsonb_build_object('attempts', v_invite.otp_attempts + 1));
-    raise exception 'Mã xác minh không đúng' using errcode = '42501';
+    return jsonb_build_object('ok', false, 'error', 'Mã xác minh không đúng',
+      'attempts_left', greatest(5 - (v_invite.otp_attempts + 1), 0));
   end if;
 
   -- OTP đúng: gắn tài khoản thành Chủ nhà xe của ĐÚNG nhà xe trong lời mời.

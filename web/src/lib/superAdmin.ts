@@ -157,15 +157,18 @@ export async function revokeOwnerInvite(inviteId: string): Promise<void> {
   await rpc<void>('platform_invite_revoke', { p_invite_id: inviteId });
 }
 
-/** Người được mời tự xác minh OTP để nhận vai trò Chủ nhà xe (gọi từ màn đăng nhập ứng dụng). */
+/** Người được mời tự xác minh OTP để nhận vai trò Chủ nhà xe (gọi từ màn đăng nhập ứng dụng).
+ * Sai mã: RPC trả {ok:false} (không raise) để bộ đếm chống dò mã được ghi nhận; hàm bọc thành lỗi cho UI. */
 export async function claimOwner(input: { tenantCode: string; phone: string; otp: string; fullName: string }):
 Promise<{ tenant_id: string; tenant_name: string }> {
-  return rpc<{ tenant_id: string; tenant_name: string }>('platform_claim_owner', {
+  const res = await rpc<{ ok?: boolean; error?: string; tenant_id?: string; tenant_name?: string }>('platform_claim_owner', {
     p_tenant_code: input.tenantCode,
     p_phone: input.phone,
     p_otp: input.otp,
     p_full_name: input.fullName,
   });
+  if (!res || res.ok === false) throw new Error(res?.error ?? 'Mã xác minh không đúng');
+  return { tenant_id: res.tenant_id as string, tenant_name: res.tenant_name as string };
 }
 
 /* ===== API Key nền tảng trong Vault (Mục 23) ===== */

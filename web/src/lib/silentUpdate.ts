@@ -1,7 +1,8 @@
-import { shouldActivateUpdate } from './safeState.ts';
-import { setUpdateWaiting, snapshot, subscribeSafeState } from './safeActivity.ts';
+import { setUpdateWaiting, subscribeSafeState } from './safeActivity.ts';
 
-/** Coordinate with a waiting worker without claiming a tab or reloading it. Browser activation remains natural. */
+const READY_BUILD_KEY = 'tms.update_ready_build';
+
+/** Announce a fully installed waiting worker without activating it or interrupting active work. */
 export function watchServiceWorker(reg: ServiceWorkerRegistration) {
   let announced: ServiceWorker | null = null;
   let checking = false;
@@ -11,20 +12,23 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
     try {
       const waiting = reg.waiting;
       setUpdateWaiting(!!waiting);
-      if (!waiting) { announced = null; return; }
-      if (announced === waiting || !shouldActivateUpdate(snapshot(true))) return;
+      if (!waiting) {
+        announced = null;
+        try { localStorage.removeItem(READY_BUILD_KEY); } catch { /* storage may be blocked */ }
+        if (typeof document !== 'undefined') document.dispatchEvent(new Event('tms-update-cleared'));
+        return;
+      }
+      if (announced === waiting) return;
       announced = waiting;
+      // The worker only acknowledges that installation completed. It never activates or claims clients.
       try { waiting.postMessage({ type: 'TMS_UPDATE_SAFE' }); } catch { announced = null; }
     } finally { checking = false; }
   };
-  // Worker đang chờ xác nhận đã nhận tín hiệu an toàn (TMS_UPDATE_READY): chỉ ghi nhận để chẩn đoán
-  // (mục 7 tài liệu Silent Update — có log phiên bản và kết quả cập nhật), KHÔNG tự kích hoạt hay tải lại;
-  // việc kích hoạt vẫn theo vòng đời chuẩn: mọi tab dùng worker cũ đóng tự nhiên thì worker mới chiếm phiên.
   const ack = (ev: MessageEvent) => {
     if ((ev.data as { type?: string } | null)?.type !== 'TMS_UPDATE_READY') return;
     const build = String((ev.data as { build?: unknown }).build ?? '');
-    try { localStorage.setItem('tms.update_ready_build', build); } catch { /* trình duyệt chặn lưu */ }
-    console.info(`[silent-update] bản mới ${build || '?' } đã tải đủ ở nền và sẵn sàng — chỉ kích hoạt khi an toàn (đóng app tự nhiên)`);
+    try { localStorage.setItem(READY_BUILD_KEY, build); } catch { /* storage may be blocked */ }
+    console.info(`[silent-update] bản mới ${build || '?'} đã tải đủ ở nền — chờ người dùng đóng tất cả tab TMS rồi mở lại`);
     document.dispatchEvent(new CustomEvent('tms-update-ready', { detail: { build } }));
   };
   const unsubscribe = subscribeSafeState(check);
@@ -33,5 +37,10 @@ export function watchServiceWorker(reg: ServiceWorkerRegistration) {
   navigator.serviceWorker.addEventListener('controllerchange', check);
   navigator.serviceWorker.addEventListener('message', ack);
   check();
-  return () => { unsubscribe(); reg.removeEventListener('updatefound', found); navigator.serviceWorker.removeEventListener('message', ack); navigator.serviceWorker.removeEventListener('controllerchange', check); };
+  return () => {
+    unsubscribe();
+    reg.removeEventListener('updatefound', found);
+    navigator.serviceWorker.removeEventListener('message', ack);
+    navigator.serviceWorker.removeEventListener('controllerchange', check);
+  };
 }

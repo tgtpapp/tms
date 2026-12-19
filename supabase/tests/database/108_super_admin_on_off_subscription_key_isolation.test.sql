@@ -57,8 +57,8 @@ create table if not exists app.tenant_subscriptions (
 
 -- Hàm nền: RBAC + audit + subscription
 create or replace function app.is_platform_admin() returns boolean language sql stable as $$
-  select coalesce((select true from app.platform_audit_logs limit 1), false) or
-         (auth.role() = 'service_role');
+  select auth.role() = 'service_role'
+    or coalesce(auth.jwt() ->> 'role', '') = 'platform_admin';
 $$;
 create or replace function app.platform_audit(p_action text, p_entity text, p_id text, p_detail jsonb)
 returns void language plpgsql as $$

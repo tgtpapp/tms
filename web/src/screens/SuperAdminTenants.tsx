@@ -9,6 +9,8 @@ import { useToast } from '../lib/toast';
 import {
   createTenantOwner, inviteOwner, ownerInviteStatus, revokeOwnerInvite,
   errMsg, type OwnerInviteRow, type TenantRow,
+  listInfrastructure, setTenantProviderSecret, tenantProviderSecretStatus,
+  revokeTenantProviderSecret, testProviderKey, type ProviderSecretStatus,
 } from '../lib/superAdmin';
 
 function badge(status: string) {
@@ -37,6 +39,12 @@ export function SuperAdminTenants() {
   // Tạm ngưng nhà xe bắt buộc ghi lý do (Mục 24).
   const [reasonFor, setReasonFor] = useState<{ id: string; name: string; next: 'suspended' | 'pending' } | null>(null);
   const [statusReason, setStatusReason] = useState('');
+  // API Key riêng của tenant cho provider AI (PHẦN II.5/IV.7): mỗi tenant key riêng, không dùng chung.
+  const [aiKeyFor, setAiKeyFor] = useState<{ id: string; name: string } | null>(null);
+  const [aiProviders, setAiProviders] = useState<{ id: string; name: string }[]>([]);
+  const [aiSecretStatus, setAiSecretStatus] = useState<ProviderSecretStatus | null>(null);
+  const [aiKeyInput, setAiKeyInput] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
 
   const load = useCallback(async () => {
     try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
@@ -169,6 +177,78 @@ export function SuperAdminTenants() {
     }
   }
 
+  async function openAiKey(t: TenantRow) {
+    setAiKeyFor({ id: t.id, name: t.name });
+    setAiKeyInput('');
+    setAiSecretStatus(null);
+    setAiBusy(true);
+    try {
+      const rows = await listInfrastructure();
+      setAiProviders(
+        rows.filter((r) => r.category_code === 'ai_providers' && r.provider_id)
+          .map((r) => ({ id: r.provider_id!, name: r.provider_name ?? r.provider_display_name ?? '' })),
+      );
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function refreshAiSecret() {
+    if (!aiKeyFor || aiProviders.length === 0) return;
+    try {
+      setAiSecretStatus(await tenantProviderSecretStatus(aiProviders[0].id, aiKeyFor.id));
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
+  }
+
+  async function saveAiKey(e: FormEvent) {
+    e.preventDefault();
+    if (!aiKeyFor || aiProviders.length === 0) return;
+    if (aiKeyInput.trim().length < 16) return toast('error', 'API Key quá ngắn hoặc để trống');
+    setAiBusy(true);
+    try {
+      const res = await setTenantProviderSecret(aiProviders[0].id, aiKeyFor.id, aiKeyInput.trim());
+      toast('ok', `Đã lưu key riêng của tenant vào kho bí mật (${res.masked})`);
+      setAiKeyInput('');
+      await refreshAiSecret();
+    } catch (e2) {
+      toast('error', errMsg(e2));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function revokeAiKey() {
+    if (!aiKeyFor || aiProviders.length === 0) return;
+    setAiBusy(true);
+    try {
+      await revokeTenantProviderSecret(aiProviders[0].id, aiKeyFor.id);
+      toast('ok', 'Đã thu hồi key riêng của tenant');
+      await refreshAiSecret();
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function testAiKey() {
+    if (!aiKeyFor || aiProviders.length === 0) return;
+    setAiBusy(true);
+    try {
+      const res = await testProviderKey(aiProviders[0].id);
+      toast(res.status === 'ok' ? 'ok' : 'error', `Kiểm tra key: ${res.message ?? res.status}`);
+      await refreshAiSecret();
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
@@ -207,6 +287,10 @@ export function SuperAdminTenants() {
                     </button>
                     <button className="btn small link" onClick={() => setOwnerOpen(t.id)}>
                       Tạo Chủ nhà xe
+                    </button>
+                    <button className="btn small link" onClick={() => void openAiKey(t)}
+                            title="API Key AI riêng của tenant — không dùng chung key nền tảng">
+                      Key AI riêng
                     </button>
                   </>
                 )}
@@ -316,6 +400,54 @@ export function SuperAdminTenants() {
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo Chủ nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOwnerOpen(null)}>Hủy</button>
+        </form>
+      )}
+      {aiKeyFor && (
+        <form className="form" onSubmit={saveAiKey}>
+          <h3>API Key AI riêng · {aiKeyFor.name}</h3>
+          <p className="muted small">
+            Mỗi tenant dùng key riêng (không dùng chung key nền tảng). Key chỉ lưu vào Vault,
+            giao diện chỉ thấy dạng che.
+          </p>
+          {aiProviders.length === 0 ? (
+            <p className="muted">Chưa có provider AI.</p>
+          ) : (
+            <div className="grid2">
+              <label>
+                Provider AI
+                <input value={aiProviders[0].name} disabled />
+              </label>
+              <label>
+                Trạng thái key riêng của tenant
+                <input
+                  value={aiSecretStatus
+                    ? `${aiSecretStatus.status} · ${aiSecretStatus.masked ?? ''}${aiSecretStatus.secret_in_vault ? ' · Đã lưu' : ' · Chưa lưu'}`
+                    : 'Chưa biết'}
+                  disabled
+                />
+              </label>
+            </div>
+          )}
+          <label>
+            API Key (đặt mới / thay thế)
+            <input
+              type="password"
+              value={aiKeyInput}
+              onChange={(e) => setAiKeyInput(e.target.value)}
+              autoComplete="new-password"
+              placeholder="Dán key mới để thay thế key cũ"
+            />
+          </label>
+          <div className="actions actions-sm">
+            <button className="btn primary" disabled={aiBusy}>{aiBusy ? 'Đang xử lý…' : 'Lưu key riêng'}</button>
+            <button className="btn" type="button" disabled={aiBusy || aiProviders.length === 0} onClick={() => void testAiKey()}>
+              Kiểm tra key
+            </button>
+            <button className="btn" type="button" disabled={aiBusy || aiProviders.length === 0} onClick={() => void revokeAiKey()}>
+              Thu hồi key
+            </button>
+            <button className="btn" type="button" onClick={() => setAiKeyFor(null)}>Hủy</button>
+          </div>
         </form>
       )}
     </section>

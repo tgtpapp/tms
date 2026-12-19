@@ -70,6 +70,7 @@ class CloudflareDeployGuardTests(unittest.TestCase):
                 self.assertIn("github.event_name == 'workflow_dispatch'", job)
                 self.assertIn("github.ref == 'refs/heads/main'", job)
                 self.assertIn("inputs.deploy_production == true", job)
+                self.assertIn("(inputs.target_ref == '' || inputs.target_ref == 'main')", job)
 
         self.assertNotIn("github.event_name == 'push'", deploy)
         self.assertNotIn("github.event_name == 'push'", web)

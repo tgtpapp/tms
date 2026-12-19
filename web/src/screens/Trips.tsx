@@ -756,8 +756,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
   const order = orders.find((o) => o.trip_id === t.id);
   // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
   const xuatBen = !!t.departed_at;
-  const editLocked = xuatBen && !t.edit_unlocked_at;
-  const canAssign = t.status === 'mo' && canDispatch && !editLocked;
+  const canAssign = t.status === 'mo' && canDispatch;
   const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
   // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
   async function cancelTrip() {
@@ -838,11 +837,11 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
   useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, drivers: draft.restored.drivers ?? [draft.restored.d1, draft.restored.d2].filter((x): x is string => !!x), px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
   useEffect(() => { if (draft.ready && applied === draft.key) { const next = { ...f, reason }; if (formChanged(next, baseline.current)) draft.save(next); } }, [f, reason, draft.ready, draft.key, draft.save, applied]);
-  // Chuyến đã xuất bến và chưa mở khóa: không sửa xe / lái / vé (DB chặn), chỉ mở khóa
-  const locked = !!trip.departed_at && !trip.edit_unlocked_at;
+  // Điều hành được phép chỉnh phân công cả chuyến cũ/đã xuất bến; không khóa bộ chọn theo trạng thái chuyến.
+  const locked = false;
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
-  const drivers = staff.filter((s) => s.position === 'lai_xe' && (s.is_active || f.drivers.includes(s.id)));
-  const helpers = staff.filter((s) => s.position === 'phu_xe' && (s.is_active || s.id === f.px));
+  const drivers = staff.filter((s) => s.position === 'lai_xe');
+  const helpers = staff.filter((s) => s.position === 'phu_xe');
   const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
   const availability = useMemo(() => {
     const byVehicle = new Map<string, Trip>();
@@ -878,21 +877,13 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
     if (inUse) return { label: 'Đang có chuyến', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
     return { label: 'Khả dụng', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
   };
-  const vehicleOptions = vehicles.filter((v) => v.is_active || v.id === f.vehicle)
-    .sort((a, b) => Number(!!vehicleUse(a.id)) - Number(!!vehicleUse(b.id)) || a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
+  const vehicleOptions = [...vehicles].sort((a, b) => a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
   // Dữ liệu cho bộ chọn tại chỗ: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
   // guard trùng giờ / ngừng hoạt động giữ nguyên qua disabled + tooltip.
-  const staffItems = (list: { id: string; full_name: string }[], curId: string) => list.map((s) => {
-    const st = staffAvailability(s.id);
-    // Chỉ chú thích khi KHÔNG chọn được (guard); item bình thường không ghi trạng thái.
-    return { id: s.id, title: s.full_name, disabled: locked || (st.blocked && s.id !== curId), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
-  });
-  const vehicleItems = vehicleOptions.map((v) => {
-    const st = vehicleAvailability(v);
-    return { id: v.id, title: v.plate, disabled: locked || (st.blocked && v.id !== f.vehicle), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
-  });
-  const driverItems = staffItems(drivers, '').map((it) => ({ ...it, disabled: locked || (it.disabled && !f.drivers.includes(it.id)) }));
-  const pxItems = staffItems(helpers.filter((s) => !f.drivers.includes(s.id) || s.id === f.px), f.px).map((it) => f.drivers.includes(it.id) ? { ...it, disabled: it.id !== f.px || locked, hint: 'Đã chọn làm lái xe' } : it);
+  const staffItems = (list: { id: string; full_name: string }[]) => list.map((s) => ({ id: s.id, title: s.full_name, disabled: false }));
+  const vehicleItems = vehicleOptions.map((v) => ({ id: v.id, title: v.plate, disabled: false }));
+  const driverItems = staffItems(drivers);
+  const pxItems = staffItems(helpers.filter((s) => !f.drivers.includes(s.id) || s.id === f.px));
 
   async function save(withReason: boolean) {
     if (saveLockRef.current || busy) return; // chặn bấm kép ngay trong cùng một lượt event

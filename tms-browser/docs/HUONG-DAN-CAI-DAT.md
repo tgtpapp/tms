@@ -22,7 +22,9 @@ Mở PowerShell trong thư mục chứa tệp và chạy:
 Get-FileHash .\TMS-Browser-Setup-*.exe -Algorithm SHA256
 ```
 
-So sánh với mã SHA-256 kỹ thuật đã gửi kèm bản cài. Nếu **không khớp, không cài**, báo kỹ thuật.
+So sánh với mã SHA-256 mà kỹ thuật đã công bố cho đúng bản build (ghi trong PR #418). Nếu **không khớp, không cài**, báo kỹ thuật.
+
+Lưu ý: artifact tải từ GitHub Actions là một tệp nén (zip). Giải nén để lấy `TMS-Browser-Setup-<phiên bản>.exe` rồi mới tính SHA-256.
 
 ## 2. Cài đặt
 

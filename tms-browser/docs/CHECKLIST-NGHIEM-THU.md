@@ -12,7 +12,8 @@ Mọi kết quả trong bảng hiện là **Chưa thử**. Chỉ điền **Đạ
 | Ngày, giờ bắt đầu | |
 | Máy Windows (tên, phiên bản Windows) | |
 | Phiên bản TMS Browser (thẻ Trạng thái) | |
-| Mã SHA-256 của bộ cài | |
+| Mã SHA-256 của tệp `.exe` (tính trên máy thử sau khi tải artifact) | |
+| Bản build tham chiếu | Run CI mới nhất của PR #418, artifact `TMS-Browser-Setup` (xem mục Commit SHA trong PR) |
 | Commit SHA của bản build | |
 | Trình duyệt TMS Web (Chrome/Edge, phiên bản) | |
 | Địa chỉ TMS Web đã dùng | |
@@ -23,7 +24,7 @@ Quy ước cột **Kết quả**: `Đạt` / `Không đạt` / `Chưa thử`. Kh
 
 | Mã | Bước | Kết quả | Kết quả thực tế / bằng chứng |
 |---|---|---|---|
-| A1 | Kiểm tra SHA-256 của bộ cài khớp mã kỹ thuật gửi | Chưa thử | |
+| A1 | Tính SHA-256 của tệp `.exe` và ghi vào mục Thông tin lần thử; so với mã kỹ thuật đã công bố trong PR #418 | Chưa thử | |
 | A2 | Cài mới (chưa có TMS Browser trên máy), không cần quyền quản trị | Chưa thử | |
 | A3 | SmartScreen: có cảnh báo không; ghi rõ cách đã xử lý | Chưa thử | |
 | A4 | Mở ứng dụng; biểu tượng xuất hiện ở khay hệ thống | Chưa thử | |

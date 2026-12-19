@@ -1,4 +1,5 @@
 import { dirName } from '../lib/routes';
+import { confirmInApp } from '../lib/confirm';
 import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
 import { revealEdit } from '../lib/editFocus';
@@ -760,7 +761,7 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
   const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
   // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
   async function cancelTrip() {
-    if (!window.confirm(`Hủy chuyến ${label}?\nChuyến sẽ rời khỏi bảng điều hành.`)) return;
+    if (!await confirmInApp(`Hủy chuyến ${label}?\nChuyến sẽ rời khỏi bảng điều hành.`)) return;
     const t0 = performance.now();
     try {
       await rpc('cancel_trip', { p_trip_id: t.id, p_reason: 'Điều hành hủy chuyến' });

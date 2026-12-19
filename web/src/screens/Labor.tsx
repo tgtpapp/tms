@@ -2,6 +2,7 @@
 // Lương mặc định = lương chuyển khoản của tháng bắt đầu (Cấu hình › BHXH & lương chuyển khoản), sửa được trên từng HĐ.
 // Xem / in, lưu PDF vào Năm › Nhân sự › Hợp đồng lao động › <họ tên>. Không xóa, chỉ hủy (giữ số).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { confirmInApp, promptInApp } from '../lib/confirm';
 import { fmtDate, today } from '../components/Documents';
 import { CONTRACT_COLS, ContractEditor, contractArgs, contractDefaults, formOf, loadPay, useContracts, type CForm, type PayMap } from '../components/ContractEditor';
 import { KIND_NAME, loadTerms, type Contract, type Terms } from '../lib/laborContract';
@@ -67,7 +68,7 @@ export function LaborScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
   }
   async function createAll() {
     if (!missing.length) return;
-    if (!window.confirm(`Lập hợp đồng năm ${year} cho ${missing.length} người chưa có (số cấp lần lượt theo tên)?`)) return;
+    if (!await confirmInApp(`Lập hợp đồng năm ${year} cho ${missing.length} người chưa có (số cấp lần lượt theo tên)?`)) return;
     const errs: string[] = [], ids: string[] = [];
     for (const [i, s] of missing.entries()) {
       setBusy(`Đang lập ${i + 1}/${missing.length}: ${s.full_name}`);
@@ -83,7 +84,7 @@ export function LaborScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
     }
   }
   async function cancel(k: Contract) {
-    const reason = window.prompt(`Hủy hợp đồng số ${k.number}? Số này giữ trong sổ, không cấp lại.\nNhập lý do hủy:`);
+    const reason = await promptInApp(`Hủy hợp đồng số ${k.number}? Số này giữ trong sổ, không cấp lại.\nNhập lý do hủy:`);
     if (!reason?.trim()) return;
     try { await rpc('cancel_labor_contract', { p_id: k.id, p_reason: reason }); toast('ok', `Đã hủy hợp đồng ${k.number}`); await load(); }
     catch (e) { toast('error', errMsg(e)); }

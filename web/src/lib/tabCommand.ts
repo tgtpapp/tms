@@ -145,7 +145,12 @@ export const TAB_TIMEOUT_TEXT =
  * Xếp lệnh và chờ kết quả. onStatus báo khi đổi trạng thái.
  * Trả về kết quả hoặc thông điệp lỗi / hết giờ. Sau khi hết 30 giây vẫn theo dõi tiếp để báo kết quả muộn qua onLate.
  */
-export type TabCmdKind = 'doc_lich_tab' | 'lam_moi_tab';
+export type TabCmdKind = 'doc_lich_tab' | 'lam_moi_tab' | 'ai_read_vexere';
+
+export function isAiVexereReadRequest(text: string): boolean {
+  const t = bo_dau(text);
+  return /(ai doc|doc lich ve xe re|doc lich vexere)/.test(t);
+}
 
 export function runTabCommand(
   hint: string,
@@ -173,8 +178,8 @@ export function runTabCommand(
       }
       if (row.status === 'xong' && row.result) {
         const ok = { ok: true as const, result: row.result };
-        window.dispatchEvent(new Event(LICH_DOI_EVENT));
-        if (!done) { done = true; stop(); resolve(ok); } else { onLate(tabCmdResultText(row.result)); stop(); }
+        if (kind !== 'ai_read_vexere') window.dispatchEvent(new Event(LICH_DOI_EVENT));
+        if (!done) { done = true; stop(); resolve(ok); } else { onLate(kind === 'ai_read_vexere' ? 'Snapshot VeXeRe realtime đã về TMS.' : tabCmdResultText(row.result)); stop(); }
         return true;
       }
       if (row.status === 'loi') {
@@ -216,11 +221,24 @@ export function runTabCommand(
         if (row) handle(row as CmdRow);
       }, POLL_MS);
 
+      const waitMs = kind === 'ai_read_vexere' ? 90_000 : TAB_WAIT_MS;
+      const timeoutText = kind === 'ai_read_vexere'
+        ? 'Chưa nhận được snapshot VeXeRe sau 90 giây. Kiểm tra tiện ích 1.2.42 đã bật công tắc AI đọc realtime và tab VeXeRe đang mở đúng trang Điều hành xe.'
+        : TAB_TIMEOUT_TEXT;
       timer = setTimeout(() => {
-        if (!done) { done = true; resolve({ ok: false, error: TAB_TIMEOUT_TEXT }); }
+        if (!done) {
+          done = true;
+          resolve({ ok: false, error: timeoutText });
+          // Không để lệnh AI còn chờ bị chạy muộn sau khi người dùng đã hết thời gian chờ.
+          if (kind === 'ai_read_vexere') {
+            void supabase.from('extension_commands')
+              .update({ status: 'loi', error: timeoutText, updated_at: new Date().toISOString() })
+              .eq('id', id).eq('status', 'cho');
+          }
+        }
         // Theo dõi thêm để báo kết quả muộn, rồi tự dừng
         timer = setTimeout(stop, LATE_WATCH_MS);
-      }, TAB_WAIT_MS);
+      }, waitMs);
     })();
   });
 }

@@ -110,8 +110,10 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const loadChuyen = useCallback(async () => {
     const run = ++loadRunRef.current;   // phản hồi của lần nạp cũ hơn (đổi ngày, bấm nhanh) không được ghi đè dữ liệu mới hơn
     const startedAt = Date.now();
+    const tripsStarted = performance.now();
     const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id, departed_at, edit_unlocked_at')
       .eq('service_date', day).order('depart_at');
+    const tripsMs = performance.now() - tripsStarted;
     if (tr.error) {
       if (run === loadRunRef.current) toast('error', tr.error.message);
       return;
@@ -119,29 +121,47 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     // Gồm cả chuyến đã hủy: màn hình ẩn / hiện theo nút "Hiện chuyến đã hủy"
     const tripList = (tr.data ?? []) as Trip[];
     const ids = tripList.map((t) => t.id);
-    const [c, o] = ids.length
+    const relatedStarted = performance.now();
+    const [c, legs] = ids.length
       ? await Promise.all([
         supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids),
-        supabase.from('transport_order_legs').select('trip_id, order_id').in('trip_id', ids).then(async (lg) => {
-          const L = (lg.data ?? []) as { trip_id: string; order_id: string }[];
-          const os = L.length ? ((await supabase.from('transport_orders').select('id, order_no, valid_from, valid_to, issued_at').in('id', [...new Set(L.map((x) => x.order_id))])).data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[] : [];
-          return { data: L.flatMap((x) => { const o = os.find((y) => y.id === x.order_id); return o ? [{ ...o, trip_id: x.trip_id }] : []; }), error: null };
-        }),
+        supabase.from('transport_order_legs').select('trip_id, order_id').in('trip_id', ids),
       ])
       : [{ data: [], error: null }, { data: [], error: null }];
-    if (c.error || o.error) {
-      if (run === loadRunRef.current) toast('error', (c.error ?? o.error)!.message);
+    const relatedMs = performance.now() - relatedStarted;
+    if (c.error || legs.error) {
+      if (run === loadRunRef.current) toast('error', (c.error ?? legs.error)!.message);
       return;
     }
+    const legRows = (legs.data ?? []) as { trip_id: string; order_id: string }[];
+    const orderIds = [...new Set(legRows.map((x) => x.order_id))];
+    const ordersStarted = performance.now();
+    const orderResult = orderIds.length
+      ? await supabase.from('transport_orders').select('id, order_no, valid_from, valid_to, issued_at').in('id', orderIds)
+      : { data: [], error: null };
+    const ordersMs = performance.now() - ordersStarted;
+    if (orderResult.error) {
+      if (run === loadRunRef.current) toast('error', orderResult.error.message);
+      return;
+    }
+    const orderById = new Map<string, Omit<Order, 'trip_id'> & { id: string }>(
+      ((orderResult.data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[]).map((o) => [o.id, o] as const),
+    );
+    const orderRows = legRows.flatMap((x) => {
+      const order = orderById.get(x.order_id);
+      return order ? [{ ...order, trip_id: x.trip_id }] : [];
+    });
     if (run !== loadRunRef.current) return;   // đã có lần nạp mới hơn cho ngày khác: bỏ kết quả này, không rò dữ liệu giữa các ngày
     // Cập nhật cục bộ xảy ra SAU khi lần nạp này bắt đầu (server chụp dữ liệu trước khi ghi) → ghép đè lại để UI không nhảy ngược.
     // Mục cũ hơn lần nạp này thì đã có trong dữ liệu server: gỡ khỏi danh sách chờ.
+    const applyStarted = performance.now();
     const pend = pendingRef.current;
     for (const [id, p] of [...pend]) if (p.at <= startedAt) pend.delete(id);
     const pendingTrips = new Set(pend.keys());
-    setOrders((o.data ?? []) as Order[]);
+    setOrders(orderRows as Order[]);
     setTrips(tripList.map((t) => { const p = pend.get(t.id)?.trip; return p ? { ...t, ...p } : t; }));
     setCrew([...((c.data ?? []) as Crew[]).filter((x) => !pendingTrips.has(x.trip_id)), ...[...pend.values()].flatMap((p) => p.crew ?? [])]);
+    console.info(`[dieu-hanh] tải chuyến ngày ${day}: trips ${Math.round(tripsMs)}ms · crew+legs ${Math.round(relatedMs)}ms · orders ${Math.round(ordersMs)}ms · cập nhật state ${Math.round(performance.now() - applyStarted)}ms`);
   }, [day, toast]);
 
   // Sau thao tác (xếp xe, thêm, hủy, mở lại, tạo chuyến): nạp lại đầy đủ (tuyến, lịch, xe, lái ít đổi nhưng nhập lịch / lịch chạy có thể đổi)
@@ -192,12 +212,18 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     runChuyen();
   }, [runChuyen, loadChuyen]);
 
-  // Realtime: chuyến của ngày này và lái xe đổi (máy khác, đồng bộ Vexere) → làm mới chuyến ngay, gộp các thay đổi trong 1 giây
+  // Realtime: chỉ làm mới khi thay đổi tổ lái thuộc danh sách chuyến của ngày đang xem.
+  // trip_crew không có service_date; lọc ở client để sự kiện ngày khác không kéo theo truy vấn lại.
   const liveRef = useRef(false);
+  const dayTripIdsRef = useRef<Set<string>>(new Set());
+  dayTripIdsRef.current = new Set(trips.map((t) => t.id));
   useEffect(() => {
     const ch = supabase.channel(`dieu-hanh-${day}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, () => scheduleChuyen(1000))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, () => scheduleChuyen(1000))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, (payload) => {
+        const tripId = (payload.new as { trip_id?: string }).trip_id ?? (payload.old as { trip_id?: string }).trip_id;
+        if (tripId && dayTripIdsRef.current.has(tripId)) scheduleChuyen(1000);
+      })
       .subscribe((status) => { liveRef.current = status === 'SUBSCRIBED'; });
     return () => {
       liveRef.current = false;
@@ -483,6 +509,18 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
   const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
   const seats = useTripSeats(shown, view === 'ds');
+  // Index theo chuyến để không quét toàn bộ xe/lái cho từng ô khi render lại bảng 38 chuyến.
+  const crewByTrip = useMemo(() => {
+    const map = new Map<string, Crew[]>();
+    for (const row of crew) {
+      const rows = map.get(row.trip_id) ?? [];
+      rows.push(row);
+      map.set(row.trip_id, rows);
+    }
+    return map;
+  }, [crew]);
+  const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v] as const)), [vehicles]);
+  const staffById = useMemo(() => new Map(staff.map((v) => [v.id, v] as const)), [staff]);
   const toast = useToast();
   // Chạm vào ô chuyến (Dạng thẻ lẫn Dạng bảng): MỘT popup chi tiết chuyến dùng chung cho cả hai dạng.
   // Popup này chứa sẵn panel xếp xe + bộ chọn xe / lái xe mở ngay tại chỗ — không mở thêm lớp popup nào.
@@ -498,8 +536,8 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
   const tripInfo = (t: Trip) => {
-    const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
-    const veh = vehicles.find((v) => v.id === t.vehicle_id);
+    const mine = (crewByTrip.get(t.id) ?? []).filter((c) => c.active || t.status === 'huy');
+    const veh = t.vehicle_id ? vehicleById.get(t.vehicle_id) : undefined;
     const d1 = mine.find((c) => c.role === 'lai_xe_1');
     const lai = mine.find((c) => c.role.startsWith('lai_xe'));
     const huy = t.status === 'huy';

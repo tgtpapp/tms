@@ -1,5 +1,6 @@
 // Sửa chữa xe (như app cũ): phiếu PSX…, xe, ngày, km, gara, hạng mục (nội dung · SL · đơn giá), ảnh hóa đơn.
 import { lineAmount, sumBy, toNumber } from '../lib/figures';
+import { confirmInApp } from '../lib/confirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftToFile, DRAFT_FILE_COUNT, DRAFT_FILE_LIMIT, fileSignature, fileToDraft, formChanged, record, strings, useBusinessDraft, validDraftFile, type DraftFile } from '../lib/businessDraft';
 import { MonthPicker } from '../components/MonthPicker';
@@ -369,7 +370,7 @@ function MaintPlan({ ctx, canEdit, canCfg, plate, tick, onRecord }: {
       const next = { km: Number(cfg.km), months: Number(cfg.months), warnKm: Number(cfg.warnKm), warnDays: Number(cfg.warnDays) };
       if (!Number.isFinite(next.km) || next.km < 500 || !Number.isFinite(next.months) || next.months < 1) throw new Error('Chu kỳ tối thiểu 500 km và 1 tháng');
       const noteNow = (noteDraft ?? note).trim();
-      if (isLongCycle(next) && !noteNow && !window.confirm(`Chu kỳ dài hơn khuyến nghị ${LONG_CYCLE.km.toLocaleString('vi-VN')} km / ${LONG_CYCLE.months} tháng và chưa có ghi chú chu kỳ của hãng. Vẫn lưu?`)) return;
+      if (isLongCycle(next) && !noteNow && !await confirmInApp(`Chu kỳ dài hơn khuyến nghị ${LONG_CYCLE.km.toLocaleString('vi-VN')} km / ${LONG_CYCLE.months} tháng và chưa có ghi chú chu kỳ của hãng. Vẫn lưu?`)) return;
       await saveMaintCfg(next);
       if (noteDraft !== null) { await saveMaintNote(noteDraft); setNote(noteDraft.trim()); setNoteDraft(null); }
       toast('ok', 'Đã lưu chu kỳ bảo dưỡng');

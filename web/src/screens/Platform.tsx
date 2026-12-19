@@ -53,7 +53,7 @@ export function PlatformScreen() {
     <div className="page">
       <header className="topbar">
         <div>
-          <b>{config.appName}</b> <span className="muted">· Super Admin</span>
+          <b>{config.appName}</b> <span className="muted">· Quản trị nền tảng</span>
         </div>
         <button className="btn link" onClick={() => void supabase.auth.signOut()}>Đăng xuất</button>
       </header>
@@ -122,7 +122,7 @@ function TenantItem({ tenant, onDone }: { tenant: TenantRow; onDone: () => void 
       <div className="item-head">
         <div>
           <b>{tenant.name}</b> <span className="muted">· {tenant.code}</span>
-          <span className={`badge ${tenant.status}`}>{tenant.status === 'active' ? 'Hoạt động' : tenant.status}</span>
+          <span className={`badge ${tenant.status}`}>{tenant.status === 'active' ? 'Hoạt động' : tenant.status === 'suspended' ? 'Tạm ngưng' : 'Chờ kích hoạt'}</span>
         </div>
         {!tenant.has_owner && <button className="btn small" onClick={() => setOpen(!open)}>Thêm Chủ nhà xe</button>}
       </div>

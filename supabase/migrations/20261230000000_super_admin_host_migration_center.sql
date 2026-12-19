@@ -96,11 +96,11 @@ begin
     (1, 'Chọn nguồn và đích'),
     (2, 'Kiểm tra trước khi di dời'),
     (3, 'Lập kế hoạch di dời'),
-    (4, 'Backup và Dry Run'),
+    (4, 'Sao lưu và chạy thử'),
     (5, 'Di dời'),
-    (6, 'Kiểm thử server mới'),
-    (7, 'Cutover'),
-    (8, 'Rollback')
+    (6, 'Kiểm thử máy chủ mới'),
+    (7, 'Chuyển vận hành'),
+    (8, 'Khôi phục')
   ) as s(n, name);
   return v_id;
 end;

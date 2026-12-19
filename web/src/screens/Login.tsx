@@ -9,6 +9,7 @@ import { loginEmail } from '../lib/login';
 import { supabase } from '../lib/supabase';
 import { Modal } from '../components/Modal';
 import { reportFromLogin } from '../lib/support';
+import { ClaimOwner } from './ClaimOwner';
 
 const REMEMBER_KEY = 'tms.maNhaXe';
 
@@ -44,6 +45,7 @@ export function LoginScreen() {
   const [error, setError] = useState('');
   const [report, setReport] = useState(false);
   const [qr, setQr] = useState(false);
+  const [claim, setClaim] = useState(false);
   const [note] = useState(() => { try { const m = sessionStorage.getItem('tms.dang_nhap_bao') ?? ''; sessionStorage.removeItem('tms.dang_nhap_bao'); return m; } catch { return ''; } });
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -91,6 +93,9 @@ export function LoginScreen() {
           </button>
         )}
         <button type="button" className="btn" onClick={() => setQr(true)}>Đăng nhập bằng mã QR</button>
+        <button type="button" className="btn link" onClick={() => setClaim(true)}>
+          Đã nhận mã OTP mời làm Chủ nhà xe? Kích hoạt tại đây
+        </button>
         <p className="muted small">Quên mật khẩu: liên hệ quản trị nhà xe để đặt lại.</p>
         <button type="button" className="btn link" onClick={() => setReport(true)}>Báo sự cố</button>
         {/* iPhone chỉ lấy biểu tượng lúc cài: chưa đăng nhập lần nào trên máy thì cài ở Tài khoản sau khi đăng nhập (biểu tượng = ảnh của mình) */}
@@ -98,6 +103,9 @@ export function LoginScreen() {
       </form>
       {report && <LoginReport code={otherTenant ? tenantCode.trim().toLowerCase() : config.tenantCode} askCode={otherTenant}
                               phone={account.replace(/\s+/g, '')} onClose={() => setReport(false)} />}
+      {claim && <Modal title="Kích hoạt quyền Chủ nhà xe" onClose={() => setClaim(false)}>
+        <ClaimOwner onClose={() => setClaim(false)} />
+      </Modal>}
     </Centered>
   );
 }
@@ -151,7 +159,7 @@ export function LoginReport({ code, askCode, phone, onClose }: { code: string; a
 }
 
 /** Đăng nhập máy tính bằng mã QR (như Zalo PC): quét bằng camera điện thoại đang đăng nhập app, bấm Đồng ý */
-function QrLogin({ onBack, note }: { onBack: () => void; note?: string }) {
+export function QrLogin({ onBack, note }: { onBack: () => void; note?: string }) {
   const [code, setCode] = useState<{ id: string; secret: string } | null>(null);
   const [img, setImg] = useState('');
   const [state, setState] = useState<'cho' | 'het_han' | 'tu_choi' | 'dang_vao' | 'loi'>('cho');

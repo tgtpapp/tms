@@ -95,32 +95,60 @@ grant select, insert, update on app.provider_credentials, app.infrastructure_hea
 
 -- Seed danh mục hạ tầng (provider-independent)
 insert into app.infrastructure_categories (code, name, description) values
-  ('frontend_hosting',  'Frontend hosting',  'Triển khai giao diện (Cloudflare Pages, Vercel, Netlify, …)'),
-  ('backend',           'Backend services',  'Dịch vụ backend (Supabase, Edge Functions, Worker, …)'),
-  ('database',          'Database',          'Cơ sở dữ liệu (Postgres, Neon, …)'),
-  ('storage',           'Storage & tệp',     'Lưu trữ tệp, bản sao lưu (S3, R2, Supabase Storage, …)'),
-  ('authentication',    'Xác thực',          'Supabase Auth, Auth0, …'),
-  ('ai_providers',      'Dịch vụ AI',        'Gemini, OpenAI, Cloudflare AI, …'),
-  ('backup_services',   'Sao lưu',           'Backup tự động, ripristino, …'),
-  ('domain_tls',        'Domain & TLS',      'Tên miền, chứng chỉ SSL/TLS, …'),
+  ('frontend_hosting',  'Triển khai giao diện', 'Triển khai giao diện (Cloudflare Pages, Vercel, Netlify, …)'),
+  ('backend',           'Dịch vụ máy chủ',     'Dịch vụ backend (Supabase, Edge Functions, Worker, …)'),
+  ('database',          'Cơ sở dữ liệu',       'Cơ sở dữ liệu (Postgres, Neon, …)'),
+  ('storage',           'Kho lưu trữ & tệp',   'Lưu trữ tệp, bản sao lưu (S3, R2, Supabase Storage, …)'),
+  ('authentication',    'Xác thực',            'Supabase Auth, Auth0, …'),
+  ('ai_providers',      'Dịch vụ AI',          'Gemini, OpenAI, Cloudflare AI, …'),
+  ('backup_services',   'Sao lưu',             'Backup tự động, ripristino, …'),
+  ('domain_tls',        'Tên miền & TLS',      'Tên miền, chứng chỉ SSL/TLS, …'),
   ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
 
--- Gắn trigger tự cập nhật updated_at bằng hàm đã có.
-create trigger infra_categories_touch
-  before update on app.infrastructure_categories
-  for each row execute function app.touch_updated_at();
+-- Thêm cột updated_at trigger (tái dùng hàm app.touch_updated_at đã có; idempotent để migration có thể chạy lại)
+do $trigger$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_categories_touch'
+      and tgrelid = 'app.infrastructure_categories'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_categories_touch before update on app.infrastructure_categories
+      for each row execute function app.touch_updated_at();
+  end if;
 
-create trigger infra_providers_touch
-  before update on app.infrastructure_providers
-  for each row execute function app.touch_updated_at();
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_providers_touch'
+      and tgrelid = 'app.infrastructure_providers'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_providers_touch before update on app.infrastructure_providers
+      for each row execute function app.touch_updated_at();
+  end if;
 
-create trigger infra_components_touch
-  before update on app.infrastructure_components
-  for each row execute function app.touch_updated_at();
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_components_touch'
+      and tgrelid = 'app.infrastructure_components'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_components_touch before update on app.infrastructure_components
+      for each row execute function app.touch_updated_at();
+  end if;
 
-create trigger infra_credentials_touch
-  before update on app.provider_credentials
-  for each row execute function app.touch_updated_at();
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'infra_credentials_touch'
+      and tgrelid = 'app.provider_credentials'::regclass
+      and not tgisinternal
+  ) then
+    create trigger infra_credentials_touch before update on app.provider_credentials
+      for each row execute function app.touch_updated_at();
+  end if;
+end;
+$trigger$;
 
 -- Hàm RPC: liệt kê hạ tầng (chỉ Super Admin)
 create function app.infrastructure_list()

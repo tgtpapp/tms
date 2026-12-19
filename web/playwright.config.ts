@@ -16,7 +16,7 @@ export default defineConfig({
     { name: 'chromium-desktop-classic', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } }, testMatch: /dang-nhap-phan-quyen\.spec\.ts/, grep: /@classic-desktop|@ai-desktop/, dependencies: ['dien-thoai'] },
   ],
   webServer: {
-    command: 'npx vite preview --port 4173 --strictPort --host 127.0.0.1',
+    command: 'node scripts/serve-e2e.mjs',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
   },

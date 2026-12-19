@@ -4843,6 +4843,21 @@ table td.actions { display: table-cell; vertical-align: middle; }
 
 /* ===== Super Admin Control Center (cấp nền tảng, tách biệt khỏi giao diện nhà xe) ===== */
 .super-admin-body { display: flex; gap: 0; margin-top: 0; }
+.super-admin-topbar-group { display: flex; align-items: center; gap: 10px; }
+.super-admin-topbar-right { margin-left: auto; }
+.super-admin-brand-name { font-size: 1.1rem; }
+.super-admin-topbar-sub { font-size: 0.85rem; margin-left: 6px; }
+.super-admin-block { margin-top: 8px; }
+.super-admin-block-label { display: block; margin-bottom: 4px; }
+.super-admin-inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.super-admin-inline-input { flex: 1; min-width: 0; }
+.super-admin-mt { margin-top: 8px; }
+.super-admin-warn { color: var(--warn-text); }
+.super-admin-ml { margin-left: 12px; }
+.super-admin-ml-sm { margin-left: 10px; }
+.super-admin-indent { padding-left: 20px; }
+.actions-sm { gap: 6px; }
+.super-admin-auth-head { text-align: center; margin-bottom: 8px; }
 .super-admin-sidebar {
   width: 260px;
   flex: 0 0 auto;
@@ -4850,7 +4865,7 @@ table td.actions { display: table-cell; vertical-align: middle; }
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 8px);
+  height: calc(100dvh - 8px);
   position: sticky;
   top: 8px;
 }
@@ -4968,8 +4983,8 @@ table td.actions { display: table-cell; vertical-align: middle; }
 .migration-step-badge.ok { background: #dcfce7; color: #166534; }
 .migration-step-badge.skipped { background: #e2e8f0; color: #475569; }
 
-/* Mobile: sidebar thu hẹp / ăn vào dưới (đơn giản hóa: stack dọc) */
-@media (max-width: 900px) {
+/* Tablet & Mobile: sidebar chuyển sang dạng thu gọn dọc trên đầu trang (theo chuẩn breakpoint Mục 19.2) */
+@media (max-width: 1199px) {
   .super-admin-body { flex-direction: column; }
   .super-admin-sidebar {
     width: 100%;
@@ -4986,8 +5001,18 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .super-admin-tab { flex: 0 0 auto; white-space: nowrap; padding: 8px 12px; font-size: 0.85rem; }
   .super-admin-divider { display: none; }
   .super-admin-caption { display: none; }
-  .super-admin-content { padding: 8px; }
-  .super-stats { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+}
+
+/* Mobile (<768px): tối ưu vùng chạm, cỡ chữ và khoảng cách theo Mục 19.3–19.4 */
+@media (max-width: 767px) {
+  .super-admin-content { padding: 12px; }
+  .super-admin-tab { min-height: 44px; }
+  .super-stats { grid-template-columns: repeat(2, minmax(120px, 1fr)); gap: 8px; }
+  .super-stat { padding: 10px; }
+  .super-stat-value { font-size: 1.25rem; }
+  .super-stat-title { font-size: 0.8rem; }
+  .super-stat-sub { font-size: 0.72rem; }
+  .super-admin .btn.small { min-height: 44px; }
 }
 
 /* Multi-choice lái xe trong form điều hành */

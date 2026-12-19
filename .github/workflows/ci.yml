@@ -28,18 +28,21 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      admin: ${{ steps.chg.outputs.admin }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Xác định phần có thay đổi
-        # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.
+        # Với PR so sánh với nhánh đích; với push main so sánh lần CI thành công gần nhất để không bỏ sót thay đổi bị lỗi / bị chặn.
         id: chg
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=""
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
           fi
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -48,8 +51,10 @@ jobs:
             files=ALL
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(web/admin\.html|web/src/admin\.tsx|web/src/screens/SuperAdmin[^/]*\.tsx|web/src/lib/(superAdmin|supabase|toast)\.ts|web/src/config\.ts|web/src/components/(Centered|Modal)\.tsx|web/src/styles\.css|web/vite\.config\.ts|web/scripts/build-admin\.mjs|web/package(-lock)?\.json|supabase/migrations/.*super_admin|supabase/functions/platform-(health|infrastructure|migration)/)'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "So với: ${base:-không có} · có sửa supabase/: $sb · có thay đổi cổng quản trị: $admin"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -92,7 +97,7 @@ jobs:
           cache: true
       - name: Kiểm tra kiểu Edge Function
         if: steps.chg.outputs.sb == 'true'
-        run: deno check supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/tests/e2e/admin_users.e2e.ts
+        run: deno check supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/openrouter-models/index.ts supabase/tests/e2e/admin_users.e2e.ts
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
@@ -174,6 +179,11 @@ jobs:
           VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \
           VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
           npx vite build --mode ci
+          # Cổng Super Admin độc lập cần được build để E2E kiểm thử tạo nhà xe ở /admin.
+          # Cần truyền Supabase env (cùng config với app chính), thiếu sẽ render lỗi thiếu cấu hình.
+          VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \
+          VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          TMS_ADMIN_OUT_DIR=dist/admin TMS_ADMIN_BASE=/admin/ npm run build:admin
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:
@@ -312,6 +322,7 @@ jobs:
           supabase functions deploy platform-health --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy openrouter-models --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
@@ -368,6 +379,55 @@ jobs:
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
       - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-preview:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR)
+    needs: [test]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-admin-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: tmsadmin
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview Super Admin
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Ghi cấu hình công khai cho cổng Super Admin
+        run: |
+          # Cấu hình Supabase là công khai (project ref + anon key), không phải secret.
+          # Cloudflare Pages không có API GET cho env vars công khai → lấy anon key từ
+          # web/.env.production (công khai trên main, cùng workflow chan-doan-tep).
+          ANON_KEY="$(grep '^VITE_SUPABASE_PUBLISHABLE_KEY=' web/.env.production | head -1 | cut -d= -f2-)"
+          if [ -z "$ANON_KEY" ]; then
+            echo "::error::Thiếu VITE_SUPABASE_PUBLISHABLE_KEY trong web/.env.production."
+            exit 1
+          fi
+          {
+            echo "VITE_APP_NAME=TMS AI – Quản trị nền tảng"
+            echo "VITE_APP_ENV=production"
+            echo "VITE_SUPABASE_URL=https://vnqkmaauqygnckgtshus.supabase.co"
+            echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Cài thư viện và dựng cổng Super Admin độc lập
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:admin
+      - name: Triển khai Preview riêng cho cổng Super Admin
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
 

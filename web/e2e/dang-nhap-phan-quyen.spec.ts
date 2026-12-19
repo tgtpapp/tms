@@ -65,11 +65,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
-  // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
-  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
-  await expect(tenantTab).toBeVisible();
-  await tenantTab.click();
+  // 2. Đợi bootstrap hoàn tất (app chính chuyển sang trang tách riêng),
+  //    rồi Super Admin mở cổng quản trị độc lập (/admin) và mở mục Quản lý doanh nghiệp.
+  //    Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
+  await expect(page.getByRole('heading', { name: 'Trung tâm quản trị đã tách riêng' })).toBeVisible();
+  await page.goto('/admin');
+  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
@@ -99,7 +101,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
   await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
+  // Đăng xuất ở cổng quản trị, quay lại app chính để đăng nhập chủ nhà xe.
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.goto('/');
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');

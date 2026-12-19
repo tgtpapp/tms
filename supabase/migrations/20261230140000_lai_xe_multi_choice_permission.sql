@@ -13,8 +13,9 @@ begin
 
   if position(v_legacy in v_definition) > 0 then
     execute replace(v_definition, v_legacy, v_current);
-  elsif position(v_current in v_definition) = 0 then
-    raise exception 'Không tìm thấy kiểm tra quyền của public.assign_trip_multi';
+  elsif position('app.can_issue_order()' in v_definition) = 0
+        and position(v_current in v_definition) = 0 then
+    raise exception 'Không tìm thấy kiểm tra quyền hợp lệ của public.assign_trip_multi';
   end if;
 end;
 $$;

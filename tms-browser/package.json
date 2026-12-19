@@ -36,6 +36,10 @@
       "build/icon.png",
       "!dist/tests/**"
     ],
+    "electronLanguages": [
+      "en-US",
+      "vi"
+    ],
     "extraResources": [
       {
         "from": "build/browsers",

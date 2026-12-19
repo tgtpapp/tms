@@ -327,3 +327,44 @@ Mục tiêu: mở rộng danh sách provider để TMS có thể chọn và dự
 - Có kiểm thử giả lập quota hết, rate limit, outage, sai API key, model không hỗ trợ tác vụ, free tier bị gỡ và trường hợp mọi provider đều không khả dụng.
 - Có kiểm thử chứng minh không phát sinh billing/paid request, không rò rỉ key, không gửi nhầm dữ liệu giữa tenant và không làm mất/nhân đôi job khi fallback.
 - Chỉ bật provider trong môi trường thật sau khi có bằng chứng kiểm thử và chủ đầu tư phê duyệt. Danh sách này không tự cấp quyền tích hợp hoặc tự động bật provider mới.
+
+
+## 22. KHỞI TẠO TENANT, CẤP QUYỀN CHỦ NHÀ XE VÀ BẬT/TẮT DỊCH VỤ AI TRONG SUPER ADMIN (BẮT BUỘC)
+
+Mục tiêu: khi có nhà xe mới, Super Admin thực hiện quy trình khởi tạo và cấu hình dịch vụ tại một nơi; chủ nhà xe được xác thực và nắm toàn quyền quản trị bên trong Tenant của mình. Quyền nền tảng và quyền Tenant luôn tách biệt theo Mục 4 và Mục 18.
+
+### 22.1. Quy trình khởi tạo nhà xe mới
+- Super Admin có màn hình/quy trình tạo Tenant mới, nhập thông tin cấu hình nền tảng cần thiết và số điện thoại của người được chỉ định làm Chủ nhà xe.
+- Số điện thoại chỉ là thông tin định danh/liên hệ ban đầu, **không tự nó chứng minh quyền sở hữu**. Người được mời phải xác thực OTP qua kênh hợp lệ trước khi kích hoạt tài khoản và nhận vai trò Chủ nhà xe.
+- Kiểm tra số điện thoại đã được liên kết với tài khoản nào chưa; xử lý trùng lặp bằng quy trình an toàn, không tự chiếm quyền hoặc chuyển quyền từ tài khoản khác.
+- Có trạng thái rõ ràng: Tenant đang khởi tạo; chờ chủ nhà xe xác thực; đã kích hoạt; tạm khóa/ngừng cung cấp dịch vụ. Ghi nhật ký ai tạo, ai gán chủ, thời điểm và các thay đổi cấu hình.
+- Chỉ tạo Tenant và gán danh tính/role ban đầu. Không tự tạo, nhập, xem hoặc sửa dữ liệu nghiệp vụ thay nhà xe. Không dùng dữ liệu nhà xe khác làm dữ liệu mặc định ngoài cấu hình mẫu chung không nhạy cảm.
+- Có quy trình đổi số điện thoại/chuyển Chủ nhà xe với xác thực chủ thể hiện tại và xác nhận người nhận; trường hợp mất quyền truy cập phải có quy trình khôi phục được kiểm soát, có audit, không cho Super Admin tùy tiện chiếm tài khoản.
+
+### 22.2. Quyền của Chủ nhà xe
+- Chủ nhà xe đã xác thực là quản trị viên cao nhất **bên trong Tenant của chính mình**: quản lý cấu hình nhà xe, người dùng, vai trò, phân quyền, nghiệp vụ và các AI thuộc Tenant theo chức năng được cung cấp.
+- Chủ nhà xe không có quyền quản trị Tenant khác, không có quyền quản trị nền tảng/Super Admin, không được truy cập secrets hoặc cấu hình nội bộ cấp nền tảng.
+- Mọi quyền phải được kiểm tra ở backend/database/RLS/RPC/Edge Functions; không chỉ dựa vào nút hoặc route trên giao diện.
+- Không có tài khoản Super Admin mặc định hoặc quyền nền tảng được gắn kèm khi tạo Chủ nhà xe. Hai hệ thống role/permission phải tách biệt.
+
+### 22.3. Trung tâm cấu hình nhà cung cấp AI tại Super Admin
+- Super Admin có danh mục quản trị provider/model ở cấp nền tảng: thông tin provider, model, tác vụ hỗ trợ, trạng thái xác minh gói miễn phí, điều kiện dữ liệu, giới hạn/quota được xác minh và trạng thái hoạt động.
+- Khi tạo Tenant mới hoặc chỉnh cấu hình Tenant, Super Admin có thể chọn provider/model được phép cung cấp cho Tenant đó và gán hạn mức/chính sách sử dụng phù hợp.
+- Có nút gạt ON/OFF rõ ràng cho từng provider, model và quyền sử dụng AI theo Tenant; trạng thái phải thể hiện chính xác phạm vi áp dụng, người thay đổi, thời điểm và lý do. Không dùng một nút chung gây hiểu nhầm rằng tắt một model là tắt toàn bộ AI.
+- OFF phải chặn request mới ở backend, không chỉ ẩn lựa chọn trên giao diện. Tác vụ đang chạy phải được xử lý an toàn; không làm mất dữ liệu/job đã ghi nhận. ON chỉ có hiệu lực khi provider/model đã được xác minh, cấu hình hợp lệ, còn hạn mức miễn phí và được phép cho Tenant đó.
+- Mặc định provider/model mới hoặc quyền AI mới là OFF cho đến khi được kiểm tra và chủ đầu tư/người có thẩm quyền phê duyệt. Không tự bật provider chưa xác minh hoặc dịch vụ có thể phát sinh phí.
+- Cấu hình theo Tenant phải độc lập: bật/tắt hoặc đổi hạn mức cho Tenant A không ảnh hưởng Tenant B. Không chia sẻ API key riêng giữa các Tenant. Tuân thủ chính sách miễn phí tuyệt đối ở Mục 17 và danh mục xác minh tại Mục 21.
+
+### 22.4. Phân công model cho AI Workforce của từng Tenant
+- Trong phạm vi provider/model được cấp cho Tenant, Chủ nhà xe hoặc người được ủy quyền có thể chọn model phù hợp cho từng AI/agent theo nhiệm vụ và năng lực đã kiểm thử.
+- Mỗi AI giữ nguyên định danh, vai trò, tri thức, lịch sử, quyền công cụ và cấu hình nghiệp vụ khi đổi provider/model; đổi model không tạo một AI nhân viên mới hoặc làm mất tri thức.
+- Fallback chỉ được dùng provider/model đang ON, được gán cho đúng Tenant, hỗ trợ đúng tác vụ, đáp ứng chính sách dữ liệu và không phát sinh chi phí. Không được vượt quyền cấp phát của Super Admin hoặc lựa chọn của Chủ nhà xe.
+- Super Admin chỉ quản lý metadata cấp phát và trạng thái vận hành tối thiểu (provider/model, quota, trạng thái, lỗi kỹ thuật tổng hợp, usage cần thiết). Không được xem prompt, tài liệu, nội dung hội thoại, kết quả nghiệp vụ hoặc payload riêng của Tenant.
+
+### 22.5. Bảo mật, kiểm toán và nghiệm thu
+1. Số điện thoại, OTP và thông tin định danh phải được bảo vệ; OTP có thời hạn, giới hạn thử, chống dò mã và không ghi OTP vào log. Không hiển thị đầy đủ số điện thoại khi không cần thiết.
+2. Gán Chủ nhà xe phải xác thực danh tính và kiểm tra quyền ở server; không cho phép client tự gửi tenant_id/role để tự nhận quyền.
+3. RLS và kiểm thử tự động phải chứng minh Chủ nhà xe chỉ quản trị Tenant của mình; người dùng Tenant khác và Super Admin không thể vượt ranh giới dữ liệu.
+4. Kiểm thử các trường hợp: tạo Tenant; OTP đúng/sai/hết hạn; số điện thoại trùng; đổi số; chuyển Chủ; bật/tắt provider/model/quyền AI; request bị chặn khi OFF; Tenant A không ảnh hưởng Tenant B; fallback chỉ chạy trong danh mục được cấp; không phát sinh billing; Super Admin không đọc được payload nghiệp vụ.
+5. Mọi thao tác tạo Tenant, gán/đổi Chủ, cấp quyền, bật/tắt dịch vụ và thay đổi hạn mức phải có audit log bất biến phù hợp; log chỉ chứa metadata cần thiết, không sao chép dữ liệu nghiệp vụ.
+6. Đây là quy tắc kiến trúc và yêu cầu nghiệm thu, không xác nhận các màn hình/chức năng đã được triển khai. Không tự mở rộng phạm vi PR, thay đổi schema hoặc bật dịch vụ thật nếu chưa có nhiệm vụ và phê duyệt cụ thể.

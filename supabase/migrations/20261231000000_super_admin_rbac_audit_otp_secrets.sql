@@ -437,6 +437,7 @@ grant select, insert, update, delete on app.platform_provider_secrets to service
 comment on table app.platform_provider_secrets is
   'Metadata secret của provider nền tảng. Khóa gốc chỉ nằm trong Supabase Vault; bảng này không chứa khóa.';
 
+-- INSERT policy của PostgreSQL chỉ dùng WITH CHECK (không có USING); UPDATE dùng cả hai.
 -- Super Admin cần insert/update provider qua giao diện (function security definer
 -- vẫn kiểm tra is_platform_admin, nhưng grant + policy là defense-in-depth cho
 -- các thao tác ghi trực tiếp và pgTAP kiểm thử).

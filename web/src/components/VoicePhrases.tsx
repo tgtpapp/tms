@@ -1,5 +1,6 @@
 // Câu nói trợ lý giọng nói đã tự học (dùng chung cả nhà xe): Admin xem và xóa câu học sai.
 import { useEffect, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { errMsg, rpc, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -26,7 +27,7 @@ export function VoicePhrases() {
   }, []);
   if (!admin) return null;
   async function forget(r: Row) {
-    if (!window.confirm(`Xóa câu "${r.phrase}"?`)) return;
+    if (!await confirmInApp(`Xóa câu "${r.phrase}"?`)) return;
     try { await rpc('voice_forget', { p_id: r.id }); toast('ok', 'Đã xóa'); await load(); } catch (e) { toast('error', errMsg(e)); }
   }
   return (

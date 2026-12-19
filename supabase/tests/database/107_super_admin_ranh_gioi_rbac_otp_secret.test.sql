@@ -143,19 +143,19 @@ select throws_ok($$
 $$, '23505', null, 'Số điện thoại đã dùng cho nhà xe khác bị từ chối');
 reset role;
 
--- Người được mời nhập SAI mã 5 lần → khóa.
+-- Người được mời nhập SAI mã: mỗi lần bị từ chối và bị đếm (bộ đếm giữ vĩnh viễn chống dò mã).
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000001', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 1');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000002', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 2');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000003', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 3');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000004', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 4');
-select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', '000005', 'Chủ C') $$,
-  '42501', null, 'Sai mã lần 5');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000001', 'Chủ C'))->>'ok'),
+  'false', 'Sai mã lần 1 bị từ chối');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000002', 'Chủ C'))->>'attempts_left'),
+  '3', 'Sai mã lần 2 còn 3 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000003', 'Chủ C'))->>'attempts_left'),
+  '2', 'Sai mã lần 3 còn 2 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000004', 'Chủ C'))->>'attempts_left'),
+  '1', 'Sai mã lần 4 còn 1 lần thử');
+select is((public.platform_claim_owner('nha-xe-c', '0900000009', '000005', 'Chủ C'))->>'attempts_left'),
+  '0', 'Sai mã lần 5 hết lượt thử');
 -- Dù bây giờ nhập ĐÚNG mã cũng bị khóa (đã vượt giới hạn thử).
 select throws_ok($$ select public.platform_claim_owner('nha-xe-c', '0900000009', (select otp from test_invite_otp), 'Chủ C') $$,
   '42501', null, 'Quá 5 lần sai bị khóa kể cả khi nhập đúng');
@@ -212,6 +212,8 @@ select is((select status from app.platform_owner_invites
           'verified', 'Lời mời chuyển trạng thái verified');
 select is((select count(*)::int from app.platform_audit_logs where action = 'owner_claim_verified'),
           1, 'Xác minh chủ nhà xe có audit');
+select is((select count(*)::int from app.platform_audit_logs where action = 'owner_claim_failed'),
+          5, 'Mỗi lần nhập sai OTP có một dòng audit (không bị rollback); không lưu mã thử');
 select ok(not exists (
   select 1 from app.platform_audit_logs
   where action in ('owner_invite_created', 'owner_claim_verified', 'owner_claim_failed')
@@ -246,8 +248,11 @@ select throws_ok(
 select lives_ok(
   $$ select public.platform_provider_secret_set('00000000-0000-0000-0000-0000000000f2', 'AIzaABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgh', 'platform') $$,
   'Lưu được Gemini key vào Vault');
+reset role;
 select is((select is_active from app.infrastructure_providers where id = '00000000-0000-0000-0000-0000000000f2'),
           false, 'Thêm key KHÔNG tự bật provider (Mục 23.3)');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 create temporary table test_secret_status (j jsonb);
 grant insert, select on test_secret_status to authenticated;
 select lives_ok($$
@@ -258,6 +263,7 @@ select is(((select j from test_secret_status)->>'has_key'), 'true', 'Key đã l�
 select is(((select j from test_secret_status)->>'masked'), '••••efgh', 'Chỉ trả dạng che (4 ký tự cuối)');
 select ok(((select j from test_secret_status)::text not like '%AIza%'),
   'Trạng thái không chứa plaintext key');
+reset role;
 select ok(exists (
   select 1 from vault.secrets
   where name = 'tms-platform-00000000-0000-0000-0000-0000000000f2'
@@ -266,17 +272,19 @@ select ok(not exists (
   select 1 from app.platform_audit_logs
   where action = 'provider_secret_set' and detail::text like '%AIza%'
 ), 'Audit không lưu key gốc');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select lives_ok(
   $$ select public.platform_provider_secret_record_test('00000000-0000-0000-0000-0000000000f2', 'ok', 'GET models 200 (12 ms)') $$,
   'Ghi kết quả kiểm tra kết nối');
 select lives_ok(
   $$ select public.platform_provider_secret_revoke('00000000-0000-0000-0000-0000000000f2') $$,
   'Thu hồi key');
+reset role;
 select ok(not exists (
   select 1 from vault.secrets
   where name = 'tms-platform-00000000-0000-0000-0000-0000000000f2'
 ), 'Thu hồi xóa secret trong Vault');
-reset role;
 
 -- Service nội bộ đọc được plaintext (đường runtime), tài khoản thường thì không.
 set local role service_role;

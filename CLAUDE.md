@@ -444,3 +444,58 @@ Mục tiêu: Super Admin quản lý trạng thái hoạt động của từng Te
 4. Kiểm tra phân quyền: người không được cấp quyền không thể bật/tắt; audit log đầy đủ và không chứa dữ liệu nhạy cảm.
 5. Kiểm tra desktop, tablet, mobile; trạng thái hiển thị nhất quán tại danh sách và chi tiết Tenant.
 6. Chỉ nghiệm thu khi có bằng chứng frontend, backend, xác thực/session, kiểm thử cách ly tenant và audit log thực tế. Việc thêm quy định vào tài liệu không đồng nghĩa chức năng đã được triển khai.
+
+
+## 25. QUẢN LÝ GÓI DỊCH VỤ VÀ PHÍ SỬ DỤNG TMS TRONG SUPER ADMIN (BẮT BUỘC)
+
+Mục tiêu: Super Admin quản lý tập trung ba mức dịch vụ dành cho Tenant: **Dùng thử (Trial), Basic và Premium**. Gói dịch vụ quyết định quyền sử dụng, hạn mức và phí nền tảng; không làm thay đổi quyền sở hữu hoặc quyền truy cập dữ liệu nghiệp vụ của Tenant theo Mục 18.
+
+### 25.1. Danh mục ba gói dịch vụ
+- Chỉ có ba nhóm gói chuẩn trong danh mục mặc định:
+  1. **Dùng thử (Trial):** cấp cho Tenant mới để trải nghiệm TMS. Thời hạn mặc định được chốt là **14 ngày** kể từ thời điểm bắt đầu dùng thử.
+  2. **Basic:** gói dịch vụ cơ bản dành cho nhà xe có nhu cầu sử dụng ở mức cơ bản.
+  3. **Premium:** gói dịch vụ cao cấp, cung cấp phạm vi tính năng và hạn mức cao hơn Basic theo cấu hình được phê duyệt.
+- Thời hạn dùng thử mặc định là 14 ngày; Super Admin được quyền cấu hình thời hạn áp dụng cho từng Tenant hoặc chính sách tạo Tenant mới (ví dụ 7, 14 hoặc 30 ngày). Không tự ý thay đổi mặc định 14 ngày đã chốt nếu chưa được chủ đầu tư phê duyệt.
+- Giá Basic và Premium, chu kỳ thu phí (tháng/năm), hạn mức và danh sách tính năng phải cấu hình được từ Super Admin; **không hard-code giá hoặc hạn mức vào mã nguồn**. Giá chưa được chủ đầu tư phê duyệt phải để trạng thái chưa cấu hình/chưa công bố, không tự đặt giá.
+- Có thể bật/tắt khả năng cấp mới từng gói. Không xóa gói đang được Tenant sử dụng; khi ngừng cung cấp phải có phương án chuyển đổi và lưu lịch sử.
+
+### 25.2. Cấu hình gói trong Super Admin
+- Bổ sung phân hệ **Quản lý gói dịch vụ / Phí sử dụng** trong Super Admin.
+- Quản trị viên được phân quyền có thể cấu hình: tên/mã gói, mô tả, giá, đơn vị tiền, chu kỳ thanh toán, thời hạn, hạn mức người dùng, phương tiện, dung lượng lưu trữ, AI/usage và các tính năng được phép.
+- Hạn mức và quyền tính năng phải được định nghĩa rõ, có giá trị cụ thể và đơn vị đo; không dùng nhãn quảng cáo như “không giới hạn” nếu backend chưa thực thi được.
+- Có thể cấu hình ưu đãi, thời gian gia hạn hoặc thời gian ân hạn nếu được chủ đầu tư phê duyệt. Không tự tạo khoản phí, phụ phí hoặc cơ chế tự động thanh toán.
+- Mỗi phiên bản gói cần có lịch sử thay đổi, người sửa, thời điểm hiệu lực và lý do. Thay đổi cấu hình gói không được âm thầm làm giảm quyền/hạn mức của khách hàng đang có hợp đồng; phải xác định rõ áp dụng cho thuê bao mới hay thuê bao hiện hữu và có thông báo phù hợp.
+
+### 25.3. Gán gói và quản lý thuê bao theo Tenant
+- Trong Super Admin → Quản lý nhà xe (Tenant), hiển thị gói hiện tại, trạng thái thuê bao, ngày bắt đầu, ngày hết hạn, chu kỳ thanh toán và hạn mức được cấp.
+- Khi tạo Tenant mới, có thể cấp gói Dùng thử 14 ngày mặc định; việc bắt đầu tính ngày phải ghi nhận timestamp rõ ràng, thống nhất theo backend và múi giờ hiển thị Việt Nam.
+- Có thao tác cấp/gia hạn gói, nâng cấp Basic lên Premium, hạ cấp Premium xuống Basic và chuyển từ Dùng thử sang gói trả phí. Mọi thay đổi phải có xác nhận, lý do (khi cần), người thao tác và audit log.
+- Không tự động chuyển gói trả phí, không tự động thu tiền và không lưu thông tin thẻ/thông tin thanh toán nhạy cảm nếu chưa có phê duyệt riêng về cổng thanh toán và quy trình bảo mật.
+- Theo dõi lịch sử thuê bao: gói trước/sau, thời điểm hiệu lực, thời điểm hết hạn, gia hạn, thay đổi giá/hạn mức, trạng thái thanh toán nếu có tích hợp thanh toán được phê duyệt.
+- Cho phép cấu hình cảnh báo trước khi hết hạn và thông báo cho đúng Chủ nhà xe/người được ủy quyền; không gửi thông tin thuê bao của Tenant này cho Tenant khác.
+
+### 25.4. Hết hạn, tạm ngưng và bảo toàn dữ liệu
+- Backend là nguồn quyết định gói, hạn mức và trạng thái thuê bao. Không chỉ ẩn nút hoặc khóa giao diện frontend; mọi API/RPC/Edge Function liên quan phải kiểm tra quyền sử dụng ở phía server.
+- Khi gói Dùng thử hết 14 ngày (hoặc thời hạn đã được cấu hình hợp lệ), thuê bao chuyển sang trạng thái hết hạn/chờ chọn gói theo chính sách. Không tự động gán Basic/Premium và không tự thu tiền.
+- Khi thuê bao hết hạn hoặc bị tạm ngưng do chính sách phí, chặn quyền sử dụng dịch vụ theo chính sách đã công bố; hiển thị thông báo tiếng Việt, ngày hết hạn và hướng dẫn liên hệ/gia hạn. Nếu có cổng gia hạn, chỉ mở đúng luồng gia hạn được phê duyệt.
+- Phân biệt rõ **trạng thái thuê bao/gói dịch vụ** với công tắc ON/OFF Tenant tại Mục 24 và công tắc Provider/Model/AI tại Mục 22. Không dùng chung một trạng thái hoặc vô tình bật/tắt chéo các cấu hình này.
+- Hết hạn, đổi gói hoặc tạm ngưng dịch vụ **không được xóa, sửa, ghi đè, chuyển quyền sở hữu hoặc làm mất dữ liệu, vé, giao dịch, hồ sơ, tệp, lịch sử và cấu hình của Tenant**. Bảo toàn khả năng khôi phục và xuất dữ liệu theo quyền hợp lệ của chính Tenant.
+- Khi gia hạn/kích hoạt lại, khôi phục đúng quyền theo gói và cấu hình còn hiệu lực; không tự phát lại giao dịch hoặc tác vụ đã dừng trong thời gian tạm ngưng.
+
+### 25.5. Bảo mật, phân quyền và ranh giới dữ liệu
+- Chỉ vai trò Super Admin được cấp quyền quản lý danh mục gói, giá và thuê bao mới được thực hiện các thao tác tương ứng; áp dụng RBAC phía backend.
+- Chủ nhà xe chỉ được xem thông tin gói, hạn mức, thời hạn và lịch sử thuê bao của chính Tenant mình; không được xem thông tin Tenant khác hoặc cấu hình bí mật cấp nền tảng.
+- Super Admin chỉ quản lý metadata thuê bao, giá, hạn mức, trạng thái và thông tin thanh toán tối thiểu cần thiết; tuyệt đối không xem/truy vấn dữ liệu nghiệp vụ bên trong Tenant. Tuân thủ Mục 18.
+- Không ghi dữ liệu thẻ, mật khẩu, OTP, API key hoặc bí mật thanh toán vào audit log. Nhật ký chỉ lưu metadata cần thiết và kết quả thao tác.
+- Mọi thay đổi giá, gán gói, gia hạn, hết hạn, nâng/hạ cấp và tạm ngưng phải có audit log không thể tùy tiện sửa/xóa.
+
+### 25.6. Kiểm thử và nghiệm thu
+1. Tạo Tenant mới và xác minh gói Dùng thử được cấp đúng thời hạn mặc định 14 ngày; kiểm tra mốc bắt đầu/kết thúc và hiển thị số ngày còn lại.
+2. Kiểm tra cấu hình thời hạn dùng thử khác khi được phép; xác minh thay đổi không làm sai lệch thuê bao đã cấp.
+3. Kiểm tra tạo/sửa/ẩn gói Basic và Premium, giá, chu kỳ, hạn mức và quyền tính năng; xác minh backend thực thi đúng cấu hình.
+4. Kiểm tra chuyển Trial → Basic/Premium, Basic → Premium, Premium → Basic, gia hạn và hết hạn; xác minh ngày hiệu lực, lịch sử và audit log.
+5. Kiểm tra API/RPC/Edge Function chặn đúng khi thuê bao không có quyền; không thể vượt hạn mức bằng cách gọi API trực tiếp.
+6. Kiểm tra hết hạn/tạm ngưng không xóa hoặc sửa dữ liệu; gia hạn khôi phục đúng quyền; Tenant khác không bị ảnh hưởng.
+7. Kiểm tra Chủ nhà xe chỉ xem thuê bao của Tenant mình; Super Admin không thể đọc dữ liệu nghiệp vụ Tenant.
+8. Kiểm tra giao diện desktop, tablet và mobile; toàn bộ nhãn, trạng thái và thông báo hướng người dùng bằng tiếng Việt.
+9. Việc ghi quy định này vào CLAUDE.md **không đồng nghĩa** phân hệ quản lý gói, cơ chế thu phí, thanh toán hoặc khóa quyền đã được lập trình/triển khai. Chỉ nghiệm thu khi có bằng chứng frontend, backend, database, kiểm thử quyền và vận hành thực tế.

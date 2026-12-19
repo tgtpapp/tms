@@ -64,7 +64,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "TMS Browser",
-      "uninstallDisplayName": "TMS Browser"
+      "uninstallDisplayName": "TMS Browser",
+      "compression": "maximum"
     },
     "publish": null
   }

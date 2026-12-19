@@ -65,24 +65,26 @@ export function SuperAdminAiCenter() {
         {rotation.length === 0 ? (
           <p className="muted">Chưa có model xoay vòng.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr><th>#</th><th>Model</th><th>Loại</th><th>Năng lực</th></tr>
-            </thead>
-            <tbody>
-              {rotation.map((m) => (
-                <tr key={m.model_id}>
-                  <td>{m.priority}</td>
-                  <td><code>{m.model_id}</code></td>
-                  <td>
-                    {m.is_paid ? <span className="badge down">Trả phí — loại trừ</span>
-                      : <span className="badge ok">Miễn phí</span>}
-                  </td>
-                  <td>{m.capability}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>#</th><th>Model</th><th>Loại</th><th>Năng lực</th></tr>
+              </thead>
+              <tbody>
+                {rotation.map((m) => (
+                  <tr key={m.model_id}>
+                    <td>{m.priority}</td>
+                    <td><code>{m.model_id}</code></td>
+                    <td>
+                      {m.is_paid ? <span className="badge down">Trả phí — loại trừ</span>
+                        : <span className="badge ok">Miễn phí</span>}
+                    </td>
+                    <td>{m.capability}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -92,13 +94,14 @@ export function SuperAdminAiCenter() {
         {logs.length === 0 ? (
           <p className="muted">Chưa có nhật ký. Nhà xe gọi AI sẽ xuất hiện tại đây.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Thời điểm</th><th>Mục đích</th><th>Provider</th>
-                <th>Model thực tế</th><th>Fallback</th><th>Kết quả</th>
-              </tr>
-            </thead>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Thời điểm</th><th>Mục đích</th><th>Provider</th>
+                  <th>Model thực tế</th><th>Fallback</th><th>Kết quả</th>
+                </tr>
+              </thead>
             <tbody>
               {logs.map((l) => (
                 <tr key={l.id}>
@@ -116,10 +119,11 @@ export function SuperAdminAiCenter() {
                       {l.status === 'ok' ? 'Thành công' : 'Lỗi'}
                     </span>
                   </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </section>

@@ -841,7 +841,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
   const drivers = staff.filter((s) => s.position === 'lai_xe' && (s.is_active || f.drivers.includes(s.id)));
-  const helpers = staff.filter((s) => (s.position === 'phu_xe' || /phu\\s+xe/i.test((s.job_title ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''))) && (s.is_active || s.id === f.px));
+  const helpers = staff.filter((s) => s.position === 'phu_xe' && (s.is_active || s.id === f.px));
   const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
   const availability = useMemo(() => {
     const byVehicle = new Map<string, Trip>();

@@ -73,7 +73,7 @@ export function brandApp(name: string, tenantId: string, staffId: string | null,
   const t = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
   if (t) t.content = shortName(name);
   // Biểu tượng cài app (desktop, Android, iOS) = logo nhà xe; thiếu logo thì app-install tự lấy ảnh đại diện / biểu tượng chung.
-  setTouchIcon(`${fn}?${qs}&z=192`);
+  setTouchIcon(`${fn}?${qs}&z=192&k=5`);
   // gọi trước để máy chủ "thức" sẵn và trình duyệt giữ ảnh trong bộ nhớ đệm, lúc cài lấy được ngay
-  try { void fetch(`${fn}?${qs}&z=192`, { mode: 'no-cors' }).catch(() => undefined); } catch { /* bỏ qua */ }
+  try { void fetch(`${fn}?${qs}&z=192&k=5`, { mode: 'no-cors' }).catch(() => undefined); } catch { /* bỏ qua */ }
 }

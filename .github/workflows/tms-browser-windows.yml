@@ -94,5 +94,7 @@ jobs:
         run: npm run typecheck
       - name: Test unit TMS Web và TMS Browser client
         run: npm run test:unit
-      - name: Build TMS Web và xác minh CSP Local Agent
-        run: npx vite build
+      - name: Build TMS Web và xác minh CSP Local Agent với cổng tùy chỉnh
+        run: |
+          VITE_TMS_BROWSER_AGENT_URL=http://127.0.0.1:47822 npx vite build
+          grep -q "http://127.0.0.1:47822" dist/_headers

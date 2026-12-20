@@ -26,6 +26,7 @@ interface MockOpts {
   wrongEcho?: boolean;
   noTable?: boolean;
   noRouteFilter?: boolean;
+  unrelatedTable?: boolean;
   routeSelected?: string;
   headers?: string[];
 }
@@ -116,6 +117,7 @@ renderRows('2026-12-18');
   <table><tbody id="days"></tbody></table>
 </div>
 <div id="slot"></div>
+${o.unrelatedTable ? '<table><thead><tr><th>Ngày</th><th>Tổng số</th></tr></thead><tbody><tr><td>19/12/2026</td><td>3</td></tr></tbody></table>' : ''}
 ${o.noTable ? '<p>Không có bảng</p>' : `<table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table>`}
 <script>${script}</script>
 </body></html>`;
@@ -192,6 +194,18 @@ test('chọn đúng ngày 19/12/2026, xác minh và đọc đủ chuyến', { sk
     assert.equal(snapshot.allRoutes, true);
     assert.equal(snapshot.source.path, '/bus-management-ver2');
     assert.ok(!snapshot.source.host.includes('?'));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('bỏ qua bảng phụ không có cột lịch và đọc đúng bảng chuyến', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { unrelatedTable: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.trips.length, 3);
+    assert.equal(snapshot.trips[0]!.tripCode, 'VX-1001');
   } finally {
     await ctx.close();
   }

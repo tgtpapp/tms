@@ -10,7 +10,7 @@ import { availableModels, runAiChat, validateChatBody, verifyGeminiKey, type Cha
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -62,14 +62,34 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
   });
   if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
+  const approvedFreeGeminiModels = await loadApprovedFreeModels(
+    SERVICE_KEY,
+    'gemini',
+    'text',
+    async (provider, capability) => {
+      const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      return await svc.rpc('svc_platform_ai_approved_models', {
+        p_provider: provider,
+        p_capability: capability,
+      });
+    },
+  );
+  const allowedGeminiModels = secret.allowedModels.filter((model) =>
+    approvedFreeGeminiModels.includes(model)
+  );
+  if (!allowedGeminiModels.includes(secret.model)) {
+    throw new ReaderError(503, 'Model Gemini đang cấu hình chưa được Super Admin xác minh Free Tier trên nền tảng.');
+  }
   return {
     ...readEnv(),
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,
-    allowedGeminiModels: secret.allowedModels,
+    allowedGeminiModels,
     geminiBaseUrl: null,
-    allowModelFallback: secret.allowedModels.includes(secret.model),
+    allowModelFallback: allowedGeminiModels.includes(secret.model),
     tenantKeyOnly: true,
   };
 }

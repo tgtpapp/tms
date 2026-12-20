@@ -218,29 +218,38 @@ export class VexereAdapter {
 
     if (ALL_ROUTES_OPTION.test(await selectedText())) return true;
 
-    const isNativeSelect = await filter.evaluate((element) => element instanceof HTMLSelectElement).catch(() => false);
-    if (isNativeSelect) {
-      const options = filter.locator('option');
-      const count = await options.count();
-      for (let i = 0; i < count; i++) {
-        const option = options.nth(i);
-        const label = (await option.innerText().catch(() => '')).trim();
-        if (!ALL_ROUTES_OPTION.test(label)) continue;
-        const value = await option.getAttribute('value');
-        if (value !== null) await filter.selectOption(value);
-        else await filter.selectOption({ label });
-        await page.waitForTimeout(200);
-        return ALL_ROUTES_OPTION.test(await selectedText());
+    // Chụp baseline và theo dõi bảng trước khi đổi bộ lọc. Không được chuyển sang chọn ngày
+    // khi request lọc tuyến cũ còn treo, vì response muộn có thể ghi đè dữ liệu ngày mới.
+    const baselineSignature = await this.readTableSignature(page);
+    const mutationWatchArmed = await this.armTableMutationWatch(page);
+    try {
+      const isNativeSelect = await filter.evaluate((element) => element instanceof HTMLSelectElement).catch(() => false);
+      if (isNativeSelect) {
+        const options = filter.locator('option');
+        const count = await options.count();
+        let selected = false;
+        for (let i = 0; i < count; i++) {
+          const option = options.nth(i);
+          const label = (await option.innerText().catch(() => '')).trim();
+          if (!ALL_ROUTES_OPTION.test(label)) continue;
+          const value = await option.getAttribute('value');
+          if (value !== null) await filter.selectOption(value);
+          else await filter.selectOption({ label });
+          selected = true;
+          break;
+        }
+        if (!selected) return false;
+      } else {
+        await filter.click();
+        const option = page.getByRole('option', { name: ALL_ROUTES_OPTION }).first();
+        if ((await option.count()) === 0) return false;
+        await option.click();
       }
-      return false;
+      await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
+      return ALL_ROUTES_OPTION.test(await selectedText());
+    } finally {
+      if (mutationWatchArmed) await this.disarmTableMutationWatch(page).catch(() => undefined);
     }
-
-    await filter.click();
-    const option = page.getByRole('option', { name: ALL_ROUTES_OPTION }).first();
-    if ((await option.count()) === 0) return false;
-    await option.click();
-    await page.waitForTimeout(200);
-    return ALL_ROUTES_OPTION.test(await selectedText());
   }
 
   // Chọn đúng bảng lịch đang hiển thị bằng các cột bắt buộc, không lấy nhầm bảng phụ hoặc bảng ẩn.

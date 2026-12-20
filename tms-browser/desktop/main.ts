@@ -151,7 +151,7 @@ async function startAgentInternal(): Promise<void> {
 
 // Tự khởi động lại có giới hạn số lần và thời gian chờ tăng dần. Hết lượt thì dừng và chờ người dùng bấm.
 function scheduleRestart(reason: string): void {
-  if (quitting) return;
+  if (quitting || restartTimer) return;
   if (restartAttempt >= RESTART_DELAYS_MS.length) {
     setState({ status: 'error', message: `Không tự khởi động lại được (${reason}).`, action: 'Bấm "Khởi động lại Local Agent" hoặc khởi động lại máy.' });
     return;

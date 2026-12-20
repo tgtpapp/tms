@@ -31,4 +31,4 @@ Xây dựng tab **AI Studio – Sáng tạo hình ảnh** bên trong module **Gi
 - Báo cáo file thay đổi, kiến trúc, model/API thực tế, cấu hình cần thiết, chi phí/giới hạn đã xác minh, test và các giới hạn còn lại.
 
 ## Điều kiện hoàn thành
-Chỉ báo hoàn tất khi chức năng hoạt động thực tế, kiểm thử có bằng chứng và PR sẵn sàng để ChatGPT nghiệm thu độc lập. Giữ PR ở trạng thái Draft cho đến khi các tiêu chí được đáp ứng.
+Chỉ báo hoàn tất khi chức năng hoạt động thực tế, kiểm thử có bằng chứng và bản sửa đã được triển khai Production để chủ đầu tư kiểm tra theo `CLAUDE.md` mục 10. Không giữ công việc ở Draft/PR chỉ để chờ một quy trình Preview cũ.

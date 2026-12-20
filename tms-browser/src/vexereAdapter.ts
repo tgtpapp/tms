@@ -29,7 +29,6 @@ export const HEADER_TEXT = '[class*="header" i], [class*="title" i], [class*="mo
 export const LOADING = '[class*="loading" i], [class*="spinner" i], [aria-busy="true"]';
 // Chỉ bảng dữ liệu (có thead). Bảng trong lịch chọn ngày không có thead nên bị loại.
 export const TABLE_HEAD = 'table:has(thead) thead th';
-export const TABLE_ROWS = 'table:has(thead) tbody tr';
 export const ALL_ROUTES_OPTION = /tất cả tuyến/i;
 
 export interface AdapterOptions {

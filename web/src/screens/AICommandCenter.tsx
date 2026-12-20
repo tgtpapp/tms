@@ -44,8 +44,12 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN'
 
 function taskActiveModel(result: unknown): string | null {
   if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
-  const value = (result as Record<string, unknown>).active_model;
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  const row = result as Record<string, unknown>;
+  const active = typeof row.active_model === 'string' ? row.active_model.trim() : '';
+  if (active) return active;
+  // Backward compatibility: earlier Worker results stored the exact model in provider.
+  const provider = typeof row.provider === 'string' ? row.provider.trim() : '';
+  return provider.startsWith('gemini:') ? provider.slice('gemini:'.length) || null : null;
 }
 
 function taskResultText(result: unknown): string | null {

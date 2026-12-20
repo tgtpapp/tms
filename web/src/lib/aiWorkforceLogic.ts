@@ -67,6 +67,13 @@ export type AiAgent = {
   scope: string[] | null;
   created_at: string;
   updated_at?: string | null;
+  /** Nghiệp vụ AI đã cấp (Phase 02.7) — danh sách mã có kiểm chứng, ví dụ `trip.read` */
+  capabilities?: string[] | null;
+  /** Vị trí nghiệp vụ (mã trong `ai_role_templates`) */
+  template_code?: string | null;
+  /** Dấu thu hồi quyền (Phase 02.7): khác trạng thái tạm dừng */
+  revoked_at?: string | null;
+  revoked_reason?: string | null;
 };
 
 export type TaskStatus = 'cho_giao' | 'dang_chay' | 'xong' | 'loi' | 'huy' | 'cho_duyet';
@@ -142,6 +149,8 @@ export const RPC = {
   cancelTask: 'ai_task_cancel',
   decideApproval: 'ai_approval_decide',
   authorizeWorker: 'ai_task_worker_authorize',
+  revokeAgent: 'ai_agent_revoke',
+  restoreAgent: 'ai_agent_restore',
 } as const;
 
 /**
@@ -163,6 +172,8 @@ export const REQUIRED_RPCS: { name: string; note: string }[] = [
   { name: RPC.cancelTask, note: 'Dừng nhiệm vụ' },
   { name: RPC.decideApproval, note: 'Phê duyệt / từ chối' },
   { name: RPC.authorizeWorker, note: 'Xác minh quyền trước khi Worker nhận nhiệm vụ' },
+  { name: RPC.revokeAgent, note: 'Thu hồi quyền nhân viên AI' },
+  { name: RPC.restoreAgent, note: 'Khôi phục nhân viên AI bị thu hồi' },
 ];
 
 /** Tổng số đối tượng bắt buộc (bảng + RPC). */
@@ -180,6 +191,15 @@ export function isMissingRelation(msg: string | null | undefined): boolean {
 export function isDenied(msg: string | null | undefined): boolean {
   if (!msg) return false;
   return /42501|permission denied|không có quyền|violates row-level security/i.test(msg);
+}
+
+/**
+ * Nhãn người quyết định cho bản ghi phê duyệt (A8): ưu tiên tên thật từ app_users,
+ * KHÔNG bao giờ để uuid thô ra màn hình; khi không tra được tên thì mã rút gọn 8 ký tự.
+ */
+export function deciderLabel(name: string | null | undefined, id: string | null | undefined): string {
+  if (!id) return '';
+  return name || `Người dùng ${id.slice(0, 8)}`;
 }
 
 /**
@@ -499,4 +519,161 @@ export function canAttempt(caps: Capabilities, action: keyof Capabilities): { al
   if (action === 'assign' && !caps.assign) return { allowed: false, reason: 'Bạn không có quyền giao nhiệm vụ.' };
   if (action === 'approve' && !caps.approve) return { allowed: false, reason: 'Bạn không có quyền phê duyệt.' };
   return { allowed: true };
+}
+
+// ---------------------------------------------------------------- Kết quả nhiệm vụ (báo cáo)
+// Worker ghi `ai_tasks.result` dạng JSON { reply, model, provider, execution_mode, note, ... }
+// hoặc chuỗi thuần. Giao diện phải HIỂN THỊ kết quả này — nhiệm vụ xong mà không xem được
+// kết quả thì không gọi là "báo cáo kết quả".
+
+/** Giới hạn ký tự khi hiển thị kết quả; phần bị cắt đánh dấu rõ, không âm thầm nuốt dữ liệu. */
+export const TASK_RESULT_MAX_CHARS = 12000;
+
+export type TaskResultView = {
+  /** none = không có kết quả; text = văn bản trả lời; json = payload khác (hiển thị JSON thuần) */
+  kind: 'none' | 'text' | 'json';
+  /** Văn bản sẵn sàng hiển thị, đã cắt theo TASK_RESULT_MAX_CHARS */
+  text: string;
+  truncated: boolean;
+  /** Thông tin phụ có thật trong payload (không suy đoán, thiếu thì để trống) */
+  meta: { model: string | null; provider: string | null; generatedAt: string | null; note: string | null; mode: string | null };
+};
+
+const EMPTY_META = { model: null, provider: null, generatedAt: null, note: null, mode: null } as const;
+
+function limitText(text: string): { text: string; truncated: boolean } {
+  if (text.length <= TASK_RESULT_MAX_CHARS) return { text, truncated: false };
+  return { text: text.slice(0, TASK_RESULT_MAX_CHARS) + '…', truncated: true };
+}
+
+export function formatTaskResult(result: unknown): TaskResultView {
+  if (result === null || result === undefined) return { kind: 'none', text: '', truncated: false, meta: { ...EMPTY_META } };
+  if (typeof result === 'string') {
+    const body = result.trim();
+    if (!body) return { kind: 'none', text: '', truncated: false, meta: { ...EMPTY_META } };
+    const { text, truncated } = limitText(body);
+    return { kind: 'text', text, truncated, meta: { ...EMPTY_META } };
+  }
+  if (typeof result === 'object') {
+    const obj = result as Record<string, unknown>;
+    const meta = {
+      model: typeof obj.active_model === 'string' && obj.active_model ? obj.active_model : typeof obj.model === 'string' && obj.model ? obj.model : null,
+      provider: typeof obj.provider === 'string' && obj.provider ? obj.provider : null,
+      generatedAt: typeof obj.generated_at === 'string' && obj.generated_at ? obj.generated_at : null,
+      note: typeof obj.note === 'string' && obj.note ? obj.note : null,
+      mode: typeof obj.execution_mode === 'string' && obj.execution_mode ? obj.execution_mode : null,
+    };
+    const reply = typeof obj.reply === 'string' ? obj.reply.trim() : '';
+    if (reply) {
+      const { text, truncated } = limitText(reply);
+      return { kind: 'text', text, truncated, meta };
+    }
+    // Không có trường reply: hiển thị JSON thô để người vận hành vẫn đọc được toàn bộ dữ liệu thật.
+    const { text, truncated } = limitText(JSON.stringify(obj, null, 2));
+    return { kind: 'json', text, truncated, meta };
+  }
+  const { text, truncated } = limitText(String(result));
+  return { kind: 'text', text, truncated, meta: { ...EMPTY_META } };
+}
+
+// ---------------------------------------------------------------- Lỗi Worker (Edge Function ai-task-worker)
+// supabase.functions.invoke trả error.name phân biệt 3 loại; phản hồi HTTP lỗi có thân JSON
+// { error } hoặc { ok:false, state:'not_claimed', reason }. Phải đọc thân trả về để nói đúng
+// nguyên nhân — dùng câu lỗi chung chung ("non-2xx status code") sẽ làm người vận hành hiểu sai.
+
+export type WorkerInvokeFailure = {
+  /** Tên lỗi của supabase-js: FunctionsFetchError | FunctionsHttpError | FunctionsRelayError */
+  name?: string | null;
+  message?: string | null;
+  /** Mã HTTP nếu có */
+  status?: number | null;
+  /** Thân JSON đã đọc từ phản hồi lỗi (nếu đọc được) */
+  body?: unknown;
+};
+
+export function classifyWorkerFailure(f: WorkerInvokeFailure): { code: WorkforceErrorCode; message: string } {
+  const body = (f.body && typeof f.body === 'object' ? f.body : null) as Record<string, unknown> | null;
+
+  // Worker không nhận nhiệm vụ (409): lý do cụ thể quan trọng hơn mã HTTP.
+  if (body && body.state === 'not_claimed') {
+    const reason = typeof body.reason === 'string' ? body.reason : 'unknown';
+    const byReason: Record<string, string> = {
+      retry_later: 'Nhiệm vụ đang chờ đến lượt thử lại sau lỗi tạm thời của AI. Hàng đợi sẽ tự chạy lại khi hết thời gian chờ.',
+      already_claimed: 'Một Worker khác đang thực thi nhiệm vụ này; không nhận trùng.',
+      terminal: 'Nhiệm vụ đã kết thúc; không thể chạy lại.',
+      max_attempts: 'Nhiệm vụ đã hết số lần thử cho phép.',
+      agent_inactive: 'Nhân viên AI đã bị tạm dừng hoặc thu hồi quyền nên không chạy được.',
+      not_found: 'Không tìm thấy nhiệm vụ trên máy chủ.',
+    };
+    return { code: 'invalid', message: byReason[reason] ?? 'Máy chủ chưa nhận nhiệm vụ (không rõ lý do).' };
+  }
+
+  if (body && typeof body.error === 'string' && body.error.trim()) {
+    const status = typeof f.status === 'number' ? f.status : 0;
+    const code: WorkforceErrorCode = status === 401 || status === 403 ? 'denied'
+      : status >= 400 && status < 500 ? 'invalid'
+      : 'unknown';
+    return { code, message: body.error.trim() };
+  }
+
+  if (f.name === 'FunctionsFetchError' || /failed to fetch|network|load failed|ECONN/i.test(f.message ?? '')) {
+    return { code: 'network', message: 'Mất kết nối khi gọi Worker AI. Kiểm tra mạng rồi thử lại.' };
+  }
+  return { code: 'unknown', message: f.message?.trim() || 'Worker AI chưa xác nhận kết quả nhiệm vụ.' };
+}
+
+// ---------------------------------------------------------------- Trạng thái chờ thử lại
+// Khi AI Provider hết quota / lỗi tạm thời, Worker ghi `retry_after` và hàng đợi tự chạy lại
+// (tối đa max_attempts, backoff ≤ 5 phút — xem ai_task_worker_fail). Giao diện chỉ NHẬN DIỆN
+// và hiển thị thời điểm thử lại; tuyệt đối không tự tạo thêm nhiệm vụ hoặc gọi dịch vụ trả phí.
+
+/** Mô tả "đang chờ thử lại" nếu retry_after còn ở tương lai; ngược lại trả null. */
+export function describeRetry(retryAfter: string | null | undefined, now: Date = new Date()): string | null {
+  if (!retryAfter) return null;
+  const t = new Date(retryAfter).getTime();
+  if (!Number.isFinite(t) || t <= now.getTime()) return null;
+  return `Chờ thử lại lúc ${new Date(t).toLocaleString('vi-VN')}`;
+}
+
+// ---------------------------------------------------------------- Tổng hợp cho bảng điều khiển
+
+export type AgentCounts = { total: number; hoat_dong: number; tam_dung: number; nhap: number; thu_hoi: number };
+
+export type TaskCounts = {
+  total: number;
+  cho_giao: number;
+  dang_chay: number;
+  xong: number;
+  loi: number;
+  huy: number;
+  cho_duyet: number;
+  /** Nhiệm vụ đang chờ thử lại sau lỗi tạm thời (retry_after còn hiệu lực) */
+  cho_thu_lai: number;
+};
+
+export function summarizeAgents(agents: AiAgent[]): AgentCounts {
+  const out: AgentCounts = { total: agents.length, hoat_dong: 0, tam_dung: 0, nhap: 0, thu_hoi: 0 };
+  for (const a of agents) {
+    if (a.status === 'hoat_dong') out.hoat_dong += 1;
+    else if (a.status === 'tam_dung') out.tam_dung += 1;
+    else if (a.status === 'nhap') out.nhap += 1;
+    else if (a.status === 'thu_hoi') out.thu_hoi += 1;
+  }
+  return out;
+}
+
+export function summarizeTasks(tasks: AiTask[], now: Date = new Date()): TaskCounts {
+  const out: TaskCounts = {
+    total: tasks.length, cho_giao: 0, dang_chay: 0, xong: 0, loi: 0, huy: 0, cho_duyet: 0, cho_thu_lai: 0,
+  };
+  for (const t of tasks) {
+    if (t.status === 'cho_giao') out.cho_giao += 1;
+    else if (t.status === 'dang_chay') out.dang_chay += 1;
+    else if (t.status === 'xong') out.xong += 1;
+    else if (t.status === 'loi') out.loi += 1;
+    else if (t.status === 'huy') out.huy += 1;
+    else if (t.status === 'cho_duyet') out.cho_duyet += 1;
+    if (describeRetry(t.retry_after, now)) out.cho_thu_lai += 1;
+  }
+  return out;
 }

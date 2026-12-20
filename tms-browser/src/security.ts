@@ -26,7 +26,13 @@ export function isAllowedOrigin(origin: string | undefined, allowed: readonly st
 // Che dữ liệu nhạy cảm trước khi ghi log (cookie, token, mật khẩu, khóa).
 export function redactForLog(value: unknown): unknown {
   if (value === null || value === undefined) return value;
-  if (typeof value === 'string') return value.length > 300 ? value.slice(0, 300) + '…' : value;
+  if (typeof value === 'string') {
+    const safe = value
+      .replace(/(authorization\\s*[:=]\\s*bearer\\s+)[^\\s,;]+/gi, '$1[đã ẩn]')
+      .replace(/(bearer\\s+)[A-Za-z0-9._~+/=-]{12,}/gi, '$1[đã ẩn]')
+      .replace(/((?:access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password|cookie)\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^&\\s,;]+)/gi, '$1[đã ẩn]');
+    return safe.length > 300 ? safe.slice(0, 300) + '…' : safe;
+  }
   if (Array.isArray(value)) return value.map(redactForLog);
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};

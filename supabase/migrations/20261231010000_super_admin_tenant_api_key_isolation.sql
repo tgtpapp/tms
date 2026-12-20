@@ -97,6 +97,10 @@ begin
 end;
 $$;
 
+-- Hàm nội bộ, chỉ service_role gọi qua các RPC SECURITY DEFINER;
+-- thu hồi khỏi PUBLIC/anon/authenticated để không bị dò từ trình duyệt.
+revoke all on function app.sync_provider_secret_scope(uuid) from public, anon, authenticated;
+
 -- 3. RPC: platform_provider_secret_set – lưu/ghi đè API Key Vault
 --   * platform scope: chỉ is_platform_admin, tenant_id phải NULL
 --   * tenant scope: tenant_id phải bằng app.current_tenant_id(), không cho vượt quyền

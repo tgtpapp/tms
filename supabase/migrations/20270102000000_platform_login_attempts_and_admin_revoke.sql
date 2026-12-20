@@ -20,6 +20,7 @@ create policy login_attempts_select on public.platform_login_attempts for select
   using (app.is_platform_admin());
 
 -- service_role ghi nhận (gọi từ Edge Function / RPC sau xác thực)
+revoke all on public.platform_login_attempts from public, anon, authenticated;
 grant insert on public.platform_login_attempts to service_role;
 grant select on public.platform_login_attempts to service_role;
 

@@ -43,6 +43,7 @@ create policy otp_own_update on public.platform_owner_claim_otp
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+revoke all on public.platform_owner_claim_otp from public, anon;
 grant select, insert, update on public.platform_owner_claim_otp to authenticated;
 grant select, insert, update on public.platform_owner_claim_otp to service_role;
 

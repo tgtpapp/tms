@@ -77,7 +77,7 @@
       <h2>Cấu hình nhà xe</h2>
       <p class="hint">Dán mã nhà xe (UUID) từ TMS. Địa chỉ TMS được phép: <code id="origin">—</code></p>
       <label>Mã nhà xe <input id="tenantId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"></label>
-      <label>Cổng nội bộ <input id="port" type="number" min="1024" max="65535" value="47821"></label>
+      <label>Cổng nội bộ <input id="port" type="number" min="1024" max="65535" value="47821"><small class="hint">Phải khớp với VITE_TMS_BROWSER_AGENT_URL khi cấu hình bản TMS Web; mặc định là 47821.</small></label>
       <button id="btnSaveConfig" class="primary">Lưu và khởi động lại Agent</button>
     </section>
 

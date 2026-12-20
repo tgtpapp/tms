@@ -370,12 +370,12 @@ export async function runAiChat(
   const history = input.history ?? [];
   const errs: string[] = [];
   const attemptedModels: string[] = [];
+  let tenantFallbackAttempts = 0;
+  let tenantFallbackReason: string | null = null;
   let terminalStatus: number | null = null;
   const t0 = Date.now();
 
   for (const p0 of providers) {
-    let tenantFallbackAttempts = 0;
-    let tenantFallbackReason: string | null = null;
     // Tenant fallback chỉ dùng allowlist do quản trị viên lưu trong cấu hình tenant.
     // Không gọi geminiModels() ở tenant mode vì discovery không chứng minh được model miễn phí/được duyệt.
     const tenantAllowlist = env.tenantKeyOnly

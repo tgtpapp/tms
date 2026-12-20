@@ -1,5 +1,8 @@
 # TMS AI — Phase 02.8: AI Collaboration / Multi-Agent Orchestration
 
+Current deployment note: the no-Production-deploy statement below records the original Phase 02.8 acceptance boundary only. It is not a repository-wide release gate; subsequent safe additive changes follow `CLAUDE.md` section 10.
+
+
 ## Status and scope
 
 This phase adds a tenant-scoped collaboration DAG over the existing AI Workforce tables and Phase 02.6 Execution Worker. It does not add a second queue, scheduler, provider, model runtime, or business-data writer.

@@ -31,6 +31,7 @@ interface MockOpts {
   hasNextPage?: boolean;
   nextPageDisabled?: boolean;
   routeSelected?: string;
+  routeFilterDelayMs?: number;
   headers?: string[];
   emptyWithoutMarker?: boolean;
   deferRefreshMs?: number;
@@ -48,7 +49,7 @@ function mockHtml(o: MockOpts): string {
   const headers = o.headers ?? DEFAULT_HEADERS;
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
-const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh })};
+const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh, routeFilterDelayMs: o.routeFilterDelayMs ?? 0 })};
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
 const mlabel = document.getElementById('mlabel');
@@ -78,6 +79,7 @@ function renderCal() {
   days.appendChild(tr);
 }
 function choose(value) {
+  activeDate = value;
   cal.hidden = true;
   const parts = value.split('-').map(Number);
   pick.value = OPTS.wrongEcho ? iso(parts[0], parts[1], Math.max(1, parts[2] - 1)) : value;
@@ -116,6 +118,12 @@ function renderRows(value) {
     rowsEl.appendChild(tr);
   }
 }
+const routeFilter = document.getElementById('route');
+if (routeFilter) routeFilter.addEventListener('change', () => {
+  const capturedDate = activeDate;
+  if (OPTS.routeFilterDelayMs > 0) setTimeout(() => loadRows(capturedDate), OPTS.routeFilterDelayMs);
+  else loadRows(capturedDate);
+});
 if (pick) {
   if (pick.type === 'date') {
     pick.addEventListener('input', () => choose(pick.value));
@@ -279,6 +287,26 @@ test('bộ lọc tuyến đang ở một tuyến riêng thì phải chuyển và
     const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
     assert.equal(snapshot.allRoutes, true);
     assert.equal(snapshot.trips.length, 3);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('chờ request đổi Tất cả tuyến trước khi đổi ngày để response cũ không ghi đè lịch mới', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = {
+    routeSelected: 'Biên Hòa - Vũng Tàu',
+    routeFilterDelayMs: 1_500,
+    rows: {
+      '2026-12-18': [['VX-OLD', 'Biên Hòa - Vũng Tàu', '05:00', '', '', '']],
+      '2026-12-19': [['VX-NEW', 'Biên Hòa - Vũng Tàu', '06:00', '', '', '']],
+    },
+  };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.date, '2026-12-19');
+    assert.equal(snapshot.trips.length, 1);
+    assert.equal(snapshot.trips[0]!.tripCode, 'VX-NEW');
   } finally {
     await ctx.close();
   }

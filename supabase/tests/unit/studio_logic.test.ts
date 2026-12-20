@@ -98,6 +98,8 @@ Deno.test('Ánh xạ lỗi: đủ nhánh quota/khóa sai/quyền/model/quá tả
   const quota = mapProviderError(429, { error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
   assertStringIncludes(quota, 'Hết hạn mức');
   assertEquals(mapProviderError(400, { error: { status: 'RESOURCE_EXHAUSTED' } }), quota);
+  assertStringIncludes(mapProviderError(429, null, undefined, 'chinh_sua'), 'không chỉnh sửa ảnh tham chiếu');
+  assertStringIncludes(mapProviderError(429, null, undefined, 'tao_moi'), 'nền dự phòng Cloudflare');
   const key = mapProviderError(401, { error: { message: 'API key not valid' } });
   assertStringIncludes(key, 'không hợp lệ hoặc đã thu hồi');
   assertEquals(mapProviderError(400, { error: { message: 'Please pass a valid api key.' } }), key);
@@ -234,6 +236,13 @@ Deno.test('Lỗi nhà cung cấp: 429 giữ nguyên mã quota, khóa sai quy v�
   );
   assertEquals(e1.status, 429);
   assertStringIncludes(e1.message, 'Hết hạn mức');
+  const quotaByPayload = stubFetch(500, { error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
+  const eQuota = await assertRejects(
+    () => callGeminiImage('K', 'm', 'chinh_sua', 'x', '16:9', 0, [], undefined, false, quotaByPayload.fetchImpl),
+    ReaderError,
+  );
+  assertEquals(eQuota.status, 429);
+  assertStringIncludes(eQuota.message, 'không chỉnh sửa ảnh tham chiếu');
   const badKey = stubFetch(400, { error: { message: 'API key not valid. Please pass a valid API key.' } });
   const e2 = await assertRejects(
     () => callGeminiImage('K', 'm', 'tao_moi', 'x', '16:9', 0, [], undefined, false, badKey.fetchImpl),

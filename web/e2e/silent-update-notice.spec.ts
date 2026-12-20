@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test('update notice explains closing every TMS tab instead of offering an unsafe reload', async ({ page }) => {
+  // Keep this test isolated from a real Service Worker, which correctly clears a stale
+  // ready-build marker when there is no waiting worker.
+  await page.route('**/sw.js', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(() => {
     sessionStorage.removeItem('tms.update_notice_dismissed_build');

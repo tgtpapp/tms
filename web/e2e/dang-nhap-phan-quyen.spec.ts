@@ -216,8 +216,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Explicit discard must survive a reload; it must not delete existing server runs.
   await expect(collabDrafts).toHaveCount(1);
   await collabBuilder.locator('textarea').first().fill('E2E_DISCARD_COLLAB: nháp chỉ để kiểm tra bỏ.');
-  page.once('dialog', (dialog) => void dialog.accept());
   await collabBuilder.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  // confirmInApp dùng modal HTML của ứng dụng, không phát sinh native browser dialog.
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(collabBuilder.locator('textarea').first()).toHaveValue('');
   await page.reload();
   await mo(page, 'AI Command Center');
@@ -1188,8 +1189,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
+  // Trạng thái khóa luôn hiện trên thẻ ở cùng hàng với giờ chạy và số ghế.
+  const tripCard = page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' });
+  const lockIcon = tripCard.locator('.dh-lock-state');
+  await expect(lockIcon).toBeVisible();
+  await expect(lockIcon).toHaveAttribute('aria-label', 'Chưa khóa sửa');
   // Chạm vào thẻ chuyến → popup thao tác; bộ chọn xếp xe đã nằm sẵn ngay trong popup.
-  await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
+  await tripCard.click();
   await expect(page.locator('.trip-pop')).toHaveCount(1);
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(page.locator('.modal-back')).toHaveCount(1);

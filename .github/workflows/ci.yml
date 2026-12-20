@@ -520,10 +520,10 @@ jobs:
           PY
 
   web-fast:
-    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    # Frontend-only vẫn phải đợi typecheck/build/test mục tiêu thành công trước khi deploy.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
-    needs: [changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false'
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

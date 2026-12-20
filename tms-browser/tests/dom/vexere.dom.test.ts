@@ -27,6 +27,8 @@ interface MockOpts {
   noTable?: boolean;
   noRouteFilter?: boolean;
   unrelatedTable?: boolean;
+  hasNextPage?: boolean;
+  nextPageDisabled?: boolean;
   routeSelected?: string;
   headers?: string[];
 }
@@ -118,6 +120,7 @@ renderRows('2026-12-18');
 </div>
 <div id="slot"></div>
 ${o.unrelatedTable ? '<table><thead><tr><th>Ngày</th><th>Tổng số</th></tr></thead><tbody><tr><td>19/12/2026</td><td>3</td></tr></tbody></table>' : ''}
+${o.hasNextPage ? `<nav class="pagination"><button type="button" aria-label="Next page" ${o.nextPageDisabled ? 'disabled' : ''}>›</button></nav>` : ''}
 ${o.noTable ? '<p>Không có bảng</p>' : `<table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table>`}
 <script>${script}</script>
 </body></html>`;
@@ -194,6 +197,27 @@ test('chọn đúng ngày 19/12/2026, xác minh và đọc đủ chuyến', { sk
     assert.equal(snapshot.allRoutes, true);
     assert.equal(snapshot.source.path, '/bus-management-ver2');
     assert.ok(!snapshot.source.host.includes('?'));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('còn trang kế tiếp thì chặn snapshot để không báo thiếu chuyến là đầy đủ', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { hasNextPage: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'SNAPSHOT_INCOMPLETE');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('nút trang kế tiếp bị vô hiệu hóa thì chấp nhận trang cuối', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { hasNextPage: true, nextPageDisabled: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.trips.length, 3);
   } finally {
     await ctx.close();
   }

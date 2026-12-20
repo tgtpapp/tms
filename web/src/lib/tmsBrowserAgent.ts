@@ -36,7 +36,7 @@ const GUIDE: Record<string, { message: string; action: string }> = {
   VEXERE_DATE_MISMATCH: { message: 'Ngày đang hiển thị trên VeXeRe khác ngày yêu cầu, không đọc dữ liệu.', action: 'Thử lại. Dữ liệu chưa được ghi nhận.' },
   VEXERE_DATA_NOT_LOADED: { message: 'VeXeRe chưa tải xong dữ liệu của ngày này.', action: 'Chờ VeXeRe tải xong rồi thử lại.' },
   VEXERE_TABLE_NOT_FOUND: { message: 'Không tìm thấy bảng lịch trên VeXeRe.', action: 'Kiểm tra đã ở đúng trang Điều hành xe; xuất nhật ký chẩn đoán.' },
-  SNAPSHOT_INCOMPLETE: { message: 'Dữ liệu đọc được chưa đầy đủ.', action: 'Thử đọc lại.' },
+  SNAPSHOT_INCOMPLETE: { message: 'Dữ liệu lịch chưa đầy đủ: có thể thiếu bộ lọc Tất cả tuyến, còn trang chưa đọc hoặc thiếu cột bắt buộc.', action: 'Không sử dụng kết quả này. Kiểm tra bộ lọc và phân trang; nếu vẫn lỗi, xuất nhật ký chẩn đoán để kỹ thuật kiểm tra.' },
   SNAPSHOT_DUPLICATE: { message: 'Dữ liệu có chuyến trùng mã, không đọc được.', action: 'Báo kỹ thuật, xuất nhật ký chẩn đoán.' },
   INTERNAL: { message: 'TMS Browser gặp lỗi nội bộ.', action: 'Xuất nhật ký chẩn đoán và báo kỹ thuật.' },
 };

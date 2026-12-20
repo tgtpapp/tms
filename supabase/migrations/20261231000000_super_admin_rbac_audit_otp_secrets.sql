@@ -1,11 +1,10 @@
 -- =====================================================================
--- Super Admin: RBAC, audit, OTP cho Chủ nhà xe claim quyền
+-- Super Admin: RBAC, audit; claim Chủ nhà xe dựa trên phone verification của Supabase Auth
 -- Nguyên tắc:
---  * Không tin số điện thoại do frontend tự gửi.
---  * Xác minh số điện thoại thuộc đúng tài khoản auth.uid().
---  * Kiểm tra trạng thái xác minh số điện thoại trong Supabase Auth.
---  * OTP hết hạn, giới hạn số lần thử, chống dò mã.
---  * Một tenant chỉ có một Chủ nhà xe hợp lệ.
+--  * Supabase Auth tự tạo, gửi SMS OTP và xác minh mã; client không tự tạo hash.
+--  * Chỉ chấp nhận phone_confirmed_at của auth.users cho đúng auth.uid().
+--  * Số điện thoại Auth và hồ sơ người dùng phải khớp số liên hệ tenant.
+--  * Một tenant chỉ có một Chủ nhà xe hợp lệ; khóa tenant để chống claim đồng thời.
 --  * Super Admin không tự nhận quyền Chủ nhà xe.
 --  * Tài khoản đã thuộc tenant khác không nhận quyền tenant mới trái phép.
 -- =====================================================================

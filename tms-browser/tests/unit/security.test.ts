@@ -85,7 +85,7 @@ test('cổng chấp thuận: hết thời gian chờ thì từ chối nhưng kh�
 
   resolvePrompt(false);
   await prompt;
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(await gate.request(ORIGIN, TENANT), false);
 });
 

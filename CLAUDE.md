@@ -134,3 +134,18 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Vòng xử lý: **Sửa → Push main → Deploy Production → Chủ đầu tư kiểm tra → Ghi nhận lỗi → Sửa tiếp → Deploy lại.**
 - Không dùng kết quả giả lập để phủ nhận lỗi chủ đầu tư nhìn thấy trên app. Khi có lỗi, kiểm tra đúng tài khoản, thao tác, ngày/chuyến và dữ liệu liên quan; tìm nguyên nhân gốc thay vì che thông báo hoặc né lỗi.
 - Không báo hoàn thành khi chủ đầu tư chưa xác nhận chức năng hoạt động đúng. Nếu chưa deploy được, phải nói rõ chưa deploy và lý do; tuyệt đối không yêu cầu chủ đầu tư F5 để thay thế việc xác minh deployment.
+
+## 14. ZERO-DRIFT EDITING (bắt buộc)
+
+**Mục tiêu:** sửa đúng chức năng được giao, giữ nguyên hợp đồng dữ liệu và hành vi đang hoạt động; tránh sửa lan và lỗi dây chuyền. Áp dụng theo mức rủi ro, không biến thành quy trình kiểm thử nặng cho mọi thay đổi.
+
+1. **Đọc trước khi sửa – không sửa mù:** trước khi chỉnh sửa, đọc file liên quan và lần theo component cha/con, hook, types, import, các điểm gọi hàm (caller/callee), API/RPC/query DB và RLS/policy có liên quan. Chỉ kiểm tra những phần thực sự nằm trong luồng bị tác động; không cần rà toàn hệ thống với thay đổi nhỏ. Không đoán tên cột, bảng, route, trạng thái hoặc shape dữ liệu.
+2. **Khóa phạm vi:** chỉ sửa đúng chức năng được yêu cầu. Không tự refactor, đổi tên hàng loạt, thay layout/CSS ngoài vùng mục tiêu, xóa code hoặc sửa module khác. Nếu phát hiện lỗi ngoài phạm vi, ghi riêng trong báo cáo cuối; chỉ xử lý phần ngoài phạm vi khi nó là nguyên nhân trực tiếp khiến thay đổi được giao không thể hoạt động an toàn.
+3. **Giữ hợp đồng dữ liệu và hành vi cũ:** mặc định không đổi shape payload, tên trường, endpoint, timezone, định dạng ngày/giờ 24h, quy tắc phân quyền, công thức tính toán, trạng thái nghiệp vụ, mặc định hoặc responsive hiện hành. Chỉ thay đổi khi chủ đầu tư yêu cầu rõ hoặc thay đổi đó là điều kiện cần đã được giải thích và chấp thuận. Khi thay đổi hợp đồng, phải rà toàn bộ caller/callee liên quan.
+4. **Trạng thái giao diện và thao tác:** với luồng bất đồng bộ có giao diện, xử lý đủ các trạng thái loading, empty, error và success phù hợp với nghiệp vụ. Khi đang gửi/lưu, khóa thao tác trùng; bảo đảm mở khóa đúng khi thành công hoặc thất bại, không để giao diện kẹt loading. Không tạo trạng thái giả hoặc dữ liệu demo để che lỗi.
+5. **Tự kiểm tra sau sửa:** rà lại diff, import, kiểu TypeScript, caller/callee, null/undefined, mảng rỗng, mất mạng, lỗi API/RPC và quyền truy cập có liên quan. Kiểm tra các luồng trực tiếp dùng chung thành phần/hàm vừa sửa. Chọn kiểm thử nhỏ nhất đủ chứng minh theo ma trận rủi ro ở mục 12; không chạy toàn bộ test suite nếu không liên quan.
+6. **Thiếu dữ kiện thì dừng đúng chỗ:** nếu thiếu schema, endpoint, mẫu payload/dữ liệu thật hoặc thông tin cần thiết để xác định hành vi mong muốn, không tự bịa giải pháp. Tạm dừng phần sửa phụ thuộc dữ kiện đó và hỏi tối đa 3 câu cụ thể, ngắn gọn. Không hỏi lại những thông tin đã có trong tài liệu hoặc lịch sử dự án.
+7. **Báo cáo kết thúc ngắn gọn:** nêu (a) đã sửa gì và phạm vi file/chức năng, (b) kiểm tra nào đã chạy và rủi ro/điểm chưa được kiểm thử tự động, (c) cách chủ đầu tư kiểm tra tay trong 3 bước. Nêu riêng lỗi ngoài phạm vi nếu phát hiện. Phân biệt rõ đã sửa, đã commit/push, đã deploy và đã được kiểm tra trên ứng dụng thật; không tuyên bố hoàn tất khi chưa có bằng chứng.
+
+**Nguyên tắc tốc độ:** ZERO-DRIFT không yêu cầu đọc toàn bộ codebase hoặc chạy full test cho mọi lỗi nhỏ. Đọc đúng vùng liên quan, sửa diff nhỏ, kiểm tra theo rủi ro và báo cáo trung thực. Quy tắc này bổ sung mục 13 về sửa đúng nguyên nhân và mục 12 về CI/CD tối giản; không thay thế hoặc làm yếu các yêu cầu bảo mật, cách ly tenant và kiểm thử chuyên biệt.
+

@@ -72,8 +72,20 @@ test('cổng chấp thuận: từ chối khi người dùng không đồng ý, v
   await assert.rejects(() => gate.request(ORIGIN, TENANT), (e: unknown) => e instanceof AgentError && e.code === 'CONSENT_RATE_LIMITED');
 });
 
-test('cổng chấp thuận: hết thời gian chờ thì coi như từ chối', async () => {
-  const gate = new ConsentGate(() => new Promise(() => undefined), { timeoutMs: 20 });
+test('cổng chấp thuận: hết thời gian chờ thì từ chối nhưng không mở hộp thoại thứ hai khi hộp cũ còn treo', async () => {
+  let resolvePrompt!: (approved: boolean) => void;
+  const prompt = new Promise<boolean>((resolve) => { resolvePrompt = resolve; });
+  const gate = new ConsentGate(() => prompt, { timeoutMs: 20 });
+
+  assert.equal(await gate.request(ORIGIN, TENANT), false);
+  await assert.rejects(
+    () => gate.request(ORIGIN, TENANT),
+    (e: unknown) => e instanceof AgentError && e.code === 'CONSENT_BUSY',
+  );
+
+  resolvePrompt(false);
+  await prompt;
+  await Promise.resolve();
   assert.equal(await gate.request(ORIGIN, TENANT), false);
 });
 

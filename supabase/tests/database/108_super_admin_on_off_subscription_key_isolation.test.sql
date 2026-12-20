@@ -390,8 +390,13 @@ select ok(
 -- ---------------------------------------------------------------------
 -- 20. Số điện thoại đã xác minh không trùng số liên hệ nhà xe: từ chối
 -- ---------------------------------------------------------------------
+insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-000000000004', 'userwrongphone@test.local', '+84900000004', now(), '{}');
+insert into public.app_users (id, tenant_id, phone, full_name, status) values
+  ('00000000-0000-0000-0000-000000000004', (select v from t.ids where k = 'A'), '0900000004', 'User Wrong Phone', 'active');
+
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000004","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_claim_owner((select v from t.ids where k = 'A'))

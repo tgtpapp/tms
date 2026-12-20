@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStudioPrompt,
+  callGeminiImage,
   cloudflareSizeFor,
   extractGeminiImage,
   geminiFinishReason,
@@ -89,6 +90,20 @@ test('mapProviderError: đúng câu chữ cho từng tình huống nhà cung c�
   assert.match(mapProviderError(503, { error: { status: 'UNAVAILABLE' } }), /quá tải hoặc bảo trì/);
   assert.match(mapProviderError(418, { error: { message: 'weird failure' } }), /trả lỗi 418: weird failure/);
   assert.match(mapProviderError(418, null), /trả lỗi 418/);
+});
+
+test('RESOURCE_EXHAUSTED giữ HTTP 429 dù Gemini trả HTTP khác và câu chữ phản ánh đúng chế độ chỉnh sửa', async () => {
+  await assert.rejects(
+    () => callGeminiImage(
+      'test-key', 'test-model', 'chinh_sua', 'giữ nguyên xe', '16:9', 0, [], undefined, false,
+      async () => new Response(JSON.stringify({ error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }), { status: 500 }),
+    ),
+    (error: unknown) => {
+      assert.equal((error as { status?: number }).status, 429);
+      assert.match((error as Error).message, /không chỉnh sửa ảnh tham chiếu/);
+      return true;
+    },
+  );
 });
 
 test('tiện ích tỷ lệ và hex', () => {

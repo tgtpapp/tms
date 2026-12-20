@@ -1,7 +1,7 @@
 // TMS AI Phase 02.6 — real, tenant-scoped task execution through the existing Gemini connection.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { runAiChat, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
@@ -151,6 +151,26 @@ Deno.serve(async (req) => {
 
     const secret = await loadTenantSecret(tenantId);
     if (!secret) throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng.');
+    const approvedFreeGeminiModels = await loadApprovedFreeModels(
+      SERVICE_KEY,
+      'gemini',
+      'text',
+      async (provider, capability) => {
+        const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        return await svc.rpc('svc_platform_ai_approved_models', {
+          p_provider: provider,
+          p_capability: capability,
+        });
+      },
+    );
+    const allowedGeminiModels = secret.allowedModels.filter((model) =>
+      approvedFreeGeminiModels.includes(model)
+    );
+    if (!allowedGeminiModels.includes(secret.model)) {
+      throw new ReaderError(503, 'Model Gemini của nhà xe chưa được Super Admin xác minh Free Tier trên nền tảng.');
+    }
 
     // Re-authorize immediately before execution to catch capability/permission revocation
     // that happened after the initial queue claim.
@@ -244,9 +264,9 @@ Deno.serve(async (req) => {
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
-      allowedGeminiModels: secret.allowedModels,
+      allowedGeminiModels,
       tenantKeyOnly: true,
-      allowModelFallback: secret.allowedModels.includes(secret.model),
+      allowModelFallback: allowedGeminiModels.includes(secret.model),
       timeoutMs: 45_000,
     };
     const execStartedAt = Date.now();

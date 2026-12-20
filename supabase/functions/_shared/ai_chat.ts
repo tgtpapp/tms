@@ -411,8 +411,8 @@ export async function runAiChat(
           return {
             reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}`,
             configuredModel: p0.model,
-            fallbackAttempts: tenantFallbackAttempts,
-            fallbackReason: tenantFallbackReason,
+            fallbackAttempts: Math.max(tenantFallbackAttempts, p.model === p0.model ? 0 : 1),
+            fallbackReason: tenantFallbackReason ?? (p.model !== p0.model ? 'provider_fallback' : null),
             usage: raw.usage,
           };
         } catch (e) {

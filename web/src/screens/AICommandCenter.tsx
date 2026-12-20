@@ -654,8 +654,18 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                                 <button className="btn small" type="button" onClick={() => setOpenTaskId(open ? null : t.id)} aria-expanded={open}>
                                   {open ? 'Ẩn kết quả' : 'Kết quả'}
                                 </button>
-                                {t.status === 'cho_giao' && (!t.retry_after || new Date(t.retry_after).getTime() <= Date.now()) && canAttempt(can, 'assign').allowed && (
-                                  <button className="btn small" type="button" disabled={busy} onClick={() => void executeTask(t)}>Chạy</button>
+                                {/* Không có bộ chạy tự động: luôn để người vận hành thấy nút chạy lại,
+                                    chỉ khóa trong đúng khoảng backoff để tránh gọi lặp vô ích. */}
+                                {t.status === 'cho_giao' && canAttempt(can, 'assign').allowed && (
+                                  <button
+                                    className="btn small"
+                                    type="button"
+                                    disabled={busy || !!retryNote}
+                                    title={retryNote ?? 'Chạy nhiệm vụ bằng Worker thật (Gemini của nhà xe)'}
+                                    onClick={() => void executeTask(t)}
+                                  >
+                                    {typeof t.attempt_count === 'number' && t.attempt_count > 0 ? 'Chạy lại' : 'Chạy'}
+                                  </button>
                                 )}
                                 {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (
                                   <button className="btn small" type="button" disabled={busy} onClick={() => void stopTask(t)}>Dừng</button>

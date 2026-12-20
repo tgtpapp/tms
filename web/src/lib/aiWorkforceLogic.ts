@@ -607,7 +607,7 @@ export function classifyWorkerFailure(f: WorkerInvokeFailure): { code: Workforce
   if (body && body.state === 'not_claimed') {
     const reason = typeof body.reason === 'string' ? body.reason : 'unknown';
     const byReason: Record<string, string> = {
-      retry_later: 'Nhiệm vụ đang chờ đến lượt thử lại sau lỗi tạm thời của AI. Hàng đợi sẽ tự chạy lại khi hết thời gian chờ.',
+      retry_later: 'Nhiệm vụ đang trong thời gian chờ trước khi thử lại (backoff sau lỗi tạm thời của AI). Hệ thống chưa có bộ chạy tự động: hết thời gian chờ, bấm Chạy để thử lại.',
       already_claimed: 'Một Worker khác đang thực thi nhiệm vụ này; không nhận trùng.',
       terminal: 'Nhiệm vụ đã kết thúc; không thể chạy lại.',
       max_attempts: 'Nhiệm vụ đã hết số lần thử cho phép.',
@@ -632,16 +632,18 @@ export function classifyWorkerFailure(f: WorkerInvokeFailure): { code: Workforce
 }
 
 // ---------------------------------------------------------------- Trạng thái chờ thử lại
-// Khi AI Provider hết quota / lỗi tạm thời, Worker ghi `retry_after` và hàng đợi tự chạy lại
-// (tối đa max_attempts, backoff ≤ 5 phút — xem ai_task_worker_fail). Giao diện chỉ NHẬN DIỆN
-// và hiển thị thời điểm thử lại; tuyệt đối không tự tạo thêm nhiệm vụ hoặc gọi dịch vụ trả phí.
+// Khi AI Provider hết quota / lỗi tạm thời, Worker ghi `retry_after` + hạ nhiệm vụ về hàng đợi
+// (tối đa max_attempts, backoff ≤ 5 phút — xem ai_task_worker_fail). KHÔNG có cron tự gọi Worker
+// (Worker đòi phiên đăng nhập người vận hành và quyền ai.task.assign), nên lần thử lại do người
+// bấm "Chạy"; giao diện chỉ NHẬN DIỆN và hiển thị thời điểm thử lại, không tự tạo nhiệm vụ,
+// không gọi dịch vụ trả phí.
 
 /** Mô tả "đang chờ thử lại" nếu retry_after còn ở tương lai; ngược lại trả null. */
 export function describeRetry(retryAfter: string | null | undefined, now: Date = new Date()): string | null {
   if (!retryAfter) return null;
   const t = new Date(retryAfter).getTime();
   if (!Number.isFinite(t) || t <= now.getTime()) return null;
-  return `Chờ thử lại lúc ${new Date(t).toLocaleString('vi-VN')}`;
+  return `Chờ thử lại lúc ${new Date(t).toLocaleString('vi-VN')} · bấm Chạy sau thời điểm này`;
 }
 
 // ---------------------------------------------------------------- Tổng hợp cho bảng điều khiển

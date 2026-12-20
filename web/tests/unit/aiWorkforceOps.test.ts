@@ -243,3 +243,19 @@ test('tab Phê duyệt hiển thị tên người quyết định, không hiển
   assert.ok(src.includes('deciderLabel(deciderNames.get(a.decided_by), a.decided_by)'), 'dòng quyết định đi qua deciderLabel');
   assert.ok(!src.includes('bởi ${a.decided_by}'), 'không còn nhúng uuid thô vào chỗ hiển thị tên');
 });
+
+// ------------------------------------------------------------------ Chờ thử lại: nói đúng sự thật
+// Worker đòi phiên đăng nhập người vận hành nên KHÔNG có bộ chạy tự động; lời nhắn phải hướng
+// dẫn người dùng bấm Chạy thay vì hứa "hàng đợi tự chạy lại".
+
+test('describeRetry nói rõ phải bấm Chạy, không hứa tự chạy', () => {
+  const now = new Date('2026-12-17T02:00:00Z');
+  const note = describeRetry('2026-12-17T02:05:00Z', now) ?? '';
+  assert.match(note, /bấm Chạy/);
+});
+
+test('classifyWorkerFailure: lý do retry_later không hứa tự động chạy lại', () => {
+  const r = classifyWorkerFailure({ status: 409, body: { state: 'not_claimed', reason: 'retry_later' } });
+  assert.match(r.message, /bấm Chạy/);
+  assert.ok(!/tự chạy lại/i.test(r.message));
+});

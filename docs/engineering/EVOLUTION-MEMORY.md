@@ -37,7 +37,26 @@
 - **Bài học tái sử dụng:** trước khi thêm "đường tương thích" cho một trường API, kiểm tra proto: các trường trong `oneof` không được đặt cùng nhau, dù cùng giá trị.
 - **Phòng ngừa cho lần sau:** test cấu trúc setup phải khẳng định đúng số trường trong mỗi oneof; đọc thông báo lỗi `(oneof)` như dấu hiệu gửi thừa trường.
 - **Liên kết bằng chứng:** ảnh chụp màn hình lỗi do người dùng gửi (Screenshot_20261220_150049_Chrome.jpg).
-- **Cập nhật 2026-12-20 (xem EM-005):** lỗi vẫn hiện trên Production vì bản Edge Function đã sửa CHƯA được deploy; đồng thời đã thêm bộ soi cấu trúc + chốt chặn trong mã.
+- **Cập nhật 2026-12-20 (xem EM-005, EM-006):** lỗi vẫn hiện trên Production vì bản Edge Function đã sửa CHƯA được deploy — nguyên nhân đã xác định: lịch sử migration Production lệch 7 phiên bản "ma" (EM-006). Đã thêm bộ soi cấu trúc + chốt chặn trong mã.
+
+---
+
+## EM-006 — Nguyên nhân thật của deploy đỏ: lịch sử migration Production có 7 phiên bản "ma"
+
+- **ID / Ngày:** EM-006 / 2026-12-20.
+- **Nhiệm vụ / phạm vi:** `.github/workflows/ci.yml` (job deploy Supabase) + `supabase/migrations`.
+- **Triệu chứng và bằng chứng:** Sau khi PR #429 merge, job "Đưa database + Edge Function lên Supabase" lại đỏ ở bước `supabase db push`. Nhờ bước này giờ in lỗi ra chú thích (`::error::`), đọc được ngay từ API `check-runs/{id}/annotations` (job 156218212357) thay vì phải tải log:
+  `Remote migration versions not found in local migrations directory.` kèm danh sách `20261219074134 20261219074208 20261219080303 20261219080410 20261219100000 20261219110000 20261219120000` và gợi ý `supabase migration repair --status reverted …`.
+- **Nguyên nhân gốc (đã xác nhận):** bảng `supabase_migrations.schema_migrations` trên Production có 7 phiên bản **không tồn tại trong `supabase/migrations` của repo**. Các phiên bản này là dấu thời gian tự sinh (`supabase migration new`, khoảng 2026-12-19T07:41–12:00Z) — trùng khớp thời điểm các commit sửa điều hành (`752523ea`, `a9baf9af`, `80aefe58`…), nhưng trong git các tệp đó mang tên theo quy ước ngày tương lai (`20261219160000_…`). ⇒ Ai đó đã chạy `supabase db push` **trực tiếp vào Production từ máy cục bộ** với tệp chưa/không bao giờ vào `main`, rồi đổi tên tệp. `db push` so sánh **chỉ phiên bản**, nên lần push nào sau đó cũng dừng lại trước khi áp migration mới — kéo theo bước "Đưa Edge Function lên" bị **skipped**, và đó là lý do bản sửa oneof `voice_config` (EM-003/EM-005) chưa bao giờ lên Production.
+- **Giải pháp (cần người có quyền DB chạy, một lần):**
+  1. `supabase migration list --remote=<db-url>` — xem 7 phiên bản "ma" và các bản đang chờ.
+  2. `supabase migration repair --status reverted 20261219074134 20261219074208 20261219080303 20261219080410 20261219100000 20261219110000 20261219120000 --remote=<db-url>` (chỉ xoá dòng lịch sử; **không** xoá dữ liệu/đối tượng đã tạo).
+  3. Chạy lại job deploy. 4/5 migration đang chờ đều idempotent (`create or replace function`, `drop trigger if exists`, `drop constraint if exists`); riêng `20261231170000_platform_ai_model_registry.sql` là `create table`/`create function` **không** idempotent — nếu đối tượng đã tồn tại (do push tay trước đó) thì đánh dấu đã áp bằng `migration repair --status applied 20261231170000`, **không** sửa tay schema.
+- **Kết quả:** Chẩn đoán đã xác nhận; **chưa** chạy repair (agent không có credential DB, và thao tác này thuộc quyền chủ đầu tư).
+- **Known-good baseline / rollback:** chỉ sửa bảng lịch sử migration, không đụng dữ liệu; có thể `migration repair --status applied <version>` để đưa dòng lịch sử trở lại nếu cần.
+- **Bài học tái sử dụng:** (1) "deploy đỏ ở migration" phải đọc đúng thông điệp `Remote migration versions not found…` — đây là lệch **lịch sử**, không phải SQL sai. (2) `supabase db push` chỉ so **phiên bản**, nên đổi tên tệp migration đã áp = khoá cứng pipeline. (3) Không bao giờ push migration trực tiếp vào Production ngoài CI.
+- **Phòng ngừa cho lần sau:** giữ nguyên tên phiên bản của migration đã áp (không đổi tên/renumber); mọi thay đổi schema đi qua `main` + job deploy; bước `db push` đã tự in lỗi + `migration list` ra chú thích nên lần đỏ sau đọc được trong một lời gọi API.
+- **Liên kết bằng chứng:** [run 50625909792](https://github.com/tgtpapp/tms/actions/runs/50625909792) (job `156218212357`), commit merge `1739481`, PR #429.
 
 ---
 

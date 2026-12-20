@@ -274,7 +274,7 @@ jobs:
             [ -n "$lines" ] || lines=$(tail -n 12 /tmp/db-push.log || true)
             # Lịch sử migration local/remote: phân biệt "lệch lịch sử" (cần migration repair) với
             # "migration chạy lỗi vì dữ liệu thật". Chỉ đọc, không sửa gì trên Production.
-            migrated=$(supabase migration list --db-url "$SUPABASE_DB_URL" 2>&1 | tail -n 20 || true)
+            migrated=$(supabase migration list --remote="$SUPABASE_DB_URL" 2>&1 | tail -n 20 || true)
             printf '%s\n%s\n' "$lines" "$migrated" | while IFS= read -r line; do
               [ -n "$line" ] || continue
               echo "::error::$(printf '%s' "$line" | head -c 900)"

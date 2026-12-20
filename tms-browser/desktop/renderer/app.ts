@@ -17,6 +17,7 @@ interface Window { tmsBrowser: TmsApi; }
 const api = window.tmsBrowser;
 let busy = false;
 let lastState: any = null;
+let lastRenderedConfig: { tenantId: string; port: number } | null = null;
 
 function $(id: string): HTMLElement { return document.getElementById(id) as HTMLElement; }
 function input(id: string): HTMLInputElement { return document.getElementById(id) as HTMLInputElement; }
@@ -85,8 +86,15 @@ function render(s: any): void {
   ($('guideOpen') as HTMLButtonElement).disabled = busy || !agentReady;
   ($('guideRead') as HTMLButtonElement).disabled = busy || !agentReady;
   if (s.config) {
-    if (document.activeElement !== input('tenantId')) input('tenantId').value = s.config.tenantId;
-    input('port').value = String(s.config.port);
+    // Chỉ nạp lại cấu hình khi giá trị đã lưu thực sự đổi; không ghi đè dữ liệu nhân viên đang nhập dở
+    // chỉ vì trạng thái Agent/log vừa phát sinh một lần render mới.
+    if (!lastRenderedConfig || lastRenderedConfig.tenantId !== s.config.tenantId) {
+      if (document.activeElement !== input('tenantId')) input('tenantId').value = s.config.tenantId;
+    }
+    if (!lastRenderedConfig || lastRenderedConfig.port !== s.config.port) {
+      if (document.activeElement !== input('port')) input('port').value = String(s.config.port);
+    }
+    lastRenderedConfig = { tenantId: s.config.tenantId, port: s.config.port };
   }
   if (!input('date').value) input('date').value = s.todayVn;
   input('autostart').checked = Boolean(s.openAtLogin);
@@ -193,7 +201,8 @@ $('guideRead').addEventListener('click', () => $('btnRead').click());
 $('btnDiagnose').addEventListener('click', () => void run(async () => {
   const r = await api.diagnose();
   const rep = r.report;
-  $('readResult').style.color = rep.tableFound && rep.dateInputs > 0 ? '#15803d' : '#b45309';
+  const diagnoseReady = rep.tableFound && rep.dateInputs > 0 && !rep.looksLoggedOut;
+  $('readResult').style.color = diagnoseReady ? '#15803d' : '#b45309';
   $('readResult').textContent = 'Chẩn đoán: trang ' + (rep.url || 'chưa mở') + ' · ô ngày ' + rep.dateInputs + ' · bảng ' + (rep.tableFound ? 'có' : 'không') + ' · ' + (rep.looksLoggedOut ? 'cần đăng nhập' : 'không phát hiện màn hình đăng nhập');
   setLoginState(rep.looksLoggedOut ? 'expired' : (rep.tableFound ? 'ok' : 'unknown'), rep.looksLoggedOut ? 'VeXeRe chưa đăng nhập / phiên đã hết' : (rep.tableFound ? 'Đã phát hiện trang điều hành' : 'Chưa xác nhận phiên VeXeRe'), rep.looksLoggedOut ? 'Đăng nhập trực tiếp trong cửa sổ Chromium. Không nhập mật khẩu vào TMS.' : 'Đây là nhận diện giao diện; hãy đọc thử lịch để xác minh quyền truy cập.');
 }));

@@ -58,9 +58,13 @@ export function normalizeAgentUrl(raw: string | undefined | null): string {
   if (!raw) return TMS_AGENT_DEFAULT_URL;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || u.username || u.password) return TMS_AGENT_DEFAULT_URL;
-    if (u.pathname !== '/' && u.pathname !== '') return TMS_AGENT_DEFAULT_URL;
-    return `http://127.0.0.1:${u.port || '80'}`;
+    const port = Number(u.port);
+    if (
+      u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || u.username || u.password ||
+      (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash ||
+      !u.port || !Number.isInteger(port) || port < 1024 || port > 65535
+    ) return TMS_AGENT_DEFAULT_URL;
+    return `http://127.0.0.1:${port}`;
   } catch {
     return TMS_AGENT_DEFAULT_URL;
   }

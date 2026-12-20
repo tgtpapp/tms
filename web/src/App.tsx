@@ -116,9 +116,9 @@ function Root() {
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
     case 'platform':
-      return <><SuperAdminControlCenter /><DeviceApprovals /><DeploymentProbe /></>;
+      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
     case 'tenant':
-      return <><TenantShell ctx={view.ctx} /><DeviceApprovals /><DeploymentProbe /></>;
+      return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':
       return <NoAccess />;
   }
@@ -139,32 +139,5 @@ function NoAccess() {
       <button className="btn" onClick={() => void supabase.auth.signOut()}>Đăng xuất</button>
       {report && <LoginReport code={report.code} askCode={!report.code} phone={report.phone} onClose={() => setReport(null)} />}
     </Centered>
-  );
-}
-
-
-/** Dấu nhận biết tạm thời để xác nhận bản deploy trực tiếp trên Production. */
-function DeploymentProbe() {
-  return (
-    <div
-      role="status"
-      aria-label="Bản kiểm tra triển khai ngày 20 tháng 12 năm 2026"
-      style={{
-        position: 'fixed',
-        zIndex: 2147483000,
-        right: 12,
-        bottom: 12,
-        padding: '7px 11px',
-        borderRadius: 999,
-        background: '#14532d',
-        color: '#ffffff',
-        border: '1px solid #4ade80',
-        boxShadow: '0 2px 12px rgba(0,0,0,.22)',
-        font: '600 12px/1.2 system-ui, sans-serif',
-        pointerEvents: 'none',
-      }}
-    >
-      DEPLOY TEST · 20/12/2026
-    </div>
   );
 }

@@ -12,7 +12,7 @@ import {
   restrictProvidersToApproved,
   type Provider,
 } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
+import { loadPlatformApprovedModels } from '../_shared/platform_ai_models.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -93,20 +93,7 @@ Deno.serve(async (req) => {
     const configuredProviders = parseProviders(Deno.env.get('AI_PROVIDERS'));
     if (!configuredProviders.length) throw new ReaderError(503, 'Chưa cấu hình AI (AI_PROVIDERS)');
     // Chỉ soạn bằng model Gemini miễn phí đã được Super Admin duyệt (registry rỗng ⇒ giữ nguyên cấu hình).
-    const approvedModels = await loadApprovedFreeModels(
-      SERVICE_KEY,
-      'gemini',
-      'text',
-      async (provider, capability) => {
-        const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
-        return await svc.rpc('svc_platform_ai_approved_models', {
-          p_provider: provider,
-          p_capability: capability,
-        });
-      },
-    );
+    const approvedModels = await loadPlatformApprovedModels(SUPABASE_URL, SERVICE_KEY);
     const providers = restrictProvidersToApproved(configuredProviders, approvedModels);
     if (!providers.length) {
       throw new ReaderError(

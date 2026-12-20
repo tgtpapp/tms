@@ -6,7 +6,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { docTypeOf } from '../_shared/doc_types.ts';
 import { parseProviders, readDocument, ReaderError, type InputFile, type ReadDef } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
+import { loadPlatformApprovedModels } from '../_shared/platform_ai_models.ts';
 import { SCAN_DOC, SCAN_QUAD } from '../_shared/scan_defs.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -82,20 +82,7 @@ Deno.serve(async (req) => {
     }
 
     // Model miễn phí đã được Super Admin duyệt: có danh sách thì chỉ đọc bằng các model đó (không tự khám phá model khác).
-    const approvedModels = await loadApprovedFreeModels(
-      SERVICE_KEY,
-      'gemini',
-      'text',
-      async (provider, capability) => {
-        const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
-        return await svc.rpc('svc_platform_ai_approved_models', {
-          p_provider: provider,
-          p_capability: capability,
-        });
-      },
-    );
+    const approvedModels = await loadPlatformApprovedModels(SUPABASE_URL, SERVICE_KEY);
     const result = await readDocument({
       docType: def.code,
       def,

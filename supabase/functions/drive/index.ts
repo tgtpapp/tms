@@ -6,6 +6,7 @@
 // - Dữ liệu hồ sơ ghi bằng phiên đăng nhập của người dùng (RLS nhà xe + quyền áp dụng như thường).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { parseProviders, readDocument, ReaderError } from '../_shared/doc_reader.ts';
+import { loadPlatformApprovedModels } from '../_shared/platform_ai_models.ts';
 import { SCAN_DOC } from '../_shared/scan_defs.ts';
 import { docName, docPath, isCompleteLenhName, lenhDate, lenhWarnings, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
 
@@ -195,8 +196,13 @@ Deno.serve(async (req) => {
       // AI đọc trang đầu: chỉ lưu khi đúng là Lệnh vận chuyển và đọc được số lệnh
       let v: DocRead;
       try {
-        v = (await readDocument({ docType: 'scan_doc', def: SCAN_DOC, files: [{ mime: 'image/jpeg', data: page }], providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
-          timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000 })).fields as unknown as DocRead;
+        v = (await readDocument({
+          docType: 'scan_doc', def: SCAN_DOC, files: [{ mime: 'image/jpeg', data: page }],
+          providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
+          timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000,
+          // Chỉ đọc bằng model Gemini miễn phí đã được Super Admin duyệt (registry rỗng ⇒ giữ nguyên).
+          approvedModels: await loadPlatformApprovedModels(SUPABASE_URL, SERVICE_KEY),
+        })).fields as unknown as DocRead;
       } catch (e) { throw new HttpError(e instanceof ReaderError ? e.status : 502, `AI chưa đọc được lệnh: ${e instanceof Error ? e.message : e}`); }
       if (!/lệnh/i.test(v.loai ?? '') || (!lenhDate(v) && !v.lenh_so)) throw new HttpError(422, 'Trang đầu không phải Lệnh vận chuyển hoặc không đọc được ngày hiệu lực / số lệnh. Hãy chụp rõ trang đầu của lệnh');
       const [st, rt] = await Promise.all([

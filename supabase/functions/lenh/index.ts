@@ -4,6 +4,7 @@
 //   chưa đủ dấu thì báo kiểm tra lại, không lưu. Mỗi lệnh tối đa 15 lần thử / ngày, chỉ trong 30 ngày sau hạn lệnh.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { parseProviders, readDocument, ReaderError } from '../_shared/doc_reader.ts';
+import { loadPlatformApprovedModels } from '../_shared/platform_ai_models.ts';
 import { LENH_DAU } from '../_shared/scan_defs.ts';
 import { docName, docPath, lenhWarnings, safeName, type DocRead, type RouteRow } from '../_shared/scan_rules.ts';
 
@@ -66,8 +67,13 @@ Deno.serve(async (req) => {
     type LenhRead = DocRead & { so_dau_ben?: number | string | null; dau_luot_di?: number | string | null; dau_luot_ve?: number | string | null };
     let v: LenhRead;
     try {
-      v = (await readDocument({ docType: 'lenh_dau', def: LENH_DAU, files: [{ mime: 'image/jpeg', data: page }], providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
-        timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000 })).fields as unknown as LenhRead;
+      v = (await readDocument({
+        docType: 'lenh_dau', def: LENH_DAU, files: [{ mime: 'image/jpeg', data: page }],
+        providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
+        timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000,
+        // Chỉ đọc bằng model Gemini miễn phí đã được Super Admin duyệt (registry rỗng ⇒ giữ nguyên).
+        approvedModels: await loadPlatformApprovedModels(SUPABASE_URL, SERVICE_KEY),
+      })).fields as unknown as LenhRead;
     } catch (e) { throw new HttpError(e instanceof ReaderError ? e.status : 502, `Máy chưa đọc được ảnh lệnh: ${e instanceof Error ? e.message : e}. Chụp lại rõ hơn`); }
     if (!/lệnh/i.test(v.loai ?? '') || !v.lenh_so) throw new HttpError(422, 'Ảnh không phải lệnh vận chuyển hoặc không đọc được số lệnh. Chụp thẳng, đủ cả tờ lệnh');
     const core = norm(o.order_no.split('/')[0] ?? o.order_no);

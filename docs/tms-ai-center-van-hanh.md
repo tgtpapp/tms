@@ -157,6 +157,7 @@ Registry miễn phí là **cửa duy nhất** cho model Gemini của mọi tính
 | Bài tuần Fanpage + nghiên cứu sự kiện | `fanpage` · `_shared/fanpage_ai.ts`, `_shared/event_marketing.ts` | `approvedModels` cho `writeAiPost`/`researchGroundedEvents`/`writeEventPlans` | giữ `AI_PROVIDERS` |
 | Tạo ảnh AI Studio | `ai-studio` | `assertTenantModelApproved(model, approved 'image')` | giữ `GEMINI_IMAGE_MODEL` |
 | Trợ lý giọng nói Gemini Live | `gemini-live-token` | `assertTenantModelApproved(model, approved 'audio')` | giữ `GEMINI_LIVE_MODEL` |
+| Scan lệnh khi lưu Drive / quét QR lệnh | `drive`, `lenh` | `readDocument({ approvedModels })` qua `_shared/platform_ai_models.ts` | khám phá như trước |
 
 Nguyên tắc: **không âm thầm hạ cấp**. Có registry mà không còn model dùng được ⇒ trả `503` với thông điệp
 “chưa có model Gemini miễn phí nào được Super Admin duyệt …”, không gọi model có thể tính phí; người dùng vẫn

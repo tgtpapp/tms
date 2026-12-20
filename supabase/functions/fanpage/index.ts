@@ -21,7 +21,7 @@ import {
   restrictProvidersToApproved,
   type Provider,
 } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
+import { loadPlatformApprovedModels } from '../_shared/platform_ai_models.ts';
 import { writeAiPost, type PostFacts } from '../_shared/fanpage_ai.ts';
 import { researchGroundedEvents, writeEventPlans, type ServedRoute } from '../_shared/event_marketing.ts';
 
@@ -406,16 +406,7 @@ async function publishDue(tenant: string): Promise<{ published: number; failed: 
 
 /** Model Gemini miễn phí đã được Super Admin duyệt; lỗi/không có ⇒ [] (giữ nguyên cấu hình AI_PROVIDERS). */
 async function approvedAiModels(): Promise<string[]> {
-  return await loadApprovedFreeModels(
-    SERVICE_KEY,
-    'gemini',
-    'text',
-    async (provider, capability) =>
-      await db.rpc('svc_platform_ai_approved_models', {
-        p_provider: provider,
-        p_capability: capability,
-      }),
-  );
+  return await loadPlatformApprovedModels(SUPABASE_URL, SERVICE_KEY);
 }
 
 /**

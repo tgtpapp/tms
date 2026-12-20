@@ -9,6 +9,7 @@ on:
       - 'arena/439e3e97-tms'
     paths:
       - 'tms-browser/**'
+      - 'web/**'
       - '.github/workflows/tms-browser-windows.yml'
   pull_request:
     paths:
@@ -72,3 +73,23 @@ jobs:
           name: TMS-Browser-Setup
           path: tms-browser/release/*.exe
           retention-days: 14
+
+  web-integration-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cài dependency TMS Web
+        run: npm ci
+      - name: Kiểm tra TypeScript TMS Web
+        run: npm run typecheck
+      - name: Test unit TMS Web và TMS Browser client
+        run: npm run test:unit

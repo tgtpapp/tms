@@ -110,6 +110,9 @@ html[data-mode='dark'] .tms-ai-badge-bad{color:#f08a8a}
 .tms-ai-table tbody tr:hover{background:color-mix(in srgb,var(--primary) 3%,transparent)}
 .tms-ai-cell-time{white-space:nowrap;color:var(--muted);font-size:.76rem}
 .tms-ai-cell-error{color:#a52f2f;font-size:.74rem;margin-top:3px}
+.tms-ai-result-details{max-width:360px}
+.tms-ai-result-details summary{cursor:pointer;color:var(--primary);font-weight:650;white-space:nowrap}
+.tms-ai-result-text{margin:8px 0 2px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);font-size:.8rem;line-height:1.55}
 html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
 
 /* ---------- Hàng đợi phê duyệt ---------- */

@@ -48,7 +48,7 @@ jobs:
           else
             files=ALL
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · cần triển khai backend: $sb"
   test:

@@ -11,6 +11,8 @@ import {
   createTenantOwner,
   errMsg,
   getProviderSecretStatus,
+  listInfrastructure,
+  type InfraRow,
   type ProviderSecretStatus,
   type TenantRow,
 } from '../lib/superAdmin';
@@ -28,6 +30,7 @@ function badge(status: string) {
 export function SuperAdminTenants() {
   const toast = useToast();
   const [tenants, setTenants] = useState<TenantRow[]>([]);
+  const [providers, setProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '' });
   const [openCreate, setOpenCreate] = useState(false);
@@ -46,7 +49,22 @@ export function SuperAdminTenants() {
   } | null>(null);
 
   const load = useCallback(async () => {
-    try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
+    try {
+      const [tenantRows, infrastructureRows] = await Promise.all([
+        rpc<TenantRow[]>('platform_tenants'),
+        listInfrastructure(),
+      ]);
+      setTenants(tenantRows);
+      const providerMap = new Map<string, string>();
+      for (const row of infrastructureRows) {
+        if (row.provider_id) {
+          providerMap.set(row.provider_id, row.provider_display_name || row.provider_name || row.provider_id);
+        }
+      }
+      setProviders([...providerMap].map(([id, name]) => ({ id, name })));
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
   }, [toast]);
 
   useEffect(() => {
@@ -207,28 +225,35 @@ export function SuperAdminTenants() {
                     Tạo Chủ nhà xe
                   </button>
                 )}
-                <button
-                  className="btn small link"
-                  onClick={() => void checkSecret(t, 'platform')}
-                  title={'Kiểm tra trạng thái API Key Vault của nhà xe này'}
-                  disabled={isChecking(t, 'platform')}
-                >
-                  {isChecking(t, 'platform') ? 'Đang kiểm tra…' : 'Kiểm tra API Key'}
-                </button>
+                {providers.map((provider) => (
+                  <button
+                    key={provider.id}
+                    className="btn small link"
+                    onClick={() => void checkSecret(t, provider.id)}
+                    title={`Kiểm tra trạng thái API Key Vault của ${provider.name} cho nhà xe này`}
+                    disabled={isChecking(t, provider.id)}
+                  >
+                    {isChecking(t, provider.id) ? 'Đang kiểm tra…' : `API Key · ${provider.name}`}
+                  </button>
+                ))}
               </div>
             </div>
-            {checkResult(t, 'platform') && (
-              <div className="muted small" style={{ paddingLeft: 20, marginTop: 4 }}>
-                API Key Vault: <b>{checkResult(t, 'platform')?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
-                Scope: {checkResult(t, 'platform')?.scope}{' · '}
-                Cập nhật: {checkResult(t, 'platform')?.updated_at ? new Date(String(checkResult(t, 'platform')!.updated_at)).toLocaleString('vi-VN') : '—'}
-              </div>
-            )}
-            {checkError(t, 'platform') && (
-              <div className="muted small error-text" style={{ paddingLeft: 20, marginTop: 4 }}>
-                Lỗi kiểm tra API Key: {checkError(t, 'platform')}
-              </div>
-            )}
+            {providers.map((provider) => {
+              const status = checkResult(t, provider.id);
+              const error = checkError(t, provider.id);
+              if (!status && !error) return null;
+              return (
+                <div key={provider.id} className="muted small" style={{ paddingLeft: 20, marginTop: 4 }}>
+                  {provider.name}: {error ? <span className="error-text">Lỗi kiểm tra API Key: {error}</span> : (
+                    <>
+                      <b>{status?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
+                      Scope: {status?.scope}{' · '}
+                      Cập nhật: {status?.updated_at ? new Date(String(status.updated_at)).toLocaleString('vi-VN') : '—'}
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </li>
         ))}
       </ul>

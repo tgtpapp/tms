@@ -72,3 +72,7 @@ verify_jwt = false
 # Banner AI hằng ngày: tự xác thực phiên đăng nhập trong Edge Function.
 [functions.daily-ai-banner]
 verify_jwt = false
+
+# OTP SMS phải được Supabase Auth gửi và xác minh trước khi claim Chủ nhà xe.
+[auth.sms]
+enable_confirmations = true

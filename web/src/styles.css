@@ -5049,9 +5049,12 @@ table td.actions { display: table-cell; vertical-align: middle; }
 /* Bàn phím ảo làm co visual viewport: neo popup xếp xe vào phần màn hình còn nhìn thấy. */
 @media (max-width: 639px) {
   html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
-    top: calc(var(--trip-vv-top, 0px) + var(--trip-vv-height, 100dvh) - max(8px, env(safe-area-inset-bottom, 0px)));
+    /* Clamp stale visualViewport values after orientation/automated viewport resize. */
+    --trip-safe-vv-height: min(var(--trip-vv-height, 100dvh), 100dvh);
+    --trip-safe-vv-top: min(var(--trip-vv-top, 0px), max(0px, calc(100dvh - var(--trip-safe-vv-height))));
+    top: calc(var(--trip-safe-vv-top) + var(--trip-safe-vv-height) - max(8px, env(safe-area-inset-bottom, 0px)));
     transform: translate(-50%, -100%);
-    max-height: min(85dvh, calc(var(--trip-vv-height, 100dvh) - 16px));
+    max-height: min(85dvh, calc(var(--trip-safe-vv-height) - 16px));
   }
 }
 

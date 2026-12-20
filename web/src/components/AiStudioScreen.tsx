@@ -90,7 +90,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
     setHistoryLoading(true);
     try {
       const { data, error: qErr } = await supabase.from('ai_studio_creations')
-        .select('id,kind,aspect,prompt,provider,model,status,failure_reason,output_mime,output_bytes,saved_to_library,created_at')
+        .select('id,kind,aspect,prompt,provider,model,configured_model,fallback_attempts,fallback_reason,status,failure_reason,output_mime,output_bytes,saved_to_library,created_at')
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
         .limit(HISTORY_LIMIT);
@@ -421,6 +421,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
             {results.map((r) => (
               <article key={r.id} className="as-item">
                 <img src={studioDataUrl(r.mime, r.image)} alt={`Kết quả AI ${r.aspect}`} />
+                {r.model && <p className="muted small">Model thực tế: {r.model}{r.fallbackAttempts ? ` · fallback ${r.fallbackAttempts} lần (${r.fallbackReason ?? 'lỗi provider'})` : ''}</p>}
                 <div className="as-item-act">
                   <a className="btn small" href={studioDataUrl(r.mime, r.image)} download={studioFileName(r.kind, new Date().toISOString(), r.mime)}>Tải về</a>
                   <button type="button" className="btn small" disabled={!!exportingId} onClick={() => void exportPng(studioDataUrl(r.mime, r.image), studioFileName(r.kind, new Date().toISOString(), r.mime), r.id)}>
@@ -470,6 +471,8 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
                   <div className="as-h-body">
                     <b>{STUDIO_KIND_LABEL[h.kind]} · {h.aspect}</b>
                     <span className="muted small">{new Date(h.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {studioStatusLabel(h)}</span>
+                    <span className="muted small">Model thực tế: {h.model}{h.configured_model && h.configured_model !== h.model ? ` · cấu hình: ${h.configured_model}` : ''}</span>
+                    {h.fallback_attempts ? <span className="muted small">Fallback {h.fallback_attempts} lần · {h.fallback_reason ?? 'lỗi provider'}</span> : null}
                     <span className="as-h-prompt" title={h.prompt}>{h.prompt}</span>
                     {h.failure_reason ? <span className="as-h-err">{h.failure_reason}</span> : null}
                   </div>

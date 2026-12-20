@@ -9,13 +9,15 @@ import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
 import { SuperAdminMigration } from './SuperAdminMigration';
+import { SuperAdminAiModels } from './SuperAdminAiModels';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'migration';
+type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration';
 
 const TABS: Record<Tab, { label: string; hint: string }> = {
   overview: { label: 'Tổng quan nền tảng', hint: 'Số nhà xe, sức khỏe hệ thống, dịch vụ' },
   tenants: { label: 'Quản lý doanh nghiệp', hint: 'Tạo / kích hoạt / tạm ngưng nhà xe' },
   infrastructure: { label: 'Quản lý hạ tầng', hint: 'Frontend, backend, database, storage, auth, AI' },
+  ai_models: { label: 'Provider & Model AI', hint: 'Danh mục model, năng lực, nguồn xác minh miễn phí và thứ tự dự phòng' },
   migration: { label: 'Trung tâm di dời server', hint: 'Chuyển nhà giữa các nhà cung cấp hạ tầng' },
 };
 
@@ -63,6 +65,7 @@ export function SuperAdminControlCenter() {
           {tab === 'overview' && <SuperAdminOverview />}
           {tab === 'tenants' && <SuperAdminTenants />}
           {tab === 'infrastructure' && <SuperAdminInfrastructure />}
+          {tab === 'ai_models' && <SuperAdminAiModels />}
           {tab === 'migration' && <SuperAdminMigration />}
         </main>
       </div>

@@ -744,8 +744,13 @@ function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: numb
     const syncViewport = () => {
       const modal = document.querySelector<HTMLElement>('.modal-back > .modal.trip-pop');
       if (!modal) return;
-      modal.style.setProperty('--trip-vv-height', `${viewport?.height ?? window.innerHeight}px`);
-      modal.style.setProperty('--trip-vv-top', `${viewport?.offsetTop ?? 0}px`);
+      // Some browsers/emulators report a stale visualViewport larger than the resized layout viewport.
+      // Clamp to innerHeight; when a virtual keyboard is open, visualViewport.height is the smaller value.
+      const layoutHeight = window.innerHeight;
+      const visualHeight = Math.min(viewport?.height ?? layoutHeight, layoutHeight);
+      const visualTop = Math.max(0, Math.min(viewport?.offsetTop ?? 0, layoutHeight - visualHeight));
+      modal.style.setProperty('--trip-vv-height', `${visualHeight}px`);
+      modal.style.setProperty('--trip-vv-top', `${visualTop}px`);
     };
     syncViewport();
     viewport?.addEventListener('resize', syncViewport);

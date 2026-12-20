@@ -2,6 +2,7 @@
 // chia sẻ màn hình (getDisplayMedia). Trích khung hình JPEG/WebP ~1 FPS để tiết kiệm băng thông,
 // trả về base64 cho useGeminiLive gửi qua realtimeInput. Tự dọn luồng media khi kết thúc.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { screenCaptureErrorMessage } from '../lib/screenCapture';
 
 export type VisionMode = 'off' | 'screen' | 'camera';
 export type CameraFacing = 'user' | 'environment';
@@ -15,7 +16,8 @@ export interface MediaVision {
   error: string | null;
   /** Phần tử video ẩn để nhúng stream (khung xem trước nhỏ có thể dùng chung). */
   videoRef: React.RefObject<HTMLVideoElement | null>;
-  startScreen: () => Promise<boolean>;
+  /** Optional promise must be created synchronously by the originating click handler. */
+  startScreen: (request?: Promise<MediaStream>) => Promise<boolean>;
   startCamera: () => Promise<boolean>;
   flipCamera: () => Promise<void>;
   stop: () => void;
@@ -30,6 +32,7 @@ export function useMediaVision(onFrame: (jpegBase64: string) => void): MediaVisi
   const timerRef = useRef<number | null>(null);
   const frameRef = useRef(onFrame);
   const facingRef = useRef<CameraFacing>(facing);
+  const mountedRef = useRef(true);
   frameRef.current = onFrame;
   facingRef.current = facing;
 
@@ -71,14 +74,29 @@ export function useMediaVision(onFrame: (jpegBase64: string) => void): MediaVisi
     setError(null);
   }, [teardown]);
 
-  const startScreen = useCallback(async () => {
+  const startScreen = useCallback(async (request?: Promise<MediaStream>) => {
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1 } }, audio: false });
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => { teardown(); setMode('off'); });
+      // For the embedded entry path, the request is initiated in AiChatDock's click handler
+      // before lazy loading / connecting Live. Calling getDisplayMedia here would lose the
+      // browser's transient user activation and be rejected by Chromium.
+      const stream = await (request ?? navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 1 } },
+        audio: false,
+      }));
+      if (!mountedRef.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return false;
+      }
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack) {
+        for (const track of stream.getTracks()) track.stop();
+        throw new DOMException('No video track selected', 'NotFoundError');
+      }
+      videoTrack.addEventListener('ended', () => { teardown(); setMode('off'); });
       beginCapture(stream, 'screen');
       return true;
-    } catch {
-      setError('Không mở được chia sẻ màn hình (bạn đã từ chối hoặc trình duyệt chặn).');
+    } catch (cause) {
+      if (mountedRef.current) setError(screenCaptureErrorMessage(cause));
       return false;
     }
   }, [beginCapture, teardown]);
@@ -110,7 +128,13 @@ export function useMediaVision(onFrame: (jpegBase64: string) => void): MediaVisi
     setError(null);
   }, [teardown]);
 
-  useEffect(() => teardown, [teardown]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      teardown();
+    };
+  }, [teardown]);
 
   return { mode, facing, error, videoRef, startScreen, startCamera, flipCamera, stop };
 }

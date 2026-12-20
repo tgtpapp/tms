@@ -117,12 +117,14 @@ test('tiện ích tỷ lệ và hex', () => {
 
 test('normalizeCreateResponse: nhận phản hồi hợp lệ; thiếu ảnh → lỗi, không dựng giao diện giả', () => {
   const valid = normalizeCreateResponse({
-    model: 'gemini-2.5-flash-image',
-    creations: [{ id: 'c1', kind: 'tao_moi', aspect: '16:9', prompt: 'nền', mime: 'image/png', image: PNG_B64, bytes: 12, savedToLibrary: false }],
+    model: 'gemini-3-pro-image',
+    creations: [{ id: 'c1', kind: 'tao_moi', aspect: '16:9', prompt: 'nền', mime: 'image/png', image: PNG_B64, bytes: 12, model: 'gemini-3-pro-image', fallbackAttempts: 1, fallbackReason: 'provider_failure_429', savedToLibrary: false }],
     warnings: ['Đã hết 1 phương án'],
   });
   assert.equal(valid.creations.length, 1);
-  assert.equal(valid.model, 'gemini-2.5-flash-image');
+  assert.equal(valid.model, 'gemini-3-pro-image');
+  assert.equal(valid.creations[0]?.model, 'gemini-3-pro-image');
+  assert.equal(valid.creations[0]?.fallbackAttempts, 1);
   assert.deepEqual(valid.warnings, ['Đã hết 1 phương án']);
   assert.throws(() => normalizeCreateResponse({ creations: [] }), /không trả về ảnh nào/);
   assert.throws(() => normalizeCreateResponse({ creations: [{ id: 'c1' }] }), /không hợp lệ/);

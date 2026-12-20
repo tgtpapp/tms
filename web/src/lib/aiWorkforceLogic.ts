@@ -536,10 +536,10 @@ export type TaskResultView = {
   text: string;
   truncated: boolean;
   /** Thông tin phụ có thật trong payload (không suy đoán, thiếu thì để trống) */
-  meta: { model: string | null; provider: string | null; generatedAt: string | null; note: string | null; mode: string | null };
+  meta: { model: string | null; configuredModel: string | null; provider: string | null; fallbackAttempts: number | null; fallbackReason: string | null; generatedAt: string | null; startedAt: string | null; durationMs: number | null; note: string | null; mode: string | null };
 };
 
-const EMPTY_META = { model: null, provider: null, generatedAt: null, note: null, mode: null } as const;
+const EMPTY_META = { model: null, configuredModel: null, provider: null, fallbackAttempts: null, fallbackReason: null, generatedAt: null, startedAt: null, durationMs: null, note: null, mode: null } as const;
 
 function limitText(text: string): { text: string; truncated: boolean } {
   if (text.length <= TASK_RESULT_MAX_CHARS) return { text, truncated: false };
@@ -558,8 +558,13 @@ export function formatTaskResult(result: unknown): TaskResultView {
     const obj = result as Record<string, unknown>;
     const meta = {
       model: typeof obj.model === 'string' && obj.model ? obj.model : null,
+      configuredModel: typeof obj.configured_model === 'string' && obj.configured_model ? obj.configured_model : null,
       provider: typeof obj.provider === 'string' && obj.provider ? obj.provider : null,
+      fallbackAttempts: Number.isInteger(obj.fallback_attempts) && Number(obj.fallback_attempts) >= 0 ? Number(obj.fallback_attempts) : null,
+      fallbackReason: typeof obj.fallback_reason === 'string' && obj.fallback_reason ? obj.fallback_reason : null,
       generatedAt: typeof obj.generated_at === 'string' && obj.generated_at ? obj.generated_at : null,
+      startedAt: typeof obj.execution_started_at === 'string' && obj.execution_started_at ? obj.execution_started_at : null,
+      durationMs: Number.isFinite(obj.execution_duration_ms) && Number(obj.execution_duration_ms) >= 0 ? Number(obj.execution_duration_ms) : null,
       note: typeof obj.note === 'string' && obj.note ? obj.note : null,
       mode: typeof obj.execution_mode === 'string' && obj.execution_mode ? obj.execution_mode : null,
     };

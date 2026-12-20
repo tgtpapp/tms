@@ -40,3 +40,25 @@ test('mọi Edge Function trong repo đều được deno check trong CI (trừ 
   assert.deepEqual(missing, [],
     'thiếu supabase/functions/<slug>/index.ts trong bước deno check của CI');
 });
+
+// Sự cố EM-006: Production đã ghi 7 phiên bản migration "áp ngoài CI" (dấu thời gian tự sinh) mà
+// repo không có tệp. `supabase db push` chỉ so PHIÊN BẢN nên báo
+// "Remote migration versions not found in local migrations directory." và dừng trước mọi migration
+// mới ⇒ Edge Function (Trợ lý giọng nói) không được deploy. Giữ tệp rỗng tương ứng là điều kiện
+// để pipeline deploy chạy lại được; xoá chúng sẽ làm job deploy đỏ lại ngay.
+const OUT_OF_BAND_VERSIONS = [
+  '20261219074134',
+  '20261219074208',
+  '20261219080303',
+  '20261219080410',
+  '20261219100000',
+  '20261219110000',
+  '20261219120000',
+];
+
+test('giữ tệp cho các phiên bản migration đã áp ngoài CI (khớp lịch sử Production)', () => {
+  const files = fs.readdirSync(path.join(repoRoot, 'supabase/migrations'));
+  const missing = OUT_OF_BAND_VERSIONS.filter((v) => !files.some((f) => f.startsWith(`${v}_`)));
+  assert.deepEqual(missing, [],
+    'thiếu tệp rỗng cho phiên bản đã áp ngoài CI → supabase db push báo lệch lịch sử, deploy đỏ (EM-006)');
+});

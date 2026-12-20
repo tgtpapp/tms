@@ -258,7 +258,7 @@ export class VexereAdapter {
     const count = await tables.count();
     for (let i = 0; i < count; i++) {
       const table = tables.nth(i);
-      const headers = await table.locator('thead th').allInnerTexts();
+      const headers = await table.locator('thead th:visible').allInnerTexts();
       try {
         parseRows(headers, []);
         return table;
@@ -272,7 +272,7 @@ export class VexereAdapter {
   private async readTableSignature(page: Page): Promise<string | null> {
     const table = await this.findScheduleTable(page);
     if (!table) return null;
-    const rows = await table.locator('tbody tr').allInnerTexts();
+    const rows = await table.locator('tbody tr:visible').allInnerTexts();
     return rows.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
   }
 
@@ -295,7 +295,7 @@ export class VexereAdapter {
       const scheduleTable = await this.findScheduleTable(page);
       const table = scheduleTable ?? page.locator('table:visible:has(thead)').first();
       if (!(await table.isVisible().catch(() => false))) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
-      const rowTexts = await table.locator('tbody tr').allInnerTexts();
+      const rowTexts = await table.locator('tbody tr:visible').allInnerTexts();
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       // Bảng rỗng không đồng nghĩa lịch đã tải xong: chỉ chấp nhận nếu VeXeRe hiển thị
       // trạng thái rỗng rõ ràng trong bảng/vùng chứa bảng. Tránh snapshot 0 chuyến giả.
@@ -331,12 +331,12 @@ export class VexereAdapter {
     if ((await table.count()) === 0 || !(await table.isVisible().catch(() => false))) {
       throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
     }
-    const headers = await table.locator('thead th').allInnerTexts();
-    const rowLoc = table.locator('tbody tr');
+    const headers = await table.locator('thead th:visible').allInnerTexts();
+    const rowLoc = table.locator('tbody tr:visible');
     const rowCount = await rowLoc.count();
     const rows: string[][] = [];
     for (let i = 0; i < rowCount; i++) {
-      rows.push(await rowLoc.nth(i).locator('td').allInnerTexts());
+      rows.push(await rowLoc.nth(i).locator('td:visible').allInnerTexts());
     }
     return { headers, rows };
   }

@@ -174,7 +174,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
         if: steps.chg.outputs.sb == 'true'
-        working-directory: web\n        run: |
+        working-directory: web
+        run: |
           supabase status -o env > ../status.env
           set -a; . ../status.env; set +a
           VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \

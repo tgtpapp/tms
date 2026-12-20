@@ -49,11 +49,16 @@ export function SuperAdminTenants() {
 
   const load = useCallback(async () => {
     try {
-      const [tenantRows, infrastructureRows] = await Promise.all([
-        rpc<TenantRow[]>('platform_tenants'),
-        listInfrastructure(),
-      ]);
-      setTenants(tenantRows);
+      setTenants(await rpc<TenantRow[]>('platform_tenants'));
+    } catch (e) {
+      toast('error', errMsg(e));
+      return;
+    }
+
+    // Danh sách provider chỉ phục vụ nút kiểm tra Vault; lỗi tải provider
+    // không được chặn màn hình quản lý nhà xe.
+    try {
+      const infrastructureRows = await listInfrastructure();
       const providerMap = new Map<string, string>();
       for (const row of infrastructureRows) {
         if (row.provider_id) {
@@ -62,7 +67,8 @@ export function SuperAdminTenants() {
       }
       setProviders([...providerMap].map(([id, name]) => ({ id, name })));
     } catch (e) {
-      toast('error', errMsg(e));
+      setProviders([]);
+      toast('error', 'Không tải được danh sách nhà cung cấp: ' + errMsg(e));
     }
   }, [toast]);
 

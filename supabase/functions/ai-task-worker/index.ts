@@ -2,7 +2,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
 import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
-import { runAiChat, type ChatEnv } from '../_shared/ai_chat.ts';
+import { AiProviderExecutionError, runAiChat, type ChatEnv } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { loadAiKnowledgeContext, loadAiIntelligenceContext, persistKnowledgeSources, knowledgeSourceLines, knowledgeContextText } from '../_shared/ai_phase_context.ts';
@@ -351,6 +351,21 @@ Deno.serve(async (req) => {
     return json(200, { ok: true, task_id: taskId, result: resultPayload, approval_id: (completed as { approval_id?: string }).approval_id ?? null });
   } catch (error) {
     const failure = safeError(error);
+    if (
+      error instanceof AiProviderExecutionError && service && tenantId &&
+      taskId && claimToken
+    ) {
+      try {
+        await service.from('ai_activity_log').insert({
+          tenant_id: tenantId,
+          task_id: taskId,
+          level: 'loi',
+          message: `AI_RUNTIME_FAILURE ${JSON.stringify(error.telemetry)}`.slice(0, 4000),
+        });
+      } catch {
+        // Do not mask the task failure if telemetry persistence is unavailable.
+      }
+    }
     if (service && tenantId && taskId && claimToken) {
       await service.rpc('ai_task_worker_fail', {
         p_tenant: tenantId,

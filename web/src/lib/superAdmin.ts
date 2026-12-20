@@ -149,10 +149,16 @@ export async function getProviderSecretStatus({
   providerId: string;
   tenantId?: string | null;
 }): Promise<ProviderSecretStatus> {
-  return rpc<ProviderSecretStatus>('platform_provider_secret_status', {
+  const rows = await rpc<ProviderSecretStatus[]>('platform_provider_secret_status', {
     p_provider_id: providerId,
     p_tenant_id: tenantId ?? null,
   });
+  return rows[0] ?? {
+    has_secret: false,
+    scope: tenantId ? 'tenant' : 'platform',
+    tenant_id: tenantId ?? null,
+    updated_at: null,
+  };
 }
 
 /** Thu hồi (xóa) API Key khỏi Vault. */

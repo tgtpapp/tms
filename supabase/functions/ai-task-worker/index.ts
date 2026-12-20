@@ -250,6 +250,7 @@ Deno.serve(async (req) => {
       timeoutMs: 45_000,
     };
     const execStartedAt = Date.now();
+    const executionStartedAt = new Date(execStartedAt).toISOString();
     const result = await runAiChat({
       model: 'gemini',
       mode: 'chat',
@@ -274,8 +275,14 @@ Deno.serve(async (req) => {
       reply: result.reply + knowledgeSourceLines(sources),
       model: result.model,
       active_model: activeModel,
+      configured_model: result.configuredModel ?? secret.model,
       provider: result.provider,
+      fallback_attempts: result.fallbackAttempts ?? (activeModel === secret.model ? 0 : 1),
+      fallback_reason: result.fallbackReason ?? null,
       execution_mode: requiresApproval ? 'proposal_requires_human_review' : 'read_only_assistance',
+      execution_started_at: executionStartedAt,
+      execution_finished_at: new Date().toISOString(),
+      execution_duration_ms: metrics.duration_ms,
       generated_at: new Date().toISOString(),
       knowledge_sources: sources.map((s) => ({ document_id: s.document_id, chunk_id: s.chunk_id, title: s.title, document_code: s.document_code, version: s.version, trust: s.trust })),
       note: requiresApproval
@@ -303,6 +310,24 @@ Deno.serve(async (req) => {
       throw new ReaderError(503, 'Không thể ghi kết quả do lease hết hạn hoặc agent đã tạm dừng; nhiệm vụ sẽ được thử lại.');
     }
     claimToken = '';
+    // Ghi nhận model runtime gần nhất để AI Command Center hiển thị model thực sự chạy.
+    // Đây là telemetry best-effort; không làm thất bại một nhiệm vụ đã được ghi thành công.
+    try {
+      await service.from('ai_activity_log').insert({
+        tenant_id: tenantId,
+        task_id: taskId,
+        level: (result.fallbackAttempts ?? 0) > 0 ? 'canh_bao' : 'info',
+        message: `AI_RUNTIME_OK ${JSON.stringify({
+          provider: result.provider,
+          model: activeModel,
+          configuredModel: result.configuredModel ?? secret.model,
+          fallbackAttempts: result.fallbackAttempts ?? (activeModel === secret.model ? 0 : 1),
+          fallbackReason: result.fallbackReason ?? null,
+        })}`.slice(0, 4000),
+      });
+    } catch {
+      // Task completion is authoritative; observability remains best-effort.
+    }
     return json(200, { ok: true, task_id: taskId, result: resultPayload, approval_id: (completed as { approval_id?: string }).approval_id ?? null });
   } catch (error) {
     const failure = safeError(error);

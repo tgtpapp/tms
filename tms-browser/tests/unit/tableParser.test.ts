@@ -48,3 +48,23 @@ test('thiếu cột bắt buộc thì báo lỗi, không đoán', () => {
     (e: unknown) => e instanceof AgentError && e.code === 'SNAPSHOT_INCOMPLETE',
   );
 });
+
+
+test('ưu tiên biển số xe, không lấy nhầm cột lái xe hoặc loại xe', () => {
+  const headers = ['Mã chuyến', 'Tuyến', 'Giờ chạy', 'Lái xe', 'Loại xe', 'Biển số xe'];
+  const map = mapColumns(headers);
+  assert.equal(map.driver, 3);
+  assert.equal(map.vehicle, 5);
+
+  const { trips } = parseRows(headers, [[
+    'VX-099', 'Biên Hòa - Vũng Tàu', '08:30', 'Nguyễn Văn B', 'Samco 29 chỗ', '60B-999.99',
+  ]]);
+  assert.equal(trips[0]?.driver, 'Nguyễn Văn B');
+  assert.equal(trips[0]?.vehicle, '60B-999.99');
+});
+
+test('chấp nhận tiêu đề cột xe đứng riêng khi không có tiêu đề biển số', () => {
+  const map = mapColumns(['Mã chuyến', 'Tuyến', 'Giờ chạy', 'Xe', 'Lái xe']);
+  assert.equal(map.vehicle, 3);
+  assert.equal(map.driver, 4);
+});

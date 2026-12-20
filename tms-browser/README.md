@@ -121,3 +121,12 @@ Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
 - Giai đoạn 1 chỉ đọc: màn hình không ghi lịch TMS.
 
 **Origin TMS được phép** trên máy (`allowedOrigins`) mặc định là `https://thinhphat.pages.dev`, **chưa xác nhận** là địa chỉ production. Khi thử trên môi trường khác, phải thêm origin đó vào cấu hình máy; không thêm origin lạ.
+
+
+## 9. Đăng nhập và quản lý phiên VeXeRe
+
+- Đường dẫn Điều hành xe cố định: `https://nhaxe.vexere.com/bus-management-ver2`.
+- TMS Browser mở trang này trong hồ sơ Chromium riêng của nhà xe. Nhân viên tự đăng nhập trực tiếp trên trang VeXeRe; ứng dụng **không có ô nhập mật khẩu, không thu thập và không lưu mật khẩu**.
+- Cookie/phiên đăng nhập được VeXeRe lưu trong hồ sơ Chromium cục bộ để người dùng không phải đăng nhập lại mỗi lần mở. Người có quyền truy cập tài khoản Windows có thể có khả năng truy cập hồ sơ này; cần khóa máy và phân quyền Windows phù hợp.
+- Màn hình Desktop hiển thị đường dẫn VeXeRe, trạng thái phiên sau khi kiểm tra, và hướng dẫn đăng nhập lại khi phát hiện trang đăng nhập. Việc đọc được lịch mới xác nhận phiên có quyền truy cập chức năng Điều hành.
+- Nhận diện phiên dựa trên URL đăng nhập hoặc biểu mẫu có ô mật khẩu hiển thị; không đọc giá trị username/password. Bộ nhận diện này cần được xác minh trên giao diện VeXeRe thật trước nghiệm thu.

@@ -1,5 +1,8 @@
 # TMS AI – Backend Phase 02.4
 
+Lưu ý triển khai hiện hành: các dòng bên dưới mô tả ranh giới nghiệm thu của Phase 02.4/PR ban đầu, không phải cổng chặn triển khai toàn ứng dụng. Migration additive, backward-compatible được kiểm tra và phát hành theo `CLAUDE.md` mục 10; chỉ thay đổi phá hủy/rủi ro cao mới cần phê duyệt riêng.
+
+
 ## Phạm vi
 
 Migration `20261213120000_tms_ai_workforce.sql` tạo bốn bảng dữ liệu thật cho AI Workforce:

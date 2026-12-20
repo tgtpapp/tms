@@ -72,6 +72,13 @@ select is(
   true,
   'Nhà xe A hiển thị trạng thái chờ xác minh trước khi claim'
 );
+select is(
+  (select has_secret from public.platform_provider_secret_status(
+    '00000000-0000-0000-0000-000000000004', null
+  )),
+  false,
+  'Trạng thái Vault trả về has_secret=false khi chưa có API Key'
+);
 
 -- ---------------------------------------------------------------------
 -- 1. Người thường (ta) KHÔNG phải Super Admin

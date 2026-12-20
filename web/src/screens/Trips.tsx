@@ -676,12 +676,16 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                               onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
-                          <svg className={`dh-lock-state ${t.departed_at && !t.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img">
-                            {t.departed_at && !t.edit_unlocked_at
-                              ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
-                              : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
-                          </svg>
-                          <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
+                          <span className="rc-top-meta">
+                            <svg className={`dh-lock-state ${t.departed_at && !t.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                              aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa' : 'Chưa khóa sửa'} role="img">
+                              <title>{t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa chuyến' : 'Chưa khóa sửa chuyến'}</title>
+                              {t.departed_at && !t.edit_unlocked_at
+                                ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
+                                : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
+                            </svg>
+                            <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
+                          </span>
                         </span>
                         <span className="rc-pl" title={i.veh?.plate}>{i.veh ? plateSuffix(i.veh.plate) : <i>Chưa xếp xe</i>}</span>
                         <span className="rc-dr">{(() => { const names = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy') && c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = crew.find((c) => c.trip_id === t.id && (c.active || t.status === 'huy') && c.role === 'phu_xe'); return <>{names.length ? names.join(', ') : <i>Chưa xếp lái</i>}{px && <small className="rc-helper"> · Phụ: {person(px.staff_id)}</small>}</>; })()}</span>

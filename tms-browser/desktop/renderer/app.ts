@@ -123,11 +123,20 @@ function renderTrips(snapshot: any): void {
   }
 }
 
+function setLoginState(state: 'ok' | 'expired' | 'unknown', title: string, help: string): void {
+  const box = $('loginState').parentElement as HTMLElement;
+  box.classList.toggle('ok', state === 'ok');
+  box.classList.toggle('warn', state === 'expired');
+  $('loginState').textContent = title;
+  $('loginHelp').textContent = help;
+}
+
 function showError(e: unknown): void {
   const msg = e instanceof Error ? e.message : String(e);
   $('readResult').textContent = '';
   $('readResult').style.color = '#b91c1c';
   $('readResult').textContent = 'CHƯA HOÀN TẤT: ' + msg;
+  if (/hết phiên|đăng nhập|session/i.test(msg)) setLoginState('expired', 'VeXeRe yêu cầu đăng nhập lại', 'Mở VeXeRe và đăng nhập trực tiếp trong cửa sổ Chromium.');
 }
 
 async function run(fn: () => Promise<void>): Promise<void> {
@@ -161,6 +170,7 @@ async function readDate(date: string): Promise<void> {
     throw new Error('Ngày trả về không khớp ngày đã chọn hoặc dữ liệu lịch không hợp lệ. Đã chặn hiển thị dữ liệu này.');
   }
   renderTrips(res.snapshot);
+  setLoginState('ok', 'Phiên VeXeRe đang truy cập được', 'Đã đọc được trang lịch. TMS Browser không lưu thông tin mật khẩu.');
   const color = '#15803d';
   $('readResult').style.color = color;
   $('readResult').textContent = `Đã xác minh ngày ${res.snapshot.date}: ${res.snapshot.trips.length} chuyến.` + (res.skipped ? ` Bỏ qua ${res.skipped} dòng trống/tổng kết.` : '');
@@ -177,14 +187,15 @@ $('btnSaveConfig').addEventListener('click', () => void run(async () => {
   }
   await api.saveConfig({ tenantId, port });
 }));
-$('btnOpen').addEventListener('click', () => void run(async () => { await api.openVexere(); $('readResult').textContent = 'Đã mở VeXeRe. Đăng nhập trong cửa sổ Chromium nếu cần.'; $('readResult').style.color = '#15803d'; }));
+$('btnOpen').addEventListener('click', () => void run(async () => { await api.openVexere(); setLoginState('unknown', 'Đã mở trang VeXeRe', 'Nếu chưa đăng nhập, hãy đăng nhập trực tiếp trong cửa sổ Chromium.'); $('readResult').textContent = 'Đã mở VeXeRe. Đăng nhập trong cửa sổ Chromium nếu cần.'; $('readResult').style.color = '#15803d'; }));
 $('guideOpen').addEventListener('click', () => $('btnOpen').click());
 $('guideRead').addEventListener('click', () => $('btnRead').click());
 $('btnDiagnose').addEventListener('click', () => void run(async () => {
   const r = await api.diagnose();
   const rep = r.report;
   $('readResult').style.color = rep.tableFound && rep.dateInputs > 0 ? '#15803d' : '#b45309';
-  $('readResult').textContent = `Chẩn đoán: trang ${rep.url || 'chưa mở'} · ô ngày ${rep.dateInputs} · bảng ${rep.tableFound ? 'có' : 'không'} · đăng nhập ${rep.looksLoggedOut ? 'CHƯA' : 'ổn'}`;
+  $('readResult').textContent = 'Chẩn đoán: trang ' + (rep.url || 'chưa mở') + ' · ô ngày ' + rep.dateInputs + ' · bảng ' + (rep.tableFound ? 'có' : 'không') + ' · ' + (rep.looksLoggedOut ? 'cần đăng nhập' : 'không phát hiện màn hình đăng nhập');
+  setLoginState(rep.looksLoggedOut ? 'expired' : (rep.tableFound ? 'ok' : 'unknown'), rep.looksLoggedOut ? 'VeXeRe chưa đăng nhập / phiên đã hết' : (rep.tableFound ? 'Đã phát hiện trang điều hành' : 'Chưa xác nhận phiên VeXeRe'), rep.looksLoggedOut ? 'Đăng nhập trực tiếp trong cửa sổ Chromium. Không nhập mật khẩu vào TMS.' : 'Đây là nhận diện giao diện; hãy đọc thử lịch để xác minh quyền truy cập.');
 }));
 $('btnRead').addEventListener('click', () => void run(() => readDate(input('date').value)));
 $('btnRefresh').addEventListener('click', () => void run(() => readDate(lastState.lastDate ? lastState.lastDate : input('date').value)));

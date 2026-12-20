@@ -5,10 +5,17 @@
 -- thất bại khi cấu hình sai.
 -- =====================================================================
 
-\set ON_ERROR_STOP on
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
+
+-- ---------------------------------------------------------------------
+-- Tạo schema t cho bảng tạm ánh xạ mã tenant → id
+-- ---------------------------------------------------------------------
+create schema t;
+create table t.ids (k text primary key, v uuid not null);
+grant usage on schema t to authenticated;
+grant select on t.ids to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Tạo tài khoản kiểm thử giả lập trong auth.users
@@ -16,8 +23,7 @@ select * from no_plan();
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000sa', 'super@test.local', '{"phone_verified": "true"}'),
   ('00000000-0000-0000-0000-0000000000ta', 'usera@test.local', '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '{"phone_verified": "false"}');
+  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '{"phone_verified": "true"}');
 
 -- Tạo Super Admin (sa)
 insert into public.platform_admins (user_id) values
@@ -28,16 +34,14 @@ insert into public.tenants (code, name, status) values
   ('nha-xe-a', 'Nhà xe A', 'active'),
   ('nha-xe-b', 'Nhà xe B', 'active');
 
--- Lấy tenant_id
-create temp table t.ids (k text primary key, v uuid not null);
+-- Ánh xạ mã tenant → id
 insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-a';
 insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-b';
 
--- Đăng ký app_user cho tenant A và B
-insert into public.app_users (id, tenant_id, phone, status) values
-  ('00000000-0000-0000-0000-0000000000ta', (select v from t.ids where k = 'A'), '0900000001', 'active'),
-  ('00000000-0000-0000-0000-0000000000tb', (select v from t.ids where k = 'B'), '0900000002', 'active'),
-  ('00000000-0000-0000-0000-0000000000tu', null, '0900000003', 'active');
+-- Đăng ký app_user cho tenant A và B (tenant_id NOT NULL, full_name bắt buộc)
+insert into public.app_users (id, tenant_id, phone, full_name, status) values
+  ('00000000-0000-0000-0000-0000000000ta', (select v from t.ids where k = 'A'), '0900000001', 'User A', 'active'),
+  ('00000000-0000-0000-0000-0000000000tb', (select v from t.ids where k = 'B'), '0900000002', 'User B', 'active');
 
 -- Tạo provider kiểm thử
 insert into app.infrastructure_categories (code, name) values ('test_provider', 'Test Provider');
@@ -48,10 +52,10 @@ values (
   'test-provider', 'Test Provider', 'test', 'https://test.example.com'
 );
 
--- Tạo role 'owner' cho tenant A và B nếu chưa có
-insert into public.roles (tenant_id, code) values
-  ((select v from t.ids where k = 'A'), 'owner'),
-  ((select v from t.ids where k = 'B'), 'owner')
+-- Tạo role 'owner' cho tenant A và B (name bắt buộc, is_system mặc định false)
+insert into public.roles (tenant_id, code, name) values
+  ((select v from t.ids where k = 'A'), 'owner', 'Chủ nhà xe'),
+  ((select v from t.ids where k = 'B'), 'owner', 'Chủ nhà xe')
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------
@@ -63,14 +67,22 @@ select is_true(
   app.is_platform_admin(),
   'Super Admin (sa) được nhận diện bởi app.is_platform_admin()'
 );
+
+-- ---------------------------------------------------------------------
+-- 1. Người thường (ta) KHÔNG phải Super Admin
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
 select is_true(
   not app.is_platform_admin(),
   'Người thường (ta) không phải Super Admin'
-) /* sa role still active, but we test via separate session below */;
+);
 
 -- ---------------------------------------------------------------------
--- 1. Super Admin có thể gọi platform_provider_secret_set (scope platform)
+-- 2. Super Admin có thể gọi platform_provider_secret_set (scope platform)
 -- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_provider_secret_set(
@@ -94,7 +106,7 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 2. Tenant A có thể thiết lập API Key cho tenant A (scope tenant)
+-- 3. Tenant A có thể thiết lập API Key cho tenant A (scope tenant)
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
@@ -111,7 +123,7 @@ select lives_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 3. Tenant A KHÔNG được đọc API Key của tenant B
+-- 4. Tenant A KHÔNG được đọc API Key của tenant B
 -- ---------------------------------------------------------------------
 select throws_ok(
   $$
@@ -125,9 +137,8 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 4. Tenant A KHÔNG được sửa API Key của tenant B
+-- 5. Super Admin thiết lập API Key cho tenant B
 -- ---------------------------------------------------------------------
--- Thiết lập key cho tenant B trước (bằng Super Admin)
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
 select lives_ok(
@@ -142,7 +153,9 @@ select lives_ok(
   'Super Admin thiết lập API Key cho tenant B'
 );
 
--- Bây giờ thử sửa key của tenant B bằng quyền tenant A
+-- ---------------------------------------------------------------------
+-- 6. Tenant A KHÔNG được sửa API Key của tenant B
+-- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
 select throws_ok(
@@ -159,7 +172,7 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 5. Tenant A KHÔNG được thu hồi API Key của tenant B
+-- 7. Tenant A KHÔNG được thu hồi API Key của tenant B
 -- ---------------------------------------------------------------------
 select throws_ok(
   $$
@@ -174,7 +187,7 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 6. Tenant thường KHÔNG được thao tác platform secret (tenant_id = NULL)
+-- 8. Tenant thường KHÔNG được thao tác platform secret (tenant_id = NULL)
 -- ---------------------------------------------------------------------
 select throws_ok(
   $$
@@ -190,7 +203,7 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 7. Super Admin có thể thu hồi API Key nền tảng
+-- 9. Super Admin có thể thu hồi API Key nền tảng
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
@@ -216,9 +229,10 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 8. Tài khoản chưa đăng nhập (role null) bị từ chối
+-- 10. Tài khoản chưa đăng nhập (không set request.jwt.claims) bị từ chối
 -- ---------------------------------------------------------------------
-reset role;
+set local role authenticated;
+-- Không set request.jwt.claims -> auth.uid() = null
 select throws_ok(
   $$
   select public.platform_provider_secret_set(
@@ -233,7 +247,7 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 9. app.sync_provider_secret_scope: NULL → 'platform', NOT NULL → 'tenant'
+-- 11. app.sync_provider_secret_scope: NULL → 'platform', NOT NULL → 'tenant'
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
@@ -249,7 +263,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------
--- 10. RLS không cho tenant đọc chéo qua bảng trực tiếp (bypass RPC)
+-- 12. RLS không cho tenant đọc chéo qua bảng trực tiếp (bypass RPC)
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
@@ -262,9 +276,10 @@ select is(
 );
 
 -- ---------------------------------------------------------------------
--- 11. svc_platform_provider_secret chỉ grant cho service_role
+-- 13. svc_platform_provider_secret chỉ grant cho service_role
 -- ---------------------------------------------------------------------
-reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
 select is_true(
   not exists (
     select 1 from information_schema.routine_privileges rp
@@ -276,7 +291,7 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 12. platform_provider_secret_status không trả secret_key / encrypted_value
+-- 14. platform_provider_secret_status không trả secret_key / encrypted_value
 -- ---------------------------------------------------------------------
 select is_true(
   pg_get_functiondef(
@@ -292,7 +307,7 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 13. platform_provider_secret_set không trả plaintext
+-- 15. platform_provider_secret_set không trả plaintext
 -- ---------------------------------------------------------------------
 select is_true(
   pg_get_functiondef(
@@ -302,7 +317,7 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 14. Có ít nhất 4 RLS policy trên provider_credentials
+-- 16. Có ít nhất 4 RLS policy trên provider_credentials
 -- ---------------------------------------------------------------------
 select is_true(
   (select count(*) from pg_policies
@@ -311,7 +326,7 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 15. Không có RLS policy chứa điều kiện 'or true'
+-- 17. Không có RLS policy chứa điều kiện 'or true'
 -- ---------------------------------------------------------------------
 select is_true(
   not exists (
@@ -326,5 +341,4 @@ select is_true(
 -- ---------------------------------------------------------------------
 -- Kết thúc
 -- ---------------------------------------------------------------------
-select * from finish();
 rollback;

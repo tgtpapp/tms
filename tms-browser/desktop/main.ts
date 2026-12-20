@@ -1,7 +1,8 @@
 // Tiến trình chính Electron: cửa sổ điều khiển, khay hệ thống, hộp thoại chấp thuận, giám sát agent.
 // Agent (Playwright + API localhost) chạy trong cùng tiến trình Node của Electron.
-import { app, BrowserWindow, Tray, Menu, dialog, ipcMain, nativeImage, shell, type MessageBoxOptions } from 'electron';
+import { app, BrowserWindow, Tray, Menu, dialog, ipcMain, nativeImage, shell, type MessageBoxOptions, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { startRuntime, type RuntimeHandle } from '../src/runtime';
 import { loadMachineConfig, saveMachineConfig, DEFAULT_TMS_ORIGIN, DEFAULT_PORT, type MachineConfig } from '../src/config';
@@ -143,6 +144,17 @@ async function restartAgent(): Promise<void> {
   await startAgent();
 }
 
+function isTrustedRendererUrl(url: string): boolean {
+  try {
+    const target = new URL(url);
+    const expected = new URL(pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href);
+    return target.protocol === 'file:' && target.host === expected.host &&
+      target.pathname === expected.pathname && target.search === expected.search;
+  } catch {
+    return false;
+  }
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1100,
@@ -160,17 +172,6 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
-  // Chỉ cho phép điều hướng trong đúng tệp renderer cục bộ. Preload có API điều khiển
-  // Local Agent nên không được để cửa sổ chính chuyển sang trang web bên ngoài.
-  const isTrustedRendererUrl = (url: string): boolean => {
-    try {
-      const target = new URL(url);
-      const current = new URL(win!.webContents.getURL());
-      return target.protocol === 'file:' && current.protocol === 'file:' && target.host === current.host && target.pathname === current.pathname && target.search === current.search;
-    } catch {
-      return false;
-    }
-  };
   win.webContents.on('will-navigate', (event, url) => {
     if (!isTrustedRendererUrl(url)) event.preventDefault();
   });
@@ -224,13 +225,20 @@ function showWindow(): void {
 }
 
 function registerIpc(): void {
+  const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
+    const frame = event.senderFrame;
+    if (!frame || frame !== event.sender.mainFrame || !isTrustedRendererUrl(frame.url)) {
+      throw new Error('Đã chặn lệnh IPC từ renderer không đáng tin cậy.');
+    }
+  };
   const requireRuntime = () => {
     if (!runtime) throw new Error('Local Agent chưa chạy. Kiểm tra cấu hình hoặc khởi động lại.');
     return runtime;
   };
-  ipcMain.handle('state:get', () => snapshotState());
+  ipcMain.handle('state:get', (event) => { assertTrustedSender(event); return snapshotState(); });
 
-  ipcMain.handle('config:save', async (_e, input: { tenantId: string; port?: number }) => {
+  ipcMain.handle('config:save', async (event, input: { tenantId: string; port?: number }) => {
+    assertTrustedSender(event);
     const current = loadMachineConfig(dataDir);
     const next: MachineConfig = {
       tenantId: String(input.tenantId ?? '').trim(),
@@ -244,9 +252,10 @@ function registerIpc(): void {
     return snapshotState();
   });
 
-  ipcMain.handle('vexere:open', async () => requireRuntime().agent.invokeLocal('open_vexere'));
-  ipcMain.handle('vexere:diagnose', async () => requireRuntime().agent.invokeLocal('diagnose'));
-  ipcMain.handle('vexere:read', async (_e, date: string) => {
+  ipcMain.handle('vexere:open', async (event) => { assertTrustedSender(event); return requireRuntime().agent.invokeLocal('open_vexere'); });
+  ipcMain.handle('vexere:diagnose', async (event) => { assertTrustedSender(event); return requireRuntime().agent.invokeLocal('diagnose'); });
+  ipcMain.handle('vexere:read', async (event, date: string) => {
+    assertTrustedSender(event);
     const r = await requireRuntime().agent.invokeLocal('read_calendar', { date });
     const snap = r.snapshot as { date: string; readAt: string; trips: unknown[] };
     setState({
@@ -257,16 +266,19 @@ function registerIpc(): void {
     });
     return { snapshot: snap, skipped: r.skipped };
   });
-  ipcMain.handle('sessions:revoke', () => {
+  ipcMain.handle('sessions:revoke', (event) => {
+    assertTrustedSender(event);
     requireRuntime().agent.sessions.revokeAll();
     requireRuntime().logger.log('sessions.revoked_by_user', {});
     return snapshotState();
   });
-  ipcMain.handle('agent:restart', async () => {
+  ipcMain.handle('agent:restart', async (event) => {
+    assertTrustedSender(event);
     await restartAgent();
     return snapshotState();
   });
-  ipcMain.handle('logs:export', async () => {
+  ipcMain.handle('logs:export', async (event) => {
+    assertTrustedSender(event);
     const src = path.join(dataDir, 'logs', 'tms-browser.log');
     const save = await dialog.showSaveDialog(win ?? ({} as BrowserWindow), {
       title: 'Xuất nhật ký chẩn đoán',
@@ -278,8 +290,9 @@ function registerIpc(): void {
     else fs.writeFileSync(save.filePath, '');
     return { ok: true, path: save.filePath };
   });
-  ipcMain.handle('logs:open-folder', () => shell.openPath(path.join(dataDir, 'logs')));
-  ipcMain.handle('autostart:set', (_e, enabled: boolean) => {
+  ipcMain.handle('logs:open-folder', (event) => { assertTrustedSender(event); return shell.openPath(path.join(dataDir, 'logs')); });
+  ipcMain.handle('autostart:set', (event, enabled: boolean) => {
+    assertTrustedSender(event);
     app.setLoginItemSettings({ openAtLogin: Boolean(enabled), args: ['--hidden'] });
     return snapshotState();
   });

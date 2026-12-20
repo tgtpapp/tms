@@ -117,7 +117,7 @@ Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
 - Client chỉ gọi `http://127.0.0.1:47821` (hàm `normalizeAgentUrl` từ chối mọi địa chỉ khác). Token phiên chỉ giữ trong bộ nhớ, không lưu localStorage, không gửi `credentials`.
 - CSP `connect-src` trong `web/vite.config.ts` chỉ thêm đúng origin loopback này; không tắt CSP, không tắt cơ chế bảo vệ trình duyệt.
 - `upgrade-insecure-requests` không nâng cấp `http://127.0.0.1` (đã kiểm chứng trong Chromium).
-- Cấu hình: `VITE_TMS_BROWSER=0` để tắt nút; `VITE_TMS_BROWSER_AGENT_URL` chỉ nhận `http://127.0.0.1:<cổng>`.
+- Cấu hình: `VITE_TMS_BROWSER=0` để tắt nút; `VITE_TMS_BROWSER_AGENT_URL` chỉ nhận `http://127.0.0.1:<cổng>` hợp lệ. CSP production lấy đúng origin loopback từ biến này (chỉ IP 127.0.0.1 và cổng 1024–65535); cổng lưu trong TMS Browser trên máy phải trùng với cổng đã dùng khi build/deploy TMS Web. Mặc định là `47821`.
 - Giai đoạn 1 chỉ đọc: màn hình không ghi lịch TMS.
 
 **Origin TMS được phép** trên máy (`allowedOrigins`) mặc định là `https://thinhphat.pages.dev`, **chưa xác nhận** là địa chỉ production. Khi thử trên môi trường khác, phải thêm origin đó vào cấu hình máy; không thêm origin lạ.

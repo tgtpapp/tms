@@ -300,8 +300,8 @@ export class VexereAdapter {
         );
       }
       const hasRows = rowTexts.length > 0;
-      const tableMutationObserved = mutationWatchArmed && scheduleTable
-        ? (await scheduleTable.getAttribute('data-tms-refresh-seen')) === 'true'
+      const tableMutationObserved = mutationWatchArmed
+        ? (await page.locator('html').getAttribute('data-tms-refresh-seen')) === 'true'
         : false;
       if (baselineSignature !== undefined && (signature !== baselineSignature || sawLoading || tableMutationObserved)) refreshObserved = true;
       if (!loading && refreshObserved && (hasRows || explicitEmpty) && signature === previousSignature) {
@@ -369,24 +369,33 @@ export class VexereAdapter {
     const table = await this.findScheduleTable(page);
     if (!table) return false;
     await table.evaluate((element) => {
-      const node = element as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
-      node.__tmsRefreshObserver?.disconnect();
-      node.setAttribute('data-tms-refresh-seen', 'false');
-      const observer = new MutationObserver(() => node.setAttribute('data-tms-refresh-seen', 'true'));
-      observer.observe(node, { childList: true, subtree: true, characterData: true });
-      node.__tmsRefreshObserver = observer;
+      const root = document.documentElement as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
+      root.__tmsRefreshObserver?.disconnect();
+      root.setAttribute('data-tms-refresh-seen', 'false');
+      // Quan sát body thay vì chính table: VeXeRe có thể thay toàn bộ node table khi đổi ngày.
+      // Chỉ đánh dấu khi node cũ/bên trong nó (hoặc wrapper chứa nó) thực sự bị thay đổi.
+      const observer = new MutationObserver((records) => {
+        const changed = records.some((record) => {
+          if (record.target === element || element.contains(record.target)) return true;
+          if (record.type !== 'childList') return false;
+          return Array.from(record.removedNodes).some((node) =>
+            node === element || (node instanceof Element && node.contains(element)),
+          );
+        });
+        if (changed) root.setAttribute('data-tms-refresh-seen', 'true');
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      root.__tmsRefreshObserver = observer;
     });
     return true;
   }
 
   private async disarmTableMutationWatch(page: Page): Promise<void> {
-    await page.locator('table').evaluateAll((tables) => {
-      for (const element of tables) {
-        const node = element as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
-        node.__tmsRefreshObserver?.disconnect();
-        delete node.__tmsRefreshObserver;
-        node.removeAttribute('data-tms-refresh-seen');
-      }
+    await page.evaluate(() => {
+      const root = document.documentElement as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
+      root.__tmsRefreshObserver?.disconnect();
+      delete root.__tmsRefreshObserver;
+      root.removeAttribute('data-tms-refresh-seen');
     });
   }
 

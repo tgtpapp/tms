@@ -146,6 +146,21 @@ test('liveSetupProblems: bắt đúng lỗi "Cannot set voice" và lỗi trộn 
   assert.ok(liveSetupProblems(snakeOnly).length > 0);
 });
 
+test('nguồn: đúng bộ ba wire của ephemeral token (v1beta/auth_tokens + bidiGenerateContentSetup + Constrained)', async () => {
+  const fs = await import('node:fs');
+  const token = fs.readFileSync('../supabase/functions/gemini-live-token/index.ts', 'utf8');
+  assert.ok(token.includes('/v1beta/auth_tokens'), 'ephemeral token chỉ dùng được ở v1beta');
+  assert.ok(token.includes('bidiGenerateContentSetup: setup'),
+    'REST nhận đúng trường bidiGenerateContentSetup (liveConnectConstraints chỉ là tên tùy chọn của SDK)');
+  assert.equal(token.includes('liveConnectConstraints'), false,
+    'gửi liveConnectConstraints lên REST sẽ bị 400 — không phải tên trường của API');
+  assert.ok(token.includes('liveSetupProblems(setup)'), 'phải soi cấu trúc setup trước khi gửi Google');
+  const hook = fs.readFileSync('../web/src/hooks/useGeminiLive.ts', 'utf8');
+  assert.ok(hook.includes('BidiGenerateContentConstrained'), 'token chỉ dùng được với endpoint …Constrained');
+  assert.ok(hook.includes('?access_token='), 'token truyền qua access_token khi mở WebSocket');
+  assert.ok(hook.includes("binaryType = 'arraybuffer'"), 'Gemini gửi khung nhị phân — phải đọc dạng ArrayBuffer');
+});
+
 test('nguồn ai_live.ts: voiceConfig chỉ được dựng ở đúng một chỗ', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync('../supabase/functions/_shared/ai_live.ts', 'utf8');

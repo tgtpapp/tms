@@ -71,3 +71,14 @@ button.primary:hover:not(:disabled) { background:#0a4f94; color:#fff; }
 .guide-step.complete .step-action { border-color:rgba(187,247,208,.7); }
 .guide-step > div { min-width:0; }
 @media (max-width:560px) { .guide-step { padding:10px; } .step-action { max-width:100%; } }
+
+/* VeXeRe account/session status */
+.account-state { display:grid; grid-template-columns:10px 1fr; gap:3px 9px; align-items:center; padding:12px 14px; margin:10px 0 14px; border:1px solid #dbe5ef; border-radius:10px; background:#f8fafc; }
+.account-state .state-dot { grid-row:span 2; width:9px; height:9px; border-radius:50%; background:#94a3b8; }
+.account-state strong { font-size:13px; }
+.account-state small { color:var(--muted); line-height:1.45; }
+.account-state.ok { border-color:#bbf7d0; background:#f0fdf4; }
+.account-state.ok .state-dot { background:#16a34a; }
+.account-state.warn { border-color:#fed7aa; background:#fff7ed; }
+.account-state.warn .state-dot { background:#ea580c; }
+@media (max-width:560px) { .row { align-items:stretch; } .row button { flex:1 1 42%; } }

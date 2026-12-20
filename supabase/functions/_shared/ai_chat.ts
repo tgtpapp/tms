@@ -39,6 +39,12 @@ export interface ChatResult {
   reply: string;
   model: AiModelChoice;
   provider: string;
+  /** Model đã cấu hình trước khi chạy; chỉ dùng để đối chiếu telemetry. */
+  configuredModel?: string;
+  /** Số lần chuyển model thực tế trong allowlist tenant. */
+  fallbackAttempts?: number;
+  /** Mã nguyên nhân an toàn, không chứa thông tin nhạy cảm từ provider. */
+  fallbackReason?: string | null;
   usage?: AiUsage;
 }
 
@@ -332,6 +338,8 @@ export async function runAiChat(
   const t0 = Date.now();
 
   for (const p0 of providers) {
+    let tenantFallbackAttempts = 0;
+    let tenantFallbackReason: string | null = null;
     // Tenant fallback chỉ dùng allowlist do quản trị viên lưu trong cấu hình tenant.
     // Không gọi geminiModels() ở tenant mode vì discovery không chứng minh được model miễn phí/được duyệt.
     const tenantAllowlist = env.tenantKeyOnly
@@ -363,7 +371,13 @@ export async function runAiChat(
           const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
           const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
           if (!reply) throw new Error('AI trả về nội dung trống');
-          return { reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}`, usage: raw.usage };
+          return {
+            reply, model: 'gemini', provider: p.name ?? `${p.type}:${p.model}`,
+            configuredModel: p0.model,
+            fallbackAttempts: tenantFallbackAttempts,
+            fallbackReason: tenantFallbackReason,
+            usage: raw.usage,
+          };
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
@@ -384,7 +398,11 @@ export async function runAiChat(
                 const raw = await callProvider({ ...p0, model: m, name: `gemini:${m}` }, system, history, input.message, timeoutMs, fetchFn);
                 const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
                 if (!reply) throw new Error('AI trả về nội dung trống');
-                return { reply, model: 'gemini', provider: `gemini:${m}`, usage: raw.usage };
+                return {
+                  reply, model: 'gemini', provider: `gemini:${m}`,
+                  configuredModel: p0.model, fallbackAttempts: 1,
+                  fallbackReason: 'provider_error_404', usage: raw.usage,
+                };
               } catch (e2) {
                 const r2 = e2 instanceof Error ? e2.message : String(e2);
                 errs.push(`gemini:${m}: ${r2.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);

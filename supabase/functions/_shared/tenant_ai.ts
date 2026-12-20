@@ -42,7 +42,10 @@ export async function resolveTenantGeminiSecret(
         typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value.trim())
       ).map((value) => value.trim()))]
     : [];
-  if (Array.isArray(row.allowed_models) && allowedModels.length > 0 && !allowedModels.includes(model)) {
+  // Nếu RPC đã trả allowlist (kể cả mảng rỗng hoặc toàn phần tử không hợp lệ),
+  // model chính bắt buộc phải nằm trong danh sách. Chỉ tương thích legacy khi cột
+  // allowed_models hoàn toàn chưa được RPC trả về (undefined/null).
+  if (Array.isArray(row.allowed_models) && !allowedModels.includes(model)) {
     throw new ReaderError(503, 'Model Gemini đang chọn không nằm trong danh sách model được quản trị viên cho phép.');
   }
   return { apiKey, model, allowedModels };

@@ -140,9 +140,9 @@ export class VexereAdapter {
   }
 
   // Chọn ngày và xác minh bằng trạng thái giao diện thực tế.
-  async selectDate(page: Page, target: YMD): Promise<void> {
+  async selectDate(page: Page, target: YMD): Promise<boolean> {
     const current = await this.readDisplayedDate(page);
-    if (current && formatIsoDate(current) === formatIsoDate(target)) return;
+    if (current && formatIsoDate(current) === formatIsoDate(target)) return false;
 
     const input = await this.firstVisible(page, DATE_INPUT_CANDIDATES);
     if (!input) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND);
@@ -159,7 +159,7 @@ export class VexereAdapter {
       if (formatIsoDate(after) !== formatIsoDate(target)) {
         throw new AgentError(ERROR_CODES.VEXERE_DATE_MISMATCH, `Ô ngày hiển thị ${formatViDate(after)}, yêu cầu ${formatViDate(target)}.`);
       }
-      return;
+      return true;
     }
 
     await input.loc.click();
@@ -196,6 +196,7 @@ export class VexereAdapter {
     if (formatIsoDate(after) !== formatIsoDate(target)) {
       throw new AgentError(ERROR_CODES.VEXERE_DATE_MISMATCH, `Giao diện hiển thị ${formatViDate(after)}, yêu cầu ${formatViDate(target)}.`);
     }
+    return true;
   }
 
   async ensureAllRoutes(page: Page): Promise<boolean> {
@@ -254,11 +255,21 @@ export class VexereAdapter {
     return null;
   }
 
+  private async readTableSignature(page: Page): Promise<string | null> {
+    const table = await this.findScheduleTable(page);
+    if (!table) return null;
+    const rows = await table.locator('tbody tr').allInnerTexts();
+    return rows.map((row) => row.replace(/\\s+/g, ' ').trim()).join('\\u001f');
+  }
+
   // Chờ bảng hiển thị và nội dung các dòng ổn định, không chỉ so sánh số dòng.
-  async waitForStableTable(page: Page): Promise<void> {
+  // Nếu vừa đổi ngày, phải thấy bảng thay đổi hoặc thấy chu kỳ loading; nếu không, không đọc lại bảng cũ.
+  async waitForStableTable(page: Page, baselineSignature?: string | null): Promise<void> {
     const deadline = Date.now() + this.opts.dataTimeoutMs;
     let previousSignature: string | null = null;
     let stableHits = 0;
+    let refreshObserved = baselineSignature === undefined;
+    let sawLoading = false;
     while (Date.now() < deadline) {
       const loading = await page.locator(LOADING).evaluateAll((elements) =>
         elements.some((element) => {
@@ -266,6 +277,7 @@ export class VexereAdapter {
           return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
         }),
       );
+      if (loading) sawLoading = true;
       const scheduleTable = await this.findScheduleTable(page);
       const table = scheduleTable ?? page.locator('table:visible:has(thead)').first();
       if (!(await table.isVisible().catch(() => false))) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
@@ -283,7 +295,8 @@ export class VexereAdapter {
         );
       }
       const hasRows = rowTexts.length > 0;
-      if (!loading && (hasRows || explicitEmpty) && signature === previousSignature) {
+      if (baselineSignature !== undefined && (signature !== baselineSignature || sawLoading)) refreshObserved = true;
+      if (!loading && refreshObserved && (hasRows || explicitEmpty) && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;
       } else {
@@ -354,9 +367,12 @@ export class VexereAdapter {
       page = hostPage;
     }
     await this.assertLoggedIn(page);
+    const initialDate = await this.readDisplayedDate(page);
+    const dateAlreadySelected = Boolean(initialDate && formatIsoDate(initialDate) === formatIsoDate(target));
+    const baselineSignature = dateAlreadySelected ? undefined : await this.readTableSignature(page);
     await this.selectDate(page, target);
     const allRoutes = await this.ensureAllRoutes(page);
-    await this.waitForStableTable(page);
+    await this.waitForStableTable(page, baselineSignature);
     await this.assertNoAdditionalPages(page);
     // Kiểm tra lại ngày sau khi bảng tải xong: tránh trả dữ liệu cũ gắn ngày mới.
     const confirm = await this.readDisplayedDate(page);

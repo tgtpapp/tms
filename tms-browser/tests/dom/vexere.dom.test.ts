@@ -33,6 +33,7 @@ interface MockOpts {
   routeSelected?: string;
   headers?: string[];
   emptyWithoutMarker?: boolean;
+  deferRefreshMs?: number;
 }
 
 const ROWS_1219 = [
@@ -45,7 +46,7 @@ function mockHtml(o: MockOpts): string {
   const headers = o.headers ?? DEFAULT_HEADERS;
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
-const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker })};
+const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0 })};
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
 const mlabel = document.getElementById('mlabel');
@@ -78,7 +79,8 @@ function choose(value) {
   cal.hidden = true;
   const parts = value.split('-').map(Number);
   pick.value = OPTS.wrongEcho ? iso(parts[0], parts[1], Math.max(1, parts[2] - 1)) : value;
-  loadRows(value);
+  if (OPTS.deferRefreshMs > 0) setTimeout(() => loadRows(value), OPTS.deferRefreshMs);
+  else loadRows(value);
 }
 function loadRows(value) {
   rowsEl.innerHTML = '';
@@ -314,6 +316,19 @@ test('giao diện hiển thị ngày khác sau khi chọn thì dừng, không tr
   const { ctx, adapter } = await newContext(true);
   try {
     assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'VEXERE_DATE_MISMATCH');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('đợi bảng thực sự làm mới sau khi đổi ngày, không đọc lại các dòng của ngày cũ', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { deferRefreshMs: 2_500 };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.date, '2026-12-19');
+    assert.equal(snapshot.trips.length, 3);
+    assert.equal(snapshot.trips[0]!.tripCode, 'VX-1001');
   } finally {
     await ctx.close();
   }

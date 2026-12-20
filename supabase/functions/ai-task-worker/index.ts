@@ -244,8 +244,9 @@ Deno.serve(async (req) => {
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
+      allowedGeminiModels: secret.allowedModels,
       tenantKeyOnly: true,
-      allowModelFallback: false,
+      allowModelFallback: secret.allowedModels.includes(secret.model),
       timeoutMs: 45_000,
     };
     const execStartedAt = Date.now();

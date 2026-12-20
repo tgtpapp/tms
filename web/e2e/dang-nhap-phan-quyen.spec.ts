@@ -65,24 +65,40 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // 2. Super Admin tạo nhà xe Thịnh Phát + Chủ nhà xe
-  await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới' })).toBeVisible();
-  await expect(page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)')).toHaveValue('thinh-phat');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe Thịnh Phát');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ Thịnh Phát');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0901000001');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chu123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (1)' })).toBeVisible();
+  // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
+  // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
+  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
+  await expect(tenantTab).toBeVisible();
+  await tenantTab.click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
-  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới)
-  await page.getByLabel('Mã nhà xe (chữ thường, số, gạch ngang)').fill('nha-xe-b');
-  await page.getByLabel('Tên nhà xe').fill('Nhà xe B');
-  await page.getByLabel('Họ tên chủ nhà xe').fill('Chủ nhà xe B');
-  await page.getByLabel('Số điện thoại chủ nhà xe').fill('0903000003');
-  await page.getByLabel('Mật khẩu ban đầu').fill('chub123');
-  await page.getByRole('button', { name: 'Tạo nhà xe' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhà xe (2)' })).toBeVisible();
+  async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
+    await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới', exact: true })).toBeVisible();
+    await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);
+    await page.getByLabel('Tên nhà xe', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Tạo nhà xe', exact: true }).click();
+
+    const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
+    await expect(tenant).toBeVisible();
+    await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    // Form tạo chủ được render cạnh danh sách, không nằm lồng trong <li> nhà xe.
+    const ownerForm = page.locator('.super-admin-content form.form').last();
+    await expect(ownerForm.getByRole('heading', { name: 'Tạo Chủ nhà xe', exact: true })).toBeVisible();
+    await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
+    await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
+    await ownerForm.getByLabel('Mật khẩu ban đầu', { exact: true }).fill(password);
+    await ownerForm.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
+    await expect(tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true })).toHaveCount(0);
+  }
+
+  // Tạo nhà xe Thịnh Phát và Chủ nhà xe.
+  await createPlatformTenant('thinh-phat', 'Nhà xe Thịnh Phát', 'Chủ Thịnh Phát', '0901000001', 'chu123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(1);
+
+  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
+  await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
+  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
@@ -163,6 +179,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   }
   // The third task depends directly on the root, not on its sibling.
   await collabDrafts.nth(2).locator('select[multiple]').selectOption('task_1');
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { const tasks = JSON.parse(value).data?.tasks; return tasks?.length === 3 && tasks[2]?.depends_on?.[0] === 'task_1' ? 3 : 0; } catch { return 0; }
+  })).toBe(3);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
   // Real authenticated React draft: explicit reload is only a test, not an update-triggered reload.
   await page.reload();
@@ -172,6 +193,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(restoredBuilder.locator('textarea').first()).toHaveValue('E2E_COLLAB_GOAL: xác minh luồng ba Agent theo DAG.');
   await expect(restoredBuilder.locator('.tms-ai-collab-draft')).toHaveCount(3);
   await expect(restoredBuilder.locator('.tms-ai-collab-draft').nth(2).locator('select[multiple]')).toHaveValues(['task_1']);
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':collaboration:new'))?.[1];
+    if (!value) return 0;
+    try { return JSON.parse(value).data?.tasks?.length ?? 0; } catch { return 0; }
+  })).toBe(3);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tmsSilentUpdate?: { safe(): boolean } }).__tmsSilentUpdate?.safe())).toBe(false);
   await restoredBuilder.getByRole('button', { name: 'Tạo quy trình', exact: true }).click();
   const collabTasks = page.locator('.tms-ai-collab-task-list .tms-ai-collab-task');
@@ -190,8 +216,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Explicit discard must survive a reload; it must not delete existing server runs.
   await expect(collabDrafts).toHaveCount(1);
   await collabBuilder.locator('textarea').first().fill('E2E_DISCARD_COLLAB: nháp chỉ để kiểm tra bỏ.');
-  page.once('dialog', (dialog) => void dialog.accept());
   await collabBuilder.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  // confirmInApp dùng modal HTML của ứng dụng, không phát sinh native browser dialog.
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(collabBuilder.locator('textarea').first()).toHaveValue('');
   await page.reload();
   await mo(page, 'AI Command Center');
@@ -226,6 +253,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await kbEditor.locator('input[type=file]').setInputFiles({ name: 'quy-trinh.txt', mimeType: 'text/plain', buffer: Buffer.from('Xếp xe theo sức chứa và tuyến. Không xếp lái quá 10 giờ trong 24 giờ.') });
   await expect(kbEditor.getByLabel('Nội dung tài liệu')).toHaveValue(/Xếp xe theo sức chứa/, { timeout: 30000 });
   await expect(kbEditor.getByRole('button', { name: /quy-trinh\.txt/ })).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => {
+    const value = Object.entries(localStorage).find(([key]) => key.endsWith(':knowledge:new'))?.[1];
+    if (!value) return false;
+    try { const draft = JSON.parse(value).data; return draft?.title === 'Quy trình xếp xe E2E' && draft?.content?.includes('Xếp xe theo sức chứa') && draft?.files?.length === 1; } catch { return false; }
+  })).toBe(true);
   await page.reload();
   await mo(page, 'AI Command Center');
   await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
@@ -238,8 +270,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(kbEditor).not.toBeVisible({ timeout: 30000 });
   const kbDoc = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).first();
   await expect(kbDoc).toContainText('Phiên bản 1');
-  page.once('dialog', (dialog) => void dialog.accept());
   await kbDoc.getByRole('button', { name: 'Xuất bản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(kbDoc).toContainText('Đang hiệu lực');
   await page.getByLabel('Tra cứu tri thức').fill('xep xe');
   await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
@@ -251,8 +283,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(kbVersion).not.toBeVisible();
   const kbV2 = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E phiên bản 2' });
   await expect(kbV2).toContainText('Phiên bản 2');
-  page.once('dialog', (dialog) => void dialog.accept());
   await kbV2.getByRole('button', { name: 'Xuất bản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(kbV2).toContainText('Đang hiệu lực');
   await expect(page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).filter({ hasText: 'Phiên bản 1' })).toContainText('Đã lưu trữ');
   await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();
@@ -268,13 +300,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(discardKb).toBeHidden();
   await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();
   await expect(editKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('Quy trình xếp xe E2E phiên bản 2 (nháp local)');
-  page.once('dialog', (dialog) => void dialog.accept());
   await editKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(editKb).toBeHidden();
   await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
   await expect(discardKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_DISCARD_KB: nháp kiểm tra');
-  page.once('dialog', (dialog) => void dialog.accept());
   await discardKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(discardKb).toBeHidden();
   await page.reload();
   await mo(page, 'AI Command Center');
@@ -461,6 +493,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
+  // e) AI Studio: tab xuất hiện; nhà xe chưa kết nối khóa Gemini riêng → lịch sử trống, không có ảnh giả.
+  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
+  await expect(page.getByText('Chưa có lần tạo nào.')).toBeVisible();
   await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
@@ -1153,22 +1189,32 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thêm giờ chạy' }).click();
   await page.getByRole('button', { name: 'Lưu lịch chạy' }).click();
   await expect(page.getByText('Đã lưu lịch chạy: 1 giờ, tạo 8 chuyến')).toBeVisible();
-  // Chạm vào thẻ chuyến → popup thao tác nhanh → bung bộ chọn xe ngay trong chính popup
-  await page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' }).click();
-  await page.getByRole('button', { name: 'Xếp xe 23:55 Hố Nai – Vũng Tàu' }).click();
-  await expect(page.locator('.trip-pop')).toHaveCount(1); // không mở thêm popup xếp xe chồng lên
+  // Trạng thái khóa luôn hiện trên thẻ ở cùng hàng với giờ chạy và số ghế.
+  const tripCard = page.getByRole('button', { name: 'Thao tác chuyến 23:55 Hố Nai – Vũng Tàu' });
+  const lockIcon = tripCard.locator('.dh-lock-state');
+  await expect(lockIcon).toBeVisible();
+  await expect(lockIcon).toHaveAttribute('aria-label', 'Chưa khóa sửa');
+  // Chạm vào thẻ chuyến → popup thao tác; bộ chọn xếp xe đã nằm sẵn ngay trong popup.
+  await tripCard.click();
+  await expect(page.locator('.trip-pop')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.modal-back')).toHaveCount(1);
+  await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
+  await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
+  await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
   await page.getByRole('button', { name: 'Xe', exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
-  await page.getByRole('dialog', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
-  for (const { width, height } of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 390, height: 500 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
     await page.setViewportSize({ width, height });
     const box = await page.locator('.trip-pop').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
-        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns };
+        columns: getComputedStyle(document.querySelector('.trip-detail-layout')!).gridTemplateColumns,
+        formColumns: getComputedStyle(document.querySelector('.trip-assign-grid')!).gridTemplateColumns };
     });
     expect(box.left, `Popup tràn trái ở ${width}px`).toBeGreaterThanOrEqual(12);
     expect(box.right, `Popup tràn phải ở ${width}px`).toBeLessThanOrEqual(width - 12);
@@ -1176,6 +1222,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     expect(box.bottom, `Popup tràn dưới ở ${height}px`).toBeLessThanOrEqual(height);
     expect(box.height, `Popup vượt 85dvh ở ${height}px`).toBeLessThanOrEqual(height * .85 + 2);
     if (width >= 1024) expect(box.columns.trim().split(/\s+/)).toHaveLength(2);
+    expect(box.formColumns.trim().split(/\s+/)).toHaveLength(width >= 640 ? 2 : 1);
     const scrollRoot = page.locator(width >= 1024 ? '.trip-assign-panel' : '.modal-body');
     await scrollRoot.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const actions = await page.locator('.trip-assign-actions').evaluate((el) => {
@@ -1188,19 +1235,43 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await expect(page.getByRole('button', { name: 'Hủy thay đổi' })).toBeVisible();
   }
   if (viewportBeforeResize) await page.setViewportSize(viewportBeforeResize);
-  await page.getByRole('button', { name: 'Lái xe 1', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Chọn tài xế' }).locator('[role=option]:not([disabled])').nth(1).click(); // dòng đầu "Chưa xếp" → chọn người đầu còn chọn được
-  await expect(page.getByRole('button', { name: 'Lái xe 1', exact: true })).not.toContainText('Chưa xếp');
+  await page.getByRole('button', { name: 'Lái xe', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Chọn lái xe' }).getByRole('option', { name: 'Nguyễn Văn Tài', exact: true }).click();
+  await expect(page.locator('.multi-chips[aria-label="Lái xe đã chọn"]')).toContainText('Nguyễn Văn Tài');
   await expect(page.getByText('Khả dụng')).toHaveCount(0); // mọi danh sách chọn không còn chữ "Khả dụng"
-  await page.getByRole('button', { name: 'Lưu xếp xe' }).click();
+  const assignmentCalls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/rest/v1/rpc/')) assignmentCalls.push(path);
+  });
+  const assignmentResponsePromise = page.waitForResponse((response) =>
+    response.url().includes('/rpc/assign_trip_multi') && response.request().method() === 'POST', { timeout: 30_000 });
+  // Hai click đồng bộ trong cùng một lượt event: khóa ref phải chặn RPC trùng.
+  await page.getByRole('button', { name: 'Lưu xếp xe' }).evaluate((element) => {
+    (element as HTMLButtonElement).click();
+    (element as HTMLButtonElement).click();
+  });
+  let assignmentResponse;
+  try {
+    assignmentResponse = await assignmentResponsePromise;
+  } catch (error) {
+    const buttonDisabled = await page.getByRole('button', { name: 'Lưu xếp xe' }).isDisabled().catch(() => null);
+    const modalText = await page.locator('.trip-pop').innerText().catch(() => '<đã đóng>');
+    throw new Error(`${String(error)}; RPC đã gọi: ${assignmentCalls.join(', ') || '<không có>'}; nút bị khóa: ${buttonDisabled}; popup: ${modalText}`);
+  }
+  expect(assignmentCalls.filter((path) => path.endsWith('/assign_trip_multi'))).toHaveLength(1);
+  const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
+  expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
+  expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);
   await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
   await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
   await page.getByRole('button', { name: 'Vẫn lưu' }).click();
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
-  await expect(page.locator('.trip-current-assignment')).toContainText('Xe 51B-123.45');
-  await expect(page.locator('.trip-current-assignment')).toContainText('Lái:');
-  await expect(page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ })).toHaveClass(/\bok\b/);   // ô 23:55 cập nhật ngay (scope .rc-grid: popup đang mở có các nút cùng đuôi tên)
-  await page.locator('.trip-pop').getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  await expect(page.locator('.trip-pop')).toHaveCount(0); // xếp thành công thì popup tự đóng
+  const assignedTrip = page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ });
+  await expect(assignedTrip).toHaveClass(/\bok\b/);
+  await expect(assignedTrip.locator('.rc-pl')).toHaveAttribute('title', '51B-123.45');
+  await expect(assignedTrip.locator('.rc-dr')).toContainText('Nguyễn Văn Tài');
   // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
@@ -1658,6 +1729,16 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
   await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
   await pickerB.getByRole('button', { name: 'Đóng' }).click();
+  // 8c. AI Studio cách ly theo nhà xe: nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống,
+  // và tuyệt đối không thấy (hay tự dựng) ảnh nào của nhà xe A.
+  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
+  await expect(page.locator('.ai-studio .as-pill')).toContainText('Chưa kết nối Gemini', { timeout: 15000 });
+  await page.getByLabel(/Mô tả bằng tiếng Việt/).fill('nền quảng cáo tông xanh');
+  await page.getByRole('button', { name: 'Tạo ảnh với Nano Banana' }).click();
+  await expect(page.locator('.ai-studio .as-note.error')).toContainText('Nhà xe chưa kết nối Gemini API Key riêng', { timeout: 30000 });
+  await expect(page.getByText('Chưa có lần tạo nào.')).toBeVisible();
+  await expect(page.locator('.as-item')).toHaveCount(0);
 
   // 9. Máy nhớ mã nhà xe: đăng xuất ra vẫn hiện sẵn mã nha-xe-b
   await mo(page, 'Tài khoản của tôi');
@@ -2546,11 +2627,17 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
           const r = f.getBoundingClientRect();
           const save = [...document.querySelectorAll<HTMLElement>('.ux-page .btn')].find((b) => /Khôi phục mặc định/.test(b.textContent ?? ''));
           const sr = save?.getBoundingClientRect();
+          const probe = document.createElement('div');
+          probe.style.cssText = 'position:absolute;visibility:hidden;box-shadow:var(--shadow)';
+          document.body.appendChild(probe);
+          const expectedShadow = getComputedStyle(probe).boxShadow;
+          probe.remove();
           return {
             right: Math.round(window.innerWidth - r.right),
             bottom: Math.round(window.innerHeight - r.bottom),
             radius: getComputedStyle(f).borderRadius,
             shadow: getComputedStyle(f).boxShadow,
+            expectedShadow,
             overlapsSave: sr ? (r.left < sr.right && r.right > sr.left && r.top < sr.bottom && r.bottom > sr.top) : false,
           };
         })(),
@@ -2562,11 +2649,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(desk.cols, `1440px phải 4 cột, đang ${desk.cols}`).toBe(4);
   expect(desk.docW, 'Desktop tràn ngang').toBeLessThanOrEqual(1441);
 
-  // Nút Hỏi AI: pill, bóng 0 4px 12px, cách mép, không che nút Khôi phục
+  // Nút Hỏi AI: pill, bóng nhẹ theo token giao diện, cách mép, không che nút Khôi phục
   expect(desk.fab, 'Không thấy nút Hỏi AI').not.toBeNull();
   if (desk.fab) {
     expect(desk.fab.radius).toBe('999px');
-    expect(desk.fab.shadow).toContain('rgba(0, 0, 0, 0.15)');
+    expect(desk.fab.shadow, 'Nút AI phải dùng bóng nhẹ của theme hiện tại').toBe(desk.fab.expectedShadow);
+    expect(desk.fab.shadow).not.toBe('none');
     expect(desk.fab.right, 'Nút AI sát mép phải').toBeGreaterThanOrEqual(12);
     expect(desk.fab.bottom, 'Nút AI sát mép dưới').toBeGreaterThanOrEqual(12);
     expect(desk.fab.overlapsSave, 'Nút AI che nút Khôi phục mặc định').toBe(false);
@@ -2695,14 +2783,14 @@ test('@ai-desktop AI Command Center: Collaboration, Knowledge, Operations, Intel
   await tenantDraft.getByRole('button', { name: 'Đóng', exact: true }).last().click();
   await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  // Máy còn nhớ mã 'nha-xe-b' từ lần đăng nhập trước → ô "Mã nhà xe" đã hiện sẵn
-  // (nút chuyển chế độ thành "Quay lại đăng nhập mặc định"), chỉ cần nhập mã Thịnh Phát.
+  // Login remembers tenant B; the other-tenant form is already open after logout.
+  await expect(page.getByLabel('Mã nhà xe', { exact: true })).toHaveValue('nha-xe-b');
   await page.getByLabel('Mã nhà xe', { exact: true }).fill('thinh-phat');
   await login(page, '0901000001', 'chu123');
   await mo(page, 'AI Command Center');
   await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
   await expect(tenantDraft.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_TENANT_DRAFT: chỉ chủ nhà xe A');
-  page.once('dialog', (dialog) => void dialog.accept());
   await tenantDraft.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(tenantDraft).toBeHidden();
 });

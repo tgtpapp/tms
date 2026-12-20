@@ -432,7 +432,7 @@ jobs:
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
-      - name: Tắt Cloudflare tự đưa lên khi có thay đổi (từ nay chỉ đưa lên qua bước này)
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
         if: steps.cf.outputs.ok == 'true'
         run: |
           python3 - <<'PY'
@@ -444,13 +444,13 @@ jobs:
                                            headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
               return json.load(urllib.request.urlopen(req))
           src = (call('GET')['result'].get('source') or {})
-          cfg = src.get('config') or {}
           if not src:
-              print('Project không nối GitHub: không cần tắt'); raise SystemExit
-          if cfg.get('production_deployments_enabled') is False and cfg.get('preview_deployment_setting') == 'none':
-              print('Đã tắt từ trước'); raise SystemExit
-          cfg.update({'production_deployments_enabled': False, 'preview_deployment_setting': 'none'})
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
           r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
           c = (r.get('result') or {}).get('source', {}).get('config', {})
-          print('Tự đưa lên bản chính:', c.get('production_deployments_enabled'), '· bản xem trước:', c.get('preview_deployment_setting'))
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
           PY

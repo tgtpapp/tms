@@ -72,6 +72,16 @@ function render(s: any): void {
   } else {
     err.hidden = true;
   }
+  const configured = Boolean(s.config?.tenantId);
+  const agentReady = s.status === 'running';
+  const readDone = Boolean(s.lastDate);
+  const step = (cardId: string, statusId: string, done: boolean, text: string) => {
+    $(cardId).classList.toggle('complete', done);
+    $(statusId).textContent = text;
+  };
+  step('guideStep1', 'step1Status', configured, configured ? 'Đã lưu cấu hình nhà xe' : 'Cần nhập mã nhà xe');
+  step('guideStep2', 'step2Status', agentReady, agentReady ? 'Agent sẵn sàng · mở VeXeRe để đăng nhập' : 'Chờ Agent khởi động');
+  step('guideStep3', 'step3Status', readDone, readDone ? 'Đã xác minh ngày ' + s.lastDate.split('-').reverse().join('/') : 'Chưa đọc lịch');
   if (s.config) {
     if (document.activeElement !== input('tenantId')) input('tenantId').value = s.config.tenantId;
     input('port').value = String(s.config.port);

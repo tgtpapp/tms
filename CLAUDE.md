@@ -125,7 +125,8 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - **An toàn Production:** việc deploy code giao diện/logic thông thường không đồng nghĩa được phép tự ý thay đổi dữ liệu. Không tự ý chạy migration Production, sửa/xóa dữ liệu nghiệp vụ, migration ledger, secrets, quyền/RLS, cấu hình bảo mật hoặc cấu hình hạ tầng có rủi ro. Với thay đổi phá hủy dữ liệu, bảo mật/phân quyền diện rộng, có thể gây gián đoạn nghiêm trọng hoặc không thể hoàn tác, phải dừng và xin chủ đầu tư chấp thuận rõ ràng trước khi thực hiện.
 - Nếu deploy Production bị chặn, báo chính xác job/step và nguyên nhân; xử lý blocker tối thiểu trong phạm vi được giao. Không bịa URL, không giả định deploy thành công, không bắt chủ đầu tư kiểm tra đi kiểm tra lại một bản cũ.
 - Báo cáo ngắn gọn: thay đổi gì, commit SHA, trạng thái deploy Production và việc cần chủ đầu tư kiểm tra. Hạn chế cập nhật tiến độ lặp lại; chỉ báo khi có kết quả hữu ích hoặc blocker thực sự.
-- **Ngoại lệ PR #414 – Super Admin portal:** tiếp tục trên PR/branch hiện có `feat/super-admin-standalone-portal`; không tạo PR/branch khác. Không merge hoặc deploy Production, không sửa migration ledger/schema/data/secrets hay cấu hình Production nếu chưa có chấp thuận rõ ràng của chủ đầu tư.
+- **PR #414 – Super Admin portal:** đây là ghi chú phạm vi của nhiệm vụ riêng, không phải quy tắc chặn triển khai toàn ứng dụng. Không tạo PR/branch trùng cho cùng nhiệm vụ; mọi sửa đổi thông thường vẫn theo quy trình trực tiếp trên `main`. Migration phá hủy dữ liệu, thay đổi schema/quyền/secrets hoặc cấu hình Production rủi ro vẫn phải có chấp thuận rõ ràng của chủ đầu tư.
+- **Ưu tiên quy tắc triển khai:** mục 10 này là nguồn chỉ dẫn hiện hành. Các tài liệu cũ yêu cầu chờ PR #320, bắt buộc Preview, chỉ cho phép `workflow_dispatch`/`deploy_production=true`, hoặc cấm push/deploy `main` không còn là cổng chặn triển khai ứng dụng.
 
 ## 11. Vòng sửa lỗi – kiểm tra trực tiếp trên ứng dụng thật (bắt buộc)
 

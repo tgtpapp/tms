@@ -219,7 +219,11 @@ begin
     select t.id,
            coalesce(p.allowed_models, array[]::text[]),
            c.model,
-           (c.tenant_id is not null)
+           exists (
+             select 1 from public.tenant_ai_connections cx
+             join vault.decrypted_secrets sx on sx.id = cx.secret_id
+             where cx.tenant_id = t.id
+           )
       from public.tenants t
       left join public.tenant_gemini_model_policies p on p.tenant_id = t.id
       left join public.tenant_ai_connections c on c.tenant_id = t.id

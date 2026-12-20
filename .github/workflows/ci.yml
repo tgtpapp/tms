@@ -98,6 +98,10 @@ jobs:
       - name: Kiểm thử hồi quy ngày VeXeRe
         if: steps.chg.outputs.extension == 'true'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
+      - name: Kiểm thử và build extension khi có thay đổi
+        if: steps.chg.outputs.extension == 'true'
+        working-directory: web
+        run: npm run test:extension:vexere && npm run build:ext
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         if: steps.chg.outputs.sb == 'true'
         run: |
@@ -107,11 +111,13 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v
       - uses: actions/setup-node@v4
+        if: steps.chg.outputs.web == 'true' || steps.chg.outputs.extension == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package.json
       - name: Cài thư viện
+        if: steps.chg.outputs.web == 'true' || steps.chg.outputs.extension == 'true'
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
@@ -374,7 +380,7 @@ jobs:
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
     needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test.outputs.web == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}

@@ -202,7 +202,12 @@ export class VexereAdapter {
     let prev = -1;
     let stableHits = 0;
     while (Date.now() < deadline) {
-      const loading = (await page.locator(LOADING).count()) > 0;
+      const loading = await page.locator(LOADING).evaluateAll((elements) =>
+        elements.some((element) => {
+          const style = window.getComputedStyle(element);
+          return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+        }),
+      );
       const rows = await page.locator(TABLE_ROWS).count();
       if (!loading && rows === prev) {
         stableHits += 1;

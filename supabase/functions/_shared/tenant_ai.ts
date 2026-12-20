@@ -8,6 +8,31 @@ export interface TenantGeminiSecret {
 
 type SecretRpcResult = { data: unknown; error?: unknown };
 type SecretLoader = (tenantId: string) => Promise<SecretRpcResult>;
+type ApprovedModelsLoader = (provider: string, capability: string) => Promise<SecretRpcResult>;
+
+/** Load server-managed, explicitly free-approved models. Missing registry/migration fails closed. */
+export async function loadApprovedFreeModels(
+  serviceKey: string,
+  provider: string,
+  capability: string,
+  load: ApprovedModelsLoader,
+): Promise<string[]> {
+  if (!serviceKey.trim()) return [];
+  try {
+    const result = await load(provider, capability);
+    if (result.error) return [];
+    const rows = Array.isArray(result.data) ? result.data : [];
+    return [
+      ...new Set(
+        rows.filter((model): model is string =>
+          typeof model === 'string' && model.length <= 100
+        ),
+      ),
+    ];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Resolve the authenticated tenant's Gemini secret.

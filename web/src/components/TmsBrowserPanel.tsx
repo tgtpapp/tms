@@ -57,10 +57,24 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
   };
 
   const checkConnection = () => run(async () => {
-    const h = await agentRef.current.health();
+    const client = agentRef.current;
+    const h = await client.health();
     setVersion(h.version);
-    setLink(agentRef.current.isPaired ? 'ready' : 'not_connected');
-    setNotice('Đã thấy TMS Browser trên máy này.' + (agentRef.current.isPaired ? '' : ' Bấm "Kết nối" để ghép nối.'));
+    if (!client.isPaired) {
+      setLink('not_connected');
+      setNotice('Đã thấy TMS Browser trên máy này. Bấm "Kết nối" để ghép nối.');
+      return;
+    }
+    // Health chỉ chứng minh Agent còn chạy; status có xác thực mới chứng minh token vẫn còn hiệu lực
+    // sau khi ứng dụng Desktop khởi động lại hoặc thu hồi toàn bộ phiên.
+    try {
+      await client.command('status');
+      setLink('ready');
+      setNotice('TMS Browser đang chạy và phiên ghép nối vẫn còn hiệu lực.');
+    } catch (error) {
+      setLink('not_connected');
+      throw error;
+    }
   });
 
   const connect = () => run(async () => {

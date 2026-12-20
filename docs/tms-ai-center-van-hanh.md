@@ -202,7 +202,14 @@ mở lại đúng lúc hết backoff. Không có cơ chế nào tự tạo nhi�
 
 ## 12. Kiểm thử hồi quy
 
-- `cd web && npm run check` — icons, typecheck, unit (343 test), build, extension, zip.
-- `deno test supabase/tests/unit/` — lõi AI: fallback quota/404/5xx, telemetry an toàn, allowlist registry ∩ chính sách nhà xe, cách ly khóa tenant, usage/token.
+- `cd web && npm run check` — icons, typecheck, unit (**347 test**), build, extension, zip.
+- `deno test supabase/tests/unit/` (**164 test**) — lõi AI: fallback quota/404/5xx, telemetry an toàn, allowlist
+  registry ∩ chính sách nhà xe, cách ly khóa tenant, usage/token, **cổng model miễn phí cho đọc giấy tờ /
+  soạn văn bản / fanpage** (registry rỗng ⇒ giữ cấu hình cũ; có registry ⇒ không tự khám phá model khác).
+- `web/tests/unit/aiPermissionCodesSync.test.ts` — chống lệch mã quyền: mọi `ai.*` mà giao diện dùng phải có
+  trong migration (mã gõ sai ⇒ nút khóa vĩnh viễn mà typecheck không bắt được).
 - CI PR: pgTAP (toàn bộ migration từ đầu, phân quyền, cách ly tenant), deno test Edge, Playwright E2E
   (đăng nhập/phân quyền, hợp tác DAG đầu-cuối với Worker thật trên Supabase local, Silent Update).
+- pgTAP mới của đợt rà soát sâu: `105` registry miễn phí (ghi/đọc quyền), `107` chính sách model nhà xe
+  không làm gián đoạn AI (từ chối gỡ model đang dùng, tự chuyển + audit khi model bị thu hồi),
+  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày.

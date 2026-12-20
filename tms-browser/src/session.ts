@@ -86,14 +86,19 @@ export class ConsentGate {
     if (this.pending) throw new AgentError(ERROR_CODES.CONSENT_BUSY);
     const timeoutMs = this.opts.timeoutMs ?? 60_000;
     const ask = Promise.resolve().then(() => this.provider({ origin, tenantId })).catch(() => false);
+    // Khóa pending gắn với hộp thoại thật, không gắn với timeout của HTTP request.
+    // Hết 60 giây thì request bị từ chối, nhưng vẫn chặn hộp thoại thứ hai cho tới khi hộp cũ được đóng.
+    this.pending = ask.finally(() => {
+      this.pending = null;
+    });
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), timeoutMs);
     });
-    this.pending = Promise.race([ask, timeout]).finally(() => {
+    try {
+      return await Promise.race([this.pending, timeout]);
+    } finally {
       clearTimeout(timer);
-      this.pending = null;
-    });
-    return this.pending;
+    }
   }
 }

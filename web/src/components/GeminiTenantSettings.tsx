@@ -44,9 +44,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
     if (error) { setErr(error.message); return; }
     const next = (data ?? { connected: false }) as ConnectionStatus;
     setStatus(next);
-    const approved = Array.isArray(next.allowed_models)
-      ? [...new Set(next.allowed_models.filter((value): value is string => typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value)))]
-      : [];
+    const approved = Array.isArray(next.allowed_models) ? [...new Set(next.allowed_models.filter((value): value is string => typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value)))] : [];
     setAllowedModels(approved);
     if (next.model && approved.includes(next.model)) setModel(next.model);
     else setModel(approved[0] ?? '');

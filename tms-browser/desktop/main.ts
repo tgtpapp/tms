@@ -50,11 +50,21 @@ function setState(patch: Partial<UiState>): void {
   win?.webContents.send('state:changed', snapshotState());
 }
 
+function safeLoadMachineConfig(): { config: MachineConfig | null; invalid: boolean } {
+  try {
+    return { config: loadMachineConfig(dataDir), invalid: false };
+  } catch {
+    return { config: null, invalid: true };
+  }
+}
+
 function snapshotState(): Record<string, unknown> {
-  const cfg = loadMachineConfig(dataDir);
+  const loaded = safeLoadMachineConfig();
+  const cfg = loaded.config;
   return {
     ...state,
     config: cfg ? { tenantId: cfg.tenantId, allowedOrigins: cfg.allowedOrigins, port: cfg.port } : null,
+    configInvalid: loaded.invalid,
     defaultOrigin: DEFAULT_TMS_ORIGIN,
     defaultPort: DEFAULT_PORT,
     activeSessions: runtime?.agent.sessions.activeCount() ?? 0,
@@ -95,7 +105,12 @@ async function startAgent(): Promise<void> {
     clearTimeout(restartTimer);
     restartTimer = null;
   }
-  const cfg = loadMachineConfig(dataDir);
+  const loaded = safeLoadMachineConfig();
+  const cfg = loaded.config;
+  if (loaded.invalid) {
+    setState({ status: 'error', message: 'Không đọc được tệp cấu hình TMS Browser.', action: 'Kiểm tra quyền truy cập hoặc nhập lại mã nhà xe và lưu cấu hình để tạo cấu hình hợp lệ.' });
+    return;
+  }
   if (!cfg) {
     setState({ status: 'needs_setup', message: 'Chưa cấu hình nhà xe.', action: 'Nhập mã nhà xe và lưu cấu hình.' });
     return;
@@ -239,7 +254,8 @@ function registerIpc(): void {
 
   ipcMain.handle('config:save', async (event, input: { tenantId: string; port?: number }) => {
     assertTrustedSender(event);
-    const current = loadMachineConfig(dataDir);
+    // Cho phép ghi đè cấu hình hỏng bằng cấu hình mới đã được validate.
+    const current = safeLoadMachineConfig().config;
     const next: MachineConfig = {
       tenantId: String(input.tenantId ?? '').trim(),
       allowedOrigins: current?.allowedOrigins ?? [DEFAULT_TMS_ORIGIN],

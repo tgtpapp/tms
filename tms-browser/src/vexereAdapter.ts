@@ -259,7 +259,7 @@ export class VexereAdapter {
     const table = await this.findScheduleTable(page);
     if (!table) return null;
     const rows = await table.locator('tbody tr').allInnerTexts();
-    return rows.map((row) => row.replace(/\\s+/g, ' ').trim()).join('\\u001f');
+    return rows.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
   }
 
   // Chờ bảng hiển thị và nội dung các dòng ổn định, không chỉ so sánh số dòng.

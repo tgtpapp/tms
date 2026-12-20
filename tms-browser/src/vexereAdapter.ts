@@ -269,7 +269,7 @@ export class VexereAdapter {
 
   // Chờ bảng hiển thị và nội dung các dòng ổn định, không chỉ so sánh số dòng.
   // Nếu vừa đổi ngày, phải thấy bảng thay đổi hoặc thấy chu kỳ loading; nếu không, không đọc lại bảng cũ.
-  async waitForStableTable(page: Page, baselineSignature?: string | null): Promise<void> {
+  async waitForStableTable(page: Page, baselineSignature?: string | null, mutationWatchArmed = false): Promise<void> {
     const deadline = Date.now() + this.opts.dataTimeoutMs;
     let previousSignature: string | null = null;
     let stableHits = 0;
@@ -300,7 +300,10 @@ export class VexereAdapter {
         );
       }
       const hasRows = rowTexts.length > 0;
-      if (baselineSignature !== undefined && (signature !== baselineSignature || sawLoading)) refreshObserved = true;
+      const tableMutationObserved = mutationWatchArmed && scheduleTable
+        ? (await scheduleTable.getAttribute('data-tms-refresh-seen')) === 'true'
+        : false;
+      if (baselineSignature !== undefined && (signature !== baselineSignature || sawLoading || tableMutationObserved)) refreshObserved = true;
       if (!loading && refreshObserved && (hasRows || explicitEmpty) && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;
@@ -360,6 +363,33 @@ export class VexereAdapter {
   }
 
   // Luồng đọc đầy đủ: mở trang → kiểm tra phiên → chọn ngày → xác minh → chờ dữ liệu → đọc → kiểm tra.
+  // Theo dõi thay đổi DOM của bảng trước khi đổi ngày. Cần thiết khi hai ngày đều rỗng
+  // hoặc có nội dung giống hệt nhau: so sánh chữ ký đơn thuần không chứng minh được lần tải mới.
+  private async armTableMutationWatch(page: Page): Promise<boolean> {
+    const table = await this.findScheduleTable(page);
+    if (!table) return false;
+    await table.evaluate((element) => {
+      const node = element as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
+      node.__tmsRefreshObserver?.disconnect();
+      node.setAttribute('data-tms-refresh-seen', 'false');
+      const observer = new MutationObserver(() => node.setAttribute('data-tms-refresh-seen', 'true'));
+      observer.observe(node, { childList: true, subtree: true, characterData: true });
+      node.__tmsRefreshObserver = observer;
+    });
+    return true;
+  }
+
+  private async disarmTableMutationWatch(page: Page): Promise<void> {
+    await page.locator('table').evaluateAll((tables) => {
+      for (const element of tables) {
+        const node = element as HTMLElement & { __tmsRefreshObserver?: MutationObserver };
+        node.__tmsRefreshObserver?.disconnect();
+        delete node.__tmsRefreshObserver;
+        node.removeAttribute('data-tms-refresh-seen');
+      }
+    });
+  }
+
   async readCalendar(tenantId: string, target: YMD): Promise<ReadResult> {
     if (tenantId !== this.tenantId) throw new AgentError(ERROR_CODES.VEXERE_NOT_OPEN, 'Không tìm thấy phiên của nhà xe này.');
     let page = this.findPage();
@@ -375,9 +405,14 @@ export class VexereAdapter {
     const initialDate = await this.readDisplayedDate(page);
     const dateAlreadySelected = Boolean(initialDate && formatIsoDate(initialDate) === formatIsoDate(target));
     const baselineSignature = dateAlreadySelected ? undefined : await this.readTableSignature(page);
+    const mutationWatchArmed = dateAlreadySelected ? false : await this.armTableMutationWatch(page);
     await this.selectDate(page, target);
     const allRoutes = await this.ensureAllRoutes(page);
-    await this.waitForStableTable(page, baselineSignature);
+    try {
+      await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
+    } finally {
+      if (mutationWatchArmed) await this.disarmTableMutationWatch(page);
+    }
     await this.assertNoAdditionalPages(page);
     // Kiểm tra lại ngày sau khi bảng tải xong: tránh trả dữ liệu cũ gắn ngày mới.
     const confirm = await this.readDisplayedDate(page);

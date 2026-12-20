@@ -20,10 +20,10 @@ grant select on t.ids to authenticated;
 -- ---------------------------------------------------------------------
 -- Tạo tài khoản kiểm thử giả lập trong auth.users
 -- ---------------------------------------------------------------------
-insert into auth.users (id, email, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-0000000000sa', 'super@test.local', '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000ta', 'usera@test.local', '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '{"phone_verified": "true"}');
+insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000sa', 'super@test.local', null, null, '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-0000000000ta', 'usera@test.local', '0900000001', now(), '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '0900000002', now(), '{"phone_verified": "true"}');
 
 -- Tạo Super Admin (sa)
 insert into public.platform_admins (user_id) values
@@ -370,20 +370,20 @@ select lives_ok(
 );
 
 -- ---------------------------------------------------------------------
--- 20. OTP: claim_owner với OTP đúng nhưng sai tài khoản (user khác dùng OTP của user A)
+-- 20. OTP: claim_owner với OTP của User A nhưng phiên đăng nhập là User B (chéo tenant)
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tb","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_claim_owner(
-    '0900000002',
+    '0900000001',
     '123456',
-    (select v from t.ids where k = 'B')
+    (select v from t.ids where k = 'A')
   )
   $$,
   '42501', null,
-  'Truyền OTP nhưng đăng nhập bằng tài khoản khác: bị từ chối'
+  'User B cố dùng OTP của User A: số điện thoại không khớp với phiên đang đăng nhập, bị từ chối'
 );
 
 -- ---------------------------------------------------------------------
@@ -391,7 +391,7 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- Tạo user chưa xác minh số điện thoại
 insert into auth.users (id, email, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '{"phone_verified": "false"}');
+  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '0900000003', null, '{"phone_verified": "false"}');
 insert into public.app_users (id, tenant_id, phone, full_name, status) values
   ('00000000-0000-0000-0000-0000000000tu', null, '0900000003', 'User X', 'active');
 

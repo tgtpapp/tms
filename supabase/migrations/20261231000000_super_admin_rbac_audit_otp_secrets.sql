@@ -71,8 +71,8 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
-  v_user_phone text;
-  v_phone_verified boolean;
+  v_auth_phone text;
+  v_phone_confirmed boolean;
   v_is_platform_admin boolean;
   v_existing_owner boolean;
   v_user_tenant_id uuid;
@@ -91,28 +91,23 @@ begin
     raise exception 'Super Admin không được nhận quyền Chủ nhà xe' using errcode = '42501';
   end if;
 
-  -- 3. Lấy thông tin người dùng từ public.app_users (không tin frontend gửi)
-  select u.phone, u.tenant_id
-    into v_user_phone, v_user_tenant_id
-    from public.app_users u
-    where u.id = v_user_id;
-
-  if v_user_phone is null then
-    raise exception 'Tài khoản chưa có số điện thoại' using errcode = '42501';
-  end if;
-
-  -- 4. Số điện thoại do frontend gửi phải khớp với tài khoản đang đăng nhập
-  if p_phone is null or trim(p_phone) <> v_user_phone then
-    raise exception 'Số điện thoại không khớp với tài khoản đang đăng nhập' using errcode = '42501';
-  end if;
-
-  -- 5. Kiểm tra trạng thái xác minh số điện thoại trong Supabase Auth (user_metadata)
-  select au.raw_user_meta_data->>'phone_verified' = 'true'
-    into v_phone_verified
+  -- 3. Lấy số điện thoại và trạng thái xác minh từ auth.users (không tin frontend gửi)
+  select au.phone, au.phone_confirmed_at is not null
+    into v_auth_phone, v_phone_confirmed
     from auth.users au
     where au.id = v_user_id;
 
-  if not v_phone_verified then
+  if v_auth_phone is null then
+    raise exception 'Tài khoản chưa có số điện thoại trong Supabase Auth' using errcode = '42501';
+  end if;
+
+  -- 4. Số điện thoại do frontend gửi phải khớp với auth.users.phone của session
+  if p_phone is null or trim(p_phone) <> v_auth_phone then
+    raise exception 'Số điện thoại không khớp với tài khoản đang đăng nhập' using errcode = '42501';
+  end if;
+
+  -- 5. Kiểm tra trạng thái xác minh số điện thoại trong Supabase Auth (phone_confirmed_at)
+  if not v_phone_confirmed then
     raise exception 'Số điện thoại chưa được xác minh trong Supabase Auth' using errcode = '42501';
   end if;
 
@@ -141,7 +136,7 @@ begin
     into v_otp_row
     from public.platform_owner_claim_otp
     where user_id = v_user_id
-      and phone = v_user_phone
+      and phone = v_auth_phone
       and tenant_id = p_tenant_id
       and verified = false
     order by created_at desc
@@ -213,7 +208,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
-  v_user_phone text;
+  v_auth_phone text;
   v_is_platform_admin boolean;
 begin
   if v_user_id is null then
@@ -226,8 +221,8 @@ begin
     raise exception 'Super Admin không được tạo OTP claim Chủ nhà xe' using errcode = '42501';
   end if;
 
-  select u.phone into v_user_phone from public.app_users u where u.id = v_user_id;
-  if v_user_phone is null or trim(p_phone) <> v_user_phone then
+  select au.phone into v_auth_phone from auth.users au where au.id = v_user_id;
+  if v_auth_phone is null or trim(p_phone) <> v_auth_phone then
     raise exception 'Số điện thoại không khớp với tài khoản đang đăng nhập' using errcode = '42501';
   end if;
 
@@ -239,7 +234,7 @@ begin
   insert into public.platform_owner_claim_otp (
     user_id, phone, otp_hash, otp_expires_at, attempts, max_attempts, verified, tenant_id
   ) values (
-    v_user_id, v_user_phone, p_otp_hash,
+    v_user_id, v_auth_phone, p_otp_hash,
     now() + (p_expires_in_seconds || ' seconds')::interval,
     0, 5, false, p_tenant_id
   );

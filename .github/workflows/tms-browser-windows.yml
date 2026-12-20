@@ -4,6 +4,12 @@ name: TMS Browser – Windows build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'arena/439e3e97-tms'
+    paths:
+      - 'tms-browser/**'
+      - '.github/workflows/tms-browser-windows.yml'
   pull_request:
     paths:
       - 'tms-browser/**'

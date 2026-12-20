@@ -676,7 +676,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                               onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
-                          <svg className="dh-lock-state" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img" title={t.departed_at && !t.edit_unlocked_at ? 'Đang khóa sửa' : 'Có thể chỉnh sửa'}>
+                          <svg className={`dh-lock-state ${t.departed_at && !t.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img">
                             {t.departed_at && !t.edit_unlocked_at
                               ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
                               : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}

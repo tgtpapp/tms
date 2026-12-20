@@ -465,7 +465,7 @@ export async function runAiChat(
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
     terminalStatus ?? 502,
-    `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
+    `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}; ${errs.join(' · ')}`,
     {
       provider: 'gemini',
       configuredModel: providers[0]?.model ?? 'unknown',

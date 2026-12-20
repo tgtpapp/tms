@@ -136,7 +136,7 @@ export function SuperAdminTenants() {
     setBusy(true);
     try {
       await createTenantOwner({ tenantId, phone: ownerForm.phone, fullName: ownerForm.name, password: ownerForm.password });
-      toast('ok', `Đã tạo Chủ nhà xe`);
+      toast('ok', 'Đã tạo tài khoản Chủ nhà xe chờ xác minh. Người dùng đăng nhập bằng số điện thoại, mã nhà xe và mật khẩu ban đầu; sau đó xác minh SMS để nhận quyền Chủ nhà xe.');
       setOwnerForm({ name: '', phone: '', password: '' });
       setOwnerOpen(null);
       await load();
@@ -215,7 +215,8 @@ export function SuperAdminTenants() {
               <div>
                 <b>{t.name}</b> <span className="muted">· {t.code}</span>
                 <span className={`badge ${t.status}`}>{badge(t.status)}</span>
-                {!t.has_owner && <span className="muted small">· Chưa có Chủ nhà xe</span>}
+                {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
+                {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
               </div>
               <div className="actions" style={{ gap: 6 }}>
                 <button
@@ -225,7 +226,7 @@ export function SuperAdminTenants() {
                 >
                   {t.status === 'active' ? 'Tạm ngưng' : 'Kích hoạt'}
                 </button>
-                {!t.has_owner && (
+                {!t.has_owner && !t.owner_pending && (
                   <button className="btn small link" onClick={() => setOwnerOpen(t.id)}>
                     Tạo Chủ nhà xe
                   </button>
@@ -296,8 +297,9 @@ export function SuperAdminTenants() {
               <input value={ownerForm.name} onChange={setOwnerField('name')} required />
             </label>
             <label>
-              Số điện thoại
-              <input value={ownerForm.phone} onChange={setOwnerField('phone')} inputMode="tel" required />
+              Số điện thoại liên hệ nhà xe
+              <input value={ownerForm.phone} onChange={setOwnerField('phone')} inputMode="tel" autoComplete="tel" required />
+              <span className="muted small">Số này phải trùng số liên hệ nhà xe và sẽ được xác minh bằng SMS trước khi cấp quyền Chủ.</span>
             </label>
             <label>
               Mật khẩu ban đầu

@@ -32,6 +32,7 @@ interface MockOpts {
   nextPageDisabled?: boolean;
   routeSelected?: string;
   headers?: string[];
+  emptyWithoutMarker?: boolean;
 }
 
 const ROWS_1219 = [
@@ -44,7 +45,7 @@ function mockHtml(o: MockOpts): string {
   const headers = o.headers ?? DEFAULT_HEADERS;
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
-const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho })};
+const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker })};
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
 const mlabel = document.getElementById('mlabel');
@@ -89,9 +90,18 @@ function loadRows(value) {
 }
 function renderRows(value) {
   rowsEl.innerHTML = '';
-  for (const cells of (DATA[value] || [])) {
+  const data = DATA[value] || [];
+  for (const cells of data) {
     const tr = document.createElement('tr');
     for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
+    rowsEl.appendChild(tr);
+  }
+  if (data.length === 0 && !OPTS.emptyWithoutMarker) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.textContent = 'Không có dữ liệu';
+    tr.appendChild(td);
     rowsEl.appendChild(tr);
   }
 }
@@ -383,6 +393,16 @@ test('nhà xe khác không dùng được phiên của nhà xe này', { skip: SK
   try {
     const other = '22222222-2222-4222-8222-222222222222';
     assert.equal(await codeOf(adapter.readCalendar(other, parseIsoDate('2026-12-19'))), 'VEXERE_NOT_OPEN');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('bảng trống không có thông báo rỗng rõ ràng thì không được coi là lịch 0 chuyến đã tải xong', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { rows: { '2026-12-19': [] }, emptyWithoutMarker: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'VEXERE_DATA_NOT_LOADED');
   } finally {
     await ctx.close();
   }

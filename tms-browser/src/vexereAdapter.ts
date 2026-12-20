@@ -206,7 +206,9 @@ export class VexereAdapter {
 
   async ensureAllRoutes(page: Page): Promise<boolean> {
     const filter = page.getByRole('combobox', { name: /tuyến/i }).first();
-    if ((await filter.count()) === 0) return false;
+    if ((await filter.count()) === 0) {
+      throw new AgentError(ERROR_CODES.SNAPSHOT_INCOMPLETE, 'Không tìm thấy bộ lọc tuyến; không thể xác nhận lịch đang hiển thị tất cả tuyến.');
+    }
 
     const selectedText = async (): Promise<string> => filter.evaluate((element) => {
       if (element instanceof HTMLSelectElement) {
@@ -238,15 +240,22 @@ export class VexereAdapter {
           selected = true;
           break;
         }
-        if (!selected) return false;
+        if (!selected) {
+          throw new AgentError(ERROR_CODES.SNAPSHOT_INCOMPLETE, 'Bộ lọc tuyến không có lựa chọn Tất cả tuyến.');
+        }
       } else {
         await filter.click();
         const option = page.getByRole('option', { name: ALL_ROUTES_OPTION }).first();
-        if ((await option.count()) === 0) return false;
+        if ((await option.count()) === 0) {
+          throw new AgentError(ERROR_CODES.SNAPSHOT_INCOMPLETE, 'Không tìm thấy lựa chọn Tất cả tuyến trong bộ lọc.');
+        }
         await option.click();
       }
       await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
-      return ALL_ROUTES_OPTION.test(await selectedText());
+      if (!ALL_ROUTES_OPTION.test(await selectedText())) {
+        throw new AgentError(ERROR_CODES.SNAPSHOT_INCOMPLETE, 'Không xác minh được bộ lọc Tất cả tuyến sau khi chọn.');
+      }
+      return true;
     } finally {
       if (mutationWatchArmed) await this.disarmTableMutationWatch(page).catch(() => undefined);
     }

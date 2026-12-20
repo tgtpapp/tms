@@ -59,6 +59,7 @@ export class LocalAgent {
   private browser: BrowserHandle | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private server: Server | null = null;
+  private stopping = false;
   private readonly log: (event: string, data?: unknown) => void;
 
   constructor(private readonly deps: AgentDeps) {
@@ -160,6 +161,7 @@ export class LocalAgent {
 
   // Mọi thao tác trình duyệt đi qua một hàng đợi: không chồng hai thao tác lên cùng tab VeXeRe.
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.stopping) return Promise.reject(new AgentError(ERROR_CODES.BROWSER_NOT_READY, 'TMS Browser đang tắt; hãy mở lại ứng dụng.'));
     const run = this.queue.then(fn);
     this.queue = run.catch(() => undefined);
     return run;
@@ -252,13 +254,20 @@ export class LocalAgent {
   }
 
   async stop(): Promise<void> {
+    // Cấm lệnh mới trước khi đóng HTTP server; đợi thao tác đang chạy xong để
+    // không bỏ sót Chromium vừa được tạo trong lúc app đang thoát.
+    this.stopping = true;
     this.sessions.revokeAll();
+    const server = this.server;
+    this.server = null;
     await new Promise<void>((resolve) => {
-      if (!this.server) return resolve();
-      this.server.close(() => resolve());
+      if (!server) return resolve();
+      server.close(() => resolve());
     });
-    if (this.browser) await this.browser.close().catch(() => undefined);
+    await this.queue;
+    const browser = this.browser;
     this.browser = null;
+    if (browser) await browser.close().catch(() => undefined);
   }
 }
 

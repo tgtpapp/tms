@@ -9,7 +9,7 @@ Cập nhật ứng dụng âm thầm ở nền, không làm gián đoạn thao t
 
 ## 2. Quy tắc bắt buộc
 
-1. Không tự động tải lại trang, đóng phiên hoặc điều hướng người dùng chỉ vì có phiên bản mới. Khi worker mới đã tải đủ ở nền, phải hiện thông báo không chặn công việc để người dùng biết có phiên bản mới.
+1. Không tự động tải lại trang, đóng phiên, điều hướng hoặc hiển thị thông báo phiên bản mới. Người dùng tiếp tục làm việc bình thường; bản mới được chuẩn bị âm thầm ở nền.
 2. Không kích hoạt Service Worker mới theo cách chiếm quyền điều khiển hoặc làm thay đổi trang đang chạy giữa chừng.
 3. Không làm mất dữ liệu biểu mẫu, nội dung soạn thảo, bộ lọc, lựa chọn, trạng thái màn hình hoặc thao tác chưa hoàn tất.
 4. Tải và chuẩn bị tài nguyên phiên bản mới ở nền; phiên bản đang chạy tiếp tục phục vụ người dùng bình thường.
@@ -71,7 +71,7 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 - Chuyển màn hình/đổi tab/quay lại ứng dụng: không tự ý reload khi còn công việc chưa hoàn tất.
 - Khi bản mới đã tải đủ: thông báo hướng dẫn người dùng đóng tất cả tab TMS đang mở rồi mở lại; không có nút reload tức thời.
 - Mất mạng hoặc cài đặt phiên bản mới thất bại: phiên bản hiện tại vẫn hoạt động.
-- Khi bản mới tải đủ ở nền, thông báo “Có phiên bản mới” xuất hiện cả khi người dùng đang bận; “Để sau” chỉ ẩn thông báo trong tab hiện tại.
+- Khi bản mới tải đủ ở nền, người dùng không nhận thông báo “Có phiên bản mới”; cập nhật tiếp tục âm thầm và không làm gián đoạn phiên hiện tại.
 - Đóng/mở lại ứng dụng sau sự cố: bản nháp chưa lưu được khôi phục theo thiết kế.
 - Kiểm tra trên điện thoại và máy tính, cả chế độ cài PWA và trình duyệt.
 - Không có cập nhật nào âm thầm sửa dữ liệu nghiệp vụ hoặc nâng quyền người dùng.
@@ -89,7 +89,7 @@ Nếu không thể xác minh một điều kiện, **không chuyển phiên bả
 
 ### 8.1. Cơ chế đã có trong mã nguồn (đã xác minh bằng đọc code)
 
-`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; `UpdateAvailableNotice` hiển thị thông báo không chặn khi worker mới xác nhận đã tải đủ. Không có nút reload tức thời. `sw.js` không gọi `skipWaiting()` hoặc `clients.claim()`; worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. “Để sau” chỉ ẩn thông báo trong tab hiện tại.
+`main.tsx` kiểm tra bản mới định kỳ (10 phút) và khi app quay lại foreground; không hiển thị thông báo phiên bản mới. Service Worker vẫn tải/cài bản mới ở nền và chờ vòng đời an toàn, không reload tức thời. `sw.js` không gọi `skipWaiting()` hoặc `clients.claim()`; worker mới chỉ activate theo vòng đời chuẩn sau khi tất cả client còn dùng worker cũ đã đóng. Không có thao tác “Để sau” vì không còn thông báo phiên bản.
 
 **Bổ sung lần này (hoàn thiện các lỗ hổng còn lại; các bất biến SW1–SW3/M1–M7 giữ nguyên):**
 

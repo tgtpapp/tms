@@ -251,8 +251,9 @@ export class VexereAdapter {
           return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
         }),
       );
-      const table = await this.findScheduleTable(page);
-      if (!table) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+      const scheduleTable = await this.findScheduleTable(page);
+      const table = scheduleTable ?? page.locator('table:visible:has(thead)').first();
+      if (!(await table.isVisible().catch(() => false))) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
       const rowTexts = await table.locator('tbody tr').allInnerTexts();
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       if (!loading && tableVisible && signature === previousSignature) {
@@ -268,8 +269,11 @@ export class VexereAdapter {
   }
 
   async readTable(page: Page): Promise<{ headers: string[]; rows: string[][] }> {
-    const table = await this.findScheduleTable(page);
-    if (!table) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+    const scheduleTable = await this.findScheduleTable(page);
+    const table = scheduleTable ?? page.locator('table:visible:has(thead)').first();
+    if ((await table.count()) === 0 || !(await table.isVisible().catch(() => false))) {
+      throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+    }
     const headers = await table.locator('thead th').allInnerTexts();
     const rowLoc = table.locator('tbody tr');
     const rowCount = await rowLoc.count();

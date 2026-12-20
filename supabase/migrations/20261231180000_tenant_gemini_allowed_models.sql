@@ -15,10 +15,11 @@ grant select, insert, update, delete on public.tenant_gemini_model_policies to s
 comment on table public.tenant_gemini_model_policies is
   'Danh sách model Gemini được Super Admin duyệt riêng cho từng nhà xe; không cấp quyền đọc/ghi trực tiếp cho client.';
 
--- Preserve current model for existing tenants as the initial approved model.
+-- Nhà xe đang chạy model nào thì model đó là model được duyệt đầu tiên: áp chính sách
+-- không được làm gián đoạn AI đang hoạt động. Model cấu hình sai định dạng thì dùng bản mặc định.
 insert into public.tenant_gemini_model_policies (tenant_id, allowed_models)
 select tenant_id,
-       case when model in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
+       case when model ~ '^gemini-[0-9A-Za-z.-]{1,80}$'
          then array[model] else array['gemini-3.5-flash-lite'] end
 from public.tenant_ai_connections
 on conflict (tenant_id) do nothing;
@@ -75,9 +76,36 @@ begin
     raise exception 'Không tìm thấy nhà xe' using errcode = '22023';
   end if;
   select model into v_primary from public.tenant_ai_connections where tenant_id = p_tenant for update;
-  if v_primary in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
-     and not (v_primary = any(v_models)) then
-    raise exception 'Danh sách phải bao gồm model miễn phí đang sử dụng để tránh gián đoạn AI' using errcode = '22023';
+  -- Nhà xe đang dùng model mà danh sách mới không còn:
+  --  • model đó VẪN còn được duyệt trên nền tảng → từ chối, để Super Admin chủ động đổi model của nhà xe trước;
+  --  • model đó ĐÃ bị gỡ khỏi registry → tự chuyển nhà xe sang model đã duyệt đầu tiên và ghi audit,
+  --    tránh việc nhà xe chết AI im lặng vì còn trỏ vào model đã bị thu hồi.
+  if v_primary is not null and not (v_primary = any(v_models)) then
+    if exists (
+      select 1 from public.platform_ai_models r
+      where r.provider = 'gemini' and r.capability = 'text' and r.model_id = v_primary
+        and r.enabled and r.free_tier and r.free_verified_at is not null
+        and r.free_verified_by is not null and r.free_source_url is not null
+    ) or (
+      not exists (
+        select 1 from public.platform_ai_models m
+        where m.provider = 'gemini' and m.capability = 'text'
+          and m.enabled and m.free_tier and m.free_verified_at is not null
+          and m.free_verified_by is not null and m.free_source_url is not null
+      )
+      and v_primary in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
+    ) then
+      raise exception 'Danh sách phải bao gồm model miễn phí đang sử dụng của nhà xe; hãy đổi model của nhà xe trước khi gỡ khỏi danh sách'
+        using errcode = '22023';
+    end if;
+    update public.tenant_ai_connections
+       set model = v_models[1], updated_at = now()
+     where tenant_id = p_tenant;
+    insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+    values (p_tenant, auth.uid(), 'platform_tenant_model_switch', 'tenant_ai_connections', p_tenant::text,
+            jsonb_build_object('from', v_primary, 'to', v_models[1],
+                               'reason', 'model_removed_from_registry'));
+    v_primary := v_models[1];
   end if;
   insert into public.tenant_gemini_model_policies (tenant_id, allowed_models, updated_by, updated_at)
   values (p_tenant, v_models, auth.uid(), now())

@@ -283,8 +283,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(kbVersion).not.toBeVisible();
   const kbV2 = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E phiên bản 2' });
   await expect(kbV2).toContainText('Phiên bản 2');
-  page.once('dialog', (dialog) => void dialog.accept());
   await kbV2.getByRole('button', { name: 'Xuất bản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(kbV2).toContainText('Đang hiệu lực');
   await expect(page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).filter({ hasText: 'Phiên bản 1' })).toContainText('Đã lưu trữ');
   await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();

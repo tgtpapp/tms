@@ -4,14 +4,13 @@ test('update notice explains closing every TMS tab instead of offering an unsafe
   // Keep this test isolated from a real Service Worker, which correctly clears a stale
   // ready-build marker when there is no waiting worker.
   await page.route('**/sw.js', (route) => route.abort());
-  await page.goto('/');
-  await page.evaluate(() => {
+  // Seed storage before React mounts, so the initial state is deterministic and does not
+  // depend on whether the component's event listener won the navigation/effect race.
+  await page.addInitScript(() => {
     sessionStorage.removeItem('tms.update_notice_dismissed_build');
     localStorage.setItem('tms.update_ready_build', 'e2e-build');
-    document.dispatchEvent(new CustomEvent('tms-update-ready', {
-      detail: { build: 'e2e-build' },
-    }));
   });
+  await page.goto('/');
 
   const notice = page.locator('.tms-update-notice');
   await expect(notice).toBeVisible();

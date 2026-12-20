@@ -60,7 +60,7 @@ test('phiên hết hạn sau 15 phút và được xóa', () => {
   const store = new SessionStore(() => t);
   const s = store.issue(ORIGIN);
   t += SESSION_TTL_MS;
-  assert.equal(codeOf(() => store.verify(s.token, ORIGIN)), 'AUTH_INVALID');
+  assert.equal(codeOf(() => store.verify(s.token, ORIGIN)), 'SESSION_EXPIRED');
   assert.equal(store.activeCount(), 0);
 });
 

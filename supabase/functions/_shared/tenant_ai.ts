@@ -3,6 +3,7 @@ import { ReaderError } from './doc_reader.ts';
 export interface TenantGeminiSecret {
   apiKey: string;
   model: string;
+  allowedModels: string[];
 }
 
 type SecretRpcResult = { data: unknown; error?: unknown };
@@ -30,13 +31,24 @@ export async function resolveTenantGeminiSecret(
   if (result.error) throw new ReaderError(503, 'Không đọc được cấu hình Gemini riêng của nhà xe.');
 
   const row = (Array.isArray(result.data) ? result.data[0] : result.data) as
-    { api_key?: unknown; model?: unknown } | null | undefined;
+    { api_key?: unknown; model?: unknown; allowed_models?: unknown } | null | undefined;
   if (!row) return null;
 
   const apiKey = typeof row.api_key === 'string' ? row.api_key.trim() : '';
   if (!apiKey) throw new ReaderError(503, 'Khóa Gemini riêng của nhà xe đang thiếu hoặc không hợp lệ.');
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-3.5-flash-lite';
-  return { apiKey, model };
+  const allowedModels = Array.isArray(row.allowed_models)
+    ? [...new Set(row.allowed_models.filter((value): value is string =>
+        typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value.trim())
+      ).map((value) => value.trim()))]
+    : [];
+  // Nếu RPC đã trả allowlist (kể cả mảng rỗng hoặc toàn phần tử không hợp lệ),
+  // model chính bắt buộc phải nằm trong danh sách. Chỉ tương thích legacy khi cột
+  // allowed_models hoàn toàn chưa được RPC trả về (undefined/null).
+  if (Array.isArray(row.allowed_models) && !allowedModels.includes(model)) {
+    throw new ReaderError(503, 'Model Gemini đang chọn không nằm trong danh sách model được quản trị viên cho phép.');
+  }
+  return { apiKey, model, allowedModels };
 }
 
 /** Status visibility: ai.use may be scoped; settings.edit must be tenant-wide. */

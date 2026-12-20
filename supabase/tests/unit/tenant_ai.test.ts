@@ -52,10 +52,54 @@ Deno.test('Tenant secret resolver: đọc đúng khóa/model từ row Vault, m�
     assertEquals(id, 'tenant-a');
     return { data: [{ api_key: '  AIzaTenantA000000000000  ', model: 'gemini-2.5-flash-lite' }] };
   });
-  assertEquals(loaded, { apiKey: 'AIzaTenantA000000000000', model: 'gemini-2.5-flash-lite' });
+  assertEquals(loaded, { apiKey: 'AIzaTenantA000000000000', model: 'gemini-2.5-flash-lite', allowedModels: [] });
 
   const defaultModel = await resolveTenantGeminiSecret('service-role', 'tenant-b', async () => ({
     data: { api_key: 'AIzaTenantB000000000000', model: null },
   }));
   assertEquals(defaultModel?.model, 'gemini-3.5-flash-lite');
+  assertEquals(defaultModel?.allowedModels, []);
+});
+
+
+Deno.test('Tenant secret resolver: chỉ nhận model allowlist Gemini hợp lệ, loại model trả phí/không hợp lệ và trùng lặp', async () => {
+  const loaded = await resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({
+    data: [{
+      api_key: 'AIzaTenantA000000000000',
+      model: 'gemini-3.8-flash',
+      allowed_models: ['gemini-3.8-flash', ' gemini-3.5-flash-lite ', 'gpt-4o', 'gemini-3.5-flash-lite', 42],
+    }],
+  }));
+  assertEquals(loaded?.allowedModels, ['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+});
+
+
+Deno.test('Tenant secret resolver: allowlist được khai báo nhưng rỗng hoặc không có model hợp lệ phải fail-closed', async () => {
+  for (const allowed_models of [[], ['gpt-4o', 42, null]]) {
+    const error = await assertRejects(
+      () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({
+        data: [{
+          api_key: 'AIzaTenantA000000000000',
+          model: 'gemini-3.8-flash',
+          allowed_models,
+        }],
+      })),
+      ReaderError,
+    );
+    assertEquals(error.status, 503);
+  }
+});
+
+Deno.test('Tenant secret resolver: từ chối cấu hình model chính không nằm trong allowlist đã khai báo', async () => {
+  const error = await assertRejects(
+    () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({
+      data: [{
+        api_key: 'AIzaTenantA000000000000',
+        model: 'gemini-3.8-flash',
+        allowed_models: ['gemini-3.5-flash-lite'],
+      }],
+    })),
+    ReaderError,
+  );
+  assertEquals(error.status, 503);
 });

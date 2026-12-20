@@ -67,8 +67,9 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,
+    allowedGeminiModels: secret.allowedModels,
     geminiBaseUrl: null,
-    allowModelFallback: false,
+    allowModelFallback: secret.allowedModels.includes(secret.model),
     tenantKeyOnly: true,
   };
 }

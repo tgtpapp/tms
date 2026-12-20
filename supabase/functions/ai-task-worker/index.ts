@@ -244,10 +244,12 @@ Deno.serve(async (req) => {
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
+      allowedGeminiModels: secret.allowedModels,
       tenantKeyOnly: true,
-      allowModelFallback: false,
+      allowModelFallback: secret.allowedModels.includes(secret.model),
       timeoutMs: 45_000,
     };
+    const execStartedAt = Date.now();
     const result = await runAiChat({
       model: 'gemini',
       mode: 'chat',
@@ -256,10 +258,22 @@ Deno.serve(async (req) => {
       context,
       trustedData,
     }, env, createWorkerAiFetch(Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'), SUPABASE_URL));
+    // Số liệu hiệu suất thực thi: thời gian đo được tại Worker + token do Gemini báo trong
+    // usageMetadata (không ước tính chi phí tiền — chưa có nguồn giá trong hệ thống).
+    const metrics = {
+      duration_ms: Date.now() - execStartedAt,
+      ...(result.usage ?? {}),
+    };
 
+    // Provider name is emitted by runAiChat from the exact provider/model that succeeded.
+    // Keep the concrete model ID in the persisted task result so the UI never guesses from config.
+    const activeModel = result.provider.startsWith('gemini:')
+      ? result.provider.slice('gemini:'.length)
+      : secret.model;
     const resultPayload = {
       reply: result.reply + knowledgeSourceLines(sources),
       model: result.model,
+      active_model: activeModel,
       provider: result.provider,
       execution_mode: requiresApproval ? 'proposal_requires_human_review' : 'read_only_assistance',
       generated_at: new Date().toISOString(),
@@ -267,6 +281,7 @@ Deno.serve(async (req) => {
       note: requiresApproval
         ? 'AI chỉ lập đề xuất. Chưa có thao tác nghiệp vụ nào được thực hiện.'
         : 'Kết quả được tạo từ dữ liệu đọc được theo quyền đã xác minh.',
+      metrics,
     };
     const approvalAction = requiresApproval
       ? `Xem xét đề xuất AI: ${task.task_title}`.slice(0, 160)

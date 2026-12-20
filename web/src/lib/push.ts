@@ -20,7 +20,7 @@ function keyBytes(b64: string): Uint8Array {
 async function reg(): Promise<ServiceWorkerRegistration> {
   const r = await navigator.serviceWorker.getRegistration();
   if (r) return r;
-  await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   return navigator.serviceWorker.ready;
 }
 /** Máy này đang nhận thông báo đẩy chưa */

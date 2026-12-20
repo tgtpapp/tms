@@ -8,12 +8,12 @@ import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { verifyGeminiKey } from '../lib/aiChat';
 
-type ConnectionStatus = { connected: boolean; model?: string; connected_at?: string };
+type ConnectionStatus = { connected: boolean; model?: string; allowed_models?: string[]; connected_at?: string };
 
-const MODELS: [string, string][] = [
-  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
-  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
-];
+const MODEL_LABELS: Record<string, string> = {
+  'gemini-3.8-flash': 'Gemini 3.8 Flash',
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
+};
 
 export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggle = false, liveOn = true, onLiveSaved }: {
   canEdit: boolean; canView?: boolean; showLiveToggle?: boolean; liveOn?: boolean; onLiveSaved?: () => void;
@@ -22,7 +22,8 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
   const [status, setStatus] = useState<ConnectionStatus | null>(null);   // null: đang đọc trạng thái
   const [err, setErr] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState(MODELS[0]![0]);
+  const [model, setModel] = useState('');
+  const [allowedModels, setAllowedModels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [liveBusy, setLiveBusy] = useState(false);
 
@@ -39,11 +40,14 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
   }
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'status', p_api_key: null, p_model: MODELS[0]![0] });
+    const { data, error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'status', p_api_key: null, p_model: '' });
     if (error) { setErr(error.message); return; }
     const next = (data ?? { connected: false }) as ConnectionStatus;
     setStatus(next);
-    if (next.model) setModel(next.model);
+    const approved = Array.isArray(next.allowed_models) ? [...new Set(next.allowed_models.filter((value): value is string => typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value)))] : [];
+    setAllowedModels(approved);
+    if (next.model && approved.includes(next.model)) setModel(next.model);
+    else setModel(approved[0] ?? '');
   }, []);
 
   // Chỉ người có quyền AI (hoặc quyền sửa cấu hình) mới gọi đọc trạng thái — tránh lỗi quyền ở màn Cấu hình.
@@ -53,6 +57,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
     e.preventDefault();
     if (!canEdit) return toast('error', 'Bạn không có quyền cấu hình AI.');
     if (!apiKey.trim()) return toast('error', 'Dán Gemini API Key trước khi lưu.');
+    if (!model || !allowedModels.includes(model)) return toast('error', 'Nhà xe chưa có model được Super Admin phê duyệt.');
     setBusy(true);
     // Kiểm tra khóa với Google TRƯỚC khi lưu: khóa sai/hết hạn mức thì không lưu, nhà xe biết ngay.
     // Khóa chỉ đi tới máy chủ của chính hệ thống rồi tới Google, không gửi nơi khác, không ghi log.
@@ -66,7 +71,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
     setBusy(false);
     setApiKey('');   // không giữ khóa trong bộ nhớ trình duyệt sau khi lưu
     if (error) return toast('error', error.message);
-    setStatus((data ?? { connected: true, model }) as ConnectionStatus);
+    setStatus((data ?? { connected: true, model, allowed_models: allowedModels }) as ConnectionStatus);
     setErr('');
     toast('ok', 'Đã kiểm tra và lưu khóa Gemini riêng cho nhà xe này');
   }
@@ -101,16 +106,17 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
       {canView && <form onSubmit={(e) => void save(e)}>
         <label>Gemini API Key
           <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)} disabled={!canEdit || busy}
+            onChange={(e) => setApiKey(e.target.value)} disabled={!canEdit || busy || allowedModels.length === 0}
             placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza… hoặc AQ.…'} />
         </label>
         <label>Model dùng cho Hỏi AI
-          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy}>
-            {MODELS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy || allowedModels.length === 0}>
+            {allowedModels.map((id) => <option key={id} value={id}>{MODEL_LABELS[id] ?? id}</option>)}
           </select>
+          {allowedModels.length === 0 && <small className="error-text">Chưa có model được Super Admin phê duyệt cho nhà xe. Vui lòng liên hệ quản trị nền tảng.</small>}
         </label>
         <div className="actions">
-          <button type="submit" className="btn primary" disabled={!canEdit || busy || !apiKey.trim()}>
+          <button type="submit" className="btn primary" disabled={!canEdit || busy || !apiKey.trim() || !model || !allowedModels.includes(model)}>
             {busy ? 'Đang lưu…' : status?.connected ? 'Cập nhật khóa' : 'Kết nối Gemini'}
           </button>
           {status?.connected && <button type="button" className="btn" disabled={!canEdit || busy} onClick={() => void disconnect()}>Ngắt kết nối</button>}
@@ -136,8 +142,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
         </>
       )}
       <p className="muted small">
-        Model đã chọn được giữ nguyên, hệ thống không tự chuyển khi lỗi; hạn mức miễn phí tùy tài khoản Google.
-        Trợ lý giọng nói báo lỗi ngay trên màn hình nếu khóa không dùng được Gemini Live — sửa gói/hạn mức rồi thử lại.
+        Chỉ sử dụng model nằm trong danh sách Super Admin đã phê duyệt cho nhà xe. Khi model hiện tại gặp lỗi hạn mức hoặc lỗi tạm thời đủ điều kiện, Worker có thể chuyển sang model khác trong chính danh sách này bằng cùng API Key riêng; không dùng model ngoài danh sách hoặc khóa dùng chung.
       </p>
     </section>
   );

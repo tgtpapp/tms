@@ -557,7 +557,7 @@ export function formatTaskResult(result: unknown): TaskResultView {
   if (typeof result === 'object') {
     const obj = result as Record<string, unknown>;
     const meta = {
-      model: typeof obj.model === 'string' && obj.model ? obj.model : null,
+      model: typeof obj.active_model === 'string' && obj.active_model ? obj.active_model : typeof obj.model === 'string' && obj.model ? obj.model : null,
       provider: typeof obj.provider === 'string' && obj.provider ? obj.provider : null,
       generatedAt: typeof obj.generated_at === 'string' && obj.generated_at ? obj.generated_at : null,
       note: typeof obj.note === 'string' && obj.note ? obj.note : null,

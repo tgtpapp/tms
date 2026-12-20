@@ -7,7 +7,8 @@
 import { supabase } from './supabase';
 import {
   TBL, RPC, toFailure, buildProbe, buildRpcProbe, classifyWorkerFailure, REQUIRED_TABLES, REQUIRED_RPCS,
-  type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiCapability, type AiTask,
+  type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiCapability, type AiRoleTemplate, type AiTask,
+  type NewAgentForm,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
 
@@ -336,15 +337,40 @@ export async function listCapabilityCatalog(): Promise<WorkforceResult<AiCapabil
   return { ok: true, data: (data ?? []) as AiCapability[] };
 }
 
-/** Nghiệp vụ mặc định của từng vị trí nhân viên AI (mã trong `ai_role_templates`). */
-export async function listRoleTemplateCapabilities(): Promise<WorkforceResult<Map<string, string[]>>> {
-  const { data, error } = await supabase.from(TBL.roleTemplates).select('code, capabilities');
+/** Danh mục vị trí nhân viên AI kèm nghiệp vụ mặc định (mã trong `ai_role_templates`). */
+export async function listRoleTemplates(): Promise<WorkforceResult<AiRoleTemplate[]>> {
+  const { data, error } = await supabase.from(TBL.roleTemplates).select('code, name, capabilities').order('code', { ascending: true });
   if (error) return toFailure(error, 'danh mục vị trí nhân viên AI');
-  const map = new Map<string, string[]>();
-  for (const row of (data ?? []) as { code: string; capabilities: string[] | null }[]) {
-    map.set(row.code, Array.isArray(row.capabilities) ? row.capabilities : []);
+  return {
+    ok: true,
+    data: ((data ?? []) as { code: string; name: string | null; capabilities: string[] | null }[]).map((row) => ({
+      code: row.code,
+      name: row.name ?? row.code,
+      capabilities: Array.isArray(row.capabilities) ? row.capabilities : [],
+    })),
+  };
+}
+
+/**
+ * Tạo nhân viên AI mới. Backend kiểm mã/tên/vị trí và **chặn nâng quyền**: nghiệp vụ mặc định của vị trí
+ * chỉ được cấp khi người tạo có đủ mã quyền tương ứng. Ghi nhật ký `Đã tạo nhân viên AI …`.
+ */
+export async function createAgent(
+  form: NewAgentForm,
+): Promise<WorkforceResult<{ id: string }>> {
+  const { data, error } = await supabase.rpc(RPC.createAgent, {
+    p_code: form.code.trim().toLowerCase(),
+    p_name: form.name.trim(),
+    p_template: form.template,
+    p_capabilities: null,
+    p_description: form.description.trim() || null,
+  });
+  if (error) return toFailure(error, 'tạo nhân viên AI');
+  const id = (data as { id?: unknown } | null)?.id;
+  if (typeof id !== 'string') {
+    return { ok: false, code: 'unknown', message: 'Máy chủ chưa xác nhận mã nhân viên AI vừa tạo.' };
   }
-  return { ok: true, data: map };
+  return { ok: true, data: { id } };
 }
 
 /**

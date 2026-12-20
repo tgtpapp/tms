@@ -153,6 +153,7 @@ export const RPC = {
   restoreAgent: 'ai_agent_restore',
   /** Đổi nghiệp vụ của một nhân viên AI (backend chặn vượt quyền người thao tác). */
   setAgentCapabilities: 'ai_agent_set_capabilities',
+  createAgent: 'ai_agent_create',
 } as const;
 
 /**
@@ -760,4 +761,42 @@ export function capabilitiesChanged(selected: readonly string[], current: readon
   const a = [...new Set(selected)].sort().join('|');
   const b = [...new Set(current)].sort().join('|');
   return a !== b;
+}
+
+
+// ---------------------------------------------------------------- Tạo nhân viên AI
+// Ràng buộc này phải khớp backend `ai_agent_create`: mã a-z0-9-_ (2–60), tên 1–120, bắt buộc vị trí.
+
+export type AiRoleTemplate = {
+  code: string;
+  name: string;
+  capabilities: string[];
+};
+
+export type NewAgentForm = {
+  code: string;
+  name: string;
+  template: string;
+  description: string;
+};
+
+export type NewAgentValidation = { ok: true } | { ok: false; field: 'code' | 'name' | 'template'; message: string };
+
+export function validateNewAgentForm(form: NewAgentForm, templates: readonly string[]): NewAgentValidation {
+  const code = form.code.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(code)) {
+    return {
+      ok: false,
+      field: 'code',
+      message: 'Mã nhân viên AI: 2–60 ký tự, chỉ a-z, 0-9, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ/số.',
+    };
+  }
+  const name = form.name.trim();
+  if (name.length < 1 || name.length > 120) {
+    return { ok: false, field: 'name', message: 'Tên nhân viên AI phải từ 1 đến 120 ký tự.' };
+  }
+  if (!form.template || !templates.includes(form.template)) {
+    return { ok: false, field: 'template', message: 'Chọn vị trí nghiệp vụ cho nhân viên AI.' };
+  }
+  return { ok: true };
 }

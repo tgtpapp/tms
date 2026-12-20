@@ -3,13 +3,14 @@ import { useToast } from '../lib/toast';
 import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import type { Permissions } from '../lib/permissions';
 import {
-  assignTask, cancelTask, decideApproval, getAiConnectionStatus, listCapabilityCatalog, listRoleTemplateCapabilities,
+  assignTask, cancelTask, createAgent, decideApproval, getAiConnectionStatus, listCapabilityCatalog, listRoleTemplates,
   listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentCapabilities, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiConnectionStatus, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import {
   canAttempt, capabilitiesChanged, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, planCapabilityOptions,
-  runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks, type CapabilityOption,
+  runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks, validateNewAgentForm,
+  type AiRoleTemplate, type CapabilityOption,
 } from '../lib/aiWorkforceLogic';
 import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import './AICommandCenter.css';
@@ -311,6 +312,17 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   const [assign, setAssign] = useState<{ agent: AiAgent; title: string } | null>(null);
   const [decide, setDecide] = useState<{ row: AiApproval; approve: boolean; note: string } | null>(null);
   const [revoke, setRevoke] = useState<{ agent: AiAgent; reason: string } | null>(null);
+  // Tạo nhân viên AI: backend kiểm mã/tên/vị trí và chặn cấp nghiệp vụ vượt quyền người tạo.
+  const [createAgentForm, setCreateAgentForm] = useState<{
+    code: string;
+    name: string;
+    template: string;
+    description: string;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
+  const [roleTemplates, setRoleTemplates] = useState<AiRoleTemplate[]>([]);
+
   // Đổi nghiệp vụ của một nhân viên AI: backend chặn vượt quyền, giao diện hiện ràng buộc trước khi lưu.
   const [capEdit, setCapEdit] = useState<{
     agent: AiAgent;
@@ -500,6 +512,44 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
     });
   }
 
+  // ---- Tạo nhân viên AI
+  async function openCreateAgent() {
+    setCreateAgentForm({ code: '', name: '', template: '', description: '', saving: false, error: null });
+    if (roleTemplates.length > 0) return;
+    const r = await listRoleTemplates();
+    if (!r.ok) {
+      setCreateAgentForm((v) => (v ? { ...v, error: r.message } : v));
+      return;
+    }
+    setRoleTemplates(r.data);
+  }
+
+  async function submitCreateAgent() {
+    if (!createAgentForm) return;
+    const templates = roleTemplates.map((t) => t.code);
+    const check = validateNewAgentForm(createAgentForm, templates);
+    if (!check.ok) {
+      setCreateAgentForm({ ...createAgentForm, error: check.message });
+      return;
+    }
+    setCreateAgentForm({ ...createAgentForm, saving: true, error: null });
+    await guard(async () => {
+      const r = await createAgent({
+        code: createAgentForm.code,
+        name: createAgentForm.name,
+        template: createAgentForm.template,
+        description: createAgentForm.description,
+      });
+      if (!r.ok) {
+        setCreateAgentForm((v) => (v ? { ...v, saving: false, error: r.message } : v));
+        return;
+      }
+      toast('ok', `Đã tạo nhân viên AI “${createAgentForm.name.trim()}” ở trạng thái bản nháp. Bật hoạt động khi đã sẵn sàng.`);
+      setCreateAgentForm(null);
+      void load(true);
+    });
+  }
+
   // ---- Nghiệp vụ của nhân viên AI (backend chặn vượt quyền; giao diện hiện ràng buộc trước)
   async function openCapabilities(agent: AiAgent) {
     setCapEdit({
@@ -510,13 +560,13 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       saving: false,
       error: null,
     });
-    const [catalog, templates] = await Promise.all([listCapabilityCatalog(), listRoleTemplateCapabilities()]);
+    const [catalog, templates] = await Promise.all([listCapabilityCatalog(), listRoleTemplates()]);
     if (!catalog.ok || !templates.ok) {
       const message = !catalog.ok ? catalog.message : (templates.ok ? '' : templates.message);
       setCapEdit((v) => (v ? { ...v, loading: false, error: message } : v));
       return;
     }
-    const templateCodes = templates.data.get(agent.template_code ?? '') ?? [];
+    const templateCodes = templates.data.find((t) => t.code === agent.template_code)?.capabilities ?? [];
     const options = planCapabilityOptions(
       catalog.data,
       templateCodes,
@@ -656,6 +706,9 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
           <div className="tms-ai-toolbar">
             <input className="tms-ai-search" aria-label="Tìm nhân viên AI" placeholder="Tìm theo tên, mã, vai trò…" value={search} onChange={(e) => setSearch(e.target.value)} />
             <button className="btn small" type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Đang tải…' : '↻ Làm mới'}</button>
+            {canAttempt(can, 'manage').allowed && (
+              <button className="btn primary small" type="button" onClick={() => void openCreateAgent()} title={canAttempt(can, 'manage').reason}>+ Tạo nhân viên AI</button>
+            )}
           </div>
           {loading && agents.length === 0 ? <StateBox kind="loading" title="Đang tải đội ngũ AI…" />
             : shownAgents.length === 0 ? <StateBox kind="empty" title="Chưa có nhân viên AI nào" detail="Khi máy chủ có dữ liệu đội ngũ, danh sách sẽ hiện ở đây." />
@@ -879,6 +932,77 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
               <div key={String(x.id)} className="tms-ai-muted">{fmt(x.created_at)} · {x.message}</div>
             ))}
             {activity.filter((x) => x.agent_id === selected.id).length === 0 && <p className="tms-ai-muted">Chưa có hoạt động.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* ---- Tạo nhân viên AI */}
+      {createAgentForm && (
+        <div className="tms-ai-modal-backdrop" role="presentation" onClick={() => (createAgentForm.saving ? undefined : setCreateAgentForm(null))}>
+          <div className="tms-ai-modal" role="dialog" aria-modal="true" aria-label="Tạo nhân viên AI" onClick={(e) => e.stopPropagation()}>
+            <header className="tms-ai-modal-head">
+              <h2>Tạo nhân viên AI</h2>
+              <button className="tms-ai-modal-x" type="button" aria-label="Đóng" onClick={() => setCreateAgentForm(null)} disabled={createAgentForm.saving}>×</button>
+            </header>
+            <p className="tms-ai-muted">
+              Nhân viên AI mới ở trạng thái <strong>bản nháp</strong>. Nghiệp vụ lấy theo vị trí đã chọn;
+              bạn chỉ tạo được khi có đủ quyền của các nghiệp vụ đó (backend kiểm lại khi lưu).
+            </p>
+            <form
+              onSubmit={(e) => { e.preventDefault(); void submitCreateAgent(); }}
+              style={{ display: 'grid', gap: 10 }}
+            >
+              <label>
+                Mã nhân viên AI
+                <input
+                  aria-label="Mã nhân viên AI"
+                  value={createAgentForm.code}
+                  onChange={(e) => setCreateAgentForm({ ...createAgentForm, code: e.target.value, error: null })}
+                  placeholder="dieu_hanh_a1"
+                  maxLength={60}
+                  disabled={createAgentForm.saving}
+                />
+              </label>
+              <label>
+                Tên hiển thị
+                <input
+                  aria-label="Tên nhân viên AI"
+                  value={createAgentForm.name}
+                  onChange={(e) => setCreateAgentForm({ ...createAgentForm, name: e.target.value, error: null })}
+                  placeholder="Điều hành A1"
+                  maxLength={120}
+                  disabled={createAgentForm.saving}
+                />
+              </label>
+              <label>
+                Vị trí nghiệp vụ
+                <select
+                  aria-label="Vị trí nghiệp vụ"
+                  value={createAgentForm.template}
+                  onChange={(e) => setCreateAgentForm({ ...createAgentForm, template: e.target.value, error: null })}
+                  disabled={createAgentForm.saving}
+                >
+                  <option value="">Chọn vị trí…</option>
+                  {roleTemplates.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+                </select>
+              </label>
+              <label>
+                Mô tả (không bắt buộc)
+                <input
+                  aria-label="Mô tả nhân viên AI"
+                  value={createAgentForm.description}
+                  onChange={(e) => setCreateAgentForm({ ...createAgentForm, description: e.target.value })}
+                  placeholder="Phụ trách lịch chạy và điều phối xe"
+                  maxLength={500}
+                  disabled={createAgentForm.saving}
+                />
+              </label>
+              {createAgentForm.error && <p className="tms-ai-cell-error" role="alert">{createAgentForm.error}</p>}
+              <div className="tms-ai-row-actions" style={{ justifyContent: 'flex-end' }}>
+                <button className="btn small" type="button" onClick={() => setCreateAgentForm(null)} disabled={createAgentForm.saving}>Hủy</button>
+                <button className="btn primary small" type="submit" disabled={createAgentForm.saving}>{createAgentForm.saving ? 'Đang tạo…' : 'Tạo nhân viên AI'}</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

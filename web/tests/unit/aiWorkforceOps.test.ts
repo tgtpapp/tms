@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TASK_RESULT_MAX_CHARS, capabilitiesChanged, classifyWorkerFailure, deciderLabel, describeRetry,
-  formatTaskResult, planCapabilityOptions,
+  formatTaskResult, planCapabilityOptions, validateNewAgentForm,
   summarizeAgents, summarizeTasks,
   type AiAgent, type AiTask,
 } from '../../src/lib/aiWorkforceLogic.ts';
@@ -290,4 +290,29 @@ test('capabilitiesChanged so sánh theo tập hợp, bỏ trùng và đổi th�
   assert.equal(capabilitiesChanged(['trip.read', 'trip.read'], ['trip.read']), false);
   assert.equal(capabilitiesChanged(['trip.read'], ['trip.read', 'cash.read']), true);
   assert.equal(capabilitiesChanged([], ['trip.read']), true);
+});
+
+// ------------------------------------------------------------------ Tạo nhân viên AI
+// Ràng buộc phải khớp backend ai_agent_create; kiểm ở client để báo lỗi ngay, backend vẫn kiểm lại.
+
+test('validateNewAgentForm: mã sai định dạng, tên rỗng, thiếu vị trí đều bị chặn', () => {
+  const templates = ['dieu_hanh_van_tai', 'nhan_su'];
+  const base = { code: 'dieu_hanh_a1', name: 'Điều hành A1', template: 'dieu_hanh_van_tai', description: '' };
+  assert.equal(validateNewAgentForm(base, templates).ok, true);
+
+  const badCode = validateNewAgentForm({ ...base, code: 'MÃ SAI' }, templates);
+  assert.equal(badCode.ok, false);
+  assert.equal(!badCode.ok && badCode.field, 'code');
+
+  const tooShort = validateNewAgentForm({ ...base, code: 'a' }, templates);
+  assert.equal(!tooShort.ok && tooShort.field, 'code');
+
+  const emptyName = validateNewAgentForm({ ...base, name: '   ' }, templates);
+  assert.equal(!emptyName.ok && emptyName.field, 'name');
+
+  const missingTemplate = validateNewAgentForm({ ...base, template: '' }, templates);
+  assert.equal(!missingTemplate.ok && missingTemplate.field, 'template');
+
+  const foreignTemplate = validateNewAgentForm({ ...base, template: 'khong_co' }, templates);
+  assert.equal(!foreignTemplate.ok && foreignTemplate.field, 'template');
 });

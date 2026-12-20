@@ -16,7 +16,7 @@ export function pickIconRows<T extends { name: string }>(rows: T[]): T[] {
 
 export function manifestOf(origin: string, name: string, self: string, t: string, s: string, v: string) {
   const short = name.replace(/^\s*nhà\s*xe\s+/i, '').trim().slice(0, 24) || name;
-  const icon = (z: number, mask = false) => `${self}?t=${t}&s=${s}&z=${z}${mask ? '&mask=1' : ''}${v ? `&v=${encodeURIComponent(v)}` : ''}&k=4`;   // k=4: logo thu nhỏ, giữ nguyên tỷ lệ và chừa vùng an toàn
+  const icon = (z: number, mask = false) => `${self}?t=${t}&s=${s}&z=${z}${mask ? '&mask=1' : ''}${v ? `&v=${encodeURIComponent(v)}` : ''}&k=5`;   // k=5: thêm vùng an toàn để logo không bị launcher cắt
   return {
     name, short_name: short, id: `${origin}/`, start_url: `${origin}/`, scope: `${origin}/`, display: 'standalone', lang: 'vi',
     background_color: '#13508a', theme_color: '#13508a',

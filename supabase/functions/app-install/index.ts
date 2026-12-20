@@ -43,8 +43,8 @@ Deno.serve(async (req) => {
   try {
     const src = await Image.decode(bytes);
     // Không crop logo thành hình vuông và không kéo giãn. Giữ nguyên toàn bộ logo, căn giữa trên nền trắng.
-    // Icon thường chừa 14% mỗi cạnh; maskable chừa rộng hơn để logo không bị Android/iOS cắt khi bo góc.
-    const maxSide = Math.round(z * (mask ? 0.58 : 0.72));
+    // Chừa vùng an toàn lớn cho launcher Android (kể cả mask tròn/bo góc); icon maskable dùng vùng an toàn nghiêm ngặt hơn.
+    const maxSide = Math.round(z * (mask ? 0.42 : 0.54));
     const scale = Math.min(maxSide / src.width, maxSide / src.height);
     const width = Math.max(1, Math.round(src.width * scale));
     const height = Math.max(1, Math.round(src.height * scale));

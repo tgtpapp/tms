@@ -111,7 +111,7 @@ Phân loại cache sau bổ sung: HTML điều hướng = network-first no-store
 | `web/src/lib/businessDraft.ts` | Hook nháp cho biểu mẫu nghiệp vụ; tenant/user/form/scope, baseline, active, xóa sau lưu/hủy, bộ lọc dữ liệu nhạy cảm và giới hạn tệp |
 | `web/src/lib/safeActivity.ts` / `silentUpdate.ts` | Theo dõi trạng thái an toàn thực tế, đăng ký flush khi rời trang/ẩn tab và gửi tín hiệu cho worker đang chờ |
 
-`evaluateSafeState` vẫn cung cấp đánh giá fail-closed cho các tích hợp theo dõi thao tác. Tuy nhiên thông báo phiên bản mới không dùng kết quả này để ép reload hoặc kích hoạt worker. Với Service Worker hiện tại, người dùng đóng tất cả tab cũ để worker mới tự activate, rồi mở lại TMS.
+`evaluateSafeState` vẫn cung cấp đánh giá fail-closed cho các tích hợp theo dõi thao tác. Tuy nhiên thông báo phiên bản mới không dùng kết quả này để ép reload hoặc kích hoạt worker. Với Service Worker hiện tại, worker mới tự activate theo vòng đời chuẩn khi các tab cũ đóng tự nhiên; phiên đang hoạt động không bị buộc đóng hoặc tải lại.
 
 ### 8.3. Kiểm thử đã chạy thật (bằng chứng)
 

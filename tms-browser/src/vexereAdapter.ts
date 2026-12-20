@@ -409,8 +409,8 @@ export class VexereAdapter {
     const dateAlreadySelected = Boolean(initialDate && formatIsoDate(initialDate) === formatIsoDate(target));
     const baselineSignature = dateAlreadySelected ? undefined : await this.readTableSignature(page);
     const mutationWatchArmed = dateAlreadySelected ? false : await this.armTableMutationWatch(page);
-    await this.selectDate(page, target);
     try {
+      await this.selectDate(page, target);
       await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
     } finally {
       if (mutationWatchArmed) await this.disarmTableMutationWatch(page);

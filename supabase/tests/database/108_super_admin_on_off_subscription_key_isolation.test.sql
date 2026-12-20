@@ -63,7 +63,7 @@ on conflict do nothing;
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
-select is_true(
+select ok(
   app.is_platform_admin(),
   'Super Admin (sa) được nhận diện bởi app.is_platform_admin()'
 );
@@ -73,7 +73,7 @@ select is_true(
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select is_true(
+select ok(
   not app.is_platform_admin(),
   'Người thường (ta) không phải Super Admin'
 );
@@ -95,7 +95,7 @@ select lives_ok(
   'Super Admin có thể thiết lập API Key nền tảng (tenant_id = NULL)'
 );
 
-select is_true(
+select ok(
   exists (
     select 1 from app.provider_credentials
     where provider_id = '00000000-0000-0000-0000-000000000004'
@@ -218,7 +218,7 @@ select lives_ok(
   'Super Admin có thể thu hồi API Key nền tảng'
 );
 
-select is_true(
+select ok(
   not exists (
     select 1 from app.provider_credentials
     where provider_id = '00000000-0000-0000-0000-000000000004'
@@ -249,8 +249,9 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- 11. app.sync_provider_secret_scope: NULL → 'platform', NOT NULL → 'tenant'
 -- ---------------------------------------------------------------------
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+-- Hàm scope là helper nội bộ: kiểm tra kết quả dưới role migration owner,
+-- đồng thời xác nhận authenticated không được EXECUTE trực tiếp.
+set local role postgres;
 select is(
   app.sync_provider_secret_scope(null),
   'platform',
@@ -260,6 +261,11 @@ select is(
   app.sync_provider_secret_scope((select v from t.ids where k = 'A')),
   'tenant',
   'sync_provider_secret_scope(uuid) = tenant'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'app.sync_provider_secret_scope(uuid)', 'EXECUTE'),
+  'authenticated không được EXECUTE helper scope nội bộ'
 );
 
 -- ---------------------------------------------------------------------
@@ -280,7 +286,7 @@ select is(
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
-select is_true(
+select ok(
   not exists (
     select 1 from information_schema.routine_privileges rp
     join pg_proc p on p.proname = rp.routine_name
@@ -293,13 +299,13 @@ select is_true(
 -- ---------------------------------------------------------------------
 -- 14. platform_provider_secret_status không trả secret_key / encrypted_value
 -- ---------------------------------------------------------------------
-select is_true(
+select ok(
   pg_get_functiondef(
     (select oid from pg_proc where proname = 'platform_provider_secret_status')
   ) not like '%encrypted_value%',
   'platform_provider_secret_status không trả giá trị mã hoá'
 );
-select is_true(
+select ok(
   pg_get_functiondef(
     (select oid from pg_proc where proname = 'platform_provider_secret_status')
   ) not like '%secret_key%',
@@ -309,7 +315,7 @@ select is_true(
 -- ---------------------------------------------------------------------
 -- 15. platform_provider_secret_set không trả plaintext
 -- ---------------------------------------------------------------------
-select is_true(
+select ok(
   pg_get_functiondef(
     (select oid from pg_proc where proname = 'platform_provider_secret_set')
   ) not like '%secret_key%plaintext%',
@@ -319,7 +325,7 @@ select is_true(
 -- ---------------------------------------------------------------------
 -- 16. Có ít nhất 4 RLS policy trên provider_credentials
 -- ---------------------------------------------------------------------
-select is_true(
+select ok(
   (select count(*) from pg_policies
    where schemaname = 'app' and tablename = 'provider_credentials') >= 4,
   'Có ít nhất 4 RLS policy trên app.provider_credentials'
@@ -328,7 +334,7 @@ select is_true(
 -- ---------------------------------------------------------------------
 -- 17. Không có RLS policy chứa điều kiện 'or true'
 -- ---------------------------------------------------------------------
-select is_true(
+select ok(
   not exists (
     select 1 from pg_policies
     where schemaname = 'app'

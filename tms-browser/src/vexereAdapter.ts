@@ -414,6 +414,9 @@ export class VexereAdapter {
     // Đưa bộ lọc về tất cả tuyến trước khi chụp baseline; thay đổi bộ lọc không được
     // nhầm thành tín hiệu bảng đã làm mới theo ngày mục tiêu.
     const allRoutes = await this.ensureAllRoutes(page);
+    // Bộ lọc tuyến có thể tải lại bảng bất đồng bộ; chờ bảng ổn định trước khi chụp baseline
+    // để thay đổi muộn của bộ lọc không bị nhận nhầm là lần tải theo ngày.
+    await this.waitForStableTable(page);
     const initialDate = await this.readDisplayedDate(page);
     const dateAlreadySelected = Boolean(initialDate && formatIsoDate(initialDate) === formatIsoDate(target));
     const baselineSignature = dateAlreadySelected ? undefined : await this.readTableSignature(page);

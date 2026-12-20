@@ -173,6 +173,19 @@ registry hiện chỉ xác minh model Gemini.
 
 Kiểm thử: `supabase/tests/database/107_gemini_model_policy_chuyen_model.test.sql`, `supabase/tests/unit/{doc_reader,fanpage_ai,event_marketing}.test.ts`.
 
+### 10.3 Lưu trữ & dọn dẹp nhật ký AI
+
+| Bảng | Chính sách | Thực thi |
+| --- | --- | --- |
+| `ai_live_sessions` (transcript giọng nói — dữ liệu cá nhân) | giữ **90 ngày**, xóa hẳn bản cũ | `app.svc_ai_live_purge()` · cron `don-nhat-ky-ai-live` 00:35 hằng ngày · chỉ service_role |
+| `ai_activity_log` | **bất biến** (trigger chặn cả service_role), không dọn tự động | thiết kế có chủ đích để giữ bằng chứng chạy thật |
+| `ai_tasks`, `ai_approvals`, `ai_studio_creations` | dữ liệu nghiệp vụ, giữ nguyên | không có đường xóa tự động |
+
+Thử lại nhiệm vụ AI khi provider lỗi tạm thời: Worker ghi `retry_after` (backoff ≤ 5 phút, tối đa `max_attempts`)
+rồi đưa nhiệm vụ về `cho_giao`. **Không có cron tự gọi Worker** vì Worker bắt buộc phiên đăng nhập người vận hành
+(`ai.use` + `ai.task.assign`); giao diện hiện “Chờ thử lại lúc … · bấm Chạy sau thời điểm này” và nút **Chạy lại**
+mở lại đúng lúc hết backoff. Không có cơ chế nào tự tạo nhiệm vụ mới hay tự gọi dịch vụ trả phí.
+
 ## 11. Sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân / xử lý |

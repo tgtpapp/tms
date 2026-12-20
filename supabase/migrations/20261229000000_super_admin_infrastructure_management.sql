@@ -8,7 +8,7 @@ create schema if not exists app;
 grant usage on schema app to authenticated, service_role;
 
 -- Danh mục loại hạ tầng (provider-independent)
-create table app.infrastructure_categories (
+create table if not exists app.infrastructure_categories (
   id          uuid primary key default gen_random_uuid(),
   code        text not null unique check (code ~ '^[a-z0-9_]{2,60}$'),
   name        text not null check (length(trim(name)) > 0),
@@ -19,7 +19,7 @@ create table app.infrastructure_categories (
 );
 
 -- Nhà cung cấp hạ tầng (ví dụ: Cloudflare, Supabase, Neon, AWS S3, …)
-create table app.infrastructure_providers (
+create table if not exists app.infrastructure_providers (
   id             uuid primary key default gen_random_uuid(),
   category_id    uuid not null references app.infrastructure_categories (id) on delete restrict,
   name           text not null check (length(trim(name)) > 0),
@@ -32,7 +32,7 @@ create table app.infrastructure_providers (
 );
 
 -- Thành phần hạ tầng thuộc một provider (ví dụ: project Supabase, bucket S3, domain, …)
-create table app.infrastructure_components (
+create table if not exists app.infrastructure_components (
   id             uuid primary key default gen_random_uuid(),
   provider_id    uuid not null references app.infrastructure_providers (id) on delete cascade,
   category_id    uuid not null references app.infrastructure_categories (id),
@@ -47,7 +47,7 @@ create table app.infrastructure_components (
 );
 
 -- Credentials / bí mật của provider (chỉ service_role đọc/ghi; frontend không đọc trực tiếp)
-create table app.provider_credentials (
+create table if not exists app.provider_credentials (
   id             uuid primary key default gen_random_uuid(),
   provider_id    uuid not null references app.infrastructure_providers (id) on delete cascade,
   secret_key     text not null check (length(trim(secret_key)) > 0),     -- CLOUDFLARE_API_TOKEN, SUPABASE_SERVICE_ROLE_KEY, …
@@ -58,7 +58,7 @@ create table app.provider_credentials (
 );
 
 -- Kết quả kiểm tra sức khỏe hạ tầng (ghi từng lần kiểm tra)
-create table app.infrastructure_health_checks (
+create table if not exists app.infrastructure_health_checks (
   id             bigint generated always as identity primary key,
   component_id   uuid references app.infrastructure_components (id) on delete cascade,
   status         text not null check (status in ('ok', 'degraded', 'down')),
@@ -66,7 +66,7 @@ create table app.infrastructure_health_checks (
   message        text,
   checked_at     timestamptz not null default now()
 );
-create index infra_health_component_time_idx on app.infrastructure_health_checks (component_id, checked_at desc);
+create index if not exists infra_health_component_time_idx on app.infrastructure_health_checks (component_id, checked_at desc);
 
 -- RLS
 alter table app.infrastructure_categories enable row level security;
@@ -79,12 +79,16 @@ revoke all on app.infrastructure_categories, app.infrastructure_providers, app.i
   app.provider_credentials, app.infrastructure_health_checks from anon, authenticated;
 
 -- Super Admin đọt toàn bộ cấu hình (không bí mật)
+drop policy if exists infra_categories_select on app.infrastructure_categories;
 create policy infra_categories_select on app.infrastructure_categories for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists infra_providers_select on app.infrastructure_providers;
 create policy infra_providers_select on app.infrastructure_providers for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists infra_components_select on app.infrastructure_components;
 create policy infra_components_select on app.infrastructure_components for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists infra_health_select on app.infrastructure_health_checks;
 create policy infra_health_select on app.infrastructure_health_checks for select to authenticated
   using (app.is_platform_admin());
 
@@ -103,27 +107,32 @@ insert into app.infrastructure_categories (code, name, description) values
   ('ai_providers',      'Dịch vụ AI',        'Gemini, OpenAI, Cloudflare AI, …'),
   ('backup_services',   'Sao lưu',           'Backup tự động, ripristino, …'),
   ('domain_tls',        'Domain & TLS',      'Tên miền, chứng chỉ SSL/TLS, …'),
-  ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …');
+  ('webhook_integrations','Webhook & tích hợp','Webhook, Zalo, Fanpage, …')
+on conflict (code) do nothing;
 
 -- Gắn trigger tự cập nhật updated_at bằng hàm đã có.
+drop trigger if exists infra_categories_touch on app.infrastructure_categories;
 create trigger infra_categories_touch
   before update on app.infrastructure_categories
   for each row execute function app.touch_updated_at();
 
+drop trigger if exists infra_providers_touch on app.infrastructure_providers;
 create trigger infra_providers_touch
   before update on app.infrastructure_providers
   for each row execute function app.touch_updated_at();
 
+drop trigger if exists infra_components_touch on app.infrastructure_components;
 create trigger infra_components_touch
   before update on app.infrastructure_components
   for each row execute function app.touch_updated_at();
 
+drop trigger if exists infra_credentials_touch on app.provider_credentials;
 create trigger infra_credentials_touch
   before update on app.provider_credentials
   for each row execute function app.touch_updated_at();
 
 -- Hàm RPC: liệt kê hạ tầng (chỉ Super Admin)
-create function app.infrastructure_list()
+create or replace function app.infrastructure_list()
 returns table (
   id uuid, category_id uuid, category_code text, category_name text,
   provider_id uuid, provider_name text, provider_display_name text, adapter_type text,

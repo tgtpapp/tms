@@ -60,6 +60,21 @@
 
 ---
 
+## EM-007 — Mở khoá được lịch sử migration nhưng push vẫn đỏ: migration chờ không idempotent
+
+- **ID / Ngày:** EM-007 / 2026-12-20.
+- **Nhiệm vụ / phạm vi:** `supabase/migrations` (7 phiên bản đang chờ) + job deploy Supabase trong `.github/workflows/ci.yml`.
+- **Triệu chứng và bằng chứng:** Sau khi merge PR #433 (7 tệp đánh dấu "đã áp ngoài CI", EM-006), lần chạy [50628787227](https://github.com/tgtpapp/tms/actions/runs/50628787227) của `main`: job kiểm thử **success**, job "Đưa database + Edge Function lên Supabase" **failure** ở bước "Đưa migration mới lên". Chú thích của job (`check-runs/156224767771/annotations`) ghi đúng một dòng SQL: `ERROR: function "set_tenant_status" already exists with same argument types (SQLSTATE 42723)`. Lỗi lịch sử "Remote migration versions not found…" đã **hết** ⇒ 7 tệp đánh dấu phát huy tác dụng, `db push` đã áp được các migration idempotent phía trước và dừng ở `20261228000000_super_admin_dong_bo_trang_thai_nha_xe.sql`.
+- **Nguyên nhân gốc (đã xác nhận):** Cùng một lần `db push` tay vào Production (2026-12-19, EM-006) đã tạo sẵn `public.set_tenant_status(uuid, text)`, nhưng tệp migration trong repo lại viết `create function` (không có `or replace`). `db push` chạy mỗi migration trong **một transaction** nên cả tệp bị huỷ, không có gì được ghi vào lịch sử, và bước "Đưa Edge Function lên" tiếp tục bị **skipped** ⇒ bản sửa oneof `voice_config` (EM-003/EM-005) vẫn chưa lên Production. Bộ "5 migration đang chờ đều idempotent" ở EM-006 là **sai**: chỉ đúng với 3 tệp, còn lại là `create table`/`create function` trần.
+- **Giải pháp đã thử:** Viết lại 4 tệp đang chờ thành **chạy lại được** (chỉ thêm guard, không đổi ngữ nghĩa): `create or replace function`; `create table if not exists`; `create index if not exists`; `drop policy if exists`/`drop trigger if exists` trước mỗi `create policy`/`create trigger`; seed `insert … on conflict (code) do nothing`. Ba tệp còn lại (`20261230140000`, `20261230150000`, `20261230160000`) vốn đã idempotent nên giữ nguyên.
+- **Kết quả:** Trong repo: `npm run typecheck` PASS, `npm run test:unit` PASS. **Chưa kiểm chứng:** `db push` xanh trên Production và phiên Live thật — phải xem lần chạy `main` tiếp theo.
+- **Known-good baseline / rollback:** các tệp bị sửa đều **chưa** được áp ở đâu (Production chưa ghi lịch sử), nên revert commit là quay lại trạng thái cũ an toàn; không có thao tác dữ liệu nào bị ảnh hưởng.
+- **Bài học tái sử dụng:** (1) "migration đang chờ đều idempotent" phải kiểm **từng câu lệnh**, không suy từ vài tệp mẫu. (2) Một `create function`/`create table` trần là đủ làm hỏng cả pipeline nếu đối tượng đã tồn tại do push tay. (3) Lỗi migration của `db push` giờ nằm trong chú thích job, đọc bằng `check-runs/<job>/annotations` — không cần tải log.
+- **Phòng ngừa cho lần sau:** mọi migration mới dùng `create or replace function`, `create table/index if not exists`, `drop … if exists` trước `create policy/trigger/constraint`, và seed có `on conflict`; khi sửa migration chưa áp, chạy lại `db push` trên database đã có đối tượng (hoặc kiểm tra bằng `to_regprocedure`) trước khi merge.
+- **Liên kết bằng chứng:** run [50628787227](https://github.com/tgtpapp/tms/actions/runs/50628787227), job `156224767771`, PR #433 (merge `afe472b`), EM-003/EM-005/EM-006.
+
+---
+
 ## EM-005 — Sửa trong mã nhưng lỗi oneof vẫn còn: job deploy Supabase đỏ ở bước migration
 
 - **ID / Ngày:** EM-005 / 2026-12-20.

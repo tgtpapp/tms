@@ -63,9 +63,43 @@ export interface ChatEnv {
   tenantKeyOnly?: boolean;
 }
 
+export class AiProviderExecutionError extends ReaderError {
+  readonly telemetry: {
+    provider: string;
+    configuredModel: string;
+    attemptedModels: string[];
+    fallbackAttempts: number;
+    fallbackReason: string;
+  };
+
+  constructor(
+    status: number,
+    message: string,
+    telemetry: AiProviderExecutionError['telemetry'],
+  ) {
+    super(status, message);
+    this.name = 'AiProviderExecutionError';
+    this.telemetry = telemetry;
+  }
+}
+
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
+
+/** Reject models for other modalities even if a registry row is misclassified as text. */
+export function isGeminiTextModel(model: string): boolean {
+  return /^gemini-[a-z0-9][a-z0-9.-]{0,100}$/.test(model) &&
+    !/(?:image|audio|tts|veo|embedding|live|robotics)/i.test(model);
+}
+
+function safeFallbackReason(reason: string): string {
+  const status = reason.match(/\((429|404|502|503|504)\)/)?.[1];
+  if (status) return `provider_error_${status}`;
+  if (/timeout|quá thời gian/i.test(reason)) return 'provider_timeout';
+  const otherStatus = reason.match(/\((\d{3})\)/)?.[1];
+  return otherStatus ? `non_retryable_provider_error_${otherStatus}` : 'provider_error';
+}
 
 export const MAX_MESSAGE = 4_000;
 export const MAX_CONTEXT = 4_000;
@@ -335,6 +369,7 @@ export async function runAiChat(
   const system = buildSystemPrompt(input);
   const history = input.history ?? [];
   const errs: string[] = [];
+  const attemptedModels: string[] = [];
   const t0 = Date.now();
 
   for (const p0 of providers) {
@@ -343,7 +378,7 @@ export async function runAiChat(
     // Tenant fallback chỉ dùng allowlist do quản trị viên lưu trong cấu hình tenant.
     // Không gọi geminiModels() ở tenant mode vì discovery không chứng minh được model miễn phí/được duyệt.
     const tenantAllowlist = env.tenantKeyOnly
-      ? [...new Set((env.allowedGeminiModels ?? []).filter((m) => /^gemini-[0-9A-Za-z.-]{1,80}$/.test(m)))]
+      ? [...new Set((env.allowedGeminiModels ?? []).filter(isGeminiTextModel))]
       : [];
     const tenantCanFallback = env.tenantKeyOnly === true
       && env.allowModelFallback === true
@@ -368,6 +403,7 @@ export async function runAiChat(
       for (let lan = 0; lan < soLan; lan++) {
         if (Date.now() - t0 > 55_000) break;
         try {
+          attemptedModels.push(p.model);
           const raw = await callProvider(p, system, history, input.message, timeoutMs, fetchFn);
           const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
           if (!reply) throw new Error('AI trả về nội dung trống');
@@ -384,8 +420,13 @@ export async function runAiChat(
           // Tenant luôn giữ nguyên khóa. Chỉ được thử model kế tiếp nếu có allowlist hợp lệ
           // và lỗi có thể phục hồi (quota/model tạm không khả dụng/provider 5xx).
           if (env.tenantKeyOnly) {
-            const fallbackEligible = /\((429|404|502|503|504)\)/.test(reason);
-            if (!tenantCanFallback || !fallbackEligible) stopTenantFallback = true;
+            const fallbackStatus = reason.match(/\((429|404|502|503|504)\)/)?.[1];
+            tenantFallbackReason = safeFallbackReason(reason);
+            if (!tenantCanFallback || !fallbackStatus) {
+              stopTenantFallback = true;
+            } else {
+              tenantFallbackAttempts += 1;
+            }
             break; // chuyển sang candidate kế tiếp hoặc dừng; tuyệt đối không đổi API key / provider.
           }
           if (env.allowModelFallback === false) break;
@@ -417,7 +458,19 @@ export async function runAiChat(
       if (stopTenantFallback) break;
     }
   }
-  throw new ReaderError(502, `Gemini chưa trả lời được (${errs.join(' · ')})`);
+  const finalReason = tenantFallbackReason ?? safeFallbackReason(errs[errs.length - 1] ?? '');
+  const attempted = [...new Set(attemptedModels)].slice(0, 8);
+  throw new AiProviderExecutionError(
+    502,
+    `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
+    {
+      provider: 'gemini',
+      configuredModel: providers[0]?.model ?? 'unknown',
+      attemptedModels: attempted,
+      fallbackAttempts: tenantFallbackAttempts,
+      fallbackReason: finalReason,
+    },
+  );
 }
 
 /**

@@ -225,7 +225,7 @@ export class VexereAdapter {
   // Chờ bảng ổn định: không còn loading, và số dòng không đổi trong 2 lần kiểm tra liên tiếp.
   async waitForStableTable(page: Page): Promise<void> {
     const deadline = Date.now() + this.opts.dataTimeoutMs;
-    let prev = -1;
+    let previousSignature: string | null = null;
     let stableHits = 0;
     while (Date.now() < deadline) {
       const loading = await page.locator(LOADING).evaluateAll((elements) =>
@@ -234,14 +234,16 @@ export class VexereAdapter {
           return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
         }),
       );
-      const rows = await page.locator(TABLE_ROWS).count();
-      if (!loading && rows === prev) {
+      const tableVisible = await page.locator('table:has(thead)').first().isVisible().catch(() => false);
+      const rowTexts = tableVisible ? await page.locator(TABLE_ROWS).allInnerTexts() : [];
+      const signature = rowTexts.map((row) => row.replace(/\\s+/g, ' ').trim()).join('\\u001f');
+      if (!loading && tableVisible && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;
       } else {
         stableHits = 0;
       }
-      prev = rows;
+      previousSignature = signature;
       await page.waitForTimeout(400);
     }
     throw new AgentError(ERROR_CODES.VEXERE_DATA_NOT_LOADED);

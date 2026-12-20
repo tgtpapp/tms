@@ -33,6 +33,7 @@ declare
   v_phone_confirmed boolean;
   v_is_platform_admin boolean;
   v_user_tenant_id uuid;
+  v_user_status text;
   v_existing_owner boolean;
   v_owner_role_id uuid;
 begin
@@ -67,14 +68,17 @@ begin
       using errcode = 'P0002';
   end if;
 
-  select u.tenant_id, u.phone
-    into v_user_tenant_id, v_user_phone
+  select u.tenant_id, u.phone, u.status
+    into v_user_tenant_id, v_user_phone, v_user_status
   from public.app_users u
   where u.id = v_user_id
   for update;
 
   if not found then
     raise exception 'Tài khoản chưa có hồ sơ người dùng hợp lệ' using errcode = '42501';
+  end if;
+  if v_user_status <> 'active' then
+    raise exception 'Tài khoản đang bị khóa, không thể nhận quyền Chủ nhà xe' using errcode = '42501';
   end if;
 
   if v_user_tenant_id is not null and v_user_tenant_id <> p_tenant_id then

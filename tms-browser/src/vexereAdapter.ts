@@ -115,8 +115,7 @@ export class VexereAdapter {
   private async looksLikeLoginPage(page: Page): Promise<boolean> {
     const u = new URL(page.url());
     if (/login|dang-nhap|signin/i.test(u.pathname) || u.host !== this.base.host) return true;
-    if (await page.locator('input[type="password"]:visible').count().catch(() => 0)) return true;
-    return await page.getByText(/đăng nhập|sign in/i).first().isVisible().catch(() => false);
+    return (await page.locator('input[type="password"]:visible').count().catch(() => 0)) > 0;
   }
 
   private async assertLoggedIn(page: Page): Promise<void> {

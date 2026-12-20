@@ -11,14 +11,14 @@ import { IconPackSettings } from '../components/IconPackSettings';
 
 /** Chuẩn hóa số nội địa Việt Nam sang E.164 cho Supabase Auth. */
 function toAuthPhone(value: string): string {
-  const digits = value.replace(/\\D/g, '');
+  const digits = value.replace(/\D/g, '');
   if (/^0[0-9]{9}$/.test(digits)) return `+84${digits.slice(1)}`;
   if (/^84[0-9]{9}$/.test(digits)) return `+${digits}`;
   return value.trim();
 }
 
 function phoneDigits(value: string): string {
-  let digits = value.replace(/\\D/g, '');
+  let digits = value.replace(/\D/g, '');
   if (digits.startsWith('84') && digits.length === 11) digits = '0' + digits.slice(2);
   return digits;
 }
@@ -103,7 +103,7 @@ export function AccountScreen({ ctx, canManage = false }: { ctx: AccountContext;
 
   async function verifyOwnerClaimOtp() {
     const code = claimOtp.trim();
-    if (!/^\\d{6,8}$/.test(code)) {
+    if (!/^\d{6,8}$/.test(code)) {
       setClaimError('Nhập mã xác minh SMS hợp lệ.');
       return;
     }

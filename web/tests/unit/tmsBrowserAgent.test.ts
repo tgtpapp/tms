@@ -169,3 +169,23 @@ test('pair: từ chối token có expiresAt thiếu hoặc không hợp lệ', a
   assert.equal(a.isPaired, false);
   assert.equal(a.sessionExpiresAt, null);
 });
+
+
+test('pair lại: thu hồi token cũ và xóa trạng thái nếu lần ghép nối mới bị từ chối', async () => {
+  let sessions = 0;
+  const { fn, calls } = fakeFetch((url, init) => {
+    if (url.endsWith('/v1/session') && init.method === 'POST') {
+      sessions += 1;
+      return sessions === 1
+        ? { status: 200, body: { ok: true, token: 'tok-old', expiresAt: '2099-01-01T00:00:00.000Z' } }
+        : { status: 403, body: { ok: false, code: 'CONSENT_DENIED', message: 'denied', action: '' } };
+    }
+    return { status: 200, body: { ok: true } };
+  });
+  const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T, fetchImpl: fn });
+  await a.pair();
+  assert.equal(a.isPaired, true);
+  await assert.rejects(a.pair(), (e: { code?: string }) => e.code === 'CONSENT_DENIED');
+  assert.equal(a.isPaired, false);
+  assert.equal(calls.some((call) => call.init.method === 'DELETE'), true);
+});

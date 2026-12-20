@@ -139,11 +139,6 @@ async function handle(req: Request): Promise<Response> {
       if (tenant.phone && tenant.phone !== ownerPhone) {
         throw new HttpError(409, 'Số điện thoại Chủ nhà xe phải trùng số liên hệ đã đăng ký của nhà xe.');
       }
-      if (!tenant.phone) {
-        const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
-        if (phoneErr) throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
-      }
-
       // Nếu đã có tài khoản dùng số liên hệ này, không tạo trùng: chủ thể đó đăng nhập và tự xác minh để claim.
       const { data: existingContact, error: existingErr } = await admin.from('app_users')
         .select('id').eq('tenant_id', tenant.id).eq('phone', ownerPhone).maybeSingle();
@@ -156,6 +151,15 @@ async function handle(req: Request): Promise<Response> {
       const userId = await createMember(admin, tenant.id, tenant.code,
         ownerPhone, requireString(body, 'full_name'),
         validatePassword(requireString(body, 'password')), null, true);
+
+      // Chỉ ghi số liên hệ tenant sau khi tạo tài khoản thành công; nếu ghi lỗi thì rollback tài khoản vừa tạo.
+      if (!tenant.phone) {
+        const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
+        if (phoneErr) {
+          await admin.auth.admin.deleteUser(userId);
+          throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
+        }
+      }
       return json(200, { user_id: userId, owner_pending_verification: true });
     }
 

@@ -24,7 +24,7 @@ Quy ước cột **Kết quả**: `Đạt` / `Không đạt` / `Chưa thử`. Kh
 
 | Mã | Bước | Kết quả | Kết quả thực tế / bằng chứng |
 |---|---|---|---|
-| A1 | Tính SHA-256 của tệp `.exe` và ghi vào mục Thông tin lần thử; so với mã kỹ thuật đã công bố trong PR #418 | Chưa thử | |
+| A1 | Tải kèm `SHA256SUMS.txt` trong artifact; tính lại SHA-256 của tệp `.exe` trên máy Windows và đối chiếu chính xác với dòng tương ứng trong tệp checksum | Chưa thử | |
 | A2 | Cài mới (chưa có TMS Browser trên máy), không cần quyền quản trị | Chưa thử | |
 | A3 | SmartScreen: có cảnh báo không; ghi rõ cách đã xử lý | Chưa thử | |
 | A4 | Mở ứng dụng; biểu tượng xuất hiện ở khay hệ thống | Chưa thử | |

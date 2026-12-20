@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../lib/toast';
+import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import type { Permissions } from '../lib/permissions';
 import {
-  assignTask, cancelTask, decideApproval, realDeps, runTask, setAgentStatus,
-  type AiActivity, type AiAgent, type AiApproval, type AiTask, type ApprovalStatus, type BackendProbe,
+  assignTask, cancelTask, decideApproval, getAiConnectionStatus, listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentStatus,
+  type AiActivity, type AiAgent, type AiApproval, type AiConnectionStatus, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
-import { canAttempt, capabilitiesFrom, runWorkforceLoad, summarizeProbes } from '../lib/aiWorkforceLogic';
-import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
+import {
+  canAttempt, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
+} from '../lib/aiWorkforceLogic';
+import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import './AICommandCenter.css';
 import { AICollaborationPanel } from './AICollaborationPanel';
 import { AIKnowledgeBase } from './AIKnowledgeBase';
@@ -22,6 +25,16 @@ const APPROVAL_LABEL: Record<string, string> = {
   cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', het_han: 'Hết hạn',
 };
 const AGENT_LABEL: Record<string, string> = { hoat_dong: 'Đang hoạt động', tam_dung: 'Tạm dừng', nhap: 'Bản nháp', thu_hoi: 'Đã thu hồi quyền' };
+/** Trạng thái máy Worker (execution_state) — khác với trạng thái nghiệp vụ của nhiệm vụ. */
+const EXEC_LABEL: Record<string, string> = {
+  queued: 'Trong hàng đợi', claimed: 'Worker đã nhận', running: 'Đang thực thi',
+  succeeded: 'Thành công', failed: 'Thất bại', cancelled: 'Đã hủy',
+};
+/** Chế độ thực thi Worker ghi trong result — chỉ là nhãn mô tả, không suy đoán thêm. */
+const MODE_LABEL: Record<string, string> = {
+  proposal_requires_human_review: 'đề xuất chờ người duyệt',
+  read_only_assistance: 'hỗ trợ chỉ đọc',
+};
 
 /** Nhãn tiếng Việt cho từng tình trạng backend — KHÔNG gộp "lỗi quyền" với "chưa có". */
 const PROBE_LABEL: Record<string, string> = {
@@ -47,16 +60,8 @@ function taskActiveModel(result: unknown): string | null {
   const row = result as Record<string, unknown>;
   const active = typeof row.active_model === 'string' ? row.active_model.trim() : '';
   if (active) return active;
-  // Backward compatibility: earlier Worker results stored the exact model in provider.
   const provider = typeof row.provider === 'string' ? row.provider.trim() : '';
   return provider.startsWith('gemini:') ? provider.slice('gemini:'.length) || null : null;
-}
-
-function taskResultText(result: unknown): string | null {
-  if (typeof result === 'string') return result.trim() || null;
-  if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
-  const value = (result as Record<string, unknown>).reply;
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 // ------------------------------------------------------------------ Mảnh giao diện dùng lại
@@ -111,7 +116,7 @@ function probeSummary(probes: BackendProbe[]): string {
   return parts.join(' · ');
 }
 
-function NotReadyView({ probes }: { probes: BackendProbe[] }) {
+function NotReadyView({ probes, onRetry }: { probes: BackendProbe[]; onRetry: () => void }) {
   return (
     <>
       <header className="tms-ai-hero">
@@ -157,8 +162,9 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
             ? 'Chưa thể xác minh đầy đủ Backend API Phase 02.4'
             : 'Giao diện đã sẵn sàng, đang chờ Backend API Phase 02.4'}
           detail={probes.some((p) => p.status === 'unknown_check')
-            ? 'Một hoặc nhiều mục chưa thể xác minh từ catalog máy chủ. Điều này chưa chứng minh bảng hoặc RPC bị thiếu hay tài khoản thiếu quyền. Kiểm tra cấu hình PostgREST và thử lại; hệ thống không hiển thị dữ liệu mẫu.'
+            ? 'Một hoặc nhiều mục chưa thể kiểm tra trên máy chủ (có thể do phiên hết hạn, mất mạng giữa chừng hoặc máy chủ trả lỗi). Điều này chưa chứng minh bảng hoặc RPC bị thiếu. Bấm "Kiểm tra lại" để dò lại; hệ thống không hiển thị dữ liệu mẫu.'
             : 'Trang này không hiển thị dữ liệu mẫu. Khi migration và các hàm RPC của Phase 02.4 được triển khai, danh sách nhân viên AI, nhiệm vụ, nhật ký và hàng đợi phê duyệt sẽ tự xuất hiện ở đây — không cần sửa giao diện.'}
+          action={<button className="btn" type="button" onClick={onRetry}>Kiểm tra lại</button>}
         />
       </section>
 
@@ -191,6 +197,85 @@ function NotReadyView({ probes }: { probes: BackendProbe[] }) {
   );
 }
 
+// ------------------------------------------------------------------ Kết quả nhiệm vụ (báo cáo)
+
+function TaskResultBlock({ result }: { result: unknown }) {
+  const view = formatTaskResult(result);
+  if (view.kind === 'none') {
+    return <p className="tms-ai-muted">Nhiệm vụ chưa có kết quả.</p>;
+  }
+  return (
+    <div className="tms-ai-result">
+      {view.kind === 'json' && <span className="tms-ai-result-tag">Kết quả JSON</span>}
+      <pre className={`tms-ai-result-body is-${view.kind}`}>{view.text}</pre>
+      {view.truncated && <p className="tms-ai-muted">Đã cắt bớt để hiển thị; dữ liệu đầy đủ được lưu trong máy chủ.</p>}
+      {(view.meta.model || view.meta.provider || view.meta.generatedAt || view.meta.mode) && (
+        <p className="tms-ai-muted">
+          {[view.meta.model, view.meta.provider, view.meta.mode ? MODE_LABEL[view.meta.mode] ?? view.meta.mode : null, view.meta.generatedAt ? fmt(view.meta.generatedAt) : null]
+            .filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {view.meta.note && <p className="tms-ai-muted">{view.meta.note}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Bảng điều khiển tổng thể
+
+function OverviewStrip({
+  agents, tasks, pending, totalApprovals, connection,
+}: {
+  agents: ReturnType<typeof summarizeAgents>;
+  tasks: ReturnType<typeof summarizeTasks>;
+  pending: number;
+  totalApprovals: number;
+  connection: { data: AiConnectionStatus | null; error: string | null };
+}) {
+  return (
+    <div className="tms-ai-overview" role="status" aria-label="Tổng quan AI Workforce">
+      <article className="tms-ai-overview-card">
+        <span className="tms-ai-overview-label">Đội ngũ AI</span>
+        <strong>{agents.hoat_dong}/{agents.total} đang hoạt động</strong>
+        <small>{agents.tam_dung} tạm dừng · {agents.nhap} bản nháp · {agents.thu_hoi} đã thu hồi quyền</small>
+      </article>
+      <article className="tms-ai-overview-card">
+        <span className="tms-ai-overview-label">Nhiệm vụ</span>
+        <strong>{tasks.dang_chay} đang chạy · {tasks.cho_giao} chờ chạy</strong>
+        <small>{tasks.xong} hoàn tất · {tasks.loi} lỗi · {tasks.huy} đã hủy · {tasks.cho_duyet} chờ duyệt{tasks.cho_thu_lai ? ` · ${tasks.cho_thu_lai} chờ thử lại` : ''}</small>
+      </article>
+      <article className="tms-ai-overview-card">
+        <span className="tms-ai-overview-label">Chờ phê duyệt</span>
+        <strong>{pending} yêu cầu</strong>
+        <small>Tổng cộng {totalApprovals} yêu cầu trong hàng đợi</small>
+      </article>
+      <article className="tms-ai-overview-card">
+        <span className="tms-ai-overview-label">Kết nối AI (Gemini riêng của nhà xe)</span>
+        {connection.error ? (
+          <>
+            <strong>Chưa đọc được</strong>
+            <small>{connection.error}</small>
+          </>
+        ) : connection.data?.connected ? (
+          <>
+            <strong>{connection.data.model ?? 'Đã kết nối'}</strong>
+            <small>Model AI đang dùng cho nhân viên AI thực thi nhiệm vụ</small>
+          </>
+        ) : connection.data ? (
+          <>
+            <strong>Chưa kết nối</strong>
+            <small>Nhà xe chưa cấu hình Gemini API Key riêng; Worker sẽ không chạy được nhiệm vụ AI.</small>
+          </>
+        ) : (
+          <>
+            <strong>Đang kiểm tra…</strong>
+            <small>Đọc trạng thái kết nối AI của nhà xe</small>
+          </>
+        )}
+      </article>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ Màn hình chính
 
 export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions | null; tenantId?: string | null }) {
@@ -203,10 +288,12 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [tasks, setTasks] = useState<AiTask[]>([]);
   const [approvals, setApprovals] = useState<AiApproval[]>([]);
+  const [deciderNames, setDeciderNames] = useState<Map<string, string>>(() => new Map());
   const [activity, setActivity] = useState<AiActivity[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [connection, setConnection] = useState<{ data: AiConnectionStatus | null; error: string | null }>({ data: null, error: null });
 
   const [search, setSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
@@ -214,11 +301,27 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   const [selected, setSelected] = useState<AiAgent | null>(null);
   const [assign, setAssign] = useState<{ agent: AiAgent; title: string } | null>(null);
   const [decide, setDecide] = useState<{ row: AiApproval; approve: boolean; note: string } | null>(null);
+  const [revoke, setRevoke] = useState<{ agent: AiAgent; reason: string } | null>(null);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Chống phản hồi cũ ghi đè phản hồi mới khi hai lần tải chồng lên nhau (đổi bộ lọc,
+  // bấm làm mới liên tiếp) và chống setState sau khi rời màn hình.
+  const loadSeq = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
 
   // Quyền thao tác của CHÍNH tài khoản này — tách hẳn khỏi tình trạng backend.
   // Người chỉ có quyền xem vẫn thấy trạng thái backend bình thường, chỉ không bấm được nút.
   const can = useMemo(() => capabilitiesFrom((code) => !!perms?.hasAnywhere(code)), [perms]);
+
+  // ---- Trạng thái kết nối AI của nhà xe (model do nhà xe cấu hình; KHÔNG lộ khóa).
+  const loadConnection = useCallback(async () => {
+    const r = await getAiConnectionStatus();
+    if (!mounted.current) return;
+    if (r.ok) setConnection({ data: r.data, error: null });
+    else setConnection({ data: null, error: r.message });
+  }, []);
 
   // ---- Dò backend, rồi nạp dữ liệu nếu có.
   // Toàn bộ nhánh lỗi (mạng, quyền, thiếu bảng/RPC, máy chủ lỗi) đã được xử lý trong
@@ -226,10 +329,12 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   // rejection nào. Chỗ này vẫn bọc try/catch lần cuối để một lỗi bất ngờ của React/hạ tầng
   // không làm trắng màn hình.
   const load = useCallback(async (quiet = false) => {
+    const seq = ++loadSeq.current;
     if (!quiet) setLoading(true);
     setError(null);
     try {
       const r = await runWorkforceLoad(realDeps, approvalFilter);
+      if (!mounted.current || seq !== loadSeq.current) return; // phản hồi cũ đến muộn — bỏ
       setProbes(r.probes);
       setReady(r.ready);
       if (r.data) {
@@ -242,22 +347,50 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       setErrorCode(r.errorCode);
     } catch (e) {
       // Không nên xảy ra, nhưng phải có nhánh cuối để không bao giờ có rejection không xử lý.
+      if (!mounted.current || seq !== loadSeq.current) return;
       setReady(false);
       setError(e instanceof Error ? e.message : 'Không tải được AI Workforce.');
       setErrorCode('unknown');
     } finally {
-      setProbing(false);
-      setLoading(false);
+      if (mounted.current && seq === loadSeq.current) {
+        setProbing(false);
+        setLoading(false);
+      }
     }
-  }, [approvalFilter]);
+    void loadConnection();
+  }, [approvalFilter, loadConnection]);
 
   useEffect(() => { void load(); }, [load]);
 
-  // ---- Thao tác
+  // A8: tra tên người quyết định để tab Phê duyệt hiển thị tên thay cho uuid thô.
+  // Lỗi tra tên không làm hỏng màn hình — deciderLabel tự rút gọn uuid khi thiếu tên.
+  useEffect(() => {
+    const ids = [...new Set(approvals.map((a) => a.decided_by).filter((x): x is string => !!x))];
+    if (ids.length === 0) return;
+    let stale = false;
+    void listUserNames(ids)
+      .then((r) => { if (!stale && r.ok) setDeciderNames((m) => new Map([...m, ...r.data])); })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [approvals]);
+
+  // ---- Thao tác: mọi hành động đi qua `guard` để trạng thái busy không bao giờ bị kẹt
+  // nếu một lời gọi mạng bất ngờ ném ra ngoài dự kiến.
+  const guard = useCallback(async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Thao tác thất bại không rõ nguyên nhân.');
+    } finally {
+      setBusy(false);
+    }
+  }, [toast]);
+
   // `ai_agent_set_status` (02.4) CHỈ nhận 'hoat_dong' | 'tam_dung'. Không được suy ra
-  // "khác hoat_dong ⇒ kích hoạt": agent ở 'nhap' hoặc 'thu_hoi' (02.7 thêm 'thu_hoi' bằng
-  // `ai_agent_revoke`) sẽ bị gọi sai trạng thái — vô hiệu việc thu hồi quyền. Ở đây chỉ
-  // đảo giữa hai trạng thái hợp lệ; trạng thái khác thì báo rõ, không gọi RPC.
+  // "khác hoat_dong ⇒ kích hoạt": agent ở 'thu_hoi' (02.7 thêm bằng `ai_agent_revoke`)
+  // sẽ bị gọi sai trạng thái — vô hiệu việc thu hồi quyền. Ở đây chỉ đảo giữa hai trạng thái
+  // hợp lệ; trạng thái khác thì báo rõ, không gọi RPC.
   async function toggleAgent(a: AiAgent) {
     if (a.status !== 'hoat_dong' && a.status !== 'tam_dung' && a.status !== 'nhap') {
       return toast('error', a.status === 'thu_hoi'
@@ -265,67 +398,88 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
         : 'Trạng thái nhân viên AI không hỗ trợ kích hoạt.');
     }
     const next = a.status === 'hoat_dong' ? 'tam_dung' : 'hoat_dong';
-    setBusy(true);
-    const r = await setAgentStatus(a.id, next);
-    setBusy(false);
-    if (!r.ok) return toast('error', r.message);
-    toast('ok', next === 'tam_dung' ? `Đã tạm dừng ${a.name}` : `Đã kích hoạt ${a.name}`);
-    void load(true);
+    await guard(async () => {
+      const r = await setAgentStatus(a.id, next);
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', next === 'tam_dung' ? `Đã tạm dừng ${a.name}` : `Đã kích hoạt ${a.name}`);
+      void load(true);
+    });
   }
 
   async function submitAssign() {
     if (!assign) return;
-    setBusy(true);
-    // Không truyền toàn bộ scope của agent: mặc định Worker chỉ nhận nghiệp vụ đọc.
-    // Nghiệp vụ ghi chỉ được yêu cầu rõ ràng và sẽ tạo hàng chờ phê duyệt.
-    const assigned = await assignTask(assign.agent.id, assign.title);
-    if (!assigned.ok) {
-      setBusy(false);
-      return toast('error', assigned.message);
-    }
     const agentName = assign.agent.name;
-    setAssign(null);
-    const executed = await runTask(assigned.data.id);
-    setBusy(false);
-    if (!executed.ok) {
-      toast('error', `Đã giao cho ${agentName}, nhưng Worker chưa hoàn tất: ${executed.message}`);
-    } else if (executed.data.approval_id) {
-      toast('ok', 'AI đã lập đề xuất. Đề xuất đang chờ người có thẩm quyền xem xét.');
-    } else {
-      toast('ok', `AI đã hoàn tất nhiệm vụ cho ${agentName}`);
-    }
-    void load(true);
+    await guard(async () => {
+      // Không truyền toàn bộ scope của agent: mặc định Worker chỉ nhận nghiệp vụ đọc.
+      // Nghiệp vụ ghi chỉ được yêu cầu rõ ràng và sẽ tạo hàng chờ phê duyệt.
+      const assigned = await assignTask(assign.agent.id, assign.title);
+      if (!assigned.ok) return toast('error', assigned.message);
+      setAssign(null);
+      // Giao xong thì cho Worker thực thi NGAY — nhiệm vụ thật, không phải đổi trạng thái giả.
+      const executed = await runTask(assigned.data.id);
+      if (!executed.ok) {
+        toast('error', `Đã giao cho ${agentName}, nhưng Worker chưa hoàn tất: ${executed.message}`);
+      } else if (executed.data.approval_id) {
+        toast('ok', 'AI đã lập đề xuất. Đề xuất đang chờ người có thẩm quyền xem xét.');
+      } else {
+        toast('ok', `AI đã hoàn tất nhiệm vụ cho ${agentName}`);
+      }
+      void load(true);
+    });
   }
 
   async function executeTask(t: AiTask) {
-    setBusy(true);
-    const r = await runTask(t.id);
-    setBusy(false);
-    if (!r.ok) return toast('error', r.message);
-    toast('ok', r.data.approval_id
-      ? 'AI đã lập đề xuất, đang chờ người có thẩm quyền xem xét.'
-      : 'AI đã hoàn tất nhiệm vụ.');
-    void load(true);
+    await guard(async () => {
+      const r = await runTask(t.id);
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', r.data.approval_id
+        ? 'AI đã lập đề xuất, đang chờ người có thẩm quyền xem xét.'
+        : 'AI đã hoàn tất nhiệm vụ.');
+      void load(true);
+    });
   }
 
   async function submitDecide() {
     if (!decide) return;
-    setBusy(true);
-    const r = await decideApproval(decide.row.id, decide.approve, decide.note.trim() || undefined);
-    setBusy(false);
-    if (!r.ok) return toast('error', r.message);
-    toast('ok', decide.approve ? 'Đã phê duyệt' : 'Đã từ chối');
-    setDecide(null);
-    void load(true);
+    const { row, approve, note } = decide;
+    await guard(async () => {
+      const r = await decideApproval(row.id, approve, note.trim() || undefined);
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', approve ? 'Đã phê duyệt' : 'Đã từ chối');
+      setDecide(null);
+      void load(true);
+    });
   }
 
   async function stopTask(t: AiTask) {
-    setBusy(true);
-    const r = await cancelTask(t.id, 'Người vận hành dừng');
-    setBusy(false);
-    if (!r.ok) return toast('error', r.message);
-    toast('ok', 'Đã dừng nhiệm vụ');
-    void load(true);
+    await guard(async () => {
+      const r = await cancelTask(t.id, 'Người vận hành dừng');
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', 'Đã dừng nhiệm vụ');
+      void load(true);
+    });
+  }
+
+  async function submitRevoke() {
+    if (!revoke) return;
+    const { agent, reason } = revoke;
+    await guard(async () => {
+      const r = await revokeAgent(agent.id, reason);
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', `Đã thu hồi quyền của ${agent.name}; mọi nhiệm vụ đang chạy của nhân viên này đã bị hủy.`);
+      setRevoke(null);
+      setSelected(null);
+      void load(true);
+    });
+  }
+
+  async function submitRestore(agent: AiAgent) {
+    await guard(async () => {
+      const r = await restoreAgent(agent.id);
+      if (!r.ok) return toast('error', r.message);
+      toast('ok', `Đã gỡ thu hồi quyền của ${agent.name} (tạm dừng chờ kích hoạt lại).`);
+      void load(true);
+    });
   }
 
   // ---- Lọc tại chỗ (dữ liệu đã nạp theo trang 200 dòng)
@@ -337,9 +491,8 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   }, [agents, search]);
 
   const shownTasks = useMemo(() => (agentFilter ? tasks.filter((t) => t.agent_id === agentFilter) : tasks), [tasks, agentFilter]);
-  const pendingCount = approvals.filter((a) => a.status === 'cho_duyet').length;
-  // Hiệu suất thực thi: tổng hợp từ result.metrics do Worker ghi (chỉ cộng dữ liệu thật).
   const perf = useMemo(() => summarizeTaskMetrics(tasks), [tasks]);
+  const pendingCount = approvals.filter((a) => a.status === 'cho_duyet').length;
   const canKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
   const canOps = !!perms?.hasAnywhere('ai.use') || !!perms?.hasAnywhere('ai.ops.run') || !!perms?.hasAnywhere('ai.ops.edit') || !!perms?.hasAnywhere('ai.ops.approve');
   const canIntel = !!perms?.hasAnywhere('ai.intel.view');
@@ -356,17 +509,27 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       {label} {n !== null && <span className="tms-ai-tab-count">{n}</span>}
     </button>
   );
+  const agentCounts = useMemo(() => summarizeAgents(agents), [agents]);
+  const taskCounts = useMemo(() => summarizeTasks(tasks), [tasks]);
 
   if (probing) {
     return <section className="tms-ai-center">{independentTabs.length > 0 && <div className="tms-ai-tabs" role="tablist" aria-label="Phân hệ AI">{independentTabs.map(tabButton)}</div>}{independentPanel ?? <StateBox kind="loading" title="Đang kiểm tra máy chủ AI Workforce…" />}</section>;
   }
 
   if (!ready) {
-    return <section className="tms-ai-center">{!independentPanel && <NotReadyView probes={probes} />}{independentTabs.length > 0 && <div className="tms-ai-tabs" role="tablist" aria-label="Phân hệ AI">{independentTabs.map(tabButton)}</div>}{independentPanel}</section>;
+    return (
+      <section className="tms-ai-center">
+        <DailyAiHeroBanner />
+        {!independentPanel && <NotReadyView probes={probes} onRetry={() => { setProbing(true); void load(); }} />}
+        {independentTabs.length > 0 && <div className="tms-ai-tabs" role="tablist" aria-label="Phân hệ AI">{independentTabs.map(tabButton)}</div>}
+        {independentPanel}
+      </section>
+    );
   }
 
   return (
     <section className="tms-ai-center">
+      <DailyAiHeroBanner />
       <header className="tms-ai-hero tms-ai-hero-compact">
         <div className="tms-ai-hero-copy">
           <span className="tms-ai-eyebrow"><span aria-hidden="true">TMS</span> TMS INTELLIGENCE</span>
@@ -375,6 +538,8 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
           <div className="tms-ai-state"><span className="tms-ai-state-dot tms-ai-state-dot-ok" /> Đã kết nối máy chủ</div>
         </div>
       </header>
+
+      <OverviewStrip agents={agentCounts} tasks={taskCounts} pending={pendingCount} totalApprovals={approvals.length} connection={connection} />
 
       <div className="tms-ai-tabs" role="tablist" aria-label="Khu vực AI Workforce">
         {([
@@ -419,6 +584,9 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                         <Badge tone={statusTone(a.status)}>{AGENT_LABEL[a.status] ?? a.status}</Badge>
                       </div>
                       <p className="tms-ai-card-role">{a.role}{a.expertise?.length ? ` · ${a.expertise.join(', ')}` : ''}</p>
+                      {a.capabilities?.length ? (
+                        <div className="tms-ai-chips">{a.capabilities.map((c) => <span className="tms-ai-chip" key={c}>{c}</span>)}</div>
+                      ) : null}
                       {a.description && <p className="tms-ai-card-desc">{a.description}</p>}
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setSelected(a)}>Hồ sơ</button>
@@ -426,6 +594,12 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                         {canAttempt(can, 'manage').allowed && (a.status === 'hoat_dong' || a.status === 'tam_dung' || a.status === 'nhap') && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={a.status === 'nhap' ? 'Kích hoạt nhân viên AI với các quyền chỉ đọc đã được cấp' : canAttempt(can, 'manage').reason}>
                           {a.status === 'hoat_dong' ? 'Tạm dừng' : a.status === 'nhap' ? 'Kích hoạt chỉ đọc' : 'Kích hoạt'}
                         </button>}
+                        {canAttempt(can, 'manage').allowed && a.status === 'thu_hoi' && (
+                          <button className="btn small" type="button" disabled={busy} onClick={() => void submitRestore(a)}>Khôi phục</button>
+                        )}
+                        {canAttempt(can, 'manage').allowed && a.status !== 'thu_hoi' && (
+                          <button className="btn small" type="button" disabled={busy} onClick={() => setRevoke({ agent: a, reason: '' })}>Thu hồi quyền</button>
+                        )}
                       </div>
                     </article>
                   ))}
@@ -447,32 +621,55 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
             : (
               <div className="tms-ai-table-wrap">
                 <table className="tms-ai-table">
-                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Model thực thi</th><th>Kết quả</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
+                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Model thực thi</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
                   <tbody>
-                    {shownTasks.map((t) => (
-                      <tr key={t.id}>
-                        <td><strong>{t.title}</strong>{t.error && <div className="tms-ai-cell-error">{t.error}</div>}</td>
-                        <td>{agentName(t.agent_id)}</td>
-                        <td>{taskActiveModel(t.result) ?? <span className="tms-ai-muted">Chưa có dữ liệu model</span>}</td>
-                        <td>{taskResultText(t.result) ? (
-                          <details className="tms-ai-result-details">
-                            <summary>Xem kết quả</summary>
-                            <p className="tms-ai-result-text">{taskResultText(t.result)}</p>
-                          </details>
-                        ) : <span className="tms-ai-muted">Chưa có kết quả</span>}</td>
-                        <td><Badge tone={statusTone(t.status)}>{TASK_LABEL[t.status] ?? t.status}</Badge></td>
-                        <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
-                        <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
-                        <td>
-                          {t.status === 'cho_giao' && (!t.retry_after || new Date(t.retry_after).getTime() <= Date.now()) && canAttempt(can, 'assign').allowed && (
-                            <button className="btn small" type="button" disabled={busy} onClick={() => void executeTask(t)}>Chạy</button>
+                    {shownTasks.map((t) => {
+                      const retryNote = describeRetry(t.retry_after);
+                      const open = openTaskId === t.id;
+                      return (
+                        <Fragment key={t.id}>
+                          <tr className={open ? 'is-open' : undefined}>
+                            <td>
+                              <strong>{t.title}</strong>
+                              {t.error && <div className="tms-ai-cell-error">{t.error}</div>}
+                              {retryNote && <div className="tms-ai-cell-note">{retryNote}</div>}
+                              {typeof t.attempt_count === 'number' && typeof t.max_attempts === 'number' && t.attempt_count > 0 && (
+                                <div className="tms-ai-cell-note">Lần thử {t.attempt_count}/{t.max_attempts}{t.execution_state ? ` · ${EXEC_LABEL[t.execution_state] ?? t.execution_state}` : ''}</div>
+                              )}
+                            </td>
+                            <td>{agentName(t.agent_id)}</td>
+                            <td>{taskActiveModel(t.result) ?? <span className="tms-ai-muted">Chưa có dữ liệu model</span>}</td>
+                            <td><Badge tone={statusTone(t.status)}>{TASK_LABEL[t.status] ?? t.status}</Badge></td>
+                            <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
+                            <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
+                            <td>
+                              <div className="tms-ai-row-actions">
+                                <button className="btn small" type="button" onClick={() => setOpenTaskId(open ? null : t.id)} aria-expanded={open}>
+                                  {open ? 'Ẩn kết quả' : 'Kết quả'}
+                                </button>
+                                {t.status === 'cho_giao' && (!t.retry_after || new Date(t.retry_after).getTime() <= Date.now()) && canAttempt(can, 'assign').allowed && (
+                                  <button className="btn small" type="button" disabled={busy} onClick={() => void executeTask(t)}>Chạy</button>
+                                )}
+                                {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (
+                                  <button className="btn small" type="button" disabled={busy} onClick={() => void stopTask(t)}>Dừng</button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                          {open && (
+                            <tr className="tms-ai-result-row">
+                              <td colSpan={7}>
+                                <div className="tms-ai-result-row-inner">
+                                  <strong>Kết quả nhiệm vụ</strong>
+                                  <TaskResultBlock result={t.result} />
+                                  {t.finished_at && <p className="tms-ai-muted">Kết thúc: {fmt(t.finished_at)}</p>}
+                                </div>
+                              </td>
+                            </tr>
                           )}
-                          {(t.status === 'dang_chay' || t.status === 'cho_giao') && canAttempt(can, 'assign').allowed && (
-                            <button className="btn small" type="button" disabled={busy} onClick={() => void stopTask(t)}>Dừng</button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -513,7 +710,7 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                       </div>
                     )}
                     {a.decided_at && (
-                      <div className="tms-ai-muted">Quyết định {fmt(a.decided_at)}{a.decided_by ? ` bởi ${a.decided_by}` : ''}{a.decision_note ? ` — ${a.decision_note}` : ''}</div>
+                      <div className="tms-ai-muted">Quyết định {fmt(a.decided_at)}{a.decided_by ? ` bởi ${deciderLabel(deciderNames.get(a.decided_by), a.decided_by)}` : ''}{a.decision_note ? ` — ${a.decision_note}` : ''}</div>
                     )}
                   </article>
                 ))}
@@ -523,32 +720,28 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       )}
 
       {tab === 'nhat_ky' && (
-        activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." />
-          : (
-            <>
-              {perf.withMetrics > 0 && (
-                <div className="tms-ai-perf" role="status" aria-label="Hiệu suất thực thi AI">
-                  <strong>Hiệu suất thực thi</strong>
-                  <span>
-                    {perf.withMetrics} nhiệm vụ có số liệu · tổng {perf.totalTokens.toLocaleString('vi-VN')} token ·
-                    tổng {formatDurationMs(perf.totalDurationMs)} · trung bình {perf.avgDurationMs === null ? '—' : formatDurationMs(perf.avgDurationMs)}
-                  </span>
-                  <span className="tms-ai-muted">Chỉ tính nhiệm vụ Worker đã ghi số liệu (đo được); hệ thống chưa ước tính chi phí tiền.</span>
-                </div>
-              )}
-              <ul className="tms-ai-log">
-                {activity.map((x) => (
-                  <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
-                    <span className="tms-ai-log-dot" aria-hidden="true" />
-                    <div>
-                      <div>{x.message}</div>
-                      <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
+        <>
+          {perf.withMetrics > 0 && (
+            <div className="tms-ai-perf" role="status" aria-label="Hiệu suất thực thi AI">
+              <strong>Hiệu suất thực thi</strong>
+              <span>{perf.withMetrics} nhiệm vụ có số liệu · tổng {perf.totalTokens.toLocaleString('vi-VN')} token · tổng {formatDurationMs(perf.totalDurationMs)} · trung bình {perf.avgDurationMs === null ? '—' : formatDurationMs(perf.avgDurationMs)}</span>
+              <span className="tms-ai-muted">Chỉ tính số liệu Worker đã ghi nhận; không ước tính chi phí tiền.</span>
+            </div>
+          )}
+          {activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." /> : (
+            <ul className="tms-ai-log">
+              {activity.map((x) => (
+                <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
+                  <span className="tms-ai-log-dot" aria-hidden="true" />
+                  <div>
+                    <div>{x.message}</div>
+                    <div className="tms-ai-muted">{agentName(x.agent_id)} · {fmt(x.created_at)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       {/* ---- Hồ sơ nhân viên AI */}
@@ -564,8 +757,22 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
               <dt>Vai trò</dt><dd>{selected.role}</dd>
               <dt>Chuyên môn</dt><dd>{selected.expertise?.length ? selected.expertise.join(', ') : '—'}</dd>
               <dt>Mô tả</dt><dd>{selected.description || '—'}</dd>
-              <dt>Phạm vi được giao</dt><dd>{selected.scope?.length ? selected.scope.join(', ') : '—'}</dd>
+              <dt>Năng lực (nghiệp vụ AI)</dt>
+              <dd>
+                {selected.capabilities?.length
+                  ? <span className="tms-ai-chips">{selected.capabilities.map((c) => <span className="tms-ai-chip" key={c}>{c}</span>)}</span>
+                  : selected.scope?.length ? selected.scope.join(', ') : '—'}
+              </dd>
+              <dt>Model AI</dt>
+              <dd>
+                {connection.error ? 'Chưa đọc được cấu hình kết nối AI của nhà xe.'
+                  : connection.data?.connected ? `${connection.data.model ?? 'Đã kết nối'} (cấu hình chung của nhà xe)`
+                  : connection.data ? 'Nhà xe chưa kết nối Gemini API Key riêng.' : 'Đang kiểm tra…'}
+              </dd>
               <dt>Trạng thái</dt><dd><Badge tone={statusTone(selected.status)}>{AGENT_LABEL[selected.status] ?? selected.status}</Badge></dd>
+              {selected.status === 'thu_hoi' && selected.revoked_reason && (
+                <><dt>Lý do thu hồi</dt><dd>{selected.revoked_reason}</dd></>
+              )}
             </dl>
             <h3 className="tms-ai-modal-sub">Nhật ký của nhân viên này</h3>
             {activity.filter((x) => x.agent_id === selected.id).slice(0, 10).map((x) => (
@@ -617,6 +824,29 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
             <div className="tms-ai-modal-actions">
               <button className="btn" type="button" onClick={() => setDecide(null)}>Hủy</button>
               <button className={`btn ${decide.approve ? 'primary' : ''}`} type="submit" disabled={busy}>{busy ? 'Đang gửi…' : decide.approve ? 'Phê duyệt' : 'Từ chối'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ---- Thu hồi quyền nhân viên AI */}
+      {revoke && (
+        <div className="tms-ai-modal-backdrop" role="presentation" onClick={() => setRevoke(null)}>
+          <form className="tms-ai-modal" role="dialog" aria-modal="true" aria-label="Thu hồi quyền nhân viên AI" onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); void submitRevoke(); }}>
+            <header className="tms-ai-modal-head">
+              <h2>Thu hồi quyền {revoke.agent.name}</h2>
+              <button className="tms-ai-modal-x" type="button" aria-label="Đóng" onClick={() => setRevoke(null)}>×</button>
+            </header>
+            <p className="tms-ai-impact">Tác động: dừng ngay nhân viên AI này, xóa toàn bộ nghiệp vụ đã cấp và hủy mọi nhiệm vụ đang chạy. Lịch sử được giữ lại để giám sát. Có thể khôi phục sau (về trạng thái tạm dừng).</p>
+            <label className="tms-ai-field">
+              <span>Lý do thu hồi (bắt buộc, ít nhất 3 ký tự)</span>
+              <textarea rows={2} required minLength={3} value={revoke.reason} onChange={(e) => setRevoke({ ...revoke, reason: e.target.value })}
+                placeholder="Ví dụ: không còn phù hợp nghiệp vụ quý IV" />
+            </label>
+            <div className="tms-ai-modal-actions">
+              <button className="btn" type="button" onClick={() => setRevoke(null)}>Hủy</button>
+              <button className="btn" type="submit" disabled={busy || revoke.reason.trim().length < 3}>{busy ? 'Đang gửi…' : 'Thu hồi quyền'}</button>
             </div>
           </form>
         </div>

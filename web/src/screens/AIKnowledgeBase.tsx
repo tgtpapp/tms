@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { supabase } from '../lib/supabase';
 import type { Permissions } from '../lib/permissions';
 import { fileUrl, putFile } from '../lib/fileStore';
@@ -69,7 +70,7 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
 
   useEffect(() => { if (canRead) void load(); else setLoading(false); }, [canRead, load]);
   useEffect(() => { if (canEdit) { void supabase.from('branches').select('id,name').order('name').then(({data}) => setBranches((data ?? []) as typeof branches)); void supabase.rpc('my_permissions').then(({data}) => setPermissionCodes([...new Set((Array.isArray(data) ? data : []).map((r: {permission_code?: string}) => r.permission_code).filter(Boolean) as string[])])); } }, [canEdit]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!draft.ready) return;
     const identity = `${tenantId}:${draft.owner}`;
     const firstAccount = initializedAccount.current !== identity;
@@ -105,8 +106,8 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
     if (editor && !editorDirty && !draft.restored) draft.clear();
     setEditor(null); setEditorDirty(false); setNotice('');
   }
-  function discardEditor() {
-    if (busy || uploading || !draft.ready || (editorDirty && !window.confirm('Bỏ nháp này? Nội dung chưa lưu trên máy chủ sẽ bị xóa.'))) return;
+  async function discardEditor() {
+    if (busy || uploading || !draft.ready || (editorDirty && !await confirmInApp('Bỏ nháp này? Nội dung chưa lưu trên máy chủ sẽ bị xóa.'))) return;
     editorGeneration.current++;
     draft.clear(); setEditor(null); setEditorDirty(false); setNotice('');
   }
@@ -192,7 +193,7 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
 
   async function newVersion(d: Document) {
     const saved = draft.read();
-    if (saved && !window.confirm('Đang có nháp tài liệu mới. Bỏ nháp đó để tạo phiên bản mới?')) return;
+    if (saved && !await confirmInApp('Đang có nháp tài liệu mới. Bỏ nháp đó để tạo phiên bản mới?')) return;
     if (saved) draft.clear();
     setBusy(true); setError('');
     const { data, error: err } = await supabase.rpc('ai_kb_document_get', { p_document: d.id });
@@ -209,7 +210,7 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
     const confirmText = action === 'publish'
       ? 'Xuất bản tài liệu này? Phiên bản hiệu lực cũ cùng mã sẽ được lưu trữ.'
       : 'Lưu trữ tài liệu này? Thao tác này không xóa nội dung.';
-    if (!window.confirm(confirmText)) return;
+    if (!await confirmInApp(confirmText)) return;
     setBusy(true); setError('');
     const { error: err } = action === 'publish'
       ? await supabase.rpc('ai_kb_document_publish', { p_document: id })

@@ -31,6 +31,7 @@ let runtime: RuntimeHandle | null = null;
 let restartTimer: NodeJS.Timeout | null = null;
 let restartAttempt = 0;
 let quitting = false;
+let shutdownComplete = false;
 const dataDir = path.join(app.getPath('userData'), 'data');
 const state: UiState = {
   status: 'starting',
@@ -284,11 +285,18 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     // Không thoát: agent vẫn chạy nền trong khay hệ thống.
   });
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     quitting = true;
-  });
-  app.on('will-quit', () => {
-    void stopAgent();
+    if (shutdownComplete) return;
+    event.preventDefault();
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+    void stopAgent().finally(() => {
+      shutdownComplete = true;
+      app.quit();
+    });
   });
   // Lỗi không lường trước: ghi nhật ký rồi tự khởi động lại agent (có giới hạn).
   process.on('uncaughtException', (err) => {

@@ -197,3 +197,34 @@ end;
 $$;
 revoke execute on function public.svc_tenant_gemini_secret(uuid) from public, anon, authenticated;
 grant execute on function public.svc_tenant_gemini_secret(uuid) to service_role;
+
+-- Super Admin read-only overview for the tenant model policy screen.
+create or replace function public.platform_tenant_gemini_models()
+returns table (
+  tenant_id uuid,
+  allowed_models text[],
+  active_model text,
+  connected boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin được xem cấu hình model Gemini của các nhà xe' using errcode = '42501';
+  end if;
+  return query
+    select t.id,
+           coalesce(p.allowed_models, array[]::text[]),
+           c.model,
+           (c.tenant_id is not null)
+      from public.tenants t
+      left join public.tenant_gemini_model_policies p on p.tenant_id = t.id
+      left join public.tenant_ai_connections c on c.tenant_id = t.id
+     order by t.created_at;
+end;
+$$;
+revoke execute on function public.platform_tenant_gemini_models() from public, anon;
+grant execute on function public.platform_tenant_gemini_models() to authenticated;

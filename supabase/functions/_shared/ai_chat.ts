@@ -370,6 +370,7 @@ export async function runAiChat(
   const history = input.history ?? [];
   const errs: string[] = [];
   const attemptedModels: string[] = [];
+  let terminalStatus: number | null = null;
   const t0 = Date.now();
 
   for (const p0 of providers) {
@@ -420,7 +421,9 @@ export async function runAiChat(
           // Tenant luôn giữ nguyên khóa. Chỉ được thử model kế tiếp nếu có allowlist hợp lệ
           // và lỗi có thể phục hồi (quota/model tạm không khả dụng/provider 5xx).
           if (env.tenantKeyOnly) {
+            const anyStatus = reason.match(/\((\d{3})\)/)?.[1];
             const fallbackStatus = reason.match(/\((429|404|502|503|504)\)/)?.[1];
+            if (anyStatus && !fallbackStatus) terminalStatus = Number(anyStatus);
             tenantFallbackReason = safeFallbackReason(reason);
             if (!tenantCanFallback || !fallbackStatus) {
               stopTenantFallback = true;
@@ -461,7 +464,7 @@ export async function runAiChat(
   const finalReason = tenantFallbackReason ?? safeFallbackReason(errs[errs.length - 1] ?? '');
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
-    502,
+    terminalStatus ?? 502,
     `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
     {
       provider: 'gemini',

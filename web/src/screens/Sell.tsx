@@ -1017,14 +1017,20 @@ function TripSell(props: TripSellProps) {
         )}
         {view === 'so_do' && (
           <>
-            <SeatMap type={type} seats={seats} stopName={stopName} bookingOf={bookingOf} depOf={(bid) => { const p = bookingDep(bid); return p > 0 ? { paid: p, due: bookingDue(bid) } : null; }} statusOf={(label) => {
-              if (offSel.includes(label)) return { cls: 'mine' };
-              const hit = overlapping(label);
-              if (!hit) return { cls: 'free' };
-              if (hit.id.startsWith('q:')) return { cls: 'cho_gui', t: hit };
-              const mine = isMine(hit);
-              return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded' : hit.status === 'dat' && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
-            }} onClick={(l) => void clickSeat(l)} />
+            <div className={`vx-seat-map-wrap${trip.departed_at ? ' is-departed' : ''}`}>
+              <SeatMap type={type} seats={seats} stopName={stopName} bookingOf={bookingOf} depOf={(bid) => { const p = bookingDep(bid); return p > 0 ? { paid: p, due: bookingDue(bid) } : null; }} statusOf={(label) => {
+                if (offSel.includes(label)) return { cls: 'mine' };
+                const hit = overlapping(label);
+                if (!hit) return { cls: 'free' };
+                if (hit.id.startsWith('q:')) return { cls: 'cho_gui', t: hit };
+                const mine = isMine(hit);
+                return { cls: mine ? 'mine' : hit.status === 'giu' ? 'held' : hit.boarded ? 'boarded' : hit.status === 'dat' && bookingDep(hit.booking_id) > 0 ? 'coc' : hit.status, t: hit };
+              }} onClick={(l) => void clickSeat(l)} />
+              {trip.departed_at && <div className="vx-departed-watermark" aria-hidden="true">
+                <b>ĐÃ XUẤT BẾN</b>
+                <small>{hhmm(trip.departed_at)} · {new Date(trip.departed_at).toLocaleDateString('vi-VN', { timeZone: TZ })}</small>
+              </div>}
+            </div>
             <p className="muted small legend">
               <span className="seat-dot free" /> trống <span className="seat-dot mine" /> đang chọn <span className="seat-dot held" /> quầy khác giữ
               <span className="seat-dot dat" /> đặt chưa trả <span className="seat-dot coc" /> đã cọc <span className="seat-dot da_tt" /> đã thanh toán <span className="seat-dot boarded" /> đã lên xe

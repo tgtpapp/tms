@@ -15,7 +15,9 @@ comment on table public.tenant_gemini_model_policies is
 
 -- Preserve current model for existing tenants as the initial approved model.
 insert into public.tenant_gemini_model_policies (tenant_id, allowed_models)
-select tenant_id, array[model]
+select tenant_id,
+       case when model in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
+         then array[model] else array['gemini-3.5-flash-lite'] end
 from public.tenant_ai_connections
 on conflict (tenant_id) do nothing;
 
@@ -40,16 +42,17 @@ begin
   end if;
   if exists (
     select 1 from unnest(p_models) as input(m)
-    where m is null or trim(m) !~ '^gemini-[0-9A-Za-z.-]{1,80}$'
+    where m is null or trim(m) not in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
   ) then
-    raise exception 'Danh sách chứa model Gemini không hợp lệ' using errcode = '22023';
+    raise exception 'Chỉ cho phép Gemini 3.8 Flash và Gemini 3.5 Flash-Lite trong danh sách miễn phí đã duyệt' using errcode = '22023';
   end if;
 
   select array_agg(x order by x) into v_models
   from (select distinct trim(m) as x from unnest(p_models) as input(m)) valid;
   select model into v_primary from public.tenant_ai_connections where tenant_id = p_tenant;
-  if v_primary is not null and not (v_primary = any(v_models)) then
-    raise exception 'Danh sách phải bao gồm model đang sử dụng để tránh gián đoạn AI' using errcode = '22023';
+  if v_primary in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
+     and not (v_primary = any(v_models)) then
+    raise exception 'Danh sách phải bao gồm model miễn phí đang sử dụng để tránh gián đoạn AI' using errcode = '22023';
   end if;
   if not exists (select 1 from public.tenants where id = p_tenant) then
     raise exception 'Không tìm thấy nhà xe' using errcode = '22023';

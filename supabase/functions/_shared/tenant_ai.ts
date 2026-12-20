@@ -42,6 +42,9 @@ export async function resolveTenantGeminiSecret(
         typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value.trim())
       ).map((value) => value.trim()))]
     : [];
+  if (Array.isArray(row.allowed_models) && allowedModels.length > 0 && !allowedModels.includes(model)) {
+    throw new ReaderError(503, 'Model Gemini đang chọn không nằm trong danh sách model được quản trị viên cho phép.');
+  }
   return { apiKey, model, allowedModels };
 }
 

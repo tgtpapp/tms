@@ -49,15 +49,15 @@ begin
 
   select array_agg(x order by x) into v_models
   from (select distinct trim(m) as x from unnest(p_models) as input(m)) valid;
-  select model into v_primary from public.tenant_ai_connections where tenant_id = p_tenant;
+  perform id from public.tenants where id = p_tenant for update;
+  if not found then
+    raise exception 'Không tìm thấy nhà xe' using errcode = '22023';
+  end if;
+  select model into v_primary from public.tenant_ai_connections where tenant_id = p_tenant for update;
   if v_primary in ('gemini-3.8-flash', 'gemini-3.5-flash-lite')
      and not (v_primary = any(v_models)) then
     raise exception 'Danh sách phải bao gồm model miễn phí đang sử dụng để tránh gián đoạn AI' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.tenants where id = p_tenant) then
-    raise exception 'Không tìm thấy nhà xe' using errcode = '22023';
-  end if;
-
   insert into public.tenant_gemini_model_policies (tenant_id, allowed_models, updated_by, updated_at)
   values (p_tenant, v_models, auth.uid(), now())
   on conflict (tenant_id) do update
@@ -108,8 +108,14 @@ begin
     raise exception 'Cần quyền “Sửa cấu hình nhà xe” để kết nối AI' using errcode = '42501';
   end if;
 
-  select p.allowed_models into v_models
-    from public.tenant_gemini_model_policies p where p.tenant_id = v_tenant;
+  if p_action = 'save' then
+    perform id from public.tenants where id = v_tenant for update;
+    select p.allowed_models into v_models
+      from public.tenant_gemini_model_policies p where p.tenant_id = v_tenant for share;
+  else
+    select p.allowed_models into v_models
+      from public.tenant_gemini_model_policies p where p.tenant_id = v_tenant;
+  end if;
   v_models := coalesce(v_models, array[]::text[]);
 
   if p_action = 'status' then
@@ -136,7 +142,6 @@ begin
       raise exception 'Model chưa được Super Admin cho phép cho nhà xe này' using errcode = '42501';
     end if;
 
-    perform id from public.tenants where id = v_tenant for update;
     select c.secret_id into v_secret
       from public.tenant_ai_connections c
      where c.tenant_id = v_tenant

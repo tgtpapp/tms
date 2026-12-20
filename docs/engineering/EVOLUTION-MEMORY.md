@@ -25,6 +25,21 @@
 
 ---
 
+## EM-002 — Production deploy bị che trạng thái và CI chạy kiểm thử nặng không cần thiết
+
+- **ID / Ngày:** EM-002 / 2026-12-20.
+- **Nhiệm vụ / phạm vi:** Rà soát luồng deploy Cloudflare Pages + Supabase trong `.github/workflows/ci.yml` và các quy tắc triển khai của repo.
+- **Triệu chứng và bằng chứng:** **Đã xác nhận từ code:** nhánh thiếu `CLOUDFLARE_API_TOKEN` trước đây ghi notice, đặt `ok=false` rồi `exit 0`, khiến job deploy có thể xanh dù toàn bộ bước build/deploy bị bỏ qua. Các bước khởi động Supabase local, mô phỏng project, chạy Edge Function và Playwright trước đây chạy cả khi không có thay đổi `supabase/`. Bộ lọc thay đổi còn coi mọi sửa đổi `.github/` là thay đổi database. Workflow-level concurrency giữ cả lượt CI main cũ, khiến các lượt mới xếp hàng phía sau. **Bằng chứng chạy:** [workflow run 50574601473](https://github.com/tgtpapp/tms/actions/runs/50574601473) đã chạy full local DB/E2E; TypeScript/build và các bước DB trước Playwright đều đạt, nhưng Playwright thất bại ở kiểm tra thông báo cập nhật và trạng thái phiên bản tài liệu Kho tri thức; vì test job thất bại, hai job deploy bị skip.
+- **Nguyên nhân gốc:** **Đã xác nhận:** điều kiện workflow không khớp ý định trong comment; deploy Cloudflare có đường thoát thành công giả khi thiếu credential; test nặng không được gắn đầy đủ với output thay đổi Supabase; concurrency đặt ở cấp workflow thay vì chỉ ở job cần tuần tự.
+- **Giải pháp đã thử:** bỏ job Preview PR khỏi workflow mặc định; thiếu Cloudflare token chuyển thành lỗi rõ ràng; chỉ đánh dấu cần deploy Supabase khi diff có file `supabase/`; chỉ chạy Supabase CLI/local DB/Edge/Playwright khi output thay đổi Supabase là true; pull request so sánh với base SHA; chuyển concurrency sang job test và giữ hàng đợi riêng cho deploy Production.
+- **Kết quả:** các thay đổi workflow đã được commit trực tiếp lên `main`; workflow mới đã được GitHub nhận và tạo run. **Chưa xác nhận:** run cuối cùng sau các chỉnh sửa chưa hoàn tất tại thời điểm ghi mục này; chưa xác minh secret Cloudflare thực tế có đủ quyền. Không coi deploy thành công cho tới khi có URL Production và SHA được xác nhận.
+- **Known-good baseline / rollback:** giữ nguyên thứ tự deploy Supabase trước Cloudflare Pages; không bỏ kiểm tra pgTAP/Deno khi có thay đổi Supabase. Có thể revert các commit workflow của ngày 2026-12-20 nếu cần, nhưng phải giữ đường báo lỗi khi thiếu token để tránh trạng thái xanh giả.
+- **Bài học tái sử dụng:** job deploy không được trả thành công khi credential thiếu và bước deploy bị skip; kiểm thử database/E2E phải dựa trên diff thực tế; concurrency chỉ tuần tự hóa các job ghi Production, không khóa toàn bộ vòng CI main.
+- **Phòng ngừa cho lần sau:** kiểm tra output change detection cho push và PR; xác minh các bước Supabase/E2E được skip khi chỉ sửa frontend; xác minh Cloudflare token thiếu làm job đỏ; xác minh deploy job chỉ chạy sau backend khi có migration; kiểm tra run mới nhất thay vì suy đoán từ file workflow.
+- **Liên kết bằng chứng:** [workflow run 50574601473](https://github.com/tgtpapp/tms/actions/runs/50574601473), [CI workflow](https://github.com/tgtpapp/tms/blob/main/.github/workflows/ci.yml), [commit thay đổi concurrency](https://github.com/tgtpapp/tms/commit/7c4f2db522294dc6f90d026cf6df289501301bf1).
+
+---
+
 ## EM-001 — OpenHands agent bị chặn bởi Python bytecode và policy automation
 
 - **Ngày / phạm vi:** 2026-12-17; workflow/CI của PR #320 và issue #404.

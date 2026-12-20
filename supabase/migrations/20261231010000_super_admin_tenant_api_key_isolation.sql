@@ -124,11 +124,12 @@ begin
       raise exception 'API Key nền tảng không được gắn tenant_id' using errcode = '42501';
     end if;
   else
-    -- Tenant scope: chỉ được thao tác tenant của phiên hiện tại
+    -- Tenant scope: chỉ được thao tác tenant của phiên hiện tại;
+    -- Super Admin được thao tác mọi tenant.
     if p_tenant_id is null then
       raise exception 'API Key tenant phải chỉ định tenant_id' using errcode = '42501';
     end if;
-    if p_tenant_id <> app.current_tenant_id() then
+    if not app.is_platform_admin() and p_tenant_id <> app.current_tenant_id() then
       raise exception 'Không được thao tác API Key của tenant khác' using errcode = '42501';
     end if;
   end if;
@@ -193,7 +194,7 @@ begin
     if p_tenant_id is null then
       raise exception 'Phải chỉ định tenant_id' using errcode = '42501';
     end if;
-    if p_tenant_id <> app.current_tenant_id() then
+    if not app.is_platform_admin() and p_tenant_id <> app.current_tenant_id() then
       raise exception 'Không được xem trạng thái API Key của tenant khác' using errcode = '42501';
     end if;
     return query
@@ -237,7 +238,7 @@ begin
     if p_tenant_id is null then
       raise exception 'Phải chỉ định tenant_id' using errcode = '42501';
     end if;
-    if p_tenant_id <> app.current_tenant_id() then
+    if not app.is_platform_admin() and p_tenant_id <> app.current_tenant_id() then
       raise exception 'Không được thu hồi API Key của tenant khác' using errcode = '42501';
     end if;
   end if;
@@ -280,7 +281,7 @@ begin
     if p_tenant_id is null then
       raise exception 'Phải chỉ định tenant_id' using errcode = '42501';
     end if;
-    if p_tenant_id <> app.current_tenant_id() then
+    if not app.is_platform_admin() and p_tenant_id <> app.current_tenant_id() then
       raise exception 'Không được đọc API Key của tenant khác' using errcode = '42501';
     end if;
     return query

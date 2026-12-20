@@ -101,6 +101,11 @@ begin
     raise exception 'Tài khoản chưa có số điện thoại trong Supabase Auth' using errcode = '42501';
   end if;
 
+  -- Lấy nhà xe hiện tại của tài khoản (nếu có) để kiểm tra không chuyển tenant trái phép
+  select au2.tenant_id into v_user_tenant_id
+  from public.app_users au2
+  where au2.id = v_user_id;
+
   -- 4. Số điện thoại do frontend gửi phải khớp với auth.users.phone của session
   if p_phone is null or trim(p_phone) <> v_auth_phone then
     raise exception 'Số điện thoại không khớp với tài khoản đang đăng nhập' using errcode = '42501';

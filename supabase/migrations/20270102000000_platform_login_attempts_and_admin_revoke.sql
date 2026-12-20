@@ -12,15 +12,20 @@ create table public.platform_login_attempts (
 );
 alter table public.platform_login_attempts enable row level security;
 
+create index platform_login_attempts_email_time_idx
+  on public.platform_login_attempts (email, created_at desc);
+
 -- Chỉ Super Admin xem danh sách lần thử đăng nhập (giám sát brute-force)
-create policy login_attempts_select on public.login_attempts for select to authenticated
+create policy login_attempts_select on public.platform_login_attempts for select to authenticated
   using (app.is_platform_admin());
 
 -- service_role ghi nhận (gọi từ Edge Function / RPC sau xác thực)
 grant insert on public.platform_login_attempts to service_role;
+grant select on public.platform_login_attempts to service_role;
 
 -- Kiểm tra xem email có bị khóa tạm do quá nhiều lần sai không
 -- Trả về: is_locked boolean, failures integer, window_start timestamptz
+-- Chỉ service_role (backend được xác thực) được gọi; không cho frontend dò trạng thái email.
 create function public.platform_check_login_lockout(p_email text)
 returns table (
   is_locked boolean,
@@ -29,13 +34,18 @@ returns table (
 )
 language plpgsql stable security definer set search_path = '' as $$
 declare
+  v_email text := lower(trim(coalesce(p_email, '')));
   v_count integer;
   v_since timestamptz;
 begin
-  -- Đếm số lần thất bại trong 15 phút gần nhất
+  if length(v_email) = 0 then
+    raise exception 'Email không hợp lệ' using errcode = '22023';
+  end if;
+
+  -- Đếm số lần thất bại trong 15 phút gần nhất (chuẩn hóa email, không dò email khác)
   select count(*), min(created_at) into v_count, v_since
   from public.platform_login_attempts
-  where email = p_email
+  where email = v_email
     and status = 'failure'
     and created_at > now() - interval '15 minutes';
 
@@ -49,21 +59,45 @@ begin
 end;
 $$;
 
-revoke execute on function public.platform_check_login_lockout(text) from public, anon;
-grant execute on function public.platform_check_login_lockout(text) to authenticated;
+revoke execute on function public.platform_check_login_lockout(text) from public, anon, authenticated;
+grant execute on function public.platform_check_login_lockout(text) to service_role;
 
--- Ghi nhận一次 lần thử đăng nhập (gọi sau mỗi lần signInWithPassword)
+-- Ghi nhận một lần thử đăng nhập (gọi sau mỗi lần signInWithPassword)
+-- Chỉ service_role (backend Edge Function). Không cho frontend gọi trực tiếp,
+-- không cho người dùng tự gửi email / trạng thái tùy ý để giả mạo nhật ký.
 create function public.platform_record_login_attempt(p_email text, p_status text)
 returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_count integer;
 begin
+  -- Chuẩn hóa email và kiểm tra hợp lệ
+  if length(v_email) = 0 or position('@' in v_email) = 0 then
+    raise exception 'Email không hợp lệ' using errcode = '22023';
+  end if;
+
+  -- Trạng thái hợp lệ
+  if p_status not in ('success', 'failure') then
+    raise exception 'Trạng thái đăng nhập không hợp lệ' using errcode = '22023';
+  end if;
+
+  -- Giới hạn tần suất: tối đa 10 bản ghi/email/phút (chống spam / ghi log giả)
+  select count(*) into v_count
+  from public.platform_login_attempts
+  where email = v_email
+    and created_at > now() - interval '1 minute';
+  if v_count >= 10 then
+    raise exception 'Quá nhiều yêu cầu ghi nhận, vui lòng thử lại sau' using errcode = '42501';
+  end if;
+
   insert into public.platform_login_attempts (email, status)
-  values (p_email, p_status);
+  values (v_email, p_status);
 end;
 $$;
 
 revoke execute on function public.platform_record_login_attempt(text, text) from public, anon, authenticated;
-grant execute on function public.platform_record_login_attempt(text, text) to authenticated, service_role;
+grant execute on function public.platform_record_login_attempt(text, text) to service_role;
 
 -- Thu hồi quyền Super Admin của một tài khoản (xóa khỏi platform_admins)
 -- Không thể thu hồi quyền của chính mình.
@@ -100,3 +134,4 @@ $$;
 
 revoke execute on function public.platform_lock_admin(uuid, text) from public, anon, authenticated;
 grant execute on function public.platform_lock_admin(uuid, text) to authenticated;
+

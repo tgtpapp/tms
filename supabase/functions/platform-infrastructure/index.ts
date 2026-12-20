@@ -20,13 +20,25 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
+async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string; is_platform_admin: boolean; tenant_id: string | null }> {
   const { data, error } = await userClient.rpc('my_account_context').single();
   if (error || !data) throw new Error('Phiên đăng nhập không hợp lệ');
-  const ctx = data as { user_id: string | null; is_platform_admin: boolean };
+  const ctx = data as { user_id: string | null; tenant_id: string | null; is_platform_admin: boolean };
   if (!ctx.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
-  if (!ctx.is_platform_admin) throw new Error('Chỉ Super Admin');
-  return ctx;
+  return { user_id: ctx.user_id, is_platform_admin: !!ctx.is_platform_admin, tenant_id: ctx.tenant_id ?? null };
+}
+
+function ensurePlatformAdmin(admin: { is_platform_admin: boolean }): void {
+  if (!admin.is_platform_admin) throw new Error('Chỉ Super Admin');
+}
+
+// Kiểm tra quyền truy cập Vault: Super Admin được mọi scope;
+// tenant chỉ được thao tác tenant của chính phiên đang xác thực.
+function ensureVaultAccess(admin: { is_platform_admin: boolean; tenant_id: string | null }, pTenantId: string | null | undefined): string | null {
+  if (admin.is_platform_admin) return pTenantId ?? null;
+  if (pTenantId == null) throw new Error('Phải chỉ định tenant_id');
+  if (admin.tenant_id == null || pTenantId !== admin.tenant_id) throw new Error('Không được truy cập Vault của tenant khác');
+  return pTenantId;
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -46,13 +58,14 @@ async function handle(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  await callerContext(userClient);
+  const ctx = await callerContext(userClient);
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = body.action as string | undefined;
 
   switch (action) {
     case 'list': {
+      ensurePlatformAdmin(ctx);
       // Đọc qua RPC (authenticated, RLS kiểm tra platform admin)
       const { data, error } = await userClient.rpc('infrastructure_list');
       if (error) return json(500, { error: error.message });
@@ -60,6 +73,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'create_provider': {
+      ensurePlatformAdmin(ctx);
       const categoryId = body.category_id as string | undefined;
       const name = body.name as string | undefined;
       const displayName = body.display_name as string | undefined;
@@ -105,6 +119,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'update_provider': {
+      ensurePlatformAdmin(ctx);
       const providerId = body.provider_id as string | undefined;
       const updates: Record<string, unknown> = {};
       if (body.display_name !== undefined) updates.display_name = body.display_name as string;
@@ -125,6 +140,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'delete_provider': {
+      ensurePlatformAdmin(ctx);
       const providerId = body.provider_id as string | undefined;
       if (!providerId) return json(400, { error: 'Thiếu provider_id' });
       const { error: derr } = await admin
@@ -136,6 +152,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'check_health': {
+      ensurePlatformAdmin(ctx);
       const componentId = body.component_id as string | undefined;
       if (!componentId) return json(400, { error: 'Thiếu component_id' });
 
@@ -201,12 +218,14 @@ async function handle(req: Request): Promise<Response> {
         return json(400, { error: 'Thiếu provider_id, secret_key, encrypted_value' });
       }
 
-      // Gọi RPC (chạy với ngữ cảnh người dùng, SECURITY DEFINER kiểm tra is_platform_admin)
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
+      // Gọi RPC (chạy với ngữ cảnh người dùng, SECURITY DEFINER kiểm tra quyền Vault)
       const { error: serr } = await userClient.rpc('platform_provider_secret_set', {
         p_provider_id: providerId,
         p_secret_key: secretKey.trim(),
         p_encrypted_value: encryptedValue.trim(),
-        p_tenant_id: tenantId ?? null,
+        p_tenant_id: vTenantId,
       });
       if (serr) return json(403, { error: serr.message });
 
@@ -219,9 +238,11 @@ async function handle(req: Request): Promise<Response> {
 
       if (!providerId) return json(400, { error: 'Thiếu provider_id' });
 
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
       const { data, error: serr } = await userClient.rpc('platform_provider_secret_status', {
         p_provider_id: providerId,
-        p_tenant_id: tenantId ?? null,
+        p_tenant_id: vTenantId,
       });
       if (serr) return json(403, { error: serr.message });
 
@@ -237,10 +258,12 @@ async function handle(req: Request): Promise<Response> {
         return json(400, { error: 'Thiếu provider_id hoặc secret_key' });
       }
 
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
       const { error: serr } = await userClient.rpc('platform_provider_secret_revoke', {
         p_provider_id: providerId,
         p_secret_key: secretKey.trim(),
-        p_tenant_id: tenantId ?? null,
+        p_tenant_id: vTenantId,
       });
       if (serr) return json(403, { error: serr.message });
 

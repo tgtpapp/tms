@@ -82,6 +82,8 @@ function render(s: any): void {
   step('guideStep1', 'step1Status', configured, configured ? 'Đã lưu cấu hình nhà xe' : 'Cần nhập mã nhà xe');
   step('guideStep2', 'step2Status', agentReady, agentReady ? 'Agent sẵn sàng · mở VeXeRe để đăng nhập' : 'Chờ Agent khởi động');
   step('guideStep3', 'step3Status', readDone, readDone ? 'Đã xác minh ngày ' + s.lastDate.split('-').reverse().join('/') : 'Chưa đọc lịch');
+  ($('guideOpen') as HTMLButtonElement).disabled = busy || !agentReady;
+  ($('guideRead') as HTMLButtonElement).disabled = busy || !agentReady;
   if (s.config) {
     if (document.activeElement !== input('tenantId')) input('tenantId').value = s.config.tenantId;
     input('port').value = String(s.config.port);
@@ -142,7 +144,13 @@ async function run(fn: () => Promise<void>): Promise<void> {
 }
 
 async function readDate(date: string): Promise<void> {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date + 'T00:00:00').toISOString().slice(0, 10) !== date) {
+    throw new Error('Vui lòng chọn ngày hợp lệ trước khi đọc lịch.');
+  }
   const res = await api.readCalendar(date);
+  if (!res?.snapshot || res.snapshot.date !== date || !Array.isArray(res.snapshot.trips)) {
+    throw new Error('Ngày trả về không khớp ngày đã chọn hoặc dữ liệu lịch không hợp lệ. Đã chặn hiển thị dữ liệu này.');
+  }
   renderTrips(res.snapshot);
   const color = '#15803d';
   $('readResult').style.color = color;
@@ -152,9 +160,17 @@ async function readDate(date: string): Promise<void> {
 $('btnSaveConfig').addEventListener('click', () => void run(async () => {
   const tenantId = input('tenantId').value.trim();
   const port = Number(input('port').value);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)) {
+    throw new Error('Mã nhà xe phải đúng định dạng UUID lấy từ TMS.');
+  }
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error('Cổng nội bộ phải là số nguyên từ 1024 đến 65535.');
+  }
   await api.saveConfig({ tenantId, port });
 }));
 $('btnOpen').addEventListener('click', () => void run(async () => { await api.openVexere(); $('readResult').textContent = 'Đã mở VeXeRe. Đăng nhập trong cửa sổ Chromium nếu cần.'; $('readResult').style.color = '#15803d'; }));
+$('guideOpen').addEventListener('click', () => $('btnOpen').click());
+$('guideRead').addEventListener('click', () => $('btnRead').click());
 $('btnDiagnose').addEventListener('click', () => void run(async () => {
   const r = await api.diagnose();
   const rep = r.report;

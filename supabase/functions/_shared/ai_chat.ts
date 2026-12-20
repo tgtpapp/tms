@@ -354,6 +354,7 @@ export async function runAiChat(
         : [p0];
     for (const p of candidates) {
       if (Date.now() - t0 > 55_000) break;
+      let stopTenantFallback = false;
       // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model
       const soLan = p.type === 'gemini' ? Math.max(1, p.keys.length) : 1;
       for (let lan = 0; lan < soLan; lan++) {
@@ -370,8 +371,8 @@ export async function runAiChat(
           // và lỗi có thể phục hồi (quota/model tạm không khả dụng/provider 5xx).
           if (env.tenantKeyOnly) {
             const fallbackEligible = /\((429|404|502|503|504)\)/.test(reason);
-            if (!tenantCanFallback || !fallbackEligible) break;
-            break; // chuyển sang candidate kế tiếp; tuyệt đối không đổi API key / provider.
+            if (!tenantCanFallback || !fallbackEligible) stopTenantFallback = true;
+            break; // chuyển sang candidate kế tiếp hoặc dừng; tuyệt đối không đổi API key / provider.
           }
           if (env.allowModelFallback === false) break;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
@@ -395,6 +396,7 @@ export async function runAiChat(
           if (!reason.includes('(429)')) break;
         }
       }
+      if (stopTenantFallback) break;
     }
   }
   throw new ReaderError(502, `Gemini chưa trả lời được (${errs.join(' · ')})`);

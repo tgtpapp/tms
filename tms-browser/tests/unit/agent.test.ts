@@ -15,10 +15,11 @@ interface Fake {
   crash?: () => void;
   created: number;
   consentAsked: number;
+  closed: number;
 }
 
 function makeAgent(opts: { approve?: boolean; delayMs?: number; tenantId?: string; fake?: Fake } = {}) {
-  const fake: Fake = opts.fake ?? { calls: [], opened: 0, created: 0, consentAsked: 0 };
+  const fake: Fake = opts.fake ?? { calls: [], opened: 0, created: 0, consentAsked: 0, closed: 0 };
   const agent = new LocalAgent({
     config: { tenantId: opts.tenantId ?? TENANT, allowedOrigins: [ORIGIN] },
     consent: new ConsentGate(async () => {
@@ -45,7 +46,7 @@ function makeAgent(opts: { approve?: boolean; delayMs?: number; tenantId?: strin
         },
         async openVexere() { fake.opened += 1; return { url: 'https://nhaxe.vexere.com/bus-management-ver2' }; },
         async diagnose() { return { url: '', dateInputs: 0, calendarVisible: false, tableFound: false, looksLoggedOut: false, candidatesHit: [] }; },
-        async close() { /* no-op */ },
+        async close() { fake.closed += 1; },
       };
     },
   });
@@ -228,4 +229,19 @@ test('token hết hạn trả SESSION_EXPIRED đúng một lần, token bị thu
     () => sessions.verify(issued.token, ORIGIN),
     (error: unknown) => (error as { code?: string }).code === 'AUTH_INVALID',
   );
+});
+
+
+test('stop: đợi lệnh đang chạy, đóng Chromium và từ chối lệnh mới', async () => {
+  const { agent, fake } = makeAgent({ delayMs: 30 });
+  const inFlight = agent.invokeLocal('read_calendar', { date: '2026-12-19' });
+  const stopping = agent.stop();
+
+  await assert.rejects(
+    agent.invokeLocal('open_vexere'),
+    (error: unknown) => (error as { code?: string }).code === 'BROWSER_NOT_READY',
+  );
+  await inFlight;
+  await stopping;
+  assert.equal(fake.closed, 1);
 });

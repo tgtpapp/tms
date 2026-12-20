@@ -69,13 +69,11 @@ async function callerContext(userClient: SupabaseClient): Promise<AccountContext
 
 // Tạo tài khoản đăng nhập + đăng ký vào nhà xe; lỗi giữa chừng thì xóa tài khoản vừa tạo.
 async function createMember(admin: SupabaseClient, tenantId: string, tenantCode: string, phone: string,
-                            fullName: string, password: string, roleCode: string | null,
-                            requirePhoneVerification = false): Promise<string> {
+                            fullName: string, password: string, roleCode: string | null): Promise<string> {
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
     email: loginEmail(phone, tenantCode, LOGIN_DOMAIN),
     password,
     email_confirm: true,
-    ...(requirePhoneVerification ? { phone: `+84${phone.slice(1)}`, phone_confirm: false } : {}),
     user_metadata: { full_name: fullName, phone, tenant_code: tenantCode },
   });
   if (createErr || !created.user) {
@@ -155,7 +153,7 @@ async function handle(req: Request): Promise<Response> {
       // Tạo tài khoản chưa có quyền owner; quyền chỉ được cấp sau khi chính người dùng xác minh SMS.
       const userId = await createMember(admin, tenant.id, tenant.code,
         ownerPhone, requireString(body, 'full_name'),
-        validatePassword(requireString(body, 'password')), null, true);
+        validatePassword(requireString(body, 'password')), null);
 
       // Chỉ ghi số liên hệ tenant sau khi tạo tài khoản thành công; nếu ghi lỗi thì rollback tài khoản vừa tạo.
       if (!tenant.phone) {

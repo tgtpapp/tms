@@ -3,8 +3,8 @@
 // Ba nhóm bị khoá lại:
 //   (1) méo cao độ khi model trả audio/pcm với tỷ lệ lấy mẫu khác 24kHz (giọng nữ nghe thành
 //       giọng nam và ngược lại) — phải đọc rate từ mimeType rồi quy đổi trước khi phát;
-//   (2) giọng nói bị chọn ngẫu nhiên mỗi phiên / mỗi lần nối lại mạng — phải khóa giọng ở CẢ
-//       HAI đường của VoiceConfig (prebuiltVoiceConfig.voiceName + voice) và lọc giá trị env;
+//   (2) giọng nói bị chọn ngẫu nhiên mỗi phiên / mỗi lần nối lại mạng — phải khóa giọng bằng
+//       prebuiltVoiceConfig.voiceName (VoiceConfig là oneof, chỉ một đường) và lọc giá trị env;
 //   (3) giọng TTS của trình duyệt phải chọn TẤT ĐỊNH — thứ tự getVoices() trên Android không
 //       ổn định, lấy "giọng đầu tiên" sẽ làm lúc nam lúc nữ.
 
@@ -59,12 +59,13 @@ test('resamplePcm16: cùng rate trả nguyên gốc; đổi rate đúng tỷ l�
 
 // ---------- (2) Khóa giọng ở cả hai đường của VoiceConfig ----------
 
-test('buildLiveSetup: giọng được khóa ở CẢ prebuiltVoiceConfig.voiceName VÀ trường voice', () => {
+test('buildLiveSetup: giọng khóa đúng MỘT trường oneof (prebuiltVoiceConfig.voiceName), không gửi voice', () => {
   const setup = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] });
-  const gc = setup.generationConfig as { responseModalities: string[]; speechConfig: { voiceConfig: { prebuiltVoiceConfig?: { voiceName?: string }; voice?: string } } };
+  const gc = setup.generationConfig as { responseModalities: string[]; speechConfig: { voiceConfig: Record<string, unknown> } };
   assert.deepEqual(gc.responseModalities, ['AUDIO']);
-  assert.equal(gc.speechConfig.voiceConfig.prebuiltVoiceConfig?.voiceName, 'Aoede', 'đường cũ được khóa');
-  assert.equal(gc.speechConfig.voiceConfig.voice, 'Aoede', 'đường mới được khóa — thiếu là model tự chọn giọng bừa');
+  assert.deepEqual(gc.speechConfig.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Aoede' } },
+    'VoiceConfig là oneof: đặt cả voice cạnh prebuiltVoiceConfig làm auth_tokens từ chối');
+  assert.equal('voice' in gc.speechConfig.voiceConfig, false);
 });
 
 test('normalizeLiveVoice: giá trị rác không được lọt vào speechConfig', () => {

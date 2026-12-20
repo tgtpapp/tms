@@ -111,10 +111,16 @@ export class VexereAdapter {
     return page;
   }
 
-  private async assertLoggedIn(page: Page): Promise<void> {
+  // Detect login screen even when VeXeRe keeps the schedule URL. Never read credential values.
+  private async looksLikeLoginPage(page: Page): Promise<boolean> {
     const u = new URL(page.url());
-    const loginLike = /login|dang-nhap|signin/i.test(u.pathname) || u.host !== this.base.host;
-    if (loginLike) throw new AgentError(ERROR_CODES.VEXERE_SESSION_EXPIRED);
+    if (/login|dang-nhap|signin/i.test(u.pathname) || u.host !== this.base.host) return true;
+    if (await page.locator('input[type="password"]:visible').count().catch(() => 0)) return true;
+    return await page.getByText(/đăng nhập|sign in/i).first().isVisible().catch(() => false);
+  }
+
+  private async assertLoggedIn(page: Page): Promise<void> {
+    if (await this.looksLikeLoginPage(page)) throw new AgentError(ERROR_CODES.VEXERE_SESSION_EXPIRED);
   }
 
   private async firstVisible(page: Page, selectors: string[]): Promise<{ loc: Locator; selector: string } | null> {
@@ -412,7 +418,7 @@ export class VexereAdapter {
       dateInputs: await page.locator(DATE_INPUT_CANDIDATES.join(', ')).count(),
       calendarVisible: await page.locator(CALENDAR_POPUP).first().isVisible().catch(() => false),
       tableFound: (await this.findScheduleTable(page)) !== null,
-      looksLoggedOut: /login|dang-nhap|signin/i.test(u.pathname),
+      looksLoggedOut: await this.looksLikeLoginPage(page),
       candidatesHit: hits,
     };
   }

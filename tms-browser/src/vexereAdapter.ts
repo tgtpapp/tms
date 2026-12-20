@@ -27,8 +27,6 @@ export const PREV_MONTH = 'button[aria-label*="trước" i], button[aria-label*=
 export const NEXT_MONTH = 'button[aria-label*="sau" i], button[aria-label*="next" i], [class*="next" i][class*="month" i], [class*="next-month" i]';
 export const HEADER_TEXT = '[class*="header" i], [class*="title" i], [class*="month" i]';
 export const LOADING = '[class*="loading" i], [class*="spinner" i], [aria-busy="true"]';
-// Chỉ bảng dữ liệu đang hiển thị (có thead). Bảng ẩn hoặc lịch chọn ngày bị loại.
-export const TABLE_HEAD = 'table:visible:has(thead) thead th';
 export const ALL_ROUTES_OPTION = /tất cả tuyến/i;
 
 export interface AdapterOptions {
@@ -224,6 +222,23 @@ export class VexereAdapter {
     return ALL_ROUTES_OPTION.test(await selectedText());
   }
 
+  // Chọn đúng bảng lịch đang hiển thị bằng các cột bắt buộc, không lấy nhầm bảng phụ hoặc bảng ẩn.
+  private async findScheduleTable(page: Page): Promise<Locator | null> {
+    const tables = page.locator('table:visible:has(thead)');
+    const count = await tables.count();
+    for (let i = 0; i < count; i++) {
+      const table = tables.nth(i);
+      const headers = await table.locator('thead th').allInnerTexts();
+      try {
+        parseRows(headers, []);
+        return table;
+      } catch {
+        // Bảng hiển thị này không có cấu trúc lịch chuyến; thử bảng kế tiếp.
+      }
+    }
+    return null;
+  }
+
   // Chờ bảng hiển thị và nội dung các dòng ổn định, không chỉ so sánh số dòng.
   async waitForStableTable(page: Page): Promise<void> {
     const deadline = Date.now() + this.opts.dataTimeoutMs;
@@ -236,9 +251,9 @@ export class VexereAdapter {
           return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
         }),
       );
-      const table = page.locator('table:visible:has(thead)').first();
-      const tableVisible = await table.isVisible().catch(() => false);
-      const rowTexts = tableVisible ? await table.locator('tbody tr').allInnerTexts() : [];
+      const table = await this.findScheduleTable(page);
+      const tableVisible = table !== null;
+      const rowTexts = table ? await table.locator('tbody tr').allInnerTexts() : [];
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       if (!loading && tableVisible && signature === previousSignature) {
         stableHits += 1;
@@ -253,12 +268,9 @@ export class VexereAdapter {
   }
 
   async readTable(page: Page): Promise<{ headers: string[]; rows: string[][] }> {
-    const table = page.locator('table:visible:has(thead)').first();
-    if ((await table.count()) === 0 || !(await table.isVisible().catch(() => false))) {
-      throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
-    }
+    const table = await this.findScheduleTable(page);
+    if (!table) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
     const headers = await table.locator('thead th').allInnerTexts();
-    if (headers.length === 0) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
     const rowLoc = table.locator('tbody tr');
     const rowCount = await rowLoc.count();
     const rows: string[][] = [];
@@ -321,7 +333,7 @@ export class VexereAdapter {
       url: `${u.origin}${u.pathname}`,
       dateInputs: await page.locator(DATE_INPUT_CANDIDATES.join(', ')).count(),
       calendarVisible: await page.locator(CALENDAR_POPUP).first().isVisible().catch(() => false),
-      tableFound: (await page.locator(TABLE_HEAD).count()) > 0,
+      tableFound: (await this.findScheduleTable(page)) !== null,
       looksLoggedOut: /login|dang-nhap|signin/i.test(u.pathname),
       candidatesHit: hits,
     };

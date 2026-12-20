@@ -264,4 +264,6 @@ job ⇒ đủ 8 bước, `created_by` đúng; service_role tạo/xóa được n
 - pgTAP mới của đợt rà soát sâu: `105` registry miễn phí (ghi/đọc quyền), `107` chính sách model nhà xe
   không làm gián đoạn AI (từ chối gỡ model đang dùng, tự chuyển + audit khi model bị thu hồi),
   `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày,
-  `111` cầu nối `app.*` → `public` cho PostgREST (chỉ service_role; hàm bọc vẫn chặn người thường).
+  `111` cầu nối `app.*` → `public` cho PostgREST (chỉ service_role; hàm bọc vẫn chặn người thường),
+  `112` khóa tạo banner AI (`svc_daily_ai_banner_claim`): chỉ service_role, một lượt tại một thời điểm,
+  tối đa 3 lần/ngày, tôn trọng `retry_after`, không tạo lại khi bộ ảnh đã `ready`.

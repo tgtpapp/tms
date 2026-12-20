@@ -85,7 +85,7 @@ export class VexereAdapter {
     return this.context.pages().find((p) => {
       try {
         const u = new URL(p.url());
-        return u.host === this.base.host && u.pathname.startsWith(this.base.pathname);
+        return u.host === this.base.host && (u.pathname === this.base.pathname || u.pathname.startsWith(this.base.pathname + '/'));
       } catch {
         return false;
       }
@@ -122,9 +122,11 @@ export class VexereAdapter {
 
   private async firstVisible(page: Page, selectors: string[]): Promise<{ loc: Locator; selector: string } | null> {
     for (const sel of selectors) {
-      const loc = page.locator(sel).first();
-      if ((await loc.count()) > 0 && (await loc.isVisible().catch(() => false))) {
-        return { loc, selector: sel };
+      const matches = page.locator(sel);
+      const count = await matches.count();
+      for (let i = 0; i < count; i++) {
+        const loc = matches.nth(i);
+        if (await loc.isVisible().catch(() => false)) return { loc, selector: sel };
       }
     }
     return null;
@@ -149,7 +151,8 @@ export class VexereAdapter {
     if (!input) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND);
     await input.loc.click();
 
-    const popup = page.locator(CALENDAR_POPUP).first();
+    const visiblePopupSelector = CALENDAR_POPUP.split(',').map((selector) => selector.trim() + ':visible').join(', ');
+    const popup = page.locator(visiblePopupSelector).first();
     await popup.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {
       throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND, 'Đã bấm ô ngày nhưng lịch không mở.');
     });
@@ -222,7 +225,7 @@ export class VexereAdapter {
     return ALL_ROUTES_OPTION.test(await selectedText());
   }
 
-  // Chờ bảng ổn định: không còn loading, và số dòng không đổi trong 2 lần kiểm tra liên tiếp.
+  // Chờ bảng hiển thị và nội dung các dòng ổn định, không chỉ so sánh số dòng.
   async waitForStableTable(page: Page): Promise<void> {
     const deadline = Date.now() + this.opts.dataTimeoutMs;
     let previousSignature: string | null = null;
@@ -234,8 +237,9 @@ export class VexereAdapter {
           return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
         }),
       );
-      const tableVisible = await page.locator('table:has(thead)').first().isVisible().catch(() => false);
-      const rowTexts = tableVisible ? await page.locator(TABLE_ROWS).allInnerTexts() : [];
+      const table = page.locator('table:visible:has(thead)').first();
+      const tableVisible = await table.isVisible().catch(() => false);
+      const rowTexts = tableVisible ? await table.locator('tbody tr').allInnerTexts() : [];
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       if (!loading && tableVisible && signature === previousSignature) {
         stableHits += 1;
@@ -250,12 +254,17 @@ export class VexereAdapter {
   }
 
   async readTable(page: Page): Promise<{ headers: string[]; rows: string[][] }> {
-    const headers = await page.locator(TABLE_HEAD).allInnerTexts();
+    const table = page.locator('table:visible:has(thead)').first();
+    if ((await table.count()) === 0 || !(await table.isVisible().catch(() => false))) {
+      throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+    }
+    const headers = await table.locator('thead th').allInnerTexts();
     if (headers.length === 0) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
-    const rowCount = await page.locator(TABLE_ROWS).count();
+    const rowLoc = table.locator('tbody tr');
+    const rowCount = await rowLoc.count();
     const rows: string[][] = [];
     for (let i = 0; i < rowCount; i++) {
-      rows.push(await page.locator(TABLE_ROWS).nth(i).locator('td').allInnerTexts());
+      rows.push(await rowLoc.nth(i).locator('td').allInnerTexts());
     }
     return { headers, rows };
   }

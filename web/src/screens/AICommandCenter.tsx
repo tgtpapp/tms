@@ -48,6 +48,13 @@ function taskActiveModel(result: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+function taskResultText(result: unknown): string | null {
+  if (typeof result === 'string') return result.trim() || null;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
+  const value = (result as Record<string, unknown>).reply;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
 // ------------------------------------------------------------------ Mảnh giao diện dùng lại
 
 function StateBox({ kind, title, detail, action }: { kind: 'loading' | 'empty' | 'error' | 'not_ready'; title: string; detail?: string; action?: React.ReactNode }) {
@@ -436,13 +443,19 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
             : (
               <div className="tms-ai-table-wrap">
                 <table className="tms-ai-table">
-                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Model thực thi</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
+                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Model thực thi</th><th>Kết quả</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
                   <tbody>
                     {shownTasks.map((t) => (
                       <tr key={t.id}>
                         <td><strong>{t.title}</strong>{t.error && <div className="tms-ai-cell-error">{t.error}</div>}</td>
                         <td>{agentName(t.agent_id)}</td>
                         <td>{taskActiveModel(t.result) ?? <span className="tms-ai-muted">Chưa có dữ liệu model</span>}</td>
+                        <td>{taskResultText(t.result) ? (
+                          <details className="tms-ai-result-details">
+                            <summary>Xem kết quả</summary>
+                            <p className="tms-ai-result-text">{taskResultText(t.result)}</p>
+                          </details>
+                        ) : <span className="tms-ai-muted">Chưa có kết quả</span>}</td>
                         <td><Badge tone={statusTone(t.status)}>{TASK_LABEL[t.status] ?? t.status}</Badge></td>
                         <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
                         <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>

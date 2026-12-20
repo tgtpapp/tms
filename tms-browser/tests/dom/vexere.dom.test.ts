@@ -35,6 +35,7 @@ interface MockOpts {
   emptyWithoutMarker?: boolean;
   deferRefreshMs?: number;
   loginForm?: boolean;
+  replaceTableOnRefresh?: boolean;
 }
 
 const ROWS_1219 = [
@@ -47,12 +48,12 @@ function mockHtml(o: MockOpts): string {
   const headers = o.headers ?? DEFAULT_HEADERS;
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
-const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0 })};
+const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh })};
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
 const mlabel = document.getElementById('mlabel');
 const days = document.getElementById('days');
-const rowsEl = document.getElementById('rows');
+let rowsEl = document.getElementById('rows');
 const slot = document.getElementById('slot');
 let view = { y: 2026, m: 12 };
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -84,6 +85,13 @@ function choose(value) {
   else loadRows(value);
 }
 function loadRows(value) {
+  if (OPTS.replaceTableOnRefresh) {
+    const oldTable = rowsEl.closest('table');
+    if (oldTable) {
+      oldTable.outerHTML = oldTable.outerHTML;
+      rowsEl = document.getElementById('rows');
+    }
+  }
   rowsEl.innerHTML = '';
   const div = document.createElement('div');
   div.className = 'loading';
@@ -420,6 +428,23 @@ test('bảng trống không có thông báo rỗng rõ ràng thì không đượ
   const { ctx, adapter } = await newContext(true);
   try {
     assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'VEXERE_DATA_NOT_LOADED');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('nhận ra VeXeRe thay toàn bộ table dù hai ngày có dữ liệu giống hệt nhau', { skip: SKIP, timeout: 60_000 }, async () => {
+  const sameRows = ROWS_1219.map((row) => [...row]);
+  current = {
+    rows: { '2026-12-18': sameRows, '2026-12-19': sameRows },
+    replaceTableOnRefresh: true,
+  };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.date, '2026-12-19');
+    assert.equal(snapshot.trips.length, 3);
+    assert.equal(snapshot.trips[0]!.tripCode, 'VX-1001');
   } finally {
     await ctx.close();
   }

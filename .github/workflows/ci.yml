@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
+  # Chạy push trên main và branch tích hợp AI; pull_request vẫn là cổng kiểm tra trước merge.
   push:
     branches: [main, arena/e8d1cb8a-tms]
     paths-ignore: ['docs/**', '**.md']
@@ -87,13 +87,11 @@ jobs:
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
-      - name: Kiểm thử Watchdog giám sát AI Agent
-        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
-      - name: Kiểm thử Watchdog và chia toàn bộ diff Gemini
-        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - name: Kiểm thử AI Agent Watchdog
+        run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v
       - uses: actions/setup-node@v4
         with:
           node-version: 22

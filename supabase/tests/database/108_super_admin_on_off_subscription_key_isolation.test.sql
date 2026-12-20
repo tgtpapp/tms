@@ -339,6 +339,195 @@ select is_true(
 );
 
 -- ---------------------------------------------------------------------
+-- 18. OTP: tạo OTP cho phiên claim (đúng tài khoản, đúng số điện thoại)
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+select lives_ok(
+  $$
+  select public.platform_create_owner_claim_otp(
+    '0900000001',
+    (select v from t.ids where k = 'A'),
+    crypt('123456', gen_salt('bf')),
+    300
+  )
+  $$,
+  'Tạo OTP thành công cho tài khoản đã xác minh số điện thoại'
+);
+
+-- ---------------------------------------------------------------------
+-- 19. OTP: claim_owner với OTP đúng, đúng tài khoản
+-- ---------------------------------------------------------------------
+select lives_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    '123456',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  'Claim Owner thành công: OTP đúng, đúng tài khoản'
+);
+
+-- ---------------------------------------------------------------------
+-- 20. OTP: claim_owner với OTP đúng nhưng sai tài khoản (user khác dùng OTP của user A)
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tb","role":"authenticated"}';
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000002',
+    '123456',
+    (select v from t.ids where k = 'B')
+  )
+  $$,
+  '42501', null,
+  'Truyền OTP nhưng đăng nhập bằng tài khoản khác: bị từ chối'
+);
+
+-- ---------------------------------------------------------------------
+-- 21. OTP: số điện thoại chưa xác minh
+-- ---------------------------------------------------------------------
+-- Tạo user chưa xác minh số điện thoại
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '{"phone_verified": "false"}');
+insert into public.app_users (id, tenant_id, phone, full_name, status) values
+  ('00000000-0000-0000-0000-0000000000tu', null, '0900000003', 'User X', 'active');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tu","role":"authenticated"}';
+select throws_ok(
+  $$
+  select public.platform_create_owner_claim_otp(
+    '0900000003',
+    (select v from t.ids where k = 'A'),
+    crypt('123456', gen_salt('bf')),
+    300
+  )
+  $$,
+  '42501', null,
+  'Số điện thoại chưa xác minh: không được tạo OTP claim'
+);
+
+-- ---------------------------------------------------------------------
+-- 22. OTP: OTP hết hạn
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+select lives_ok(
+  $$
+  select public.platform_create_owner_claim_otp(
+    '0900000001',
+    (select v from t.ids where k = 'A'),
+    crypt('654321', gen_salt('bf')),
+    -1
+  )
+  $$,
+  'Tạo OTP hết hạn ngay lập tức (expires_in_seconds = -1)'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    '654321',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP hết hạn: không được claim owner'
+);
+
+-- ---------------------------------------------------------------------
+-- 23. OTP: OTP nhập sai quá giới hạn attempts
+-- ---------------------------------------------------------------------
+select lives_ok(
+  $$
+  select public.platform_create_owner_claim_otp(
+    '0900000001',
+    (select v from t.ids where k = 'A'),
+    crypt('000000', gen_salt('bf')),
+    300
+  )
+  $$,
+  'Tạo OTP mới để kiểm tra giới hạn attempts'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    'wrong_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP sai lần 1: tăng attempts'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    'wrong_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP sai lần 2: tăng attempts'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    'wrong_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP sai lần 3: tăng attempts'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    'wrong_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP sai lần 4: tăng attempts'
+);
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000001',
+    'wrong_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'OTP sai lần 5: vượt quá giới hạn attempts, bị từ chối'
+);
+
+-- ---------------------------------------------------------------------
+-- 24. OTP: tenant đã có Chủ nhà xe (không cho claim thêm)
+-- ---------------------------------------------------------------------
+-- Tenant A đã có Chủ nhà xe (user ta đã claim ở test 19)
+-- Tạo user mới thuộc tenant B, thử claim làm Chủ cho tenant A
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tb","role":"authenticated"}';
+select throws_ok(
+  $$
+  select public.platform_claim_owner(
+    '0900000002',
+    'any_otp',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  '42501', null,
+  'Tenant đã có Chủ nhà xe: không cho tài khoản khác claim thêm'
+);
+
+-- ---------------------------------------------------------------------
 -- Kết thúc
 -- ---------------------------------------------------------------------
 rollback;

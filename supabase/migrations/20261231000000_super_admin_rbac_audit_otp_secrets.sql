@@ -10,6 +10,8 @@
 --  * Tài khoản đã thuộc tenant khác không nhận quyền tenant mới trái phép.
 -- =====================================================================
 
+create extension if not exists pgcrypto;
+
 -- Bảng lưu mã OTP claim_owner (tạm thời, hết hạn)
 create table if not exists public.platform_owner_claim_otp (
   id             uuid primary key default gen_random_uuid(),

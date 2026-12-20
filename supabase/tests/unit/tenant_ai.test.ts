@@ -74,6 +74,22 @@ Deno.test('Tenant secret resolver: chỉ nhận model allowlist Gemini hợp l�
 });
 
 
+Deno.test('Tenant secret resolver: allowlist được khai báo nhưng rỗng hoặc không có model hợp lệ phải fail-closed', async () => {
+  for (const allowed_models of [[], ['gpt-4o', 42, null]]) {
+    const error = await assertRejects(
+      () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({
+        data: [{
+          api_key: 'AIzaTenantA000000000000',
+          model: 'gemini-3.8-flash',
+          allowed_models,
+        }],
+      })),
+      ReaderError,
+    );
+    assertEquals(error.status, 503);
+  }
+});
+
 Deno.test('Tenant secret resolver: từ chối cấu hình model chính không nằm trong allowlist đã khai báo', async () => {
   const error = await assertRejects(
     () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({

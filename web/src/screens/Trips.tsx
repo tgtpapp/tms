@@ -16,6 +16,7 @@ import { useToast } from '../lib/toast';
 import { Transfers } from './Transfers';
 import { LICH_DOI_EVENT } from '../lib/tabCommand';
 import { formChanged, record, strings, useBusinessDraft } from '../lib/businessDraft';
+import { isTripHelper } from '../lib/tripAssignment';
 
 type Dir = 'di' | 've';
 type ExtraDraft = { route_id: string; direction: Dir; time: string; note: string };
@@ -848,7 +849,7 @@ function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
   const locked = !!trip.departed_at && !trip.edit_unlocked_at;
   // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
   const drivers = staff.filter((s) => s.position === 'lai_xe');
-  const helpers = staff.filter((s) => s.position === 'phu_xe');
+  const helpers = staff.filter(isTripHelper);
   const vehicleOptions = [...vehicles].sort((a, b) => a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
   // Dữ liệu cho bộ chọn tại chỗ: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
   // Không khóa lựa chọn theo lịch trùng hoặc trạng thái hoạt động.

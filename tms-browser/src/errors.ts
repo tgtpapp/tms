@@ -95,8 +95,8 @@ export const ERROR_GUIDE: Record<ErrorCode, { message: string; action: string }>
     action: 'Kiểm tra trang đang mở đúng Điều hành xe; nếu đúng, xuất nhật ký chẩn đoán.',
   },
   SNAPSHOT_INCOMPLETE: {
-    message: 'Dữ liệu đọc được không đầy đủ hoặc thiếu trường bắt buộc. Đã không đồng bộ.',
-    action: 'Đọc lại; nếu lặp lại, xuất nhật ký chẩn đoán.',
+    message: 'Dữ liệu lịch chưa đầy đủ: có thể thiếu bộ lọc Tất cả tuyến, còn trang chưa đọc hoặc thiếu cột bắt buộc. Đã dừng, không đồng bộ.',
+    action: 'Không sử dụng kết quả này. Kiểm tra bộ lọc và phân trang; nếu vẫn lỗi, xuất nhật ký chẩn đoán để kỹ thuật kiểm tra.',
   },
   SNAPSHOT_DUPLICATE: {
     message: 'Dữ liệu có chuyến trùng mã. Đã không đồng bộ.',

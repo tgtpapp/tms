@@ -7,10 +7,7 @@ on:
     paths-ignore: ['docs/**', '**.md']
   pull_request:
 
-# Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# Test runs are replaceable; Production deployment jobs use their own serialized concurrency groups.
 
 permissions:
   contents: read
@@ -26,6 +23,9 @@ jobs:
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-test-${{ github.ref }}
+      cancel-in-progress: true
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
     steps:

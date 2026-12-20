@@ -27,8 +27,10 @@ Phase 02.6 (Worker thực thi) và Phase 02.7 (hợp đồng năng lực, thu h�
   Giao diện chỉ ẩn/hiện nút (`canAttempt`) để dễ dùng.
 - **Không lộ khóa bí mật:** trạng thái kết nối AI chỉ trả `connected` + tên model;
   khóa Gemini riêng nằm trong Vault, chỉ Worker (service_role) đọc được.
-- **Không fallback sang dịch vụ trả phí:** Worker dùng đúng khóa/model của nhà xe
-  (`tenantKeyOnly`, `allowModelFallback: false`); thiếu khóa thì dừng và báo rõ.
+- **Không fallback sang dịch vụ trả phí:** Worker dùng đúng khóa của nhà xe (`tenantKeyOnly`); thiếu khóa thì dừng và báo rõ.
+  > *Cập nhật (AI Center hiện hành):* model được phép chuyển tự động **trong allowlist miễn phí đã duyệt**
+  > (registry nền tảng ∩ chính sách nhà xe), vẫn giữ nguyên khóa nhà xe — xem `docs/tms-ai-center-van-hanh.md` §10.1.
+  > Ghi chú `allowModelFallback: false` ở trên chỉ đúng với phạm vi Phase 02.5 ban đầu.
 - **Phục hồi khi Provider lỗi tạm thời / hết quota (429, 5xx):** Worker ghi `ai_task_worker_fail`
   với `retryable = true` → nhiệm vụ tự xếp lại hàng đợi với backoff mũ (≤ 5 phút, tối đa
   `max_attempts`). Giao diện hiển thị "Chờ thử lại lúc …"; **không tự tạo nhiệm vụ mới**.

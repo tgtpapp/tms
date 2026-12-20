@@ -297,8 +297,8 @@ Deno.serve(async (req) => {
       active_model: activeModel,
       configured_model: result.configuredModel ?? secret.model,
       provider: result.provider,
-      fallback_attempts: result.fallbackAttempts ?? (activeModel === secret.model ? 0 : 1),
-      fallback_reason: result.fallbackReason ?? null,
+      fallback_attempts: result.fallbackAttempts,
+      fallback_reason: result.fallbackReason,
       execution_mode: requiresApproval ? 'proposal_requires_human_review' : 'read_only_assistance',
       execution_started_at: executionStartedAt,
       execution_finished_at: new Date().toISOString(),
@@ -336,13 +336,13 @@ Deno.serve(async (req) => {
       await service.from('ai_activity_log').insert({
         tenant_id: tenantId,
         task_id: taskId,
-        level: (result.fallbackAttempts ?? 0) > 0 ? 'canh_bao' : 'info',
+        level: result.fallbackAttempts > 0 ? 'canh_bao' : 'info',
         message: `AI_RUNTIME_OK ${JSON.stringify({
           provider: result.provider,
           model: activeModel,
           configuredModel: result.configuredModel ?? secret.model,
-          fallbackAttempts: result.fallbackAttempts ?? (activeModel === secret.model ? 0 : 1),
-          fallbackReason: result.fallbackReason ?? null,
+          fallbackAttempts: result.fallbackAttempts,
+          fallbackReason: result.fallbackReason,
         })}`.slice(0, 4000),
       });
     } catch {

@@ -160,6 +160,24 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  // Chỉ cho phép điều hướng trong đúng tệp renderer cục bộ. Preload có API điều khiển
+  // Local Agent nên không được để cửa sổ chính chuyển sang trang web bên ngoài.
+  const isTrustedRendererUrl = (url: string): boolean => {
+    try {
+      const target = new URL(url);
+      const current = new URL(win!.webContents.getURL());
+      return target.protocol === 'file:' && current.protocol === 'file:' && target.pathname === current.pathname;
+    } catch {
+      return false;
+    }
+  };
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedRendererUrl(url)) event.preventDefault();
+  });
+  win.webContents.on('will-redirect', (event, url) => {
+    if (!isTrustedRendererUrl(url)) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Đóng cửa sổ = ẩn xuống khay, agent vẫn chạy nền.
   win.on('close', (e) => {

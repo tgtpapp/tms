@@ -100,7 +100,22 @@ async function askConsent(req: { origin: string }): Promise<boolean> {
   return res.response === 1;
 }
 
+// Chặn hai lần khởi động Local Agent chồng nhau (ví dụ bấm restart từ khay
+// đúng lúc app đang khởi động). Một lần start duy nhất được phép bind cổng localhost.
+let startInFlight: Promise<void> | null = null;
+
 async function startAgent(): Promise<void> {
+  if (startInFlight) return startInFlight;
+  const pending = startAgentInternal();
+  startInFlight = pending;
+  try {
+    await pending;
+  } finally {
+    if (startInFlight === pending) startInFlight = null;
+  }
+}
+
+async function startAgentInternal(): Promise<void> {
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;
@@ -155,6 +170,9 @@ async function stopAgent(): Promise<void> {
 
 async function restartAgent(): Promise<void> {
   restartAttempt = 0;
+  // Nếu lần khởi động đầu tiên chưa xong, đợi nó kết thúc rồi mới dừng và khởi động lại.
+  // Tránh hai Local Agent cùng tranh cổng và trạng thái UI bị lần khởi động lỗi ghi đè.
+  if (startInFlight) await startInFlight.catch(() => undefined);
   await stopAgent();
   await startAgent();
 }

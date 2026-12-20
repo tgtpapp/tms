@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LenhUpload } from './screens/LenhUpload';
-import { UpdateAvailableNotice } from './components/UpdateAvailableNotice';
 import { initTheme } from './lib/theme';
 import { config } from './config';
 import { initExperienceMode } from './lib/experience';
@@ -38,7 +37,6 @@ if (!root) throw new Error('Không tìm thấy phần tử #root');
 createRoot(root).render(
   <StrictMode>
     {lenhToken ? <LenhUpload token={lenhToken} /> : <App />}
-    <UpdateAvailableNotice />
   </StrictMode>,
 );
 

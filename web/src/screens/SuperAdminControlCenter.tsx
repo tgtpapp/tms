@@ -8,8 +8,8 @@ import { supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
-import { SuperAdminMigration } from './SuperAdminMigration';
 import { SuperAdminAiModels } from './SuperAdminAiModels';
+import { SuperAdminMigration } from './SuperAdminMigration';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
 
@@ -69,7 +69,7 @@ export function SuperAdminControlCenter() {
           })}
           <div className="super-admin-divider"></div>
           <div className="super-admin-caption">
-            Cấp nền.platform · {config.appEnv}
+            Cấp nền platform · {config.appEnv}
           </div>
         </nav>
         <main className="super-admin-content">

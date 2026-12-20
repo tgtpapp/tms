@@ -191,6 +191,62 @@ async function handle(req: Request): Promise<Response> {
       return json(200, { status, latency_ms: Date.now() - started, message });
     }
 
+    case 'set_secret': {
+      const providerId = body.provider_id as string | undefined;
+      const secretKey = body.secret_key as string | undefined;
+      const encryptedValue = body.encrypted_value as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId || !secretKey || !encryptedValue) {
+        return json(400, { error: 'Thiếu provider_id, secret_key, encrypted_value' });
+      }
+
+      // Gọi RPC (chạy với ngữ cảnh người dùng, SECURITY DEFINER kiểm tra is_platform_admin)
+      const { error: serr } = await userClient.rpc('platform_provider_secret_set', {
+        p_provider_id: providerId,
+        p_secret_key: secretKey.trim(),
+        p_encrypted_value: encryptedValue.trim(),
+        p_tenant_id: tenantId ?? null,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, { ok: true });
+    }
+
+    case 'get_secret_status': {
+      const providerId = body.provider_id as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId) return json(400, { error: 'Thiếu provider_id' });
+
+      const { data, error: serr } = await userClient.rpc('platform_provider_secret_status', {
+        p_provider_id: providerId,
+        p_tenant_id: tenantId ?? null,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, data);
+    }
+
+    case 'revoke_secret': {
+      const providerId = body.provider_id as string | undefined;
+      const secretKey = body.secret_key as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId || !secretKey) {
+        return json(400, { error: 'Thiếu provider_id hoặc secret_key' });
+      }
+
+      const { error: serr } = await userClient.rpc('platform_provider_secret_revoke', {
+        p_provider_id: providerId,
+        p_secret_key: secretKey.trim(),
+        p_tenant_id: tenantId ?? null,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, { ok: true });
+    }
+
     default:
       return json(400, { error: 'Hành động không hợp lệ' });
   }

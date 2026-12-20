@@ -113,6 +113,65 @@ export async function listInfrastructure(): Promise<InfraRow[]> {
   return rpc<InfraRow[]>('infrastructure_list');
 }
 
+/** Thông tin trạng thái API Key Vault (không trả plaintext). */
+export interface ProviderSecretStatus {
+  has_secret: boolean;
+  scope: 'platform' | 'tenant';
+  tenant_id: string | null;
+  updated_at: string | null;
+}
+
+/** Lưu/ghi đè API Key vào Vault (chỉ encrypted_value, không plaintext). */
+export async function setProviderSecret({
+  providerId,
+  secretKey,
+  encryptedValue,
+  tenantId,
+}: {
+  providerId: string;
+  secretKey: string;
+  encryptedValue: string;
+  tenantId?: string | null;
+}): Promise<void> {
+  await rpc<void>('platform_provider_secret_set', {
+    p_provider_id: providerId,
+    p_secret_key: secretKey,
+    p_encrypted_value: encryptedValue,
+    p_tenant_id: tenantId ?? null,
+  });
+}
+
+/** Xem trạng thái API Key (không trả plaintext). */
+export async function getProviderSecretStatus({
+  providerId,
+  tenantId,
+}: {
+  providerId: string;
+  tenantId?: string | null;
+}): Promise<ProviderSecretStatus> {
+  return rpc<ProviderSecretStatus>('platform_provider_secret_status', {
+    p_provider_id: providerId,
+    p_tenant_id: tenantId ?? null,
+  });
+}
+
+/** Thu hồi (xóa) API Key khỏi Vault. */
+export async function revokeProviderSecret({
+  providerId,
+  secretKey,
+  tenantId,
+}: {
+  providerId: string;
+  secretKey: string;
+  tenantId?: string | null;
+}): Promise<void> {
+  await rpc<void>('platform_provider_secret_revoke', {
+    p_provider_id: providerId,
+    p_secret_key: secretKey,
+    p_tenant_id: tenantId ?? null,
+  });
+}
+
 /** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */
 export async function invokeInfra<T = unknown>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('platform-infrastructure', { body });
@@ -166,7 +225,7 @@ export async function checkLoginLockout(email: string): Promise<LoginLockout> {
   return rpc<LoginLockout>('platform_check_login_lockout', { p_email: email });
 }
 
-/** Ghi nhận一次 lần thử đăng nhập (thành công / thất bại). */
+/** Ghi nhận một lần thử đăng nhập (thành công / thất bại). */
 export async function recordLoginAttempt(email: string, status: 'success' | 'failure'): Promise<void> {
   await rpc<void>('platform_record_login_attempt', { p_email: email, p_status: status });
 }

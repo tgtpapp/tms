@@ -61,16 +61,25 @@ export function AdminApp() {
     return () => data.subscription.unsubscribe();
   }, [resolve]);
 
-
   if (missingConfig.length > 0) {
-    return <div>Thieu cau hinh</div>;
+    return (
+      <div style={{ padding: 24, color: '#b3261e', fontFamily: 'system-ui, sans-serif' }}>
+        <p>Thiếu cấu hình: {missingConfig.join(', ')}</p>
+        <button onClick={() => void resolve()}>Thử lại</button>
+      </div>
+    );
   }
-  if (view['kind'] === 'loading') return <div style={{ padding: 24, color: '#666', fontFamily: 'system-ui, sans-serif' }}>loading</div>;
-  if (view['kind'] === 'error')
+  if (view.kind === 'loading')
+    return (
+      <div style={{ padding: 24, color: '#666', fontFamily: 'system-ui, sans-serif' }}>
+        Đang tải…
+      </div>
+    );
+  if (view.kind === 'error')
     return (
       <div style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-        <p>Khong ket noi</p>
-        <button onClick={() => void resolve()}>Thu lai</button>
+        <p style={{ color: '#b3261e' }}>Không kết nối được máy chủ: {view.message}</p>
+        <button onClick={() => void resolve()}>Thử lại</button>
       </div>
     );
   if (view.kind === 'login') return <AdminLogin onSignedIn={() => void resolve()} />;
@@ -81,8 +90,8 @@ export function AdminApp() {
     return (
       <div style={{ padding: 24, fontFamily: 'system-ui, sans-serif', color: '#666' }}>
         <p>Tài khoản này không được truy cập Trung tâm Kiểm soát Nền tảng.</p>
-        {ctx ? <p>Ma nha xe: {ctx.tenant_code ?? ''}</p> : null}
-        <button onClick={() => void supabase.auth.signOut()}>Dang xuat</button>
+        {ctx ? <p>Mã nhà xe: {ctx.tenant_code ?? ''}</p> : null}
+        <button onClick={() => void supabase.auth.signOut()}>Đăng xuất</button>
       </div>
     );
   }
@@ -95,4 +104,3 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </ToastProvider>
   </StrictMode>,
 );
-

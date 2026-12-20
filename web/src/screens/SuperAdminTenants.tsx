@@ -1,12 +1,19 @@
 /** Quản lý doanh nghiệp (Tenant Management).
  *  Vòng đời nhà xe: tạo, kích hoạt, tạm ngưng, xem chi tiết, tạo Chủ nhà xe.
  *  Không đọc hay sửa dữ liệu nghiệp vụ riêng tư bên trong nhà xe.
+ *  Kiểm tra trạng thái API Key Vault theo tenant (không trả plaintext).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MIN_PASSWORD, PHONE_RE, weakPassword } from '../lib/login';
 import { rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
-import { createTenantOwner, errMsg, type TenantRow } from '../lib/superAdmin';
+import {
+  createTenantOwner,
+  errMsg,
+  getProviderSecretStatus,
+  type ProviderSecretStatus,
+  type TenantRow,
+} from '../lib/superAdmin';
 import { Modal } from '../components/Modal';
 
 function badge(status: string) {
@@ -28,6 +35,15 @@ export function SuperAdminTenants() {
   const [ownerForm, setOwnerForm] = useState({ name: '', phone: '', password: '' });
   const [statusReason, setStatusReason] = useState('');
   const [pendingStatus, setPendingStatus] = useState<{ tenant: TenantRow; nextStatus: TenantRow['status'] } | null>(null);
+
+  // API Key Vault kiểm tra theo tenant
+  const [secretCheck, setSecretCheck] = useState<{
+    tenantId: string;
+    providerId: string;
+    status: ProviderSecretStatus | null;
+    checking: boolean;
+    error: string | null;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
@@ -108,11 +124,59 @@ export function SuperAdminTenants() {
     }
   }
 
+  /** Kiểm tra trạng thái API Key Vault cho một tenant (không trả plaintext). */
+  async function checkSecret(tenant: TenantRow, providerId: string) {
+    setSecretCheck({ tenantId: tenant.id, providerId, status: null, checking: true, error: null });
+    try {
+      const status = await getProviderSecretStatus({ providerId, tenantId: tenant.id });
+      setSecretCheck((prev) =>
+        prev && prev.tenantId === tenant.id && prev.providerId === providerId
+          ? { ...prev, status, checking: false, error: null }
+          : prev
+      );
+    } catch (e) {
+      setSecretCheck((prev) =>
+        prev && prev.tenantId === tenant.id && prev.providerId === providerId
+          ? {
+              ...prev,
+              status: null,
+              checking: false,
+              error: e instanceof Error ? e.message : String(e),
+            }
+          : prev
+      );
+    }
+  }
+
   const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const setOwnerField = (k: keyof typeof ownerForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setOwnerForm({ ...ownerForm, [k]: e.target.value });
+
+  const isChecking = (t: TenantRow, providerId: string) =>
+    !!secretCheck &&
+    secretCheck.tenantId === t.id &&
+    secretCheck.providerId === providerId &&
+    secretCheck.checking;
+
+  const checkError = (t: TenantRow, providerId: string) =>
+    !!secretCheck &&
+    secretCheck.tenantId === t.id &&
+    secretCheck.providerId === providerId &&
+    !secretCheck.checking &&
+    !!secretCheck.error
+      ? secretCheck.error
+      : null;
+
+  const checkResult = (t: TenantRow, providerId: string) =>
+    !!secretCheck &&
+    secretCheck.tenantId === t.id &&
+    secretCheck.providerId === providerId &&
+    !secretCheck.checking &&
+    !!secretCheck.status
+      ? secretCheck.status
+      : null;
 
   return (
     <section className="card">
@@ -143,8 +207,28 @@ export function SuperAdminTenants() {
                     Tạo Chủ nhà xe
                   </button>
                 )}
+                <button
+                  className="btn small link"
+                  onClick={() => void checkSecret(t, 'platform')}
+                  title={'Kiểm tra trạng thái API Key Vault của nhà xe này'}
+                  disabled={isChecking(t, 'platform')}
+                >
+                  {isChecking(t, 'platform') ? 'Đang kiểm tra…' : 'Kiểm tra API Key'}
+                </button>
               </div>
             </div>
+            {checkResult(t, 'platform') && (
+              <div className="muted small" style={{ paddingLeft: 20, marginTop: 4 }}>
+                API Key Vault: <b>{checkResult(t, 'platform')?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
+                Scope: {checkResult(t, 'platform')?.scope}{' · '}
+                Cập nhật: {checkResult(t, 'platform')?.updated_at ? new Date(String(checkResult(t, 'platform')!.updated_at)).toLocaleString('vi-VN') : '—'}
+              </div>
+            )}
+            {checkError(t, 'platform') && (
+              <div className="muted small error-text" style={{ paddingLeft: 20, marginTop: 4 }}>
+                Lỗi kiểm tra API Key: {checkError(t, 'platform')}
+              </div>
+            )}
           </li>
         ))}
       </ul>

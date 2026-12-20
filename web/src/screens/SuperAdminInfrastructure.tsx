@@ -1,6 +1,6 @@
 /** Quản lý hạ tầng (Infrastructure Management) - Giai đoạn 2.
  *  Provider-independent: mỗi nhà cung cấp kết nối qua adapter/lớp tích hợp.
- *  Bib mật (credentials) không đọt trực tiếp từ frontend; chỉ gửi qua Edge Function.
+ *  Bí mật (credentials) không đọc trực tiếp từ frontend; chỉ gửi qua Edge Function.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
@@ -85,7 +85,7 @@ export function SuperAdminInfrastructure() {
           reason: addForm.reason.trim(),
         },
       });
-      toast('ok', `Đã thêm nhà cung cấp ${addForm.display_name}`);
+      toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
       setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
@@ -100,7 +100,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', `Kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
+      toast(res.status === 'ok' ? 'ok' : 'error', 'Kiểm tra: ' + res.status.toUpperCase() + ' · ' + res.message);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -120,7 +120,7 @@ export function SuperAdminInfrastructure() {
         <h2>Quản lý hạ tầng</h2>
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bib mật chỉ được gửi qua máy chủ, không đọt trực tiếp từ trình duyệt.</p>
+      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
@@ -221,7 +221,7 @@ export function SuperAdminInfrastructure() {
             Lý do thay đổi (bắt buộc)
             <textarea value={addForm.reason} onChange={setField('reason')} rows={2} required />
           </label>
-          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
+          <p className="muted small">Bí mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọc trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

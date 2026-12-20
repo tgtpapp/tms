@@ -6,7 +6,7 @@
  * - QR: luồng hiện có (qr_start → mã QR → poll Edge Function qr-login → verifyOtp magiclink).
  * - OTP SMS: signInWithOtp (SMS) + verifyOtp; chỉ hoạt động khi Supabase Auth đã cấu hình SMS provider.
  *   Liên kết số điện thoại chỉ hoàn tất sau khi mã OTP được xác minh thành công.
- * Sau khi đăng nhập,AdminApp gọi loadAccountContext(): chỉ is_platform_admin = true mới vào Control Center.
+ * Sau khi đăng nhập, AdminApp gọi loadAccountContext(): chỉ is_platform_admin = true mới vào Control Center.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';

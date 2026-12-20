@@ -50,6 +50,7 @@ function mockHtml(o: MockOpts): string {
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
 const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh, routeFilterDelayMs: o.routeFilterDelayMs ?? 0 })};
+let activeDate = '2026-12-18';
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
 const mlabel = document.getElementById('mlabel');

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { beginTransfer, beginWrite, flushDrafts, markUnsaved, openDialog, registerDraftFlush, setUpdateWaiting, snapshot, trackedFetch } from '../../src/lib/safeActivity.ts';
 import { shouldActivateUpdate } from '../../src/lib/safeState.ts';
 import { watchServiceWorker } from '../../src/lib/silentUpdate.ts';
-
 test('safe activity tracks nested writes, dialogs and transfers without going negative', () => {
   const endWriteA = beginWrite(); const endWriteB = beginWrite();
   const endTransferA = beginTransfer(); const endTransferB = beginTransfer();
@@ -49,7 +48,7 @@ test('tracked Supabase fetch marks writes and storage uploads only while they ar
 });
 
 
-test('waiting service worker never re-enters on safe-state notifications and only announces once', () => {
+test('waiting service worker announces a ready update while work is still in progress and only once', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   const serviceWorker = new EventTarget();
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, serviceWorker } });
@@ -59,14 +58,16 @@ test('waiting service worker never re-enters on safe-state notifications and onl
   try {
     setUpdateWaiting(false);
     const unwatch = watchServiceWorker(registration as unknown as ServiceWorkerRegistration);
-    markUnsaved('watcher', true); markUnsaved('watcher', false);
+    markUnsaved('watcher', true);
     assert.equal(sent, 0);
     registration.waiting = worker;
     registration.dispatchEvent(new Event('updatefound'));
     serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(sent, 1);
+    assert.equal(snapshot().unsavedEdits, true);
     serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(sent, 1);
+    markUnsaved('watcher', false);
     registration.waiting = null; serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(snapshot().updateWaiting, false);
     unwatch();

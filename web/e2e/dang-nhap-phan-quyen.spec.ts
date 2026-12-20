@@ -270,8 +270,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(kbEditor).not.toBeVisible({ timeout: 30000 });
   const kbDoc = page.locator('.tms-kb-doc').filter({ hasText: 'Quy trình xếp xe E2E' }).first();
   await expect(kbDoc).toContainText('Phiên bản 1');
-  page.once('dialog', (dialog) => void dialog.accept());
   await kbDoc.getByRole('button', { name: 'Xuất bản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(kbDoc).toContainText('Đang hiệu lực');
   await page.getByLabel('Tra cứu tri thức').fill('xep xe');
   await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();

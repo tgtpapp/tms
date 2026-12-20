@@ -252,8 +252,8 @@ export class VexereAdapter {
         }),
       );
       const table = await this.findScheduleTable(page);
-      const tableVisible = table !== null;
-      const rowTexts = table ? await table.locator('tbody tr').allInnerTexts() : [];
+      if (!table) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
+      const rowTexts = await table.locator('tbody tr').allInnerTexts();
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       if (!loading && tableVisible && signature === previousSignature) {
         stableHits += 1;

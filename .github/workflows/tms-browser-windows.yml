@@ -69,10 +69,25 @@ jobs:
         run: node scripts/prune-browsers.mjs
       - name: Đóng gói bộ cài NSIS
         run: npm run icons && npm run build && npx electron-builder --win nsis --x64 --publish never
+      - name: Tính SHA-256 bộ cài và ghi rõ trạng thái chưa ký số
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter '*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Không tìm thấy bộ cài .exe để tính SHA-256.' }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Out-File -FilePath release/SHA256SUMS.txt -Encoding ascii
+          @(
+            '### TMS Browser installer integrity',
+            "- File: $($installer.Name)",
+            "- SHA-256: `$hash`",
+            '- Chữ ký số: chưa ký; chỉ dùng thử nghiệm nội bộ, Windows SmartScreen có thể cảnh báo.'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: TMS-Browser-Setup
-          path: tms-browser/release/*.exe
+          path: |
+            tms-browser/release/*.exe
+            tms-browser/release/SHA256SUMS.txt
           retention-days: 14
 
   web-integration-check:

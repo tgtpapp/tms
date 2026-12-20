@@ -57,14 +57,15 @@ test('resamplePcm16: cùng rate trả nguyên gốc; đổi rate đúng tỷ l�
   assert.equal(one.length, 2, 'nguồn chỉ 1 mẫu → không nội suy lỗi');
 });
 
-// ---------- (2) Khóa giọng ở cả hai đường của VoiceConfig ----------
+// ---------- (2) Khóa giọng đúng oneof của VoiceConfig ----------
 
-test('buildLiveSetup: giọng được khóa ở CẢ prebuiltVoiceConfig.voiceName VÀ trường voice', () => {
+test('buildLiveSetup: chỉ gửi prebuiltVoiceConfig trong oneof VoiceConfig', () => {
   const setup = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] });
   const gc = setup.generationConfig as { responseModalities: string[]; speechConfig: { voiceConfig: { prebuiltVoiceConfig?: { voiceName?: string }; voice?: string } } };
   assert.deepEqual(gc.responseModalities, ['AUDIO']);
-  assert.equal(gc.speechConfig.voiceConfig.prebuiltVoiceConfig?.voiceName, 'Aoede', 'đường cũ được khóa');
-  assert.equal(gc.speechConfig.voiceConfig.voice, 'Aoede', 'đường mới được khóa — thiếu là model tự chọn giọng bừa');
+  assert.equal(gc.speechConfig.voiceConfig.prebuiltVoiceConfig?.voiceName, 'Aoede');
+  assert.equal(gc.speechConfig.voiceConfig.voice, undefined, 'oneof không được set đồng thời nhánh voice');
+  assert.deepEqual(Object.keys(gc.speechConfig.voiceConfig), ['prebuiltVoiceConfig']);
 });
 
 test('normalizeLiveVoice: giá trị rác không được lọt vào speechConfig', () => {

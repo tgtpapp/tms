@@ -177,13 +177,12 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
     tools: input.tools.length ? [{ functionDeclarations: input.tools }] : [],
     generationConfig: {
       responseModalities: ['AUDIO'],
-      // KHÓA GIỌNG Ở CẢ HAI ĐƯỜNG của VoiceConfig:
-      //  - prebuiltVoiceConfig.voiceName — đường cũ, model đời trước đọc;
-      //  - voice — đường mới ("Speaker name for prebuilt voices", ví dụ Orus/Kore).
-      // Nếu chỉ gửi đường cũ, model mới có thể bỏ qua và tự chọn giọng ngẫu nhiên mỗi phiên
-      // (mỗi lần nối lại mạng là một giọng khác — "lúc nam lúc nữ"). Hai trường cùng giá trị
-      // nên mọi phiên, mọi model đều phát đúng một giọng.
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice }, voice: input.voice } },
+      // voiceConfig là oneof trong Gemini Live proto: chỉ được gửi đúng một nhánh.
+      // `prebuiltVoiceConfig.voiceName` là trường hợp lệ cho prebuilt voices; gửi thêm `voice`
+      // đồng thời khiến auth_tokens từ chối setup ("oneof field ... is already set").
+      speechConfig: {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } },
+      },
     },
     // Theo proto v1beta (googleapis generative_service.proto): activityHandling nằm ở CẤP
     // RealtimeInputConfig (field 3), KHÔNG phải trong automaticActivityDetection — gửi sai cấp

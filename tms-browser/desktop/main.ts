@@ -272,6 +272,9 @@ function registerIpc(): void {
   ipcMain.handle('vexere:diagnose', async (event) => { assertTrustedSender(event); return requireRuntime().agent.invokeLocal('diagnose'); });
   ipcMain.handle('vexere:read', async (event, date: string) => {
     assertTrustedSender(event);
+    // Bắt đầu lần đọc mới phải xóa trạng thái thành công cũ ngay lập tức.
+    // Nếu lần đọc mới lỗi, giao diện không được tiếp tục hiển thị ngày trước như kết quả hiện tại.
+    setState({ lastDate: null, lastReadAt: null, lastSnapshotCount: null, lastResult: null });
     const r = await requireRuntime().agent.invokeLocal('read_calendar', { date });
     const snap = r.snapshot as { date: string; readAt: string; trips: unknown[] };
     setState({

@@ -29,7 +29,7 @@
 
 | Phạm vi | PR | Trạng thái ghi nhận | Ghi chú |
 |---|---:|---|---|
-| Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Đang mở | Kiểm tra lại CI và quyền publish trước khi tiếp tục. |
+| Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Draft cũ | PR chưa merge; phần Production deploy guard không phải điều kiện triển khai ứng dụng và không được dùng để chặn quy trình trực tiếp `main` tại `CLAUDE.md` mục 10. Chỉ xem xét các phần OpenHands/OpenRouter còn giá trị riêng biệt. |
 | Hiệu suất điều hành và modal xếp xe | #403 | Đang mở | Nhánh cũ; chỉ lấy thay đổi còn thiếu sau khi so với main. |
 | Tách cổng đăng nhập Super Admin | #414 | Đang mở | Kiểm tra kỹ bảo mật và migration; không chạy migration Production khi chưa được duyệt. |
 | Chuẩn hóa nút/giao diện | #348 | Đã merge | Chỉ tham khảo lịch sử. |

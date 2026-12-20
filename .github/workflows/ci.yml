@@ -102,7 +102,6 @@ jobs:
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
         if: steps.chg.outputs.sb == 'true'
         run: .github/scripts/supabase-start.sh full
-        if: steps.chg.outputs.sb == 'true'
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
@@ -129,12 +128,14 @@ jobs:
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         if: steps.chg.outputs.sb == 'true'
-        run: |\n          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
         if: steps.chg.outputs.sb == 'true'
-        run: |\n          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+        run: |
+          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
@@ -163,12 +164,14 @@ jobs:
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
         if: steps.chg.outputs.sb == 'true'
-        uses: actions/cache@v4\n        with:
+        uses: actions/cache@v4
+        with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
         if: steps.chg.outputs.sb == 'true'
-        working-directory: web\n        run: npx playwright install --with-deps chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
         if: steps.chg.outputs.sb == 'true'
         working-directory: web\n        run: |
@@ -179,7 +182,8 @@ jobs:
           npx vite build --mode ci
       - name: Chạy kiểm thử giao diện
         if: steps.chg.outputs.sb == 'true'
-        working-directory: web\n        env:
+        working-directory: web
+        env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: npx playwright test
       - name: Ảnh chụp giao diện để soát bố cục
@@ -192,10 +196,10 @@ jobs:
           retention-days: 3
       - name: Log Edge Function khi lỗi
         if: failure() && steps.chg.outputs.sb == 'true'
-        if: failure()\n        run: cat functions.log || true
+        run: cat functions.log || true
       - name: Lưu báo cáo khi lỗi
         if: failure() && steps.chg.outputs.sb == 'true'
-        if: failure()\n        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: web/playwright-report

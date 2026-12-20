@@ -51,11 +51,25 @@ function manifest(name: string): Plugin {
  *  không cho trang khác nhúng app (chống lừa bấm), không đoán kiểu tệp. Địa chỉ máy chủ lấy từ VITE_SUPABASE_URL (không viết cứng). */
 // Worker tạo ảnh nền AI cho infographic (gọi thẳng từ trình duyệt nên phải cho phép kết nối)
 const AI_WORKER = 'https://ai-banner.tgtp-app.workers.dev';
-// TMS Browser Local Agent trên máy văn phòng: CHỈ origin loopback cổng cố định, không mở rộng.
-// Trình duyệt cho phép HTTPS → http://127.0.0.1 (loopback được coi là đáng tin); không tắt CSP/PNA.
-const TMS_AGENT_ORIGIN = 'http://127.0.0.1:47821';
+// TMS Browser Local Agent: chỉ cho phép loopback IPv4 và cổng cấu hình rõ ràng.
+// Cổng trong CSP phải khớp VITE_TMS_BROWSER_AGENT_URL và cổng đã lưu trên TMS Browser.
+const DEFAULT_TMS_AGENT_ORIGIN = 'http://127.0.0.1:47821';
+function tmsAgentOrigin(raw: string): string {
+  try {
+    const u = new URL(raw || DEFAULT_TMS_AGENT_ORIGIN);
+    const port = Number(u.port);
+    if (
+      u.protocol !== 'http:' || u.hostname !== '127.0.0.1' ||
+      u.username || u.password || (u.pathname !== '/' && u.pathname !== '') ||
+      u.search || u.hash || !Number.isInteger(port) || port < 1024 || port > 65535
+    ) return DEFAULT_TMS_AGENT_ORIGIN;
+    return u.origin;
+  } catch {
+    return DEFAULT_TMS_AGENT_ORIGIN;
+  }
+}
 
-function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Plugin {
+function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, tmsBrowserAgentUrl: string): Plugin {
   let sb = '', geo = '', tiles = '';
   try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
   // Dịch vụ tra tọa độ điểm dừng (VITE_GEOCODE_URL): trình duyệt gọi thẳng nên phải cho phép kết nối, nếu không CSP chặn mất
@@ -68,6 +82,7 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   // generativelanguage.googleapis.com (+ wss): WebSocket phiên Gemini Live của Trợ lý AI Đa phương thức
   // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
+  const TMS_AGENT_ORIGIN = tmsAgentOrigin(tmsBrowserAgentUrl);
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles}`.trimEnd(),
     "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${TMS_AGENT_ORIGIN}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
@@ -107,7 +122,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID)],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_TMS_BROWSER_AGENT_URL ?? ''), cacheVersion(BUILD_ID)],
     build: {
       outDir: 'dist',
       sourcemap: true,

@@ -28,26 +28,23 @@ Cập nhật ứng dụng âm thầm ở nền, không làm gián đoạn thao t
 - Tránh ghi đè bản nháp mới hơn bằng dữ liệu cũ; xử lý xung đột rõ ràng.
 - Không lưu bí mật, token hoặc dữ liệu nhạy cảm vào nơi lưu trữ phía trình duyệt nếu không có thiết kế bảo mật phù hợp.
 
-## 4. Luồng phát hành, phê duyệt và triển khai Production
+## 4. Luồng phát hành và triển khai Production
 
-### 4.1. Phát triển và Preview
+### 4.1. Quy trình mặc định
 
-1. AI/nhà phát triển làm việc trên nhánh riêng; không commit trực tiếp lên `main`.
-2. Mở Pull Request ở trạng thái Draft. GitHub Actions chạy CI, kiểm thử và tạo Preview theo workflow hiện hành.
-3. Người có thẩm quyền kiểm tra Preview trên điện thoại và máy tính; rà soát diff, bảo mật, tương thích API/database và kết quả CI.
-4. Chỉ chuyển PR khỏi Draft và merge sau khi nghiệm thu, có phê duyệt theo quy định bảo vệ nhánh. Preview không phải Production và không được dùng dữ liệu thật ngoài phạm vi đã cho phép.
+1. Khi chủ đầu tư giao sửa lỗi hoặc bổ sung chức năng thông thường, làm trực tiếp trên `main`; không tự tạo branch/PR, không bắt buộc tạo Preview và không chờ duyệt Preview.
+2. Kiểm tra nhanh đúng phạm vi thay đổi (typecheck/build hoặc test mục tiêu phù hợp), sau đó commit/push `main`.
+3. Workflow hiện hành tự triển khai các phần tương ứng: Supabase migration/Edge Function khi có thay đổi Supabase và giao diện Cloudflare Pages theo thứ tự phụ thuộc đã cấu hình.
+4. Xác minh deployment thành công, URL Production và commit SHA trước khi báo chủ đầu tư kiểm tra trên ứng dụng thật.
+5. Khi chủ đầu tư phát hiện lỗi, sửa đúng nguyên nhân trên `main`, push và triển khai bản tiếp theo; không bắt đầu lại vòng PR/Preview nếu không được yêu cầu.
 
-### 4.2. Cổng an toàn trước Production
+### 4.2. Không dùng tài liệu cũ làm cổng chặn triển khai
 
-Production phải là thao tác chủ động, có phê duyệt riêng; không được xem việc merge vào `main` là đồng nghĩa với cho phép triển khai.
-
-1. Trước tiên phải hoàn tất PR **#320 – explicit Production deploy guard**. PR này phải được nghiệm thu, merge và xác minh workflow trên `main` thực sự chỉ cho phép Production qua `workflow_dispatch` với input `deploy_production=true`. Khi chưa hoàn tất bước này, **không merge PR chứa thay đổi ứng dụng lên `main`**, vì workflow đang có trên `main` vẫn kích hoạt deploy theo sự kiện push.
-2. Chủ dự án phải xác minh thủ công trong GitHub Settings rằng Environment `production` có Required reviewers phù hợp và ruleset bảo vệ `main` yêu cầu review/status checks cần thiết. Không được suy đoán rằng khai báo `environment: production` tự động đồng nghĩa đã có người duyệt.
-3. Workflow Production phải kiểm tra trước rằng Cloudflare Pages Git production auto-deploy đã được tắt. Kiểm tra này phải fail-closed: thiếu secret, API lỗi, không đọc được cấu hình hoặc không xác nhận rõ trạng thái tắt thì dừng; không tự sửa cấu hình Cloudflare.
-4. Chỉ chủ dự án/người được ủy quyền mới được chạy **Actions → CI → Run workflow** trên ref `main`, chọn `deploy_production=true` sau khi đã phê duyệt rõ ràng. Giá trị mặc định phải là `false`; push, merge, PR hoặc chạy workflow với giá trị mặc định không được triển khai Production.
-5. Khi được cho phép, thứ tự triển khai là: CI/test thành công → Production preflight thành công → migration/Edge Function Supabase (nếu có thay đổi) → giao diện Cloudflare Pages. Giao diện chỉ được phát hành sau khi backend tương ứng đã triển khai thành công hoặc được xác nhận không cần triển khai.
-6. Nếu bất kỳ bước bắt buộc nào thất bại hoặc bị bỏ qua ngoài trường hợp được workflow cho phép rõ ràng, dừng chuỗi triển khai; không tự bỏ qua cổng kiểm tra, không chạy lệnh deploy thủ công để né workflow.
-7. Theo dõi lỗi sau phát hành và chuẩn bị phương án rollback đã kiểm thử. Rollback Production cũng là một thao tác Production, cần người có thẩm quyền phê duyệt và phải bảo đảm tương thích dữ liệu.
+- PR #320, cơ chế `workflow_dispatch`/`deploy_production=true`, GitHub Environment approval và quy trình Preview không phải điều kiện tiên quyết để sửa/push/deploy ứng dụng theo quy trình mặc định hiện hành.
+- Không được dùng chỉ thị cũ yêu cầu chờ PR #320, cấm push `main`, hoặc cấm deploy Production để từ chối một yêu cầu triển khai hợp lệ của chủ đầu tư.
+- Không tự ý thay đổi dữ liệu nghiệp vụ, secrets, billing, quyền/RLS, xác thực, migration phá hủy dữ liệu hoặc cấu hình bảo mật/hạ tầng rủi ro. Những thao tác nhạy cảm này vẫn cần chấp thuận rõ ràng và kiểm tra chuyên biệt.
+- Nếu workflow triển khai thật sự thất bại, báo đúng job/step và lỗi; không biến lỗi CI không liên quan hoặc trạng thái Draft của PR khác thành lý do chặn các thao tác triển khai độc lập.
+- Theo dõi lỗi sau phát hành và chuẩn bị phương án rollback phù hợp; rollback dữ liệu phải bảo đảm tương thích và không tự ý làm mất dữ liệu.
 
 ### 4.3. Chuyển phiên bản ở phía người dùng
 
@@ -182,6 +179,6 @@ Các thay đổi tài liệu sau mốc kiểm tra nêu trên phải được xá
 3. Watchdog toàn repository phải được đọc theo phạm vi báo cáo của nó. Lỗi từ PR khác không tự động chứng minh Silent Update hỏng, nhưng cũng không được che giấu khi báo cáo trạng thái chung của repository.
 4. Gemini review xanh chỉ là một lớp rà soát, không thay thế kiểm thử thực tế, kiểm tra Preview hoặc nghiệm thu độc lập.
 5. PR #324 tiếp tục ở trạng thái Draft cho đến khi CI trên HEAD mới hoàn tất và các giới hạn tại mục 8.4 được xử lý hoặc được chủ dự án chấp nhận rõ ràng.
-6. PR #320 về Production deploy guard vẫn là điều kiện phụ thuộc. Chưa merge PR #320 và chưa xác minh các cổng bảo vệ Production thì không được merge thay đổi ứng dụng lên `main`, không dispatch Production và không thay đổi cấu hình Cloudflare/GitHub Environment.
+6. Ghi chú lịch sử: PR #320 từng được đề xuất làm Production deploy guard. Quy định phụ thuộc này đã bị thay thế bởi quy trình trực tiếp trên `main` tại `CLAUDE.md` mục 10; không dùng trạng thái PR #320 để chặn triển khai ứng dụng.
 
 **Nguyên tắc cuối cùng:** Không hy sinh dữ liệu đang nhập hoặc thao tác đang diễn ra để cập nhật nhanh hơn. Khi chưa chắc an toàn, giữ nguyên phiên bản hiện tại.

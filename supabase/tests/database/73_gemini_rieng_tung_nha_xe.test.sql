@@ -91,8 +91,10 @@ select ok(position('AIzaFakeKeyForTenantA000000000' in public.tenant_gemini_conn
 reset role;
 select ok((select position('AIzaFakeKeyForTenantA000000000' in coalesce(string_agg(detail::text, ' '), '')) from public.audit_logs
             where action = 'tenant_gemini_connect') = 0, 'Nhật ký không ghi khóa');
-select is((select detail ->> 'model' from public.audit_logs where action = 'tenant_gemini_connect'), 'gemini-3.5-flash-lite',
-  'Nhật ký chỉ ghi model');
+select is((select detail ->> 'model' from public.audit_logs
+             where action = 'tenant_gemini_connect'
+             order by created_at desc limit 1), 'gemini-3.5-flash-lite',
+  'Nhật ký kết nối gần nhất chỉ ghi model, không ghi khóa');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 -- Trình duyệt không đọc được bảng/bí mật

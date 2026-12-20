@@ -557,7 +557,11 @@ export function formatTaskResult(result: unknown): TaskResultView {
   if (typeof result === 'object') {
     const obj = result as Record<string, unknown>;
     const meta = {
-      model: typeof obj.model === 'string' && obj.model ? obj.model : null,
+      model: typeof obj.active_model === 'string' && obj.active_model
+        ? obj.active_model
+        : typeof obj.provider === 'string' && obj.provider.startsWith('gemini:')
+          ? obj.provider.slice('gemini:'.length) || null
+          : typeof obj.model === 'string' && obj.model ? obj.model : null,
       configuredModel: typeof obj.configured_model === 'string' && obj.configured_model ? obj.configured_model : null,
       provider: typeof obj.provider === 'string' && obj.provider ? obj.provider : null,
       fallbackAttempts: Number.isInteger(obj.fallback_attempts) && Number(obj.fallback_attempts) >= 0 ? Number(obj.fallback_attempts) : null,

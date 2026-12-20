@@ -3,6 +3,8 @@ import { ReaderError } from './doc_reader.ts';
 export interface TenantGeminiSecret {
   apiKey: string;
   model: string;
+  /** Chính sách model riêng của nhà xe do Super Admin đặt; [] = chưa khai báo (không thu hẹp). */
+  allowedModels: string[];
 }
 
 type SecretRpcResult = { data: unknown; error?: unknown };
@@ -74,7 +76,7 @@ export async function resolveTenantGeminiSecret(
   }
 
   const row = (Array.isArray(result.data) ? result.data[0] : result.data) as
-    | { api_key?: unknown; model?: unknown }
+    | { api_key?: unknown; model?: unknown; allowed_models?: unknown }
     | null
     | undefined;
   if (!row) return null;
@@ -87,7 +89,62 @@ export async function resolveTenantGeminiSecret(
     );
   }
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-3.5-flash-lite';
-  return { apiKey, model };
+  // Chính sách model riêng của nhà xe (nếu RPC trả về). Bỏ phần tử sai định dạng/thừa.
+  const allowedModels = Array.isArray(row.allowed_models)
+    ? [
+      ...new Set(
+        row.allowed_models
+          .filter((value): value is string =>
+            typeof value === 'string' && /^gemini-[0-9A-Za-z.-]{1,80}$/.test(value.trim())
+          )
+          .map((value) => value.trim()),
+      ),
+    ]
+    : [];
+  // RPC trả mảng = chính sách đã được khai báo (kể cả rỗng) ⇒ model chính bắt buộc nằm trong đó.
+  // NULL/không có cột = chưa khai báo chính sách riêng ⇒ chỉ áp registry miễn phí của nền tảng.
+  const policyDeclared = Array.isArray(row.allowed_models);
+  if (policyDeclared && !allowedModels.includes(model)) {
+    throw new ReaderError(
+      503,
+      'Model Gemini đang chọn không nằm trong danh sách model được quản trị viên cho phép.',
+    );
+  }
+  return { apiKey, model, allowedModels };
+}
+
+/**
+ * Allowlist chạy thật cho fallback model: giao giữa registry miễn phí của nền tảng và
+ * chính sách riêng của nhà xe. Chỉ có một phía thì dùng phía đó; không có gì ⇒ rỗng (fail closed).
+ */
+export function effectiveGeminiAllowlist(
+  platformApproved: readonly string[],
+  tenantPolicy: readonly string[],
+): string[] {
+  const platform = [...new Set(platformApproved)];
+  const tenant = [...new Set(tenantPolicy)];
+  if (platform.length && tenant.length) {
+    return platform.filter((model) => tenant.includes(model));
+  }
+  return platform.length ? platform : tenant;
+}
+
+/**
+ * Chặn model chính chưa được Super Admin xác minh miễn phí trên registry nền tảng.
+ * Registry chưa cấu hình (rỗng) thì giữ hành vi cũ để không làm gián đoạn nhà xe đang chạy;
+ * ngay khi registry có dữ liệu, mọi model phải nằm trong danh sách duyệt.
+ */
+export function assertTenantModelApproved(
+  model: string,
+  platformApproved: readonly string[],
+): void {
+  if (!platformApproved.length) return;
+  if (!platformApproved.includes(model)) {
+    throw new ReaderError(
+      503,
+      'Model Gemini đang cấu hình chưa được Super Admin xác minh Free Tier trên nền tảng.',
+    );
+  }
 }
 
 /** Status visibility: ai.use may be scoped; settings.edit must be tenant-wide. */

@@ -32,29 +32,39 @@ test('kết quả rỗng ⇒ kind none, không bịa nội dung', () => {
 test('payload Worker có trường reply ⇒ hiển thị reply, kèm meta có thật', () => {
   const r = formatTaskResult({
     reply: 'Ngày mai có 2 chuyến thiếu lái xe.',
-    model: 'gemini-3.1-flash-lite',
-    configured_model: 'gemini-3.5-flash-lite',
+    model: 'gemini',
+    active_model: 'gemini-3.5-flash-lite',
+    configured_model: 'gemini-3.8-flash',
+    provider: 'gemini:gemini-3.5-flash-lite',
     fallback_attempts: 1,
-    fallback_reason: 'hết lượt gọi hoặc vượt hạn mức (429)',
+    fallback_reason: 'provider_error_429',
+    execution_mode: 'read_only_assistance',
     execution_started_at: '2026-12-17T00:59:58.000Z',
     execution_duration_ms: 2000,
-    provider: 'gemini',
-    execution_mode: 'read_only_assistance',
     generated_at: '2026-12-17T01:00:00.000Z',
     note: 'Kết quả được tạo từ dữ liệu đọc được theo quyền đã xác minh.',
   });
   assert.equal(r.kind, 'text');
   assert.equal(r.text, 'Ngày mai có 2 chuyến thiếu lái xe.');
-  assert.equal(r.meta.model, 'gemini-3.1-flash-lite');
-  assert.equal(r.meta.configuredModel, 'gemini-3.5-flash-lite');
+  assert.equal(r.meta.model, 'gemini-3.5-flash-lite');
+  assert.equal(r.meta.configuredModel, 'gemini-3.8-flash');
   assert.equal(r.meta.fallbackAttempts, 1);
-  assert.match(r.meta.fallbackReason ?? '', /429/);
-  assert.equal(r.meta.provider, 'gemini');
-  assert.equal(r.meta.mode, 'read_only_assistance');
-  assert.equal(r.meta.generatedAt, '2026-12-17T01:00:00.000Z');
+  assert.equal(r.meta.fallbackReason, 'provider_error_429');
+  assert.equal(r.meta.provider, 'gemini:gemini-3.5-flash-lite');
   assert.equal(r.meta.startedAt, '2026-12-17T00:59:58.000Z');
   assert.equal(r.meta.durationMs, 2000);
+  assert.equal(r.meta.mode, 'read_only_assistance');
+  assert.equal(r.meta.generatedAt, '2026-12-17T01:00:00.000Z');
   assert.match(r.meta.note ?? '', /dữ liệu đọc được/);
+});
+
+test('kết quả cũ: model thật được đọc từ provider khi chưa có active_model', () => {
+  const r = formatTaskResult({
+    reply: 'Đã phân tích xong.',
+    model: 'gemini',
+    provider: 'gemini:gemini-3.5-flash-lite',
+  });
+  assert.equal(r.meta.model, 'gemini-3.5-flash-lite');
 });
 
 test('payload không có reply ⇒ hiển thị JSON thô, không mất dữ liệu', () => {

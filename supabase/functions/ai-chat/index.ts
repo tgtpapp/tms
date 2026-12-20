@@ -10,7 +10,7 @@ import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, val
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { assertTenantModelApproved, canReadTenantGeminiStatus, effectiveGeminiAllowlist, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -87,15 +87,23 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
       });
     },
   );
+  // Model chính phải được Super Admin xác minh miễn phí trên registry nền tảng (khi registry đã cấu hình).
+  assertTenantModelApproved(secret.model, approvedFreeGeminiModels);
+  // Fallback chỉ đi trong allowlist đã duyệt: giao registry nền tảng với chính sách riêng của nhà xe.
+  const allowedGeminiModels = effectiveGeminiAllowlist(
+    approvedFreeGeminiModels,
+    secret.allowedModels,
+  );
   return {
     ...readEnv(),
     approvedFreeGeminiModels,
+    allowedGeminiModels,
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,
     geminiBaseUrl: null,
     // Failover is limited to the approved text-model allowlist and retains this tenant Vault key only.
-    allowModelFallback: true,
+    allowModelFallback: allowedGeminiModels.length > 0,
     tenantKeyOnly: true,
   };
 }

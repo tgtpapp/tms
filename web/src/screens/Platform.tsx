@@ -12,15 +12,25 @@ interface TenantRow {
   has_owner: boolean;
 }
 
+interface GeminiPolicyRow {
+  tenant_id: string;
+  allowed_models: string[];
+  active_model: string | null;
+  connected: boolean;
+}
+
 /** Trang Super Admin: danh sách nhà xe, tạo nhà xe + Chủ nhà xe. */
 export function PlatformScreen() {
   const toast = useToast();
   const [tenants, setTenants] = useState<TenantRow[]>([]);
+  const [geminiPolicies, setGeminiPolicies] = useState<GeminiPolicyRow[]>([]);
   const [form, setForm] = useState({ code: config.tenantCode, name: '', ownerName: '', ownerPhone: '', ownerPassword: '' });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
+    try { setGeminiPolicies(await rpc<GeminiPolicyRow[]>('platform_tenant_gemini_models')); }
+    catch (e) { toast('error', `Không tải được cấu hình model Gemini: ${errMsg(e)}`); }
   }, [toast]);
 
   useEffect(() => {
@@ -62,7 +72,7 @@ export function PlatformScreen() {
           <h2>Nhà xe ({tenants.length})</h2>
           {tenants.length === 0 && <p className="muted">Chưa có nhà xe nào.</p>}
           <ul className="list">
-            {tenants.map((t) => <TenantItem key={t.id} tenant={t} onDone={() => void load()} />)}
+            {tenants.map((t) => <TenantItem key={t.id} tenant={t} geminiPolicy={geminiPolicies.find((p) => p.tenant_id === t.id)} onDone={() => void load()} />)}
           </ul>
         </section>
         <form className="card form" onSubmit={submit}>
@@ -91,11 +101,25 @@ export function PlatformScreen() {
 }
 
 /** Một nhà xe trong danh sách + nút thêm Chủ nhà xe (chỉ khi nhà xe chưa có Chủ: tạo nhà xe xong mà chưa tạo được chủ). */
-function TenantItem({ tenant, onDone }: { tenant: TenantRow; onDone: () => void }) {
+function TenantItem({ tenant, geminiPolicy, onDone }: { tenant: TenantRow; geminiPolicy?: GeminiPolicyRow; onDone: () => void }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: '', phone: '', password: '' });
   const [busy, setBusy] = useState(false);
+  const [modelsText, setModelsText] = useState((geminiPolicy?.allowed_models ?? []).join(', '));
+  const [modelsBusy, setModelsBusy] = useState(false);
+
+  useEffect(() => { setModelsText((geminiPolicy?.allowed_models ?? []).join(', ')); }, [geminiPolicy?.allowed_models?.join('|')]);
+
+  async function saveGeminiModels() {
+    const models = [...new Set(modelsText.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean))];
+    if (models.length === 0) return toast('error', 'Nhập ít nhất một model Gemini được duyệt.');
+    if (models.some((value) => !['gemini-3.8-flash', 'gemini-3.5-flash-lite'].includes(value))) return toast('error', 'Chỉ cho phép Gemini 3.8 Flash và Gemini 3.5 Flash-Lite trong danh sách miễn phí đã duyệt.');
+    setModelsBusy(true);
+    try { await rpc('platform_set_tenant_gemini_models', { p_tenant: tenant.id, p_models: models }); toast('ok', `Đã lưu danh sách model Gemini cho ${tenant.name}`); onDone(); }
+    catch (error) { toast('error', errMsg(error)); }
+    finally { setModelsBusy(false); }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -126,6 +150,15 @@ function TenantItem({ tenant, onDone }: { tenant: TenantRow; onDone: () => void 
         </div>
         {!tenant.has_owner && <button className="btn small" onClick={() => setOpen(!open)}>Thêm Chủ nhà xe</button>}
       </div>
+      <section className="form" style={{ marginTop: 12 }}>
+        <h3>Model Gemini được phép</h3>
+        <p className="muted small">{geminiPolicy?.connected ? `Đã kết nối · model đang dùng: ${geminiPolicy.active_model ?? 'chưa xác định'}` : 'Chưa kết nối API Key riêng. Có thể phê duyệt danh sách trước khi nhà xe kết nối.'}</p>
+        <label>Danh sách model miễn phí được duyệt (phân cách bằng dấu phẩy)
+          <textarea rows={2} value={modelsText} onChange={(e) => setModelsText(e.target.value)} placeholder="gemini-3.5-flash-lite, gemini-3.8-flash" />
+        </label>
+        <p className="muted small">Chỉ chấp nhận Gemini 3.8 Flash và Gemini 3.5 Flash-Lite. Quyền Free Tier còn tùy dự án Google của nhà xe; cần kiểm tra trạng thái billing và hạn mức thực tế.</p>
+        <button type="button" className="btn" disabled={modelsBusy} onClick={() => void saveGeminiModels()}>{modelsBusy ? 'Đang lưu…' : 'Lưu danh sách model'}</button>
+      </section>
       {open && !tenant.has_owner && (
         <form className="form" onSubmit={submit}>
           <div className="grid2">

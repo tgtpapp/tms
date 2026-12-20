@@ -266,3 +266,7 @@ html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
   .tms-ai-result-body{max-height:260px;font-size:.78rem}
   .tms-ai-table td .tms-ai-row-actions{flex-direction:column;align-items:stretch}
 }
+
+/* Số liệu thực thi do Worker đo được */
+.tms-ai-perf{display:flex;flex-direction:column;gap:4px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:.8rem;line-height:1.55}
+.tms-ai-perf strong{font-size:.82rem;letter-spacing:-.01em}

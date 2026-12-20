@@ -28,6 +28,13 @@ export interface ChatInput {
   facts?: string;
 }
 
+/** Số liệu token do nhà cung cấp báo trong usageMetadata — chỉ ghi khi API thực sự trả, không ước tính. */
+export interface AiUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
 export interface ChatResult {
   reply: string;
   /** Exact Gemini model ID used for the successful provider request. */
@@ -37,6 +44,8 @@ export interface ChatResult {
   configuredModel: string;
   fallbackAttempts: number;
   fallbackReason: string | null;
+  /** Token do provider báo; undefined khi provider không trả usageMetadata. */
+  usage?: AiUsage;
 }
 
 export interface ChatEnv {
@@ -50,8 +59,10 @@ export interface ChatEnv {
   allowModelFallback?: boolean;
   /** true: `geminiApiKey` là khóa RIÊNG của nhà xe → không trộn với AI_PROVIDERS / khóa chung. */
   tenantKeyOnly?: boolean;
-  /** Server-side Super Admin allowlist; never accepted from client input. */
+  /** Danh sách model miễn phí do Super Admin xác minh trên nền tảng (registry) — chỉ đọc phía máy chủ. */
   approvedFreeGeminiModels?: readonly string[];
+  /** Chính sách model riêng của nhà xe do Super Admin đặt (tuỳ chọn, thu hẹp thêm registry). */
+  allowedGeminiModels?: readonly string[];
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -274,14 +285,38 @@ export function buildMessengerSystemPrompt(input: ChatInput): string {
   return lines.join('\n');
 }
 
+/**
+ * Mã lý do an toàn cho telemetry/giao diện: không chứa nội dung prompt, khóa hay chi tiết provider.
+ * Dùng chung định dạng với studio_logic (provider_error_<status>, non_retryable_provider_error_<status>).
+ */
 function safeFallbackReason(reason: string): string {
-  if (/\(429\)/.test(reason)) return 'quota_or_rate_limit (429)';
-  const upstream = reason.match(/\((50[0-4])\)/)?.[1];
-  if (upstream) return `temporary_provider_failure (${upstream})`;
-  if (/\(404\)/.test(reason)) return 'model_unavailable (404)';
-  if (/quá thời gian chờ/i.test(reason)) return 'provider_timeout';
+  const status = statusFromReason(reason);
+  if (status !== null) {
+    return RETRYABLE_PROVIDER_STATUSES.has(status)
+      ? `provider_error_${status}`
+      : `non_retryable_provider_error_${status}`;
+  }
+  if (/quá thời gian chờ|timeout/i.test(reason)) return 'provider_timeout';
   if (/fetch|network|kết nối/i.test(reason)) return 'provider_unreachable';
   return 'provider_error';
+}
+
+/** Trạng thái HTTP upstream được mã hoá trong thông điệp lỗi đã chuẩn hoá (không lộ nội dung thô). */
+function statusFromReason(reason: string): number | null {
+  const match = reason.match(/\((\d{3})\)|\bHTTP (\d{3})\b/);
+  if (!match) return null;
+  const status = Number(match[1] ?? match[2]);
+  return Number.isFinite(status) ? status : null;
+}
+
+/** Lỗi tạm thời có thể thử khóa/model khác; xác thực, billing, request sai thì dừng ngay. */
+const RETRYABLE_PROVIDER_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
+
+/** Che khóa API và giới hạn độ dài chi tiết provider trước khi dùng cho telemetry nội bộ. */
+function redactProviderDetail(text: string): string {
+  return text
+    .replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')
+    .slice(0, 200);
 }
 
 function statusReason(status: number, body: string): string {
@@ -317,7 +352,7 @@ async function callProvider(
   message: string,
   timeoutMs: number,
   fetchFn: FetchFn,
-): Promise<string> {
+): Promise<{ reply: string; usage?: AiUsage }> {
   const key = nextKey(p);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -349,14 +384,30 @@ async function callProvider(
       if (res.status === 404 && p.type === 'gemini') markDeadModel(model);
       throw new Error(statusReason(res.status, body));
     }
-    const j = JSON.parse(body);
+    const j = JSON.parse(body) as {
+      candidates?: { content?: { parts?: { thought?: boolean; text?: string }[] } }[];
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        totalTokenCount?: number;
+      };
+    };
     const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
-      .filter((x: { thought?: boolean }) => !x.thought)
-      .map((x: { text?: string }) => x.text ?? '')
+      .filter((x) => !x.thought)
+      .map((x) => x.text ?? '')
       .join('');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
-    return reply;
+    // Chỉ ghi đúng số liệu Gemini trả trong usageMetadata (không suy diễn/ước tính).
+    const meta = j?.usageMetadata;
+    const usage: AiUsage | undefined = typeof meta?.totalTokenCount === 'number'
+      ? {
+        prompt_tokens: typeof meta.promptTokenCount === 'number' ? meta.promptTokenCount : 0,
+        completion_tokens: typeof meta.candidatesTokenCount === 'number' ? meta.candidatesTokenCount : 0,
+        total_tokens: meta.totalTokenCount,
+      }
+      : undefined;
+    return { reply, usage };
   } catch (e) {
     if (ctrl.signal.aborted) {
       throw new Error(
@@ -389,7 +440,9 @@ export async function runAiChat(
   if (!providers.length) {
     throw new ReaderError(
       503,
-      env.tenantKeyOnly ? 'Nhà xe chưa kết nối Gemini API Key riêng.' : 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).',
+      env.tenantKeyOnly
+        ? 'Nhà xe chưa kết nối Gemini API Key riêng.'
+        : 'Chưa cấu hình khóa Gemini trên máy chủ (đặt secret GEMINI_API_KEY hoặc thêm mục type "gemini" vào AI_PROVIDERS trên Supabase).',
     );
   }
 
@@ -397,26 +450,41 @@ export async function runAiChat(
   const timeoutMs = Math.min(45_000, Math.max(50, rawTimeout));
   const system = buildSystemPrompt(input);
   const history = input.history ?? [];
-  const approvedFallbackModels = [
-    ...new Set((env.approvedFreeGeminiModels ?? [])
-      .filter((model) => isGeminiTextModel(model))),
+
+  // Allowlist chạy thật: registry miễn phí do Super Admin xác minh (platform) và chính sách
+  // riêng của nhà xe (tenant). Có cả hai thì giao nhau; chỉ có một thì dùng danh sách đó;
+  // không có gì thì KHÔNG tự chọn model dự phòng (fail closed).
+  const platformApproved = [
+    ...new Set((env.approvedFreeGeminiModels ?? []).filter(isGeminiTextModel)),
   ];
+  const tenantApproved = [
+    ...new Set((env.allowedGeminiModels ?? []).filter(isGeminiTextModel)),
+  ];
+  const approvedFallbackModels = platformApproved.length && tenantApproved.length
+    ? platformApproved.filter((model) => tenantApproved.includes(model))
+    : (platformApproved.length ? platformApproved : tenantApproved);
+
   let fallbackAttempts = 0;
   let fallbackReason: string | null = null;
+  let terminalStatus: number | null = null;
   const attemptedModels: string[] = [];
+  const providerErrors: string[] = [];
   const t0 = Date.now();
+  const modelLabel = (model: string) => (model === 'auto' ? 'gemini-flash-latest' : model);
 
   for (const p0 of providers) {
-    // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
+    // Gemini "auto" ở chế độ khóa chung: dùng các model Flash miễn phí tìm được.
+    // Tenant mode: chỉ đi trên allowlist đã duyệt, không discovery.
     const candidates = p0.type === 'gemini'
-      ? (env.tenantKeyOnly && env.allowModelFallback === true
-        ? [
-          p0,
-          ...approvedFallbackModels
-            .filter((m) => m !== p0.model)
-            .slice(0, 2)
-            .map((m) => ({ ...p0, model: m, name: `gemini:${m}` })),
-        ]
+      ? (env.tenantKeyOnly
+        ? (env.allowModelFallback === true
+          ? [
+            p0,
+            ...approvedFallbackModels
+              .filter((m) => m !== p0.model)
+              .map((m) => ({ ...p0, model: m, name: `gemini:${m}` })),
+          ]
+          : [p0])
         : p0.model === 'auto'
         ? (await geminiModels(p0, fetchFn)).map((m) => ({
           ...p0,
@@ -425,6 +493,7 @@ export async function runAiChat(
         }))
         : [p0])
       : [p0];
+
     candidateLoop: for (
       let candidateIndex = 0;
       candidateIndex < candidates.length;
@@ -432,17 +501,14 @@ export async function runAiChat(
     ) {
       const p = candidates[candidateIndex];
       if (Date.now() - t0 > 55_000) break;
-      // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model
-      const soLan = p.type === 'gemini' ? Math.max(1, p.keys.length) : 1;
-      for (let lan = 0; lan < soLan; lan++) {
-        if (Date.now() - t0 > 55_000) break;
+      // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model.
+      const keyTries = p.type === 'gemini' ? Math.max(1, p.keys.length) : 1;
+      for (let attempt = 0; attempt < keyTries; attempt++) {
+        const remainingMs = 55_000 - (Date.now() - t0);
+        if (remainingMs < 50) break candidateLoop;
         try {
-          const remainingMs = 55_000 - (Date.now() - t0);
-          if (remainingMs < 50) break;
-          if (candidateIndex > 0) fallbackAttempts++;
-          attemptedModels.push(
-            p.model === 'auto' ? 'gemini-flash-latest' : p.model,
-          );
+          if (candidateIndex > 0) fallbackAttempts += 1;
+          attemptedModels.push(modelLabel(p.model));
           const raw = await callProvider(
             p,
             system,
@@ -451,69 +517,65 @@ export async function runAiChat(
             Math.min(timeoutMs, remainingMs),
             fetchFn,
           );
-          const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+          const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw.reply) : raw.reply;
           if (!reply) throw new Error('AI trả về nội dung trống');
-          const actualModel = p.model === 'auto' ? 'gemini-flash-latest' : p.model;
+          const switchedModel = candidateIndex > 0;
           return {
             reply,
-            model: actualModel,
+            // Model thực thi thật (không phải nhãn chung) để giao diện hiển thị đúng.
+            model: modelLabel(p.model),
             provider: p.type,
-            configuredModel: p0.model,
+            configuredModel: modelLabel(p0.model),
             fallbackAttempts,
-            fallbackReason,
+            fallbackReason: switchedModel ? (fallbackReason ?? 'provider_fallback') : null,
+            usage: raw.usage,
           };
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
-          fallbackReason = safeFallbackReason(reason);
-          // Tenant fallback is deliberately limited to quota/rate-limit, transient upstream failures,
-          // timeouts and retired/missing models. Invalid credentials or malformed requests fail closed.
-          const upstreamStatusMatch = reason.match(
-            /\((\d{3})\)|\bHTTP (\d{3})\b/,
+          providerErrors.push(
+            redactProviderDetail(`${p.name ?? p.model}: ${reason}`),
           );
-          const upstreamStatus = upstreamStatusMatch ? Number(upstreamStatusMatch[1] ?? upstreamStatusMatch[2]) : null;
-          // Only quota/model-retirement/transient upstream failures are safe to retry on
-          // another allowlisted model. Billing, permission, and other 4xx errors must fail
-          // without a second provider request (which could mask the real account problem).
-          const retryableTenantStatuses = new Set([
-            404,
-            408,
-            429,
-            500,
-            502,
-            503,
-            504,
-          ]);
-          const nonRetryableTenantStatus = upstreamStatus !== null &&
-            !retryableTenantStatuses.has(upstreamStatus);
-          if (
-            env.tenantKeyOnly && env.allowModelFallback === true &&
-            upstreamStatus !== null && nonRetryableTenantStatus
-          ) {
-            const status = upstreamStatus;
+          const upstreamStatus = statusFromReason(reason);
+          const retryable = upstreamStatus === null || RETRYABLE_PROVIDER_STATUSES.has(upstreamStatus);
+          // Lỗi không thể phục hồi (khóa sai, billing, request sai) ở chế độ khóa riêng của nhà xe:
+          // dừng ngay và giữ mã lỗi thật để Worker/Command Center báo đúng nguyên nhân,
+          // thay vì 502 chung chung. Khóa dùng chung của máy chủ vẫn báo 502 để không lộ chi tiết.
+          if (env.tenantKeyOnly && upstreamStatus !== null && !retryable) {
+            terminalStatus = upstreamStatus;
+            const code = `non_retryable_provider_error_${upstreamStatus}`;
             throw new AiProviderExecutionError(
-              status,
-              `Gemini không thể dùng khóa hoặc yêu cầu hiện tại (${status})`,
+              upstreamStatus,
+              `Gemini không thể dùng khóa hoặc yêu cầu hiện tại (${upstreamStatus})`,
               {
-                provider: 'gemini',
-                configuredModel: p0.model,
+                provider: p.type,
+                configuredModel: modelLabel(p0.model),
                 attemptedModels: [...new Set(attemptedModels)].slice(0, 8),
                 fallbackAttempts,
-                fallbackReason: `non_retryable_provider_error (${status})`,
+                fallbackReason: code,
               },
             );
           }
-          // Model Gemini trong khóa riêng của nhà xe: giữ đúng model đã chọn, không tự đổi model
+          fallbackReason = safeFallbackReason(reason);
+          if (env.tenantKeyOnly) {
+            // Tenant: giữ nguyên khóa riêng, không bao giờ đổi provider/khóa.
+            // Chỉ chuyển model kế tiếp trong allowlist khi được bật và lỗi có thể phục hồi.
+            if (env.allowModelFallback !== true) break candidateLoop;
+            break; // sang candidate (model) kế tiếp trong allowlist
+          }
+          // Chế độ khóa chung: giữ đúng model đã cấu hình của nhà xe nếu bị tắt fallback.
           if (env.allowModelFallback === false) break candidateLoop;
-          // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
+          // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động.
           if (
             p0.type === 'gemini' && p0.model !== 'auto' &&
-            reason.includes('(404)') && Date.now() - t0 < 40_000
+            upstreamStatus === 404 && Date.now() - t0 < 40_000
           ) {
-            const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
+            const alts = (await geminiModels(p0, fetchFn))
+              .filter((m) => m !== p.model)
+              .slice(0, 3);
             for (const m of alts) {
               if (Date.now() - t0 > 55_000) break;
               try {
-                fallbackAttempts++;
+                fallbackAttempts += 1;
                 attemptedModels.push(m);
                 const raw = await callProvider(
                   { ...p0, model: m, name: `gemini:${m}` },
@@ -523,37 +585,43 @@ export async function runAiChat(
                   timeoutMs,
                   fetchFn,
                 );
-                const reply = input.mode === 'messenger' ? cleanMessengerDraft(raw) : raw;
+                const reply = input.mode === 'messenger'
+                  ? cleanMessengerDraft(raw.reply)
+                  : raw.reply;
                 if (!reply) throw new Error('AI trả về nội dung trống');
                 return {
                   reply,
                   model: m,
                   provider: 'gemini',
-                  configuredModel: p0.model,
+                  configuredModel: modelLabel(p0.model),
                   fallbackAttempts,
-                  fallbackReason,
+                  fallbackReason: fallbackReason ?? 'provider_error_404',
+                  usage: raw.usage,
                 };
               } catch (e2) {
                 const r2 = e2 instanceof Error ? e2.message : String(e2);
+                providerErrors.push(redactProviderDetail(`gemini:${m}: ${r2}`));
                 fallbackReason = safeFallbackReason(r2);
               }
             }
-            break;
+            break candidateLoop;
           }
-          // Chỉ hết hạn mức (429) mới thử khóa kế tiếp; lỗi khác thì chuyển sang model khác
-          if (!reason.includes('(429)')) break;
+          // Chỉ hết hạn mức (429) mới thử khóa kế tiếp; lỗi khác thì chuyển sang model khác.
+          if (upstreamStatus !== 429) break;
         }
       }
     }
   }
-  const finalReason = fallbackReason ?? 'provider_error';
+
+  const finalReason = fallbackReason ??
+    safeFallbackReason(providerErrors[providerErrors.length - 1] ?? '');
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
-    502,
+    terminalStatus ?? 502,
     `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
     {
       provider: 'gemini',
-      configuredModel: providers[0]?.model ?? 'unknown',
+      configuredModel: modelLabel(providers[0]?.model ?? 'unknown'),
       attemptedModels: attempted,
       fallbackAttempts,
       fallbackReason: finalReason,

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../lib/toast';
+import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import type { Permissions } from '../lib/permissions';
 import {
   assignTask, cancelTask, decideApproval, getAiConnectionStatus, listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentStatus,
@@ -53,6 +54,15 @@ function probeTone(s: string): 'ok' | 'warn' | 'bad' | 'muted' {
 }
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN') : '—');
+
+function taskActiveModel(result: unknown): string | null {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
+  const row = result as Record<string, unknown>;
+  const active = typeof row.active_model === 'string' ? row.active_model.trim() : '';
+  if (active) return active;
+  const provider = typeof row.provider === 'string' ? row.provider.trim() : '';
+  return provider.startsWith('gemini:') ? provider.slice('gemini:'.length) || null : null;
+}
 
 // ------------------------------------------------------------------ Mảnh giao diện dùng lại
 
@@ -199,7 +209,7 @@ function TaskResultBlock({ result }: { result: unknown }) {
       {view.kind === 'json' && <span className="tms-ai-result-tag">Kết quả JSON</span>}
       <pre className={`tms-ai-result-body is-${view.kind}`}>{view.text}</pre>
       {view.truncated && <p className="tms-ai-muted">Đã cắt bớt để hiển thị; dữ liệu đầy đủ được lưu trong máy chủ.</p>}
-      {(view.meta.model || view.meta.provider || view.meta.generatedAt || view.meta.mode) && (
+      {(view.meta.model || view.meta.configuredModel || view.meta.provider || view.meta.generatedAt || view.meta.mode || view.meta.durationMs !== null) && (
         <p className="tms-ai-muted">
           {[view.meta.model ? `Model thực tế: ${view.meta.model}` : null, view.meta.configuredModel && view.meta.configuredModel !== view.meta.model ? `Model cấu hình: ${view.meta.configuredModel}` : null, view.meta.provider, view.meta.mode ? MODE_LABEL[view.meta.mode] ?? view.meta.mode : null, view.meta.durationMs !== null ? `${(view.meta.durationMs / 1000).toFixed(1)} giây` : null, view.meta.generatedAt ? fmt(view.meta.generatedAt) : null]
             .filter(Boolean).join(' · ')}
@@ -488,6 +498,7 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   }, [agents, search]);
 
   const shownTasks = useMemo(() => (agentFilter ? tasks.filter((t) => t.agent_id === agentFilter) : tasks), [tasks, agentFilter]);
+  const perf = useMemo(() => summarizeTaskMetrics(tasks), [tasks]);
   const pendingCount = approvals.filter((a) => a.status === 'cho_duyet').length;
   const canKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
   const canOps = !!perms?.hasAnywhere('ai.use') || !!perms?.hasAnywhere('ai.ops.run') || !!perms?.hasAnywhere('ai.ops.edit') || !!perms?.hasAnywhere('ai.ops.approve');
@@ -617,7 +628,7 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
             : (
               <div className="tms-ai-table-wrap">
                 <table className="tms-ai-table">
-                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
+                  <thead><tr><th>Nhiệm vụ</th><th>Nhân viên AI</th><th>Model thực thi</th><th>Trạng thái</th><th>Tiến độ</th><th>Bắt đầu</th><th /></tr></thead>
                   <tbody>
                     {shownTasks.map((t) => {
                       const retryNote = describeRetry(t.retry_after);
@@ -634,6 +645,7 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                               )}
                             </td>
                             <td>{agentName(t.agent_id)}</td>
+                            <td>{taskActiveModel(t.result) ?? <span className="tms-ai-muted">Chưa có dữ liệu model</span>}</td>
                             <td><Badge tone={statusTone(t.status)}>{TASK_LABEL[t.status] ?? t.status}</Badge></td>
                             <td>{typeof t.progress === 'number' ? `${Math.round(t.progress)}%` : '—'}</td>
                             <td className="tms-ai-cell-time">{fmt(t.created_at)}</td>
@@ -653,7 +665,7 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                           </tr>
                           {open && (
                             <tr className="tms-ai-result-row">
-                              <td colSpan={6}>
+                              <td colSpan={7}>
                                 <div className="tms-ai-result-row-inner">
                                   <strong>Kết quả nhiệm vụ</strong>
                                   <TaskResultBlock result={t.result} />
@@ -715,8 +727,15 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
       )}
 
       {tab === 'nhat_ky' && (
-        activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." />
-          : (
+        <>
+          {perf.withMetrics > 0 && (
+            <div className="tms-ai-perf" role="status" aria-label="Hiệu suất thực thi AI">
+              <strong>Hiệu suất thực thi</strong>
+              <span>{perf.withMetrics} nhiệm vụ có số liệu · tổng {perf.totalTokens.toLocaleString('vi-VN')} token · tổng {formatDurationMs(perf.totalDurationMs)} · trung bình {perf.avgDurationMs === null ? '—' : formatDurationMs(perf.avgDurationMs)}</span>
+              <span className="tms-ai-muted">Chỉ tính số liệu Worker đã ghi nhận; không ước tính chi phí tiền.</span>
+            </div>
+          )}
+          {activity.length === 0 ? <StateBox kind="empty" title="Chưa có hoạt động nào" detail="Thao tác của nhân viên AI được ghi lại ở đây để phục vụ giám sát." /> : (
             <ul className="tms-ai-log">
               {activity.map((x) => (
                 <li key={String(x.id)} className={`tms-ai-log-item is-${x.level}`}>
@@ -728,7 +747,8 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                 </li>
               ))}
             </ul>
-          )
+          )}
+        </>
       )}
 
       {/* ---- Hồ sơ nhân viên AI */}

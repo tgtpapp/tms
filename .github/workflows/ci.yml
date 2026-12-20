@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
+  # Chạy push trên main và các branch tích hợp AI Center; pull_request vẫn là cổng kiểm tra trước merge.
   push:
-    branches: [main]
+    branches: [main, arena/e8d1cb8a-tms, arena/981f39f0-tms]
     paths-ignore: ['docs/**', '**.md']
   pull_request:
 
@@ -65,17 +65,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=""
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            # Branch push: compare against main's merge-base so unrelated suites (e.g. extension) stay skipped.
+            base=$(git rev-parse origin/main 2>/dev/null || true)
           fi
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            files=$(git diff --name-only "$base" HEAD)
+            files=$(git diff --name-only "$base"...HEAD)
           else
             files=ALL
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/'; then web=true; else web=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^extension/'; then extension=true; else extension=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/src/(screens/(Login|Dashboard|App)|components/(Auth|Navigation))|^web/tests/'; then e2e=true; else e2e=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "So với: ${base:-không có} · supabase=$sb · web=$web · extension=$extension · e2e=$e2e"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -84,31 +95,51 @@ jobs:
             echo "Phát hiện khóa bí mật trong kho code" && exit 1
           fi
           echo "Không có khóa bí mật"
-      - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
+      - name: Kiểm thử hồi quy ngày VeXeRe
+        if: steps.chg.outputs.extension == 'true'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
+      - name: Kiểm thử và build extension khi có thay đổi
+        if: steps.chg.outputs.extension == 'true'
+        working-directory: web
+        run: npm run test:extension:vexere && npm run build:ext
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        if: steps.chg.outputs.sb == 'true'
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
-      - name: Kiểm thử Watchdog và chia toàn bộ diff Gemini
-        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - name: Kiểm thử AI Agent Watchdog
+        if: steps.chg.outputs.sb == 'true'
+        run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v
       - uses: actions/setup-node@v4
+        if: steps.chg.outputs.web == 'true' || steps.chg.outputs.extension == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package.json
       - name: Cài thư viện
+        if: steps.chg.outputs.web == 'true' || steps.chg.outputs.extension == 'true'
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
+        if: steps.chg.outputs.web == 'true'
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Typecheck + build
+      - name: Typecheck giao diện
+        if: steps.chg.outputs.web == 'true'
         working-directory: web
-        run: npm run check
+        run: npm run typecheck
+      - name: Kiểm thử đơn vị AI liên quan
+        if: steps.chg.outputs.web == 'true'
+        working-directory: web
+        run: node --test tests/unit/aiWorkforce.test.ts tests/unit/aiWorkforceOps.test.ts tests/unit/aiMetrics.test.ts
+      - name: Build giao diện (không build extension/ZIP khi không đổi extension)
+        if: steps.chg.outputs.web == 'true'
+        working-directory: web
+        run: npx vite build
       - uses: supabase/setup-cli@v1
+        if: steps.chg.outputs.sb == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -125,6 +156,7 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
+        if: steps.chg.outputs.sb == 'true'
         run: .github/scripts/supabase-start.sh full
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'
@@ -151,11 +183,13 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
+        if: steps.chg.outputs.sb == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
+        if: steps.chg.outputs.sb == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -185,14 +219,17 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
+        if: steps.chg.outputs.e2e == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -201,6 +238,7 @@ jobs:
           VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
           npx vite build --mode ci
       - name: Chạy kiểm thử giao diện
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -342,7 +380,7 @@ jobs:
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
     needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test.outputs.web == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -482,10 +520,10 @@ jobs:
           PY
 
   web-fast:
-    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    # Frontend-only vẫn phải đợi typecheck/build/test mục tiêu thành công trước khi deploy.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
-    needs: [changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false'
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

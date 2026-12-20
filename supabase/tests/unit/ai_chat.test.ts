@@ -223,7 +223,7 @@ Deno.test('Toàn bộ model lỗi: lưu telemetry đã thử, không lưu prompt
   assertEquals(error.telemetry.fallbackAttempts, 1);
   assertEquals(
     error.telemetry.fallbackReason,
-    'temporary_provider_failure (503)',
+    'provider_error_503',
   );
   assertEquals(error.message.includes('nội dung riêng'), false);
   assertEquals(error.message.includes('AIzaFakeKey1234567890'), false);
@@ -289,7 +289,7 @@ Deno.test('Tenant billing hoặc 4xx khác không retry model dự phòng', asyn
     assertEquals(error.telemetry.fallbackAttempts, 0);
     assertEquals(
       error.telemetry.fallbackReason,
-      `non_retryable_provider_error (${status})`,
+      `non_retryable_provider_error_${status}`,
     );
   }
 });
@@ -628,4 +628,116 @@ Deno.test('verify_key: giữ AIza cũ, nhận AQ. đúng cấu trúc và từ ch
   );
   assertEquals(err.status, 400);
   assertEquals(calls, 0);
+});
+
+Deno.test('usageMetadata được ghi lại; provider không trả thì để trống (không bịa số)', async () => {
+  const withUsage = await runAiChat(
+    { model: 'gemini', message: 'Tổng hợp chuyến hôm nay' },
+    ENV,
+    () => Promise.resolve(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34, totalTokenCount: 46 },
+    }), { status: 200 })),
+  );
+  assertEquals(withUsage.usage, { prompt_tokens: 12, completion_tokens: 34, total_tokens: 46 });
+
+  const noUsage = await runAiChat(
+    { model: 'gemini', message: 'Tổng hợp chuyến hôm nay' },
+    ENV,
+    () => Promise.resolve(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+    }), { status: 200 })),
+  );
+  assertEquals(noUsage.usage, undefined);
+});
+
+Deno.test('Chính sách model riêng của nhà xe chỉ cho phép model được duyệt, giữ nguyên khóa tenant', async () => {
+  const calls: Array<{ url: string; key: string | null }> = [];
+  const result = await runAiChat(
+    { model: 'gemini', message: 'Kiểm tra fallback chính sách nhà xe' },
+    {
+      geminiApiKey: 'AIzaTenantOnlyKey000000',
+      geminiModel: 'gemini-3.8-flash',
+      allowedGeminiModels: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gpt-4o'],
+      tenantKeyOnly: true,
+      allowModelFallback: true,
+      timeoutMs: 1000,
+    },
+    (url, init) => {
+      calls.push({ url, key: new Headers(init.headers).get('x-goog-api-key') });
+      if (url.includes('/gemini-3.8-flash:')) {
+        return Promise.resolve(new Response('{"error":{"message":"quota exceeded"}}', { status: 429 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'Đã chuyển model hợp lệ.' }] } }],
+      }), { status: 200 }));
+    },
+  );
+  assertEquals(calls.length, 2);
+  assertStringIncludes(calls[0]!.url, '/gemini-3.8-flash:');
+  assertStringIncludes(calls[1]!.url, '/gemini-3.5-flash-lite:');
+  assertEquals(calls.every((call) => call.key === 'AIzaTenantOnlyKey000000'), true);
+  assertEquals(result.model, 'gemini-3.5-flash-lite');
+  assertEquals(result.provider, 'gemini');
+  assertEquals(result.configuredModel, 'gemini-3.8-flash');
+  assertEquals(result.fallbackAttempts, 1);
+  assertEquals(result.fallbackReason, 'provider_error_429');
+});
+
+Deno.test('Chính sách tenant chỉ được dùng model nằm trong cả registry miễn phí của nền tảng', async () => {
+  const calls: string[] = [];
+  const result = await runAiChat(
+    { model: 'gemini', message: 'Giao nhau hai allowlist' },
+    {
+      geminiApiKey: 'AIzaTenantOnlyKey000000',
+      geminiModel: 'gemini-3.8-flash',
+      allowedGeminiModels: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      approvedFreeGeminiModels: ['gemini-3.5-flash-lite', 'gemini-4.0-flash'],
+      tenantKeyOnly: true,
+      allowModelFallback: true,
+      timeoutMs: 1000,
+    },
+    (url) => {
+      calls.push(url);
+      if (url.includes('/gemini-3.8-flash:')) {
+        return Promise.resolve(new Response('{"error":{"message":"quota"}}', { status: 429 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+      }), { status: 200 }));
+    },
+  );
+  // gemini-4.0-flash không thuộc chính sách tenant và model chính không thuộc registry ⇒ chỉ còn 3.5.
+  assertEquals(calls.length, 2);
+  assertStringIncludes(calls[1]!, '/gemini-3.5-flash-lite:');
+  assertEquals(result.model, 'gemini-3.5-flash-lite');
+});
+
+Deno.test('Tenant fallback: lỗi khóa 401 không thử model khác và ghi telemetry an toàn', async () => {
+  let calls = 0;
+  const error = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'Khóa sai không được retry model' },
+      {
+        geminiApiKey: 'AIzaTenantOnlyKey000000',
+        geminiModel: 'gemini-3.8-flash',
+        allowedGeminiModels: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+        tenantKeyOnly: true,
+        allowModelFallback: true,
+        timeoutMs: 1000,
+      },
+      () => {
+        calls++;
+        return Promise.resolve(new Response('{"error":{"message":"invalid key"}}', { status: 401 }));
+      },
+    ),
+    AiProviderExecutionError,
+  );
+  assertEquals(calls, 1);
+  assertEquals(error.status, 401);
+  assertEquals(error.telemetry.configuredModel, 'gemini-3.8-flash');
+  assertEquals(error.telemetry.fallbackAttempts, 0);
+  assertEquals(error.telemetry.fallbackReason, 'non_retryable_provider_error_401');
+  assertEquals(error.telemetry.attemptedModels, ['gemini-3.8-flash']);
+  assertEquals(error.message.includes('AIzaTenantOnlyKey000000'), false);
 });

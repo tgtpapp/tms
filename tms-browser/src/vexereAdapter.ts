@@ -146,8 +146,23 @@ export class VexereAdapter {
 
     const input = await this.firstVisible(page, DATE_INPUT_CANDIDATES);
     if (!input) throw new AgentError(ERROR_CODES.VEXERE_DATE_PICKER_NOT_FOUND);
-    await input.loc.click();
 
+    // Native input[type=date] có bộ chọn lịch nằm ngoài DOM; điền giá trị ISO trực tiếp thay vì chờ popup Playwright.
+    const isNativeDateInput = await input.loc.evaluate((element) =>
+      element instanceof HTMLInputElement && element.type === 'date',
+    ).catch(() => false);
+    if (isNativeDateInput) {
+      await input.loc.fill(formatIsoDate(target));
+      await page.waitForTimeout(200);
+      const after = await this.readDisplayedDate(page);
+      if (!after) throw new AgentError(ERROR_CODES.VEXERE_DATE_NOT_SELECTED, 'Không xác minh được ngày sau khi điền ô ngày.');
+      if (formatIsoDate(after) !== formatIsoDate(target)) {
+        throw new AgentError(ERROR_CODES.VEXERE_DATE_MISMATCH, `Ô ngày hiển thị ${formatViDate(after)}, yêu cầu ${formatViDate(target)}.`);
+      }
+      return;
+    }
+
+    await input.loc.click();
     const visiblePopupSelector = CALENDAR_POPUP.split(',').map((selector) => selector.trim() + ':visible').join(', ');
     const popup = page.locator(visiblePopupSelector).first();
     await popup.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {

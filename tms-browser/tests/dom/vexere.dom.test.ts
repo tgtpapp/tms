@@ -391,12 +391,15 @@ test('trùng mã chuyến trên trang thì báo SNAPSHOT_DUPLICATE', { skip: SKI
   }
 });
 
-test('phiên hết hạn (chuyển sang trang đăng nhập cùng máy chủ) thì báo VEXERE_SESSION_EXPIRED', { skip: SKIP, timeout: 60_000 }, async () => {
+test('phiên hết hạn (chuyển sang trang đăng nhập cùng máy chủ) được chẩn đoán và chặn đọc lịch', { skip: SKIP, timeout: 60_000 }, async () => {
   current = {};
   const { ctx, adapter } = await newContext(false);
   try {
     const page = await ctx.newPage();
     await page.goto(`${base}/dang-nhap`);
+    const report = await adapter.diagnose();
+    assert.equal(report.looksLoggedOut, true);
+    assert.ok(report.url.endsWith('/dang-nhap'));
     assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'VEXERE_SESSION_EXPIRED');
   } finally {
     await ctx.close();

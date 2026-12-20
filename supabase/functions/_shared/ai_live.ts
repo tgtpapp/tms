@@ -177,13 +177,10 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
     tools: input.tools.length ? [{ functionDeclarations: input.tools }] : [],
     generationConfig: {
       responseModalities: ['AUDIO'],
-      // KHÓA GIỌNG Ở CẢ HAI ĐƯỜNG của VoiceConfig:
-      //  - prebuiltVoiceConfig.voiceName — đường cũ, model đời trước đọc;
-      //  - voice — đường mới ("Speaker name for prebuilt voices", ví dụ Orus/Kore).
-      // Nếu chỉ gửi đường cũ, model mới có thể bỏ qua và tự chọn giọng ngẫu nhiên mỗi phiên
-      // (mỗi lần nối lại mạng là một giọng khác — "lúc nam lúc nữ"). Hai trường cùng giá trị
-      // nên mọi phiên, mọi model đều phát đúng một giọng.
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice }, voice: input.voice } },
+      // KHÓA GIỌNG bằng prebuiltVoiceConfig.voiceName. Không gửi thêm trường `voice` cạnh nó:
+      // VoiceConfig là oneof (chỉ được đặt MỘT trong các trường), gửi cả hai khiến auth_tokens
+      // từ chối: "oneof field 'voice_config' is already set. Cannot set 'voice'".
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
     },
     // Theo proto v1beta (googleapis generative_service.proto): activityHandling nằm ở CẤP
     // RealtimeInputConfig (field 3), KHÔNG phải trong automaticActivityDetection — gửi sai cấp

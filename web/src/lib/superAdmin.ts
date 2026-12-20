@@ -22,6 +22,7 @@ export interface TenantRow {
   name: string;
   status: 'pending' | 'active' | 'suspended';
   has_owner: boolean;
+  owner_pending: boolean;
 }
 
 export interface PlatformHealth {

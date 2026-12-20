@@ -471,9 +471,9 @@ select throws_ok(
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
 select throws_ok(
-  $
+  $$
   select public.platform_claim_owner((select v from t.ids where k = 'A'))
-  $,
+  $$,
   '42501', null,
   'Tài khoản thuộc tenant B không được claim tenant A'
 );
@@ -484,9 +484,9 @@ select throws_ok(
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000006","role":"authenticated"}';
 select throws_ok(
-  $
+  $$
   select public.platform_claim_owner((select v from t.ids where k = 'A'))
-  $,
+  $$,
   '42501', null,
   'Tài khoản bị khóa không được nhận quyền Chủ nhà xe'
 );

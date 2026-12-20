@@ -7,7 +7,10 @@ on:
     paths-ignore: ['docs/**', '**.md']
   pull_request:
 
-# Test runs are replaceable; Production deployment jobs use their own serialized concurrency groups.
+# Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -23,9 +26,6 @@ jobs:
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
-    concurrency:
-      group: ci-test-${{ github.ref }}
-      cancel-in-progress: true
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
     steps:
@@ -41,15 +41,13 @@ jobs:
           base=""
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
           fi
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$base" HEAD)
           else
             files=ALL
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · có sửa supabase/: $sb"
       - name: Không để lộ khóa bí mật
@@ -85,7 +83,6 @@ jobs:
         working-directory: web
         run: npm run check
       - uses: supabase/setup-cli@v1
-        if: steps.chg.outputs.sb == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -102,7 +99,6 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: steps.chg.outputs.sb == 'true'
         run: .github/scripts/supabase-start.sh full
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.sb == 'true'
@@ -129,13 +125,11 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: steps.chg.outputs.sb == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
-        if: steps.chg.outputs.sb == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -165,17 +159,14 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
-        if: steps.chg.outputs.sb == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
-        if: steps.chg.outputs.sb == 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
-        if: steps.chg.outputs.sb == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -184,7 +175,6 @@ jobs:
           VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
           npx vite build --mode ci
       - name: Chạy kiểm thử giao diện
-        if: steps.chg.outputs.sb == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -198,10 +188,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Log Edge Function khi lỗi
-        if: failure() && steps.chg.outputs.sb == 'true'
+        if: failure()
         run: cat functions.log || true
       - name: Lưu báo cáo khi lỗi
-        if: failure() && steps.chg.outputs.sb == 'true'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
@@ -323,6 +313,64 @@ jobs:
           supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
+  preview:
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
+    needs: [test]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: thinhphat
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho PR."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Lấy cấu hình giao diện công khai từ Cloudflare Production
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-pages.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-pages.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages: ' + str(d.get('errors', [])))
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              for key, item in envs.items():
+                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
+                      continue
+                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
+                      raise SystemExit('Biến %s không phải plain_text; dừng để không làm lộ secret.' % key)
+                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
+                  value = str(item['value'])
+                  delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  while delimiter in value:
+                      delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
+                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
+          PY
+      - name: Cài thư viện và dựng giao diện Preview
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
   web:
     # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
     name: Đưa giao diện lên Cloudflare Pages (sau database)
@@ -341,8 +389,7 @@ jobs:
         id: cf
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN. Cloudflare Git auto-deploy có thể đã bị tắt; dừng rõ ràng thay vì báo deploy thành công giả."
-            exit 1
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4

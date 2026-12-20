@@ -48,20 +48,24 @@ export function summarizeTaskMetrics(tasks: readonly Pick<AiTask, 'status' | 're
   let withMetrics = 0;
   let totalTokens = 0;
   let totalDurationMs = 0;
+  let durationCount = 0;
   for (const task of tasks) {
     if (task.status === 'xong' || task.status === 'loi') tasksFinished += 1;
     const metrics = taskMetricsOf(task);
     if (!metrics) continue;
     withMetrics += 1;
     if (typeof metrics.total_tokens === 'number') totalTokens += metrics.total_tokens;
-    if (typeof metrics.duration_ms === 'number') totalDurationMs += metrics.duration_ms;
+    if (typeof metrics.duration_ms === 'number') {
+      totalDurationMs += metrics.duration_ms;
+      durationCount += 1;
+    }
   }
   return {
     tasksFinished,
     withMetrics,
     totalTokens,
     totalDurationMs,
-    avgDurationMs: withMetrics > 0 ? Math.round(totalDurationMs / withMetrics) : null,
+    avgDurationMs: durationCount > 0 ? Math.round(totalDurationMs / durationCount) : null,
   };
 }
 

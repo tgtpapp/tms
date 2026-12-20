@@ -166,7 +166,7 @@ function createWindow(): void {
     try {
       const target = new URL(url);
       const current = new URL(win!.webContents.getURL());
-      return target.protocol === 'file:' && current.protocol === 'file:' && target.pathname === current.pathname;
+      return target.protocol === 'file:' && current.protocol === 'file:' && target.host === current.host && target.pathname === current.pathname && target.search === current.search;
     } catch {
       return false;
     }

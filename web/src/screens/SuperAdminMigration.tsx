@@ -5,7 +5,7 @@
  */
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra } from '../lib/superAdmin';
+import { invokeInfra, platformWriteAudit } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
@@ -66,6 +66,16 @@ export function SuperAdminMigration() {
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
       await loadJob();
+      await platformWriteAudit({
+        action: 'create',
+        entity: 'migration_jobs',
+        entityId: res.job_id,
+        detail: {
+          scope: form1.scope,
+          source_ref: form1.source_ref.trim() || null,
+          dest_ref: form1.dest_ref.trim() || null,
+        },
+      });
       setCurrentStep(2);
       toast('ok', `Đã tạo job di dời (${SCOPES[form1.scope]})`);
     } catch (e2) {

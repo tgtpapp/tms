@@ -12,6 +12,7 @@ export interface PlatformAiModel {
   fallback_priority: number;
   free_source_url: string | null;
   free_verified_at: string | null;
+  free_verified_by: string | null;
   updated_at: string;
 }
 
@@ -62,7 +63,7 @@ export async function listPlatformAiModels(): Promise<PlatformAiModel[]> {
   return rpc<PlatformAiModel[]>('platform_ai_model_registry_list');
 }
 
-export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'updated_at'>): Promise<string> {
+export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'free_verified_by' | 'updated_at'>): Promise<string> {
   return rpc<string>('platform_ai_model_registry_upsert', {
     p_provider: model.provider,
     p_model_id: model.model_id,
@@ -195,6 +196,26 @@ export async function listPlatformAuditLogs({
   return rpc<PlatformAuditRow[]>('platform_audit_logs_list', {
     p_limit: limit,
     p_offset: offset,
+  });
+}
+
+/** Ghi nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */
+export async function platformWriteAudit({
+  action,
+  entity,
+  entityId,
+  detail,
+}: {
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  detail?: Record<string, unknown>;
+}): Promise<void> {
+  await rpc<void>('platform_write_audit', {
+    p_action: action,
+    p_entity: entity,
+    p_entity_id: entityId ?? null,
+    p_detail: detail ?? {},
   });
 }
 

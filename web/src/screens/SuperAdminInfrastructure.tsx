@@ -4,7 +4,13 @@
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra, listInfrastructure, type InfraRow, type InfraHealthResult } from '../lib/superAdmin';
+import {
+  invokeInfra,
+  listInfrastructure,
+  platformWriteAudit,
+  type InfraRow,
+  type InfraHealthResult,
+} from '../lib/superAdmin';
 
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
@@ -29,6 +35,7 @@ export function SuperAdminInfrastructure() {
     adapter_type: '',
     endpoint: '',
     config: '{}',
+    reason: '',
   });
 
   const load = useCallback(async () => {
@@ -53,6 +60,7 @@ export function SuperAdminInfrastructure() {
 
   async function submitAdd(e: FormEvent) {
     e.preventDefault();
+    if (addForm.reason.trim() === '') return toast('error', 'Nhập lý do thêm nhà cung cấp hạ tầng');
     setBusy(true);
     try {
       await invokeInfra<void>({
@@ -65,8 +73,20 @@ export function SuperAdminInfrastructure() {
         config: addForm.config ? JSON.parse(addForm.config) : {},
         credentials: [],
       });
+      await platformWriteAudit({
+        action: 'create',
+        entity: 'infrastructure_providers',
+        detail: {
+          category_id: addForm.category_id,
+          name: addForm.name.trim(),
+          display_name: addForm.display_name.trim(),
+          adapter_type: addForm.adapter_type.trim(),
+          endpoint: addForm.endpoint.trim() || null,
+          reason: addForm.reason.trim(),
+        },
+      });
       toast('ok', `Đã thêm nhà cung cấp ${addForm.display_name}`);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}' });
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -197,7 +217,11 @@ export function SuperAdminInfrastructure() {
             Cấu hình (JSON, không bí mật)
             <textarea value={addForm.config} onChange={setField('config')} rows={3} placeholder="{}" />
           </label>
-          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp.</p>
+          <label>
+            Lý do thay đổi (bắt buộc)
+            <textarea value={addForm.reason} onChange={setField('reason')} rows={2} required />
+          </label>
+          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

@@ -76,6 +76,8 @@ select throws_ok($$ select public.tenant_gemini_connection('xoa_het', null, 'gem
 -- Chủ A kết nối khóa riêng
 select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantA000000000', 'gemini-3.5-flash-lite') ->> 'model',
   'gemini-3.5-flash-lite', 'Lưu khóa riêng của nhà xe A');
+select is(public.tenant_gemini_connection('save', 'AQ.' || repeat('A', 24), 'gemini-3.5-flash-lite') ->> 'model',
+  'gemini-3.5-flash-lite', 'Chấp nhận định dạng API Key Gemini mới AQ.');
 reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 1, 'Có đúng 1 kết nối');
 set local role authenticated;
@@ -141,7 +143,7 @@ select is((select count(distinct secret_id)::int from public.tenant_ai_connectio
 -- Chỉ service_role đọc được khóa; đọc đúng khóa của đúng nhà xe
 set local role service_role;
 select is((select api_key from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a'))),
-  'AIzaFakeKeyForTenantA000000000', 'Máy chủ đọc đúng khóa của nhà xe A');
+  'AQ.' || repeat('A', 24), 'Máy chủ đọc đúng khóa AQ. của nhà xe A');
 select is((select model from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-b'))),
   'gemini-3.8-flash', 'Máy chủ đọc đúng model của nhà xe B');
 select is((select allowed_models from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a'))),

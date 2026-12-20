@@ -109,7 +109,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     if (!/^0[0-9]{9}$/.test(p)) return setOtpError('Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
     setOtpBusy(true);
     try {
-      const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms' } });
+      const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms', shouldCreateUser: false } });
       if (err) return setOtpError(err.message.includes('SMS') ? 'SMS provider chưa được cấu hình cho hệ thống. Vui lòng dùng email hoặc QR.' : err.message);
       setOtpStage('verify');
       toast('ok', 'Đã gửi mã OTP. Mã có hiệu lực trong thời gian ngắn.');

@@ -234,7 +234,8 @@ select ok(
 -- 10. Tài khoản chưa đăng nhập (không set request.jwt.claims) bị từ chối
 -- ---------------------------------------------------------------------
 set local role authenticated;
--- Không set request.jwt.claims -> auth.uid() = null
+-- Xóa claims còn sót từ các ca trước để auth.uid() thực sự là NULL.
+set local request.jwt.claims = '{}';
 select throws_ok(
   $$
   select public.platform_provider_secret_set(
@@ -338,7 +339,7 @@ select ok(
     select 1 from pg_policies
     where schemaname = 'app'
       and tablename = 'provider_credentials'
-      and (using_expr ilike '%true%' or with_check_expr ilike '%true%')
+      and (qual ilike '%true%' or with_check ilike '%true%')
   ),
   'Không có RLS policy chứa điều kiện vô điều kiện (true)'
 );

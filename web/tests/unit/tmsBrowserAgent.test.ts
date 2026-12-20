@@ -64,7 +64,7 @@ test('isPaired: tự nhận biết token đã hết hạn và xóa trạng thái
 
 test('command: gắn Bearer, tenant và header chống CSRF', async () => {
   const { fn, calls } = fakeFetch((url) => url.endsWith('/v1/session')
-    ? { status: 200, body: { ok: true, token: 'tok-1', expiresAt: 'x' } }
+    ? { status: 200, body: { ok: true, token: 'tok-1', expiresAt: '2099-01-01T00:00:00.000Z' } }
     : { status: 200, body: { ok: true, date: '2026-12-01', skipped: 0, snapshot: {} } });
   const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T, fetchImpl: fn });
   await a.pair();
@@ -100,7 +100,7 @@ test('mất kết nối mạng: thông báo tiếng Việt, không lộ lỗi th
 test('401/SESSION_EXPIRED xóa token để buộc ghép nối lại', async () => {
   let n = 0;
   const { fn } = fakeFetch((url) => {
-    if (url.endsWith('/v1/session')) return { status: 200, body: { ok: true, token: 'tok-2', expiresAt: 'x' } };
+    if (url.endsWith('/v1/session')) return { status: 200, body: { ok: true, token: 'tok-2', expiresAt: '2099-01-01T00:00:00.000Z' } };
     n++;
     return { status: 401, body: { ok: false, code: 'SESSION_EXPIRED', message: 'hết hạn', action: '' } };
   });
@@ -119,7 +119,7 @@ test('từ chối chấp thuận: thông báo rõ, không ghép nối', async ()
 });
 
 test('disconnect: xóa token ngay cả khi agent không phản hồi', async () => {
-  const { fn } = fakeFetch((url) => (url.endsWith('/v1/session') ? { status: 200, body: { ok: true, token: 't', expiresAt: 'x' } } : 'network'));
+  const { fn } = fakeFetch((url) => (url.endsWith('/v1/session') ? { status: 200, body: { ok: true, token: 't', expiresAt: '2099-01-01T00:00:00.000Z' } } : 'network'));
   const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T, fetchImpl: fn });
   await a.pair();
   await a.disconnect();
@@ -153,4 +153,19 @@ test('verifyCalendarDate: ngày khớp thì qua, lệch thì báo không đổi 
   assert.equal(verifyCalendarDate(ok, '2026-11-03'), null);
   const bad: CalendarResult = { ...ok, snapshot: { ...ok.snapshot, date: '2026-11-04' } };
   assert.equal(verifyCalendarDate(bad, '2026-11-03')?.code, 'VEXERE_DATE_MISMATCH');
+});
+
+
+test('pair: từ chối token có expiresAt thiếu hoặc không hợp lệ', async () => {
+  const { fn } = fakeFetch(() => ({
+    status: 200,
+    body: { ok: true, token: 'tok-invalid-expiry', expiresAt: 'not-a-date' },
+  }));
+  const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T, fetchImpl: fn });
+  await assert.rejects(
+    a.pair(),
+    (e: { code?: string }) => e.code === 'INTERNAL',
+  );
+  assert.equal(a.isPaired, false);
+  assert.equal(a.sessionExpiresAt, null);
 });

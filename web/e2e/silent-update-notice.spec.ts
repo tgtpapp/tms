@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ serviceWorkers: 'block' });
+
 test('update notice explains closing every TMS tab instead of offering an unsafe reload', async ({ page }) => {
-  // Keep this test isolated from a real Service Worker, which correctly clears a stale
-  // ready-build marker when there is no waiting worker.
-  await page.route('**/sw.js', (route) => route.abort());
+  // Keep this test isolated from the real Service Worker, which clears stale ready-build
+  // markers when there is no waiting worker.
   // Seed storage before React mounts, so the initial state is deterministic and does not
   // depend on whether the component's event listener won the navigation/effect race.
   await page.addInitScript(() => {

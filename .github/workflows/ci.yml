@@ -87,10 +87,12 @@ jobs:
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
+      - name: Kiểm thử Watchdog giám sát AI Agent
+        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
-      - name: Kiểm thử Watchdog giám sát AI Agent
+      - name: Kiểm thử Watchdog và chia toàn bộ diff Gemini
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
         with:

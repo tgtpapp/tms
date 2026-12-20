@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import type { Permissions } from '../lib/permissions';
@@ -147,7 +148,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
     const warning = value
       ? 'Cho phép quy tắc tạo đề xuất nhiệm vụ AI. Mỗi hành động vẫn cần người duyệt riêng trước khi chạy. Tiếp tục?'
       : 'Tắt việc tự động tạo đề xuất nhiệm vụ AI cho quy tắc này?';
-    if (!window.confirm(warning)) return;
+    if (!await confirmInApp(warning)) return;
     setBusy(true);
     const { error: rpcError } = await supabase.rpc('ai_ops_rule_set_auto', { p_rule: rule.id, p_auto: value });
     setBusy(false);
@@ -159,7 +160,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
   async function emergencyStop(value: boolean) {
     if (!canApprove || busy) return;
     if (value && reason.trim().length < 3) return toast('error', 'Nhập lý do dừng khẩn cấp (ít nhất 3 ký tự).');
-    if (!window.confirm(value ? 'Dừng toàn bộ giám sát tự động của nhà xe?' : 'Cho phép giám sát chạy trở lại?')) return;
+    if (!await confirmInApp(value ? 'Dừng toàn bộ giám sát tự động của nhà xe?' : 'Cho phép giám sát chạy trở lại?')) return;
     setBusy(true);
     const { error: rpcError } = await supabase.rpc('ai_ops_emergency_stop', {
       p_enabled: value, p_reason: value ? reason.trim() : null,
@@ -173,7 +174,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
 
   async function run(dryRun: boolean) {
     if (!canRun || busy) return;
-    if (!dryRun && !window.confirm('Chạy giám sát thật? Hệ thống có thể tạo cảnh báo và nhiệm vụ AI theo các quy tắc đã bật.')) return;
+    if (!dryRun && !await confirmInApp('Chạy giám sát thật? Hệ thống có thể tạo cảnh báo và nhiệm vụ AI theo các quy tắc đã bật.')) return;
     setBusy(true);
     setResult('');
     const { data, error: rpcError } = await supabase.rpc('ai_ops_run', { p_tenant: null, p_dry_run: dryRun });
@@ -188,7 +189,7 @@ export function AIOperationsScreen({ perms }: { perms?: Permissions | null }) {
 
   async function saveScheduler() {
     if (!canApprove || busy) return;
-    if (!window.confirm(scheduleEnabled ? (scheduleDry ? 'Bật lịch chạy thử định kỳ? Không tạo cảnh báo thật.' : 'Bật lịch giám sát thật? Mọi hành động vẫn phải được người duyệt riêng.') : 'Tắt lịch giám sát định kỳ?')) return;
+    if (!await confirmInApp(scheduleEnabled ? (scheduleDry ? 'Bật lịch chạy thử định kỳ? Không tạo cảnh báo thật.' : 'Bật lịch giám sát thật? Mọi hành động vẫn phải được người duyệt riêng.') : 'Tắt lịch giám sát định kỳ?')) return;
     setBusy(true);
     const { error: rpcError } = await supabase.rpc('ai_ops_scheduler_config', { p_enabled: scheduleEnabled, p_dry_run: scheduleDry, p_interval: Number(intervalMinutes), p_timeout: Number(timeoutSeconds), p_attempts: Number(attempts) });
     setBusy(false);

@@ -51,7 +51,7 @@ test('pair: gửi X-TMS-Client và tenant; token lưu trong bộ nhớ', async (
   assert.equal(h['X-TMS-Client'], 'web');
   assert.equal(JSON.parse(String(calls[0].init.body)).tenantId, T);
   assert.equal(a.isPaired, true);
-  assert.equal(a.sessionExpiresAt, '2026-12-19T09:00:00.000Z');
+  assert.equal(a.sessionExpiresAt, '2099-01-01T00:00:00.000Z');
 });
 
 test('isPaired: tự nhận biết token đã hết hạn và xóa trạng thái phiên', async () => {

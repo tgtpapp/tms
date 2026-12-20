@@ -168,10 +168,24 @@ async function stopAgent(): Promise<void> {
   if (r) await r.stop().catch(() => undefined);
 }
 
+let restartInFlight: Promise<void> | null = null;
+
 async function restartAgent(): Promise<void> {
+  if (restartInFlight) return restartInFlight;
+  const pending = restartAgentInternal();
+  restartInFlight = pending;
+  try {
+    await pending;
+  } finally {
+    if (restartInFlight === pending) restartInFlight = null;
+  }
+}
+
+async function restartAgentInternal(): Promise<void> {
   restartAttempt = 0;
   // Nếu lần khởi động đầu tiên chưa xong, đợi nó kết thúc rồi mới dừng và khởi động lại.
-  // Tránh hai Local Agent cùng tranh cổng và trạng thái UI bị lần khởi động lỗi ghi đè.
+  // Khóa toàn bộ chu trình restart để thao tác từ khay và giao diện không dừng nhầm
+  // runtime vừa được một yêu cầu restart khác khởi động thành công.
   if (startInFlight) await startInFlight.catch(() => undefined);
   await stopAgent();
   await startAgent();

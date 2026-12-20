@@ -24,7 +24,7 @@ TMS Web (https://thinhphat.pages.dev)
 
 | File | Vai trò |
 |---|---|
-| `desktop/main.ts` | Cửa sổ, khay, hộp thoại chấp thuận (native), giám sát và tự khởi động lại agent (2s, 5s, 15s, 30s), khởi động cùng Windows, single instance |
+| `desktop/main.ts` | Cửa sổ, khay, hộp thoại chấp thuận (native), giám sát và tự khởi động lại agent (2s, 5s, 15s, 30s), khởi động cùng Windows theo lựa chọn bật/tắt của người dùng, single instance |
 | `desktop/preload.ts` | Cầu nối có kiểm soát (contextIsolation + sandbox), chỉ phơi các hàm được liệt kê; cửa sổ chính chặn điều hướng/redirect ra ngoài tệp renderer cục bộ và từ chối popup |
 | `desktop/renderer/` | Giao diện: trạng thái, cấu hình nhà xe, VeXeRe, nhật ký, cài đặt |
 | `desktop/chromium.ts` | Tìm Chromium đi kèm trong `resources/browsers` (không dùng Chrome người dùng cài) |

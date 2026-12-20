@@ -237,12 +237,8 @@ function registerIpc(): void {
       allowedOrigins: current?.allowedOrigins ?? [DEFAULT_TMS_ORIGIN],
       port: Number(input.port ?? current?.port ?? DEFAULT_PORT),
     };
-    const firstTime = !current;
     saveMachineConfig(dataDir, next);
-    // Lần cấu hình đầu tiên: bật khởi động cùng Windows. Sau đó người dùng tự quyết trong ứng dụng.
-    if (firstTime && app.isPackaged && process.platform === 'win32') {
-      app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
-    }
+    // Không tự thêm ứng dụng vào Startup khi lưu cấu hình; người dùng tự bật/tắt trong mục Cài đặt.
     runtime?.logger.log('config.saved', { tenantId: next.tenantId, port: next.port });
     await restartAgent();
     return snapshotState();

@@ -218,4 +218,6 @@ mở lại đúng lúc hết backoff. Không có cơ chế nào tự tạo nhi�
   (đăng nhập/phân quyền, hợp tác DAG đầu-cuối với Worker thật trên Supabase local, Silent Update).
 - pgTAP mới của đợt rà soát sâu: `105` registry miễn phí (ghi/đọc quyền), `107` chính sách model nhà xe
   không làm gián đoạn AI (từ chối gỡ model đang dùng, tự chuyển + audit khi model bị thu hồi),
-  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày.
+  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày,
+  `110` `ai_apply`/`ai_undo` (ghi lịch chạy + vé và hoàn tác): chặn thiếu quyền, chặn lô > 200 dòng,
+  tuyến lạ không tạo chuyến, nhà xe khác không hoàn tác được, mỗi lần ghi chỉ hoàn tác một lần.

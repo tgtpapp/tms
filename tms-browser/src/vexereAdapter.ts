@@ -27,8 +27,8 @@ export const PREV_MONTH = 'button[aria-label*="trước" i], button[aria-label*=
 export const NEXT_MONTH = 'button[aria-label*="sau" i], button[aria-label*="next" i], [class*="next" i][class*="month" i], [class*="next-month" i]';
 export const HEADER_TEXT = '[class*="header" i], [class*="title" i], [class*="month" i]';
 export const LOADING = '[class*="loading" i], [class*="spinner" i], [aria-busy="true"]';
-// Chỉ bảng dữ liệu (có thead). Bảng trong lịch chọn ngày không có thead nên bị loại.
-export const TABLE_HEAD = 'table:has(thead) thead th';
+// Chỉ bảng dữ liệu đang hiển thị (có thead). Bảng ẩn hoặc lịch chọn ngày bị loại.
+export const TABLE_HEAD = 'table:visible:has(thead) thead th';
 export const ALL_ROUTES_OPTION = /tất cả tuyến/i;
 
 export interface AdapterOptions {

@@ -236,7 +236,7 @@ export class VexereAdapter {
       );
       const tableVisible = await page.locator('table:has(thead)').first().isVisible().catch(() => false);
       const rowTexts = tableVisible ? await page.locator(TABLE_ROWS).allInnerTexts() : [];
-      const signature = rowTexts.map((row) => row.replace(/\\s+/g, ' ').trim()).join('\\u001f');
+      const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
       if (!loading && tableVisible && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;

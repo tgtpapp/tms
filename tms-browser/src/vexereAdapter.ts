@@ -402,12 +402,14 @@ export class VexereAdapter {
       page = hostPage;
     }
     await this.assertLoggedIn(page);
+    // Đưa bộ lọc về tất cả tuyến trước khi chụp baseline; thay đổi bộ lọc không được
+    // nhầm thành tín hiệu bảng đã làm mới theo ngày mục tiêu.
+    const allRoutes = await this.ensureAllRoutes(page);
     const initialDate = await this.readDisplayedDate(page);
     const dateAlreadySelected = Boolean(initialDate && formatIsoDate(initialDate) === formatIsoDate(target));
     const baselineSignature = dateAlreadySelected ? undefined : await this.readTableSignature(page);
     const mutationWatchArmed = dateAlreadySelected ? false : await this.armTableMutationWatch(page);
     await this.selectDate(page, target);
-    const allRoutes = await this.ensureAllRoutes(page);
     try {
       await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
     } finally {

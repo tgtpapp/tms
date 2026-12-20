@@ -54,6 +54,14 @@ test('pair: gửi X-TMS-Client và tenant; token lưu trong bộ nhớ', async (
   assert.equal(a.sessionExpiresAt, '2026-12-19T09:00:00.000Z');
 });
 
+test('isPaired: tự nhận biết token đã hết hạn và xóa trạng thái phiên', async () => {
+  const { fn } = fakeFetch(() => ({ status: 200, body: { ok: true, token: 'expired-token', expiresAt: '2020-01-01T00:00:00.000Z' } }));
+  const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T, fetchImpl: fn });
+  await a.pair();
+  assert.equal(a.isPaired, false);
+  assert.equal(a.sessionExpiresAt, null);
+});
+
 test('command: gắn Bearer, tenant và header chống CSRF', async () => {
   const { fn, calls } = fakeFetch((url) => url.endsWith('/v1/session')
     ? { status: 200, body: { ok: true, token: 'tok-1', expiresAt: 'x' } }

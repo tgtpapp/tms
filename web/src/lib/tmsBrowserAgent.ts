@@ -120,9 +120,17 @@ export class TmsBrowserAgent {
   /** Ghép nối: agent hiện hộp thoại chấp thuận trên máy; trả về token ngắn hạn. */
   async pair(): Promise<void> {
     const body = await this.request('POST', '/v1/session', { tenantId: this.tenantId }, { [TMS_CLIENT_HEADER]: TMS_CLIENT_VALUE }, PAIR_TIMEOUT_MS);
-    if (typeof body.token !== 'string' || !body.token) throw explainFailure('INTERNAL');
+    const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : '';
+    const expiry = Date.parse(expiresAt);
+    if (typeof body.token !== 'string' || !body.token || !Number.isFinite(expiry) || expiry <= Date.now()) {
+      // Không giữ token nếu phản hồi ghép nối thiếu hạn dùng hợp lệ; tránh phiên "sống mãi"
+      // ở phía giao diện khi server trả dữ liệu sai cấu trúc.
+      this.token = null;
+      this.expiresAt = null;
+      throw explainFailure('INTERNAL');
+    }
     this.token = body.token;
-    this.expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : null;
+    this.expiresAt = expiresAt;
   }
 
   /** Hủy phiên ở agent và xóa token khỏi bộ nhớ. */

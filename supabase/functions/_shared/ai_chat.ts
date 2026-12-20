@@ -466,7 +466,6 @@ export async function runAiChat(
 
   let fallbackAttempts = 0;
   let fallbackReason: string | null = null;
-  let terminalStatus: number | null = null;
   const attemptedModels: string[] = [];
   const providerErrors: string[] = [];
   const t0 = Date.now();
@@ -541,7 +540,6 @@ export async function runAiChat(
           // dừng ngay và giữ mã lỗi thật để Worker/Command Center báo đúng nguyên nhân,
           // thay vì 502 chung chung. Khóa dùng chung của máy chủ vẫn báo 502 để không lộ chi tiết.
           if (env.tenantKeyOnly && upstreamStatus !== null && !retryable) {
-            terminalStatus = upstreamStatus;
             const code = `non_retryable_provider_error_${upstreamStatus}`;
             throw new AiProviderExecutionError(
               upstreamStatus,
@@ -617,7 +615,7 @@ export async function runAiChat(
     safeFallbackReason(providerErrors[providerErrors.length - 1] ?? '');
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
-    terminalStatus ?? 502,
+    502,
     `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
     {
       provider: 'gemini',

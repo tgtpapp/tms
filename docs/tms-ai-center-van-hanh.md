@@ -96,24 +96,70 @@ ai_tasks.result + ai_activity_log (bất biến) + tự tạo ai_approvals khi c
 
 ## 10. Cấu hình & bảo mật
 
-- **Khóa Gemini:** mỗi nhà xe tự nối khóa riêng (Vault, RPC `svc_tenant_gemini_secret`); Worker chỉ dùng đúng khóa + đúng
-  model đã cấu hình (`allowModelFallback: false`), khóa **không bao giờ** xuống trình duyệt hay log (đã có test chống lộ khóa).
-- **Model:** hiện chỉ tích hợp Gemini (kiểu provider `gemini`, kiến trúc `resolveChatProviders` cho phép mở rộng provider
-  cùng giao thức — chưa bật nhà cung cấp khác vì chưa có khóa/đường kiểm chứng).
+- **Khóa Gemini:** mỗi nhà xe tự nối khóa riêng (Vault, RPC `svc_tenant_gemini_secret`, chỉ `service_role` gọi được);
+  Worker/Hỏi AI chỉ dùng đúng khóa của nhà xe đó, khóa **không bao giờ** xuống trình duyệt hay log
+  (đã có test chống lộ khóa). Không có đường nào để nhà xe A đọc/ dùng khóa của nhà xe B.
+- **Model:** runtime hiện chỉ gọi Gemini (provider `gemini`); danh mục provider/model được quản trị ở mục 10.1.
 - Không hardcoded secret trong repo (chỉ `VITE_*` + `config.ts` phía client).
+
+### 10.1 Chính sách model & dự phòng tự động
+
+Hai lớp duyệt độc lập, cùng do Super Admin quản trị:
+
+| Lớp | Nơi cấu hình | RPC / bảng | Ý nghĩa |
+| --- | --- | --- | --- |
+| Registry miễn phí toàn nền tảng | Super Admin → **Danh mục Provider & Model AI** | `platform_ai_model_registry_list/upsert` · `platform_ai_models` | Chỉ model `enabled` + `free_tier` + có nguồn HTTPS và người xác minh mới được dùng làm dự phòng. Worker đọc qua `svc_platform_ai_approved_models` (service-only). |
+| Chính sách riêng từng nhà xe | Super Admin → **Nhà xe → model Gemini** | `platform_set_tenant_gemini_models` · `platform_tenant_gemini_models` · `tenant_gemini_model_policies` | Thu hẹp thêm danh sách cho một nhà xe cụ thể; nhà xe không tự sửa được. |
+
+Thứ tự áp dụng khi chạy thật:
+
+1. **Model chính** (nhà xe chọn khi nối khóa) phải nằm trong chính sách riêng (nếu đã khai báo) và trong registry nền tảng
+   khi registry đã có dữ liệu. Sai ⇒ dừng ngay, báo lỗi cấu hình, **không** âm thầm đổi model/khóa.
+2. **Allowlist dự phòng** = giao của registry nền tảng và chính sách nhà xe (chỉ có một phía thì dùng phía đó).
+   Không có danh sách nào ⇒ **không** tự chọn model dự phòng (fail closed).
+3. Khi model chính lỗi, chỉ chuyển sang model kế tiếp **trong allowlist** và **giữ nguyên khóa của nhà xe**;
+   không bao giờ chuyển sang khóa dùng chung `GEMINI_API_KEY`/`AI_PROVIDERS`.
+
+Điều kiện được phép chuyển model (lỗi có thể phục hồi): `429` (kể cả `RESOURCE_EXHAUSTED` khi HTTP là 403), `404`
+(model/phiên bản đã ngừng hỗ trợ), `408`, `500`, `502`, `503`, `504`, quá thời gian chờ. **Không** chuyển model với
+`400/401/402/403/422` (khóa sai, billing, request sai) — dừng và trả đúng mã lỗi để người vận hành xử lý.
+
+Mã lý do ghi vào telemetry (`ai_activity_log`, `ai_tasks.result.fallback_reason`) đều đã khử thông tin nhạy cảm:
+
+| Mã | Nghĩa |
+| --- | --- |
+| `provider_error_429` | Hết quota / rate limit |
+| `provider_error_404` | Model không còn hỗ trợ (đã chuyển model khác) |
+| `provider_error_5xx` | Provider tạm lỗi |
+| `provider_timeout` / `provider_unreachable` | Quá thời gian chờ / không kết nối được |
+| `non_retryable_provider_error_4xx` | Lỗi không thể phục hồi (khóa, quyền, billing, request) |
+| `provider_fallback` | Đã chuyển model thành công nhưng không có mã lỗi cụ thể |
+
+Hiển thị cho người dùng: `ai_tasks.result` lưu `model` (model **thực thi**), `active_model`, `configured_model`,
+`provider`, `fallback_attempts`, `fallback_reason`; AI Command Center hiện cột **Model thực thi** theo từng nhiệm vụ và
+thẻ kết nối hiện **Model thực tế gần nhất · dự phòng (lý do)**. Không suy đoán model từ cấu hình.
+
+**Giới hạn hiện tại (cố ý):** runtime nhà xe chưa gọi nhà cung cấp khác Gemini. Muốn bật dự phòng provider khác
+(OpenRouter/… ) cần bổ sung đúng ba thứ: khóa riêng của từng nhà xe (Vault + RPC service-only), dòng registry
+`provider/capability` đã xác minh miễn phí, và adapter gọi provider trong `_shared` + test cách ly/cost. OpenRouter
+hiện chỉ dùng cho agent viết code trên CI (`.github/workflows/openrouter-*.yml`, model `:free`), không nằm trong runtime TMS.
 
 ## 11. Sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân / xử lý |
 | --- | --- |
 | "Nhà xe chưa kết nối Gemini API Key riêng" | Chưa nối khóa trong cài đặt → nối khóa, chạy lại nhiệm vụ |
-| Nhiệm vụ `loi` có thông báo "máy chủ AI đang bận (429)" | Hết hạn mức khóa → chờ/reset hạn mức hoặc đổi model |
+| Nhiệm vụ `loi` ghi `provider_error_429` | Hết hạn mức/rate limit của khóa nhà xe. Đã tự thử các model trong allowlist; nếu vẫn lỗi: chờ hạn mức mới hoặc đổi khóa/model |
 | Đề xuất mãi `cho_duyet` | Cần người có quyền `ai.task.approve` khác người giao (tự duyệt bị chặn) |
 | Màn hình báo "Chưa tạo / Thiếu quyền" ở health | Kiểm tra migration đã chạy + quyền vai trò (probe chỉ-đọc) |
 | Scheduler không chạy | pg_cron phải có trong môi trường + nhà xe tự bật lịch; mặc định tắt |
+| "Model Gemini đang cấu hình chưa được Super Admin xác minh Free Tier" | Registry `platform_ai_models` đã có dữ liệu nhưng model đang chọn chưa bật/ chưa xác minh miễn phí → Super Admin bật đúng model hoặc đổi model nhà xe |
+| "Model Gemini đang chọn không nằm trong danh sách model được quản trị viên cho phép" | Chính sách riêng của nhà xe (`tenant_gemini_model_policies`) không chứa model đang chọn → cập nhật chính sách hoặc chọn lại model |
+| Không thấy model dự phòng nào được dùng | Allowlist dự phòng rỗng (registry/chính sách chưa duyệt) hoặc lỗi thuộc nhóm không thể phục hồi (`non_retryable_provider_error_*`) — hệ thống cố ý không đổi model |
 
 ## 12. Kiểm thử hồi quy
 
-- `cd web && npm run check` — icons, typecheck, unit (273 test), build, extension, zip.
+- `cd web && npm run check` — icons, typecheck, unit (343 test), build, extension, zip.
+- `deno test supabase/tests/unit/` — lõi AI: fallback quota/404/5xx, telemetry an toàn, allowlist registry ∩ chính sách nhà xe, cách ly khóa tenant, usage/token.
 - CI PR: pgTAP (toàn bộ migration từ đầu, phân quyền, cách ly tenant), deno test Edge, Playwright E2E
   (đăng nhập/phân quyền, hợp tác DAG đầu-cuối với Worker thật trên Supabase local, Silent Update).

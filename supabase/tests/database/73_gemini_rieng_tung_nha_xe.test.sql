@@ -100,6 +100,8 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 -- Trình duyệt không đọc được bảng/bí mật
 select throws_ok($$ select * from public.tenant_ai_connections $$, '42501', null, 'Không đọc thẳng được bảng kết nối');
 select throws_ok($$ select * from vault.secrets $$, '42501', null, 'Không đọc thẳng được Vault');
+select throws_ok($$ select * from public.tenant_gemini_model_policies $$, '42501', null,
+  'Không đọc thẳng được chính sách model Gemini của nhà xe');
 select throws_ok($policy$ select * from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a')) $policy$,
   '42501', null, 'Trình duyệt không đọc được khóa qua hàm máy chủ');
 select throws_ok($policy$ select public.platform_set_tenant_gemini_models(

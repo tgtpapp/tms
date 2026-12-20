@@ -112,7 +112,7 @@ function TenantItem({ tenant, geminiPolicy, onDone }: { tenant: TenantRow; gemin
   useEffect(() => { setModelsText((geminiPolicy?.allowed_models ?? []).join(', ')); }, [geminiPolicy?.allowed_models?.join('|')]);
 
   async function saveGeminiModels() {
-    const models = [...new Set(modelsText.split(/[,;\\n]/).map((value) => value.trim()).filter(Boolean))];
+    const models = [...new Set(modelsText.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean))];
     if (models.length === 0) return toast('error', 'Nhập ít nhất một model Gemini được duyệt.');
     if (models.some((value) => !['gemini-3.8-flash', 'gemini-3.5-flash-lite'].includes(value))) return toast('error', 'Chỉ cho phép Gemini 3.8 Flash và Gemini 3.5 Flash-Lite trong danh sách miễn phí đã duyệt.');
     setModelsBusy(true);

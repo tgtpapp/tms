@@ -119,8 +119,8 @@ function TenantItem({ tenant, geminiPolicy, onDone }: {
   async function saveGeminiModels() {
     const models = [...new Set(modelsText.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean))];
     if (models.length === 0) return toast('error', 'Nhập ít nhất một model Gemini được duyệt.');
-    if (models.some((value) => !/^gemini-[0-9A-Za-z.-]{1,80}$/.test(value))) {
-      return toast('error', 'Chỉ chấp nhận mã model Gemini hợp lệ, ví dụ gemini-3.5-flash-lite.');
+    if (models.some((value) => !['gemini-3.8-flash', 'gemini-3.5-flash-lite'].includes(value))) {
+      return toast('error', 'Chỉ cho phép Gemini 3.8 Flash và Gemini 3.5 Flash-Lite trong danh sách miễn phí đã duyệt.');
     }
     setModelsBusy(true);
     try {
@@ -170,11 +170,11 @@ function TenantItem({ tenant, geminiPolicy, onDone }: {
             ? `Đã kết nối · model đang dùng: ${geminiPolicy.active_model ?? 'chưa xác định'}`
             : 'Chưa kết nối API Key riêng. Có thể phê duyệt danh sách trước khi nhà xe kết nối.'}
         </p>
-        <label>Danh sách mã model được duyệt (phân cách bằng dấu phẩy)
+        <label>Danh sách model miễn phí được duyệt (phân cách bằng dấu phẩy)
           <textarea rows={2} value={modelsText} onChange={(e) => setModelsText(e.target.value)}
             placeholder="gemini-3.5-flash-lite, gemini-3.8-flash" />
         </label>
-        <p className="muted small">Chỉ nhập model đã xác minh còn khả dụng và thuộc hạn mức miễn phí phù hợp. Model đang hoạt động phải được giữ trong danh sách để tránh gián đoạn.</p>
+        <p className="muted small">Chỉ chấp nhận Gemini 3.8 Flash và Gemini 3.5 Flash-Lite. Đây là hai model có giá token đầu vào/đầu ra miễn phí theo bảng giá Google tại thời điểm rà soát. Super Admin vẫn phải kiểm tra dự án Google của nhà xe đang ở Free Tier; nếu dự án bật billing hoặc không đủ điều kiện Free Tier thì Google có thể tính phí hoặc từ chối hạn mức.</p>
         <button type="button" className="btn" disabled={modelsBusy}
           onClick={() => void saveGeminiModels()}>{modelsBusy ? 'Đang lưu…' : 'Lưu danh sách model'}</button>
       </section>

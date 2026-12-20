@@ -29,14 +29,15 @@
 
 | Phạm vi | PR | Trạng thái ghi nhận | Ghi chú |
 |---|---:|---|---|
-| TMS Browser / Local Agent đọc lịch VeXeRe (giai đoạn 1, chỉ đọc) | #418 Draft | Đang kiểm thử | Có workflow đóng gói NSIS và đã có tích hợp TMS Web trong code; chưa nghiệm thu trên Windows/VeXeRe thật, chưa merge/deploy. Xem `tms-browser/README.md` và checklist nghiệm thu. Tiện ích Chrome và luồng `doc_lich_tab` giữ nguyên. |
-| Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Đang mở | Kiểm tra lại CI và quyền publish trước khi tiếp tục. |
+| TMS Browser / Local Agent đọc lịch VeXeRe (giai đoạn 1, chỉ đọc) | #418 Draft | Đang kiểm thử | CI Windows + Web integration đã xanh trên HEAD `a100562`; chưa nghiệm thu Windows/VeXeRe thật, chưa merge/deploy. Tiện ích Chrome và luồng `doc_lich_tab` giữ nguyên. |
+| Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Đã đóng, chưa merge | Không ảnh hưởng luồng OpenRouter runtime; chỉ xem xét phần còn giá trị riêng biệt nếu có yêu cầu. |
 | Hiệu suất điều hành và modal xếp xe | #403 | Đang mở | Nhánh cũ; chỉ lấy thay đổi còn thiếu sau khi so với main. |
 | Tách cổng đăng nhập Super Admin | #414 | Đang mở | Kiểm tra kỹ bảo mật và migration; không chạy migration Production khi chưa được duyệt. |
 | Chuẩn hóa nút/giao diện | #348 | Đã merge | Chỉ tham khảo lịch sử. |
 | AI Center, tổng hợp các giai đoạn | #385 | Đang mở | Phải đối chiếu từng file với main; không merge mù toàn bộ. |
 | AI Studio Nano Banana | #384 | Đã merge | Chỉ tham khảo lịch sử. |
 | Đồng bộ lịch Vé Xe Rẻ | #387 | Đã merge | Giữ nguyên các quy tắc bảo toàn luồng ổn định trong CLAUDE.md. |
+| Trợ lý giọng nói (Gemini Live) + chẩn đoán deploy | #429 | Đang mở (kiểm tra 2026-12-20) | Bản sửa oneof `voice_config` của Trợ lý đa phương thức (M09) + in lỗi bước `supabase db push` ra chú thích CI. Deploy Supabase trên `main` đỏ ở bước migration từ 2026-12-20 nên Edge Function đã sửa chưa lên Production (EM-005). |
 
 ## Cách sử dụng
 

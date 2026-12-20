@@ -354,18 +354,20 @@ Deno.serve(async (req) => {
 
     const results: SavedCreation[] = [];
     const failures: string[] = [];
+    let firstFailureStatus = 502;
     for (let i = 0; i < variants; i++) {
       try {
         const variant = await callGeminiImage(secret.apiKey, model, action, normalized.prompt, aspect, i, refImages, brand, !!baseCreation);
         results.push(await persistCreation(ctx, action, aspect, normalized.prompt, refs.ids, model, variant, i + 1));
       } catch (e) {
         const message = e instanceof ReaderError ? e.message : 'Không tạo được ảnh từ nhà cung cấp AI.';
+        if (failures.length === 0 && e instanceof ReaderError) firstFailureStatus = e.status;
         failures.push(message);
         break; // lỗi nhà cung cấp thì dừng, không thử tiếp để tránh đốt hạn mức
       }
     }
     if (results.length === 0) {
-      throw new ReaderError(502, failures[0] ?? 'Nhà cung cấp AI không tạo được ảnh nào.');
+      throw new ReaderError(firstFailureStatus, failures[0] ?? 'Nhà cung cấp AI không tạo được ảnh nào.');
     }
     return json(200, {
       ok: true,

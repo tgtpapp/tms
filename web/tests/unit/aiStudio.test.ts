@@ -78,8 +78,10 @@ test('geminiFinishReason: ưu tiên blockReason của promptFeedback rồi finis
 });
 
 test('mapProviderError: đúng câu chữ cho từng tình huống nhà cung cấp', () => {
-  assert.match(mapProviderError(429, null), /Hết hạn mức/);
-  assert.match(mapProviderError(500, { error: { status: 'RESOURCE_EXHAUSTED' } }), /Hết hạn mức/);
+  assert.match(mapProviderError(429, null), /hết hạn mức/i);
+  assert.match(mapProviderError(429, null, undefined, 'chinh_sua'), /Cloudflare dự phòng chỉ tạo nền mới, không chỉnh sửa ảnh tham chiếu/);
+  assert.match(mapProviderError(429, null, undefined, 'tao_moi'), /nền dự phòng Cloudflare/);
+  assert.match(mapProviderError(500, { error: { status: 'RESOURCE_EXHAUSTED' } }), /hết hạn mức/i);
   assert.match(mapProviderError(401, null), /không hợp lệ hoặc đã thu hồi/);
   assert.match(mapProviderError(400, { error: { message: 'API key not valid' } }), /không hợp lệ hoặc đã thu hồi/);
   assert.match(mapProviderError(403, { error: { status: 'PERMISSION_DENIED' } }), /không được phép tạo ảnh/);

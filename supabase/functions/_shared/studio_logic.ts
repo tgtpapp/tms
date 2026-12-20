@@ -108,12 +108,14 @@ function redactKey(text: string, apiKey?: string): string {
 }
 
 /** Ánh xạ lỗi nhà cung cấp thành câu chữ tiếng Việt rõ ràng cho từng tình huống (không lộ khóa). */
-export function mapProviderError(status: number, payload: unknown, apiKey?: string): string {
+export function mapProviderError(status: number, payload: unknown, apiKey?: string, mode?: StudioMode): string {
   const detail = (payload as { error?: { message?: unknown; status?: unknown } } | null)?.error;
   const message = typeof detail?.message === 'string' ? redactKey(detail.message, apiKey) : '';
   const apiStatus = typeof detail?.status === 'string' ? detail.status : '';
   if (status === 429 || apiStatus === 'RESOURCE_EXHAUSTED') {
-    return 'Hết hạn mức của nhà cung cấp AI (quota). Chờ ít phút rồi thử lại, hoặc dùng ảnh nền dự phòng Cloudflare cho chế độ Tạo ảnh.';
+    return mode === 'chinh_sua'
+      ? 'Gemini đã hết hạn mức (quota) cho thao tác chỉnh sửa ảnh. Cloudflare dự phòng chỉ tạo nền mới, không chỉnh sửa ảnh tham chiếu; hãy thử lại khi quota hồi phục hoặc kiểm tra hạn mức/khóa Gemini của nhà xe.'
+      : 'Gemini đã hết hạn mức (quota). Hãy thử lại khi quota hồi phục hoặc dùng nền dự phòng Cloudflare; nền dự phòng không thay thế thao tác chỉnh sửa ảnh thật.';
   }
   if (status === 401 || (status === 400 && /api[_ ]?key/i.test(message))) {
     return 'Khóa Gemini riêng của nhà xe không hợp lệ hoặc đã thu hồi. Kiểm tra lại ở Cấu hình → AI.';
@@ -266,9 +268,11 @@ export async function callGeminiImage(
   try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
 
   if (!response.ok) {
+    const apiStatus = (payload as { error?: { status?: unknown } } | null)?.error?.status;
+    const isQuota = response.status === 429 || apiStatus === 'RESOURCE_EXHAUSTED';
     throw new ReaderError(
-      response.status === 429 ? 429 : 502,
-      mapProviderError(response.status, payload, apiKey),
+      isQuota ? 429 : 502,
+      mapProviderError(response.status, payload, apiKey, mode),
     );
   }
 

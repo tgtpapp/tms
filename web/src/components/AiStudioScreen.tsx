@@ -228,8 +228,8 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
       const message = errMsg(e);
       setError(message);
       setStatus('');
-      // Hết hạn mức nhà cung cấp → cho phép dùng nền dự phòng Cloudflare (chế độ tạo ảnh mới).
-      setQuotaBlocked(mode === 'tao_moi' && /hết hạn mức|quota/i.test(message));
+      // Cloudflare fallback chỉ tạo nền, không thay thế chỉnh sửa ảnh tham chiếu thật.
+      setQuotaBlocked(mode === 'tao_moi' && /hết hạn mức|quota|429|rate.?limit/i.test(message));
     } finally {
       setCreating(false);
     }
@@ -241,7 +241,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
     setFallbackBusy(true);
     setNotice('Đang tạo nền dự phòng bằng Cloudflare Workers AI…');
     try {
-      const { data, error: fnError } = await supabase.functions.invoke('creative-image', { body: { prompt } });
+      const { data, error: fnError } = await supabase.functions.invoke('creative-image', { body: { prompt, aspect } });
       if (fnError) {
         const context = (fnError as unknown as { context?: Response }).context;
         const payload = context ? await context.json().catch(() => null) as { error?: string } | null : null;

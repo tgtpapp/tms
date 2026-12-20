@@ -48,9 +48,14 @@ Deno.serve(async (req) => {
     if (!allow(userData.user.id)) return json(429, { error: 'Tối đa 3 lượt tạo ảnh/phút. Vui lòng chờ rồi thử lại.' });
     if (!ACCOUNT_ID || !API_TOKEN) return json(503, { error: 'Chưa cấu hình Cloudflare Workers AI. Cần quản trị viên cấu hình CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_API_TOKEN.' });
 
-    const body = await req.json().catch(() => null) as { prompt?: unknown } | null;
+    const body = await req.json().catch(() => null) as { prompt?: unknown; aspect?: unknown } | null;
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 1600) : '';
     if (!prompt) return json(400, { error: 'Vui lòng nhập mô tả nền thiết kế.' });
+    const aspectSizes: Record<string, [string, string]> = {
+      '16:9': ['1024', '576'], '9:16': ['576', '1024'], '4:3': ['1024', '768'],
+      '3:4': ['768', '1024'], '1:1': ['768', '768'],
+    };
+    const [width, height] = aspectSizes[String(body?.aspect)] ?? aspectSizes['16:9'];
 
     const form = new FormData();
     form.set('prompt', [
@@ -61,8 +66,8 @@ Deno.serve(async (req) => {
       'Elegant cinematic lighting, polished commercial art direction, realistic depth, clean composition.',
       'User art direction: ' + prompt,
     ].join(' '));
-    form.set('width', '1024');
-    form.set('height', '768');
+    form.set('width', width);
+    form.set('height', height);
 
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/${MODEL}`, {
       method: 'POST',

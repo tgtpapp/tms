@@ -48,6 +48,17 @@ describe('summarizeTaskMetrics', () => {
     assert.equal(s.totalTokens, 0);
     assert.equal(s.avgDurationMs, null);
   });
+
+  it('không tính task chỉ có token vào mẫu số thời gian trung bình', () => {
+    const s = summarizeTaskMetrics([
+      { status: 'xong' as const, result: { metrics: { duration_ms: 1000, total_tokens: 100 } } },
+      { status: 'xong' as const, result: { metrics: { total_tokens: 200 } } },
+    ]);
+    assert.equal(s.withMetrics, 2);
+    assert.equal(s.totalTokens, 300);
+    assert.equal(s.totalDurationMs, 1000);
+    assert.equal(s.avgDurationMs, 1000);
+  });
 });
 
 describe('formatDurationMs', () => {

@@ -107,7 +107,7 @@ function renderTrips(snapshot: any): void {
     const td = document.createElement('td');
     td.colSpan = 6;
     td.className = 'muted';
-    td.textContent = 'Không có chuyến trong ngày này.';
+    td.textContent = snapshot ? 'Không có chuyến trong ngày này.' : 'Chưa có dữ liệu cho ngày được chọn.';
     tr.appendChild(td);
     body.appendChild(tr);
     return;
@@ -144,6 +144,10 @@ async function run(fn: () => Promise<void>): Promise<void> {
 }
 
 async function readDate(date: string): Promise<void> {
+  // Xóa kết quả cũ ngay khi bắt đầu lần đọc mới; không để lịch ngày trước bị hiểu nhầm là kết quả ngày đang chọn.
+  renderTrips(null);
+  $('readResult').style.color = '#b45309';
+  $('readResult').textContent = 'Đang đọc và xác minh ngày trên VeXeRe…';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new Error('Ngày phải theo định dạng YYYY-MM-DD.');
   }

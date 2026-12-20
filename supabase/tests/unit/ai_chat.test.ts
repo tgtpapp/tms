@@ -330,6 +330,9 @@ Deno.test('Tenant fallback: 429 chuyển đúng model kế tiếp trong allowlis
   assertStringIncludes(calls[1]!.url, '/gemini-3.5-flash-lite:');
   assertEquals(calls.every((call) => call.key === 'AIzaTenantOnlyKey000000'), true);
   assertEquals(result.provider, 'gemini:gemini-3.5-flash-lite');
+  assertEquals(result.configuredModel, 'gemini-3.8-flash');
+  assertEquals(result.fallbackAttempts, 1);
+  assertEquals(result.fallbackReason, 'provider_error_429');
 });
 
 Deno.test('Tenant fallback: không gọi model ngoài allowlist dù được truyền vào cấu hình', async () => {

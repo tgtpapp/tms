@@ -22,10 +22,15 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
   const agent = useMemo(() => new TmsBrowserAgent({ baseUrl: config.tmsBrowserAgentUrl, tenantId }), [tenantId]);
   const agentRef = useRef(agent);
   agentRef.current = agent;
+  const mountedRef = useRef(true);
 
   // Đóng popup / đổi tenant phải thu hồi token ngay, không để phiên treo tới hết 15 phút.
-  useEffect(() => () => {
-    void agent.disconnect();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      void agent.disconnect();
+    };
   }, [agent]);
 
   const [link, setLink] = useState<AgentLinkState>('not_connected');
@@ -63,6 +68,12 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
     setNotice('Hãy bấm "Chấp thuận" trên hộp thoại của TMS Browser (trên máy văn phòng) trong 60 giây.');
     try {
       await agentRef.current.pair();
+      // Người dùng có thể đóng popup khi hộp thoại chấp thuận trên máy vẫn đang chờ.
+      // Nếu token được cấp sau khi popup đã đóng, thu hồi ngay thay vì để phiên mồ côi.
+      if (!mountedRef.current) {
+        await agentRef.current.disconnect();
+        return;
+      }
     } catch (e) {
       setLink('not_connected');
       throw e;

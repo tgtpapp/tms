@@ -1,5 +1,8 @@
 # TMS AI – Phase 03.0: Autonomous Operations
 
+Lưu ý triển khai hiện hành: giới hạn không tự bật `pg_cron`/dispatcher hoặc tự kích hoạt hành động nghiệp vụ vẫn có hiệu lực; ghi chú không triển khai Production bên dưới chỉ thuộc phạm vi nghiệm thu Phase 03.0 ban đầu, không chặn deploy ứng dụng/migration an toàn theo `CLAUDE.md` mục 10.
+
+
 Migration: `20261227140000_tms_ai_phase_03_0_autonomous.sql`
 Forward: `20261227154000_tms_ai_operations_service_guard.sql` (không sửa migration đã áp dụng).
 Kiểm thử: `supabase/tests/database/103_tms_ai_phase_03_0.test.sql`

@@ -215,7 +215,7 @@ export interface CalendarTripRow {
 export interface CalendarResult {
   date: string;
   skipped: number;
-  snapshot: { date: string; readAt: string; allRoutes: boolean; pagesRead: number; trips: CalendarTripRow[] };
+  snapshot: { tenantId: string; date: string; readAt: string; allRoutes: boolean; pagesRead: number; trips: CalendarTripRow[] };
 }
 
 /** Đối chiếu kết quả đọc với ngày đã yêu cầu. Trả lỗi nếu không khớp (không hiển thị dữ liệu sai ngày). */

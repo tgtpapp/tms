@@ -26,11 +26,16 @@ export function createFileLogger(file: string, opts: { maxBytes?: number; keep?:
   function rotateIfNeeded(): void {
     try {
       if (!fs.existsSync(file) || fs.statSync(file).size < maxBytes) return;
-      for (let i = keep - 1; i >= 1; i--) {
-        const from = `${file}.${i}`;
-        if (fs.existsSync(from)) fs.renameSync(from, `${file}.${i + 1}`);
+      // Windows không cho rename đè lên tệp đích đã tồn tại. Xóa bản cũ nhất
+      // trước, rồi dịch chuyển từ cũ → mới để luôn giữ đúng số bản sao.
+      for (let i = keep; i >= 1; i--) {
+        const from = i === 1 ? file : `${file}.${i - 1}`;
+        const to = `${file}.${i}`;
+        if (fs.existsSync(from)) {
+          if (fs.existsSync(to)) fs.unlinkSync(to);
+          fs.renameSync(from, to);
+        }
       }
-      fs.renameSync(file, `${file}.1`);
     } catch {
       // Xoay vòng lỗi không được làm hỏng agent.
     }

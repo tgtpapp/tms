@@ -69,11 +69,13 @@ async function callerContext(userClient: SupabaseClient): Promise<AccountContext
 
 // Tạo tài khoản đăng nhập + đăng ký vào nhà xe; lỗi giữa chừng thì xóa tài khoản vừa tạo.
 async function createMember(admin: SupabaseClient, tenantId: string, tenantCode: string, phone: string,
-                            fullName: string, password: string, roleCode: string | null): Promise<string> {
+                            fullName: string, password: string, roleCode: string | null,
+                            requirePhoneVerification = false): Promise<string> {
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
     email: loginEmail(phone, tenantCode, LOGIN_DOMAIN),
     password,
     email_confirm: true,
+    ...(requirePhoneVerification ? { phone: `+84${phone.slice(1)}`, phone_confirm: false } : {}),
     user_metadata: { full_name: fullName, phone, tenant_code: tenantCode },
   });
   if (createErr || !created.user) {
@@ -120,10 +122,10 @@ async function handle(req: Request): Promise<Response> {
     case 'create_tenant_owner': {
       if (!ctx.is_platform_admin) throw new HttpError(403, 'Chỉ Super Admin được tạo Chủ nhà xe');
       const tenantId = requireString(body, 'tenant_id');
-      const { data: tenant, error: tErr } = await admin.from('tenants').select('id, code').eq('id', tenantId).maybeSingle();
+      const { data: tenant, error: tErr } = await admin.from('tenants').select('id, code, phone').eq('id', tenantId).maybeSingle();
       if (tErr) throw new HttpError(500, `Lỗi đọc dữ liệu nhà xe: ${tErr.message}`);
       if (!tenant) throw new HttpError(404, 'Không tìm thấy nhà xe');
-      // Super Admin chỉ tạo Chủ cho nhà xe mới (chưa có Chủ); đã có Chủ thì mọi việc trong nhà xe do Chủ nhà xe tự làm
+      // Super Admin chỉ khởi tạo tài khoản cho nhà xe chưa có Chủ.
       const { data: ownerRole, error: rErr } = await admin.from('roles').select('id').eq('tenant_id', tenant.id).eq('code', 'owner').maybeSingle();
       if (rErr) throw new HttpError(500, `Lỗi đọc vai trò: ${rErr.message}`);
       if (ownerRole) {
@@ -132,10 +134,29 @@ async function handle(req: Request): Promise<Response> {
         if (cErr) throw new HttpError(500, `Lỗi đọc vai trò: ${cErr.message}`);
         if ((count ?? 0) > 0) throw new HttpError(409, 'Nhà xe đã có Chủ nhà xe. Super Admin không thêm tài khoản vào nhà xe đã hoạt động.');
       }
+
+      const ownerPhone = validatePhone(requireString(body, 'phone'));
+      if (tenant.phone && tenant.phone !== ownerPhone) {
+        throw new HttpError(409, 'Số điện thoại Chủ nhà xe phải trùng số liên hệ đã đăng ký của nhà xe.');
+      }
+      if (!tenant.phone) {
+        const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
+        if (phoneErr) throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
+      }
+
+      // Nếu đã có tài khoản dùng số liên hệ này, không tạo trùng: chủ thể đó đăng nhập và tự xác minh để claim.
+      const { data: existingContact, error: existingErr } = await admin.from('app_users')
+        .select('id').eq('tenant_id', tenant.id).eq('phone', ownerPhone).maybeSingle();
+      if (existingErr) throw new HttpError(500, `Lỗi kiểm tra tài khoản liên hệ: ${existingErr.message}`);
+      if (existingContact) {
+        throw new HttpError(409, 'Số liên hệ đã có tài khoản trong nhà xe. Người dùng đó đăng nhập và xác minh SMS để nhận quyền Chủ nhà xe.');
+      }
+
+      // Tạo tài khoản chưa có quyền owner; quyền chỉ được cấp sau khi chính người dùng xác minh SMS.
       const userId = await createMember(admin, tenant.id, tenant.code,
-        validatePhone(requireString(body, 'phone')), requireString(body, 'full_name'),
-        validatePassword(requireString(body, 'password')), 'owner');
-      return json(200, { user_id: userId });
+        ownerPhone, requireString(body, 'full_name'),
+        validatePassword(requireString(body, 'password')), null, true);
+      return json(200, { user_id: userId, owner_pending_verification: true });
     }
 
     case 'create_user': {

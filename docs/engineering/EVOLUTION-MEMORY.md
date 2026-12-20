@@ -40,6 +40,21 @@
 
 ---
 
+## EM-004 — CI đỏ vì E2E còn mong đợi quy tắc GPLX cũ
+
+- **ID / Ngày:** EM-004 / 2026-12-20.
+- **Nhiệm vụ / phạm vi:** Pipeline deploy chặn ở bước "Chạy kiểm thử giao diện" (Playwright) trên `main`.
+- **Triệu chứng và bằng chứng:** Annotation của job CI: `web/e2e/dang-nhap-phan-quyen.spec.ts:1265` — "Lái xe chưa có GPLX phải tạo cảnh báo: {saved:true, warnings:[]}". Job deploy Edge Function bị bỏ qua vì test đỏ, nên lỗi "oneof voice_config" vẫn còn trên Production.
+- **Nguyên nhân gốc:** **Đã xác nhận:** migration `20261219190000_simplify_dispatch_assignment_rules.sql` (cùng commit a0fefcc) bỏ kiểm tra hồ sơ khi xếp xe, nên `assign_trip` luôn trả `saved:true`; test E2E vẫn mong cảnh báo GPLX. Hai phần cùng một squash commit nên không ai đối chiếu.
+- **Giải pháp đã thử:** Chủ dự án chọn giữ quy tắc mới; đổi test sang kỳ vọng `saved:true`, bỏ bước cảnh báo/"Vẫn lưu".
+- **Kết quả:** typecheck PASS; `playwright --list` nạp được. Chưa chạy E2E đầy đủ (không có DB local). Chưa xác nhận CI xanh.
+- **Known-good baseline / rollback:** revert commit sửa test để quay lại kỳ vọng cảnh báo GPLX (khi đó phải khôi phục kiểm tra trong `assign_trip`).
+- **Bài học tái sử dụng:** khi đổi quy tắc nghiệp vụ trong migration, phải cập nhật E2E cùng lúc; đọc annotation CI trên GitHub (API `check-runs/{id}/annotations`) khi không tải được log.
+- **Phòng ngừa cho lần sau:** tìm các test E2E tham chiếu chuỗi/hành vi bị đổi trước khi merge migration nghiệp vụ.
+- **Liên kết bằng chứng:** [CI run 50600696392](https://github.com/tgtpapp/tms/actions/runs/50600696392).
+
+---
+
 ## EM-002 — Production deploy bị che trạng thái và CI chạy kiểm thử nặng không cần thiết
 
 - **ID / Ngày:** EM-002 / 2026-12-20.

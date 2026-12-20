@@ -1262,10 +1262,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(assignmentCalls.filter((path) => path.endsWith('/assign_trip_multi'))).toHaveLength(1);
   const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
   expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
-  expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);
-  await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
-  await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
-  await page.getByRole('button', { name: 'Vẫn lưu' }).click();
+  // Quy tắc hiện hành (migration 20261219190000): xếp xe không kiểm tra GPLX/hồ sơ, lưu thẳng, không cảnh báo.
+  expect(assignmentResult?.saved, `Xếp xe phải lưu thẳng theo quy tắc mới: ${JSON.stringify(assignmentResult)}`).toBe(true);
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
   await expect(page.locator('.trip-pop')).toHaveCount(0); // xếp thành công thì popup tự đóng
   const assignedTrip = page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ });

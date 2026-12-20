@@ -1,0 +1,234 @@
+-- Per-tenant Gemini model policy. The platform Super Admin can configure it
+-- before a tenant connects its own API key; tenants cannot edit this policy.
+create table if not exists public.tenant_gemini_model_policies (
+  tenant_id uuid primary key references public.tenants(id) on delete cascade,
+  allowed_models text[] not null default array[]::text[],
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  constraint tenant_gemini_model_policies_nonempty check (cardinality(allowed_models) > 0)
+);
+alter table public.tenant_gemini_model_policies enable row level security;
+revoke all on public.tenant_gemini_model_policies from public, anon, authenticated;
+grant select, insert, update, delete on public.tenant_gemini_model_policies to service_role;
+comment on table public.tenant_gemini_model_policies is
+  'Danh sách model Gemini được Super Admin duyệt riêng cho từng nhà xe; không cấp quyền đọc/ghi trực tiếp cho client.';
+
+-- Preserve current model for existing tenants as the initial approved model.
+insert into public.tenant_gemini_model_policies (tenant_id, allowed_models)
+select tenant_id, array[model]
+from public.tenant_ai_connections
+on conflict (tenant_id) do nothing;
+
+create or replace function public.platform_set_tenant_gemini_models(
+  p_tenant uuid,
+  p_models text[]
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_models text[];
+  v_primary text;
+begin
+  if auth.uid() is null or not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin được cấu hình model Gemini cho nhà xe' using errcode = '42501';
+  end if;
+  if p_tenant is null or p_models is null or cardinality(p_models) = 0 or cardinality(p_models) > 8 then
+    raise exception 'Danh sách model phải có từ 1 đến 8 model' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from unnest(p_models) as input(m)
+    where m is null or trim(m) !~ '^gemini-[0-9A-Za-z.-]{1,80}$'
+  ) then
+    raise exception 'Danh sách chứa model Gemini không hợp lệ' using errcode = '22023';
+  end if;
+
+  select array_agg(x order by x) into v_models
+  from (select distinct trim(m) as x from unnest(p_models) as input(m)) valid;
+  select model into v_primary from public.tenant_ai_connections where tenant_id = p_tenant;
+  if v_primary is not null and not (v_primary = any(v_models)) then
+    raise exception 'Danh sách phải bao gồm model đang sử dụng để tránh gián đoạn AI' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.tenants where id = p_tenant) then
+    raise exception 'Không tìm thấy nhà xe' using errcode = '22023';
+  end if;
+
+  insert into public.tenant_gemini_model_policies (tenant_id, allowed_models, updated_by, updated_at)
+  values (p_tenant, v_models, auth.uid(), now())
+  on conflict (tenant_id) do update
+    set allowed_models = excluded.allowed_models, updated_by = excluded.updated_by, updated_at = now();
+
+  insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+  values (p_tenant, auth.uid(), 'platform_set_tenant_gemini_models',
+          'tenant_gemini_model_policies', p_tenant::text,
+          jsonb_build_object('allowed_models', to_jsonb(v_models)));
+
+  return jsonb_build_object('tenant_id', p_tenant, 'allowed_models', to_jsonb(v_models), 'active_model', v_primary);
+end;
+$$;
+revoke execute on function public.platform_set_tenant_gemini_models(uuid, text[]) from public, anon;
+grant execute on function public.platform_set_tenant_gemini_models(uuid, text[]) to authenticated;
+
+-- Tenant status returns approved IDs only; no secret material is exposed.
+create or replace function public.tenant_gemini_connection(
+  p_action text,
+  p_api_key text default null,
+  p_model text default 'gemini-3.8-flash'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := app.current_tenant_id();
+  v_secret uuid;
+  v_row public.tenant_ai_connections;
+  v_models text[] := array[]::text[];
+  v_model text := coalesce(nullif(trim(p_model), ''), 'gemini-3.8-flash');
+begin
+  if auth.uid() is null or v_tenant is null then
+    raise exception 'Chưa đăng nhập hoặc không xác định được nhà xe' using errcode = '42501';
+  end if;
+  if p_action = 'status' then
+    if not (
+      app.has_permission('settings.edit', null, null)
+      or exists (select 1 from public.my_permissions() p where p.permission_code = 'ai.use')
+    ) then
+      raise exception 'Cần quyền “Sử dụng trợ lý AI” để xem trạng thái' using errcode = '42501';
+    end if;
+  elsif p_action not in ('save', 'disconnect') then
+    raise exception 'Thao tác không hợp lệ' using errcode = '22023';
+  elsif not app.has_permission('settings.edit', null, null) then
+    raise exception 'Cần quyền “Sửa cấu hình nhà xe” để kết nối AI' using errcode = '42501';
+  end if;
+
+  select p.allowed_models into v_models
+    from public.tenant_gemini_model_policies p where p.tenant_id = v_tenant;
+  v_models := coalesce(v_models, array[]::text[]);
+
+  if p_action = 'status' then
+    select c.* into v_row
+      from public.tenant_ai_connections c
+      join vault.decrypted_secrets s on s.id = c.secret_id
+     where c.tenant_id = v_tenant;
+    if v_row.tenant_id is null then
+      return jsonb_build_object('connected', false, 'allowed_models', to_jsonb(v_models));
+    end if;
+    return jsonb_build_object('connected', true, 'model', v_row.model,
+      'allowed_models', to_jsonb(v_models), 'connected_at', v_row.connected_at);
+  elsif p_action = 'save' then
+    if p_api_key is null
+       or length(trim(p_api_key)) < 19
+       or length(trim(p_api_key)) > 256
+       or trim(p_api_key) !~ '^(AIza[0-9A-Za-z_-]{16,}|AQ\\.[0-9A-Za-z_-]{16,})$' then
+      raise exception 'Gemini API Key không đúng định dạng (bắt đầu bằng AIza… hoặc AQ.…)' using errcode = '22023';
+    end if;
+    if v_model !~ '^gemini-[0-9A-Za-z.-]{1,80}$' then
+      raise exception 'Tên model Gemini không hợp lệ' using errcode = '22023';
+    end if;
+    if cardinality(v_models) = 0 or not (v_model = any(v_models)) then
+      raise exception 'Model chưa được Super Admin cho phép cho nhà xe này' using errcode = '42501';
+    end if;
+
+    perform id from public.tenants where id = v_tenant for update;
+    select c.secret_id into v_secret
+      from public.tenant_ai_connections c
+     where c.tenant_id = v_tenant
+       and exists (select 1 from vault.decrypted_secrets s where s.id = c.secret_id);
+    if v_secret is null then
+      v_secret := vault.create_secret(trim(p_api_key), 'tms-gemini-' || v_tenant::text,
+        'Gemini API key cho nhà xe ' || v_tenant::text);
+      insert into public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
+      values (v_tenant, v_secret, v_model, auth.uid())
+      on conflict (tenant_id) do update
+        set secret_id = excluded.secret_id, model = excluded.model,
+            connected_by = excluded.connected_by, connected_at = now(), updated_at = now();
+    else
+      perform vault.update_secret(v_secret, trim(p_api_key), 'tms-gemini-' || v_tenant::text,
+        'Gemini API key cho nhà xe ' || v_tenant::text);
+      update public.tenant_ai_connections
+         set model = v_model, connected_by = auth.uid(), updated_at = now()
+       where tenant_id = v_tenant;
+    end if;
+    insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+    values (v_tenant, auth.uid(), 'tenant_gemini_connect', 'tenant_ai_connections', v_tenant::text,
+            jsonb_build_object('model', v_model));
+    return jsonb_build_object('connected', true, 'model', v_model, 'allowed_models', to_jsonb(v_models));
+  elsif p_action = 'disconnect' then
+    select secret_id into v_secret from public.tenant_ai_connections where tenant_id = v_tenant;
+    if v_secret is not null then
+      delete from vault.secrets where id = v_secret;
+      delete from public.tenant_ai_connections where tenant_id = v_tenant;
+    end if;
+    insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+    values (v_tenant, auth.uid(), 'tenant_gemini_disconnect', 'tenant_ai_connections', v_tenant::text, '{}'::jsonb);
+    return jsonb_build_object('connected', false, 'allowed_models', to_jsonb(v_models));
+  end if;
+  raise exception 'Thao tác không hợp lệ' using errcode = '22023';
+end;
+$$;
+revoke execute on function public.tenant_gemini_connection(text, text, text) from public, anon;
+grant execute on function public.tenant_gemini_connection(text, text, text) to authenticated;
+
+-- Edge Functions receive only the tenant's own key and its Super Admin-approved model list.
+drop function if exists public.svc_tenant_gemini_secret(uuid);
+create function public.svc_tenant_gemini_secret(p_tenant uuid)
+returns table (api_key text, model text, allowed_models text[])
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('role', true), '') <> 'service_role'
+     and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'Chỉ máy chủ được đọc khóa Gemini của nhà xe' using errcode = '42501';
+  end if;
+  return query
+    select s.decrypted_secret, c.model, coalesce(p.allowed_models, array[]::text[])
+      from public.tenant_ai_connections c
+      join vault.decrypted_secrets s on s.id = c.secret_id
+      left join public.tenant_gemini_model_policies p on p.tenant_id = c.tenant_id
+     where c.tenant_id = p_tenant;
+end;
+$$;
+revoke execute on function public.svc_tenant_gemini_secret(uuid) from public, anon, authenticated;
+grant execute on function public.svc_tenant_gemini_secret(uuid) to service_role;
+
+-- Super Admin read-only overview for the tenant model policy screen.
+create or replace function public.platform_tenant_gemini_models()
+returns table (
+  tenant_id uuid,
+  allowed_models text[],
+  active_model text,
+  connected boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin được xem cấu hình model Gemini của các nhà xe' using errcode = '42501';
+  end if;
+  return query
+    select t.id,
+           coalesce(p.allowed_models, array[]::text[]),
+           c.model,
+           exists (
+             select 1 from public.tenant_ai_connections cx
+             join vault.decrypted_secrets sx on sx.id = cx.secret_id
+             where cx.tenant_id = t.id
+           )
+      from public.tenants t
+      left join public.tenant_gemini_model_policies p on p.tenant_id = t.id
+      left join public.tenant_ai_connections c on c.tenant_id = t.id
+     order by t.created_at;
+end;
+$$;
+revoke execute on function public.platform_tenant_gemini_models() from public, anon;
+grant execute on function public.platform_tenant_gemini_models() to authenticated;

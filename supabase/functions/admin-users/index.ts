@@ -144,6 +144,10 @@ async function handle(req: Request): Promise<Response> {
         .select('id').eq('tenant_id', tenant.id).eq('phone', ownerPhone).maybeSingle();
       if (existingErr) throw new HttpError(500, `Lỗi kiểm tra tài khoản liên hệ: ${existingErr.message}`);
       if (existingContact) {
+        if (!tenant.phone) {
+          const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
+          if (phoneErr) throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
+        }
         throw new HttpError(409, 'Số liên hệ đã có tài khoản trong nhà xe. Người dùng đó đăng nhập và xác minh SMS để nhận quyền Chủ nhà xe.');
       }
 

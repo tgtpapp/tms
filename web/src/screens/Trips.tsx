@@ -1,7 +1,7 @@
 import { dirName } from '../lib/routes';
+import { confirmInApp } from '../lib/confirm';
 import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
-import { SelectSheet } from '../components/SelectSheet';
 import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
 import { DispatchPapers } from '../components/DispatchPapers';
@@ -16,14 +16,13 @@ import { useToast } from '../lib/toast';
 import { Transfers } from './Transfers';
 import { LICH_DOI_EVENT } from '../lib/tabCommand';
 import { formChanged, record, strings, useBusinessDraft } from '../lib/businessDraft';
+import { isTripHelper } from '../lib/tripAssignment';
 
 type Dir = 'di' | 've';
-/** Từ số chỗ này trở lên mới hiện ô lái xe 2 và phụ xe khi xếp xe */
-const CREW_BIG_SEATS = 30;
 type ExtraDraft = { route_id: string; direction: Dir; time: string; note: string };
 const validExtra = (v: unknown): v is ExtraDraft => record(v) && strings(v, ['route_id','time','note']) && ['di','ve'].includes(String(v.direction));
-type AssignDraft = { vehicle: string; d1: string; d2: string; px: string; reason: string };
-const validAssign = (v: unknown): v is AssignDraft => strings(v, ['vehicle','d1','d2','px','reason']);
+type AssignDraft = { vehicle: string; drivers: string[]; d1?: string; d2?: string; px: string; reason: string };
+const validAssign = (v: unknown): v is AssignDraft => record(v) && strings(v, ['vehicle','px','reason']) && (Array.isArray(v.drivers) || strings(v, ['d1','d2']));
 interface Route { id: string; code: string; name: string; registered_code: string | null; distance_km: number | null; itinerary: string | null; itinerary_ve: string | null; name_ve: string | null; is_active: boolean }
 interface RouteStop { route_id: string; seq: number; stop_id: string; minutes_from_start: number }
 interface Stop { id: string; name: string }
@@ -37,9 +36,9 @@ interface Trip {
   status: 'mo' | 'huy'; vehicle_id: string | null; cancel_reason: string | null; assign_note: string | null; note: string | null;
   vehicle_type_id: string | null; departed_at: string | null; edit_unlocked_at: string | null;
 }
-interface Crew { trip_id: string; role: 'lai_xe_1' | 'lai_xe_2' | 'phu_xe'; staff_id: string; active: boolean }
+interface Crew { trip_id: string; role: string; staff_id: string; active: boolean }
 interface Vehicle { id: string; plate: string; vehicle_type_id: string; is_active: boolean }
-interface Staff { id: string; full_name: string; position: 'lai_xe' | 'phu_xe' | 'nhan_vien'; is_active: boolean; user_id: string | null }
+interface Staff { id: string; full_name: string; position: 'lai_xe' | 'phu_xe' | 'nhan_vien'; job_title: string | null; is_active: boolean; user_id: string | null }
 interface License { staff_id: string; vehicle_type_id: string; license_class: string | null; ok: boolean; reason: string | null }
 interface VType { id: string; name: string; reg_seats: number; reg_berths: number; is_active: boolean }
 interface Order { trip_id: string; order_no: string; valid_from: string; valid_to: string; issued_at: string }
@@ -56,6 +55,8 @@ const addDays = (d: string, n: number) => {
 export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perms: Permissions }) {
   const toast = useToast();
   const canEdit = perms.has('trip.manage');
+  // Quyền xếp xe phải khớp app.can_issue_order() ở database.
+  const canDispatch = perms.has('trip.edit') || perms.has('order.add');
   // Hủy / xóa chuyến cần ô quyền Xóa của Điều hành (trước đây chỉ cần bất kỳ quyền Điều hành nào)
   const canCancel = perms.has('trip.delete');
   // nhập lịch Vexere / Excel: Điều hành: Sửa hoặc người được Cấp lệnh (nhân viên bán vé)
@@ -81,7 +82,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       supabase.from('stops').select('id, name'),
       supabase.from('schedules').select('id, route_id, direction, depart_time, days_of_week, valid_from, valid_to, is_active, note, vehicle_type_id, registered_time, trip_no, day_rule, business_type').order('depart_time'),
       supabase.from('vehicles').select('id, plate, vehicle_type_id, is_active').order('plate'),
-      supabase.from('staff_members').select('id, full_name, position, is_active, user_id').order('full_name'),
+      supabase.from('staff_members').select('id, full_name, position, job_title, is_active, user_id').order('full_name'),
       supabase.rpc('license_matrix'),
       supabase.from('vehicle_types').select('id, name, reg_seats, reg_berths, is_active').order('name'),
     ]);
@@ -97,64 +98,148 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     setLicenses((lm.data ?? []) as License[]);
   }, [toast]);
 
-  // Chuyến của ngày đang xem, lái xe và đơn vận chuyển của các chuyến đó: nạp lại khi chuyến đổi
+  // ---- Làm mới phần chuyến: GỘP mọi nguồn gọi (realtime, dự phòng 15s, sau khi lưu xếp xe) thành một nạp duy nhất.
+  // Đang nạp mà có lời gọi mới thì chỉ đánh dấu "cần chạy tiếp" → không nạp chồng, không tăng tải DB, không race.
+  // loadRunRef: đánh số lần nạp — phản hồi của lần cũ hơn (đổi ngày, bấm nhanh) bị bỏ, không ghi đè dữ liệu mới.
+  // pendingRef: các cập nhật cục bộ vừa ghi (optimistic) đang chờ đối chiếu với DB (xem applyTrip / applyCrew).
+  const loadRunRef = useRef(0);
+  const pendingRef = useRef(new Map<string, { at: number; trip?: Partial<Trip>; crew?: Crew[] }>());
+  const refreshStRef = useRef<{ inFlight: boolean; rerun: boolean; timer?: ReturnType<typeof setTimeout> }>({ inFlight: false, rerun: false });
+  const loadChuyenRef = useRef<(typeof loadChuyen) | null>(null);
+  const chuyenDayRef = useRef(day);
+  chuyenDayRef.current = day;
+
+  // Chuyến của ngày đang xem, lái xe và đơn vận chuyển của các chuyến đó: nạp lại khi chuyến đổi.
+  // Chỉ là nguồn dữ liệu duy nhất của phần chuyến; mọi thao tác (xếp xe, hủy, mở khóa…) đều qua đây để đối chiếu DB.
   const loadChuyen = useCallback(async () => {
+    const run = ++loadRunRef.current;   // phản hồi của lần nạp cũ hơn (đổi ngày, bấm nhanh) không được ghi đè dữ liệu mới hơn
+    const startedAt = Date.now();
+    const tripsStarted = performance.now();
     const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id, departed_at, edit_unlocked_at')
       .eq('service_date', day).order('depart_at');
-    if (tr.error) return toast('error', tr.error.message);
+    const tripsMs = performance.now() - tripsStarted;
+    if (tr.error) {
+      if (run === loadRunRef.current) toast('error', tr.error.message);
+      return;
+    }
     // Gồm cả chuyến đã hủy: màn hình ẩn / hiện theo nút "Hiện chuyến đã hủy"
     const tripList = (tr.data ?? []) as Trip[];
     const ids = tripList.map((t) => t.id);
-    const [c, o] = ids.length
+    const relatedStarted = performance.now();
+    const [c, legs] = ids.length
       ? await Promise.all([
         supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids),
-        supabase.from('transport_order_legs').select('trip_id, order_id').in('trip_id', ids).then(async (lg) => {
-          const L = (lg.data ?? []) as { trip_id: string; order_id: string }[];
-          const os = L.length ? ((await supabase.from('transport_orders').select('id, order_no, valid_from, valid_to, issued_at').in('id', [...new Set(L.map((x) => x.order_id))])).data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[] : [];
-          return { data: L.flatMap((x) => { const o = os.find((y) => y.id === x.order_id); return o ? [{ ...o, trip_id: x.trip_id }] : []; }), error: null };
-        }),
+        supabase.from('transport_order_legs').select('trip_id, order_id').in('trip_id', ids),
       ])
       : [{ data: [], error: null }, { data: [], error: null }];
-    if (c.error || o.error) return toast('error', (c.error ?? o.error)!.message);
-    setOrders((o.data ?? []) as Order[]);
-    setTrips(tripList);
-    setCrew((c.data ?? []) as Crew[]);
+    const relatedMs = performance.now() - relatedStarted;
+    if (c.error || legs.error) {
+      if (run === loadRunRef.current) toast('error', (c.error ?? legs.error)!.message);
+      return;
+    }
+    const legRows = (legs.data ?? []) as { trip_id: string; order_id: string }[];
+    const orderIds = [...new Set(legRows.map((x) => x.order_id))];
+    const ordersStarted = performance.now();
+    const orderResult = orderIds.length
+      ? await supabase.from('transport_orders').select('id, order_no, valid_from, valid_to, issued_at').in('id', orderIds)
+      : { data: [], error: null };
+    const ordersMs = performance.now() - ordersStarted;
+    if (orderResult.error) {
+      if (run === loadRunRef.current) toast('error', orderResult.error.message);
+      return;
+    }
+    const orderById = new Map<string, Omit<Order, 'trip_id'> & { id: string }>(
+      ((orderResult.data ?? []) as (Omit<Order, 'trip_id'> & { id: string })[]).map((o) => [o.id, o] as const),
+    );
+    const orderRows = legRows.flatMap((x) => {
+      const order = orderById.get(x.order_id);
+      return order ? [{ ...order, trip_id: x.trip_id }] : [];
+    });
+    if (run !== loadRunRef.current) return;   // đã có lần nạp mới hơn cho ngày khác: bỏ kết quả này, không rò dữ liệu giữa các ngày
+    // Cập nhật cục bộ xảy ra SAU khi lần nạp này bắt đầu (server chụp dữ liệu trước khi ghi) → ghép đè lại để UI không nhảy ngược.
+    // Mục cũ hơn lần nạp này thì đã có trong dữ liệu server: gỡ khỏi danh sách chờ.
+    const applyStarted = performance.now();
+    const pend = pendingRef.current;
+    for (const [id, p] of [...pend]) if (p.at <= startedAt) pend.delete(id);
+    const pendingTrips = new Set(pend.keys());
+    setOrders(orderRows as Order[]);
+    setTrips(tripList.map((t) => { const p = pend.get(t.id)?.trip; return p ? { ...t, ...p } : t; }));
+    setCrew([...((c.data ?? []) as Crew[]).filter((x) => !pendingTrips.has(x.trip_id)), ...[...pend.values()].flatMap((p) => p.crew ?? [])]);
+    console.info(`[dieu-hanh] tải chuyến ngày ${day}: trips ${Math.round(tripsMs)}ms · crew+legs ${Math.round(relatedMs)}ms · orders ${Math.round(ordersMs)}ms · cập nhật state ${Math.round(performance.now() - applyStarted)}ms`);
   }, [day, toast]);
 
-  // Sau thao tác (xếp xe, thêm, hủy, mở lại, tạo chuyến): nạp lại đầy đủ
+  // Sau thao tác (xếp xe, thêm, hủy, mở lại, tạo chuyến): nạp lại đầy đủ (tuyến, lịch, xe, lái ít đổi nhưng nhập lịch / lịch chạy có thể đổi)
   const load = useCallback(async () => {
     await Promise.all([loadTinh(), loadChuyen()]);
   }, [loadTinh, loadChuyen]);
+
+  loadChuyenRef.current = loadChuyen;   // luôn gọi đúng loader của ngày đang xem, kể cả khi lời gọi đến giữa hai lần render
+  const runChuyen = useCallback(() => {
+    const st = refreshStRef.current;
+    if (st.inFlight) { st.rerun = true; return; }
+    const doLoad = loadChuyenRef.current;
+    if (!doLoad) return;
+    st.inFlight = true;
+    const t0 = performance.now();
+    void doLoad().finally(() => {
+      st.inFlight = false;
+      // Mốc thời gian phục vụ rà độ trễ: xem khâu "làm mới danh sách chuyến" ngốn bao nhiêu
+      console.info(`[dieu-hanh] làm mới chuyến ngày ${chuyenDayRef.current}: ${Math.round(performance.now() - t0)}ms`);
+      if (st.rerun) { st.rerun = false; runChuyen(); }
+    });
+  }, []);
+  const scheduleChuyen = useCallback((delayMs = 250) => {
+    const st = refreshStRef.current;
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = setTimeout(() => { st.timer = undefined; runChuyen(); }, Math.max(0, delayMs));
+  }, [runChuyen]);
+  useEffect(() => () => { const st = refreshStRef.current; if (st.timer) clearTimeout(st.timer); }, []);
+
+  // Cập nhật cục bộ ngay sau khi RPC ghi thành công (optimistic): UI phản hồi tức thì, không chờ nạp lại.
+  // Ghi nhớ vào pendingRef để lần nạp đang chạy (chụp dữ liệu TRƯỚC khi ghi) về sau vẫn ghép đè phần vừa xếp.
+  const applyTrip = useCallback((tripId: string, patch: Partial<Trip>) => {
+    const cur = pendingRef.current.get(tripId);
+    pendingRef.current.set(tripId, { at: Date.now(), trip: { ...cur?.trip, ...patch }, crew: cur?.crew });
+    setTrips((prev) => prev.map((t) => (t.id === tripId ? { ...t, ...patch } : t)));
+  }, []);
+  const applyCrew = useCallback((tripId: string, rows: Crew[]) => {
+    const cur = pendingRef.current.get(tripId);
+    pendingRef.current.set(tripId, { at: Date.now(), trip: cur?.trip, crew: rows });
+    setCrew((prev) => [...prev.filter((c) => c.trip_id !== tripId), ...rows]);
+  }, []);
 
   useEffect(() => {
     void loadTinh();
   }, [loadTinh]);
 
   useEffect(() => {
-    void loadChuyen();
-  }, [loadChuyen]);
+    runChuyen();
+  }, [runChuyen, loadChuyen]);
 
-  // Realtime: chuyến của ngày này và lái xe đổi (máy khác, đồng bộ Vexere) → nạp lại chuyến ngay, gộp các thay đổi trong 1 giây
+  // Realtime: chỉ làm mới khi thay đổi tổ lái thuộc danh sách chuyến của ngày đang xem.
+  // trip_crew không có service_date; lọc ở client để sự kiện ngày khác không kéo theo truy vấn lại.
   const liveRef = useRef(false);
+  const dayTripIdsRef = useRef<Set<string>>(new Set());
+  dayTripIdsRef.current = new Set(trips.map((t) => t.id));
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void loadChuyen(), 1000); };
     const ch = supabase.channel(`dieu-hanh-${day}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, soon)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, () => scheduleChuyen(1000))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, (payload) => {
+        const tripId = (payload.new as { trip_id?: string }).trip_id ?? (payload.old as { trip_id?: string }).trip_id;
+        if (tripId && dayTripIdsRef.current.has(tripId)) scheduleChuyen(1000);
+      })
       .subscribe((status) => { liveRef.current = status === 'SUBSCRIBED'; });
     return () => {
-      clearTimeout(timer);
       liveRef.current = false;
       void supabase.removeChannel(ch);
     };
-  }, [day, loadChuyen]);
+  }, [day, scheduleChuyen]);
 
   // Dự phòng khi realtime chưa kết nối: nạp lại chuyến mỗi 15 giây (tab đang mở). Quay lại tab hoặc sau lệnh Vexere thì nạp ngay
   useEffect(() => {
-    const tick = () => { if (!document.hidden && !liveRef.current) void loadChuyen(); };
+    const tick = () => { if (!document.hidden && !liveRef.current) runChuyen(); };
     const t = setInterval(tick, 15000);
-    const vis = () => { if (!document.hidden) void loadChuyen(); };
+    const vis = () => { if (!document.hidden) runChuyen(); };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener(LICH_DOI_EVENT, vis);
     return () => {
@@ -162,7 +247,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       document.removeEventListener('visibilitychange', vis);
       window.removeEventListener(LICH_DOI_EVENT, vis);
     };
-  }, [loadChuyen]);
+  }, [runChuyen]);
 
   /** "BX Hố Nai → BX Vũng Tàu" theo chiều */
   const ends = useCallback((routeId: string, dir: Dir) => {
@@ -187,7 +272,8 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const [issuing, setIssuing] = useState<string | null>(null);
   const printOrder = useCallback(async (t: Trip) => { setIssuing(t.id); }, []);
 
-  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canCancel, canImport, ends, path, printOrder, reload: load,
+  const ctx = { routes, schedules, trips, crew, vehicles, staff, licenses, orders, vtypes, canEdit, canDispatch, canCancel, canImport, ends, path, printOrder, reload: load,
+    applyTrip, applyCrew, refreshTrips: scheduleChuyen,
     tenantId: account.tenant_id ?? '', canArchive: perms.has('archive.manage'), me: { id: account.user_id, name: account.full_name ?? '' } };
   return (
     <>
@@ -203,8 +289,14 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
 interface Ctx {
   tenantId: string; canArchive: boolean; me: { id: string | null; name: string };
   routes: Route[]; schedules: Schedule[]; trips: Trip[]; crew: Crew[]; vehicles: Vehicle[]; staff: Staff[]; licenses: License[];
-  orders: Order[]; vtypes: VType[]; canEdit: boolean; canCancel: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
+  orders: Order[]; vtypes: VType[]; canEdit: boolean; canDispatch: boolean; canCancel: boolean; canImport: boolean; ends: (routeId: string, dir: Dir) => string; path: (routeId: string, dir: Dir) => string; printOrder: (t: Trip) => Promise<void>;
   reload: () => Promise<void>;
+  /** Ghi đè cục bộ 1 chuyến ngay sau khi RPC ghi thành công (optimistic) — DB vẫn được đối chiếu bằng refreshTrips */
+  applyTrip: (tripId: string, patch: Partial<Trip>) => void;
+  /** Thay nguyên nhóm lái xe của 1 chuyến (đúng semantics của assign_trip: xóa hết rồi chèn lại) */
+  applyCrew: (tripId: string, rows: Crew[]) => void;
+  /** Làm mới phần chuyến của ngày đang xem (gộp các lần gọi, không nạp lại tuyến/xe/lái). delayMs: trễ tối thiểu trước khi chạy */
+  refreshTrips: (delayMs?: number) => void;
 }
 
 /* ------------------------------------------------------------------ Lịch chạy theo tuyến (kiểu Vexere) */
@@ -399,12 +491,10 @@ function Schedules(props: Ctx) {
 
 /** Đuôi biển số để hiện trên ô lưới (60H-126.63 → 126.63); không có dấu gạch thì giữ nguyên */
 const plateSuffix = (p: string) => { const i = p.lastIndexOf('-'); return i >= 0 ? p.slice(i + 1) : p; };
-/** Hai chuyến chồng khung giờ (để báo xe / lái trùng lịch khi xếp). */
-const tripsOverlap = (a: Pick<Trip, 'depart_at' | 'arrive_at'>, b: Pick<Trip, 'depart_at' | 'arrive_at'>) =>
-  Date.parse(a.depart_at) < Date.parse(b.arrive_at) && Date.parse(b.depart_at) < Date.parse(a.arrive_at);
+const tripTimeLabel = (trip: Trip) => hhmm(trip.depart_at);
 
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
-  const { routes, trips, crew, vehicles, staff, orders, canEdit, canImport, canCancel, printOrder, reload, day, setDay, tenantId, canArchive, me } = props;
+  const { routes, trips, crew, vehicles, staff, canEdit, canDispatch, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
@@ -421,33 +511,22 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
   const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
   const seats = useTripSeats(shown, view === 'ds');
-  // Hủy chuyến từ popup: chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được (database kiểm tra lại)
-  async function cancelTrip(t: Trip, label: string) {
-    if (!window.confirm(`Hủy chuyến ${label}?\nChuyến sẽ rời khỏi bảng điều hành.`)) return;
-    try {
-      await rpc('cancel_trip', { p_trip_id: t.id, p_reason: 'Điều hành hủy chuyến' });
-      toast('ok', `Đã hủy chuyến ${label}`);
-      await reload();
-    } catch (e) {
-      toast('error', errMsg(e));
+  // Index theo chuyến để không quét toàn bộ xe/lái cho từng ô khi render lại bảng 38 chuyến.
+  const crewByTrip = useMemo(() => {
+    const map = new Map<string, Crew[]>();
+    for (const row of crew) {
+      const rows = map.get(row.trip_id) ?? [];
+      rows.push(row);
+      map.set(row.trip_id, rows);
     }
-  }
-  // Mở khóa sửa từ thanh nút popup (cùng logic nút Mở khóa trong form xếp xe: set_trip_edit_lock)
-  async function unlockTrip(t: Trip) {
-    try {
-      await rpc('set_trip_edit_lock', { p_trip_id: t.id, p_unlock: true });
-      toast('ok', 'Đã mở khóa, có thể sửa hoặc hủy chuyến');
-      await reload();
-    } catch (e) {
-      toast('error', errMsg(e));
-    }
-  }
+    return map;
+  }, [crew]);
+  const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v] as const)), [vehicles]);
   const toast = useToast();
   // Chạm vào ô chuyến (Dạng thẻ lẫn Dạng bảng): MỘT popup chi tiết chuyến dùng chung cho cả hai dạng.
-  // Form xếp xe được bung ngay trong popup này, không mở thêm một lớp Modal.
+  // Popup này chứa sẵn panel xếp xe + bộ chọn xe / lái xe mở ngay tại chỗ — không mở thêm lớp popup nào.
   const [tripMenu, setTripMenu] = useState<string | null>(null);
-  const [assignInline, setAssignInline] = useState(false);
-  const closeTripMenu = () => { setTripMenu(null); setAssignInline(false); };
+  const closeTripMenu = () => setTripMenu(null);
   const [extra, setExtra] = useState<{ route_id: string; direction: Dir; time: string; note: string } | null>(null);
   const [extraApplied, setExtraApplied] = useState(''); const extraBaseline = useRef<typeof extra>(null);
   const extraDraft = useBusinessDraft<NonNullable<typeof extra>>({ form: 'trip-extra', scope: day, tenantId, userId: me.id, schema: 1, validate: validExtra, active: !!extra });
@@ -458,10 +537,10 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
   // Thông tin một chuyến cho ô lưới Dạng thẻ (dùng chung cho đếm, màu ô và popup)
   const tripInfo = (t: Trip) => {
-    const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
-    const veh = vehicles.find((v) => v.id === t.vehicle_id);
+    const mine = (crewByTrip.get(t.id) ?? []).filter((c) => c.active || t.status === 'huy');
+    const veh = t.vehicle_id ? vehicleById.get(t.vehicle_id) : undefined;
     const d1 = mine.find((c) => c.role === 'lai_xe_1');
-    const lai = mine.find((c) => c.role !== 'phu_xe');
+    const lai = mine.find((c) => c.role.startsWith('lai_xe'));
     const huy = t.status === 'huy';
     const ok = t.status === 'mo' && !!veh && !!d1;
     const quaGio = t.status === 'mo' && !ok && new Date(t.depart_at).getTime() < Date.now();
@@ -477,7 +556,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     try {
       const n = await rpc<number>('generate_trips', {});
       toast('ok', n ? `Đã tạo thêm ${n} chuyến theo lịch chạy` : 'Không có chuyến mới cần tạo');
-      await reload();
+      refreshTrips(0);   // tạo chuyến chỉ đổi bảng trips: làm mới phần chuyến, không nạp lại tuyến/xe/lái
     } catch (e) {
       toast('error', errMsg(e));
     }
@@ -489,7 +568,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       await rpc('add_extra_trip', { p_route_id: extra.route_id, p_direction: extra.direction, p_date: day, p_time: extra.time, p_note: extra.note || null });
       extraDraft.clear(); extraBaseline.current = null; toast('ok', `Đã thêm chuyến tăng cường ${extra.time}`);
       setExtra(null);
-      await reload();
+      refreshTrips(0);   // chỉ đổi bảng trips: làm mới phần chuyến, không nạp lại toàn bộ màn hình
     } catch (e) {
       toast('error', errMsg(e));
     }
@@ -520,7 +599,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
 
       {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
       <div className="dh-actions">
-        {canEdit && !extra && day >= today() && (
+        {canEdit && !extra && (
           <button type="button" className="btn small primary" onClick={() => { setExtraApplied(''); setExtra({ route_id: routes.find((r) => r.is_active)?.id ?? '', direction: 'di', time: '', note: '' }); }}>
             + Chuyến tăng cường
           </button>
@@ -562,11 +641,11 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         stats={`${open_.length} chuyến · ${ready} đủ · ${open_.length - ready} chưa xếp · ${trips.length - open_.length} hủy`} />
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
-        <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canEdit}
-          onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setAssignInline(false); setTripMenu(t.id); }} />
+        <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canDispatch}
+          onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
       )}
       {view === 'ds' && (
-        <div className="rc-list">
+        <div className={routeKeys.length === 1 ? 'rc-list rc-list-single' : 'rc-list'}>
           {routeKeys.map(({ k, r, d }) => {
             const T = shown.filter((t) => `${t.route_id}|${t.direction}` === k).sort((a, b) => a.depart_at.localeCompare(b.depart_at));
             const nHuy = T.filter((t) => t.status === 'huy').length;
@@ -580,7 +659,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     <b>{name}</b>
                     <small>{nOpen} chuyến · {nOk} đủ xe + lái{nOpen - nOk ? ` · ${nOpen - nOk} chưa xếp` : ''}{nHuy ? ` · ${nHuy} hủy` : ''}</small>
                   </div>
-                  {canEdit && day >= today() && r && (
+                  {canEdit && r && (
                     <button type="button" className="btn small" aria-label={`Tăng cường ${name}`}
                       onClick={() => { setExtraApplied(''); setExtra({ route_id: r.id, direction: d, time: '', note: '' }); document.getElementById('dh-extra')?.scrollIntoView({ block: 'center' }); }}>Tăng cường +</button>
                   )}
@@ -590,18 +669,27 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const i = tripInfo(t);
                     const cap = t.vehicle_type_id ? seats.cap[t.vehicle_type_id] : undefined;
                     const label = `${hhmm(t.depart_at)} ${name}`;
-                    // chạm để mở popup thao tác: có quyền, chuyến mở (hoặc đã hủy trong hôm nay để mở lại)
-                    const tap = canEdit && (t.status === 'mo' || (i.huy && day >= today()));
+                    // Chạm để mở popup thao tác: chuyến đã hủy vẫn bấm được ở mọi ngày để khôi phục.
+                    const tap = (canDispatch && t.status === 'mo') || (canEdit && i.huy);
                     return (
                       <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
                               aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
-                              onClick={(e) => { revealEdit(e.currentTarget); setAssignInline(false); setTripMenu(t.id); }}>
+                              onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
-                          <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
+                          <span className="rc-top-meta">
+                            <svg className={`dh-lock-state ${t.departed_at && !t.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                              aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa' : 'Chưa khóa sửa'} role="img">
+                              <title>{t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa chuyến' : 'Chưa khóa sửa chuyến'}</title>
+                              {t.departed_at && !t.edit_unlocked_at
+                                ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
+                                : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
+                            </svg>
+                            <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
+                          </span>
                         </span>
                         <span className="rc-pl" title={i.veh?.plate}>{i.veh ? plateSuffix(i.veh.plate) : <i>Chưa xếp xe</i>}</span>
-                        <span className="rc-dr">{i.lai ? person(i.lai.staff_id) : <i>Chưa xếp lái</i>}</span>
+                        <span className="rc-dr">{(() => { const names = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy') && c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = crew.find((c) => c.trip_id === t.id && (c.active || t.status === 'huy') && c.role === 'phu_xe'); return <>{names.length ? names.join(', ') : <i>Chưa xếp lái</i>}{px && <small className="rc-helper"> · Phụ: {person(px.staff_id)}</small>}</>; })()}</span>
                       </button>
                     );
                   })}
@@ -614,66 +702,24 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       {tripMenu && (() => {
         const t = trips.find((x) => x.id === tripMenu);
         if (!t) return null;
-        const label = `${hhmm(t.depart_at)} ${dirName(routes.find((r) => r.id === t.route_id), t.direction)}`;
-        const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
-        const veh = vehicles.find((v) => v.id === t.vehicle_id);
-        const lai = mine.find((c) => c.role !== 'phu_xe');
-        const ok = t.status === 'mo' && !!veh && !!mine.find((c) => c.role === 'lai_xe_1');
-        const order = orders.find((o) => o.trip_id === t.id);
-        // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
-        const veDaBan = seats.sold[t.id] ?? 0;
-        const xuatBen = !!t.departed_at;
-        const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (veDaBan === 0 && !order));
-        return (
-          <Modal title={label} solid cls={assignInline ? 'trip-pop trip-pop-assigning' : 'trip-pop'} onClose={closeTripMenu}>
-            <div className={`trip-detail-layout${assignInline ? ' is-assigning' : ''}`}>
-              <section className="trip-detail-summary" aria-label="Thông tin chuyến">
-                <div className="trip-detail-overview">
-                  {/* Tối giản popup: chỉ giữ thông tin xe (biển số, tên lái xe) — mọi cảnh báo/văn bản phụ đã dọn */}
-                  <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {lai ? `Lái: ${person(lai.staff_id)}` : 'Chưa xếp lái'}</p>
-                  {order && <p className="muted small">Lệnh số {order.order_no}</p>}
-                </div>
-                <div className="actions trip-acts trip-detail-actions">
-                  {t.status === 'mo' && canEdit && (
-                    <button type="button" className="btn primary" aria-label={assignInline ? `Thu gọn xếp xe ${label}` : `Xếp xe ${label}`}
-                      aria-expanded={assignInline} aria-controls={assignInline ? `trip-assign-${t.id}` : undefined} onClick={() => setAssignInline((shown) => !shown)}>
-                      {assignInline ? 'Thu gọn xếp xe' : 'Xếp xe'}
-                    </button>
-                  )}
-                  {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { closeTripMenu(); void printOrder(t); }}>In lệnh</button>}
-                  {/* Mở khóa sửa xe / lái / vé cho chuyến đã xuất bến — giữ nguyên luồng hiện có */}
-                  {t.status === 'mo' && xuatBen && !t.edit_unlocked_at && (
-                    <button type="button" className="btn small" aria-label={`Mở khóa ${label}`} onClick={() => void unlockTrip(t)}>Mở khóa</button>
-                  )}
-                  {huyDuoc && (
-                    <button type="button" className="btn small" aria-label={`Hủy chuyến ${label}`} onClick={() => { closeTripMenu(); void cancelTrip(t, label); }}>Hủy chuyến</button>
-                  )}
-                  {t.status === 'huy' && day >= today() && canEdit && <Reopen tripId={t.id} reload={reload} onDone={closeTripMenu} />}
-                </div>
-              </section>
-              {assignInline && t.status === 'mo' && canEdit && (
-                <section className="trip-assign-panel" id={`trip-assign-${t.id}`} aria-label={`Xếp xe ${label}`}>
-                  <Assign key={t.id} {...props} trip={t} inline onClose={() => setAssignInline(false)} />
-                </section>
-              )}
-            </div>
-          </Modal>
-        );
+        return <TripActionModal key={t.id} {...props} trip={t} soldCount={seats.sold[t.id] ?? 0} onClose={closeTripMenu} />;
       })()}
       <VehicleUsage trips={trips} vehicles={vehicles} />
     </section>
   );
 }
 
-function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Promise<void>; onDone?: () => void }) {
+function Reopen({ tripId, refresh, onDone }: { tripId: string; refresh: (delayMs?: number) => void; onDone?: () => void }) {
   const toast = useToast();
   return (
     <button className="btn small" onClick={async () => {
+      const t0 = performance.now();
       try {
         await rpc('reopen_trip', { p_trip_id: tripId });
         toast('ok', 'Đã khôi phục chuyến, hãy xếp lại xe và lái xe');
+        console.info(`[dieu-hanh] khôi phục chuyến: RPC ${Math.round(performance.now() - t0)}ms`);
         onDone?.();
-        await reload();
+        refresh(0);
       } catch (e) {
         toast('error', errMsg(e));
       }
@@ -681,177 +727,334 @@ function Reopen({ tripId, reload, onDone }: { tripId: string; reload: () => Prom
   );
 }
 
-function Assign(props: Ctx & { trip: Trip; onClose: () => void; inline?: boolean }) {
-  // inline: form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); giữ luồng xác nhận/lưu
-  // RPC hiện có. Nút Mở khóa khi chuyến khóa nằm ở thanh nút popup, không lặp trong form.
-  const { trip, crew, vehicles, vtypes, staff, routes, trips, reload, onClose, canCancel, inline = false } = props;
+/* ------------------------------------------------------------------ Popup thao tác chuyến (MỘT cửa sổ duy nhất) */
+
+/** Popup chi tiết + xếp xe + hành động chuyến trong MỘT modal:
+ *  - Thông tin chuyến, nhóm nút hành động và panel xếp xe nằm cùng khung, bộ chọn xe / lái xe bung ngay tại chỗ
+ *    (InlinePick) — không mở lớp popup thứ hai, không chồng chéo.
+ *  - Đóng là gỡ khỏi cây (key = id chuyến) → mọi state tạm (panel mở, cảnh báo, lý do, từ khóa tìm) tự reset,
+ *    không rò rỉ giữa các lần mở / đóng hay giữa các chuyến.
+ */
+function TripActionModal(props: Ctx & { trip: Trip; day: string; soldCount: number; onClose: () => void }) {
+  const { trip: t, routes, crew, vehicles, staff, orders, canEdit, canDispatch, canCancel, soldCount, printOrder, applyTrip, applyCrew, refreshTrips, onClose } = props;
   const toast = useToast();
-  const cur = (role: Crew['role']) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
-  const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', d1: cur('lai_xe_1'), d2: cur('lai_xe_2'), px: cur('phu_xe') });
-  const [warnings, setWarnings] = useState<string[] | null>(null);
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [applied, setApplied] = useState(''); const baseline = useRef<AssignDraft | null>(null);
-  const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
-  useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, d1: draft.restored.d1, d2: draft.restored.d2, px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
-  useEffect(() => { if (draft.ready && applied === draft.key) { const next = { ...f, reason }; if (formChanged(next, baseline.current)) draft.save(next); } }, [f, reason, draft.ready, draft.key, draft.save, applied]);
-  // Chuyến đã xuất bến và chưa mở khóa: không sửa xe / lái / vé (DB chặn), chỉ mở khóa
-  const locked = !!trip.departed_at && !trip.edit_unlocked_at;
-  const vType = vehicles.find((v) => v.id === f.vehicle)?.vehicle_type_id;
-  // Xe từ 30 chỗ trở lên mới cần lái xe 2 / phụ xe; xe 16, 29 chỗ chỉ 1 tài xế (quy định tổ lái theo số chỗ: cần xác minh)
-  const vt = vtypes.find((t) => t.id === vType);
-  const big = !!vt && vt.reg_seats + vt.reg_berths >= CREW_BIG_SEATS;
-  const showExtra = big || !!f.d2 || !!f.px;
-  // Giữ cả nhân sự đang gắn với chuyến nếu đã ngừng hoạt động để hiện trạng thái rõ ràng, không làm mất lựa chọn hiện tại.
-  const drivers = staff.filter((s) => s.position === 'lai_xe'
-    && (s.is_active || (inline && (s.id === f.d1 || s.id === f.d2))));
-  const helpers = staff.filter((s) => s.is_active || (inline && s.id === f.px));
-  const tripTimeLabel = (other: Trip) => `${hhmm(other.depart_at)} ${dirName(routes.find((r) => r.id === other.route_id), other.direction)}`;
-  const availability = useMemo(() => {
-    const byVehicle = new Map<string, Trip>();
-    const byStaff = new Map<string, Trip>();
-    const crewByTrip = new Map<string, Crew[]>();
-    for (const member of crew) {
-      if (!member.active) continue;
-      const members = crewByTrip.get(member.trip_id) ?? [];
-      members.push(member);
-      crewByTrip.set(member.trip_id, members);
-    }
-    for (const other of trips) {
-      if (other.id === trip.id || other.status !== 'mo' || !tripsOverlap(trip, other)) continue;
-      if (other.vehicle_id && !byVehicle.has(other.vehicle_id)) byVehicle.set(other.vehicle_id, other);
-      for (const member of crewByTrip.get(other.id) ?? []) {
-        if (!byStaff.has(member.staff_id)) byStaff.set(member.staff_id, other);
-      }
-    }
-    return { byVehicle, byStaff };
-  }, [crew, trips, trip.id, trip.depart_at, trip.arrive_at]);
-  const vehicleUse = (vehicleId: string) => availability.byVehicle.get(vehicleId);
-  const staffUse = (staffId: string) => availability.byStaff.get(staffId);
-  const vehicleAvailability = (v: Vehicle) => {
-    const inUse = vehicleUse(v.id);
-    if (!v.is_active) return { label: 'Ngừng hoạt động', tone: 'inactive', detail: 'Xe đang ngừng sử dụng', blocked: true, inUse: undefined as Trip | undefined };
-    if (inUse) return { label: 'Đang dùng', tone: 'busy', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
-    return { label: 'Khả dụng', tone: 'available', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
-  };
-  const staffAvailability = (staffId: string) => {
-    const member = staff.find((s) => s.id === staffId);
-    const inUse = staffUse(staffId);
-    if (!member?.is_active) return { label: 'Ngừng hoạt động', tone: 'inactive', detail: 'Nhân sự đang ngừng hoạt động', blocked: true, inUse: undefined as Trip | undefined };
-    if (inUse) return { label: 'Đang có chuyến', tone: 'busy', detail: `Trùng giờ với ${tripTimeLabel(inUse)}`, blocked: true, inUse };
-    return { label: 'Khả dụng', tone: 'available', detail: 'Không thấy trùng giờ trong lịch ngày này', blocked: false, inUse: undefined as Trip | undefined };
-  };
-  const vehicleOptions = vehicles.filter((v) => v.is_active || v.id === f.vehicle)
-    .sort((a, b) => Number(!!vehicleUse(a.id)) - Number(!!vehicleUse(b.id)) || a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
-  // Dữ liệu cho bottom-sheet chọn: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
-  // guard trùng giờ / ngừng hoạt động giữ nguyên qua disabled + tooltip.
-  const staffItems = (list: { id: string; full_name: string }[], curId: string) => list.map((s) => {
-    const st = staffAvailability(s.id);
-    // Chỉ chú thích khi KHÔNG chọn được (guard); item bình thường không ghi trạng thái.
-    return { id: s.id, title: s.full_name, disabled: locked || (st.blocked && s.id !== curId), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
-  });
-  const vehicleItems = vehicleOptions.map((v) => {
-    const st = vehicleAvailability(v);
-    return { id: v.id, title: v.plate, disabled: locked || (st.blocked && v.id !== f.vehicle), hint: st.blocked ? `${st.label}${st.inUse ? ` · ${tripTimeLabel(st.inUse)}` : ''}` : undefined };
-  });
-  const d1Items = staffItems(drivers, f.d1);
-  const d2Items = staffItems(drivers.filter((s) => s.id !== f.d1), f.d2);
-  const pxItems = staffItems(helpers.filter((s) => s.id !== f.d1 && s.id !== f.d2), f.px);
-
-  async function save(withReason: boolean) {
-    setBusy(true);
-    let closed = false;
+  // Bàn phím ảo trên điện thoại làm thay đổi visual viewport; neo modal vào phần màn hình còn nhìn thấy.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncViewport = () => {
+      const modal = document.querySelector<HTMLElement>('.modal-back > .modal.trip-pop');
+      if (!modal) return;
+      modal.style.setProperty('--trip-vv-height', `${viewport?.height ?? window.innerHeight}px`);
+      modal.style.setProperty('--trip-vv-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport);
+    viewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, []);
+  const person = (id: string) => staff.find((s) => s.id === id)?.full_name ?? '?';
+  const label = `${hhmm(t.depart_at)} ${dirName(routes.find((r) => r.id === t.route_id), t.direction)}`;
+  const mine = crew.filter((c) => c.trip_id === t.id && (c.active || t.status === 'huy'));
+  const veh = vehicles.find((v) => v.id === t.vehicle_id);
+  const ok = t.status === 'mo' && !!veh && !!mine.find((c) => c.role === 'lai_xe_1');
+  const order = orders.find((o) => o.trip_id === t.id);
+  // Chuyến đã xuất bến: còn xóa được khi chưa bán vé và chưa in lệnh (database kiểm tra lại)
+  const xuatBen = !!t.departed_at;
+  const canAssign = t.status === 'mo' && canDispatch;
+  const huyDuoc = t.status === 'mo' && canCancel && (!xuatBen || (soldCount === 0 && !order));
+  // Hủy chuyến từ popup: ghi đè cục bộ đúng theo RPC rồi làm mới phần chuyến (4 truy vấn thay vì nạp lại toàn bộ màn hình)
+  async function cancelTrip() {
+    if (!await confirmInApp(`Hủy chuyến ${label}?\nChuyến sẽ rời khỏi bảng điều hành.`)) return;
+    const t0 = performance.now();
     try {
-      const r = await rpc<{ saved: boolean; warnings: string[] }>('assign_trip', {
-        p_trip_id: trip.id, p_vehicle_id: f.vehicle || null, p_driver1: f.d1 || null, p_driver2: showExtra ? f.d2 || null : null,
-        p_assistant: showExtra ? f.px || null : null, p_reason: withReason ? reason.trim() || 'Đã xem cảnh báo, vẫn xếp' : null,
-      });
-      if (!r.saved) {
-        setWarnings(r.warnings);
-        return;
-      }
-      draft.clear(); baseline.current = null; toast('ok', 'Đã xếp xe cho chuyến');
-      if (inline) {
-        // Cập nhật trips + trip_crew trước, để popup chi tiết và thẻ lịch phía sau cùng nhận dữ liệu mới.
-        await reload();
-        onClose();
-        closed = true;
-      } else {
-        onClose();
-        closed = true;
-        await reload();
-      }
-    } catch (e) {
-      const msg = errMsg(e);
-      toast('error', /trips_vehicle_no_overlap|trip_crew_no_overlap/.test(msg) ? 'Xe hoặc lái xe vừa được xếp chuyến khác, tải lại để xem' : msg);
-    } finally {
-      if (!closed) setBusy(false);
-    }
-  }
-
-  async function doCancel() {
-    if (!window.confirm('Hủy chuyến này?')) return;
-    try {
-      await rpc('cancel_trip', { p_trip_id: trip.id, p_reason: 'Điều hành hủy chuyến' });
-      toast('ok', 'Đã hủy chuyến');
+      await rpc('cancel_trip', { p_trip_id: t.id, p_reason: 'Điều hành hủy chuyến' });
+      toast('ok', `Đã hủy chuyến ${label}`);
+      console.info(`[dieu-hanh] hủy chuyến ${label}: RPC ${Math.round(performance.now() - t0)}ms`);
       onClose();
-      await reload();
+      applyTrip(t.id, { status: 'huy', cancel_reason: 'Điều hành hủy chuyến' });
+      applyCrew(t.id, crew.filter((c) => c.trip_id === t.id).map((c) => ({ ...c, active: false })));   // DB chỉ gắn cờ active=false, không xóa dòng
+      refreshTrips(0);
     } catch (e) {
       toast('error', errMsg(e));
     }
   }
+  // Mở khóa sửa xe / lái / vé cho chuyến đã xuất bến (set_trip_edit_lock — database kiểm tra lại)
+  async function unlockTrip() {
+    const t0 = performance.now();
+    try {
+      await rpc('set_trip_edit_lock', { p_trip_id: t.id, p_unlock: true });
+      toast('ok', 'Đã mở khóa, có thể sửa hoặc hủy chuyến');
+      console.info(`[dieu-hanh] mở khóa chuyến ${label}: RPC ${Math.round(performance.now() - t0)}ms`);
+      applyTrip(t.id, { edit_unlocked_at: new Date().toISOString() });
+      refreshTrips(0);
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
+  }
+  return (
+    <Modal title={label} solid cls={canAssign ? 'trip-pop trip-pop-assigning' : 'trip-pop'} onClose={onClose}>
+      <div className={`trip-detail-layout${canAssign ? ' is-assigning' : ''}`}>
+        <section className="trip-detail-summary" aria-label="Thông tin chuyến">
+          <div className="trip-detail-overview">
+            {/* Tối giản popup: chỉ giữ thông tin xe (biển số, tên lái xe) — mọi cảnh báo/văn bản phụ đã dọn */}
+            <p className="small trip-current-status">Trạng thái: {t.status === 'huy' ? 'Đã hủy' : xuatBen ? 'Đã xuất bến' : 'Đang mở'}</p>
+            <p className="small trip-current-assignment">{veh ? `Xe ${veh.plate}` : 'Chưa xếp xe'} · {(() => { const names = mine.filter((c) => c.role.startsWith('lai_xe')).map((c) => person(c.staff_id)); const px = mine.find((c) => c.role === 'phu_xe'); return `${names.length ? `Lái: ${names.join(', ')}` : 'Chưa xếp lái'}${px ? ` · Phụ xe: ${person(px.staff_id)}` : ''}`; })()}</p>
+            {order && <p className="muted small">Lệnh số {order.order_no}</p>}
+          </div>
+          <div className="actions trip-acts trip-detail-actions">
+            {(ok || order) && <button type="button" className="btn primary" aria-label={`In lệnh ${label}`} onClick={() => { onClose(); void printOrder(t); }}>In lệnh</button>}
+            {t.status === 'mo' && xuatBen && !t.edit_unlocked_at && (
+              <button type="button" className="btn small" aria-label={`Mở khóa ${label}`} onClick={() => void unlockTrip()}>Mở khóa</button>
+            )}
+            {huyDuoc && (
+              <button type="button" className="btn small danger-text" aria-label={`Hủy chuyến ${label}`} onClick={() => void cancelTrip()}>Hủy chuyến</button>
+            )}
+            {t.status === 'huy' && canEdit && <Reopen tripId={t.id} refresh={refreshTrips} onDone={onClose} />}
+          </div>
+        </section>
+        {canAssign && (
+          <section className="trip-assign-panel" id={`trip-assign-${t.id}`} aria-label={`Xếp xe ${label}`}>
+            <Assign {...props} trip={t} onClose={onClose} />
+          </section>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ Form xếp xe (ngay trong popup chuyến) */
+
+function Assign(props: Ctx & { trip: Trip; onClose: () => void }) {
+  // Form mở ngay trong popup chi tiết chuyến (Dạng thẻ lẫn Dạng bảng); bộ chọn xe / lái xe bung tại chỗ bằng InlinePick.
+  // Nút Mở khóa khi chuyến khóa nằm ở thanh nút của popup, không lặp trong form.
+  const { trip, crew, vehicles, staff, applyTrip, applyCrew, refreshTrips, onClose } = props;
+  const toast = useToast();
+  const currentDrivers = crew.filter((c) => c.trip_id === trip.id && c.role.startsWith('lai_xe') && c.active).sort((a, b) => a.role.localeCompare(b.role, 'en', { numeric: true })).map((c) => c.staff_id);
+  const cur = (role: string) => crew.find((c) => c.trip_id === trip.id && c.role === role && c.active)?.staff_id ?? '';
+  const [f, setF] = useState({ vehicle: trip.vehicle_id ?? '', drivers: currentDrivers, px: cur('phu_xe') });
+  const [warnings, setWarnings] = useState<string[] | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saveLockRef = useRef(false); // khóa đồng bộ trước khi React kịp render disabled
+  const [applied, setApplied] = useState(''); const baseline = useRef<AssignDraft | null>(null);
+  const draft = useBusinessDraft<AssignDraft>({ form: 'trip-assign', scope: trip.id, tenantId: props.tenantId, userId: props.me.id, schema: 1, validate: validAssign });
+  useEffect(() => { if (!draft.ready || applied === draft.key) return; setApplied(draft.key); if (draft.restored) { setF({ vehicle: draft.restored.vehicle, drivers: draft.restored.drivers ?? [draft.restored.d1, draft.restored.d2].filter((x): x is string => !!x), px: draft.restored.px }); setReason(draft.restored.reason); baseline.current = draft.restored; } else baseline.current = { ...f, reason }; }, [draft.ready, draft.key, draft.restored, applied]);
+  useEffect(() => { if (draft.ready && applied === draft.key) { const next = { ...f, reason }; if (formChanged(next, baseline.current)) draft.save(next); } }, [f, reason, draft.ready, draft.key, draft.save, applied]);
+  // Chuyến đã xuất bến chỉ được chỉnh phân công sau khi quản trị/điều hành mở khóa.
+  const locked = !!trip.departed_at && !trip.edit_unlocked_at;
+  // Lái xe multi-choice: giữ lại cả nhân sự không còn hoạt động đang được gán để tránh mất dữ liệu cũ.
+  const drivers = staff.filter((s) => s.position === 'lai_xe');
+  const helpers = staff.filter(isTripHelper);
+  const vehicleOptions = [...vehicles].sort((a, b) => a.plate.localeCompare(b.plate, 'vi', { numeric: true }));
+  // Dữ liệu cho bộ chọn tại chỗ: dòng CHỈ hiện biển số / tên tài xế (không badge trạng thái);
+  // Không khóa lựa chọn theo lịch trùng hoặc trạng thái hoạt động.
+  const staffItems = (list: { id: string; full_name: string }[]) => list.map((s) => ({ id: s.id, title: s.full_name, disabled: false }));
+  const vehicleItems = vehicleOptions.map((v) => ({ id: v.id, title: v.plate, disabled: false }));
+  const driverItems = staffItems(drivers);
+  const pxItems = staffItems(helpers.filter((s) => !f.drivers.includes(s.id) || s.id === f.px));
+
+  async function save(withReason: boolean) {
+    if (saveLockRef.current || busy) return; // chặn bấm kép ngay trong cùng một lượt event
+    saveLockRef.current = true;
+    setBusy(true);
+    const tSend = performance.now();
+    try {
+      const r = await rpc<{ saved: boolean; warnings: string[] }>('assign_trip_multi', {
+        p_trip_id: trip.id, p_vehicle_id: f.vehicle || null, p_drivers: f.drivers,
+        p_assistant: f.px || null, p_reason: withReason ? reason.trim() || 'Đã xem cảnh báo, vẫn xếp' : null,
+      });
+      const tRecv = performance.now();
+      if (!r.saved) {
+        setWarnings(r.warnings);
+        console.info(`[xep-xe] ${tripTimeLabel(trip)}: RPC trả cảnh báo sau ${Math.round(tRecv - tSend)}ms (chưa lưu, chờ xác nhận)`);
+        return;
+      }
+      // Xóa bản nháp (đã lưu thành công) rồi cập nhật cục bộ ĐÚNG những gì RPC vừa ghi (xe + nhóm lái; DB đã
+      // kiểm tra quyền/trùng giờ) → ô lưới và popup phản hồi tức thì, không chờ nạp lại toàn bộ.
+      // DB vẫn được đối chiếu bằng refreshTrips ở dưới (chỉ nạp chuyến + lái + lệnh của ngày, không nạp tuyến/xe/lái).
+      draft.clear(); baseline.current = null;
+      applyTrip(trip.id, { vehicle_id: f.vehicle || null, assign_note: withReason ? (reason.trim() || 'Đã xem cảnh báo, vẫn xếp') : null });
+      applyCrew(trip.id, [...f.drivers.map((id, index) => ({ trip_id: trip.id, role: `lai_xe_${index + 1}`, staff_id: id, active: true })), ...(f.px ? [{ trip_id: trip.id, role: 'phu_xe', staff_id: f.px, active: true }] : [])]);
+      toast('ok', 'Đã xếp xe cho chuyến');
+      // Mốc thời gian phục vụ rà độ trễ: bấm → gửi RPC → nhận phản hồi → UI cập nhật xong
+      console.info(`[xep-xe] ${tripTimeLabel(trip)}: bấm→nhận RPC ${Math.round(tRecv - tSend)}ms · cập nhật UI ${Math.round(performance.now() - tRecv)}ms`);
+      onClose();          // đóng modal sau khi lưu thành công
+      refreshTrips(1000); // gộp lượt đối chiếu DB với echo Realtime sau khi UI đã cập nhật cục bộ
+    } catch (e) {
+      const msg = errMsg(e);
+      toast('error', /trips_vehicle_no_overlap|trip_crew_no_overlap/.test(msg) ? 'Xe hoặc nhân sự vừa được xếp chuyến khác, tải lại để xem' : msg);
+      refreshTrips(500);  // có lỗi: kéo dữ liệu mới nhất về để form không hiển thị sai trạng thái
+    } finally {
+      saveLockRef.current = false;
+      setBusy(false);
+    }
+  }
 
   async function setLock(unlock: boolean) {
+    const t0 = performance.now();
     try {
       await rpc('set_trip_edit_lock', { p_trip_id: trip.id, p_unlock: unlock });
       toast('ok', unlock ? 'Đã mở khóa, có thể sửa hoặc hủy chuyến' : 'Đã khóa lại chuyến');
-      await reload();
+      console.info(`[dieu-hanh] ${unlock ? 'mở khóa' : 'khóa lại'} chuyến: RPC ${Math.round(performance.now() - t0)}ms`);
+      applyTrip(trip.id, unlock ? { edit_unlocked_at: new Date().toISOString() } : { edit_unlocked_at: null });
+      refreshTrips(0);
     } catch (e) {
       toast('error', errMsg(e));
     }
   }
 
   return (
-    <div className={`sub form${inline ? ' trip-assign-form' : ''}`}>
-      <div className={`grid2${inline ? ' trip-assign-grid' : ''}`}>
+    <div className="sub form trip-assign-form">
+      <div className="grid2 trip-assign-grid">
         <label>Xe
-          <SelectSheet label="Xe" title="Chọn xe" value={f.vehicle} items={vehicleItems} disabled={locked}
-            onPick={(id) => { setF({ ...f, vehicle: id }); setWarnings(null); }}
+          <InlinePick label="Xe" title="Chọn xe" value={f.vehicle} items={vehicleItems} disabled={locked || busy}
+            onPick={(id) => { setF((prev) => ({ ...prev, vehicle: id })); setWarnings(null); }}
             placeholder="Chưa xếp" searchLabel="Tìm xe theo biển số" searchPlaceholder="60F-004.05 hoặc số đuôi 004.05" clearLabel="Chưa xếp xe" />
         </label>
-        <label>Lái xe 1
-          <SelectSheet label="Lái xe 1" title="Chọn tài xế" value={f.d1} items={d1Items} disabled={locked}
-            onPick={(id) => { setF({ ...f, d1: id }); setWarnings(null); }}
-            placeholder="Chưa xếp" searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" clearLabel="Chưa xếp" />
+        <label>Lái xe
+          <MultiInlinePick label="Lái xe" title="Chọn lái xe" values={f.drivers} items={driverItems} disabled={locked || busy}
+            onChange={(ids) => { setF((prev) => ({ ...prev, drivers: ids, px: ids.includes(prev.px) ? '' : prev.px })); setWarnings(null); }}
+            placeholder="Chọn một hoặc nhiều lái xe" searchLabel="Tìm lái xe" searchPlaceholder="Tên lái xe" />
         </label>
-        {showExtra && <>
-          <label>Lái xe 2
-            <SelectSheet label="Lái xe 2" title="Chọn tài xế" value={f.d2} items={d2Items} disabled={locked}
-              onPick={(id) => { setF({ ...f, d2: id }); setWarnings(null); }}
-              placeholder="Không có" searchLabel="Tìm tài xế" searchPlaceholder="Tên tài xế hoặc SĐT" clearLabel="Không có" />
-          </label>
-          <label>Phụ xe
-            <SelectSheet label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked}
-              onPick={(id) => { setF({ ...f, px: id }); setWarnings(null); }}
-              placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên nhân viên" clearLabel="Không có" />
-          </label>
-        </>}
+        <label>Phụ xe
+          <InlinePick label="Phụ xe" title="Chọn phụ xe" value={f.px} items={pxItems} disabled={locked || busy}
+            onPick={(id) => { setF((prev) => ({ ...prev, px: id })); setWarnings(null); }}
+            placeholder="Không có" searchLabel="Tìm nhân viên" searchPlaceholder="Tên phụ xe" clearLabel="Không có" />
+          {helpers.length === 0 && <small className="muted">Chưa có nhân viên được phân chức vụ Phụ xe trong bảng Nhân viên.</small>}
+        </label>
       </div>
       {warnings && (
         <div className="warn small">
           <b>Cần lưu ý trước khi xếp:</b>
           <ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-          <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
+          <label>Lý do vẫn xếp (không bắt buộc)<input value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} placeholder="vd: dừng nghỉ 20 phút ở Long Thành" /></label>
         </div>
       )}
-      <div className={`actions trip-acts${inline ? ' trip-assign-actions' : ''}`}>
-        {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>Lưu xếp xe</button>}
-        {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>Vẫn lưu</button>}
-        <button type="button" className="btn small link" onClick={() => { if (inline) draft.clear(); onClose(); }}>{inline ? 'Hủy thay đổi' : 'Đóng'}</button>
+      <div className="actions trip-acts trip-assign-actions">
+        {!locked && !warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(false)}>{busy ? 'Đang lưu…' : 'Lưu xếp xe'}</button>}
+        {!locked && warnings && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(true)}>{busy ? 'Đang lưu…' : 'Vẫn lưu'}</button>}
+        <button type="button" className="btn small link" disabled={busy} onClick={() => { draft.clear(); onClose(); }}>Hủy thay đổi</button>
         {!locked && trip.departed_at && <button type="button" className="btn small" onClick={() => void setLock(false)}>Khóa lại</button>}
-        {/* Chuyến đã tự ghi xuất bến mà chưa bán vé / chưa in lệnh vẫn hủy được: database kiểm tra lại điều kiện */}
-        {!inline && trip.status === 'mo' && canCancel && <button type="button" className="btn small" onClick={() => void doCancel()}>Hủy chuyến</button>}
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Bộ chọn xe / lái xe MỞ TẠI CHỖ (không mở lớp popup thứ hai) */
+
+interface PickItem { id: string; title: string; keywords?: string; disabled?: boolean; hint?: string }
+
+/** Bỏ dấu + bỏ ký tự đặc biệt để tìm "van tai"/"tai"/"004.05"/"00405" đều ra (giống SelectSheet dùng ở module khác). */
+const fold = (s: string) => s.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+
+/** Ô chọn bung ô tìm kiếm + danh sách NGAY TRONG popup xếp xe (thay SelectSheet vốn mở bottom-sheet chồng lên popup):
+ *  - Một popup duy nhất: chọn xong tự thu lại; ESC chỉ đóng bộ chọn (không đóng popup chuyến);
+ *    bấm ra ngoài (ô khác, nơi khác) cũng tự thu.
+ *  - Chạy tốt trên mobile: danh sách cuộn nội bộ, ô tìm kiếm tự focus, tự cuộn tới chỗ trống trong khung popup.
+ */
+function MultiInlinePick(props: { label: string; title: string; values: string[]; items: PickItem[]; onChange: (ids: string[]) => void;
+  placeholder?: string; searchLabel?: string; searchPlaceholder?: string; disabled?: boolean }) {
+  const { label, title, values, items, onChange, placeholder = 'Chọn', searchLabel = 'Tìm nhanh', searchPlaceholder, disabled } = props;
+  const [open, setOpen] = useState(false); const [q, setQ] = useState('');
+  const root = useRef<HTMLDivElement>(null); const input = useRef<HTMLInputElement>(null);
+  const fq = fold(q); const list = fq ? items.filter((i) => fold(`${i.title} ${i.keywords ?? ''}`).includes(fq)) : items;
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => { input.current?.focus({ preventScroll: true }); root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    // Close on click (not pointerdown): collapsing the list on pointerdown can move an outside
+    // button before its click event is dispatched, swallowing actions such as "Lưu xếp xe".
+    const off = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('click', off, true); document.addEventListener('keydown', key, true);
+    return () => { cancelAnimationFrame(id); document.removeEventListener('click', off, true); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+  const selected = values.map((id) => items.find((i) => i.id === id) ?? { id, title: 'Nhân sự không còn trong danh sách' });
+  const toggle = (item: PickItem) => { if (item.disabled && !values.includes(item.id)) return; onChange(values.includes(item.id) ? values.filter((x) => x !== item.id) : [...values, item.id]); setQ(''); };
+  return <div className="multi-pick" ref={root}>
+    <div className="multi-chips" aria-label={`${label} đã chọn`}>
+      {selected.map((item) => <span className="multi-chip" key={item.id}>{item.title}<button type="button" aria-label={`Xóa ${item.title}`} disabled={disabled} onClick={() => onChange(values.filter((x) => x !== item.id))}>×</button></span>)}
+      {!selected.length && <span className="muted small">{placeholder}</span>}
+    </div>
+    <button type="button" className="sss-tr multi-trigger" aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((v) => !v)}><span>{open ? 'Đóng danh sách' : 'Thêm lái xe'}</span><span className="sss-chev">▾</span></button>
+    {open && <div className="ipk multi-listbox"><input ref={input} className="ipk-q" type="search" aria-label={searchLabel} placeholder={searchPlaceholder ?? 'Tìm nhanh…'} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="ipk-list" role="listbox" aria-label={title} aria-multiselectable="true">
+        {list.map((it) => <button key={it.id} type="button" role="option" aria-selected={values.includes(it.id)} disabled={it.disabled && !values.includes(it.id)} title={it.hint}
+          className={`ipk-it${values.includes(it.id) ? ' on' : ''}`} onClick={() => toggle(it)}><span className="ipk-name">{it.title}</span>{values.includes(it.id) && <span className="ipk-check">✓</span>}</button>)}
+        {!list.length && <p className="ipk-empty muted small">Không tìm thấy.</p>}
+      </div>
+    </div>}
+  </div>;
+}
+
+function InlinePick(props: { label: string; title: string; value: string; items: PickItem[]; onPick: (id: string) => void;
+  placeholder?: string; searchLabel?: string; searchPlaceholder?: string; clearLabel?: string | null; disabled?: boolean }) {
+  const { label, title, value, items, onPick, placeholder = 'Chưa xếp', searchLabel = 'Tìm nhanh', searchPlaceholder, clearLabel = 'Chưa xếp', disabled } = props;
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const trRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const qRef = useRef<HTMLInputElement>(null);
+  const sel = items.find((i) => i.id === value);
+  const fq = fold(q);
+  const list = fq ? items.filter((i) => fold(`${i.title} ${i.keywords ?? ''}`).includes(fq)) : items;
+  useEffect(() => {
+    if (!open) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const id = window.requestAnimationFrame(() => {
+      qRef.current?.focus({ preventScroll: true });
+      boxRef.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    });
+    // ESC thu bộ chọn trước, không lan xuống popup chuyến (bắt pha capture rồi chặn lan truyền)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    // Bấm ngoài bộ chọn (ô khác / ngoài popup) → tự thu, cho phép mở thẳng bộ chọn khác
+    const off = (e: PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      // Không unmount bộ chọn ở pha pointerdown khi người dùng bấm nút đóng modal cha.
+      // Để click của nút đóng được xử lý trước, tránh bị mất thao tác trên mobile.
+      if (target.closest('.modal-head')) return;
+      if (!boxRef.current?.contains(target) && !trRef.current?.contains(target)) setOpen(false);
+    };
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', off, true);
+    return () => {
+      window.cancelAnimationFrame(id);
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', off, true);
+    };
+  }, [open]);
+  const pick = (id: string) => { onPick(id); setOpen(false); setQ(''); };
+  return (
+    <>
+      <button ref={trRef} type="button" className="sss-tr" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
+        disabled={disabled} onClick={() => { setQ(''); setOpen((v) => !v); }}>
+        <span className={`sss-val${sel ? '' : ' ph'}`}>{sel ? sel.title : placeholder}</span>
+        <span className="sss-chev" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div ref={boxRef} className="ipk" onClick={(e) => e.preventDefault()}>
+          <input ref={qRef} className="ipk-q" type="search" aria-label={searchLabel} autoComplete="off"
+            placeholder={searchPlaceholder ?? 'Tìm nhanh…'} value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="ipk-list" role="listbox" aria-label={title}>
+            {clearLabel !== null && (
+              <button type="button" role="option" aria-selected={!value} className={`ipk-it${!value ? ' on' : ''}`} onClick={() => pick('')}>{clearLabel}</button>
+            )}
+            {list.map((it) => (
+              <button key={it.id} type="button" role="option" aria-selected={value === it.id} disabled={it.disabled} title={it.hint}
+                className={`ipk-it${value === it.id ? ' on' : ''}`} onClick={() => pick(it.id)}>
+                <span className="ipk-name">{it.title}</span>
+                {value === it.id && <span className="ipk-check" aria-hidden="true">✓</span>}
+              </button>
+            ))}
+            {list.length === 0 && <p className="ipk-empty muted small">Không tìm thấy.</p>}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

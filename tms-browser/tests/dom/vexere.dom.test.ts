@@ -25,6 +25,8 @@ interface MockOpts {
   noPicker?: boolean;
   wrongEcho?: boolean;
   noTable?: boolean;
+  noRouteFilter?: boolean;
+  routeSelected?: string;
   headers?: string[];
 }
 
@@ -103,7 +105,10 @@ renderRows('2026-12-18');
 `;
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Điều hành xe</title></head>
 <body>
-<div class="filters">${o.noPicker ? '' : '<input type="date" id="pick" aria-label="Chọn ngày" value="2026-12-18">'}</div>
+<div class="filters">
+  ${o.noPicker ? '' : '<input type="date" id="pick" aria-label="Chọn ngày" value="2026-12-18">'}
+  ${o.noRouteFilter ? '' : `<label>Tuyến <select id="route" aria-label="Tuyến"><option value="all" ${(o.routeSelected ?? 'Tất cả tuyến') === 'Tất cả tuyến' ? 'selected' : ''}>Tất cả tuyến</option><option value="bh-vt" ${o.routeSelected === 'Biên Hòa - Vũng Tàu' ? 'selected' : ''}>Biên Hòa - Vũng Tàu</option></select></label>`}
+</div>
 <div id="cal" role="dialog" hidden>
   <div class="cal-header"><span id="mlabel"></span></div>
   <button type="button" aria-label="Tháng trước" id="prev">‹</button>
@@ -187,6 +192,28 @@ test('chọn đúng ngày 19/12/2026, xác minh và đọc đủ chuyến', { sk
     assert.equal(snapshot.allRoutes, true);
     assert.equal(snapshot.source.path, '/bus-management-ver2');
     assert.ok(!snapshot.source.host.includes('?'));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('không có bộ lọc tuyến thì không giả định dữ liệu là tất cả tuyến', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { noRouteFilter: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'SNAPSHOT_INCOMPLETE');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('bộ lọc tuyến đang ở một tuyến riêng thì phải chuyển và xác minh Tất cả tuyến', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { routeSelected: 'Biên Hòa - Vũng Tàu' };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.allRoutes, true);
+    assert.equal(snapshot.trips.length, 3);
   } finally {
     await ctx.close();
   }

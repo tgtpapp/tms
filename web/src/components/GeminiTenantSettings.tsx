@@ -111,7 +111,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
             placeholder={status?.connected ? 'Dán khóa mới nếu muốn thay — khóa cũ không hiện lại' : 'Dán API Key bắt đầu bằng AIza… hoặc AQ.…'} />
         </label>
         <label>Model dùng cho Hỏi AI
-          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy}>
+          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!canEdit || busy || allowedModels.length === 0}>
             {allowedModels.map((id) => <option key={id} value={id}>{MODEL_LABELS[id] ?? id}</option>)}
           </select>
           {allowedModels.length === 0 && <small className="error-text">Chưa có model được Super Admin phê duyệt cho nhà xe. Vui lòng liên hệ quản trị nền tảng.</small>}

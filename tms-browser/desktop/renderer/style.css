@@ -64,3 +64,10 @@ button.primary:hover:not(:disabled) { background:#0a4f94; color:#fff; }
 .guide-warning { margin:10px 0 0; padding:9px 11px; border-left:3px solid #d97706; background:#fff7ed; color:#92400e; font-size:12px; }
 @media (max-width:900px) { .welcome { grid-template-columns:1fr; margin:12px 14px 0; padding:18px; } .quick-nav { padding:10px 14px 0; } .grid { padding:12px 14px; } .welcome h2 { font-size:21px; } }
 @media (max-width:560px) { .welcome { margin:10px 10px 0; padding:15px; } .welcome-actions { align-items:stretch; } .button-link { justify-content:center; } .quick-nav { padding-left:10px; padding-right:10px; } .grid { padding:10px; } }
+
+.step-action { display:inline-flex; margin-top:8px; padding:5px 9px; border:1px solid rgba(255,255,255,.55); border-radius:7px; color:#fff; background:rgba(255,255,255,.12); text-decoration:none; font-size:11px; font-weight:800; cursor:pointer; }
+.step-action:hover:not(:disabled) { background:rgba(255,255,255,.24); }
+.step-action:disabled { opacity:.48; cursor:not-allowed; }
+.guide-step.complete .step-action { border-color:rgba(187,247,208,.7); }
+.guide-step > div { min-width:0; }
+@media (max-width:560px) { .guide-step { padding:10px; } .step-action { max-width:100%; } }

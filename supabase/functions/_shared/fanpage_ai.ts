@@ -117,7 +117,14 @@ async function askText(p: Provider, prompt: string, timeoutMs: number, fetchFn: 
 /** Viết một bài tuần bằng AI. Trả về null nếu không AI nào đạt (bên gọi dùng bài mẫu). */
 export async function writeAiPost(
   providers: Provider[], facts: PostFacts, style: number,
-  opts: { timeoutMs?: number; budgetMs?: number; fetchFn?: FetchFn; now?: () => number } = {},
+  opts: {
+    timeoutMs?: number;
+    budgetMs?: number;
+    fetchFn?: FetchFn;
+    now?: () => number;
+    /** Model Gemini miễn phí đã được Super Admin duyệt; rỗng = chưa cấu hình registry. */
+    approvedModels?: readonly string[];
+  } = {},
 ): Promise<{ text: string; provider: string } | null> {
   const fetchFn: FetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
   const timeoutMs = opts.timeoutMs ?? 25_000;
@@ -128,7 +135,11 @@ export async function writeAiPost(
   for (const p0 of providers) {
     // Gemini: thử lần lượt vài model còn dùng được, nhanh trước
     const list: Provider[] = p0.type === 'gemini'
-      ? (await geminiModels(p0, fetchFn)).slice(0, 3).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
+      ? (await geminiModels(p0, fetchFn, opts.approvedModels)).slice(0, 3).map((m) => ({
+        ...p0,
+        model: m,
+        name: `gemini:${m}`,
+      }))
       : [p0];
     for (const p of list) {
       if (now() - t0 > budgetMs) return null;

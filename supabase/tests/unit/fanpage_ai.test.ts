@@ -72,3 +72,24 @@ Deno.test('Soạn bài: hết ngân sách thời gian thì không gọi AI nào'
   assertEquals(r, null);
   assertEquals(seen, []);
 });
+
+Deno.test('Soạn bài: Gemini chỉ dùng model miễn phí đã được duyệt', async () => {
+  const seen: string[] = [];
+  const gemini: Provider = { type: 'gemini', model: 'auto', keys: ['k'], base_url: 'https://g-approved.test' };
+  const r = await writeAiPost([gemini], facts, 0, {
+    approvedModels: ['gemini-3.6-flash-lite'],
+    fetchFn: (async (u: string, init: RequestInit) => {
+      if (u.includes('/models?')) {
+        return new Response(JSON.stringify({ models: [
+          { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3.6-flash-lite', supportedGenerationMethods: ['generateContent'] },
+        ] }), { status: 200 });
+      }
+      const model = /\/models\/([^:]+):generateContent/.exec(u)?.[1] ?? '';
+      seen.push(model);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: good() }] } }] }), { status: 200 });
+    }) as typeof fetch,
+  });
+  assertEquals(r?.provider, 'gemini:gemini-3.6-flash-lite');
+  assertEquals(seen, ['gemini-3.6-flash-lite']);
+});

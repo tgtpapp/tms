@@ -14,7 +14,11 @@ import {
   normalizeLiveVoice,
   type LivePermissions,
 } from '../_shared/ai_live.ts';
-import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import {
+  assertTenantModelApproved,
+  loadApprovedFreeModels,
+  resolveTenantGeminiSecret,
+} from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -99,6 +103,21 @@ Deno.serve(async (req) => {
     const metaName = String((uData.user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? '').trim();
 
     const model = (Deno.env.get('GEMINI_LIVE_MODEL') ?? '').trim() || LIVE_MODEL_DEFAULT;
+    // Model âm thanh miễn phí đã được Super Admin duyệt (registry rỗng ⇒ giữ nguyên cấu hình).
+    const svcForRegistry = createClient(SUPABASE_URL, SERVICE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const approvedLiveModels = await loadApprovedFreeModels(
+      SERVICE_KEY,
+      'gemini',
+      'audio',
+      async (provider, capability) =>
+        await svcForRegistry.rpc('svc_platform_ai_approved_models', {
+          p_provider: provider,
+          p_capability: capability,
+        }),
+    );
+    assertTenantModelApproved(model, approvedLiveModels);
     const voice = normalizeLiveVoice(Deno.env.get('GEMINI_LIVE_VOICE'));
     const setup = buildLiveSetup({
       model,

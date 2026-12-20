@@ -6,10 +6,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { docTypeOf } from '../_shared/doc_types.ts';
 import { parseProviders, readDocument, ReaderError, type InputFile, type ReadDef } from '../_shared/doc_reader.ts';
+import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
 import { SCAN_DOC, SCAN_QUAD } from '../_shared/scan_defs.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -79,12 +81,28 @@ Deno.serve(async (req) => {
       throw new ReaderError(403, 'Không có quyền quản lý loại giấy tờ này');
     }
 
+    // Model miễn phí đã được Super Admin duyệt: có danh sách thì chỉ đọc bằng các model đó (không tự khám phá model khác).
+    const approvedModels = await loadApprovedFreeModels(
+      SERVICE_KEY,
+      'gemini',
+      'text',
+      async (provider, capability) => {
+        const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        return await svc.rpc('svc_platform_ai_approved_models', {
+          p_provider: provider,
+          p_capability: capability,
+        });
+      },
+    );
     const result = await readDocument({
       docType: def.code,
       def,
       files,
       providers: parseProviders(Deno.env.get('AI_PROVIDERS')),
       timeoutMs: Number(Deno.env.get('AI_TIMEOUT_MS') ?? 25000) || 25000,
+      approvedModels,
     });
     return json(200, result);
   } catch (e) {

@@ -123,10 +123,16 @@ export async function researchGroundedEvents(
   providers: Provider[],
   routes: ServedRoute[],
   now: Date,
-  opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
+  opts: {
+    fetchFn?: (input: string, init: RequestInit) => Promise<Response>;
+    timeoutMs?: number;
+    /** Model Gemini miễn phí đã được Super Admin duyệt; rỗng = chưa cấu hình registry. */
+    approvedModels?: readonly string[];
+  } = {},
 ): Promise<EventResearchResult | null> {
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
   const timeoutMs = opts.timeoutMs ?? 20_000;
+  const approved = opts.approvedModels ?? [];
   const window = researchWindow(now);
   const prompt = eventResearchPrompt(routes, window.from, window.to);
   const candidates = providers.filter((p) => p.type === 'gemini' && (p as Provider & { free?: boolean }).free === true).slice(0, 2);
@@ -148,7 +154,8 @@ export async function researchGroundedEvents(
         }
       } catch { /* chuyển provider tiếp theo */ }
     }
-    for (const model of [...new Set(models)].slice(0, 2)) {
+    const usable = approved.length ? models.filter((m) => approved.includes(m)) : models;
+    for (const model of [...new Set(usable)].slice(0, 2)) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -243,11 +250,17 @@ export async function writeEventPlans(
   company: string,
   hotline: string | null,
   events: EventPlanInput[],
-  opts: { fetchFn?: (input: string, init: RequestInit) => Promise<Response>; timeoutMs?: number } = {},
+  opts: {
+    fetchFn?: (input: string, init: RequestInit) => Promise<Response>;
+    timeoutMs?: number;
+    /** Model Gemini miễn phí đã được Super Admin duyệt; rỗng = chưa cấu hình registry. */
+    approvedModels?: readonly string[];
+  } = {},
 ): Promise<EventPlansResult | null> {
   if (!events.length) return { plans: [], provider: 'none' };
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
   const timeoutMs = opts.timeoutMs ?? 15_000;
+  const approved = opts.approvedModels ?? [];
   const prompt = [
     'Bạn là chuyên gia marketing cho doanh nghiệp vận tải hành khách tại Việt Nam.',
     'Dựa CHỈ trên dữ liệu sự kiện đã được tìm kiếm và có nguồn dưới đây, hãy trả về JSON array có đúng số phần tử, theo đúng thứ tự.',
@@ -265,11 +278,17 @@ export async function writeEventPlans(
     const key = nextKey(p);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // Model Gemini thật sự được gọi ở lượt này ("auto" → model miễn phí đã duyệt).
+    let model = p.model;
     try {
       let response: Response;
       if (p.type === 'gemini') {
         const base = (p.base_url ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
-        const model = p.model === 'auto' ? 'gemini-2.5-flash' : p.model;
+        // "auto": dùng model miễn phí đã duyệt đầu tiên; registry rỗng giữ mặc định cũ.
+        model = p.model === 'auto'
+          ? (approved[0] ?? 'gemini-2.5-flash')
+          : (approved.length && !approved.includes(p.model) ? approved[0] : p.model);
+        if (!model) continue;
         response = await fetchFn(base + '/models/' + encodeURIComponent(model) + ':generateContent', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -302,7 +321,8 @@ export async function writeEventPlans(
         .replace(new RegExp('^' + fence + '(?:json)?\\s*', 'i'), '')
         .replace(new RegExp('\\s*' + fence + '$'), '');
       const plans = validEventPlans(JSON.parse(jsonText), events, company, hotline);
-      if (plans) return { plans, provider: p.name ?? p.model };
+      // Ghi lại đúng model đã chạy (Gemini "auto" → model miễn phí thật sự được gọi).
+      if (plans) return { plans, provider: p.name ?? (p.type === 'gemini' ? `gemini:${model}` : p.model) };
     } catch {
       // Hết lượt, timeout hoặc nội dung không đạt kiểm tra: chuyển AI kế tiếp.
     } finally {

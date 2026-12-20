@@ -485,7 +485,7 @@ export async function runAiChat(
           ]
           : [p0])
         : p0.model === 'auto'
-        ? (await geminiModels(p0, fetchFn)).map((m) => ({
+        ? (await geminiModels(p0, fetchFn, env.approvedFreeGeminiModels ?? [])).map((m) => ({
           ...p0,
           model: m,
           name: `gemini:${m}`,
@@ -567,7 +567,7 @@ export async function runAiChat(
             p0.type === 'gemini' && p0.model !== 'auto' &&
             upstreamStatus === 404 && Date.now() - t0 < 40_000
           ) {
-            const alts = (await geminiModels(p0, fetchFn))
+            const alts = (await geminiModels(p0, fetchFn, env.approvedFreeGeminiModels ?? []))
               .filter((m) => m !== p.model)
               .slice(0, 3);
             for (const m of alts) {

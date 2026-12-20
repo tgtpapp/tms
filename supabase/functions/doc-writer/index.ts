@@ -3,10 +3,20 @@
 // - Chỉ người có quyền Văn bản: Thêm hoặc Sửa gọi được. Dùng chung cấu hình AI_PROVIDERS với AI đọc giấy tờ.
 // - Người soạn luôn xem lại trước khi lưu; AI không tự lưu, không tự cấp số.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { geminiModels, markDeadModel, nextKey, parseProviders, ReaderError, type Provider } from '../_shared/doc_reader.ts';
+import {
+  geminiModels,
+  markDeadModel,
+  nextKey,
+  parseProviders,
+  ReaderError,
+  restrictProvidersToApproved,
+  type Provider,
+} from '../_shared/doc_reader.ts';
+import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -80,14 +90,42 @@ Deno.serve(async (req) => {
     if (!((perms ?? []) as { permission_code: string }[]).some((p) => p.permission_code === 'doc.add' || p.permission_code === 'doc.edit')) {
       throw new ReaderError(403, 'Không có quyền soạn văn bản');
     }
-    const providers = parseProviders(Deno.env.get('AI_PROVIDERS'));
-    if (!providers.length) throw new ReaderError(503, 'Chưa cấu hình AI (AI_PROVIDERS)');
+    const configuredProviders = parseProviders(Deno.env.get('AI_PROVIDERS'));
+    if (!configuredProviders.length) throw new ReaderError(503, 'Chưa cấu hình AI (AI_PROVIDERS)');
+    // Chỉ soạn bằng model Gemini miễn phí đã được Super Admin duyệt (registry rỗng ⇒ giữ nguyên cấu hình).
+    const approvedModels = await loadApprovedFreeModels(
+      SERVICE_KEY,
+      'gemini',
+      'text',
+      async (provider, capability) => {
+        const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        return await svc.rpc('svc_platform_ai_approved_models', {
+          p_provider: provider,
+          p_capability: capability,
+        });
+      },
+    );
+    const providers = restrictProvidersToApproved(configuredProviders, approvedModels);
+    if (!providers.length) {
+      throw new ReaderError(
+        503,
+        'Chưa có model Gemini miễn phí nào được Super Admin duyệt cho AI soạn văn bản.',
+      );
+    }
     const timeout = Math.max(30000, Number(Deno.env.get('AI_TIMEOUT_MS') ?? 0) || 0);
     const errs: string[] = [];
     const t0 = Date.now();
     for (const p0 of providers) {
       // Gemini: thử lần lượt các model còn dùng được, nhanh trước (model trong cấu hình có thể đã bị Google khóa)
-      const list = p0.type === 'gemini' ? (await geminiModels(p0)).slice(0, 5).map((m) => ({ ...p0, model: m, name: `gemini:${m}` })) : [p0];
+      const list = p0.type === 'gemini'
+        ? (await geminiModels(p0, undefined, approvedModels)).slice(0, 5).map((m) => ({
+          ...p0,
+          model: m,
+          name: `gemini:${m}`,
+        }))
+        : [p0];
       for (const p of list) {
         if (Date.now() - t0 > 110_000) break;
         try { return json(200, { html: await ask(p, PROMPT(instruction, html || '<p></p>'), timeout), provider: p.name }); }

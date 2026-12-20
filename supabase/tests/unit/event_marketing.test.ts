@@ -141,3 +141,21 @@ Deno.test('Không gọi AI provider nếu không được đánh dấu free:true
   assertEquals(plan, null);
   assertEquals(calls, 0);
 });
+
+Deno.test('AI marketing: "auto" chỉ chạy trên model miễn phí đã được duyệt', async () => {
+  const provider = { type: 'gemini', model: 'auto', keys: ['key-auto'], base_url: 'https://gemini.test/v1beta', free: true } as Provider & { free: boolean };
+  const seen: string[] = [];
+  const fakeFetch = async (url: string) => {
+    const model = /\/models\/([^:]+):generateContent/.exec(url)?.[1] ?? '';
+    seen.push(model);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify([validPlan]) }] } }],
+    }), { status: 200 });
+  };
+  const result = await writeEventPlans([provider], 'Nhà xe', null, [eventPlanInput], {
+    fetchFn: fakeFetch,
+    approvedModels: ['gemini-3.6-flash-lite'],
+  });
+  assertEquals(result?.provider, 'gemini:gemini-3.6-flash-lite');
+  assertEquals(seen, ['gemini-3.6-flash-lite']);
+});

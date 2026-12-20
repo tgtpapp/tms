@@ -114,3 +114,105 @@ Deno.test('Claude đọc được, gửi ảnh dạng base64', async () => {
   assertEquals(r.provider, 'claude:claude-x');
   assertEquals(body.includes('"type":"image"'), true);
 });
+
+// --- Model miễn phí đã được Super Admin duyệt (registry) -------------------
+import { restrictProvidersToApproved } from '../../functions/_shared/doc_reader.ts';
+
+Deno.test('Registry rỗng thì giữ nguyên cấu hình AI_PROVIDERS', () => {
+  const providers: Provider[] = [gemini('g'), groq('B')];
+  const out = restrictProvidersToApproved(providers, []);
+  assertEquals(out.map((p) => p.name), ['g', 'B']);
+  assertEquals(out[0].model, 'm');
+});
+
+Deno.test('Có registry: Gemini chỉ còn đúng các model đã duyệt, AI khác giữ nguyên', () => {
+  const providers: Provider[] = [
+    { type: 'gemini', model: 'auto', keys: ['k1'] },
+    { type: 'gemini', model: 'gemini-tra-phi', keys: ['k2'] },
+    groq('B'),
+  ];
+  const out = restrictProvidersToApproved(providers, ['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+  assertEquals(
+    out.map((p) => `${p.name}|${p.model}`),
+    [
+      'gemini:gemini-3.5-flash-lite|gemini-3.5-flash-lite',
+      'gemini:gemini-3.8-flash|gemini-3.8-flash',
+      'gemini:gemini-3.5-flash-lite|gemini-3.5-flash-lite',
+      'gemini:gemini-3.8-flash|gemini-3.8-flash',
+      'B|m',
+    ],
+  );
+  // Model đang cấu hình mà vẫn được duyệt thì thử trước.
+  const keep = restrictProvidersToApproved(
+    [{ type: 'gemini', model: 'gemini-3.8-flash', keys: ['k'] }],
+    ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+  );
+  assertEquals(keep.map((p) => p.model), ['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+});
+
+Deno.test('Registry bật thì AI đọc giấy tờ không tự khám phá model ngoài danh sách đã duyệt', async () => {
+  const urls: string[] = [];
+  const r = await readDocument({
+    docType: 'kiem_dinh',
+    files: IMG,
+    providers: [{ type: 'gemini', model: 'auto', keys: ['k'], base_url: 'https://g.test' }],
+    timeoutMs: 1000,
+    approvedModels: ['gemini-3.6-flash-lite'],
+    fetchFn: (u) => {
+      urls.push(u);
+      if (u.includes('/models?')) {
+        return Promise.resolve(new Response(JSON.stringify({ models: [
+          { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3.6-flash-lite', supportedGenerationMethods: ['generateContent'] },
+        ] }), { status: 200 }));
+      }
+      return Promise.resolve(geminiReply(GOOD));
+    },
+  });
+  assertEquals(r.provider, 'gemini:gemini-3.6-flash-lite');
+  assertEquals(urls.some((u) => u.includes('gemini-3.8-flash')), false);
+});
+
+Deno.test('Registry duyệt model khác model đang cấu hình thì dùng model đã duyệt', async () => {
+  const urls: string[] = [];
+  const r = await readDocument({
+    docType: 'kiem_dinh',
+    files: IMG,
+    providers: [{ type: 'gemini', model: 'gemini-2.5-flash', keys: ['k'], base_url: 'https://g.test' }],
+    timeoutMs: 1000,
+    approvedModels: ['gemini-3.6-flash-lite'],
+    fetchFn: (u) => {
+      urls.push(u);
+      if (u.includes('/models?')) {
+        return Promise.resolve(new Response(JSON.stringify({ models: [
+          { name: 'models/gemini-3.6-flash-lite', supportedGenerationMethods: ['generateContent'] },
+        ] }), { status: 200 }));
+      }
+      return Promise.resolve(geminiReply(GOOD));
+    },
+  });
+  assertEquals(r.provider, 'gemini:gemini-3.6-flash-lite');
+  assertEquals(urls.some((u) => u.includes('gemini-2.5-flash')), false);
+});
+
+Deno.test('Registry không có model dùng được thì báo 503 thay vì gọi model trả phí', async () => {
+  let calls = 0;
+  const e = await assertRejects(
+    () => readDocument({
+      docType: 'kiem_dinh',
+      files: IMG,
+      providers: [{ type: 'gemini', model: 'auto', keys: ['k'], base_url: 'https://no-approved.test' }],
+      timeoutMs: 1000,
+      approvedModels: ['gemini-3.6-flash-lite'],
+      fetchFn: () => {
+        calls += 1;
+        return Promise.resolve(new Response(JSON.stringify({ models: [
+          { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+        ] }), { status: 200 }));
+      },
+    }),
+    ReaderError,
+  );
+  assertEquals(e.status, 503);
+  assertEquals(calls, 1); // chỉ gọi danh sách model, không gọi model nào
+});

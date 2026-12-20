@@ -144,6 +144,35 @@ thẻ kết nối hiện **Model thực tế gần nhất · dự phòng (lý do
 `provider/capability` đã xác minh miễn phí, và adapter gọi provider trong `_shared` + test cách ly/cost. OpenRouter
 hiện chỉ dùng cho agent viết code trên CI (`.github/workflows/openrouter-*.yml`, model `:free`), không nằm trong runtime TMS.
 
+### 10.2 Registry áp cho mọi luồng AI, không riêng trợ lý chat
+
+Registry miễn phí là **cửa duy nhất** cho model Gemini của mọi tính năng có gọi AI. Khi registry đã có model
+`enabled + free_tier + đã xác minh`, các luồng dưới đây **không** còn tự khám phá model ngoài danh sách:
+
+| Luồng | Edge Function | Cách áp registry | Khi danh sách rỗng |
+| --- | --- | --- | --- |
+| Trợ lý chat / nhiệm vụ AI | `ai-chat`, `ai-task-worker` | model chính + allowlist dự phòng (mục 10.1) | giữ nguyên cấu hình |
+| Đọc giấy tờ (CCCD, đăng kiểm, đổ dầu, scan) | `doc-reader` · `_shared/doc_reader.ts` | `readDocument({ approvedModels })`; chỉ thử model đã duyệt, tự khám phá bị chặn | khám phá như trước |
+| Soạn / sửa văn bản | `doc-writer` | `restrictProvidersToApproved()` + `geminiModels(p, fn, approved)` | giữ `AI_PROVIDERS` |
+| Bài tuần Fanpage + nghiên cứu sự kiện | `fanpage` · `_shared/fanpage_ai.ts`, `_shared/event_marketing.ts` | `approvedModels` cho `writeAiPost`/`researchGroundedEvents`/`writeEventPlans` | giữ `AI_PROVIDERS` |
+| Tạo ảnh AI Studio | `ai-studio` | `assertTenantModelApproved(model, approved 'image')` | giữ `GEMINI_IMAGE_MODEL` |
+| Trợ lý giọng nói Gemini Live | `gemini-live-token` | `assertTenantModelApproved(model, approved 'audio')` | giữ `GEMINI_LIVE_MODEL` |
+
+Nguyên tắc: **không âm thầm hạ cấp**. Có registry mà không còn model dùng được ⇒ trả `503` với thông điệp
+“chưa có model Gemini miễn phí nào được Super Admin duyệt …”, không gọi model có thể tính phí; người dùng vẫn
+nhập tay / dùng bài mẫu được. Provider không phải Gemini trong `AI_PROVIDERS` (openai/claude/…) được giữ nguyên vì
+registry hiện chỉ xác minh model Gemini.
+
+**Chính sách model của nhà xe không làm gián đoạn AI đang chạy** (`platform_set_tenant_gemini_models`):
+
+- Khôi phục dữ liệu cũ: nhà xe đang chạy model nào thì model đó là model được duyệt đầu tiên (không ghi đè).
+- Gỡ khỏi danh sách đúng model nhà xe đang dùng mà model đó **vẫn** được duyệt trên nền tảng ⇒ từ chối (`22023`),
+  buộc Super Admin đổi model của nhà xe trước.
+- Model đó **đã bị thu hồi** khỏi registry ⇒ tự chuyển nhà xe sang model đã duyệt đầu tiên và ghi
+  `audit_logs.action = 'platform_tenant_model_switch'` (`from`, `to`, `reason = model_removed_from_registry`).
+
+Kiểm thử: `supabase/tests/database/107_gemini_model_policy_chuyen_model.test.sql`, `supabase/tests/unit/{doc_reader,fanpage_ai,event_marketing}.test.ts`.
+
 ## 11. Sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân / xử lý |

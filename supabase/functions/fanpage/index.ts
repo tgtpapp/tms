@@ -15,7 +15,13 @@ import {
   safeEqual, validAppId, validAppSecret, verifySignature, weekKey, weeklyPostText, type InEvent, type QaRow, type RouteFare, type RouteTimes,
 } from '../_shared/fanpage.ts';
 import { driveCfg, readFile, unb64 } from '../_shared/file_store.ts';
-import { parseProviders, ReaderError, type Provider } from '../_shared/doc_reader.ts';
+import {
+  parseProviders,
+  ReaderError,
+  restrictProvidersToApproved,
+  type Provider,
+} from '../_shared/doc_reader.ts';
+import { loadApprovedFreeModels } from '../_shared/tenant_ai.ts';
 import { writeAiPost, type PostFacts } from '../_shared/fanpage_ai.ts';
 import { researchGroundedEvents, writeEventPlans, type ServedRoute } from '../_shared/event_marketing.ts';
 
@@ -398,15 +404,36 @@ async function publishDue(tenant: string): Promise<{ published: number; failed: 
   return { published, failed };
 }
 
-/** Cấu hình AI dùng chung với AI đọc giấy tờ (secret AI_PROVIDERS). Sai cấu hình thì coi như chưa có AI. */
-function aiProviders(): Provider[] {
+/** Model Gemini miễn phí đã được Super Admin duyệt; lỗi/không có ⇒ [] (giữ nguyên cấu hình AI_PROVIDERS). */
+async function approvedAiModels(): Promise<string[]> {
+  return await loadApprovedFreeModels(
+    SERVICE_KEY,
+    'gemini',
+    'text',
+    async (provider, capability) =>
+      await db.rpc('svc_platform_ai_approved_models', {
+        p_provider: provider,
+        p_capability: capability,
+      }),
+  );
+}
+
+/**
+ * Cấu hình AI dùng chung với AI đọc giấy tờ (secret AI_PROVIDERS). Sai cấu hình thì coi như chưa có AI.
+ * Có danh sách model miễn phí đã duyệt thì chỉ dùng các model đó (không tự khám phá model có thể tính phí).
+ */
+async function aiContext(): Promise<{ providers: Provider[]; approvedModels: string[] }> {
+  let providers: Provider[] = [];
   try {
-    return parseProviders(Deno.env.get('AI_PROVIDERS'));
+    providers = parseProviders(Deno.env.get('AI_PROVIDERS'));
   } catch (e) {
     if (!(e instanceof ReaderError)) throw e;
     console.error('fanpage: AI_PROVIDERS sai cấu hình');
-    return [];
+    return { providers: [], approvedModels: [] };
   }
+  if (!providers.length) return { providers: [], approvedModels: [] };
+  const approvedModels = await approvedAiModels();
+  return { providers: restrictProvidersToApproved(providers, approvedModels), approvedModels };
 }
 
 /** Soạn 2 bài cho tuần hiện tại (thứ Tư, thứ Bảy) từ giá vé thật. Bài vào hàng chờ duyệt. */
@@ -427,12 +454,12 @@ async function draftWeek(tenant: string, now = new Date()): Promise<{ made: numb
     .map((x) => x.name);
   if (routes.length === 0) return { made: 0, reason: 'Chưa có tuyến nào có giá vé áp dụng để soạn bài' };
   const facts: PostFacts = { company: info.name, routes, times, vehicleTypes, hotline: info.hotline };
-  const providers = aiProviders();
+  const { providers, approvedModels } = await aiContext();
   const rows: Record<string, unknown>[] = [];
   const used: string[] = [];
   for (let i = 0; i < slots.length; i++) {
     // AI viết từ dữ liệu thật; không đạt (sai số, thiếu hotline, hết AI) thì dùng bài mẫu cố định
-    const ai = providers.length ? await writeAiPost(providers, facts, i) : null;
+    const ai = providers.length ? await writeAiPost(providers, facts, i, { approvedModels }) : null;
     const text = ai?.text ?? weeklyPostText({ company: info.name, routes, times, vehicleTypes, hotline: info.hotline, variant: i });
     if (!text) return { made: 0, reason: 'Chưa có tuyến nào có giá vé áp dụng để soạn bài' };
     const photos = pickPhotos(lib, 2, used);
@@ -500,7 +527,10 @@ async function researchMarketingEvents(tenant: string, now = new Date(), force =
       await finish('skipped', 0, 0, reason);
       return { found: 0, saved: 0, reason };
     }
-    const result = await researchGroundedEvents(aiProviders(), routes, now);
+    const ai = await aiContext();
+    const result = await researchGroundedEvents(ai.providers, routes, now, {
+      approvedModels: ai.approvedModels,
+    });
     if (!result) {
       const reason = 'Chưa cấu hình Gemini Search grounding được đánh dấu free:true; không gọi nhà cung cấp có thể tính phí';
       await finish('error', 0, 0, reason);
@@ -512,7 +542,9 @@ async function researchMarketingEvents(tenant: string, now = new Date(), force =
       return { found: 0, saved: 0, reason };
     }
     const info = await tenantInfo(tenant);
-    const plans = await writeEventPlans(aiProviders(), info.name, info.hotline, result.events);
+    const plans = await writeEventPlans(ai.providers, info.name, info.hotline, result.events, {
+      approvedModels: ai.approvedModels,
+    });
     const rows = result.events.map((e, index) => {
       const plan = plans?.plans[index];
       const routeText = e.route_names.slice(0, 3).join(', ');

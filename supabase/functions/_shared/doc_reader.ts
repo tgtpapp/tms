@@ -89,16 +89,53 @@ const deadModels = new Set<string>();
 // bản Flash thường 19–30 giây hoặc báo quá tải 503; gemini-2.5-* đã bị Google khóa với khóa mới (404).
 // Nên luôn thử Flash-Lite trước; kết quả nghi ngờ (sai dạng số CCCD, biển số…) thì mới nhờ bản Flash đọc lại.
 const PREFERRED = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-flash-latest'];
-async function geminiFallbacks(p: Provider, fetchFn: FetchFn): Promise<string[]> {
+async function geminiFallbacks(p: Provider, fetchFn: FetchFn, approved: readonly string[] = []): Promise<string[]> {
   const found = await discoverGemini(p, fetchFn);
   const pref = found.length ? PREFERRED.filter((m) => found.includes(m) || /latest/.test(m)) : PREFERRED;
   const rest = found.filter((m) => !pref.includes(m)).sort((a, b) => Number(!/lite/.test(a)) - Number(!/lite/.test(b)));
-  return [...new Set([...pref, ...rest])].filter((m) => !deadModels.has(m));
+  const list = [...new Set([...pref, ...rest])].filter((m) => !deadModels.has(m));
+  // Chỉ chạy trên model miễn phí đã được Super Admin duyệt (registry rỗng = chưa duyệt gì ⇒ giữ hành vi cũ).
+  return approved.length ? list.filter((m) => approved.includes(m)) : list;
 }
-/** Danh sách model Gemini nên thử lần lượt (nhanh trước), có cả model trong cấu hình; dùng chung cho AI soạn văn bản. */
-export async function geminiModels(p: Provider, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<string[]> {
-  const list = await geminiFallbacks(p, fetchFn);
-  return [...new Set([...list, ...(p.model && p.model !== 'auto' ? [p.model] : [])])].filter((m) => !deadModels.has(m));
+/**
+ * Danh sách model Gemini nên thử lần lượt (nhanh trước), có cả model trong cấu hình; dùng chung cho AI soạn văn bản.
+ * `approved` = danh sách model miễn phí đã duyệt của nền tảng: khi có, KHÔNG tự khám phá model ngoài danh sách.
+ */
+export async function geminiModels(
+  p: Provider,
+  fetchFn: FetchFn = (u, i) => fetch(u, i),
+  approved: readonly string[] = [],
+): Promise<string[]> {
+  const list = await geminiFallbacks(p, fetchFn, approved);
+  const configured = p.model && p.model !== 'auto' && (!approved.length || approved.includes(p.model))
+    ? [p.model]
+    : [];
+  return [...new Set([...list, ...configured])].filter((m) => !deadModels.has(m));
+}
+/**
+ * Giới hạn bộ nhà cung cấp theo danh sách model miễn phí đã duyệt.
+ * - Danh sách rỗng (registry chưa cấu hình) ⇒ giữ nguyên.
+ * - Provider Gemini được tách thành từng model đã duyệt (không còn "auto" ⇒ không tự khám phá model trả phí).
+ * - Provider khác Gemini (openai/claude/…) giữ nguyên: registry hiện chỉ duyệt model Gemini.
+ */
+export function restrictProvidersToApproved(
+  providers: readonly Provider[],
+  approved: readonly string[],
+): Provider[] {
+  const allowed = [...new Set(approved.map((m) => m.trim()).filter(Boolean))];
+  if (!allowed.length) return [...providers];
+  const out: Provider[] = [];
+  for (const p of providers) {
+    if (p.type !== 'gemini') {
+      out.push(p);
+      continue;
+    }
+    const models = p.model && p.model !== 'auto' && allowed.includes(p.model)
+      ? [p.model, ...allowed.filter((m) => m !== p.model)]
+      : allowed;
+    for (const m of models) out.push({ ...p, model: m, name: `gemini:${m}` });
+  }
+  return out;
 }
 export const markDeadModel = (m: string) => deadModels.add(m);
 
@@ -267,7 +304,14 @@ export function normalize(def: DocTypeDef, raw: Record<string, unknown>): { fiel
 }
 
 export async function readDocument(opts: {
-  docType: string; files: InputFile[]; providers: Provider[]; timeoutMs: number; fetchFn?: FetchFn; def?: ReadDef;
+  docType: string;
+  files: InputFile[];
+  providers: Provider[];
+  timeoutMs: number;
+  fetchFn?: FetchFn;
+  def?: ReadDef;
+  /** Model Gemini miễn phí đã được Super Admin duyệt; rỗng = chưa cấu hình registry. */
+  approvedModels?: readonly string[];
 }): Promise<ReadResult> {
   const def = opts.def ?? docTypeOf(opts.docType);
   if (!def) throw new ReaderError(400, 'Loại giấy tờ không hợp lệ');
@@ -276,23 +320,32 @@ export async function readDocument(opts: {
   const candidates = opts.providers.filter((p) => !isPdf || (p.pdf ?? p.type !== 'openai'));
   if (candidates.length === 0) throw new ReaderError(422, 'Chưa có AI đọc được PDF, hãy chụp ảnh giấy tờ');
 
+  const approved = opts.approvedModels ?? [];
   const fetchFn = opts.fetchFn ?? ((u: string, i: RequestInit) => fetch(u, i));
   const attempts: Attempt[] = [];
   let best: { fields: Record<string, FieldValue>; issues: string[]; provider: string } | null = null;
 
-  // Hàng đợi: Gemini "auto" hoặc model bị khai tử (404) → thêm các model Flash Google còn cho dùng
+  // Hàng đợi: Gemini "auto" (hoặc model cấu hình không nằm trong danh sách đã duyệt) → các model miễn phí còn cho dùng
   const queue: Provider[] = [];
   for (const p of candidates) {
-    if (p.type === 'gemini' && p.model === 'auto') {   // nhanh trước (Flash-Lite)
-      const list = (await geminiModels(p, fetchFn)).slice(0, 6);
+    const expand = p.type === 'gemini' &&
+      (p.model === 'auto' || (approved.length > 0 && !approved.includes(p.model)));
+    if (expand) {   // nhanh trước (Flash-Lite)
+      const list = (await geminiModels(p, fetchFn, approved)).slice(0, 6);
       queue.push(...list.map((m) => ({ ...p, model: m, name: `gemini:${m}` })));
     } else queue.push({ ...p, name: p.name ?? `${p.type}:${p.model}` });
+  }
+  if (queue.length === 0) {
+    throw new ReaderError(
+      503,
+      'Chưa có model Gemini miễn phí nào được Super Admin duyệt cho AI đọc giấy tờ. Vui lòng nhập tay hoặc liên hệ quản trị nền tảng.',
+    );
   }
   const tried = new Set<string>();
   const t00 = Date.now();
   const addAlternatives = async (p: Provider, i: number) => {
     // Giống app cũ: tên chung "gemini-flash-latest" (Google tự trỏ tới bản Flash ổn định) rồi các bản tìm được, cuối cùng bản Lite
-    const more = (await geminiFallbacks(p, fetchFn)).filter((m) => !tried.has(`gemini|${m}|${p.base_url ?? ''}`) && !queue.slice(i + 1).some((q) => q.model === m)).slice(0, 4);
+    const more = (await geminiFallbacks(p, fetchFn, approved)).filter((m) => !tried.has(`gemini|${m}|${p.base_url ?? ''}`) && !queue.slice(i + 1).some((q) => q.model === m)).slice(0, 4);
     queue.splice(i + 1, 0, ...more.map((m) => ({ ...p, model: m, name: `gemini:${m}` })));
   };
   for (let i = 0; i < queue.length; i++) {

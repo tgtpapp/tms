@@ -8,7 +8,11 @@
 // - Dựng yêu cầu/đọc phản hồi/ánh xạ lỗi tách vào _shared/studio_logic.ts để `deno test` được (fetch giả).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import {
+  assertTenantModelApproved,
+  loadApprovedFreeModels,
+  resolveTenantGeminiSecret,
+} from '../_shared/tenant_ai.ts';
 import { imageMime, MAX_IMAGE_BYTES } from '../_shared/ai_image.ts';
 import { base64ToBytes, bytesToBase64, callGeminiImageWithFallback, exceededDbRateBrake, isGeminiImageModel, isStudioAspect, MAX_RESULT_BYTES, normalizeStudioPrompt, type RefImage, type RefImages, type StudioBrand, type StudioMode, StudioProviderExecutionError, type VariantResult } from '../_shared/studio_logic.ts';
 
@@ -557,6 +561,8 @@ Deno.serve(async (req) => {
         });
       },
     );
+    // Super Admin đã duyệt danh sách model ảnh miễn phí ⇒ model đang cấu hình phải nằm trong danh sách đó.
+    assertTenantModelApproved(model, approvedImageModels);
     const brand = await loadBrand(ctx);
 
     const results: SavedCreation[] = [];

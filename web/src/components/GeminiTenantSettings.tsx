@@ -3,6 +3,7 @@
 // - Sau khi lưu, khóa KHÔNG hiển thị lại trên trình duyệt (ô nhập luôn rỗng).
 // - Không dùng khóa dùng chung / khóa của nhà xe khác; giữ đúng model đã chọn (không tự đổi model).
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { verifyGeminiKey } from '../lib/aiChat';
@@ -78,7 +79,7 @@ export function GeminiTenantSettings({ canEdit, canView = canEdit, showLiveToggl
   }
 
   async function disconnect() {
-    if (!canEdit || !window.confirm('Ngắt kết nối Gemini của nhà xe này? Sau khi ngắt, Hỏi AI sẽ tạm ngừng cho đến khi nhà xe kết nối lại API Key riêng.')) return;
+    if (!canEdit || !await confirmInApp('Ngắt kết nối Gemini của nhà xe này? Sau khi ngắt, Hỏi AI sẽ tạm ngừng cho đến khi nhà xe kết nối lại API Key riêng.')) return;
     setBusy(true);
     const { error } = await supabase.rpc('tenant_gemini_connection', { p_action: 'disconnect', p_api_key: null, p_model: model });
     setBusy(false);

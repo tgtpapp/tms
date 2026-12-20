@@ -35,13 +35,19 @@ export class SessionStore {
 
   // Kiểm tra token: phải tồn tại, chưa hết hạn, và đúng origin đã được chấp thuận.
   verify(token: string | undefined, origin: string | undefined): void {
-    this.prune();
     if (!token) throw new AgentError(ERROR_CODES.AUTH_INVALID);
     const h = hashToken(token);
-    const rec = this.sessions.find((s) => constantTimeEqual(s.tokenHash, h));
-    if (!rec) throw new AgentError(ERROR_CODES.AUTH_INVALID);
+    // Không prune trước khi tìm token: nếu làm vậy, token vừa hết hạn sẽ bị phân loại
+    // thành AUTH_INVALID và giao diện không thể phân biệt phiên hết hạn với token bị thu hồi.
+    const index = this.sessions.findIndex((s) => constantTimeEqual(s.tokenHash, h));
+    if (index < 0) throw new AgentError(ERROR_CODES.AUTH_INVALID);
+    const rec = this.sessions[index]!;
     if (rec.origin !== origin) throw new AgentError(ERROR_CODES.ORIGIN_FORBIDDEN);
-    if (rec.expiresAt <= this.now()) throw new AgentError(ERROR_CODES.SESSION_EXPIRED);
+    if (rec.expiresAt <= this.now()) {
+      this.sessions.splice(index, 1);
+      throw new AgentError(ERROR_CODES.SESSION_EXPIRED);
+    }
+    this.prune();
   }
 
   revoke(token: string | undefined): void {

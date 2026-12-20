@@ -90,7 +90,7 @@ Biến môi trường (chế độ dòng lệnh `node dist/src/index.js`): `TMS_
 
 Trong sandbox Linux (đã chạy được): **56/56 test đạt**.
 - Đơn vị: bảo mật và token phiên, cổng chấp thuận, cấu hình, ngày, ánh xạ cột, snapshot, nhật ký, tìm Chromium đi kèm, agent (luồng đầy đủ, từ chối, cách ly tenant, khởi động lại khi trình duyệt đóng, hàng đợi, HTTP, PNA, cổng bị chiếm).
-- DOM (Chromium thật trên trang mô phỏng): chọn ngày/chuyển tháng, ngày sai, dữ liệu chậm, thiếu bảng, đổi cột, trùng chuyến, phiên hết hạn, phân trang, bộ lọc tuyến, ngày không có chuyến; bổ sung tình huống VeXeRe thay toàn bộ node `<table>` khi hai ngày có nội dung giống hệt nhau. **Đây là trang mô phỏng, không phải VeXeRe thật.**
+- DOM (Chromium thật trên trang mô phỏng): chọn ngày/chuyển tháng, ngày sai, dữ liệu chậm, thiếu bảng, đổi cột, trùng chuyến, phiên hết hạn cả khi URL còn là lịch lẫn khi chuyển sang `/dang-nhap`, phân trang, bộ lọc tuyến, ngày không có chuyến; bổ sung tình huống VeXeRe thay toàn bộ node `<table>` khi hai ngày có nội dung giống hệt nhau. **Đây là trang mô phỏng, không phải VeXeRe thật.**
 - Giao diện: đã chụp ảnh kiểm tra bố cục trên Chromium với API giả lập.
 - CI Windows: test (56/56) và đóng gói NSIS đều xanh trên windows-latest. Lần chạy đầu thất bại do lỗi thật trên Windows (đường dẫn `file://` trong script build), đã sửa.
 

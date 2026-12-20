@@ -264,9 +264,15 @@ Deno.serve(async (req) => {
       ...(result.usage ?? {}),
     };
 
+    // Provider name is emitted by runAiChat from the exact provider/model that succeeded.
+    // Keep the concrete model ID in the persisted task result so the UI never guesses from config.
+    const activeModel = result.provider.startsWith('gemini:')
+      ? result.provider.slice('gemini:'.length)
+      : secret.model;
     const resultPayload = {
       reply: result.reply + knowledgeSourceLines(sources),
       model: result.model,
+      active_model: activeModel,
       provider: result.provider,
       execution_mode: requiresApproval ? 'proposal_requires_human_review' : 'read_only_assistance',
       generated_at: new Date().toISOString(),

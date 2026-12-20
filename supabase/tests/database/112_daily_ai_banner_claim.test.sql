@@ -50,13 +50,14 @@ select is((select attempts from public.daily_ai_banner_sets where day = current_
 select isnt(current_setting('t112.token2'), current_setting('t112.token1'), 'Mỗi lượt có khóa riêng (không dùng lại token cũ)');
 
 -- ---------------------------------------------------------------- Chặn khi đã sẵn sàng
-update public.daily_ai_banner_sets set status = 'ready', lease_until = null where day = current_setting('t112.today')::date;
+update public.daily_ai_banner_sets set status = 'ready', ready_at = now(), lease_until = null
+ where day = current_setting('t112.today')::date;
 select is(public.svc_daily_ai_banner_claim(current_setting('t112.today')::date), null::uuid,
   'Bộ ảnh đã sẵn sàng thì không tạo lại');
 
 -- ---------------------------------------------------------------- Chặn khi hết 3 lượt
 update public.daily_ai_banner_sets
-   set status = 'failed', attempts = 3, lease_until = now() - interval '1 minute', retry_after = null
+   set status = 'failed', ready_at = null, attempts = 3, lease_until = now() - interval '1 minute', retry_after = null
  where day = current_setting('t112.today')::date;
 select is(public.svc_daily_ai_banner_claim(current_setting('t112.today')::date), null::uuid,
   'Đã thử 3 lần thì dừng (không đốt thêm quota)');

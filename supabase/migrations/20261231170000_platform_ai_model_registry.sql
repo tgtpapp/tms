@@ -1,7 +1,7 @@
 -- Platform-level AI model allowlist and pricing attestations.
 -- No tenant data or credentials are stored here. Only platform admins manage the registry;
 -- runtime workers receive only enabled models explicitly attested as free for a capability.
-create table public.platform_ai_models (
+create table if not exists public.platform_ai_models (
   id uuid primary key default gen_random_uuid(),
   provider text not null check (provider ~ '^[a-z][a-z0-9_-]{1,39}$'),
   model_id text not null check (model_id ~ '^[a-z0-9][a-z0-9._-]{0,99}$'),
@@ -25,9 +25,10 @@ create table public.platform_ai_models (
     or (not free_tier and free_source_url is null and free_verified_at is null and free_verified_by is null)
   )
 );
-create index platform_ai_models_runtime_idx
+create index if not exists platform_ai_models_runtime_idx
   on public.platform_ai_models (provider, capability, fallback_priority, model_id)
   where enabled and free_tier;
+drop trigger if exists platform_ai_models_touch on public.platform_ai_models;
 create trigger platform_ai_models_touch before update on public.platform_ai_models
   for each row execute function app.touch_updated_at();
 
@@ -35,7 +36,7 @@ alter table public.platform_ai_models enable row level security;
 revoke all on public.platform_ai_models from public, anon, authenticated;
 grant all on public.platform_ai_models to service_role;
 
-create function public.platform_ai_model_registry_list()
+create or replace function public.platform_ai_model_registry_list()
 returns setof public.platform_ai_models
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -49,7 +50,7 @@ $$;
 revoke all on function public.platform_ai_model_registry_list() from public, anon, authenticated;
 grant execute on function public.platform_ai_model_registry_list() to authenticated;
 
-create function public.platform_ai_model_registry_upsert(
+create or replace function public.platform_ai_model_registry_upsert(
   p_provider text,
   p_model_id text,
   p_capability text,
@@ -104,7 +105,7 @@ revoke all on function public.platform_ai_model_registry_upsert(text, text, text
 grant execute on function public.platform_ai_model_registry_upsert(text, text, text, boolean, boolean, integer, text) to authenticated;
 
 -- Service-only runtime query. It returns a model list only; no secret, tenant ID, or billing data.
-create function public.svc_platform_ai_approved_models(p_provider text, p_capability text)
+create or replace function public.svc_platform_ai_approved_models(p_provider text, p_capability text)
 returns text[]
 language sql stable security definer set search_path = ''
 as $$

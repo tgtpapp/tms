@@ -4,7 +4,7 @@
 -- → backup & dry run → di dời → kiểm thử → cutover → rollback.
 -- =====================================================================
 
-create table app.migration_jobs (
+create table if not exists app.migration_jobs (
   id             uuid primary key default gen_random_uuid(),
   scope          text not null check (scope in ('frontend', 'frontend_backend', 'database', 'storage', 'authentication', 'tenants', 'platform')),
   source_ref     text,                                                   -- nguồn (server/provider hiện tại)
@@ -19,7 +19,7 @@ create table app.migration_jobs (
 );
 
 -- Các bước trong quy trình 8 bước của một job
-create table app.migration_steps (
+create table if not exists app.migration_steps (
   id             bigint generated always as identity primary key,
   job_id         uuid not null references app.migration_jobs (id) on delete cascade,
   step_number    integer not null check (step_number between 1 and 8),
@@ -33,7 +33,7 @@ create table app.migration_steps (
 );
 
 -- Phạm vi tenant được chọn cho job di dời (nếu scope = 'tenants')
-create table app.migration_job_tenants (
+create table if not exists app.migration_job_tenants (
   id        uuid primary key default gen_random_uuid(),
   job_id    uuid not null references app.migration_jobs (id) on delete cascade,
   tenant_id uuid not null references public.tenants (id) on delete cascade,
@@ -42,7 +42,7 @@ create table app.migration_job_tenants (
 );
 
 -- Tài sản cần di dời (database, storage, domain, …)
-create table app.migration_job_assets (
+create table if not exists app.migration_job_assets (
   id          uuid primary key default gen_random_uuid(),
   job_id      uuid not null references app.migration_jobs (id) on delete cascade,
   asset_type  text not null check (asset_type in ('database', 'storage', 'domain', 'tls', 'auth', 'edge_function', 'worker', 'cron', 'webhook', 'frontend_build')),
@@ -59,12 +59,16 @@ alter table app.migration_job_assets enable row level security;
 revoke all on app.migration_jobs, app.migration_steps, app.migration_job_tenants, app.migration_job_assets from anon, authenticated;
 
 -- Super Admin xem toàn bộ job migration
+drop policy if exists migration_jobs_select on app.migration_jobs;
 create policy migration_jobs_select on app.migration_jobs for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists migration_steps_select on app.migration_steps;
 create policy migration_steps_select on app.migration_steps for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists migration_job_tenants_select on app.migration_job_tenants;
 create policy migration_job_tenants_select on app.migration_job_tenants for select to authenticated
   using (app.is_platform_admin());
+drop policy if exists migration_job_assets_select on app.migration_job_assets;
 create policy migration_job_assets_select on app.migration_job_assets for select to authenticated
   using (app.is_platform_admin());
 
@@ -72,7 +76,7 @@ create policy migration_job_assets_select on app.migration_job_assets for select
 grant select, insert, update on app.migration_jobs, app.migration_steps, app.migration_job_tenants, app.migration_job_assets to service_role;
 
 -- Hàm RPC: tạo job di dời mới (chỉ Super Admin)
-create function app.migration_create_job(
+create or replace function app.migration_create_job(
   p_scope text,
   p_source_ref text default null,
   p_dest_ref text default null,
@@ -110,7 +114,7 @@ revoke execute on function app.migration_create_job(text, text, text, jsonb) fro
 grant execute on function app.migration_create_job(text, text, text, jsonb) to authenticated;
 
 -- Cập nhật trạng thái bước (chỉ service_role qua Edge Function)
-create function app.migration_update_step(
+create or replace function app.migration_update_step(
   p_job_id uuid,
   p_step_number integer,
   p_status text,
@@ -134,7 +138,7 @@ revoke execute on function app.migration_update_step(uuid, integer, text, jsonb,
 grant execute on function app.migration_update_step(uuid, integer, text, jsonb, text) to service_role;
 
 -- Hàm RPC: liệt kê các job migration (chỉ Super Admin)
-create function app.migration_list_jobs()
+create or replace function app.migration_list_jobs()
 returns table (
   id uuid, scope text, source_ref text, dest_ref text, status text,
   error_message text, created_by uuid, created_at timestamptz,

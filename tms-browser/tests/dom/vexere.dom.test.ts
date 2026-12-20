@@ -37,6 +37,7 @@ interface MockOpts {
   deferRefreshMs?: number;
   loginForm?: boolean;
   replaceTableOnRefresh?: boolean;
+  hiddenRow?: boolean;
 }
 
 const ROWS_1219 = [
@@ -49,7 +50,7 @@ function mockHtml(o: MockOpts): string {
   const headers = o.headers ?? DEFAULT_HEADERS;
   const script = `
 const DATA = ${JSON.stringify(o.rows ?? { '2026-12-18': [], '2026-12-19': ROWS_1219 })};
-const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh, routeFilterDelayMs: o.routeFilterDelayMs ?? 0 })};
+const OPTS = ${JSON.stringify({ loadDelayMs: o.loadDelayMs ?? 0, wrongEcho: !!o.wrongEcho, emptyWithoutMarker: !!o.emptyWithoutMarker, deferRefreshMs: o.deferRefreshMs ?? 0, replaceTableOnRefresh: !!o.replaceTableOnRefresh, routeFilterDelayMs: o.routeFilterDelayMs ?? 0, hiddenRow: !!o.hiddenRow })};
 let activeDate = '2026-12-18';
 const pick = document.getElementById('pick');
 const cal = document.getElementById('cal');
@@ -109,6 +110,14 @@ function renderRows(value) {
     const tr = document.createElement('tr');
     for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
     rowsEl.appendChild(tr);
+  }
+  if (OPTS.hiddenRow) {
+    const hidden = document.createElement('tr');
+    hidden.style.display = 'none';
+    for (const value of ['VX-HIDDEN', 'Tuyến ẩn', '00:01', '', '', 'Ẩn']) {
+      const td = document.createElement('td'); td.textContent = value; hidden.appendChild(td);
+    }
+    rowsEl.appendChild(hidden);
   }
   if (data.length === 0 && !OPTS.emptyWithoutMarker) {
     const tr = document.createElement('tr');
@@ -233,6 +242,18 @@ test('chọn đúng ngày 19/12/2026, xác minh và đọc đủ chuyến', { sk
     assert.equal(snapshot.allRoutes, true);
     assert.equal(snapshot.source.path, '/bus-management-ver2');
     assert.ok(!snapshot.source.host.includes('?'));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('bỏ qua dòng chuyến bị ẩn trong DOM, không nhập vào snapshot', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { hiddenRow: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.trips.length, 3);
+    assert.equal(snapshot.trips.some((trip) => trip.tripCode === 'VX-HIDDEN'), false);
   } finally {
     await ctx.close();
   }

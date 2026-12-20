@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAudioRate, resamplePcm16, DEFAULT_PLAY_RATE } from '../../src/lib/liveAudio.ts';
 import { pickViVoice } from '../../src/lib/voice.ts';
-import { buildLiveSetup, normalizeLiveVoice, LIVE_VOICE_DEFAULT } from '../../../supabase/functions/_shared/ai_live.ts';
+import { buildLiveSetup, buildLiveSpeechConfig, liveSetupProblems, normalizeLiveVoice, LIVE_VOICE_DEFAULT } from '../../../supabase/functions/_shared/ai_live.ts';
 
 // ---------- (1) Tỷ lệ lấy mẫu của đường phát ----------
 
@@ -66,6 +66,67 @@ test('buildLiveSetup: giọng khóa đúng MỘT trường oneof (prebuiltVoiceC
   assert.deepEqual(gc.speechConfig.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Aoede' } },
     'VoiceConfig là oneof: đặt cả voice cạnh prebuiltVoiceConfig làm auth_tokens từ chối');
   assert.equal('voice' in gc.speechConfig.voiceConfig, false);
+});
+
+// ---------- (2b) Chốt chặn cấu trúc: oneof voice_config chỉ một trường, một chuẩn đặt tên ----------
+
+const TOOL_WITH_SNAKE_ARGS = {
+  name: 'search_trips',
+  description: 'Tìm chuyến theo ngày / tuyến',
+  parameters: {
+    type: 'object' as const,
+    properties: { route_name: { type: 'string', description: 'Tên tuyến' }, date: { type: 'string', description: 'Ngày' } },
+    required: ['route_name'],
+  },
+};
+
+test('buildLiveSpeechConfig: VoiceConfig có đúng MỘT trường oneof, giọng rác về mặc định', () => {
+  const sc = buildLiveSpeechConfig('Kore');
+  assert.deepEqual(Object.keys(sc.voiceConfig), ['prebuiltVoiceConfig']);
+  assert.deepEqual(sc.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Kore' } });
+  assert.deepEqual(buildLiveSpeechConfig('giọng lạ').voiceConfig, { prebuiltVoiceConfig: { voiceName: LIVE_VOICE_DEFAULT } });
+  assert.deepEqual(buildLiveSpeechConfig(null).voiceConfig, { prebuiltVoiceConfig: { voiceName: LIVE_VOICE_DEFAULT } });
+});
+
+test('buildLiveSetup: không lỗi cấu trúc; tên tham số snake_case trong properties không bị coi là trường API', () => {
+  const setup = buildLiveSetup({
+    model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [TOOL_WITH_SNAKE_ARGS],
+  });
+  assert.deepEqual(liveSetupProblems(setup), [], 'payload gửi auth_tokens phải sạch: oneof một trường, toàn camelCase');
+});
+
+test('liveSetupProblems: bắt đúng lỗi "Cannot set voice" và lỗi trộn snake_case', () => {
+  // (a) đúng lỗi production: thêm `voice` cạnh prebuiltVoiceConfig
+  const withVoice = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: { speechConfig: { voiceConfig: Record<string, unknown> } };
+  };
+  withVoice.generationConfig.speechConfig.voiceConfig.voice = 'Aoede';
+  assert.ok(liveSetupProblems(withVoice).some((p) => p.includes('oneof')),
+    'phải phát hiện voice_config đặt hai trường oneof');
+
+  // (b) trùng lặp giữa camelCase và snake_case của cùng một object
+  const mixed = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: Record<string, unknown>;
+  };
+  mixed.generationConfig.speech_config = mixed.generationConfig.speechConfig;
+  assert.ok(liveSetupProblems(mixed).some((p) => p.includes('snake_case')),
+    'phải phát hiện khóa snake_case lẫn trong payload REST');
+
+  // (c) chỉ snake_case cũng không được: payload thống nhất một chuẩn
+  const snakeOnly = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: Record<string, unknown>;
+  };
+  snakeOnly.generationConfig.speechConfig = { voiceConfig: { prebuilt_voice_config: { voice_name: 'Aoede' } } };
+  assert.ok(liveSetupProblems(snakeOnly).length > 0);
+});
+
+test('nguồn ai_live.ts: voiceConfig chỉ được dựng ở đúng một chỗ', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('../supabase/functions/_shared/ai_live.ts', 'utf8');
+  assert.equal((src.match(/return \{ voiceConfig: \{ prebuiltVoiceConfig:/g) ?? []).length, 1,
+    'chỉ buildLiveSpeechConfig được dựng voiceConfig — thêm chỗ thứ hai là nguy cơ tái diễn lỗi oneof');
+  assert.equal((src.match(/speechConfig\s*:/g) ?? []).length, 1, 'speechConfig chỉ được gán trong buildLiveSetup');
+  assert.ok(src.includes('speechConfig: buildLiveSpeechConfig(input.voice)'));
 });
 
 test('normalizeLiveVoice: giá trị rác không được lọt vào speechConfig', () => {

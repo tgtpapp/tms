@@ -37,6 +37,22 @@
 - **Bài học tái sử dụng:** trước khi thêm "đường tương thích" cho một trường API, kiểm tra proto: các trường trong `oneof` không được đặt cùng nhau, dù cùng giá trị.
 - **Phòng ngừa cho lần sau:** test cấu trúc setup phải khẳng định đúng số trường trong mỗi oneof; đọc thông báo lỗi `(oneof)` như dấu hiệu gửi thừa trường.
 - **Liên kết bằng chứng:** ảnh chụp màn hình lỗi do người dùng gửi (Screenshot_20261220_150049_Chrome.jpg).
+- **Cập nhật 2026-12-20 (xem EM-005):** lỗi vẫn hiện trên Production vì bản Edge Function đã sửa CHƯA được deploy; đồng thời đã thêm bộ soi cấu trúc + chốt chặn trong mã.
+
+---
+
+## EM-005 — Sửa trong mã nhưng lỗi oneof vẫn còn: job deploy Supabase đỏ ở bước migration
+
+- **ID / Ngày:** EM-005 / 2026-12-20.
+- **Nhiệm vụ / phạm vi:** Trợ lý AI giọng nói (panel "Hỏi AI" → phiên Gemini Live) — `supabase/functions/_shared/ai_live.ts` và `supabase/functions/gemini-live-token/index.ts`.
+- **Triệu chứng và bằng chứng:** Người dùng vẫn thấy "Gemini từ chối mở phiên: Invalid value at 'auth_token.bidi_generate_content_setup.generation_config.speech_config.voice_config' (oneof), oneof field 'voice_config' is already set. Cannot set 'voice'". Trong khi đó mã nguồn tại `main` (commit 26083f46) đã chỉ gửi `prebuiltVoiceConfig.voiceName`. **Đã xác nhận từ API GitHub Actions:** lần chạy [50609211235](https://github.com/tgtpapp/tms/actions/runs/50609211235) (merge PR #426) — job "Đưa database + Edge Function lên Supabase (bản chạy thật)" (job 156163632536) **failure ở bước 8 "Đưa migration mới lên (chỉ thêm, không xóa dữ liệu)"**, nên bước 15 "Đưa Edge Function lên" (có `supabase functions deploy gemini-live-token`) bị **skipped**. Production vẫn chạy bản hàm cũ có `voice` cạnh `prebuiltVoiceConfig` → đúng thông báo oneof.
+- **Nguyên nhân gốc:** Hai nguyên nhân xếp tầng. (1) **Đã xác nhận:** lỗi oneof là do bản hàm cũ còn chạy trên Production, không phải do mã hiện tại. (2) **Chưa xác nhận:** nội dung lỗi của `supabase db push --include-all --yes` — không tải được log job (`results-receiver.actions.githubusercontent.com` không truy cập được từ môi trường agent); chỉ suy ra từ trạng thái step.
+- **Giải pháp đã thử:** Gom về MỘT đường dựng giọng `buildLiveSpeechConfig()` (chỉ `voiceConfig.prebuiltVoiceConfig.voiceName`, tên giọng lọc qua `normalizeLiveVoice`); thêm `liveSetupProblems()` soi toàn bộ setup trước khi gửi Google — bắt (a) `voice_config` đặt nhiều hơn một trường oneof, kể cả bản snake_case `prebuilt_voice_config`, (b) mọi khóa snake_case lẫn trong payload REST, bỏ qua tên tham số nghiệp vụ trong `parameters.properties`; Edge Function ghi `console.error` khi phát hiện lỗi cấu trúc. Thêm kiểm thử Node (`web/tests/unit/liveAudio.test.ts`) và Deno (`supabase/tests/unit/ai_live_setup.test.ts`), gồm test khẳng định lỗi oneof bị bắt.
+- **Kết quả:** Trong repo: `npm run test:unit` 339/339 PASS, `npm run typecheck` PASS; payload dựng ra chỉ có `{"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Aoede"}}}`. **Chưa kiểm chứng:** bản deploy mới trên Production và phiên Live thật — còn phụ thuộc job deploy Supabase (đang đỏ ở bước migration).
+- **Known-good baseline / rollback:** revert các thay đổi `ai_live.ts` / `gemini-live-token` của mục này để về đúng trạng thái EM-003 (vẫn là payload hợp lệ một oneof).
+- **Bài học tái dụng:** "sửa xong trong mã" ≠ "hết lỗi trên Production" — phải kiểm tra job deploy của lần chạy CI gần nhất, và đọc kỹ step nào bị **skipped** sau một step đỏ. Đừng sửa lại payload khi payload đã đúng.
+- **Phòng ngừa cho lần sau:** (a) test cấu trúc payload phải soi cả oneof lẫn chuẩn đặt tên; (b) khi người dùng báo lỗi lặp lại, đối chiếu phiên bản đang chạy trên Production trước khi sửa mã; (c) sửa nguyên nhân job migration đỏ để Edge Function thực sự được deploy.
+- **Liên kết bằng chứng:** [CI run 50609211235](https://github.com/tgtpapp/tms/actions/runs/50609211235), job `156163632536`, PR #426 (merge 26083f46).
 
 ---
 

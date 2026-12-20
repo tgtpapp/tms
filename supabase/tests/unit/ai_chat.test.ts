@@ -2,7 +2,7 @@
 // chỉ Gemini, ghép khóa từ env riêng + AI_PROVIDERS, chế độ messenger soạn nháp từ dữ liệu thật,
 // báo lỗi rõ khi thiếu khóa / 429 / 401 / quá giờ, không lộ khóa.
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
-import { availableModels, buildMessengerSystemPrompt, cleanMessengerDraft, resolveChatProviders, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../../functions/_shared/ai_chat.ts';
+import { AiProviderExecutionError, availableModels, buildMessengerSystemPrompt, cleanMessengerDraft, resolveChatProviders, runAiChat, validateChatBody, verifyGeminiKey, type ChatEnv } from '../../functions/_shared/ai_chat.ts';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
 
 const ENV: ChatEnv = {
@@ -359,9 +359,9 @@ Deno.test('Tenant fallback: không gọi model ngoài allowlist dù được tru
   assertEquals(calls, 1);
 });
 
-Deno.test('Tenant fallback: lỗi khóa 401 không thử model khác', async () => {
+Deno.test('Tenant fallback: lỗi khóa 401 không thử model khác và ghi telemetry an toàn', async () => {
   let calls = 0;
-  await assertRejects(
+  const error = await assertRejects(
     () => runAiChat(
       { model: 'gemini', message: 'Khóa sai không được retry model' },
       {
@@ -377,7 +377,12 @@ Deno.test('Tenant fallback: lỗi khóa 401 không thử model khác', async () 
         return Promise.resolve(new Response('{"error":{"message":"invalid key"}}', { status: 401 }));
       },
     ),
-    ReaderError,
+    AiProviderExecutionError,
   );
   assertEquals(calls, 1);
+  assertEquals(error.telemetry.configuredModel, 'gemini-3.8-flash');
+  assertEquals(error.telemetry.fallbackAttempts, 0);
+  assertEquals(error.telemetry.fallbackReason, 'non_retryable_provider_error_401');
+  assertEquals(error.telemetry.attemptedModels, ['gemini-3.8-flash']);
+  assertEquals(error.message.includes('AIzaTenantOnlyKey000000'), false);
 });

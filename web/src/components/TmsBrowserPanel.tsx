@@ -63,7 +63,7 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
       throw e;
     }
     setLink('ready');
-    setNotice('Đã kết nối. Phiên có hiệu lực 15 phút, tự gia hạn khi bấm lại "Kết nối".');
+    setNotice('Đã kết nối. Phiên có hiệu lực 15 phút; khi hết hạn, TMS sẽ yêu cầu kết nối lại.');
   });
 
   const disconnect = () => run(async () => {

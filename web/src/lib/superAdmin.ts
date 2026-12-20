@@ -143,4 +143,38 @@ export async function createTenantOwner({
   });
 }
 
+/** Danh sách tài khoản Super Admin (chỉ Super Admin). */
+export interface PlatformAdminRow {
+  user_id: string;
+  email: string;
+  created_at: string;
+}
+
+export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
+  return rpc<PlatformAdminRow[]>('platform_admins_list');
+}
+
+/** Nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */
+export interface PlatformAuditRow {
+  id: number;
+  tenant_id: string | null;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  detail: { old?: unknown; new?: unknown } | null;
+  created_at: string;
+}
+
+export async function listPlatformAuditLogs({
+  limit = 200,
+  offset = 0,
+}: { limit?: number; offset?: number } = {}): Promise<PlatformAuditRow[]> {
+  return rpc<PlatformAuditRow[]>('platform_audit_logs_list', {
+    p_limit: limit,
+    p_offset: offset,
+  });
+}
+
 export { errMsg };

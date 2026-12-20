@@ -7,6 +7,7 @@ import { MIN_PASSWORD, PHONE_RE, weakPassword } from '../lib/login';
 import { rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { createTenantOwner, errMsg, type TenantRow } from '../lib/superAdmin';
+import { Modal } from '../components/Modal';
 
 function badge(status: string) {
   const map: Record<string, string> = {
@@ -25,6 +26,8 @@ export function SuperAdminTenants() {
   const [openCreate, setOpenCreate] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState<string | null>(null);
   const [ownerForm, setOwnerForm] = useState({ name: '', phone: '', password: '' });
+  const [statusReason, setStatusReason] = useState('');
+  const [pendingStatus, setPendingStatus] = useState<{ tenant: TenantRow; nextStatus: TenantRow['status'] } | null>(null);
 
   const load = useCallback(async () => {
     try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
@@ -59,10 +62,24 @@ export function SuperAdminTenants() {
 
   async function toggleStatus(t: TenantRow) {
     const next = t.status === 'active' ? 'suspended' : 'active';
+    setPendingStatus({ tenant: t, nextStatus: next });
+    setStatusReason('');
+  }
+
+  async function confirmStatusChange() {
+    if (!pendingStatus) return;
+    if (statusReason.trim() === '') return toast('error', 'Bắt buộc nhập lý do khi thay đổi trạng thái nhà xe');
+    const { tenant, nextStatus } = pendingStatus;
     setBusy(true);
     try {
-      await rpc<void>('set_tenant_status', { p_tenant_id: t.id, p_status: next });
-      toast('ok', `Đã ${next === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe ${t.name}`);
+      await rpc<void>('set_tenant_status', {
+        p_tenant_id: tenant.id,
+        p_status: nextStatus,
+        p_reason: statusReason.trim(),
+      });
+      toast('ok', `Đã ${nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe ${tenant.name}`);
+      setPendingStatus(null);
+      setStatusReason('');
       await load();
     } catch (e) {
       toast('error', errMsg(e));
@@ -176,6 +193,36 @@ export function SuperAdminTenants() {
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo Chủ nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOwnerOpen(null)}>Hủy</button>
         </form>
+      )}
+      {pendingStatus && (
+        <Modal
+          title={`Xác nhận ${pendingStatus.nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe`}
+          onClose={() => { setPendingStatus(null); setStatusReason(''); }}
+        >
+          <div className="form">
+            <p>
+              Bạn đang <b>{pendingStatus.nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'}</b> nhà xe <b>{pendingStatus.tenant.name}</b> ({pendingStatus.tenant.code}).
+            </p>
+            <label>
+              Lý do thay đổi trạng thái (bắt buộc)
+              <textarea
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                rows={3}
+                required
+              />
+            </label>
+            <p className="muted small">Lý do sẽ được ghi vào nhật ký kiểm toán cấp nền tảng.</p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button className="btn primary" disabled={busy || statusReason.trim() === ''} onClick={confirmStatusChange}>
+                {busy ? 'Đang xử lý…' : 'Xác nhận'}
+              </button>
+              <button className="btn" type="button" onClick={() => { setPendingStatus(null); setStatusReason(''); }}>
+                Hủy
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </section>
   );

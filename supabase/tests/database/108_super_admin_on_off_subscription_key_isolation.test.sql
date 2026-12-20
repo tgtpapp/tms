@@ -95,6 +95,7 @@ select lives_ok(
   'Super Admin có thể thiết lập API Key nền tảng (tenant_id = NULL)'
 );
 
+reset role;
 select ok(
   exists (
     select 1 from app.provider_credentials
@@ -218,6 +219,7 @@ select lives_ok(
   'Super Admin có thể thu hồi API Key nền tảng'
 );
 
+reset role;
 select ok(
   not exists (
     select 1 from app.provider_credentials
@@ -273,12 +275,9 @@ select ok(
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select is(
-  (select count(*)::int from app.provider_credentials
-   where provider_id = '00000000-0000-0000-0000-000000000004'
-     and tenant_id = (select v from t.ids where k = 'B')),
-  0,
-  'RLS ngăn Tenant A đọc trực tiếp secret của tenant B từ bảng'
+select ok(
+  not has_table_privilege('authenticated', 'app.provider_credentials', 'SELECT'),
+  'Authenticated không có quyền SELECT trực tiếp bảng Vault (bị chặn ở ACL)'
 );
 
 -- ---------------------------------------------------------------------

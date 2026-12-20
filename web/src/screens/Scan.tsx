@@ -60,13 +60,6 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
   const [bgRunning, setBgRunning] = useState(0);            // số lượt lưu hồ sơ đang chạy nền
   const [bgFailed, setBgFailed] = useState<SaveJob[]>([]);  // lượt lưu lỗi, giữ lại để thử lại
   const bgChain = useRef<Promise<void>>(Promise.resolve()), jobSeq = useRef(0);   // các lượt lưu chạy lần lượt
-  // đang lưu ngầm hoặc còn lượt lỗi thì hỏi trước khi đóng trang, tránh mất trang đã scan
-  useEffect(() => {
-    if (bgRunning === 0 && bgFailed.length === 0) return;
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', h);
-    return () => window.removeEventListener('beforeunload', h);
-  }, [bgRunning, bgFailed.length]);
   const n = P.current.length, pg = P.current[cur];
 
   const save = useCallback(() => { void persist(P.current); }, []);
@@ -297,6 +290,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
         {busy ? <p className="upload">{busy}</p> : <p className="small muted">{n ? `${n} trang · bấm ảnh nhỏ để chỉnh từng trang` : 'Chụp hoặc chọn một hay nhiều ảnh. Mỗi ảnh là 1 trang.'}</p>}
         {pending > 0 && <p className="small" style={{ color: '#0f766e' }}>⏳ Đang nhận khung {pending} trang…</p>}
         {bgRunning > 0 && <p className="small" style={{ color: '#0f766e' }}>💾 Đang lưu {bgRunning} lượt vào hồ sơ ở nền, không cần chờ</p>}
+        {(bgRunning > 0 || bgFailed.length > 0) && <p className="small muted" role="status">Giữ tab TMS mở đến khi các lượt lưu hoàn tất. Nếu lượt lưu lỗi, dùng nút “Thử lại”.</p>}
         {bgFailed.map((j) => (
           <p key={j.id} className="small" style={{ color: '#b91c1c' }}>⚠ Chưa lưu được “{j.name}” ({j.n} trang). <button type="button" className="btn small" onClick={() => retrySave(j)}>Thử lại</button>{' '}<button type="button" className="btn small link danger-text" onClick={() => setBgFailed((l) => l.filter((x) => x.id !== j.id))}>Bỏ</button></p>
         ))}

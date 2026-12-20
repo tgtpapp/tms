@@ -300,13 +300,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(discardKb).toBeHidden();
   await kbV2.getByRole('button', { name: 'Sửa nội dung' }).click();
   await expect(editKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('Quy trình xếp xe E2E phiên bản 2 (nháp local)');
-  page.once('dialog', (dialog) => void dialog.accept());
   await editKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(editKb).toBeHidden();
   await page.getByRole('button', { name: '＋ Thêm tài liệu' }).click();
   await expect(discardKb.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_DISCARD_KB: nháp kiểm tra');
-  page.once('dialog', (dialog) => void dialog.accept());
   await discardKb.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(discardKb).toBeHidden();
   await page.reload();
   await mo(page, 'AI Command Center');
@@ -2790,7 +2790,7 @@ test('@ai-desktop AI Command Center: Collaboration, Knowledge, Operations, Intel
   await mo(page, 'AI Command Center');
   await page.getByRole('tab', { name: 'Kho tri thức', exact: true }).click();
   await expect(tenantDraft.getByLabel('Tiêu đề', { exact: true })).toHaveValue('E2E_TENANT_DRAFT: chỉ chủ nhà xe A');
-  page.once('dialog', (dialog) => void dialog.accept());
   await tenantDraft.getByRole('button', { name: 'Bỏ nháp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(tenantDraft).toBeHidden();
 });

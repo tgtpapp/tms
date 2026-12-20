@@ -94,3 +94,5 @@ jobs:
         run: npm run typecheck
       - name: Test unit TMS Web và TMS Browser client
         run: npm run test:unit
+      - name: Build TMS Web và xác minh CSP Local Agent
+        run: npx vite build

@@ -185,15 +185,41 @@ export class VexereAdapter {
 
   async ensureAllRoutes(page: Page): Promise<boolean> {
     const filter = page.getByRole('combobox', { name: /tuyến/i }).first();
-    if ((await filter.count()) === 0) return true; // trang không có bộ lọc tuyến
-    const text = (await filter.innerText().catch(() => '')) + (await filter.inputValue().catch(() => ''));
-    if (ALL_ROUTES_OPTION.test(text)) return true;
+    if ((await filter.count()) === 0) return false;
+
+    const selectedText = async (): Promise<string> => filter.evaluate((element) => {
+      if (element instanceof HTMLSelectElement) {
+        return Array.from(element.selectedOptions).map((option) => option.textContent ?? '').join(' ');
+      }
+      const inputValue = 'value' in element ? String((element as HTMLInputElement).value ?? '') : '';
+      return [element.textContent ?? '', inputValue, element.getAttribute('aria-valuetext') ?? ''].join(' ');
+    }).catch(() => '');
+
+    if (ALL_ROUTES_OPTION.test(await selectedText())) return true;
+
+    const isNativeSelect = await filter.evaluate((element) => element instanceof HTMLSelectElement).catch(() => false);
+    if (isNativeSelect) {
+      const options = filter.locator('option');
+      const count = await options.count();
+      for (let i = 0; i < count; i++) {
+        const option = options.nth(i);
+        const label = (await option.innerText().catch(() => '')).trim();
+        if (!ALL_ROUTES_OPTION.test(label)) continue;
+        const value = await option.getAttribute('value');
+        if (value !== null) await filter.selectOption(value);
+        else await filter.selectOption({ label });
+        await page.waitForTimeout(200);
+        return ALL_ROUTES_OPTION.test(await selectedText());
+      }
+      return false;
+    }
+
     await filter.click();
     const option = page.getByRole('option', { name: ALL_ROUTES_OPTION }).first();
     if ((await option.count()) === 0) return false;
     await option.click();
     await page.waitForTimeout(200);
-    return true;
+    return ALL_ROUTES_OPTION.test(await selectedText());
   }
 
   // Chờ bảng ổn định: không còn loading, và số dòng không đổi trong 2 lần kiểm tra liên tiếp.

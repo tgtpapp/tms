@@ -256,7 +256,7 @@ export class VexereAdapter {
       if (!(await table.isVisible().catch(() => false))) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
       const rowTexts = await table.locator('tbody tr').allInnerTexts();
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
-      if (!loading && tableVisible && signature === previousSignature) {
+      if (!loading && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;
       } else {

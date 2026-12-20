@@ -135,7 +135,44 @@ Deno.serve(async (req) => {
     const env: ChatEnv = tenantEnv ?? { tenantKeyOnly: true };
 
     if (body && body.action === 'status') {
-      return json(200, { available: availableModels(env), enabled: permissionCodes.includes('ai.use'), tenantKey: !!tenantEnv });
+      let runtime: Record<string, unknown> | null = null;
+      let runtimeUpdatedAt: string | null = null;
+      if (tenantEnv && SERVICE_KEY) {
+        try {
+          const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data: latest } = await svc.from('ai_activity_log')
+            .select('message,created_at')
+            .eq('tenant_id', tenantId)
+            .like('message', 'AI_RUNTIME_OK %')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (latest && typeof latest.message === 'string') {
+            try {
+              const parsed = JSON.parse(
+                latest.message.slice('AI_RUNTIME_OK '.length),
+              ) as Record<string, unknown>;
+              if (typeof parsed.model === 'string' && typeof parsed.provider === 'string') {
+                runtime = parsed;
+              }
+              runtimeUpdatedAt = typeof latest.created_at === 'string' ? latest.created_at : null;
+            } catch {
+              // Old or malformed event: report no runtime value.
+            }
+          }
+        } catch {
+          // Status must still show tenant connection if telemetry is temporarily unavailable.
+        }
+      }
+      return json(200, {
+        available: availableModels(env),
+        enabled: permissionCodes.includes('ai.use'),
+        tenantKey: !!tenantEnv,
+        runtime,
+        runtimeUpdatedAt,
+      });
     }
     if (!tenantEnv) throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.');
 

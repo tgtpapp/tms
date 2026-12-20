@@ -67,6 +67,11 @@ select ok(
   app.is_platform_admin(),
   'Super Admin (sa) được nhận diện bởi app.is_platform_admin()'
 );
+select is(
+  (select owner_pending from public.platform_tenants() where code = 'nha-xe-a'),
+  true,
+  'Nhà xe A hiển thị trạng thái chờ xác minh trước khi claim'
+);
 
 -- ---------------------------------------------------------------------
 -- 1. Người thường (ta) KHÔNG phải Super Admin
@@ -385,6 +390,19 @@ select ok(
       and r.code = 'owner'
   ),
   'Quyền owner được gán đúng tenant sau xác minh'
+);
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+select is(
+  (select owner_pending from public.platform_tenants() where code = 'nha-xe-a'),
+  false,
+  'Nhà xe A không còn trạng thái chờ sau khi claim thành công'
+);
+select is(
+  (select has_owner from public.platform_tenants() where code = 'nha-xe-a'),
+  true,
+  'Danh sách nhà xe phản ánh Chủ nhà xe sau khi claim'
 );
 
 -- ---------------------------------------------------------------------

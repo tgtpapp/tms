@@ -1,5 +1,8 @@
 # TMS AI – Phase 02.5: AI Command Center (giao diện điều hành)
 
+Lưu ý triển khai hiện hành: hướng dẫn Preview trong tài liệu này thuộc quy trình nghiệm thu Phase 02.5 trước đây. Không bắt buộc tạo Preview/PR cho sửa đổi mới; tuân theo luồng trực tiếp `main` tại `CLAUDE.md` mục 10.
+
+
 Giao diện: `web/src/screens/AICommandCenter.tsx` + `AICommandCenter.css`
 Lớp dữ liệu: `web/src/lib/aiWorkforce.ts` (gọi mạng) + `web/src/lib/aiWorkforceLogic.ts` (thuần, test bằng Node)
 

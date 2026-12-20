@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getReadyCollaborationTasks, getNextCollaborationWave, validCollaborationDraft } from '../../src/lib/aiCollaborationLogic.ts';
+import { getReadyCollaborationTasks, getNextCollaborationWave, initialCollaborationTasks, validCollaborationDraft } from '../../src/lib/aiCollaborationLogic.ts';
 
 const tasks = [
   { key: 'research', status: 'succeeded', depends_on: [] },
@@ -58,4 +58,16 @@ test('nháp Collaboration chỉ khôi phục DAG hợp lệ và không nhận de
   assert.equal(validCollaborationDraft({ ...draft, tasks: [{ ...draft.tasks[0], key: 'bad key' }] }), false);
   assert.equal(validCollaborationDraft({ ...draft, maxParallel: 99 }), false);
   assert.equal(validCollaborationDraft(null), false);
+});
+
+test('khôi phục DAG đầy đủ trước mặc định, không ghi đè bằng bước đầu trong cùng effect', () => {
+  const restored = { goal: 'Mục tiêu', key: 'request', maxParallel: 2, deadline: '', tasks: [
+    { key: 'task_1', agent_id: 'root', title: 'Gốc', depends_on: [] },
+    { key: 'task_2', agent_id: 'branch-a', title: 'A', depends_on: ['task_1'] },
+    { key: 'task_3', agent_id: 'branch-b', title: 'B', depends_on: ['task_1'] },
+  ] };
+  assert.deepEqual(initialCollaborationTasks(restored, 'root'), restored.tasks);
+  assert.deepEqual(initialCollaborationTasks({ ...restored, tasks: [] }, 'root'), []);
+  assert.equal(initialCollaborationTasks(null), null);
+  assert.deepEqual(initialCollaborationTasks(null, 'root'), [{ key: 'task_1', agent_id: 'root', title: '', depends_on: [] }]);
 });

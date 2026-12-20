@@ -119,6 +119,9 @@ export class TmsBrowserAgent {
 
   /** Ghép nối: agent hiện hộp thoại chấp thuận trên máy; trả về token ngắn hạn. */
   async pair(): Promise<void> {
+    // Ghép nối lại phải thu hồi phiên cũ trước; nếu người dùng từ chối lần mới,
+    // giao diện không được tiếp tục giữ token cũ như thể lần ghép nối đã thành công.
+    await this.disconnect();
     const body = await this.request('POST', '/v1/session', { tenantId: this.tenantId }, { [TMS_CLIENT_HEADER]: TMS_CLIENT_VALUE }, PAIR_TIMEOUT_MS);
     const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : '';
     const expiry = Date.parse(expiresAt);

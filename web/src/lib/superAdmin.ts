@@ -2,6 +2,19 @@
 // Mọi hàm đều kiểm tra is_platform_admin phía database trước khi thực hiện.
 import { supabase, rpc, adminUsers, errMsg } from './supabase';
 
+export interface PlatformAiModel {
+  id: string;
+  provider: string;
+  model_id: string;
+  capability: 'text' | 'image' | 'audio' | 'embedding';
+  free_tier: boolean;
+  enabled: boolean;
+  fallback_priority: number;
+  free_source_url: string | null;
+  free_verified_at: string | null;
+  updated_at: string;
+}
+
 export interface TenantRow {
   id: string;
   code: string;
@@ -42,6 +55,23 @@ export interface InfraHealthResult {
   status: 'ok' | 'degraded' | 'down';
   latency_ms: number;
   message: string;
+}
+
+/** Danh mục model AI cấp nền tảng; RPC tự xác minh Super Admin phía database. */
+export async function listPlatformAiModels(): Promise<PlatformAiModel[]> {
+  return rpc<PlatformAiModel[]>('platform_ai_model_registry_list');
+}
+
+export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'updated_at'>): Promise<string> {
+  return rpc<string>('platform_ai_model_registry_upsert', {
+    p_provider: model.provider,
+    p_model_id: model.model_id,
+    p_capability: model.capability,
+    p_free_tier: model.free_tier,
+    p_enabled: model.enabled,
+    p_fallback_priority: model.fallback_priority,
+    p_free_source_url: model.free_source_url,
+  });
 }
 
 /** Danh sách tất cả nhà xe (chỉ Super Admin). */

@@ -201,9 +201,12 @@ function TaskResultBlock({ result }: { result: unknown }) {
       {view.truncated && <p className="tms-ai-muted">Đã cắt bớt để hiển thị; dữ liệu đầy đủ được lưu trong máy chủ.</p>}
       {(view.meta.model || view.meta.provider || view.meta.generatedAt || view.meta.mode) && (
         <p className="tms-ai-muted">
-          {[view.meta.model, view.meta.provider, view.meta.mode ? MODE_LABEL[view.meta.mode] ?? view.meta.mode : null, view.meta.generatedAt ? fmt(view.meta.generatedAt) : null]
+          {[view.meta.model ? `Model thực tế: ${view.meta.model}` : null, view.meta.configuredModel && view.meta.configuredModel !== view.meta.model ? `Model cấu hình: ${view.meta.configuredModel}` : null, view.meta.provider, view.meta.mode ? MODE_LABEL[view.meta.mode] ?? view.meta.mode : null, view.meta.durationMs !== null ? `${(view.meta.durationMs / 1000).toFixed(1)} giây` : null, view.meta.generatedAt ? fmt(view.meta.generatedAt) : null]
             .filter(Boolean).join(' · ')}
         </p>
+      )}
+      {view.meta.fallbackAttempts !== null && view.meta.fallbackAttempts > 0 && (
+        <p className="tms-ai-muted">Đã chuyển model {view.meta.fallbackAttempts} lần{view.meta.fallbackReason ? ` · Lý do: ${view.meta.fallbackReason}` : ''}</p>
       )}
       {view.meta.note && <p className="tms-ai-muted">{view.meta.note}</p>}
     </div>
@@ -247,8 +250,12 @@ function OverviewStrip({
           </>
         ) : connection.data?.connected ? (
           <>
-            <strong>{connection.data.model ?? 'Đã kết nối'}</strong>
-            <small>Model AI đang dùng cho nhân viên AI thực thi nhiệm vụ</small>
+            <strong>{connection.data.runtime?.model ?? connection.data.model ?? 'Đã kết nối'}</strong>
+            <small>
+              {connection.data.runtime
+                ? `Model thực tế gần nhất${connection.data.runtime.fallbackAttempts > 0 ? ` · dự phòng (${connection.data.runtime.fallbackReason ?? 'lỗi tạm thời'})` : ' · model chính'}${connection.data.runtime.updatedAt ? ` · cập nhật ${fmt(connection.data.runtime.updatedAt)}` : ''}`
+                : `Đã kết nối · model cấu hình ${connection.data.model ?? 'chưa rõ'}; chưa có lượt chạy runtime được ghi nhận.`}
+            </small>
           </>
         ) : connection.data ? (
           <>

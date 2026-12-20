@@ -331,11 +331,21 @@ export async function restoreAgent(agentId: string): Promise<WorkforceResult<nul
 // `tenant_gemini_connection('status')` chỉ trả đã kết nối + tên model; KHÔNG trả khóa.
 // Quyền xem: ai.use hoặc settings.edit — server kiểm, lớp này chỉ phân loại lỗi.
 
+export type AiRuntimeStatus = {
+  provider: string;
+  model: string;
+  configuredModel: string | null;
+  fallbackAttempts: number;
+  fallbackReason: string | null;
+  updatedAt: string | null;
+};
+
 export type AiConnectionStatus = {
   connected: boolean;
   /** Tên model Gemini nhà xe đang cấu hình (chỉ khi connected) */
   model: string | null;
   connected_at: string | null;
+  runtime: AiRuntimeStatus | null;
 };
 
 export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnectionStatus>> {
@@ -343,12 +353,29 @@ export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnect
   if (error) return toFailure(error, 'trạng thái kết nối AI của nhà xe');
   const row = data as { connected?: unknown; model?: unknown; connected_at?: unknown } | null;
   const connected = row?.connected === true;
+  let runtime: AiRuntimeStatus | null = null;
+  const runtimeResponse = await supabase.functions.invoke('ai-chat', { body: { action: 'status' } });
+  if (!runtimeResponse.error && runtimeResponse.data && typeof runtimeResponse.data === 'object') {
+    const payload = runtimeResponse.data as { runtime?: unknown; runtimeUpdatedAt?: unknown };
+    const value = payload.runtime as Record<string, unknown> | null | undefined;
+    if (value && typeof value.provider === 'string' && typeof value.model === 'string') {
+      runtime = {
+        provider: value.provider,
+        model: value.model,
+        configuredModel: typeof value.configuredModel === 'string' ? value.configuredModel : null,
+        fallbackAttempts: Number.isInteger(value.fallbackAttempts) && Number(value.fallbackAttempts) >= 0 ? Number(value.fallbackAttempts) : 0,
+        fallbackReason: typeof value.fallbackReason === 'string' ? value.fallbackReason : null,
+        updatedAt: typeof payload.runtimeUpdatedAt === 'string' ? payload.runtimeUpdatedAt : null,
+      };
+    }
+  }
   return {
     ok: true,
     data: {
       connected,
       model: connected && typeof row?.model === 'string' && row.model ? row.model : null,
       connected_at: connected && typeof row?.connected_at === 'string' ? row.connected_at : null,
+      runtime,
     },
   };
 }

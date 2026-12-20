@@ -1,0 +1,39 @@
+-- Platform AI model registry: Super Admin writes, service-role-only runtime reads,
+-- explicit free-tier evidence and no direct browser table access.
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000d001', 'platform-ai-admin@test.local'),
+  ('00000000-0000-0000-0000-00000000d002', 'ordinary-user@test.local');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000d001","role":"authenticated"}';
+select lives_ok($$ select public.bootstrap_platform_admin() $$, 'bootstrap platform admin for registry test');
+select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3.5-flash-lite','text',true,true,10,'https://ai.google.dev/gemini-api/docs/pricing') $$,
+  'platform admin can attest and enable free text model with source');
+select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3-pro-image','image',true,true,1,'https://ai.google.dev/gemini-api/docs/pricing') $$,
+  'image provider fallback can be enabled only after explicit free-tier verification');
+select is((select count(*)::int from public.platform_ai_model_registry_list()), 2, 'platform admin lists registry models');
+select throws_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3.1-flash-lite','text',true,true,20,null) $$,
+  '22023', null, 'free model cannot be approved without a source URL');
+select throws_ok($$ select * from public.platform_ai_models $$, '42501', null, 'authenticated cannot read registry table directly');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000d002","role":"authenticated"}';
+select throws_ok($$ select * from public.platform_ai_model_registry_list() $$, '42501', null, 'ordinary user cannot list platform models');
+select throws_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3.1-flash-lite','text',true,true,20,'https://ai.google.dev/gemini-api/docs/pricing') $$,
+  '42501', null, 'ordinary user cannot approve or change models');
+reset role;
+
+set local role service_role;
+select throws_ok($$ insert into public.platform_ai_models (provider, model_id, capability, free_tier, enabled)
+  values ('gemini','gemini-unverified-model','text',true,true) $$,
+  '23514', null, 'free tier cannot be enabled without non-null evidence and verifier');
+select is(public.svc_platform_ai_approved_models('gemini','text'), array['gemini-3.5-flash-lite']::text[], 'runtime receives only enabled free-attested models for exact capability');
+select is(public.svc_platform_ai_approved_models('gemini','image'), array['gemini-3-pro-image']::text[], 'runtime returns only approved free image-capability model');
+reset role;
+
+select * from finish();
+rollback;

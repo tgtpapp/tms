@@ -12,6 +12,9 @@ export interface StudioCreation {
   mime: string;
   image: string; // base64 thuần (không kèm tiền tố data:)
   bytes: number;
+  model?: string;
+  fallbackAttempts?: number;
+  fallbackReason?: string | null;
   savedToLibrary: boolean;
 }
 
@@ -22,6 +25,9 @@ export interface StudioHistoryRow {
   prompt: string;
   provider: string;
   model: string;
+  configured_model?: string | null;
+  fallback_attempts?: number;
+  fallback_reason?: string | null;
   status: 'done' | 'failed';
   failure_reason: string | null;
   output_mime: string | null;
@@ -115,7 +121,7 @@ export function normalizeCreateResponse(data: unknown): { creations: StudioCreat
   const body = (data ?? {}) as {
     model?: unknown;
     warnings?: unknown;
-    creations?: { id?: unknown; kind?: unknown; aspect?: unknown; prompt?: unknown; mime?: unknown; image?: unknown; bytes?: unknown; savedToLibrary?: unknown }[];
+    creations?: { id?: unknown; kind?: unknown; aspect?: unknown; prompt?: unknown; mime?: unknown; image?: unknown; bytes?: unknown; model?: unknown; fallbackAttempts?: unknown; fallbackReason?: unknown; savedToLibrary?: unknown }[];
   };
   if (!Array.isArray(body.creations) || body.creations.length === 0) {
     throw new Error('Máy chủ không trả về ảnh nào. Vui lòng thử lại.');
@@ -133,6 +139,9 @@ export function normalizeCreateResponse(data: unknown): { creations: StudioCreat
       mime: typeof raw.mime === 'string' ? raw.mime : 'image/png',
       image: raw.image,
       bytes: typeof raw.bytes === 'number' ? raw.bytes : 0,
+      model: typeof raw.model === 'string' ? raw.model : undefined,
+      fallbackAttempts: Number.isInteger(raw.fallbackAttempts) && Number(raw.fallbackAttempts) >= 0 ? Number(raw.fallbackAttempts) : undefined,
+      fallbackReason: typeof raw.fallbackReason === 'string' ? raw.fallbackReason : null,
       savedToLibrary: raw.savedToLibrary === true,
     });
   }

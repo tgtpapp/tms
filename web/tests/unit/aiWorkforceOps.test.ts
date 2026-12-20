@@ -32,7 +32,12 @@ test('kết quả rỗng ⇒ kind none, không bịa nội dung', () => {
 test('payload Worker có trường reply ⇒ hiển thị reply, kèm meta có thật', () => {
   const r = formatTaskResult({
     reply: 'Ngày mai có 2 chuyến thiếu lái xe.',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.1-flash-lite',
+    configured_model: 'gemini-3.5-flash-lite',
+    fallback_attempts: 1,
+    fallback_reason: 'hết lượt gọi hoặc vượt hạn mức (429)',
+    execution_started_at: '2026-12-17T00:59:58.000Z',
+    execution_duration_ms: 2000,
     provider: 'gemini',
     execution_mode: 'read_only_assistance',
     generated_at: '2026-12-17T01:00:00.000Z',
@@ -40,10 +45,15 @@ test('payload Worker có trường reply ⇒ hiển thị reply, kèm meta có t
   });
   assert.equal(r.kind, 'text');
   assert.equal(r.text, 'Ngày mai có 2 chuyến thiếu lái xe.');
-  assert.equal(r.meta.model, 'gemini-2.5-flash');
+  assert.equal(r.meta.model, 'gemini-3.1-flash-lite');
+  assert.equal(r.meta.configuredModel, 'gemini-3.5-flash-lite');
+  assert.equal(r.meta.fallbackAttempts, 1);
+  assert.match(r.meta.fallbackReason ?? '', /429/);
   assert.equal(r.meta.provider, 'gemini');
   assert.equal(r.meta.mode, 'read_only_assistance');
   assert.equal(r.meta.generatedAt, '2026-12-17T01:00:00.000Z');
+  assert.equal(r.meta.startedAt, '2026-12-17T00:59:58.000Z');
+  assert.equal(r.meta.durationMs, 2000);
   assert.match(r.meta.note ?? '', /dữ liệu đọc được/);
 });
 

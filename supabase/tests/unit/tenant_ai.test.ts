@@ -1,11 +1,51 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
-import { resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
+import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
+
+Deno.test('Model registry: thiếu quyền service hoặc RPC lỗi thì không có model dự phòng', async () => {
+  let calls = 0;
+  assertEquals(
+    await loadApprovedFreeModels('', 'gemini', 'text', async () => {
+      calls++;
+      return { data: ['gemini-x'] };
+    }),
+    [],
+  );
+  assertEquals(calls, 0);
+  assertEquals(
+    await loadApprovedFreeModels(
+      'service-role',
+      'gemini',
+      'text',
+      async () => ({ data: null, error: new Error('unavailable') }),
+    ),
+    [],
+  );
+  assertEquals(
+    await loadApprovedFreeModels(
+      'service-role',
+      'gemini',
+      'text',
+      async (provider, capability) => {
+        assertEquals(provider, 'gemini');
+        assertEquals(capability, 'text');
+        return {
+          data: ['gemini-a', 'gemini-a', 'gemini-2.5-flash-image', null, 3],
+        };
+      },
+    ),
+    ['gemini-a', 'gemini-2.5-flash-image'],
+  );
+});
 
 Deno.test('Tenant secret resolver: thiếu service role thì fail-closed, không gọi RPC', async () => {
   let calls = 0;
   const error = await assertRejects(
-    () => resolveTenantGeminiSecret('', 'tenant-a', async () => { calls++; return { data: null }; }),
+    () =>
+      resolveTenantGeminiSecret('', 'tenant-a', async () => {
+        calls++;
+        return { data: null };
+      }),
     ReaderError,
   );
   assertEquals(error.status, 503);
@@ -14,7 +54,12 @@ Deno.test('Tenant secret resolver: thiếu service role thì fail-closed, không
 
 Deno.test('Tenant secret resolver: thiếu tenant id thì fail-closed', async () => {
   const error = await assertRejects(
-    () => resolveTenantGeminiSecret('service-role', '  ', async () => ({ data: null })),
+    () =>
+      resolveTenantGeminiSecret(
+        'service-role',
+        '  ',
+        async () => ({ data: null }),
+      ),
     ReaderError,
   );
   assertEquals(error.status, 503);
@@ -22,14 +67,22 @@ Deno.test('Tenant secret resolver: thiếu tenant id thì fail-closed', async ()
 
 Deno.test('Tenant secret resolver: RPC trả lỗi hoặc throw đều fail-closed', async () => {
   const rpcError = await assertRejects(
-    () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({ data: null, error: new Error('private detail') })),
+    () =>
+      resolveTenantGeminiSecret(
+        'service-role',
+        'tenant-a',
+        async () => ({ data: null, error: new Error('private detail') }),
+      ),
     ReaderError,
   );
   assertEquals(rpcError.status, 503);
   assertEquals(rpcError.message.includes('private detail'), false);
 
   const thrown = await assertRejects(
-    () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => { throw new Error('secret backend detail'); }),
+    () =>
+      resolveTenantGeminiSecret('service-role', 'tenant-a', async () => {
+        throw new Error('secret backend detail');
+      }),
     ReaderError,
   );
   assertEquals(thrown.status, 503);
@@ -37,25 +90,50 @@ Deno.test('Tenant secret resolver: RPC trả lỗi hoặc throw đều fail-clos
 });
 
 Deno.test('Tenant secret resolver: không có row là chưa kết nối; row rỗng là lỗi, không fallback', async () => {
-  const absent = await resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({ data: [] }));
+  const absent = await resolveTenantGeminiSecret(
+    'service-role',
+    'tenant-a',
+    async () => ({ data: [] }),
+  );
   assertEquals(absent, null);
 
   const empty = await assertRejects(
-    () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({ data: [{ api_key: '  ', model: 'gemini-2.5-flash' }] })),
+    () =>
+      resolveTenantGeminiSecret(
+        'service-role',
+        'tenant-a',
+        async () => ({ data: [{ api_key: '  ', model: 'gemini-2.5-flash' }] }),
+      ),
     ReaderError,
   );
   assertEquals(empty.status, 503);
 });
 
 Deno.test('Tenant secret resolver: đọc đúng khóa/model từ row Vault, mặc định model an toàn', async () => {
-  const loaded = await resolveTenantGeminiSecret('service-role', 'tenant-a', async (id) => {
-    assertEquals(id, 'tenant-a');
-    return { data: [{ api_key: '  AIzaTenantA000000000000  ', model: 'gemini-2.5-flash-lite' }] };
+  const loaded = await resolveTenantGeminiSecret(
+    'service-role',
+    'tenant-a',
+    async (id) => {
+      assertEquals(id, 'tenant-a');
+      return {
+        data: [{
+          api_key: '  AIzaTenantA000000000000  ',
+          model: 'gemini-2.5-flash-lite',
+        }],
+      };
+    },
+  );
+  assertEquals(loaded, {
+    apiKey: 'AIzaTenantA000000000000',
+    model: 'gemini-2.5-flash-lite',
   });
-  assertEquals(loaded, { apiKey: 'AIzaTenantA000000000000', model: 'gemini-2.5-flash-lite' });
 
-  const defaultModel = await resolveTenantGeminiSecret('service-role', 'tenant-b', async () => ({
-    data: { api_key: 'AIzaTenantB000000000000', model: null },
-  }));
+  const defaultModel = await resolveTenantGeminiSecret(
+    'service-role',
+    'tenant-b',
+    async () => ({
+      data: { api_key: 'AIzaTenantB000000000000', model: null },
+    }),
+  );
   assertEquals(defaultModel?.model, 'gemini-3.5-flash-lite');
 });

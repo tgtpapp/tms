@@ -72,3 +72,18 @@ Deno.test('Tenant secret resolver: chỉ nhận model allowlist Gemini hợp l�
   }));
   assertEquals(loaded?.allowedModels, ['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
 });
+
+
+Deno.test('Tenant secret resolver: từ chối cấu hình model chính không nằm trong allowlist đã khai báo', async () => {
+  const error = await assertRejects(
+    () => resolveTenantGeminiSecret('service-role', 'tenant-a', async () => ({
+      data: [{
+        api_key: 'AIzaTenantA000000000000',
+        model: 'gemini-3.8-flash',
+        allowed_models: ['gemini-3.5-flash-lite'],
+      }],
+    })),
+    ReaderError,
+  );
+  assertEquals(error.status, 503);
+});

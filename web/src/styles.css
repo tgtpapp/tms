@@ -5052,6 +5052,4 @@ table td.actions { display: table-cell; vertical-align: middle; }
 }
 
 @media (max-width: 520px) {
-  .tms-update-notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; align-items: stretch; flex-direction: column; }
-  .tms-update-notice__actions { justify-content: flex-end; }
 }

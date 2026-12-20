@@ -23,6 +23,34 @@ env:
 # Tiết kiệm phút GitHub Actions: gộp mọi kiểm thử vào 1 máy (chỉ khởi động Supabase local 1 lần);
 # kiểm thử database / Edge Function chỉ chạy khi có sửa trong supabase/; đưa lên Supabase chỉ khi có sửa supabase/.
 jobs:
+  changes:
+    name: Xác định phạm vi thay đổi để chọn đường triển khai
+    runs-on: ubuntu-latest
+    outputs:
+      sb: ${{ steps.chg.outputs.sb }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: So sánh với lần CI thành công gần nhất trên main
+        id: chg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "sb=true" >> "$GITHUB_OUTPUT"
+            echo "Không phải push main; không dùng đường triển khai nhanh."
+            exit 0
+          fi
+          base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$base" HEAD)
+          else
+            files=ALL
+          fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          echo "So với: ${base:-không có} · cần triển khai backend: $sb"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
@@ -200,8 +228,8 @@ jobs:
 
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
-    needs: [test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.sb == 'true'
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:
@@ -372,10 +400,94 @@ jobs:
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
 
   web:
-    # Giao diện chỉ lên Cloudflare Pages SAU KHI database + Edge Function đã cập nhật (tránh giao diện mới gọi cột / hàm chưa có).
+    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
     name: Đưa giao diện lên Cloudflare Pages (sau database)
-    needs: [test, deploy]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    needs: [test, deploy, changes]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Tên project Cloudflare Pages (công khai). Đổi tên miền / project: sửa dòng này.
+      CF_PAGES_PROJECT: thinhphat
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('/tmp/p.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được project Cloudflare Pages "%s": %s' % (os.environ['CF_PAGES_PROJECT'], [e.get('message') for e in d.get('errors', [])]))
+          ev = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in ev.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          # cấu hình chính nằm ở web/.env.production; biến đặt trên Cloudflare (nếu có) được ưu tiên như khi Cloudflare tự dựng
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              raise SystemExit('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
+          PY
+      - name: Dựng giao diện
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Đưa lên Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
+          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
+          def call(method, body=None):
+              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
+                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(req))
+          src = (call('GET')['result'].get('source') or {})
+          if not src:
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
+          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
+          c = (r.get('result') or {}).get('source', {}).get('config', {})
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
+          PY
+
+web-fast:
+    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
+    needs: [changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

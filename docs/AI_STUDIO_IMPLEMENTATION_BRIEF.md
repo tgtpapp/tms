@@ -20,7 +20,7 @@ Xây dựng tab **AI Studio – Sáng tạo hình ảnh** bên trong module **Gi
 - Toàn bộ công việc chỉ được thực hiện trên branch `feat/tms-ai-studio-nano-banana` và PR duy nhất của nhiệm vụ này.
 - Mọi commit cập nhật phải push vào đúng branch này; cập nhật PR hiện tại.
 - Không tạo branch khác, PR khác hoặc chia nhỏ thành PR phụ.
-- Không sửa trực tiếp `main`; không merge và không deploy Production.
+- Ghi chú lịch sử: giới hạn chỉ làm trên branch/PR và không deploy Production áp dụng cho đợt triển khai ban đầu của AI Studio. Sau khi PR #384 đã merge, chỉ thị này hết hiệu lực đối với sửa lỗi/phát triển tiếp theo; tuân theo `CLAUDE.md` mục 10 và triển khai trực tiếp `main` khi chủ đầu tư giao việc.
 
 ## Kiểm tra và nghiệm thu
 - Kiểm tra hiện trạng code, API, Worker, quyền truy cập và chi phí/giới hạn model trước khi triển khai.
@@ -31,4 +31,4 @@ Xây dựng tab **AI Studio – Sáng tạo hình ảnh** bên trong module **Gi
 - Báo cáo file thay đổi, kiến trúc, model/API thực tế, cấu hình cần thiết, chi phí/giới hạn đã xác minh, test và các giới hạn còn lại.
 
 ## Điều kiện hoàn thành
-Chỉ báo hoàn tất khi chức năng hoạt động thực tế, kiểm thử có bằng chứng và PR sẵn sàng để ChatGPT nghiệm thu độc lập. Giữ PR ở trạng thái Draft cho đến khi các tiêu chí được đáp ứng.
+Chỉ báo hoàn tất khi chức năng hoạt động thực tế, kiểm thử có bằng chứng và bản sửa đã được triển khai Production để chủ đầu tư kiểm tra theo `CLAUDE.md` mục 10. Không giữ công việc ở Draft/PR chỉ để chờ một quy trình Preview cũ.

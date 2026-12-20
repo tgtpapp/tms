@@ -13,7 +13,7 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 
 - Follow the repository's architecture, security, tenant-isolation, authorization, data-integrity, UI, and business rules in `CLAUDE.md`.
 - Never expose secrets, tenant credentials, personal data, or production data in code, prompts, logs, commits, or test fixtures.
-- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment configuration without explicit owner approval.
+- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment infrastructure/configuration without explicit owner approval. This restriction does not require separate approval for ordinary application code commits and Production deployments already authorized by `CLAUDE.md` section 10; do not reinterpret it as a PR, Preview, or manual-approval gate.
 - For ordinary approved fixes, use the owner's requested direct-to-`main` iterative workflow when repository permissions permit it. Do not create a pull request merely by habit.
 - If direct push is blocked, do not bypass branch protections or weaken security controls. Report the blocker and use the approved route.
 - Do not claim a change is tested, deployed, or verified without evidence. Report the exact commit, checks performed, and deployment status.

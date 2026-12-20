@@ -50,7 +50,7 @@ Các cột lease/claim token/attempt được quản lý phía server. RPC claim
 - Worker hiện được kích hoạt ngay sau khi giao task trong Command Center; task chờ retry có thể chạy lại bằng nút **Chạy** sau thời điểm `retry_after`. Chưa cấu hình lịch nền/cron vì repository chưa có cấu hình scheduler và secret invocation được phê duyệt.
 - Worker hiện thực hiện nhiệm vụ AI đọc/phân tích và lập đề xuất bằng Gemini tenant-specific. Nó chưa có bộ công cụ ghi dữ liệu nghiệp vụ; phê duyệt ở phase này là phê duyệt đề xuất, không phải xác nhận rằng thay đổi đã được thực hiện.
 - Nhà xe chưa kết nối Gemini riêng sẽ nhận lỗi cấu hình rõ ràng; task không được báo thành công.
-- Không migration production, không deploy Edge Function production, không merge PR trong phase này.
+- Giới hạn lịch sử của phase 02.6: phase đó không chạy migration/deploy Edge Function Production và không merge PR trong phạm vi nghiệm thu lúc bấy giờ. Đây không phải lệnh cấm phát hành các phase tiếp theo; sửa lỗi/phát triển tiếp theo tuân theo `CLAUDE.md` mục 10.
 
 ## Kiểm thử / rollback
 

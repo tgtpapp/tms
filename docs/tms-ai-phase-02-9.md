@@ -1,5 +1,8 @@
 # TMS AI – Phase 02.9: AI Knowledge Base
 
+Lưu ý triển khai hiện hành: ghi chú chưa triển khai Production bên dưới chỉ mô tả phạm vi nghiệm thu ban đầu của Phase 02.9; không phải lệnh cấm phát hành các bản sửa tiếp theo. Tuân theo `CLAUDE.md` mục 10.
+
+
 Migration: `20261227130000_tms_ai_phase_02_9_knowledge.sql`
 Forward: `20261227153000_tms_ai_knowledge_atomic_index.sql` (không sửa migration đã áp dụng).
 Kiểm thử: `supabase/tests/database/102_tms_ai_phase_02_9.test.sql`

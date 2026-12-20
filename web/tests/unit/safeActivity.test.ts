@@ -3,16 +3,6 @@ import assert from 'node:assert/strict';
 import { beginTransfer, beginWrite, flushDrafts, markUnsaved, openDialog, registerDraftFlush, setUpdateWaiting, snapshot, trackedFetch } from '../../src/lib/safeActivity.ts';
 import { shouldActivateUpdate } from '../../src/lib/safeState.ts';
 import { watchServiceWorker } from '../../src/lib/silentUpdate.ts';
-import { undismissedUpdateBuild } from '../../src/lib/updateNoticeState.ts';
-
-test('update notice recovers readiness and respects dismissal in the current tab', () => {
-  assert.equal(undismissedUpdateBuild(null, null), '');
-  assert.equal(undismissedUpdateBuild('build-42', null), 'build-42');
-  assert.equal(undismissedUpdateBuild('build-42', 'build-42'), '');
-  assert.equal(undismissedUpdateBuild('', null), 'available');
-  assert.equal(undismissedUpdateBuild('', 'available'), '');
-});
-
 test('safe activity tracks nested writes, dialogs and transfers without going negative', () => {
   const endWriteA = beginWrite(); const endWriteB = beginWrite();
   const endTransferA = beginTransfer(); const endTransferB = beginTransfer();

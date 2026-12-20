@@ -34,6 +34,7 @@ interface MockOpts {
   headers?: string[];
   emptyWithoutMarker?: boolean;
   deferRefreshMs?: number;
+  loginForm?: boolean;
 }
 
 const ROWS_1219 = [
@@ -126,6 +127,7 @@ renderRows('2026-12-18');
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Điều hành xe</title></head>
 <body>
 <div class="filters">
+  ${o.loginForm ? '<form><h2>Đăng nhập</h2><input name="email" autocomplete="username"><input type="password" autocomplete="current-password"></form>' : ''}
   ${o.noPicker ? '' : `<input type="${o.nativeDateInput ? 'date' : 'text'}" id="pick" aria-label="Chọn ngày" value="2026-12-18">`}
   ${o.noRouteFilter ? '' : `<label>Tuyến <select id="route" aria-label="Tuyến"><option value="all" ${(o.routeSelected ?? 'Tất cả tuyến') === 'Tất cả tuyến' ? 'selected' : ''}>Tất cả tuyến</option><option value="bh-vt" ${o.routeSelected === 'Biên Hòa - Vũng Tàu' ? 'selected' : ''}>Biên Hòa - Vũng Tàu</option></select></label>`}
 </div>
@@ -430,6 +432,18 @@ test('ngày không có chuyến vẫn trả snapshot rỗng đúng ngày (không
     const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-25'));
     assert.equal(snapshot.date, '2026-12-25');
     assert.equal(snapshot.trips.length, 0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+
+test('detect login form even when VeXeRe keeps schedule URL', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { loginForm: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    assert.equal((await adapter.diagnose()).looksLoggedOut, true);
+    assert.equal(await codeOf(adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'))), 'VEXERE_SESSION_EXPIRED');
   } finally {
     await ctx.close();
   }

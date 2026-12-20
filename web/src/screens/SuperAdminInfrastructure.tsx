@@ -1,10 +1,16 @@
 /** Quản lý hạ tầng (Infrastructure Management) - Giai đoạn 2.
  *  Provider-independent: mỗi nhà cung cấp kết nối qua adapter/lớp tích hợp.
- *  Bib mật (credentials) không đọt trực tiếp từ frontend; chỉ gửi qua Edge Function.
+ *  Bí mật (credentials) không đọc trực tiếp từ frontend; chỉ gửi qua Edge Function.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra, listInfrastructure, type InfraRow, type InfraHealthResult } from '../lib/superAdmin';
+import {
+  invokeInfra,
+  listInfrastructure,
+  platformWriteAudit,
+  type InfraRow,
+  type InfraHealthResult,
+} from '../lib/superAdmin';
 
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
@@ -29,6 +35,7 @@ export function SuperAdminInfrastructure() {
     adapter_type: '',
     endpoint: '',
     config: '{}',
+    reason: '',
   });
 
   const load = useCallback(async () => {
@@ -53,6 +60,7 @@ export function SuperAdminInfrastructure() {
 
   async function submitAdd(e: FormEvent) {
     e.preventDefault();
+    if (addForm.reason.trim() === '') return toast('error', 'Nhập lý do thêm nhà cung cấp hạ tầng');
     setBusy(true);
     try {
       await invokeInfra<void>({
@@ -65,8 +73,20 @@ export function SuperAdminInfrastructure() {
         config: addForm.config ? JSON.parse(addForm.config) : {},
         credentials: [],
       });
-      toast('ok', `Đã thêm nhà cung cấp ${addForm.display_name}`);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}' });
+      await platformWriteAudit({
+        action: 'create',
+        entity: 'infrastructure_providers',
+        detail: {
+          category_id: addForm.category_id,
+          name: addForm.name.trim(),
+          display_name: addForm.display_name.trim(),
+          adapter_type: addForm.adapter_type.trim(),
+          endpoint: addForm.endpoint.trim() || null,
+          reason: addForm.reason.trim(),
+        },
+      });
+      toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -80,7 +100,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', `Kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
+      toast(res.status === 'ok' ? 'ok' : 'error', 'Kiểm tra: ' + res.status.toUpperCase() + ' · ' + res.message);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -100,7 +120,7 @@ export function SuperAdminInfrastructure() {
         <h2>Quản lý hạ tầng</h2>
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bib mật chỉ được gửi qua máy chủ, không đọt trực tiếp từ trình duyệt.</p>
+      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
@@ -197,7 +217,11 @@ export function SuperAdminInfrastructure() {
             Cấu hình (JSON, không bí mật)
             <textarea value={addForm.config} onChange={setField('config')} rows={3} placeholder="{}" />
           </label>
-          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp.</p>
+          <label>
+            Lý do thay đổi (bắt buộc)
+            <textarea value={addForm.reason} onChange={setField('reason')} rows={2} required />
+          </label>
+          <p className="muted small">Bí mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọc trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

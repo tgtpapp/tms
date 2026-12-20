@@ -1,0 +1,102 @@
+-- =====================================================================
+-- Super Admin: chống brute-force đăng nhập + thu hồi quyền Super Admin
+-- Chỉ ghi nhận lần thử đăng nhập cấp nền tảng; không đọc dữ liệu nhà xe.
+-- =====================================================================
+
+-- Ghi nhận từng lần thử đăng nhập Super Admin (email, trạng thái, thời điểm)
+create table public.platform_login_attempts (
+  id        bigint generated always as identity primary key,
+  email     text not null check (length(trim(email)) > 0),
+  status    text not null check (status in ('success', 'failure')),
+  created_at timestamptz not null default now()
+);
+alter table public.platform_login_attempts enable row level security;
+
+-- Chỉ Super Admin xem danh sách lần thử đăng nhập (giám sát brute-force)
+create policy login_attempts_select on public.login_attempts for select to authenticated
+  using (app.is_platform_admin());
+
+-- service_role ghi nhận (gọi từ Edge Function / RPC sau xác thực)
+grant insert on public.platform_login_attempts to service_role;
+
+-- Kiểm tra xem email có bị khóa tạm do quá nhiều lần sai không
+-- Trả về: is_locked boolean, failures integer, window_start timestamptz
+create function public.platform_check_login_lockout(p_email text)
+returns table (
+  is_locked boolean,
+  failures integer,
+  window_start timestamptz
+)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_count integer;
+  v_since timestamptz;
+begin
+  -- Đếm số lần thất bại trong 15 phút gần nhất
+  select count(*), min(created_at) into v_count, v_since
+  from public.platform_login_attempts
+  where email = p_email
+    and status = 'failure'
+    and created_at > now() - interval '15 minutes';
+
+  if v_count is null then v_count := 0; end if;
+
+  -- Khóa nếu >= 5 lần thất bại trong 15 phút
+  is_locked := v_count >= 5;
+  failures := v_count;
+  window_start := v_since;
+  return;
+end;
+$$;
+
+revoke execute on function public.platform_check_login_lockout(text) from public, anon;
+grant execute on function public.platform_check_login_lockout(text) to authenticated;
+
+-- Ghi nhận一次 lần thử đăng nhập (gọi sau mỗi lần signInWithPassword)
+create function public.platform_record_login_attempt(p_email text, p_status text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.platform_login_attempts (email, status)
+  values (p_email, p_status);
+end;
+$$;
+
+revoke execute on function public.platform_record_login_attempt(text, text) from public, anon, authenticated;
+grant execute on function public.platform_record_login_attempt(text, text) to authenticated, service_role;
+
+-- Thu hồi quyền Super Admin của một tài khoản (xóa khỏi platform_admins)
+-- Không thể thu hồi quyền của chính mình.
+create function public.platform_lock_admin(p_target_user_id uuid, p_reason text default null)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin' using errcode = '42501';
+  end if;
+
+  if p_target_user_id = auth.uid() then
+    raise exception 'Không thu hồi quyền của chính mình' using errcode = '42501';
+  end if;
+
+  if not exists (select 1 from public.platform_admins where user_id = p_target_user_id) then
+    raise exception 'Tài khoản không phải Super Admin' using errcode = 'P0002';
+  end if;
+
+  delete from public.platform_admins where user_id = p_target_user_id;
+
+  -- Ghi nhật ký kiểm toán
+  insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+  values (
+    null,
+    auth.uid(),
+    'update',
+    'platform_admins',
+    p_target_user_id::text,
+    jsonb_build_object('action', 'lock_admin', 'reason', p_reason)
+  );
+end;
+$$;
+
+revoke execute on function public.platform_lock_admin(uuid, text) from public, anon, authenticated;
+grant execute on function public.platform_lock_admin(uuid, text) to authenticated;

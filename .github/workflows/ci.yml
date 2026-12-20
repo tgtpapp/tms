@@ -28,16 +28,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      admin: ${{ steps.chg.outputs.admin }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định backend có đổi trong lần push này không
+      - name: Xác định phần có thay đổi trong lần push này
         id: chg
         run: |
           if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
             echo "sb=true" >> "$GITHUB_OUTPUT"
-            echo "Không phải push main; không dùng đường triển khai nhanh."
+            echo "admin=true" >> "$GITHUB_OUTPUT"
+            echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
             exit 0
           fi
           base="${{ github.event.before }}"
@@ -47,8 +49,11 @@ jobs:
             files=ALL
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
+          # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/admin\.tsx|src/screens/SuperAdmin|src/lib/superAdmin|vite\.config\.ts|package\.json|package-lock\.json)|supabase/migrations/2026(112115|122[4-9]|123[0-4]|123117)|supabase/functions/platform-'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với commit trước lần push: ${base:-không có} · backend trong lần push này: $sb"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
@@ -102,6 +107,10 @@ jobs:
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
+      - name: Dựng cổng Super Admin (npm run build:admin)
+        # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
+        working-directory: web
+        run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
@@ -396,6 +405,124 @@ jobs:
       - name: Triển khai Preview riêng cho PR
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-preview:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-admin-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Dự án Cloudflare Pages RIÊNG, không trùng với project `thinhphat` của TMS nhà xe.
+      CF_PAGES_PROJECT: tmsadmin
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview cổng Super Admin
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin (tmsadmin)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-admin.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-admin.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              for key, item in envs.items():
+                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
+                      continue
+                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
+                      raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
+                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.') % key
+                  value = str(item['value'])
+                  delimiter = '__GITHUB_ENV_ADMIN_' + secrets.token_hex(16) + '__'
+                  while delimiter in value:
+                      delimiter = '__GITHUB_ENV_ADMIN_' + secrets.token_hex(16) + '__'
+                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
+          PY
+      - name: Cài thư viện và dựng cổng Super Admin
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:admin
+      - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-deploy:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-admin
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: tmsadmin
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: bỏ qua triển khai cổng Super Admin (tmsadmin)."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-admin.json
+          python3 - <<'PY'
+          import json, os, re
+          d = json.load(open('/tmp/cloudflare-admin.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in envs.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          print('Biến lấy từ Cloudflare tmsadmin:', ', '.join(sorted(names)) or 'không có')
+          PY
+      - name: Dựng cổng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:admin
+      - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
 
   web:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.

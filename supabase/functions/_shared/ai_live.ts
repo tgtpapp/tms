@@ -166,6 +166,77 @@ export interface LiveSetupInput {
 }
 
 /**
+ * Các trường thuộc CÙNG một oneof `SpeechConfig.voice_config`:
+ *  - `prebuiltVoiceConfig` (camelCase) / `prebuilt_voice_config` (snake_case) — giọng dựng sẵn;
+ *  - `voice` — ID giọng tạo qua Voices API (TTS 3.8 / giọng thiết kế, nhân bản);
+ *  - `replicatedVoiceConfig` / `replicated_voice_config` — mẫu giọng nhân bản gửi kèm phiên.
+ * Đặt từ hai trường trở lên (kể cả hai cách viết của CÙNG một trường) thì auth_tokens từ chối:
+ *   Invalid value at 'auth_token.…speech_config.voice_config' (oneof),
+ *   oneof field 'voice_config' is already set. Cannot set 'voice'
+ * TMS chỉ dùng giọng dựng sẵn, nên mọi trường khác trong danh sách này đều bị bộ soi báo lỗi.
+ */
+const VOICE_ONEOF_FIELDS = new Set([
+  'prebuiltVoiceConfig',
+  'prebuilt_voice_config',
+  'replicatedVoiceConfig',
+  'replicated_voice_config',
+  'voice',
+]);
+
+export interface LiveSpeechConfig {
+  voiceConfig: { prebuiltVoiceConfig: { voiceName: string } };
+}
+
+/**
+ * ĐÚNG MỘT đường để khóa giọng trong phiên Live: `prebuiltVoiceConfig.voiceName`.
+ * Tên giọng đi qua normalizeLiveVoice nên giá trị rác từ env không lọt vào payload.
+ * Mọi nơi dựng setup phải dùng hàm này thay vì tự viết lại voiceConfig (tránh tái diễn oneof).
+ */
+export function buildLiveSpeechConfig(voice: string | null | undefined): LiveSpeechConfig {
+  return { voiceConfig: { prebuiltVoiceConfig: { voiceName: normalizeLiveVoice(voice) } } };
+}
+
+/**
+ * Soi cấu trúc setup TRƯỚC khi gửi Google — trả về danh sách lỗi (rỗng = hợp lệ).
+ * Bắt đúng hai lớp lỗi từng xảy ra trên production:
+ *  1. `voice_config` (oneof) bị đặt nhiều hơn một trường, hoặc dùng trường khác `prebuiltVoiceConfig`;
+ *  2. trộn camelCase với snake_case trong cùng payload (REST chỉ chấp nhận MỘT chuẩn, và bản
+ *     snake_case của cùng trường cũng làm oneof bị đặt hai lần).
+ * Tên thuộc tính trong JSON Schema của công cụ (`tools[].functionDeclarations[].parameters.properties`)
+ * là dữ liệu nghiệp vụ (route_name, trip_id, …) nên không bị coi là khóa API.
+ */
+export function liveSetupProblems(setup: unknown): string[] {
+  const problems: string[] = [];
+  const walk = (node: unknown, path: string, keysAreData: boolean): void => {
+    if (Array.isArray(node)) {
+      node.forEach((value, i) => walk(value, `${path}[${i}]`, keysAreData));
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    const at = path || 'setup';
+    const voiceFields = keys.filter((k) => VOICE_ONEOF_FIELDS.has(k));
+    if (voiceFields.length > 1) {
+      problems.push(
+        `${at}: voice_config (oneof) đặt ${voiceFields.length} trường (${voiceFields.join(', ')}) — Google từ chối "oneof field 'voice_config' is already set"`,
+      );
+    } else if (voiceFields.length === 1 && voiceFields[0] !== 'prebuiltVoiceConfig') {
+      problems.push(`${at}: voice_config dùng "${voiceFields[0]}" — chỉ dùng prebuiltVoiceConfig.voiceName`);
+    }
+    for (const k of keys) {
+      if (!keysAreData && k.includes('_')) {
+        problems.push(`${at}: khóa "${k}" là snake_case trong payload gửi REST — phải thống nhất camelCase`);
+      }
+      // `properties` là JSON Schema của công cụ: khóa bên trong là tên tham số nghiệp vụ, không phải trường API.
+      walk(obj[k], `${at}.${k}`, k === 'properties');
+    }
+  };
+  walk(setup, '', false);
+  return problems;
+}
+
+/**
  * Setup message của phiên Live (BidiGenerateContentSetup) — cũng chính là nội dung
  * `bidiGenerateContentSetup` khóa trong ephemeral token: client gửi lại y hệt,
  * máy chủ Google lấy cấu hình từ token nên client không thể tự ý thay system prompt / tool.
@@ -177,10 +248,11 @@ export function buildLiveSetup(input: LiveSetupInput): Record<string, unknown> {
     tools: input.tools.length ? [{ functionDeclarations: input.tools }] : [],
     generationConfig: {
       responseModalities: ['AUDIO'],
-      // KHÓA GIỌNG bằng prebuiltVoiceConfig.voiceName. Không gửi thêm trường `voice` cạnh nó:
-      // VoiceConfig là oneof (chỉ được đặt MỘT trong các trường), gửi cả hai khiến auth_tokens
-      // từ chối: "oneof field 'voice_config' is already set. Cannot set 'voice'".
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
+      // KHÓA GIỌNG bằng DUY NHẤT prebuiltVoiceConfig.voiceName (xem buildLiveSpeechConfig).
+      // Tuyệt đối không thêm trường `voice`, không lặp lại trường này ở dạng snake_case:
+      // VoiceConfig là oneof, đặt hai trường làm auth_tokens từ chối
+      // "oneof field 'voice_config' is already set. Cannot set 'voice'".
+      speechConfig: buildLiveSpeechConfig(input.voice),
     },
     // Theo proto v1beta (googleapis generative_service.proto): activityHandling nằm ở CẤP
     // RealtimeInputConfig (field 3), KHÔNG phải trong automaticActivityDetection — gửi sai cấp

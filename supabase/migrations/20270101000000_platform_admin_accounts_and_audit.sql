@@ -1,0 +1,104 @@
+-- =====================================================================
+-- Super Admin: danh sách tài khoản Super Admin + nhật ký kiểm toán cấp nền tảng
+-- Chỉ Super Admin được gọi. Không đọc/sửa dữ liệu nghiệp vụ bên trong nhà xe.
+-- Không xóa hoặc thay đổi migration đã triển khai; chỉ thêm hàm/RPC mới.
+-- =====================================================================
+
+-- RPC: liệt kê tất cả tài khoản Super Admin (email từ auth.users)
+create function public.platform_admins_list()
+returns table (
+  user_id uuid,
+  email text,
+  created_at timestamptz
+)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin' using errcode = '42501';
+  end if;
+  return query
+  select pa.user_id, au.email, pa.created_at
+  from public.platform_admins pa
+  join auth.users au on au.id = pa.user_id
+  order by pa.created_at desc;
+end;
+$$;
+
+revoke execute on function public.platform_admins_list() from public, anon, authenticated;
+grant execute on function public.platform_admins_list() to authenticated;
+
+-- RPC: nhật ký kiểm toán cấp nền tảng (toàn hệ thống, không giới hạn nhà xe)
+create function public.platform_audit_logs_list(
+  p_limit integer default 200,
+  p_offset integer default 0
+)
+returns table (
+  id bigint,
+  tenant_id uuid,
+  actor_id uuid,
+  actor_email text,
+  action text,
+  entity text,
+  entity_id text,
+  detail jsonb,
+  created_at timestamptz
+)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin' using errcode = '42501';
+  end if;
+  return query
+  select al.id, al.tenant_id, al.actor_id, au.email, al.action, al.entity,
+         al.entity_id, al.detail, al.created_at
+  from public.audit_logs al
+  left join auth.users au on au.id = al.actor_id
+  order by al.created_at desc, al.id desc
+  limit p_limit offset p_offset;
+end;
+$$;
+
+revoke execute on function public.platform_audit_logs_list(integer, integer) from public, anon, authenticated;
+grant execute on function public.platform_audit_logs_list(integer, integer) to authenticated;
+
+-- Cập nhật set_tenant_status: thêm lý do + ghi nhật ký kiểm toán cấp nền tảng
+create or replace function public.set_tenant_status(
+  p_tenant_id uuid,
+  p_status text,
+  p_reason text default null
+)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then
+    raise exception 'Chỉ Super Admin' using errcode = '42501';
+  end if;
+
+  if p_status not in ('active', 'suspended', 'pending') then
+    raise exception 'Trạng thái không hợp lệ' using errcode = '22023';
+  end if;
+
+  if not exists (select 1 from public.tenants where id = p_tenant_id) then
+    raise exception 'Không tìm thấy nhà xe' using errcode = 'P0002';
+  end if;
+
+  update public.tenants set status = p_status where id = p_tenant_id;
+
+  -- Ghi nhật ký kiểm toán (tenant_id = nhà xe bị tác động; actor = Super Admin)
+  insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+  values (
+    p_tenant_id,
+    auth.uid(),
+    'update',
+    'tenants',
+    p_tenant_id::text,
+    jsonb_build_object(
+      'status', p_status,
+      'reason', p_reason
+    )
+  );
+end;
+$$;
+
+revoke execute on function public.set_tenant_status(uuid, text, text) from public, anon;
+grant execute on function public.set_tenant_status(uuid, text, text) to authenticated, service_role;

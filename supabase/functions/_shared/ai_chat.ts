@@ -51,6 +51,8 @@ export interface ChatEnv {
   /** Khóa Gemini riêng của nhà xe (đọc từ Supabase Vault phía máy chủ).
    *  Có khóa này thì chỉ dùng đúng khóa + đúng model đó: không đổi model, không dùng khóa dùng chung. */
   allowModelFallback?: boolean;
+  /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
+  allowedGeminiModels?: string[];
   /** true: `geminiApiKey` là khóa RIÊNG của nhà xe → không trộn với AI_PROVIDERS / khóa chung. */
   tenantKeyOnly?: boolean;
 }
@@ -330,12 +332,26 @@ export async function runAiChat(
   const t0 = Date.now();
 
   for (const p0 of providers) {
-    // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
-    const candidates = p0.type === 'gemini'
-      ? (p0.model === 'auto'
-        ? (await geminiModels(p0, fetchFn)).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
-        : [p0])
-      : [p0];
+    // Tenant fallback chỉ dùng allowlist do quản trị viên lưu trong cấu hình tenant.
+    // Không gọi geminiModels() ở tenant mode vì discovery không chứng minh được model miễn phí/được duyệt.
+    const tenantAllowlist = env.tenantKeyOnly
+      ? [...new Set((env.allowedGeminiModels ?? []).filter((m) => /^gemini-[0-9A-Za-z.-]{1,80}$/.test(m)))]
+      : [];
+    const tenantCanFallback = env.tenantKeyOnly === true
+      && env.allowModelFallback === true
+      && tenantAllowlist.includes(p0.model);
+    const candidates = env.tenantKeyOnly
+      ? [
+          p0,
+          ...(tenantCanFallback
+            ? tenantAllowlist.filter((m) => m !== p0.model).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
+            : []),
+        ]
+      : p0.type === 'gemini'
+        ? (p0.model === 'auto'
+          ? (await geminiModels(p0, fetchFn)).map((m) => ({ ...p0, model: m, name: `gemini:${m}` }))
+          : [p0])
+        : [p0];
     for (const p of candidates) {
       if (Date.now() - t0 > 55_000) break;
       // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model
@@ -350,7 +366,13 @@ export async function runAiChat(
         } catch (e) {
           const reason = e instanceof Error ? e.message : String(e);
           errs.push(`${p.name ?? p.model}: ${reason.replace(/AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g, '***')}`);
-          // Model Gemini trong khóa riêng của nhà xe: giữ đúng model đã chọn, không tự đổi model
+          // Tenant luôn giữ nguyên khóa. Chỉ được thử model kế tiếp nếu có allowlist hợp lệ
+          // và lỗi có thể phục hồi (quota/model tạm không khả dụng/provider 5xx).
+          if (env.tenantKeyOnly) {
+            const fallbackEligible = /\((429|404|502|503|504)\)/.test(reason);
+            if (!tenantCanFallback || !fallbackEligible) break;
+            break; // chuyển sang candidate kế tiếp; tuyệt đối không đổi API key / provider.
+          }
           if (env.allowModelFallback === false) break;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
           if (p0.type === 'gemini' && p0.model !== 'auto' && reason.includes('(404)') && Date.now() - t0 < 40_000) {

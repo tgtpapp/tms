@@ -483,7 +483,7 @@ jobs:
           print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
           PY
 
-web-fast:
+  web-fast:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [changes]

@@ -64,20 +64,22 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
   });
 
   const connect = () => run(async () => {
+    const pairingAgent = agentRef.current;
     setLink('connecting');
     setNotice('Hãy bấm "Chấp thuận" trên hộp thoại của TMS Browser (trên máy văn phòng) trong 60 giây.');
     try {
-      await agentRef.current.pair();
-      // Người dùng có thể đóng popup khi hộp thoại chấp thuận trên máy vẫn đang chờ.
-      // Nếu token được cấp sau khi popup đã đóng, thu hồi ngay thay vì để phiên mồ côi.
-      if (!mountedRef.current) {
-        await agentRef.current.disconnect();
+      await pairingAgent.pair();
+      // Người dùng có thể đóng popup hoặc đổi tenant khi hộp thoại chấp thuận còn đang chờ.
+      // Nếu token được cấp sau đó, thu hồi trên đúng agent cũ để không tạo phiên mồ côi.
+      if (!mountedRef.current || agentRef.current !== pairingAgent) {
+        await pairingAgent.disconnect();
         return;
       }
     } catch (e) {
-      setLink('not_connected');
+      if (mountedRef.current && agentRef.current === pairingAgent) setLink('not_connected');
       throw e;
     }
+    if (!mountedRef.current || agentRef.current !== pairingAgent) return;
     setLink('ready');
     setNotice('Đã kết nối. Phiên có hiệu lực 15 phút; khi hết hạn, TMS sẽ yêu cầu kết nối lại.');
   });

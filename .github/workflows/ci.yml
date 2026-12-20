@@ -262,7 +262,22 @@ jobs:
           done
           echo "Không kết nối được database qua Session pooler"; exit 1
       - name: Đưa migration mới lên (chỉ thêm, không xóa dữ liệu)
-        run: supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes
+        # Job này từng đỏ mà không ai đọc được nguyên nhân (log của job deploy chỉ tải được khi có
+        # quyền đặc biệt), khiến Edge Function đã sửa không lên được Production (xem EM-005).
+        # Đưa các dòng lỗi then chốt ra chú thích của lần chạy để đọc được ngay trên GitHub.
+        run: |
+          set +e
+          supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes 2>&1 | tee /tmp/db-push.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            lines=$(grep -nE "ERROR|FATAL|error:|fail|not found|Remote migration|repair|does not exist|already exists" /tmp/db-push.log | head -n 8 || true)
+            [ -n "$lines" ] || lines=$(tail -n 12 /tmp/db-push.log || true)
+            printf '%s\n' "$lines" | while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              echo "::error::$(printf '%s' "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
       - name: Địa chỉ Edge Function gửi thông báo cho lịch chạy mỗi phút (theo project đang triển khai)
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select app.set_push_url('https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/push')"
       - name: Địa chỉ Edge Function Fanpage cho việc nền (theo project đang triển khai)

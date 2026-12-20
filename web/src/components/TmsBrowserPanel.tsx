@@ -102,7 +102,7 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
     setNotice(`Đang chọn ngày ${date} trên VeXeRe và chờ dữ liệu tải xong…`);
     const res = await agentRef.current.command<{ date: string; skipped: number; snapshot: CalendarResult['snapshot'] }>('read_calendar', { date });
     const data: CalendarResult = { date: res.date, skipped: res.skipped, snapshot: res.snapshot };
-    if (!data.snapshot || data.snapshot.tenantId !== tenantId || !Array.isArray(data.snapshot.trips)) {
+    if (!data.snapshot || data.snapshot.tenantId !== tenantId || data.snapshot.allRoutes !== true || data.snapshot.pagesRead !== 1 || !Array.isArray(data.snapshot.trips)) {
       throw new Error('Dữ liệu VeXeRe trả về không thuộc nhà xe đang đăng nhập hoặc không đúng cấu trúc. TMS đã chặn hiển thị.');
     }
     const mismatch = verifyCalendarDate(data, date);

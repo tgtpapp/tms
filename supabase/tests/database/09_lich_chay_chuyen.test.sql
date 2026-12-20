@@ -108,8 +108,8 @@ select is((public.assign_trip((select v from t.ids where k = 'T3'), (select v fr
 select is((public.assign_trip((select v from t.ids where k = 'T1'), (select v from t.ids where k = 'X2'),
   (select v from t.ids where k = 'D1'), null, null, null) ->> 'saved'), 'true',
   'Phân công không bị chặn theo hạng GPLX trong thao tác điều hành');
-select throws_ok($ select public.assign_trip((select v from t.ids where k = 'T1'), null,
-  (select v from t.ids where k = 'D3'), null, null, null) $, '22023', null,
+select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'T1'), null,
+  (select v from t.ids where k = 'D3'), null, null, null) $$, '22023', null,
   'Chỉ nhân viên có chức vụ lái xe mới được phân công làm lái xe');
 select throws_ok($$ select public.assign_trip((select v from t.ids where k = 'T1'), null,
   (select v from t.ids where k = 'D1'), (select v from t.ids where k = 'D1'), null, 'x') $$, '22023', null, 'Chặn: 1 người giữ 2 vai trò');

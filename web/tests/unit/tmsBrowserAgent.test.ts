@@ -44,7 +44,7 @@ test('health: không gửi token, không dùng credentials', async () => {
 });
 
 test('pair: gửi X-TMS-Client và tenant; token lưu trong bộ nhớ', async () => {
-  const { fn, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, token: 'tok-abc', expiresAt: '2026-12-19T09:00:00.000Z' } }));
+  const { fn, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, token: 'tok-abc', expiresAt: '2099-01-01T00:00:00.000Z' } }));
   const a = new TmsBrowserAgent({ baseUrl: TMS_AGENT_DEFAULT_URL, tenantId: T.toUpperCase(), fetchImpl: fn });
   await a.pair();
   const h = calls[0].init.headers as Record<string, string>;

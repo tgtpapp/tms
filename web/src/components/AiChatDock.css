@@ -197,7 +197,7 @@ html body .ai-dock[data-open='1'] > .ai-panel .gla-embed .gla-transcript {
     animation: ai-sheet-in .22s ease;
   }
   html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
-    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   }
   /* Chống iOS Safari tự zoom khi focus ô nhập. */
   html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea { font-size: 16px; }
@@ -333,30 +333,48 @@ html body .ai-dock .ai-vexere-card .ai-date-row { flex-wrap: nowrap; gap: 6px; }
 html body .ai-dock .ai-vexere-card .ai-date-row input[type="date"] { flex: 1 1 auto; min-width: 0; }
 html body .ai-dock .ai-vexere-card .ai-date-row .ai-chip { flex: 0 0 auto; white-space: nowrap; }
 
-/* Composer đáy: 1 hàng ngang [+] [ô nhập ≤3 dòng] [🖥] [Gửi] [🎙], căn giữa theo chiều dọc. */
-html body .ai-dock .ai-compose2 { align-items: center; gap: 6px; }
-/* field-sizing: content (Chrome/Edge mới): ô nhập tự cao theo nội dung CẢ PLACEHOLDER —
-   hết hiện tượng chữ "Shift+Enter" ở dòng dưới bị cắt trong cột hẹp 344px.
-   min-height là sàn cho trình duyệt chưa hỗ trợ field-sizing: 58px ≈ đủ 2 dòng chữ. */
-html body .ai-dock .ai-compose textarea { min-height: 58px; max-height: 80px; field-sizing: content; }
+/* Composer 2 hàng gọn (theo mẫu thiết kế mới):
+   Hàng 1: ô nhập chiếm trọn bề ngang — tự cao khi xuống dòng (field-sizing: content,
+   trình duyệt chưa hỗ trợ giữ cố định min-height và cuộn trong ô), placeholder ngắn.
+   Hàng 2: thanh công cụ 1 hàng ngang — [+] bên trái, nhóm [🖥][🎙][Gửi] bên phải,
+   các nút cùng cao 38px, thẳng hàng, căn giữa theo chiều dọc.
+   Dùng flex-wrap + order trên đúng DOM hiện có: KHÔNG đổi cấu trúc JSX, không đụng
+   logic gửi tin hay phím Enter/Shift+Enter. */
+html body .ai-dock .ai-compose2 {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 8px;
+}
+html body .ai-dock .ai-compose2 > textarea {
+  order: 1;
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 80px;
+  overflow-y: auto;
+  field-sizing: content;
+}
+html body .ai-dock .ai-compose2 > .ai-plus-wrap { order: 2; }
+html body .ai-dock .ai-compose2 > .ai-compose-acts { order: 3; margin-left: auto; }
+/* Thứ tự nút trên thanh công cụ: [tài liệu/màn hình] [mic] [Gửi] — Gửi ở cuối cùng bên phải. */
+html body .ai-dock .ai-compose-acts .ai-ctx-chip { order: 1; }
+html body .ai-dock .ai-compose-acts .ai-voice-btn { order: 2; }
+html body .ai-dock .ai-compose-acts .ai-send { order: 3; }
+/* Cả hàng công cụ cùng kích thước: cao 38px, nút icon vuông 38×38, nút Gửi rộng theo chữ. */
 html body .ai-dock .ai-plus { width: 38px; min-height: 38px; }
-html body .ai-dock .ai-send { min-height: 38px; padding: 0 12px; }
-html body .ai-dock .ai-ctx-chip { min-height: 38px; padding: 0 8px; }
+html body .ai-dock .ai-ctx-chip { min-height: 38px; min-width: 38px; padding: 0 8px; }
 html body .ai-dock .ai-voice-btn { min-width: 38px; min-height: 38px; padding: 0 8px; }
-/* Thanh nhập liệu luôn nằm sát đáy panel: flex-shrink 0 + margin-top auto (phòng khi vùng
-   giữa không giãn hết); padding 8px 12px gọn gàng hai bên. */
+html body .ai-dock .ai-send { min-height: 38px; padding: 0 14px; }
+/* Thanh nhập liệu luôn nằm sát đáy panel nhưng CHỜ khoảng thở 14px với mép dưới
+   (không dán sát đáy); flex-shrink 0 + margin-top auto phòng vùng giữa không giãn hết. */
 html body .ai-dock[data-open='1'] > .ai-panel > .ai-foot {
-  padding: 8px 12px;
+  padding: 8px 10px 14px;
   gap: 6px;
   min-width: 0;
   flex-shrink: 0;
   margin-top: auto;
-}
-/* Desktop cột 344px hẹp: placeholder cần 3 dòng — nâng sàn ô nhập lên đủ 3 dòng
-   cho trình duyệt chưa hỗ trợ field-sizing (băng này đặt TRƯỚC các băng nén
-   max-height 560/400/280 phía dưới nên không phá chế độ thu gọn khi có keyboard). */
-@media (min-width: 1280px) {
-  html body .ai-dock[data-open='1'] > .ai-panel .ai-compose textarea { min-height: 74px; }
 }
 
 /* ============ Các khoảng bù nền tảng cũ (giữ nguyên hành vị nút nổi khi ĐÓNG) ============ */

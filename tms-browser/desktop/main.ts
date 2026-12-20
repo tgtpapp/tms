@@ -149,6 +149,7 @@ function createWindow(): void {
     height: 760,
     minWidth: 900,
     minHeight: 620,
+    show: !process.argv.includes('--hidden'),
     title: APP_TITLE,
     icon: iconPath(),
     autoHideMenuBar: true,

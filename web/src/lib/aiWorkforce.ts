@@ -7,7 +7,7 @@
 import { supabase } from './supabase';
 import {
   TBL, RPC, toFailure, buildProbe, buildRpcProbe, classifyWorkerFailure, REQUIRED_TABLES, REQUIRED_RPCS,
-  type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiTask,
+  type AgentStatus, type AiActivity, type AiAgent, type AiApproval, type AiCapability, type AiTask,
   type ApprovalStatus, type BackendProbe, type WorkforceDeps, type WorkforceResult,
 } from './aiWorkforceLogic';
 
@@ -324,6 +324,42 @@ export async function revokeAgent(agentId: string, reason: string): Promise<Work
 export async function restoreAgent(agentId: string): Promise<WorkforceResult<null>> {
   const { error } = await supabase.rpc(RPC.restoreAgent, { p_agent: agentId, p_capabilities: null });
   if (error) return toFailure(error, 'khôi phục nhân viên AI');
+  return { ok: true, data: null };
+}
+
+/** Danh mục nghiệp vụ AI (chỉ đọc; quyền cấp do backend quyết định). */
+export async function listCapabilityCatalog(): Promise<WorkforceResult<AiCapability[]>> {
+  const { data, error } = await supabase.from(TBL.capabilities)
+    .select('code, name, mo_ta, permission_code, chi_doc, nhom')
+    .order('code', { ascending: true });
+  if (error) return toFailure(error, 'danh mục nghiệp vụ AI');
+  return { ok: true, data: (data ?? []) as AiCapability[] };
+}
+
+/** Nghiệp vụ mặc định của từng vị trí nhân viên AI (mã trong `ai_role_templates`). */
+export async function listRoleTemplateCapabilities(): Promise<WorkforceResult<Map<string, string[]>>> {
+  const { data, error } = await supabase.from(TBL.roleTemplates).select('code, capabilities');
+  if (error) return toFailure(error, 'danh mục vị trí nhân viên AI');
+  const map = new Map<string, string[]>();
+  for (const row of (data ?? []) as { code: string; capabilities: string[] | null }[]) {
+    map.set(row.code, Array.isArray(row.capabilities) ? row.capabilities : []);
+  }
+  return { ok: true, data: map };
+}
+
+/**
+ * Đổi nghiệp vụ của một nhân viên AI. Backend tự kiểm: nghiệp vụ phải thuộc vị trí của nhân viên
+ * và người thao tác phải có mã quyền tương ứng (chặn nâng quyền); mọi thay đổi đều ghi nhật ký.
+ */
+export async function setAgentCapabilities(
+  agentId: string,
+  capabilities: string[],
+): Promise<WorkforceResult<null>> {
+  const { error } = await supabase.rpc(RPC.setAgentCapabilities, {
+    p_agent: agentId,
+    p_capabilities: capabilities,
+  });
+  if (error) return toFailure(error, 'cập nhật nghiệp vụ nhân viên AI');
   return { ok: true, data: null };
 }
 

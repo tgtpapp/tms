@@ -42,6 +42,10 @@ ai_tasks.result + ai_activity_log (bất biến) + tự tạo ai_approvals khi c
 
 - Mọi bảng AI đều **RLS theo `tenant_id`**, browser chỉ có `SELECT`; mọi thao tác ghi qua RPC guard server-side.
 - Nhật ký `ai_activity_log` **append-only** (trigger chặn UPDATE/DELETE kể cả service_role).
+- **Cấp / bớt nghiệp vụ từng nhân viên AI**: nút *Nghiệp vụ* ở thẻ nhân viên mở hộp chọn, chỉ hiện nghiệp vụ
+  thuộc đúng vị trí (`ai_role_templates`) và chỉ bật những mã mà **chính người thao tác** có quyền tương ứng.
+  Lưu qua `ai_agent_set_capabilities` — backend kiểm lại cả hai điều kiện và ghi nhật ký; nhân viên AI
+  **không bao giờ** nhận được quyền vượt quá người cấp (kể cả quyền quản trị).
 
 ## 3. Chu trình một nhiệm vụ (chuẩn)
 

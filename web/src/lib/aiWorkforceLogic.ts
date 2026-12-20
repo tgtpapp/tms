@@ -151,6 +151,8 @@ export const RPC = {
   authorizeWorker: 'ai_task_worker_authorize',
   revokeAgent: 'ai_agent_revoke',
   restoreAgent: 'ai_agent_restore',
+  /** Đổi nghiệp vụ của một nhân viên AI (backend chặn vượt quyền người thao tác). */
+  setAgentCapabilities: 'ai_agent_set_capabilities',
 } as const;
 
 /**
@@ -687,4 +689,75 @@ export function summarizeTasks(tasks: AiTask[], now: Date = new Date()): TaskCou
     if (describeRetry(t.retry_after, now)) out.cho_thu_lai += 1;
   }
   return out;
+}
+
+
+// ---------------------------------------------------------------- Nghiệp vụ của một nhân viên AI
+// Backend `ai_agent_set_capabilities` chỉ nhận nghiệp vụ nằm trong danh mục vị trí và chỉ khi
+// người thao tác có đúng mã quyền tương ứng (chặn nâng quyền). Giao diện phải hiện cùng ràng buộc
+// đó TRƯỚC khi bấm lưu, kèm lý do, thay vì để người dùng bấm rồi bị từ chối.
+
+export type AiCapability = {
+  code: string;
+  name: string;
+  mo_ta?: string | null;
+  permission_code: string;
+  chi_doc?: boolean | null;
+  nhom?: string | null;
+};
+
+export type CapabilityOption = {
+  code: string;
+  name: string;
+  description: string;
+  permissionCode: string;
+  readOnly: boolean;
+  /** Nghiệp vụ có thuộc vị trí (role template) của nhân viên AI này không */
+  inTemplate: boolean;
+  /** Người đang đăng nhập có mã quyền tương ứng không (thiếu ⇒ không cấp được) */
+  allowed: boolean;
+  /** Lý do không chọn được (chỉ có khi allowed = false) */
+  reason?: string;
+  checked: boolean;
+};
+
+/**
+ * Dựng danh sách nghiệp vụ cho hộp chọn.
+ * - `templateCodes`: nghiệp vụ thuộc vị trí của nhân viên AI (backend từ chối mọi mã ngoài danh mục).
+ * - `selected`: nghiệp vụ đang được cấp.
+ * - `hasPermission`: quyền của chính người thao tác.
+ */
+export function planCapabilityOptions(
+  catalog: readonly AiCapability[],
+  templateCodes: readonly string[],
+  selected: readonly string[],
+  hasPermission: (code: string) => boolean,
+): CapabilityOption[] {
+  const template = new Set(templateCodes);
+  const chosen = new Set(selected);
+  return catalog
+    .filter((item) => template.has(item.code))
+    .map((item) => {
+      const allowed = hasPermission(item.permission_code);
+      return {
+        code: item.code,
+        name: item.name,
+        description: String(item.mo_ta ?? '').trim(),
+        permissionCode: item.permission_code,
+        readOnly: item.chi_doc === true,
+        inTemplate: true,
+        allowed,
+        ...(allowed ? {} : { reason: `Bạn không có quyền “${item.permission_code}” nên không cấp được nghiệp vụ này.` }),
+        checked: chosen.has(item.code),
+      };
+    })
+    // Nghiệp vụ chỉ đọc lên trước: cấp quyền đọc an toàn hơn quyền ghi.
+    .sort((a, b) => Number(!a.readOnly) - Number(!b.readOnly) || a.code.localeCompare(b.code));
+}
+
+/** Nghiệp vụ đã chọn có gì thay đổi so với hiện tại? (tránh gọi RPC vô ích) */
+export function capabilitiesChanged(selected: readonly string[], current: readonly string[]): boolean {
+  const a = [...new Set(selected)].sort().join('|');
+  const b = [...new Set(current)].sort().join('|');
+  return a !== b;
 }

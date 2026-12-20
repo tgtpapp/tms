@@ -3,11 +3,13 @@ import { useToast } from '../lib/toast';
 import { formatDurationMs, summarizeTaskMetrics } from '../lib/aiMetrics';
 import type { Permissions } from '../lib/permissions';
 import {
-  assignTask, cancelTask, decideApproval, getAiConnectionStatus, listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentStatus,
+  assignTask, cancelTask, decideApproval, getAiConnectionStatus, listCapabilityCatalog, listRoleTemplateCapabilities,
+  listUserNames, realDeps, restoreAgent, revokeAgent, runTask, setAgentCapabilities, setAgentStatus,
   type AiActivity, type AiAgent, type AiApproval, type AiConnectionStatus, type AiTask, type ApprovalStatus, type BackendProbe,
 } from '../lib/aiWorkforce';
 import {
-  canAttempt, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
+  canAttempt, capabilitiesChanged, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, planCapabilityOptions,
+  runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks, type CapabilityOption,
 } from '../lib/aiWorkforceLogic';
 import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
 import './AICommandCenter.css';
@@ -309,6 +311,15 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   const [assign, setAssign] = useState<{ agent: AiAgent; title: string } | null>(null);
   const [decide, setDecide] = useState<{ row: AiApproval; approve: boolean; note: string } | null>(null);
   const [revoke, setRevoke] = useState<{ agent: AiAgent; reason: string } | null>(null);
+  // Đổi nghiệp vụ của một nhân viên AI: backend chặn vượt quyền, giao diện hiện ràng buộc trước khi lưu.
+  const [capEdit, setCapEdit] = useState<{
+    agent: AiAgent;
+    options: CapabilityOption[];
+    selected: string[];
+    loading: boolean;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -489,6 +500,75 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
     });
   }
 
+  // ---- Nghiệp vụ của nhân viên AI (backend chặn vượt quyền; giao diện hiện ràng buộc trước)
+  async function openCapabilities(agent: AiAgent) {
+    setCapEdit({
+      agent,
+      options: [],
+      selected: [...(agent.capabilities ?? [])],
+      loading: true,
+      saving: false,
+      error: null,
+    });
+    const [catalog, templates] = await Promise.all([listCapabilityCatalog(), listRoleTemplateCapabilities()]);
+    if (!catalog.ok || !templates.ok) {
+      const message = !catalog.ok ? catalog.message : (templates.ok ? '' : templates.message);
+      setCapEdit((v) => (v ? { ...v, loading: false, error: message } : v));
+      return;
+    }
+    const templateCodes = templates.data.get(agent.template_code ?? '') ?? [];
+    const options = planCapabilityOptions(
+      catalog.data,
+      templateCodes,
+      agent.capabilities ?? [],
+      (code) => perms?.hasAnywhere(code) === true,
+    );
+    // Nghiệp vụ nằm ngoài danh mục vị trí (dữ liệu cũ) không hiện và cũng không gửi lại:
+    // backend sẽ từ chối, nên lọc ngay khi mở để người dùng không gặp lỗi khó hiểu.
+    setCapEdit((v) =>
+      v
+        ? {
+          ...v,
+          loading: false,
+          options,
+          selected: v.selected.filter((code) => templateCodes.includes(code)),
+        }
+        : v
+    );
+  }
+
+  function toggleCapability(code: string) {
+    setCapEdit((v) => {
+      if (!v) return v;
+      const option = v.options.find((o) => o.code === code);
+      if (!option?.allowed) return v;
+      const selected = v.selected.includes(code)
+        ? v.selected.filter((c) => c !== code)
+        : [...v.selected, code];
+      return { ...v, selected };
+    });
+  }
+
+  async function saveCapabilities() {
+    if (!capEdit) return;
+    const current = capEdit.agent.capabilities ?? [];
+    if (!capabilitiesChanged(capEdit.selected, current)) {
+      setCapEdit(null);
+      return;
+    }
+    setCapEdit({ ...capEdit, saving: true, error: null });
+    await guard(async () => {
+      const r = await setAgentCapabilities(capEdit.agent.id, capEdit.selected);
+      if (!r.ok) {
+        setCapEdit((v) => (v ? { ...v, saving: false, error: r.message } : v));
+        return;
+      }
+      toast('ok', `Đã cập nhật nghiệp vụ cho ${capEdit.agent.name}.`);
+      setCapEdit(null);
+      void load(true);
+    });
+  }
+
   // ---- Lọc tại chỗ (dữ liệu đã nạp theo trang 200 dòng)
   const agentName = useCallback((id: string | null) => agents.find((a) => a.id === id)?.name ?? '—', [agents]);
 
@@ -597,6 +677,9 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
                       {a.description && <p className="tms-ai-card-desc">{a.description}</p>}
                       <div className="tms-ai-card-actions">
                         <button className="btn small" type="button" onClick={() => setSelected(a)}>Hồ sơ</button>
+                        {canAttempt(can, 'manage').allowed && a.status !== 'thu_hoi' && (
+                          <button className="btn small" type="button" onClick={() => void openCapabilities(a)} title="Chọn nghiệp vụ AI được phép làm trong vị trí của nhân viên này">Nghiệp vụ</button>
+                        )}
                         {canAttempt(can, 'assign').allowed && a.status === 'hoat_dong' && <button className="btn small" type="button" onClick={() => setAssign({ agent: a, title: '' })} title={canAttempt(can, 'assign').reason}>Giao việc</button>}
                         {canAttempt(can, 'manage').allowed && (a.status === 'hoat_dong' || a.status === 'tam_dung' || a.status === 'nhap') && <button className="btn small" type="button" disabled={busy} onClick={() => void toggleAgent(a)} title={a.status === 'nhap' ? 'Kích hoạt nhân viên AI với các quyền chỉ đọc đã được cấp' : canAttempt(can, 'manage').reason}>
                           {a.status === 'hoat_dong' ? 'Tạm dừng' : a.status === 'nhap' ? 'Kích hoạt chỉ đọc' : 'Kích hoạt'}
@@ -796,6 +879,55 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
               <div key={String(x.id)} className="tms-ai-muted">{fmt(x.created_at)} · {x.message}</div>
             ))}
             {activity.filter((x) => x.agent_id === selected.id).length === 0 && <p className="tms-ai-muted">Chưa có hoạt động.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* ---- Nghiệp vụ nhân viên AI */}
+      {capEdit && (
+        <div className="tms-ai-modal-backdrop" role="presentation" onClick={() => (capEdit.saving ? undefined : setCapEdit(null))}>
+          <div className="tms-ai-modal" role="dialog" aria-modal="true" aria-label={`Nghiệp vụ của ${capEdit.agent.name}`} onClick={(e) => e.stopPropagation()}>
+            <header className="tms-ai-modal-head">
+              <h2>Nghiệp vụ: {capEdit.agent.name}</h2>
+              <button className="tms-ai-modal-x" type="button" aria-label="Đóng" onClick={() => setCapEdit(null)} disabled={capEdit.saving}>×</button>
+            </header>
+            <p className="tms-ai-muted">
+              Chỉ chọn được nghiệp vụ thuộc vị trí <strong>{capEdit.agent.template_code ?? '—'}</strong> và bạn phải có đúng quyền tương ứng.
+              Máy chủ kiểm lại toàn bộ khi lưu và ghi nhật ký; nghiệp vụ không cấp thì nhân viên AI không làm được.
+            </p>
+            {capEdit.loading && <p className="tms-ai-muted">Đang tải danh mục nghiệp vụ…</p>}
+            {capEdit.error && <StateBox kind="error" title="Không cập nhật được nghiệp vụ" detail={capEdit.error} />}
+            {!capEdit.loading && !capEdit.error && capEdit.options.length === 0 && (
+              <p className="tms-ai-muted">Vị trí này không có nghiệp vụ nào để cấp.</p>
+            )}
+            {capEdit.options.map((o) => (
+              <label key={o.code} className="tms-ai-cap-option" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', opacity: o.allowed ? 1 : 0.55 }}>
+                <input
+                  type="checkbox"
+                  checked={capEdit.selected.includes(o.code)}
+                  disabled={!o.allowed || capEdit.saving}
+                  onChange={() => toggleCapability(o.code)}
+                  aria-label={`Nghiệp vụ ${o.code}`}
+                />
+                <span>
+                  <strong>{o.name}</strong> <span className="tms-ai-card-code">{o.code}</span>
+                  {o.readOnly && <> · <span className="tms-ai-muted">chỉ đọc</span></>}
+                  {o.description && <div className="tms-ai-muted">{o.description}</div>}
+                  {!o.allowed && <div className="tms-ai-cell-note">{o.reason}</div>}
+                </span>
+              </label>
+            ))}
+            <div className="tms-ai-row-actions" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+              <button className="btn small" type="button" onClick={() => setCapEdit(null)} disabled={capEdit.saving}>Hủy</button>
+              <button
+                className="btn primary small"
+                type="button"
+                onClick={() => void saveCapabilities()}
+                disabled={capEdit.saving || capEdit.loading || !!capEdit.error || !capabilitiesChanged(capEdit.selected, capEdit.agent.capabilities ?? [])}
+              >
+                {capEdit.saving ? 'Đang lưu…' : 'Lưu nghiệp vụ'}
+              </button>
+            </div>
           </div>
         </div>
       )}

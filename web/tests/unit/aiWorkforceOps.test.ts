@@ -9,7 +9,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TASK_RESULT_MAX_CHARS, classifyWorkerFailure, deciderLabel, describeRetry, formatTaskResult,
+  TASK_RESULT_MAX_CHARS, capabilitiesChanged, classifyWorkerFailure, deciderLabel, describeRetry,
+  formatTaskResult, planCapabilityOptions,
   summarizeAgents, summarizeTasks,
   type AiAgent, type AiTask,
 } from '../../src/lib/aiWorkforceLogic.ts';
@@ -258,4 +259,35 @@ test('classifyWorkerFailure: lý do retry_later không hứa tự động chạy
   const r = classifyWorkerFailure({ status: 409, body: { state: 'not_claimed', reason: 'retry_later' } });
   assert.match(r.message, /bấm Chạy/);
   assert.ok(!/tự chạy lại/i.test(r.message));
+});
+
+// ------------------------------------------------------------------ Đổi nghiệp vụ nhân viên AI
+// Backend chỉ nhận nghiệp vụ trong danh mục vị trí và chỉ khi người thao tác có mã quyền tương ứng;
+// giao diện phải hiện đúng ràng buộc đó trước khi lưu (không để bấm rồi bị từ chối).
+
+test('planCapabilityOptions chỉ hiện nghiệp vụ thuộc vị trí, đánh dấu quyền thiếu', () => {
+  const catalog = [
+    { code: 'trip.read', name: 'Xem lịch chạy', permission_code: 'trip.view', chi_doc: true },
+    { code: 'dispatch.assign', name: 'Điều phối xe', permission_code: 'trip.edit', chi_doc: false },
+    { code: 'cash.read', name: 'Xem sổ quỹ', permission_code: 'report.view', chi_doc: true },
+  ];
+  const options = planCapabilityOptions(
+    catalog,
+    ['dispatch.assign', 'trip.read'],
+    ['trip.read'],
+    (code) => code === 'trip.view',
+  );
+  assert.deepEqual(options.map((o) => o.code), ['trip.read', 'dispatch.assign']);
+  assert.equal(options[0].checked, true);
+  assert.equal(options[0].allowed, true);
+  assert.equal(options[1].checked, false);
+  assert.equal(options[1].allowed, false);
+  assert.match(options[1].reason ?? '', /trip\.edit/);
+});
+
+test('capabilitiesChanged so sánh theo tập hợp, bỏ trùng và đổi thứ tự', () => {
+  assert.equal(capabilitiesChanged(['trip.read', 'cash.read'], ['cash.read', 'trip.read']), false);
+  assert.equal(capabilitiesChanged(['trip.read', 'trip.read'], ['trip.read']), false);
+  assert.equal(capabilitiesChanged(['trip.read'], ['trip.read', 'cash.read']), true);
+  assert.equal(capabilitiesChanged([], ['trip.read']), true);
 });

@@ -128,6 +128,7 @@ async function handle(req: Request): Promise<Response> {
       // Super Admin chỉ khởi tạo tài khoản cho nhà xe chưa có Chủ.
       const { data: ownerRole, error: rErr } = await admin.from('roles').select('id').eq('tenant_id', tenant.id).eq('code', 'owner').maybeSingle();
       if (rErr) throw new HttpError(500, `Lỗi đọc vai trò: ${rErr.message}`);
+      if (!ownerRole) throw new HttpError(409, 'Nhà xe chưa được khởi tạo vai trò Chủ nhà xe.');
       if (ownerRole) {
         const { count, error: cErr } = await admin.from('user_roles').select('id', { count: 'exact', head: true })
           .eq('tenant_id', tenant.id).eq('role_id', ownerRole.id);

@@ -79,7 +79,7 @@ jobs:
           @(
             '### TMS Browser installer integrity',
             "- File: $($installer.Name)",
-            "- SHA-256: `$hash`",
+            ('- SHA-256: ' + [char]96 + $hash + [char]96),
             '- Chữ ký số: chưa ký; chỉ dùng thử nghiệm nội bộ, Windows SmartScreen có thể cảnh báo.'
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - uses: actions/upload-artifact@v4

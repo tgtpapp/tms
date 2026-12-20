@@ -450,7 +450,9 @@ export class VexereAdapter {
 
   // Chẩn đoán khi không tìm thấy phần tử: không chứa cookie, không chứa nội dung bảng.
   async diagnose(): Promise<DiagnosticReport> {
-    const page = this.findPage();
+    // Khi VeXeRe chuyển sang URL đăng nhập, trang không còn khớp đường dẫn Điều hành.
+    // Vẫn phải tìm tab cùng host để báo phiên hết hạn thay vì kết luận "chưa mở VeXeRe".
+    const page = this.findPage() ?? this.findHostPage();
     if (!page) {
       return { url: '', dateInputs: 0, calendarVisible: false, tableFound: false, looksLoggedOut: false, candidatesHit: [] };
     }

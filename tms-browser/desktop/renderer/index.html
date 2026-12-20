@@ -16,7 +16,50 @@
     <span id="agentPill" class="pill">Đang khởi động</span>
   </header>
 
+
+  <section class="welcome" aria-label="Hướng dẫn bắt đầu">
+    <div class="welcome-copy">
+      <div class="eyebrow">TRỢ LÝ THAO TÁC</div>
+      <h2>Bắt đầu với TMS Browser</h2>
+      <p>Làm theo 3 bước dưới đây để mở VeXeRe và đọc lịch. TMS Browser hiện chỉ đọc dữ liệu, chưa ghi hoặc đồng bộ vào TMS.</p>
+      <div class="welcome-actions">
+        <a class="button-link primary-link" href="#cardConfig">Thiết lập nhà xe</a>
+        <a class="button-link" href="#guideDetails">Xem hướng dẫn chi tiết</a>
+      </div>
+    </div>
+    <div class="guide-steps">
+      <article class="guide-step" id="guideStep1">
+        <span class="step-number">01</span>
+        <div><strong>Cấu hình nhà xe</strong><small>Dán mã UUID nhà xe từ TMS, sau đó lưu cấu hình.</small><span class="step-status" id="step1Status">Chưa thực hiện</span></div>
+      </article>
+      <article class="guide-step" id="guideStep2">
+        <span class="step-number">02</span>
+        <div><strong>Mở và đăng nhập VeXeRe</strong><small>Mở cửa sổ VeXeRe riêng, đăng nhập tài khoản nhà xe.</small><span class="step-status" id="step2Status">Chờ Agent</span></div>
+      </article>
+      <article class="guide-step" id="guideStep3">
+        <span class="step-number">03</span>
+        <div><strong>Chọn ngày và đọc lịch</strong><small>Chỉ sử dụng kết quả khi ngày được xác minh chính xác.</small><span class="step-status" id="step3Status">Chưa đọc lịch</span></div>
+      </article>
+    </div>
+  </section>
+  <nav class="quick-nav" aria-label="Đi tới chức năng">
+    <a href="#cardStatus">Tổng quan</a><a href="#cardConfig">Cấu hình</a><a href="#cardVexere">VeXeRe & lịch</a><a href="#cardLogs">Nhật ký hỗ trợ</a>
+  </nav>
+
   <main class="grid">
+
+      <details class="guide-details" id="guideDetails">
+        <summary>Hướng dẫn từng bước và cách xử lý khi gặp lỗi</summary>
+        <ol>
+          <li><b>Cấu hình:</b> lấy mã UUID nhà xe trong TMS, dán vào ô Mã nhà xe rồi bấm “Lưu và khởi động lại Agent”. Chờ trạng thái Local Agent chuyển sang “Đang chạy”.</li>
+          <li><b>Đăng nhập:</b> bấm “Mở VeXeRe”, đăng nhập trực tiếp trong cửa sổ Chromium. Không nhập mật khẩu vào TMS Browser và không gửi mật khẩu cho kỹ thuật.</li>
+          <li><b>Đọc lịch:</b> chọn ngày cần kiểm tra rồi bấm “Đọc lịch”. Đối chiếu dòng xác minh ngày và số chuyến trước khi sử dụng kết quả.</li>
+          <li><b>Kết nối TMS Web:</b> mở TMS bằng Chrome/Edge, vào Điều hành → Thao tác → TMS Browser (VeXeRe), kiểm tra kết nối và chấp thuận yêu cầu trên máy này.</li>
+          <li><b>Nếu lỗi:</b> xem thông báo màu đỏ ở mục Trạng thái, bấm “Kiểm tra kết nối”, sau đó xuất nhật ký chẩn đoán để gửi kỹ thuật. Không tự đồng bộ hoặc sửa dữ liệu lịch.</li>
+        </ol>
+        <p class="guide-warning">Lưu ý: phiên bản hiện tại là giai đoạn kiểm thử chỉ đọc. Nút Đồng bộ chưa được mở và không có thao tác ghi lịch TMS.</p>
+      </details>
+
     <section class="card" id="cardStatus">
       <h2>Trạng thái</h2>
       <dl>

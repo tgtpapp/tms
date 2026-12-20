@@ -13,6 +13,12 @@ export type CollaborationDraft = {
   deadline: string;
   key: string;
 };
+/** A restored DAG (including an empty one) takes precedence over the default first task. */
+export function initialCollaborationTasks(restored: CollaborationDraft | null, firstAgentId?: string): CollaborationDraft['tasks'] | null {
+  if (restored) return restored.tasks;
+  return firstAgentId ? [{ key: 'task_1', agent_id: firstAgentId, title: '', depends_on: [] }] : null;
+}
+
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const stringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 export function validCollaborationDraft(value: unknown): value is CollaborationDraft {

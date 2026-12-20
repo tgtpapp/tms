@@ -21,6 +21,10 @@ function fakeFetch(handler: (url: string, init: RequestInit) => { status: number
 test('normalizeAgentUrl: chỉ chấp nhận http://127.0.0.1:<cổng>', () => {
   assert.equal(normalizeAgentUrl('http://127.0.0.1:47821'), 'http://127.0.0.1:47821');
   assert.equal(normalizeAgentUrl('http://127.0.0.1:47821/'), 'http://127.0.0.1:47821');
+  assert.equal(normalizeAgentUrl('http://127.0.0.1:47822'), 'http://127.0.0.1:47822');
+  assert.equal(normalizeAgentUrl('http://127.0.0.1'), TMS_AGENT_DEFAULT_URL);
+  assert.equal(normalizeAgentUrl('http://127.0.0.1:1023'), TMS_AGENT_DEFAULT_URL);
+  assert.equal(normalizeAgentUrl('http://127.0.0.1:47821/?unexpected=1'), TMS_AGENT_DEFAULT_URL);
   assert.equal(normalizeAgentUrl('http://localhost:47821'), TMS_AGENT_DEFAULT_URL);
   assert.equal(normalizeAgentUrl('https://127.0.0.1:47821'), TMS_AGENT_DEFAULT_URL);
   assert.equal(normalizeAgentUrl('http://192.168.1.10:47821'), TMS_AGENT_DEFAULT_URL);

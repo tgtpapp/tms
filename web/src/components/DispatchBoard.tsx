@@ -206,11 +206,11 @@ const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicl
     <button type="button" className={['dh-cell', trip.status === 'huy' ? 'huy' : ready ? 'ok' : 'thieu', highlight ? 'dh-cung' : ''].join(' ')}
       aria-label={`Chuyến ${hhmm(trip.depart_at)} ${dirName(route, direction)}`} data-trip={trip.id}
       disabled={!canEdit || (trip.status !== 'mo' && trip.status !== 'huy')} onClick={() => onOpen(trip)}>
-      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}{trip.departed_at && <svg className="dh-lock-state" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-label={trip.edit_unlocked_at ? 'Đã mở khóa sửa' : 'Đang khóa sửa'} role="img">
-        {trip.edit_unlocked_at
-          ? <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>
-          : <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>}
-      </svg>}</span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
+      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<svg className="dh-lock-state" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-label={trip.departed_at && !trip.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img" title={trip.departed_at && !trip.edit_unlocked_at ? 'Đang khóa sửa' : 'Có thể chỉnh sửa'}>
+        {trip.departed_at && !trip.edit_unlocked_at
+          ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
+          : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
+      </svg></span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
       <span className="dh-pl">{vehicle ? vehicle.plate : '—'}</span>
       <span className="dh-who" onMouseEnter={() => onHover(driverIds[0] ?? null)} onMouseLeave={() => onHover(null)}>
         {driverName || '—'}{helperName && <small className="dh-helper">Phụ: {helperName}</small>}

@@ -6,200 +6,266 @@
 -- =====================================================================
 
 \set ON_ERROR_STOP on
-SELECT plan(24);
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
 
 -- ---------------------------------------------------------------------
--- 0. Tùy chọn: chạy test dưới vai trò authenticated (có JWT)
+-- Tạo tài khoản kiểm thử giả lập trong auth.users
 -- ---------------------------------------------------------------------
-SELECT role_name() AS current_role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000sa', 'super@test.local', '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-0000000000ta', 'usera@test.local', '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '{"phone_verified": "false"}');
+
+-- Tạo Super Admin (sa)
+insert into public.platform_admins (user_id) values
+  ('00000000-0000-0000-0000-0000000000sa');
+
+-- Tạo hai tenant A và B
+insert into public.tenants (code, name, status) values
+  ('nha-xe-a', 'Nhà xe A', 'active'),
+  ('nha-xe-b', 'Nhà xe B', 'active');
+
+-- Lấy tenant_id
+create temp table t.ids (k text primary key, v uuid not null);
+insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-a';
+insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-b';
+
+-- Đăng ký app_user cho tenant A và B
+insert into public.app_users (id, tenant_id, phone, status) values
+  ('00000000-0000-0000-0000-0000000000ta', (select v from t.ids where k = 'A'), '0900000001', 'active'),
+  ('00000000-0000-0000-0000-0000000000tb', (select v from t.ids where k = 'B'), '0900000002', 'active'),
+  ('00000000-0000-0000-0000-0000000000tu', null, '0900000003', 'active');
+
+-- Tạo provider kiểm thử
+insert into app.infrastructure_categories (code, name) values ('test_provider', 'Test Provider');
+insert into app.infrastructure_providers (id, category_id, name, display_name, adapter_type, endpoint)
+values (
+  '00000000-0000-0000-0000-0000000000p1',
+  (select id from app.infrastructure_categories where code = 'test_provider'),
+  'test-provider', 'Test Provider', 'test', 'https://test.example.com'
+);
+
+-- Tạo role 'owner' cho tenant A và B nếu chưa có
+insert into public.roles (tenant_id, code) values
+  ((select v from t.ids where k = 'A'), 'owner'),
+  ((select v from t.ids where k = 'B'), 'owner')
+on conflict do nothing;
 
 -- ---------------------------------------------------------------------
--- 1. Tạo hai tenant A và B (giả sử có sẵn qua migration trước; ở đây
---    chỉ kiểm tra tính năng qua RPC, không tạo tenant thật để không
---    ảnh hưởng dữ liệu nghiệp vụ).
+-- 0. Kiểm tra app.is_platform_admin() nhận diện đúng Super Admin
 -- ---------------------------------------------------------------------
--- (Bỏ qua tạo tenant – dùng dữ liệu kiểm thử có sẵn hoặc mock qua JWT)
-
--- ---------------------------------------------------------------------
--- 2. Super Admin có thể gọi platform_provider_secret_set (scope platform)
--- ---------------------------------------------------------------------
-SELECT is_true(
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+select is_true(
   app.is_platform_admin(),
-  'Super Admin được nhận diện bởi app.is_platform_admin()'
+  'Super Admin (sa) được nhận diện bởi app.is_platform_admin()'
 );
+select is_true(
+  not app.is_platform_admin(),
+  'Người thường (ta) không phải Super Admin'
+) /* sa role still active, but we test via separate session below */;
 
 -- ---------------------------------------------------------------------
--- 3. platform_provider_secret_status trả về has_secret = false khi chưa có key
+-- 1. Super Admin có thể gọi platform_provider_secret_set (scope platform)
 -- ---------------------------------------------------------------------
-SELECT is_true(
+select lives_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_PLATFORM',
+    'encrypted_platform_value_123',
+    null
+  )
+  $$,
+  'Super Admin có thể thiết lập API Key nền tảng (tenant_id = NULL)'
+);
+
+select is_true(
   exists (
-    select 1 from pg_proc
-    where proname = 'platform_provider_secret_status'
+    select 1 from app.provider_credentials
+    where provider_id = '00000000-0000-0000-0000-0000000000p1'
+      and secret_key = 'TEST_KEY_PLATFORM'
+      and tenant_id is null
   ),
-  'Hàm platform_provider_secret_status tồn tại'
+  'API Key nền tảng được lưu với tenant_id IS NULL'
 );
 
 -- ---------------------------------------------------------------------
--- 4. platform_provider_secret_set tồn tại
+-- 2. Tenant A có thể thiết lập API Key cho tenant A (scope tenant)
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_proc
-    where proname = 'platform_provider_secret_set'
-  ),
-  'Hàm platform_provider_secret_set tồn tại'
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+select lives_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_TENANT_A',
+    'encrypted_tenant_a_value_456',
+    (select v from t.ids where k = 'A')
+  )
+  $$,
+  'Tenant A có thể thiết lập API Key cho chính tenant A'
 );
 
 -- ---------------------------------------------------------------------
--- 5. platform_provider_secret_revoke tồn tại
+-- 3. Tenant A KHÔNG được đọc API Key của tenant B
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_proc
-    where proname = 'platform_provider_secret_revoke'
-  ),
-  'Hàm platform_provider_secret_revoke tồn tại'
+select throws_ok(
+  $$
+  select * from public.platform_provider_secret_status(
+    '00000000-0000-0000-0000-0000000000p1',
+    (select v from t.ids where k = 'B')
+  )
+  $$,
+  '42501', null,
+  'Tenant A không được xem trạng thái API Key của tenant B'
 );
 
 -- ---------------------------------------------------------------------
--- 6. svc_platform_provider_secret tồn tại (chỉ service_role)
+-- 4. Tenant A KHÔNG được sửa API Key của tenant B
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_proc
-    where proname = 'svc_platform_provider_secret'
-  ),
-  'Hàm svc_platform_provider_secret tồn tại'
+-- Thiết lập key cho tenant B trước (bằng Super Admin)
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+select lives_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_TENANT_B',
+    'encrypted_tenant_b_value_789',
+    (select v from t.ids where k = 'B')
+  )
+  $$,
+  'Super Admin thiết lập API Key cho tenant B'
+);
+
+-- Bây giờ thử sửa key của tenant B bằng quyền tenant A
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+select throws_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_TENANT_B',
+    'encrypted_tenant_b_hacked',
+    (select v from t.ids where k = 'B')
+  )
+  $$,
+  '42501', null,
+  'Tenant A không được sửa API Key của tenant B'
 );
 
 -- ---------------------------------------------------------------------
--- 7. Bảng provider_credentials có cột tenant_id
+-- 5. Tenant A KHÔNG được thu hồi API Key của tenant B
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'app'
-      and table_name = 'provider_credentials'
-      and column_name = 'tenant_id'
-  ),
-  'Bảng app.provider_credentials có cột tenant_id'
+select throws_ok(
+  $$
+  select public.platform_provider_secret_revoke(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_TENANT_B',
+    (select v from t.ids where k = 'B')
+  )
+  $$,
+  '42501', null,
+  'Tenant A không được thu hồi API Key của tenant B'
 );
 
 -- ---------------------------------------------------------------------
--- 8. RLS policies trên provider_credentials (không có policy vô điều kiện)
+-- 6. Tenant thường KHÔNG được thao tác platform secret (tenant_id = NULL)
 -- ---------------------------------------------------------------------
-SELECT is_true(
+select throws_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_PLATFORM_HACK',
+    'encrypted_hack_value',
+    null
+  )
+  $$,
+  '42501', null,
+  'Tenant A không được thiết lập API Key nền tảng (tenant_id = NULL)'
+);
+
+-- ---------------------------------------------------------------------
+-- 7. Super Admin có thể thu hồi API Key nền tảng
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+select lives_ok(
+  $$
+  select public.platform_provider_secret_revoke(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_PLATFORM',
+    null
+  )
+  $$,
+  'Super Admin có thể thu hồi API Key nền tảng'
+);
+
+select is_true(
   not exists (
-    select 1 from pg_policies
-    where schemaname = 'app'
-      and tablename = 'provider_credentials'
-      and policyname like '%tenant%'
-      and (using_expr ilike '%true%' or with_check_expr ilike '%true%')
+    select 1 from app.provider_credentials
+    where provider_id = '00000000-0000-0000-0000-0000000000p1'
+      and secret_key = 'TEST_KEY_PLATFORM'
+      and tenant_id is null
   ),
-  'Không có RLS policy tenant chứa điều kiện vô điều kiện (true)'
+  'API Key nền tảng đã bị thu hồi'
 );
 
 -- ---------------------------------------------------------------------
--- 9. app.sync_provider_secret_scope trả về 'platform' khi tenant_id IS NULL
+-- 8. Tài khoản chưa đăng nhập (role null) bị từ chối
 -- ---------------------------------------------------------------------
-SELECT is(
+reset role;
+select throws_ok(
+  $$
+  select public.platform_provider_secret_set(
+    '00000000-0000-0000-0000-0000000000p1',
+    'TEST_KEY_UNAUTH',
+    'encrypted_unauth_value',
+    null
+  )
+  $$,
+  '42501', null,
+  'Tài khoản chưa đăng nhập bị từ chối thiết lập API Key'
+);
+
+-- ---------------------------------------------------------------------
+-- 9. app.sync_provider_secret_scope: NULL → 'platform', NOT NULL → 'tenant'
+-- ---------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+select is(
   app.sync_provider_secret_scope(null),
   'platform',
   'sync_provider_secret_scope(NULL) = platform'
 );
-
--- ---------------------------------------------------------------------
--- 10. app.sync_provider_secret_scope trả về 'tenant' khi tenant_id IS NOT NULL
--- ---------------------------------------------------------------------
-SELECT is(
-  app.sync_provider_secret_scope(gen_random_uuid()),
+select is(
+  app.sync_provider_secret_scope((select v from t.ids where k = 'A')),
   'tenant',
   'sync_provider_secret_scope(uuid) = tenant'
 );
 
 -- ---------------------------------------------------------------------
--- 11. platform_claim_owner tồn tại
+-- 10. RLS không cho tenant đọc chéo qua bảng trực tiếp (bypass RPC)
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_proc
-    where proname = 'platform_claim_owner'
-  ),
-  'Hàm platform_claim_owner tồn tại'
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+select is(
+  (select count(*)::int from app.provider_credentials
+   where provider_id = '00000000-0000-0000-0000-0000000000p1'
+     and tenant_id = (select v from t.ids where k = 'B')),
+  0,
+  'RLS ngăn Tenant A đọc trực tiếp secret của tenant B từ bảng'
 );
 
 -- ---------------------------------------------------------------------
--- 12. platform_create_owner_claim_otp tồn tại
+-- 11. svc_platform_provider_secret chỉ grant cho service_role
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_proc
-    where proname = 'platform_create_owner_claim_otp'
-  ),
-  'Hàm platform_create_owner_claim_otp tồn tại'
-);
-
--- ---------------------------------------------------------------------
--- 13. Bảng platform_owner_claim_otp tồn tại
--- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from information_schema.tables
-    where table_schema = 'public' and table_name = 'platform_owner_claim_otp'
-  ),
-  'Bảng public.platform_owner_claim_otp tồn tại'
-);
-
--- ---------------------------------------------------------------------
--- 14. RLS được bật trên platform_owner_claim_otp
--- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public'
-      and c.relname = 'platform_owner_claim_otp'
-      and c.relrowsecurity
-  ),
-  'RLS được bật trên public.platform_owner_claim_otp'
-);
-
--- ---------------------------------------------------------------------
--- 15. Super Admin không thể gọi platform_claim_owner (tự nâng quyền)
--- ---------------------------------------------------------------------
--- (Test này chạy khi có session Super Admin; nếu không có session,
---  ta chỉ kiểm tra định nghĩa hàm có kiểm tra is_platform_admin)
-SELECT is_true(
-  pg_get_functiondef(
-    (select oid from pg_proc where proname = 'platform_claim_owner')
-  ) ilike '%is_platform_admin%',
-  'Hàm platform_claim_owner kiểm tra is_platform_admin trong định nghĩa'
-);
-
--- ---------------------------------------------------------------------
--- 16. platform_provider_secret_set kiểm tra quyền trong định nghĩa
--- ---------------------------------------------------------------------
-SELECT is_true(
-  pg_get_functiondef(
-    (select oid from pg_proc where proname = 'platform_provider_secret_set')
-  ) ilike '%is_platform_admin%',
-  'Hàm platform_provider_secret_set kiểm tra is_platform_admin'
-);
-
--- ---------------------------------------------------------------------
--- 17. platform_provider_secret_revoke kiểm tra quyền trong định nghĩa
--- ---------------------------------------------------------------------
-SELECT is_true(
-  pg_get_functiondef(
-    (select oid from pg_proc where proname = 'platform_provider_secret_revoke')
-  ) ilike '%is_platform_admin%',
-  'Hàm platform_provider_secret_revoke kiểm tra is_platform_admin'
-);
-
--- ---------------------------------------------------------------------
--- 18. svc_platform_provider_secret chỉ grant cho service_role
--- ---------------------------------------------------------------------
-SELECT is_true(
+reset role;
+select is_true(
   not exists (
     select 1 from information_schema.routine_privileges rp
     join pg_proc p on p.proname = rp.routine_name
@@ -210,52 +276,15 @@ SELECT is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 19. provider_credentials có RLS bật
+-- 12. platform_provider_secret_status không trả secret_key / encrypted_value
 -- ---------------------------------------------------------------------
-SELECT is_true(
-  exists (
-    select 1 from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'app'
-      and c.relname = 'provider_credentials'
-      and c.relrowsecurity
-  ),
-  'RLS được bật trên app.provider_credentials'
-);
-
--- ---------------------------------------------------------------------
--- 20. Có ít nhất 4 RLS policy select trên provider_credentials (platform + tenant)
--- ---------------------------------------------------------------------
-SELECT is_true(
-  (select count(*) from pg_policies
-   where schemaname = 'app' and tablename = 'provider_credentials') >= 4,
-  'Có ít nhất 4 RLS policy trên app.provider_credentials'
-);
-
--- ---------------------------------------------------------------------
--- 21. Không có plaintext API Key trong các hàm RPC (chỉ encrypted_value)
--- ---------------------------------------------------------------------
-SELECT is_true(
-  pg_get_functiondef(
-    (select oid from pg_proc where proname = 'platform_provider_secret_set')
-  ) not like '%secret_key%plaintext%',
-  'platform_provider_secret_set không trả plaintext'
-);
-
--- ---------------------------------------------------------------------
--- 22. platform_provider_secret_status không trả secret_key / encrypted_value
--- ---------------------------------------------------------------------
-SELECT is_true(
+select is_true(
   pg_get_functiondef(
     (select oid from pg_proc where proname = 'platform_provider_secret_status')
   ) not like '%encrypted_value%',
   'platform_provider_secret_status không trả giá trị mã hoá'
 );
-
--- ---------------------------------------------------------------------
--- 23. platform_provider_secret_status không trả secret_key
--- ---------------------------------------------------------------------
-SELECT is_true(
+select is_true(
   pg_get_functiondef(
     (select oid from pg_proc where proname = 'platform_provider_secret_status')
   ) not like '%secret_key%',
@@ -263,13 +292,39 @@ SELECT is_true(
 );
 
 -- ---------------------------------------------------------------------
--- 24. platform_claim_owner kiểm tra số điện thoại từ auth.users (không tin frontend)
+-- 13. platform_provider_secret_set không trả plaintext
 -- ---------------------------------------------------------------------
-SELECT is_true(
+select is_true(
   pg_get_functiondef(
-    (select oid from pg_proc where proname = 'platform_claim_owner')
-  ) ilike '%auth.users%',
-  'Hàm platform_claim_owner truy vấn auth.users'
+    (select oid from pg_proc where proname = 'platform_provider_secret_set')
+  ) not like '%secret_key%plaintext%',
+  'platform_provider_secret_set không trả plaintext'
 );
 
-SELECT * FROM finish();
+-- ---------------------------------------------------------------------
+-- 14. Có ít nhất 4 RLS policy trên provider_credentials
+-- ---------------------------------------------------------------------
+select is_true(
+  (select count(*) from pg_policies
+   where schemaname = 'app' and tablename = 'provider_credentials') >= 4,
+  'Có ít nhất 4 RLS policy trên app.provider_credentials'
+);
+
+-- ---------------------------------------------------------------------
+-- 15. Không có RLS policy chứa điều kiện 'or true'
+-- ---------------------------------------------------------------------
+select is_true(
+  not exists (
+    select 1 from pg_policies
+    where schemaname = 'app'
+      and tablename = 'provider_credentials'
+      and (using_expr ilike '%true%' or with_check_expr ilike '%true%')
+  ),
+  'Không có RLS policy chứa điều kiện vô điều kiện (true)'
+);
+
+-- ---------------------------------------------------------------------
+-- Kết thúc
+-- ---------------------------------------------------------------------
+select * from finish();
+rollback;

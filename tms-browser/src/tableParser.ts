@@ -7,7 +7,7 @@ const COLUMN_KEYS: Record<keyof Omit<TripRow, 'status'> | 'status', RegExp> = {
   tripCode: /mã\s*chuyến|ma\s*chuyen|mã\s*cuốc|trip\s*(id|code)/i,
   route: /tuyến|tuyen|route/i,
   departure: /giờ\s*(chạy|xuất|khởi|đi)|gio\s*chay|departure|khởi hành/i,
-  vehicle: /biển\s*số|bien\s*so|số\s*xe|xe\b|plate/i,
+  vehicle: /biển\s*số|bien\s*so|số\s*xe|so\s*xe|plate|vehicle\s*(number|no|id)/i,
   driver: /lái\s*xe|lai\s*xe|tài\s*xế|driver/i,
   status: /trạng\s*thái|trang\s*thai|status/i,
 };
@@ -21,7 +21,12 @@ export interface ColumnMap {
 export function mapColumns(headers: string[]): ColumnMap {
   const map: ColumnMap = {};
   for (const key of Object.keys(COLUMN_KEYS) as (keyof typeof COLUMN_KEYS)[]) {
-    const idx = headers.findIndex((h) => COLUMN_KEYS[key].test(h));
+    let idx = headers.findIndex((h) => COLUMN_KEYS[key].test(h));
+    // "xe" đứng riêng là cột xe hợp lệ; không dùng từ khóa rộng trong "lái xe"/"loại xe"
+    // vì có thể lấy nhầm tên tài xế hoặc loại phương tiện thay cho biển số.
+    if (key === 'vehicle' && idx < 0) {
+      idx = headers.findIndex((h) => h.trim().toLocaleLowerCase('vi') === 'xe');
+    }
     if (idx >= 0) map[key] = idx;
   }
   const missing = REQUIRED.filter((k) => map[k] === undefined);

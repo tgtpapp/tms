@@ -1,6 +1,23 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
-import { resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
+import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
+
+Deno.test('Platform model registry: thiếu service role hoặc RPC lỗi thì không có model dự phòng', async () => {
+  let calls = 0;
+  assertEquals(await loadApprovedFreeModels('', 'gemini', 'text', async () => {
+    calls++;
+    return { data: ['gemini-x'] };
+  }), []);
+  assertEquals(calls, 0);
+  assertEquals(await loadApprovedFreeModels('service-role', 'gemini', 'text', async () => ({
+    data: null, error: new Error('unavailable'),
+  })), []);
+  assertEquals(await loadApprovedFreeModels('service-role', 'gemini', 'text', async (provider, capability) => {
+    assertEquals(provider, 'gemini');
+    assertEquals(capability, 'text');
+    return { data: ['gemini-a', 'gemini-a', 'gemini-2.5-flash-image', null, 3] };
+  }), ['gemini-a', 'gemini-2.5-flash-image']);
+});
 
 Deno.test('Tenant secret resolver: thiếu service role thì fail-closed, không gọi RPC', async () => {
   let calls = 0;

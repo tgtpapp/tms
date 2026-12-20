@@ -271,7 +271,19 @@ export class VexereAdapter {
       if (!(await table.isVisible().catch(() => false))) throw new AgentError(ERROR_CODES.VEXERE_TABLE_NOT_FOUND);
       const rowTexts = await table.locator('tbody tr').allInnerTexts();
       const signature = rowTexts.map((row) => row.replace(/\s+/g, ' ').trim()).join('\u001f');
-      if (!loading && signature === previousSignature) {
+      // Bảng rỗng không đồng nghĩa lịch đã tải xong: chỉ chấp nhận nếu VeXeRe hiển thị
+      // trạng thái rỗng rõ ràng trong bảng/vùng chứa bảng. Tránh snapshot 0 chuyến giả.
+      let explicitEmpty = false;
+      if (rowTexts.length === 0) {
+        const nearbyText = await table.locator('xpath=..').innerText().catch(() => '');
+        explicitEmpty = /không\s+có\s+(dữ\s+liệu|chuyến)|chưa\s+có\s+chuyến|no\s+(data|records)/i.test(nearbyText);
+      } else {
+        explicitEmpty = rowTexts.some((row) =>
+          /không\s+có\s+(dữ\s+liệu|chuyến)|chưa\s+có\s+chuyến|no\s+(data|records)/i.test(row),
+        );
+      }
+      const hasRows = rowTexts.length > 0;
+      if (!loading && (hasRows || explicitEmpty) && signature === previousSignature) {
         stableHits += 1;
         if (stableHits >= 2) return;
       } else {

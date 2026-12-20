@@ -18,24 +18,24 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo');
 select lives_ok($$ select public.create_tenant('nha-xe-a', 'Nhà xe A') $$, 'Tạo nhà xe A');
-select lives_ok($ select public.create_tenant('nha-xe-b', 'Nhà xe B') $, 'Tạo nhà xe B');
+select lives_ok($policy$ select public.create_tenant('nha-xe-b', 'Nhà xe B') $policy$, 'Tạo nhà xe B');
 reset role;
 
 -- Super Admin duyệt danh sách model Free Tier trước khi nhà xe được kết nối.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
-select lives_ok($ select public.platform_set_tenant_gemini_models(
+select lives_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-a'),
   array['gemini-3.5-flash-lite', 'gemini-3.8-flash']
-) $, 'Super Admin duyệt model miễn phí cho nhà xe A');
-select lives_ok($ select public.platform_set_tenant_gemini_models(
+) $policy$, 'Super Admin duyệt model miễn phí cho nhà xe A');
+select lives_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-b'),
   array['gemini-3.8-flash']
-) $, 'Super Admin duyệt model miễn phí cho nhà xe B');
-select throws_ok($ select public.platform_set_tenant_gemini_models(
+) $policy$, 'Super Admin duyệt model miễn phí cho nhà xe B');
+select throws_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-a'),
   array['gemini-4-neon']
-) $, '22023', null, 'Từ chối model ngoài danh sách Free Tier được duyệt');
+) $policy$, '22023', null, 'Từ chối model ngoài danh sách Free Tier được duyệt');
 reset role;
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'nha-xe-a'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b5', (select id from public.tenants where code = 'nha-xe-a'), '0900000005', 'Lái A', 'driver') $$, 'Lái xe A');
@@ -92,12 +92,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 -- Trình duyệt không đọc được bảng/bí mật
 select throws_ok($$ select * from public.tenant_ai_connections $$, '42501', null, 'Không đọc thẳng được bảng kết nối');
 select throws_ok($$ select * from vault.secrets $$, '42501', null, 'Không đọc thẳng được Vault');
-select throws_ok($ select * from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a')) $,
+select throws_ok($policy$ select * from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a')) $policy$,
   '42501', null, 'Trình duyệt không đọc được khóa qua hàm máy chủ');
-select throws_ok($ select public.platform_set_tenant_gemini_models(
+select throws_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-a'),
   array['gemini-3.8-flash']
-) $, '42501', null, 'Chủ nhà xe không được tự sửa allowlist cấp nền tảng');
+) $policy$, '42501', null, 'Chủ nhà xe không được tự sửa allowlist cấp nền tảng');
 
 -- Lái xe (không có settings.edit, không có ai.use) không xem / không lưu được
 reset role;

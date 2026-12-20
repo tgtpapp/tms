@@ -172,3 +172,21 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Full suite là ngoại lệ có lý do, không phải mặc định của mỗi commit.
 
 Quy tắc này bổ sung và cụ thể hóa mục 7; nếu workflow CI hiện tại vẫn chạy full Supabase/Playwright cho mọi thay đổi, phải cập nhật workflow theo ma trận này, giữ required check ổn định và không làm suy yếu bảo mật.
+
+## 13. Sửa đúng nguyên nhân – không tạo lỗi dây chuyền (bắt buộc)
+
+**Mục tiêu:** mỗi lần sửa phải làm giảm lỗi và giữ nguyên các chức năng đang hoạt động. Không đánh đổi tính ổn định của phần khác để xử lý một lỗi đơn lẻ.
+
+1. **Tái hiện trước khi sửa:** ghi nhận chính xác màn hình/chức năng, thao tác, dữ liệu đầu vào, kết quả thực tế và kết quả mong muốn. Nếu có thể, tái hiện trên đúng phiên bản/commit đang chạy. Không sửa theo suy đoán hoặc chỉ dựa vào thông báo bề mặt.
+2. **Tìm nguyên nhân gốc:** lần theo luồng từ UI → state/hook → service/API → RPC/database hoặc Worker tương ứng. Kiểm tra log, request/response và dữ liệu liên quan khi cần. Phân biệt lỗi gốc với lỗi kéo theo; không che lỗi bằng cách ẩn thông báo, thêm điều kiện né lỗi hoặc ép trạng thái hiển thị.
+3. **Khoanh vùng thay đổi:** sửa tại lớp chịu trách nhiệm trực tiếp. Ưu tiên diff nhỏ, ít file, ít phụ thuộc; không viết lại module dùng chung, đổi kiến trúc, đổi hợp đồng API hoặc refactor tiện tay khi yêu cầu chỉ là một lỗi cụ thể. Không thay đổi dữ liệu nghiệp vụ để làm cho giao diện hết lỗi.
+4. **Đánh giá ảnh hưởng trước khi sửa:** tìm tất cả nơi đang dùng hàm, component, hook, RPC, schema hoặc kiểu dữ liệu sắp thay đổi. Xác định ít nhất các luồng có nguy cơ bị ảnh hưởng trực tiếp. Nếu sửa thành phần dùng chung, phải kiểm tra các caller quan trọng; không được coi một màn hình hết lỗi là đủ chứng minh không có hồi quy.
+5. **Giữ hành vi cũ:** không tự ý đổi giao diện, quy trình nghiệp vụ, quyền, dữ liệu, mặc định, responsive desktop/tablet/mobile hoặc tích hợp đang ổn định ngoài phạm vi yêu cầu. Nếu cần thay đổi hành vi tương thích, nêu rõ tác động và chỉ thực hiện phần cần thiết.
+6. **Một nhóm lỗi – một thay đổi có thể kiểm chứng:** không trộn nhiều lỗi không liên quan vào cùng một lượt sửa. Không để nhiều agent cùng sửa một file/module hoặc cùng xử lý một nguyên nhân. Nếu chia việc, giao phạm vi/file độc lập; một đầu mối tích hợp và kiểm tra xung đột trước khi commit.
+7. **Kiểm tra theo rủi ro và vùng ảnh hưởng:** áp dụng ma trận tại mục 12, bổ sung test hồi quy nhỏ cho lỗi vừa sửa và kiểm tra các luồng trực tiếp dùng chung phần đã thay đổi. Sửa CSS/câu chữ không cần khởi chạy toàn bộ backend; sửa hàm dùng chung không được chỉ kiểm tra riêng màn hình vừa sửa. Không chạy lại test không liên quan hoặc đã PASS trên cùng commit.
+8. **Khi phát hiện hồi quy:** dừng mở rộng thay đổi; xác định commit/diff gây lỗi; khôi phục hành vi ổn định trước nếu chưa thể sửa an toàn; sau đó sửa nguyên nhân trong phạm vi hẹp. Không chồng thêm workaround lên workaround, không tiếp tục phát triển tính năng mới khi lỗi hồi quy trực tiếp vẫn chưa được xử lý.
+9. **Kiểm tra ứng dụng thật:** với lỗi chỉ xuất hiện khi chạy thật, kiểm tra đúng build/deployment, tài khoản, tenant, dữ liệu và thao tác. CI xanh không thay thế kiểm tra runtime; ngược lại, lỗi CI không liên quan cũng không được dùng làm lý do trì hoãn một sửa đổi rủi ro thấp nếu kiểm tra mục tiêu đã đạt và quy trình triển khai cho phép.
+10. **Kết thúc một lượt sửa:** xác nhận (a) lỗi gốc đã được xử lý, (b) luồng vừa sửa hoạt động, (c) các luồng dùng chung quan trọng không bị ảnh hưởng, (d) không phát sinh thay đổi ngoài phạm vi. Ghi rõ phần nào đã kiểm tra và phần nào chưa kiểm tra; không tuyên bố “hết lỗi” nếu chưa có bằng chứng.
+11. **Không lấy số lượng code làm tiến độ:** ưu tiên sửa ít nhưng đúng, giữ nguyên phần đang chạy ổn định. Không tạo thêm PR/branch hoặc thay đổi diện rộng chỉ để trình bày tiến độ; tuân thủ quy tắc branch/PR và triển khai tại mục 1, 10.
+12. **Ưu tiên xử lý lỗi đang tồn tại:** trước khi bắt đầu hạng mục mới, xử lý các lỗi hồi quy được xác nhận có liên quan trực tiếp đến thay đổi gần nhất. Chỉ chuyển sang việc khác khi lỗi đã được khắc phục hoặc đã báo rõ blocker và được chủ đầu tư quyết định.
+

@@ -154,6 +154,27 @@ export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
   return rpc<PlatformAdminRow[]>('platform_admins_list');
 }
 
+/** Kiểm tra xem email có bị khóa tạm do quá nhiều lần sai không. */
+export interface LoginLockout {
+  is_locked: boolean;
+  failures: number;
+  window_start: string | null;
+}
+
+export async function checkLoginLockout(email: string): Promise<LoginLockout> {
+  return rpc<LoginLockout>('platform_check_login_lockout', { p_email: email });
+}
+
+/** Ghi nhận一次 lần thử đăng nhập (thành công / thất bại). */
+export async function recordLoginAttempt(email: string, status: 'success' | 'failure'): Promise<void> {
+  await rpc<void>('platform_record_login_attempt', { p_email: email, p_status: status });
+}
+
+/** Thu hồi quyền Super Admin của một tài khoản (không thể thu hồi chính mình). */
+export async function lockAdmin(targetUserId: string, reason?: string): Promise<void> {
+  await rpc<void>('platform_lock_admin', { p_target_user_id: targetUserId, p_reason: reason ?? null });
+}
+
 /** Nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */
 export interface PlatformAuditRow {
   id: number;

@@ -20,6 +20,7 @@ export function SuperAdminAudit() {
   const [busy, setBusy] = useState(false);
   const [offset, setOffset] = useState(0);
   const [more, setMore] = useState(false);
+  const [search, setSearch] = useState('');
   const seq = useRef(0);
 
   const load = useCallback(
@@ -48,15 +49,26 @@ export function SuperAdminAudit() {
     void load(0);
   }, [load]);
 
+  const filtered = rows.filter((r) => {
+    if (!search) return true;
+    const s = search.toLowerCase();
+    return (
+      (r.actor_email ?? '').toLowerCase().includes(s) ||
+      r.entity.toLowerCase().includes(s) ||
+      (r.entity_id ?? '').toLowerCase().includes(s) ||
+      (r.action ?? '').toLowerCase().includes(s)
+    );
+  });
+
   const actor = (r: PlatformAuditRow) => r.actor_email ?? r.actor_id ?? '—';
   const detailText = (r: PlatformAuditRow) => {
     if (!r.detail) return '';
     const d = r.detail as { status?: string; reason?: string; old?: unknown; new?: unknown };
     const parts: string[] = [];
-    if (d.status) parts.push(`trạng thái: ${d.status}`);
-    if (d.reason) parts.push(`lý do: ${d.reason}`);
+    if (d.status) parts.push('trạng thái: ' + d.status);
+    if (d.reason) parts.push('lý do: ' + d.reason);
     if (d.old !== undefined || d.new !== undefined) {
-      parts.push(`cũ: ${JSON.stringify(d.old)} → mới: ${JSON.stringify(d.new)}`);
+      parts.push('cũ: ' + JSON.stringify(d.old) + ' → mới: ' + JSON.stringify(d.new));
     }
     return parts.join(' · ');
   };
@@ -65,14 +77,25 @@ export function SuperAdminAudit() {
     <section className="card">
       <div className="item-head">
         <h2>Nhật ký kiểm toán – Nền tảng</h2>
-        <button className="btn small" onClick={() => { setOffset(0); void load(0); }}>
-          Tải lại
-        </button>
+        <button className="btn small" onClick={() => { setOffset(0); setSearch(''); void load(0); }}>Tải lại</button>
       </div>
       <p className="muted small">
         Ghi lại từng thao tác cấp nền tảng: ai thực hiện, lúc nào, hành động, đối tượng, kết quả và lý do.
         Không ghi nội dung bí mật hoặc API key gốc. Người dùng thường không được sửa/xóa nhật ký.
       </p>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Tìm kiếm email, đối tượng, hành động…"
+          style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.9rem' }}
+        />
+        {search && (
+          <button type="button" className="btn small" onClick={() => setSearch('')}>
+            Xóa
+          </button>
+        )}
+      </label>
       {busy && <p className="muted small">Đang tải…</p>}
       <table className="table">
         <thead>
@@ -86,12 +109,12 @@ export function SuperAdminAudit() {
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && (
+          {filtered.length === 0 && (
             <tr>
               <td colSpan={6} className="muted">Chưa có sự kiện kiểm toán nào.</td>
             </tr>
           )}
-          {rows.map((r) => (
+          {filtered.map((r) => (
             <tr key={r.id}>
               <td>{r.created_at ? new Date(r.created_at).toLocaleString('vi-VN') : '—'}</td>
               <td>{actor(r)}</td>
@@ -103,10 +126,8 @@ export function SuperAdminAudit() {
           ))}
         </tbody>
       </table>
-      {more && (
-        <button className="btn small" onClick={() => void load(offset)}>
-          Xem thêm
-        </button>
+      {!search && more && (
+        <button className="btn small" onClick={() => void load(offset)}>Xem thêm</button>
       )}
     </section>
   );

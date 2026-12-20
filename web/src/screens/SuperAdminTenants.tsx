@@ -12,7 +12,6 @@ import {
   errMsg,
   getProviderSecretStatus,
   listInfrastructure,
-  type InfraRow,
   type ProviderSecretStatus,
   type TenantRow,
 } from '../lib/superAdmin';

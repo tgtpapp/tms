@@ -390,6 +390,7 @@ select ok(
 -- ---------------------------------------------------------------------
 -- 20. Số điện thoại đã xác minh không trùng số liên hệ nhà xe: từ chối
 -- ---------------------------------------------------------------------
+reset role;
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-0000-0000-000000000004', 'userwrongphone@test.local', '+84900000004', now(), '{}');
 insert into public.app_users (id, tenant_id, phone, full_name, status) values
@@ -408,6 +409,7 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- 21. Số điện thoại chưa được Supabase Auth xác minh: từ chối
 -- ---------------------------------------------------------------------
+reset role;
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-0000-0000-000000000005', 'userx@test.local', '+84900000003', null, '{"phone_verified": "false"}');
 insert into public.app_users (id, tenant_id, phone, full_name, status) values

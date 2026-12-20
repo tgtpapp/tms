@@ -32,25 +32,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: So sánh với lần CI thành công gần nhất trên main
+      - name: Xác định backend có đổi trong lần push này không
         id: chg
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
             echo "sb=true" >> "$GITHUB_OUTPUT"
             echo "Không phải push main; không dùng đường triển khai nhanh."
             exit 0
           fi
-          base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+          base="${{ github.event.before }}"
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$base" HEAD)
           else
             files=ALL
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · cần triển khai backend: $sb"
+          echo "So với commit trước lần push: ${base:-không có} · backend trong lần push này: $sb"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest

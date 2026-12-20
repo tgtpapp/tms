@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { confirmInApp } from '../lib/confirm';
 import { useAiDraft } from '../lib/aiDraft';
 import { useToast } from '../lib/toast';
 import {
   cancelCollaborationRun, createCollaborationRun, getCollaborationRun, listCollaborationRuns, runTask,
   type AiAgent, type CollaborationRun, type CollaborationRunSummary, type CollaborationTaskInput,
 } from '../lib/aiWorkforce';
-import { getNextCollaborationWave, validCollaborationDraft, type CollaborationDraft } from '../lib/aiCollaborationLogic';
+import { getNextCollaborationWave, initialCollaborationTasks, validCollaborationDraft, type CollaborationDraft } from '../lib/aiCollaborationLogic';
 
 const RUN_LABEL: Record<string, string> = {
   queued: 'Chờ chạy', running: 'Đang chạy', waiting_approval: 'Chờ phê duyệt',
@@ -55,16 +56,15 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
       initialized.current = false; return;
     }
     if (initialized.current) return;
+    const tasks = initialCollaborationTasks(draft.restored, activeAgents[0]?.id);
+    if (!tasks) return;
     initialized.current = true;
+    setDraftTasks(tasks);
     if (draft.restored) {
-      setGoal(draft.restored.goal); setDraftTasks(draft.restored.tasks); setMaxParallel(draft.restored.maxParallel); setDeadline(draft.restored.deadline); setRequestKey(draft.restored.key);
-    } else if (activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]);
+      setGoal(draft.restored.goal); setMaxParallel(draft.restored.maxParallel); setDeadline(draft.restored.deadline); setRequestKey(draft.restored.key);
+    }
   }, [draft.ready, draft.restored, activeAgents]);
-  useEffect(() => { if (draft.ready && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
-  // Seed 1 bước trống CHỈ cho nháp mới: khi khôi phục nháp, init effect ở trên đã đặt lại
-  // danh sách — nếu seed cũng chạy trong cùng commit (agents + draft.ready tới một lượt),
-  // state cũ `draftTasks = []` khiến seed ghi đè nháp đã khôi phục (E2E thấy 1 thay vì 3).
-  useEffect(() => { if (draft.ready && initialized.current && !draft.restored && draftTasks.length === 0 && activeAgents.length) setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0].id, title: '', depends_on: [] }]); }, [draft.ready, draft.restored, draftTasks.length, activeAgents]);
+  useLayoutEffect(() => { if (draft.ready && initialized.current && (goal.trim() || draftTasks.some((t) => t.title.trim()))) draft.save({ goal, tasks: draftTasks, maxParallel, deadline, key: requestKey }); }, [goal, draftTasks, maxParallel, deadline, requestKey, draft.ready, draft.save]);
 
   const loadRuns = useCallback(async () => {
     const generation = requestGeneration.current;
@@ -103,8 +103,8 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
     else setDetail(null);
   }, [selectedRunId, loadDetail, draft.ready]);
 
-  function discardDraft() {
-    if (busy || !window.confirm('Bỏ nháp quy trình này? Nội dung chưa gửi sẽ bị xóa.')) return;
+  async function discardDraft() {
+    if (busy || !await confirmInApp('Bỏ nháp quy trình này? Nội dung chưa gửi sẽ bị xóa.')) return;
     draft.clear(); setGoal(''); setMaxParallel(2); setDeadline(''); setRequestKey(newKey());
     setDraftTasks([{ key: 'task_1', agent_id: activeAgents[0]?.id ?? '', title: '', depends_on: [] }]);
   }

@@ -13,7 +13,7 @@
 .tms-ai-orbit-core{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;color:#fff;background:linear-gradient(145deg,var(--primary),color-mix(in srgb,var(--primary) 60%,#10264b));box-shadow:0 16px 36px color-mix(in srgb,var(--primary) 35%,transparent);font-size:30px}
 .tms-ai-orbit-node{position:absolute;width:11px;height:11px;border:3px solid var(--surface);border-radius:50%;background:var(--primary);box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 30%,transparent)}
 .tms-ai-orbit-node-a{top:24px;left:48px}.tms-ai-orbit-node-b{right:18px;top:76px}.tms-ai-orbit-node-c{bottom:15px;left:102px}
-.tms-ai-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tms-ai-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px}
 .tms-ai-overview-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:15px;background:var(--surface);box-shadow:var(--shadow)}
 .tms-ai-overview-label{font-size:.76rem;color:var(--muted);font-weight:650}
 .tms-ai-overview-card strong{font-size:1.08rem;letter-spacing:-.02em}
@@ -88,8 +88,6 @@ html[data-mode='dark'] .tms-ai-badge-bad{color:#f08a8a}
 .tms-ai-toolbar select{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-size:.85rem}
 .tms-ai-hint{margin:0;color:var(--muted);font-size:.78rem;line-height:1.5}
 .tms-ai-muted{color:var(--muted);font-size:.76rem;line-height:1.5}
-.tms-ai-perf{display:flex;flex-direction:column;gap:4px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:.8rem;line-height:1.55}
-.tms-ai-perf strong{font-size:.82rem;letter-spacing:-.01em}
 
 /* ---------- Thẻ nhân viên AI ---------- */
 .tms-ai-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
@@ -110,9 +108,6 @@ html[data-mode='dark'] .tms-ai-badge-bad{color:#f08a8a}
 .tms-ai-table tbody tr:hover{background:color-mix(in srgb,var(--primary) 3%,transparent)}
 .tms-ai-cell-time{white-space:nowrap;color:var(--muted);font-size:.76rem}
 .tms-ai-cell-error{color:#a52f2f;font-size:.74rem;margin-top:3px}
-.tms-ai-result-details{max-width:360px}
-.tms-ai-result-details summary{cursor:pointer;color:var(--primary);font-weight:650;white-space:nowrap}
-.tms-ai-result-text{margin:8px 0 2px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);font-size:.8rem;line-height:1.55}
 html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
 
 /* ---------- Hàng đợi phê duyệt ---------- */
@@ -243,3 +238,35 @@ html[data-mode='dark'] .tms-ai-cell-error{color:#f08a8a}
  .tms-kb-list-tools{width:100%;flex-wrap:wrap}
  .tms-kb-list-tools select{flex:1}
 }
+
+/* ===================================================================
+   Phase 02.5 — hoàn thiện: bảng điều khiển tổng thể, kết quả nhiệm vụ,
+   năng lực nhân viên AI, thu hồi/khôi phục quyền, chờ thử lại.
+   =================================================================== */
+
+/* ---------- Năng lực (nghiệp vụ AI) ---------- */
+.tms-ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.tms-ai-chip{display:inline-block;padding:2px 9px;border:1px solid color-mix(in srgb,var(--primary) 26%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--primary) 7%,var(--surface));color:var(--primary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.68rem;font-weight:650;white-space:nowrap}
+.tms-ai-dl dd .tms-ai-chips{margin-top:0}
+
+/* ---------- Ghi chú trong ô nhiệm vụ (chờ thử lại, lần thử) ---------- */
+.tms-ai-cell-note{color:var(--muted);font-size:.74rem;margin-top:3px}
+.tms-ai-row-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ---------- Kết quả nhiệm vụ ---------- */
+.tms-ai-result-row td{background:color-mix(in srgb,var(--primary) 3%,transparent)}
+.tms-ai-result-row-inner{display:flex;flex-direction:column;gap:8px}
+.tms-ai-result{display:flex;flex-direction:column;gap:7px;min-width:0}
+.tms-ai-result-tag{align-self:flex-start;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:.68rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.tms-ai-result-body{margin:0;max-height:340px;overflow:auto;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-family:inherit;font-size:.82rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.tms-ai-result-body.is-json{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem}
+
+/* ---------- Responsive (bổ sung) ---------- */
+@media(max-width:680px){
+  .tms-ai-result-body{max-height:260px;font-size:.78rem}
+  .tms-ai-table td .tms-ai-row-actions{flex-direction:column;align-items:stretch}
+}
+
+/* Số liệu thực thi do Worker đo được */
+.tms-ai-perf{display:flex;flex-direction:column;gap:4px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:.8rem;line-height:1.55}
+.tms-ai-perf strong{font-size:.82rem;letter-spacing:-.01em}

@@ -139,6 +139,7 @@ export class TmsBrowserAgent {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let res: Response;
+    let data: Record<string, unknown> = {};
     try {
       res = await this.fetchImpl(this.baseUrl + path, {
         method,
@@ -149,17 +150,19 @@ export class TmsBrowserAgent {
         cache: 'no-store',
         referrerPolicy: 'no-referrer',
       });
+      try {
+        data = (await res.json()) as Record<string, unknown>;
+      } catch {
+        // Giữ lỗi HTTP có cấu trúc; nhưng nếu AbortController đã hết hạn trong lúc đọc body,
+        // phải báo timeout thay vì coi response rỗng là một lỗi nghiệp vụ bình thường.
+        if (ctl.signal.aborted) throw new Error('request timeout');
+        data = {};
+      }
     } catch {
-      // Không ghi chi tiết lỗi mạng thô (có thể chứa địa chỉ nội bộ) ra giao diện.
+      // Bao gồm cả timeout khi chờ headers lẫn timeout khi đọc response body.
       throw NETWORK_FAILURE;
     } finally {
       clearTimeout(timer);
-    }
-    let data: Record<string, unknown> = {};
-    try {
-      data = (await res.json()) as Record<string, unknown>;
-    } catch {
-      data = {};
     }
     if (res.status === 401 || data.code === 'SESSION_EXPIRED' || data.code === 'AUTH_INVALID') {
       this.token = null;

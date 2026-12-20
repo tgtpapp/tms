@@ -122,6 +122,17 @@ export async function invokeInfra<T = unknown>(body: Record<string, unknown>): P
   return data as T;
 }
 
+/** Gọi Edge Function platform-migration (Trung tâm di dời server; chỉ Super Admin).
+ *  KHÔNG dùng invokeInfra cho các action di dời: hai hàm Edge là hai endpoint khác nhau. */
+export async function invokeMigration<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-migration', { body });
+  if (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(String(error));
+  }
+  return data as T;
+}
+
 /** Tạo chủ nhà xe cho một nhà xe chưa có chủ (gắn vào Edge Function admin-users hiện có). */
 export async function createTenantOwner({
   tenantId,

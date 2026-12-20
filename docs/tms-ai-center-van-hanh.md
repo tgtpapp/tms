@@ -257,6 +257,9 @@ job ⇒ đủ 8 bước, `created_by` đúng; service_role tạo/xóa được n
 - `deno test supabase/tests/unit/` (**164 test**) — lõi AI: fallback quota/404/5xx, telemetry an toàn, allowlist
   registry ∩ chính sách nhà xe, cách ly khóa tenant, usage/token, **cổng model miễn phí cho đọc giấy tờ /
   soạn văn bản / fanpage** (registry rỗng ⇒ giữ cấu hình cũ; có registry ⇒ không tự khám phá model khác).
+- `web/tests/unit/superAdminEndpoints.test.ts` — chống nối nhầm Edge Function: màn "Trung tâm di dời
+  server" phải gọi `platform-migration` (không phải `platform-infrastructure`), và mọi `action` màn hình
+  gọi phải có nhánh xử lý ở hàm Edge tương ứng.
 - `web/tests/unit/aiPermissionCodesSync.test.ts` — chống lệch mã quyền: mọi `ai.*` mà giao diện dùng phải có
   trong migration (mã gõ sai ⇒ nút khóa vĩnh viễn mà typecheck không bắt được).
 - CI PR: pgTAP (toàn bộ migration từ đầu, phân quyền, cách ly tenant), deno test Edge, Playwright E2E

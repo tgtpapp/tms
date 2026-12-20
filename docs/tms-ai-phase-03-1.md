@@ -115,4 +115,4 @@ supabase migration repair --status reverted 20261227150000
 - Bộ lọc tuyến/xe/chi nhánh/văn phòng được xác minh thuộc nhà xe và áp dụng vào các nguồn có thể gắn trực tiếp (chuyến/vé/xe/km/sửa chữa); phạm vi được lưu cùng lượt. Xe có thể gắn theo `vehicles.branch_id`/`office_id`; chuyến theo `trips.branch_id`/`office_id` nếu có; không tự gán dữ liệu không có quan hệ rõ ràng. Danh sách phạm vi chỉ trả mã chi nhánh/phòng vé mà tài khoản được cấp; tuyến chia sẻ không lộ mã phòng vé/chi nhánh anh em.
 - Chi phí chỉ gồm sửa chữa (sổ quỹ chi phí chưa có trong hệ thống), nên `lai_gop` là **ước tính**.
 - Chưa có dự báo nhu cầu theo mùa (mới là thống kê thực tế theo thứ).
-- Không triển khai Production; tính chỉ số ghi snapshot kiểm toán, không sửa dữ liệu nghiệp vụ.
+- Trong phạm vi phase 03.1, chức năng tính chỉ số chỉ ghi snapshot kiểm toán và không sửa dữ liệu nghiệp vụ; ghi chú không triển khai Production là giới hạn của đợt nghiệm thu phase này, không phải lệnh cấm deploy các bản sửa/phát triển tiếp theo. Tuân theo `CLAUDE.md` mục 10.

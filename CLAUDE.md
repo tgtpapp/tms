@@ -4,23 +4,15 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 ## 1. Cách làm việc với chủ đầu tư
 
-- Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài.
-- Làm từng bước một. Hỏi từng câu khi thiếu thông tin quan trọng.
-- Chỉ làm đúng việc được giao. Không tự ý làm thêm khi chưa được duyệt; được đề xuất nhưng phải hỏi trước.
-- Mỗi bước xong: kiểm tra kỹ rồi commit/push theo khả năng thực tế của phiên. Nếu phiên bị nền tảng cố định ở branch khác branch PR mục tiêu, KHÔNG được từ chối nhiệm vụ hoặc yêu cầu chủ đầu tư mở phiên mới; tiếp tục điều tra, sửa code và kiểm thử trên branch hiện tại, sau đó bàn giao an toàn cho branch PR mục tiêu theo quy trình tích hợp. Tuyệt đối không force-push, reset hoặc ghi đè branch khác.
-- Không đẩy code có thể làm mất dữ liệu hoặc hỏng chức năng đang chạy. CI phải xanh.
-- Suy nghĩ như chuyên gia nghiệp vụ vận tải Việt Nam; chủ động đề xuất, nhưng chờ duyệt.
-
-
-## 1A. Quy trình GitHub và phát hành an toàn
-
-- Mọi thay đổi phải thực hiện trên nhánh riêng và mở Pull Request ở trạng thái Draft khi chưa nghiệm thu.
-- Không push trực tiếp lên `main`, kể cả thay đổi chỉ liên quan giao diện.
-- Trước khi đề nghị merge: rà soát diff, kiểm thử phù hợp, CI trên đúng HEAD phải xanh và các review/blocker phải được xử lý.
-- Chỉ merge sau khi có phê duyệt của chủ đầu tư/người được ủy quyền; không tự phê duyệt hoặc tự merge PR của chính mình.
-- Không tự dispatch workflow Production, deploy Production, rollback Production hoặc thay đổi cấu hình Cloudflare/GitHub Environment nếu chưa có phê duyệt rõ ràng.
-- Preview/CI không được xem là Production approval. Production phải đi qua workflow có input xác nhận rõ ràng, preflight fail-closed và cổng phê duyệt Environment.
-- Khi có xung đột hoặc thay đổi nền tảng mới trên `main`, phải đồng bộ nhánh và chạy lại kiểm thử trên HEAD mới; không dùng kết quả CI của commit cũ để nghiệm thu commit mới.
+- Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài. Khi được giao sửa, ưu tiên bắt tay làm ngay; không hỏi lại những điều đã rõ.
+- **Làm trực tiếp trên nhánh `main`:** khi chủ đầu tư ra lệnh sửa hoặc bổ sung chức năng, thực hiện thay đổi trực tiếp trên `main`, commit và push lên GitHub ngay sau khi hoàn thành phần sửa. Không tự tạo branch/PR, không chờ chủ đầu tư duyệt merge, không chuyển việc sang vòng PR nếu chủ đầu tư không yêu cầu.
+- **Ưu tiên vòng phản hồi thực tế nhanh:** mục tiêu là để chủ đầu tư kiểm tra ngay trên bản được triển khai từ `main` (theo pipeline hiện có). Không giữ code chỉ vì chưa chạy lại toàn bộ bộ test hoặc vì các kiểm tra không liên quan. Không tự ý trì hoãn việc push để chạy đi chạy lại cùng một bộ test.
+- **Kiểm tra đúng phạm vi:** trước khi push, thực hiện kiểm tra nhanh, trực tiếp liên quan đến phần vừa sửa (ví dụ typecheck/build hoặc test mục tiêu nếu phù hợp). Sau khi push, theo dõi kết quả deploy/checks hiện có. Nếu chủ đầu tư phát hiện lỗi, sửa đúng lỗi đó, push bản sửa tiếp theo để chủ đầu tư kiểm tra lại; không bắt đầu lại từ đầu và không chạy lại toàn bộ test suite nếu không có lý do kỹ thuật cụ thể.
+- **Không lặp vòng kiểm thử hình thức:** không yêu cầu nhiều AI/agent review lại cùng một nội dung, không chạy lại test đã PASS trên cùng commit, không làm lại chức năng đã hoàn thành. Chỉ chạy lại kiểm tra bị ảnh hưởng khi có thay đổi mới hoặc lỗi có bằng chứng.
+- **Báo cáo trung thực, ngắn gọn:** nêu commit, trạng thái push/deploy và lỗi còn tồn tại. Phân biệt rõ đã push, đã deploy, đã kiểm tra và chưa kiểm tra; tuyệt đối không tuyên bố thành công khi chưa có bằng chứng.
+- **Giới hạn an toàn bắt buộc:** không push thay đổi có nguy cơ xóa/mất dữ liệu, làm lộ bí mật, phá vỡ cách ly tenant, làm sai sổ tiền/vé hoặc gây gián đoạn nghiêm trọng khi chưa có phương án an toàn. Với migration phá hủy dữ liệu, thay đổi bảo mật/phân quyền diện rộng hoặc thao tác không thể hoàn tác, phải dừng và báo chủ đầu tư trước khi thực hiện. Không tự ý thay đổi dữ liệu Production.
+- Không tự ý mở rộng phạm vi ngoài yêu cầu. Nếu phát hiện vấn đề liên quan trực tiếp khiến bản sửa không thể hoạt động an toàn, xử lý phần tối thiểu cần thiết; việc ngoài phạm vi thì báo ngắn gọn để chủ đầu tư quyết định.
+- Suy nghĩ như chuyên gia nghiệp vụ vận tải Việt Nam; chủ động phát hiện và nêu rủi ro thực tế, nhưng không biến việc góp ý thành lý do trì hoãn các sửa đổi thông thường.
 
 ## 2. Công nghệ đã chốt
 
@@ -105,79 +97,40 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 4. Chuẩn hóa số trước khi cộng, trừ, so sánh. Điều kiện lọc (ngày, trạng thái, tuyến, vai trò, mã) viết một lần và dùng chung giữa các màn hình.
 5. Kiểm thử đơn vị cho hàm tính toán chạy bằng `npm run test:unit`. Thay đổi cách tính phải có ca kiểm thử đi kèm.
 
+## 17. Tự động dự phòng nhà cung cấp AI miễn phí trong ứng dụng TMS (bắt buộc)
+
+- Mục tiêu: ứng dụng TMS phải tận dụng Gemini tối đa cho các nghiệp vụ AI phù hợp, đồng thời tự động tiếp tục công việc khi một key/model/provider hết quota, bị rate-limit hoặc tạm thời không khả dụng.
+- **Thứ tự dự phòng:** (1) thử key Gemini đang được tenant cấu hình; (2) tự chuyển sang key Gemini dự phòng khác đã được tenant đó khai báo và cho phép; (3) nếu Gemini vẫn không khả dụng, tự chọn nhà cung cấp AI khác có gói miễn phí và hỗ trợ đúng tác vụ (văn bản, phân tích, OCR, tạo/chỉnh sửa ảnh...). Khi quota hồi phục, có thể tự ưu tiên quay lại Gemini theo health check/cooldown.
+- **Miễn phí tuyệt đối:** chỉ được gọi model/API nằm trong hạn mức miễn phí thực tế. Không dùng thử trả phí, credit trả phí, billing tự động, gói nâng cấp, vượt quota tính phí hoặc endpoint có thể phát sinh chi phí. Không tạo chi phí dù chỉ một request. Nếu không còn provider miễn phí phù hợp, dừng an toàn và báo rõ; tuyệt đối không âm thầm chuyển sang dịch vụ trả phí.
+- **Tự động, không cần người dùng đổi thủ công:** việc phát hiện quota/rate-limit/lỗi tạm thời, chọn provider dự phòng, cooldown, health check và quay lại provider ưu tiên phải do backend/orchestrator xử lý. Giao diện hiển thị provider/model đang chạy và thông báo dễ hiểu; không bắt người dùng tự đổi key hoặc gửi lại yêu cầu nếu có thể tiếp tục an toàn.
+- **Không vượt rào quota:** chỉ xoay vòng giữa các key hợp pháp đã được chủ sở hữu cấu hình/ủy quyền; không tạo tài khoản/key hàng loạt, không né giới hạn theo cách vi phạm điều khoản nhà cung cấp, không dùng chung key riêng của tenant này cho tenant khác.
+- **Cách ly tenant và bí mật:** key/API credential riêng của tenant phải được lưu trong secret vault phía server, không đưa xuống frontend, không ghi log. Chỉ dùng credential thuộc đúng tenant. Provider dùng chung ở cấp nền tảng chỉ được phép nếu là endpoint miễn phí được phê duyệt, không mang dữ liệu riêng tenant ra ngoài phạm vi xử lý đã được cho phép và có kiểm soát tenant/data isolation tương ứng.
+- **Định tuyến theo năng lực:** chỉ fallback sang provider thực sự hỗ trợ loại tác vụ, định dạng đầu vào/đầu ra, chất lượng tối thiểu và chính sách dữ liệu cần thiết. Không thay thế tạo ảnh bằng model chỉ tạo văn bản hoặc trả ảnh giả/placeholder. Giữ nguyên prompt, ảnh tham chiếu, ràng buộc bảo toàn logo/sơn/biển số và các guardrail nghiệp vụ khi chuyển provider.
+- **Phân loại lỗi:** quota/rate-limit/temporary outage thì mở circuit breaker và thử provider kế tiếp; lỗi xác thực, thiếu cấu hình, quyền truy cập, dữ liệu đầu vào hoặc lỗi nghiệp vụ thì báo đúng nguyên nhân, không xoay provider vô hạn để che lỗi. Có timeout, giới hạn retry và backoff.
+- **Không mất hoặc nhân đôi tác vụ:** dùng request/job ID và idempotency; chỉ retry/fallback khi xác định request trước chưa hoàn tất hoặc provider trả lỗi có thể retry. Nếu provider có thể đã tạo kết quả nhưng phản hồi bị mất, phải kiểm tra trạng thái trước khi gửi lại để tránh tạo ảnh/kết quả trùng.
+- **Theo dõi và vận hành:** ghi usage, provider/model, loại lỗi, số lần fallback, thời gian, trạng thái và ước tính chi phí (phải bằng 0 theo chính sách này) theo tenant; không ghi prompt/ảnh/tài liệu nhạy cảm vào log không cần thiết. Có cảnh báo khi toàn bộ provider miễn phí của một tác vụ đều hết khả năng phục vụ.
+- **Kiểm thử bắt buộc:** mô phỏng Gemini hết quota, Gemini rate-limit, key Gemini dự phòng hoạt động, Gemini outage, provider thay thế hoạt động, tất cả provider hết quota, lỗi auth/config không được fallback sai, tenant A không dùng key tenant B, không phát sinh chi phí, và tác vụ tạo/chỉnh sửa ảnh thực sự trả về file ảnh hợp lệ. Chỉ nghiệm thu khi có bằng chứng trên đúng luồng thực tế.
+- Quy tắc này áp dụng cho toàn bộ runtime AI của TMS, bao gồm AI Studio, Hỏi AI, AI Workforce/Command Center, OCR, soạn thảo và các module AI khác. Không áp dụng chính sách cấm Gemini trong quy trình viết code/review PR: **Gemini bị loại khỏi coding/PR review nhưng phải được tận dụng tối đa trong ứng dụng TMS.**
 
 
-## 10. Một nền tảng – nhiều nhà xe độc lập (quy tắc kiến trúc bắt buộc)
+## 10. Sửa lỗi và triển khai trực tiếp Production theo chỉ đạo chủ đầu tư (bắt buộc)
 
-- **Mỗi nhà xe là một tenant độc lập** trên cùng một nền tảng TMS. Không được thiết kế hoặc triển khai theo mô hình nhiều nhà xe dùng chung dữ liệu nội bộ.
-- **Dữ liệu riêng:** mọi dữ liệu nghiệp vụ, cấu hình, tệp đính kèm, nhật ký và dữ liệu phát sinh của nhà xe phải được gắn tenant và cách ly. Nhà xe này không được đọc, tìm kiếm, suy luận hoặc truy cập dữ liệu của nhà xe khác.
-- **Nhân viên và quyền riêng:** danh sách nhân viên, tài khoản, vai trò, phân quyền, phạm vi dữ liệu và lịch sử thao tác thuộc riêng từng nhà xe. Không dùng chung quyền hoặc tự động kế thừa quyền giữa các tenant.
-- **AI Workforce riêng:** mỗi nhà xe có đội ngũ AI Workforce riêng, với danh sách agent, cấu hình, nhiệm vụ, trạng thái, nhật ký và quyền thực thi được giới hạn trong tenant đó.
-- **AI Tổng điều phối riêng:** mỗi nhà xe có một AI Tổng điều phối (AI Manager/Chief AI Coordinator) riêng để tiếp nhận yêu cầu, phân công và phối hợp các AI chuyên môn, theo dõi tiến độ và tổng hợp kết quả trong phạm vi nhà xe đó. Không có một bộ nhớ điều phối dùng chung giữa các nhà xe.
-- **Cách ly Hỏi AI:** lịch sử hội thoại, ngữ cảnh, bộ nhớ dài hạn/ngắn hạn, tài liệu tham chiếu, embeddings/vector search và dữ liệu cá nhân hóa của Hỏi AI phải được phân vùng theo tenant; người dùng và AI của tenant này tuyệt đối không được truy cập dữ liệu tương ứng của tenant khác.
-- **Cách ly nhiệm vụ:** nhiệm vụ, hàng đợi, lịch chạy, phê duyệt, kết quả, log và trạng thái thực thi của AI phải có tenant scope xuyên suốt từ lúc tạo đến lúc hoàn tất. Worker, cron, RPC, Edge Function và dịch vụ nền phải xác thực tenant ở phía server; không tin tenant ID do client tự gửi.
-- **Không chia sẻ:** không chia sẻ lịch sử Hỏi AI, bộ nhớ, nhiệm vụ, dữ liệu huấn luyện/ngữ cảnh riêng hoặc kết quả nội bộ giữa các nhà xe. Chỉ được chia sẻ tài nguyên nền tảng không chứa dữ liệu riêng của tenant (ví dụ mô hình AI hoặc mẫu dùng chung đã được kiểm duyệt).
-- **Giới hạn Super Admin:** Super Admin của nền tảng không mặc nhiên có quyền đọc, tìm kiếm, xuất, tải xuống hoặc xem nội dung dữ liệu nội bộ của nhà xe, bao gồm dữ liệu nghiệp vụ, nhân viên, hội thoại AI, memory, nhiệm vụ và tệp. Quyền quản trị nền tảng không đồng nghĩa với quyền truy cập dữ liệu tenant.
-- **Truy cập hỗ trợ đặc biệt:** nếu tương lai cần hỗ trợ kỹ thuật có truy cập dữ liệu tenant, phải có cơ chế cấp quyền riêng, có phạm vi và thời hạn, lý do được ghi nhận, được chủ thể có thẩm quyền phê duyệt, audit đầy đủ và có thể thu hồi. Không tạo backdoor hoặc quyền đọc ngầm cho Super Admin.
-- **Ngoại lệ chỉ theo ủy quyền rõ ràng:** việc chia sẻ hoặc chuyển dữ liệu giữa hai nhà xe chỉ được thực hiện khi có yêu cầu và ủy quyền hợp lệ, có kiểm tra quyền, ghi log và xác định rõ dữ liệu được phép chuyển; không có chia sẻ mặc định.
-- **Yêu cầu kỹ thuật:** mọi bảng, RPC, Edge Function, Storage path, realtime channel, AI orchestrator/worker, memory store, vector index và connector có dữ liệu tenant đều phải thực thi tenant isolation phía server. RLS là một lớp bảo vệ, không thay thế kiểm tra tenant trong các luồng đặc quyền hoặc dịch vụ nền.
-- **Kiểm thử bắt buộc:** trước khi nghiệm thu một module hoặc tính năng AI, phải có kiểm thử ít nhất hai tenant độc lập, bao gồm truy cập chéo bằng API/RPC, tìm kiếm và vector retrieval, hội thoại/memory, file/storage, nhiệm vụ/worker, realtime và luồng đặc quyền. Mọi truy cập chéo phải bị từ chối và không làm lộ sự tồn tại của dữ liệu tenant khác.
-- **Nguyên tắc nghiệm thu:** không được tuyên bố cách ly tenant an toàn chỉ vì đã có cột `tenant_id` hoặc RLS. Phải kiểm tra chính sách, quyền thực thi, đường đi dữ liệu và kết quả kiểm thử thực tế. Không tuyên bố an toàn tuyệt đối khi chưa có bằng chứng kiểm thử.
+- **Bỏ quy trình Preview mặc định.** Khi chủ đầu tư yêu cầu sửa lỗi/chức năng thông thường, làm trực tiếp trên nhánh `main`, commit/push và triển khai thẳng lên Cloudflare Pages Production để chủ đầu tư kiểm tra ngay trên ứng dụng thật. Không tạo Preview, không chờ chủ đầu tư duyệt Preview, không tạo PR/branch mới nếu không được yêu cầu.
+- Quy trình mặc định: **Sửa trên main → kiểm tra nhanh đúng phạm vi → commit/push → deploy Production → xác minh deployment/commit SHA → báo chủ đầu tư mở app kiểm tra → nhận lỗi thực tế → sửa tiếp và deploy lại.**
+- **Không bắt buộc chờ toàn bộ CI đối với sửa đổi thông thường, rủi ro thấp** (giao diện, icon, bố cục, sửa lỗi frontend không đụng dữ liệu/quyền/bảo mật): được phép bỏ qua thời gian chờ CI toàn bộ để rút ngắn vòng phản hồi. Trước khi deploy vẫn phải kiểm tra nhanh đúng phạm vi (ví dụ typecheck/build frontend hoặc kiểm tra tương đương); nếu kiểm tra nhanh đạt và pipeline triển khai cho phép, tiến hành Production để chủ đầu tư kiểm tra thực tế. Việc bỏ qua chờ CI không có nghĩa là giả mạo kết quả, tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
+- **Không được bỏ qua kiểm tra chuyên biệt đối với thay đổi nhạy cảm**: database/migration, dữ liệu nghiệp vụ, tiền/vé, phân quyền/RLS, xác thực, secrets, bảo mật, cách ly tenant và hạ tầng. Migration additive, backward-compatible, không xóa/ghi đè dữ liệu và có đường tiến/rollback an toàn được kiểm tra chuyên biệt rồi triển khai tự động theo pipeline hiện hành; không yêu cầu thêm một vòng phê duyệt chỉ vì đó là migration. Migration phá hủy dữ liệu, backfill/rewriting có rủi ro, thay đổi quyền/RLS/auth diện rộng hoặc thao tác không thể hoàn tác phải dừng để xin chấp thuận rõ ràng.
+- Không trì hoãn deploy vì review/giả lập lặp lại hoặc kiểm thử không liên quan. Vẫn phải xử lý các lỗi build/deploy thực sự chặn phát hành; không được tắt hoặc vô hiệu hóa security gate để ép deploy.
+- CI, typecheck, build và giả lập chỉ là kiểm tra hỗ trợ; không thay thế kiểm tra trên ứng dụng Production. Khi chủ đầu tư báo lỗi thực tế, ưu tiên tái hiện đúng thao tác và kiểm tra request/response, log, RPC, RLS, dữ liệu và commit đang chạy; sửa đúng nguyên nhân rồi deploy bản tiếp theo.
+- **Bằng chứng bắt buộc:** chỉ nói đã deploy khi có kết quả deployment thành công, URL Production và commit SHA xác minh được. Phải phân biệt rõ đã sửa, đã push, deploy đang chạy, deploy thành công và chủ đầu tư đã kiểm tra. Không tuyên bố hoàn thành chỉ vì code đã có trên GitHub hoặc CI PASS.
+- **An toàn Production:** việc deploy code không đồng nghĩa được phép tự ý sửa/xóa dữ liệu nghiệp vụ. Migration schema additive/backward-compatible đã qua kiểm tra chuyên biệt là một phần của luồng deploy bình thường và được pipeline áp dụng khi có thay đổi trong `supabase/`; không chặn deploy ứng dụng chỉ vì cần migration an toàn. Không sửa migration ledger thủ công, không tự ý thay đổi secrets, quyền/RLS, auth, cấu hình bảo mật hoặc hạ tầng có rủi ro. Với migration phá hủy/không tương thích, backfill có nguy cơ mất dữ liệu, thay đổi bảo mật/phân quyền diện rộng, gián đoạn nghiêm trọng hoặc thao tác không thể hoàn tác, phải dừng và xin chủ đầu tư chấp thuận rõ ràng.
+- Nếu deploy Production bị chặn, báo chính xác job/step và nguyên nhân; xử lý blocker tối thiểu trong phạm vi được giao. Không bịa URL, không giả định deploy thành công, không bắt chủ đầu tư kiểm tra đi kiểm tra lại một bản cũ.
+- Báo cáo ngắn gọn: thay đổi gì, commit SHA, trạng thái deploy Production và việc cần chủ đầu tư kiểm tra. Hạn chế cập nhật tiến độ lặp lại; chỉ báo khi có kết quả hữu ích hoặc blocker thực sự.
+- **PR #414 – Super Admin portal:** đây là ghi chú phạm vi của nhiệm vụ riêng, không phải quy tắc chặn triển khai toàn ứng dụng. Không tạo PR/branch trùng cho cùng nhiệm vụ; mọi sửa đổi thông thường vẫn theo quy trình trực tiếp trên `main`. Migration phá hủy dữ liệu, thay đổi schema/quyền/secrets hoặc cấu hình Production rủi ro vẫn phải có chấp thuận rõ ràng của chủ đầu tư.
+- **Ưu tiên quy tắc triển khai:** mục 10 này là nguồn chỉ dẫn hiện hành. Các tài liệu cũ yêu cầu chờ PR #320, bắt buộc Preview, chỉ cho phép `workflow_dispatch`/`deploy_production=true`, cấm push/deploy `main`, hoặc ghi “không triển khai Production” trong phạm vi nghiệm thu của một phase cũ không còn là cổng chặn triển khai ứng dụng/phase tiếp theo.
 
-## 11. Quy trình bắt buộc khi giao việc cho AI coding agents
+## 11. Vòng sửa lỗi – kiểm tra trực tiếp trên ứng dụng thật (bắt buộc)
 
-- **Một nhiệm vụ phải được giao trọn vẹn trong phạm vi đã xác định:** prompt phải yêu cầu agent điều tra, triển khai, kiểm thử, tự sửa lỗi và bàn giao; không chỉ lập kế hoạch, tạo giao diện minh họa hoặc viết tài liệu nếu nhiệm vụ yêu cầu chức năng chạy thật.
-- **Đọc sâu trước khi sửa:** đọc toàn bộ module và các file phụ thuộc liên quan; truy vết luồng Frontend → API → Backend → Database → Worker/Queue/Scheduler; kiểm tra RPC, Edge Functions, Storage, Realtime, RLS, quyền, cấu hình và tích hợp ngoài khi có liên quan.
-- **Sửa nguyên nhân gốc:** xác định Root Cause bằng bằng chứng, sửa đúng tầng gây lỗi; không vá triệu chứng, không che lỗi bằng fallback giả hoặc bỏ qua kiểm tra.
-- **Không tạo chức năng giả:** cấm placeholder, mock/demo thay cho nghiệp vụ thật, nút bấm không hoạt động, dữ liệu bịa, TODO được coi là hoàn thành hoặc báo cáo thành công khi chưa thực thi.
-- **Bảo toàn hệ thống:** kiểm tra tác động tới module hiện có, tương thích dữ liệu/API, đa tenant, phân quyền và luồng vận hành; không tự ý xóa, đổi nghĩa hoặc ghi đè thay đổi của người khác. Ưu tiên tiếp tục trên branch/PR liên quan đang mở; kiểm tra để tránh tạo PR/branch trùng.
-- **Kiểm thử theo phạm vi ảnh hưởng:** bổ sung và chạy unit, integration, E2E, API, database/RPC/RLS, worker/concurrency, scheduler, storage/realtime và responsive mobile/desktop khi phù hợp; chạy lint, typecheck, build và CI. Agent phải tự xử lý lỗi do thay đổi của mình đến khi đạt hoặc nêu blocker có bằng chứng.
-- **Bảo mật và dữ liệu:** không đưa secret/API key vào frontend, log hoặc Git; không nới quyền/RLS để làm test xanh; không sửa dữ liệu Production hoặc thực hiện thao tác đặc quyền ngoài phạm vi được duyệt.
-- **Chi phí và triển khai:** không tự tạo dịch vụ trả phí, nâng gói, phát sinh chi phí API hoặc thay đổi hạ tầng tính phí khi chưa được chủ đầu tư chấp thuận. Không tự deploy Production.
-- **Merge và branch protection:** không tự merge PR, không bypass branch protection, không tự đổi chính sách bảo vệ nhánh. Chỉ cập nhật branch/PR đã được giao; không tạo nhánh mới nếu có thể thực hiện an toàn trên branch/PR hiện tại.
-- **Bằng chứng bàn giao:** báo cáo rõ nguyên nhân gốc, giải pháp, file/module đã đổi, commit SHA, lệnh và kết quả kiểm thử/CI, ảnh hưởng tương thích, rủi ro còn lại và blocker. Không tuyên bố hoàn tất nếu chưa có bằng chứng.
-- **Nghiệm thu độc lập:** sau khi agent báo xong, phải kiểm tra diff, commit và CI; đối chiếu yêu cầu nghiệp vụ và kiểm thử thực tế. Nếu chưa đạt, giao sửa tiếp trên cùng PR/branch; chỉ chuyển nhiệm vụ khi đã nghiệm thu hoặc ghi rõ phần bị chặn.
-- **Không nhầm lẫn trạng thái:** comment yêu cầu agent làm việc không chứng minh agent đã bắt đầu; chỉ xác nhận đã thực hiện khi có commit, workflow, review hoặc phản hồi thực tế. Phân biệt rõ đã yêu cầu, đang thực hiện, đã hoàn thành, đã merge và đã deploy.
-
-### 11.1. Quản lý branch, PR và phối hợp AI agent (bắt buộc)
-
-- **Mục tiêu công việc là PR/issue được giao, không phải tên branch của phiên agent.** Trước khi sửa, xác định repository, PR mục tiêu, head branch và HEAD SHA từ GitHub.
-- **Branch của phiên có thể khác branch của PR.** Một phiên Arena/Claude/Copilot/OpenHands bị ghim checkout vào branch riêng là giới hạn môi trường, KHÔNG phải lý do từ chối, dừng việc, yêu cầu người dùng mở phiên mới hoặc yêu cầu người dùng tự chuyển branch.
-- Khi branch hiện tại trùng branch PR mục tiêu: làm trực tiếp trên branch đó theo quy trình an toàn.
-- Khi branch hiện tại khác branch PR mục tiêu:
-  1. Kiểm tra `git status`, `git branch --show-current`, HEAD, diff và untracked files; bảo toàn mọi thay đổi đang có.
-  2. Tiếp tục đọc code, điều tra, sửa lỗi và chạy test trên branch hiện tại; không chỉ lập kế hoạch hoặc để lại prompt.
-  3. Không tự ý đổi checkout, reset, clean, rebase phá hủy, force-push hoặc ghi đè branch hiện tại/branch đích.
-  4. Bàn giao thay đổi theo phương án an toàn mà môi trường hỗ trợ: commit riêng có SHA để cherry-pick, patch có thể áp dụng, artifact hoặc PR tích hợp nếu được chủ đầu tư cho phép. Nếu công cụ cho phép cập nhật trực tiếp branch PR đích, phải kiểm tra HEAD mới nhất và bảo toàn commit hiện hữu trước khi ghi.
-  5. Nếu không thể push/handoff do quyền hoặc giới hạn kỹ thuật, vẫn phải hoàn thành phần điều tra, sửa code cục bộ và test có thể chạy; cung cấp patch/diff hoặc commit SHA và nêu chính xác thao tác bị chặn. Không được kết luận “không thể làm” chỉ vì branch khác tên.
-- **Không tự tạo branch hoặc PR thay thế.** Không tạo PR/branch mới, fork hoặc bản sao nhiệm vụ nếu chưa được chủ đầu tư cho phép rõ ràng. Việc handoff không mặc nhiên cho phép tạo PR trung gian.
-- Không yêu cầu nhiều agent cùng ghi vào một branch. Phân chia file và làm tuần tự; trước khi tích hợp phải so sánh base/head, phát hiện trùng lặp và xung đột. Không ghi đè thay đổi của agent khác.
-- Trước mỗi commit: kiểm tra toàn bộ diff, xác nhận phạm vi, chạy test phù hợp; commit phải có thông điệp rõ. Báo chính xác branch thực tế, SHA, file thay đổi, test và cách bàn giao.
-- Không tự ý đổi head/base của PR mục tiêu, đóng PR, merge hoặc deploy Production. Tuân thủ cổng phê duyệt và quy tắc Production tại mục 12.
-- Khi PR mục tiêu không truy cập được hoặc không xác định được, không đoán. Tiếp tục các công việc độc lập an toàn và báo blocker cụ thể; chỉ hỏi chủ đầu tư khi thiếu dữ liệu/quyền thật sự cần thiết.
-
-## 12. Danh mục module định danh và quyền thực thi của AI (quy tắc mới nhất)
-
-### 12.1. Định danh module
-- Danh mục chuẩn duy nhất nằm tại `docs/MODULE-REGISTRY.md`. Mọi AI agent phải đọc danh mục này trước khi nhận diện hoặc sửa module.
-- Tên tiếng Việt là tên gọi chính thức để giao tiếp. Mã M01, M02... là khóa định danh bất biến; tên branch là khóa kỹ thuật.
-- Khi chủ đầu tư gọi tên module bằng tiếng Việt, phải ánh xạ đúng mã, phạm vi, branch và PR đang hoạt động; không yêu cầu chủ đầu tư nhớ mã hoặc tên branch.
-- Mã mới cấp tuần tự M11, M12...; không tái sử dụng mã đã cấp, kể cả module ngừng hoạt động. Đổi tên không đổi mã.
-- Không tự ý tách/gộp/đổi phạm vi module hoặc đổi branch định danh. Mọi thay đổi danh mục phải cập nhật tài liệu registry trong cùng nhiệm vụ.
-- Mỗi module có một branch định danh lâu dài. Mỗi đợt công việc có PR gắn với branch/module tương ứng; PR là hồ sơ của một đợt thay đổi, không phải định danh vĩnh viễn. Sau khi PR được merge, PR chuyển thành lịch sử đã hoàn tất; công việc tiếp theo dùng lại branch module và tạo PR mới khi cần. Không tạo PR rỗng chỉ để giữ chỗ.
-- Branch module không được xóa nếu chưa có quyết định rõ ràng của chủ đầu tư. Không tự ý xóa branch khi PR merge hoặc đóng.
-
-### 12.2. Ủy quyền AI cập nhật và merge vào main
-- Chủ đầu tư đã ủy quyền thường trực cho AI coding agents được sửa code, commit/push đúng branch và **merge PR vào `main` mà không cần hỏi duyệt lại từng PR**, với điều kiện tất cả cổng an toàn dưới đây đều đạt.
-- Chỉ merge PR thuộc đúng repository, module, branch và phạm vi nhiệm vụ đã được xác định; không merge PR ngoài phạm vi hoặc PR không rõ chủ sở hữu.
-- Trước merge bắt buộc: kiểm tra diff đầy đủ; xác minh không có secret, dữ liệu thật hoặc thay đổi ngoài phạm vi; kiểm tra tương thích ngược, migration, RLS/tenant isolation và quyền nếu có ảnh hưởng; chạy `npm run check` trong `web/` cùng các test phù hợp; CI phải xanh trên đúng HEAD SHA sẽ merge; không còn review yêu cầu thay đổi, conflict hoặc blocker nghiêm trọng.
-- Nếu CI đỏ, thiếu test, có conflict, có nguy cơ mất dữ liệu, thay đổi schema không có migration/rollback phù hợp, ảnh hưởng cross-tenant, hoặc không xác minh được HEAD thì **không merge**; tự sửa tiếp trên cùng branch/PR hoặc báo blocker có bằng chứng.
-- Không được bypass branch protection, giả mạo review, bỏ qua CI, force-push hoặc merge khi HEAD đã thay đổi sau kiểm tra. Dùng expected HEAD SHA khi merge nếu công cụ hỗ trợ.
-- **Ủy quyền merge không đồng nghĩa ủy quyền Production:** không tự deploy, dispatch Production workflow, thay đổi Cloudflare/GitHub Environment, secrets, billing hoặc rollback Production. Trước khi merge phải xác minh merge không kích hoạt triển khai Production ngoài quy trình được phép; nếu repository đang tự động deploy Production khi merge thì dừng và báo chủ đầu tư trước.
-- Không tự ý đóng PR chưa merge hoặc xóa branch module. PR chỉ được đóng khi đã merge, được thay thế có ghi nhận rõ ràng, hoặc chủ đầu tư yêu cầu.
-- Sau merge phải xác minh trạng thái PR, merge commit SHA và trạng thái `main`; báo cáo ngắn gọn kết quả. Không tuyên bố deploy thành công nếu chưa kiểm tra riêng.
-
-### 12.3. Thứ tự ưu tiên khi quy tắc cũ mâu thuẫn
-- Mục 12 này là ủy quyền mới nhất của chủ đầu tư và **thay thế các câu trong mục 1, 1A, 11 hoặc tài liệu cũ yêu cầu AI luôn phải xin duyệt từng lần trước khi merge**.
-- Các giới hạn về không bypass bảo vệ nhánh, không tự deploy Production, bảo vệ dữ liệu, tenant isolation, kiểm thử và báo cáo bằng chứng vẫn giữ nguyên.
-
+- Mục tiêu là đưa bản sửa lên ứng dụng Production nhanh nhất có thể để chủ đầu tư thao tác và phản hồi trên đúng môi trường đang sử dụng.
+- Vòng xử lý: **Sửa → Push main → Deploy Production → Chủ đầu tư kiểm tra → Ghi nhận lỗi → Sửa tiếp → Deploy lại.**
+- Không dùng kết quả giả lập để phủ nhận lỗi chủ đầu tư nhìn thấy trên app. Khi có lỗi, kiểm tra đúng tài khoản, thao tác, ngày/chuyến và dữ liệu liên quan; tìm nguyên nhân gốc thay vì che thông báo hoặc né lỗi.
+- Không báo hoàn thành khi chủ đầu tư chưa xác nhận chức năng hoạt động đúng. Nếu chưa deploy được, phải nói rõ chưa deploy và lý do; tuyệt đối không yêu cầu chủ đầu tư F5 để thay thế việc xác minh deployment.

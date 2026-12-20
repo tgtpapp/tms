@@ -97,7 +97,14 @@ export class TmsBrowserAgent {
   }
 
   get isPaired(): boolean {
-    return this.token !== null;
+    if (!this.token) return false;
+    const expiry = this.expiresAt ? Date.parse(this.expiresAt) : Number.NaN;
+    if (Number.isFinite(expiry) && expiry <= Date.now()) {
+      this.token = null;
+      this.expiresAt = null;
+      return false;
+    }
+    return true;
   }
 
   get sessionExpiresAt(): string | null {

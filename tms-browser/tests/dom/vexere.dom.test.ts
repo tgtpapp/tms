@@ -23,6 +23,7 @@ interface MockOpts {
   rows?: Record<string, string[][]>;
   loadDelayMs?: number;
   noPicker?: boolean;
+  nativeDateInput?: boolean;
   wrongEcho?: boolean;
   noTable?: boolean;
   noRouteFilter?: boolean;
@@ -95,12 +96,16 @@ function renderRows(value) {
   }
 }
 if (pick) {
-  pick.addEventListener('click', () => {
-    const parts = (pick.value || '2026-12-18').split('-').map(Number);
-    view = { y: parts[0], m: parts[1] };
-    renderCal();
-    cal.hidden = false;
-  });
+  if (pick.type === 'date') {
+    pick.addEventListener('input', () => choose(pick.value));
+  } else {
+    pick.addEventListener('click', () => {
+      const parts = (pick.value || '2026-12-18').split('-').map(Number);
+      view = { y: parts[0], m: parts[1] };
+      renderCal();
+      cal.hidden = false;
+    });
+  }
 }
 document.getElementById('prev').addEventListener('click', () => { view.m--; if (view.m < 1) { view.m = 12; view.y--; } renderCal(); });
 document.getElementById('next').addEventListener('click', () => { view.m++; if (view.m > 12) { view.m = 1; view.y++; } renderCal(); });
@@ -109,7 +114,7 @@ renderRows('2026-12-18');
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Điều hành xe</title></head>
 <body>
 <div class="filters">
-  ${o.noPicker ? '' : '<input type="date" id="pick" aria-label="Chọn ngày" value="2026-12-18">'}
+  ${o.noPicker ? '' : `<input type="${o.nativeDateInput ? 'date' : 'text'}" id="pick" aria-label="Chọn ngày" value="2026-12-18">`}
   ${o.noRouteFilter ? '' : `<label>Tuyến <select id="route" aria-label="Tuyến"><option value="all" ${(o.routeSelected ?? 'Tất cả tuyến') === 'Tất cả tuyến' ? 'selected' : ''}>Tất cả tuyến</option><option value="bh-vt" ${o.routeSelected === 'Biên Hòa - Vũng Tàu' ? 'selected' : ''}>Biên Hòa - Vũng Tàu</option></select></label>`}
 </div>
 <div id="cal" role="dialog" hidden>
@@ -267,6 +272,18 @@ test('chuyển sang tháng sau (5/1/2027) và tháng trước nhiều bước (1
     const prev = await adapter.readCalendar(TENANT, parseIsoDate('2026-09-10'));
     assert.equal(prev.snapshot.date, '2026-09-10');
     assert.equal(prev.snapshot.trips.length, 0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('native input type=date được điền ISO và xác minh mà không cần popup trình duyệt', { skip: SKIP, timeout: 60_000 }, async () => {
+  current = { nativeDateInput: true };
+  const { ctx, adapter } = await newContext(true);
+  try {
+    const { snapshot } = await adapter.readCalendar(TENANT, parseIsoDate('2026-12-19'));
+    assert.equal(snapshot.date, '2026-12-19');
+    assert.equal(snapshot.trips.length, 3);
   } finally {
     await ctx.close();
   }

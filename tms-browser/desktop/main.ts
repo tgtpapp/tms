@@ -116,6 +116,7 @@ async function startAgent(): Promise<void> {
 }
 
 async function startAgentInternal(): Promise<void> {
+  if (quitting) return;
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;
@@ -383,10 +384,14 @@ if (!gotLock) {
       clearTimeout(restartTimer);
       restartTimer = null;
     }
-    void stopAgent().finally(() => {
+    void (async () => {
+      // Đợi lần start đang chạy kết thúc trước khi đóng runtime; nếu không,
+      // Chromium có thể được tạo xong sau khi app đã thoát.
+      if (startInFlight) await startInFlight.catch(() => undefined);
+      await stopAgent();
       shutdownComplete = true;
       app.quit();
-    });
+    })();
   });
   // Lỗi không lường trước: ghi nhật ký rồi tự khởi động lại agent (có giới hạn).
   process.on('uncaughtException', (err) => {

@@ -58,6 +58,15 @@ test('payload Worker có trường reply ⇒ hiển thị reply, kèm meta có t
   assert.match(r.meta.note ?? '', /dữ liệu đọc được/);
 });
 
+test('kết quả cũ: model thật được đọc từ provider khi chưa có active_model', () => {
+  const r = formatTaskResult({
+    reply: 'Đã phân tích xong.',
+    model: 'gemini',
+    provider: 'gemini:gemini-3.5-flash-lite',
+  });
+  assert.equal(r.meta.model, 'gemini-3.5-flash-lite');
+});
+
 test('payload không có reply ⇒ hiển thị JSON thô, không mất dữ liệu', () => {
   const r = formatTaskResult({ so_chuyen: 12, thieu_lai: 2 });
   assert.equal(r.kind, 'json');

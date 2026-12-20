@@ -95,6 +95,32 @@ test('buildLiveSetup: không lỗi cấu trúc; tên tham số snake_case trong 
   assert.deepEqual(liveSetupProblems(setup), [], 'payload gửi auth_tokens phải sạch: oneof một trường, toàn camelCase');
 });
 
+test('buildLiveSetup: đúng tập khóa camelCase của BidiGenerateContentSetup (không tự thêm/đổi tên)', () => {
+  const setup = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [TOOL_WITH_SNAKE_ARGS] });
+  // Khóa cấp 1 theo tài liệu Live API: model, systemInstruction, tools, generationConfig,
+  // realtimeInputConfig, inputAudioTranscription, outputAudioTranscription, contextWindowCompression.
+  assert.deepEqual(Object.keys(setup).sort(), [
+    'contextWindowCompression', 'generationConfig', 'inputAudioTranscription',
+    'model', 'outputAudioTranscription', 'realtimeInputConfig', 'systemInstruction', 'tools',
+  ]);
+  assert.equal(setup.model, 'models/gemini-3.8-live');
+  const gc = setup.generationConfig as Record<string, unknown>;
+  assert.deepEqual(Object.keys(gc).sort(), ['responseModalities', 'speechConfig']);
+  const ric = setup.realtimeInputConfig as Record<string, unknown>;
+  assert.deepEqual(Object.keys(ric).sort(), ['activityHandling', 'automaticActivityDetection', 'turnCoverage'],
+    'activityHandling/turnCoverage nằm ở cấp realtimeInputConfig, không nằm trong automaticActivityDetection');
+  assert.deepEqual(Object.keys(ric.automaticActivityDetection as object).sort(), [
+    'disabled', 'endOfSpeechSensitivity', 'prefixPaddingMs', 'silenceDurationMs', 'startOfSpeechSensitivity',
+  ]);
+  // Trường oneof khác của voice_config cũng phải bị chặn nếu ai đó thêm vào.
+  const withReplicated = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: { speechConfig: { voiceConfig: Record<string, unknown> } };
+  };
+  withReplicated.generationConfig.speechConfig.voiceConfig.replicatedVoiceConfig = { voiceSampleAudio: 'AAA' };
+  assert.ok(liveSetupProblems(withReplicated).some((p) => p.includes('oneof')),
+    'replicatedVoiceConfig là một nhánh khác của cùng oneof → phải bị bắt');
+});
+
 test('liveSetupProblems: bắt đúng lỗi "Cannot set voice" và lỗi trộn snake_case', () => {
   // (a) đúng lỗi production: thêm `voice` cạnh prebuiltVoiceConfig
   const withVoice = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {

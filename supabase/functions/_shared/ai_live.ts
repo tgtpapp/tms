@@ -166,14 +166,22 @@ export interface LiveSetupInput {
 }
 
 /**
- * Các trường thuộc CÙNG một oneof `SpeechConfig.voice_config` trong proto v1beta
- * (generative_service.proto). Đặt từ hai trường trở lên — kể cả khi một cái viết
- * camelCase (`prebuiltVoiceConfig`) và một cái viết snake_case (`prebuilt_voice_config`),
- * hoặc thêm trường `voice` — thì auth_tokens từ chối:
+ * Các trường thuộc CÙNG một oneof `SpeechConfig.voice_config`:
+ *  - `prebuiltVoiceConfig` (camelCase) / `prebuilt_voice_config` (snake_case) — giọng dựng sẵn;
+ *  - `voice` — ID giọng tạo qua Voices API (TTS 3.8 / giọng thiết kế, nhân bản);
+ *  - `replicatedVoiceConfig` / `replicated_voice_config` — mẫu giọng nhân bản gửi kèm phiên.
+ * Đặt từ hai trường trở lên (kể cả hai cách viết của CÙNG một trường) thì auth_tokens từ chối:
  *   Invalid value at 'auth_token.…speech_config.voice_config' (oneof),
  *   oneof field 'voice_config' is already set. Cannot set 'voice'
+ * TMS chỉ dùng giọng dựng sẵn, nên mọi trường khác trong danh sách này đều bị bộ soi báo lỗi.
  */
-const VOICE_ONEOF_FIELDS = new Set(['prebuiltVoiceConfig', 'prebuilt_voice_config', 'voice']);
+const VOICE_ONEOF_FIELDS = new Set([
+  'prebuiltVoiceConfig',
+  'prebuilt_voice_config',
+  'replicatedVoiceConfig',
+  'replicated_voice_config',
+  'voice',
+]);
 
 export interface LiveSpeechConfig {
   voiceConfig: { prebuiltVoiceConfig: { voiceName: string } };

@@ -60,4 +60,22 @@ Deno.test('bộ soi cấu trúc bắt đúng lỗi oneof và lỗi trộn snake_
   };
   mixed.generationConfig.speech_config = mixed.generationConfig.speechConfig;
   assertEquals(liveSetupProblems(mixed).some((p) => p.includes('snake_case')), true);
+
+  // Nhánh giọng nhân bản cũng thuộc cùng oneof → phải bị bắt.
+  const replicated = buildLiveSetup({ model: 'm', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: { speechConfig: { voiceConfig: Record<string, unknown> } };
+  };
+  replicated.generationConfig.speechConfig.voiceConfig.replicated_voice_config = { voice_sample_audio: 'AAA' };
+  assertEquals(liveSetupProblems(replicated).length > 0, true);
+});
+
+Deno.test('setup: đúng tập khóa camelCase theo tài liệu Live API', () => {
+  const setup = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [TOOL] });
+  assertEquals(Object.keys(setup).sort(), [
+    'contextWindowCompression', 'generationConfig', 'inputAudioTranscription',
+    'model', 'outputAudioTranscription', 'realtimeInputConfig', 'systemInstruction', 'tools',
+  ]);
+  assertEquals(Object.keys(setup.generationConfig as object).sort(), ['responseModalities', 'speechConfig']);
+  const ric = setup.realtimeInputConfig as Record<string, unknown>;
+  assertEquals(Object.keys(ric).sort(), ['activityHandling', 'automaticActivityDetection', 'turnCoverage']);
 });

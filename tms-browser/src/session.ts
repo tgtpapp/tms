@@ -2,7 +2,7 @@
 // - Token không phải bí mật dài hạn; hết hạn sau SESSION_TTL_MS; có thể thu hồi ngay.
 // - Chỉ hash token được lưu trong bộ nhớ. Agent khởi động lại thì mọi phiên cũ mất hiệu lực.
 import { AgentError, ERROR_CODES } from './errors.js';
-import { hashToken, newToken } from './security.js';
+import { constantTimeEqual, hashToken, newToken } from './security.js';
 
 export const SESSION_TTL_MS = 15 * 60 * 1000;
 export const MAX_SESSIONS = 20;
@@ -38,7 +38,7 @@ export class SessionStore {
     this.prune();
     if (!token) throw new AgentError(ERROR_CODES.AUTH_INVALID);
     const h = hashToken(token);
-    const rec = this.sessions.find((s) => s.tokenHash === h);
+    const rec = this.sessions.find((s) => constantTimeEqual(s.tokenHash, h));
     if (!rec) throw new AgentError(ERROR_CODES.AUTH_INVALID);
     if (rec.origin !== origin) throw new AgentError(ERROR_CODES.ORIGIN_FORBIDDEN);
     if (rec.expiresAt <= this.now()) throw new AgentError(ERROR_CODES.SESSION_EXPIRED);
@@ -47,7 +47,7 @@ export class SessionStore {
   revoke(token: string | undefined): void {
     if (!token) return;
     const h = hashToken(token);
-    this.sessions = this.sessions.filter((s) => s.tokenHash !== h);
+    this.sessions = this.sessions.filter((s) => !constantTimeEqual(s.tokenHash, h));
   }
 
   revokeAll(): void {

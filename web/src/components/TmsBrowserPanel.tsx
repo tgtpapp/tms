@@ -1,6 +1,6 @@
 // Màn TMS Browser: ghép nối với ứng dụng Windows trên máy văn phòng, mở VeXeRe, chọn ngày và đọc lịch.
 // Giai đoạn 1 CHỈ ĐỌC: không ghi đè lịch TMS. Chỉ báo "thành công" khi agent đã xác nhận và ngày đã được kiểm tra.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { config } from '../config';
 import { Modal } from './Modal';
 import {
@@ -22,6 +22,11 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
   const agent = useMemo(() => new TmsBrowserAgent({ baseUrl: config.tmsBrowserAgentUrl, tenantId }), [tenantId]);
   const agentRef = useRef(agent);
   agentRef.current = agent;
+
+  // Đóng popup / đổi tenant phải thu hồi token ngay, không để phiên treo tới hết 15 phút.
+  useEffect(() => () => {
+    void agent.disconnect();
+  }, [agent]);
 
   const [link, setLink] = useState<AgentLinkState>('not_connected');
   const [version, setVersion] = useState('');

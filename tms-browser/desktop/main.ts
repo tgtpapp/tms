@@ -169,10 +169,21 @@ async function stopAgent(): Promise<void> {
 }
 
 let restartInFlight: Promise<void> | null = null;
+let restartRequestedAgain = false;
 
 async function restartAgent(): Promise<void> {
-  if (restartInFlight) return restartInFlight;
-  const pending = restartAgentInternal();
+  if (restartInFlight) {
+    // Nếu cấu hình vừa được lưu trong lúc một restart cũ đang chạy, yêu cầu restart
+    // thêm một vòng để nạp cấu hình mới thay vì trả về sớm với cấu hình cũ.
+    restartRequestedAgain = true;
+    return restartInFlight;
+  }
+  const pending = (async () => {
+    do {
+      restartRequestedAgain = false;
+      await restartAgentInternal();
+    } while (restartRequestedAgain && !quitting);
+  })();
   restartInFlight = pending;
   try {
     await pending;

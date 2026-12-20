@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { LocalAgent, type BrowserHandle, type HttpRequest } from '../../src/agent.js';
-import { ConsentGate } from '../../src/session.js';
+import { ConsentGate, SessionStore, SESSION_TTL_MS } from '../../src/session.js';
 import type { Snapshot } from '../../src/snapshot.js';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
@@ -208,4 +208,24 @@ test('cổng đã bị chiếm: báo PORT_IN_USE rõ ràng', async () => {
   } finally {
     await a.stop();
   }
+});
+
+
+test('token hết hạn trả SESSION_EXPIRED đúng một lần, token bị thu hồi sau đó trả AUTH_INVALID', () => {
+  let now = 1_800_000_000_000;
+  const sessions = new SessionStore(() => now);
+  const issued = sessions.issue(ORIGIN);
+
+  sessions.verify(issued.token, ORIGIN);
+  now += SESSION_TTL_MS;
+
+  assert.throws(
+    () => sessions.verify(issued.token, ORIGIN),
+    (error: unknown) => (error as { code?: string }).code === 'SESSION_EXPIRED',
+  );
+  assert.equal(sessions.activeCount(), 0);
+  assert.throws(
+    () => sessions.verify(issued.token, ORIGIN),
+    (error: unknown) => (error as { code?: string }).code === 'AUTH_INVALID',
+  );
 });

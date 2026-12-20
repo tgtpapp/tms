@@ -29,6 +29,7 @@ import {
   studioDataUrl,
   studioFileName,
   studioStatusLabel,
+  studioAccess,
 } from '../../src/lib/aiStudioLogic.ts';
 
 const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64');
@@ -175,4 +176,29 @@ test('gợi ý mô tả: đủ 3 gợi ý cho từng chế độ, chế độ ch
     assert.ok(list.every((x) => x.length > 0 && x === x.trim()));
   }
   assert.ok(uiSuggestions('chinh_sua').some((x) => /màu sơn|biển số|tem/.test(x)));
+});
+
+test('studioAccess: AI Studio đòi ai.use để tạo ảnh, settings.view để mở ảnh, settings.edit để lưu thư viện', () => {
+  // Chủ nhà xe: đủ cả ba.
+  const owner = studioAccess({ hasAiUse: true, hasSettingsView: true, hasSettingsEdit: true });
+  assert.deepEqual(owner, { canOpen: true, canGenerate: true, canSaveLibrary: true, blockedReason: '' });
+
+  // Người chỉ được cấp dùng AI (không sửa/xem Cài đặt): mở tab được nhưng báo thiếu quyền xem ảnh.
+  const aiOnly = studioAccess({ hasAiUse: true, hasSettingsView: false, hasSettingsEdit: false });
+  assert.equal(aiOnly.canOpen, false);
+  assert.equal(aiOnly.canGenerate, true);
+  assert.equal(aiOnly.canSaveLibrary, false);
+  assert.match(aiOnly.blockedReason, /xem Cài đặt/);
+
+  // Người sửa Cài đặt nhưng chưa được cấp dùng AI: KHÔNG được bấm tạo ảnh (Edge Function đòi ai.use).
+  const settingsOnly = studioAccess({ hasAiUse: false, hasSettingsView: true, hasSettingsEdit: true });
+  assert.equal(settingsOnly.canOpen, false);
+  assert.equal(settingsOnly.canGenerate, false);
+  assert.equal(settingsOnly.canSaveLibrary, true);
+  assert.match(settingsOnly.blockedReason, /AI Workforce: Xem và sử dụng/);
+
+  // Không quyền gì: lý do ưu tiên nhắc cấp quyền AI.
+  const none = studioAccess({ hasAiUse: false, hasSettingsView: false, hasSettingsEdit: false });
+  assert.equal(none.canOpen, false);
+  assert.ok(none.blockedReason.length > 20);
 });

@@ -9,6 +9,7 @@ import { BannerDesigner } from '../components/BannerDesigner';
 import { BannerCanvasStudio } from '../components/BannerCanvasStudio';
 import { CompanyPhotoLibrary } from '../components/CompanyPhotoLibrary';
 import { AiStudioScreen } from '../components/AiStudioScreen';
+import type { StudioAccess } from '../lib/aiStudioLogic';
 
 interface Facts {
   vehicles: { total: number; types: { name: string; count: number }[] };
@@ -209,7 +210,7 @@ function VideoTab({ tenantId, canManage }: { tenantId: string; canManage: boolea
   );
 }
 
-export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
+export function GioiThieuScreen({ tenantId, canManage, studio }: { tenantId: string; canManage: boolean; studio: StudioAccess }) {
   const brand = useBrand();
   const [view, setView] = useState<'gt' | 'video' | 'them' | 'thietke' | 'canvas' | 'creative' | 'aistudio'>('gt');
   const [facts, setFacts] = useState<Facts | null>(null);
@@ -250,11 +251,20 @@ export function GioiThieuScreen({ tenantId, canManage }: { tenantId: string; can
           <button type="button" role="tab" aria-selected={view === 'thietke'} className={view === 'thietke' ? 'on' : ''} onClick={() => setView('thietke')}>Banner cổ điển</button>
           <button type="button" role="tab" aria-selected={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>Creative Studio · Canvas</button>
           <button type="button" role="tab" aria-selected={view === 'creative'} className={view === 'creative' ? 'on' : ''} onClick={() => setView('creative')}>Thư viện ảnh nhà xe</button>
-          <button type="button" role="tab" aria-selected={view === 'aistudio'} className={view === 'aistudio' ? 'on' : ''} onClick={() => setView('aistudio')}>AI Studio</button>
         </> : null}
+        {/* AI Studio thuộc quyền AI (`ai.use`), không phải quyền sửa Cài đặt: người được cấp dùng AI
+            vẫn mở được dù không sửa được cài đặt; thiếu quyền thì tab vẫn bấm được để đọc lý do. */}
+        {studio.canOpen || canManage ? (
+          <button type="button" role="tab" aria-selected={view === 'aistudio'} className={view === 'aistudio' ? 'on' : ''}
+            title={studio.blockedReason || undefined}
+            onClick={() => setView('aistudio')}>AI Studio{studio.canOpen ? '' : ' (thiếu quyền)'}</button>
+        ) : null}
       </div>
 
-      {view === 'aistudio' && canManage ? <AiStudioScreen tenantId={tenantId} canManage={canManage} />
+      {view === 'aistudio' && !studio.canOpen ? (
+          <section className="gt-card"><h3>AI Studio chưa mở được</h3><p className="muted small">{studio.blockedReason}</p></section>
+        )
+        : view === 'aistudio' ? <AiStudioScreen tenantId={tenantId} access={studio} />
         : view === 'creative' && canManage ? <CompanyPhotoLibrary tenantId={tenantId} canManage={canManage} />
         : view === 'canvas' && canManage ? <BannerCanvasStudio tenantId={tenantId} />
         : view === 'thietke' && canManage ? <BannerDesigner tenantId={tenantId} />

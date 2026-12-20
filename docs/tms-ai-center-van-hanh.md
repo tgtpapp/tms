@@ -193,6 +193,31 @@ rồi đưa nhiệm vụ về `cho_giao`. **Không có cron tự gọi Worker** 
 (`ai.use` + `ai.task.assign`); giao diện hiện “Chờ thử lại lúc … · bấm Chạy sau thời điểm này” và nút **Chạy lại**
 mở lại đúng lúc hết backoff. Không có cơ chế nào tự tạo nhiệm vụ mới hay tự gọi dịch vụ trả phí.
 
+### 10.4 AI Studio (tạo/chỉnh ảnh) cần đúng ba quyền
+
+AI Studio không phải màn hình "sửa cài đặt" thuần: ảnh do AI sinh ra nhưng đọc ảnh lại đi qua thư viện ảnh nhà xe.
+Ba quyền được kiểm ở **máy chủ**, và giao diện gộp lại một chỗ bằng `studioAccess()` (`web/src/lib/aiStudioLogic.ts`):
+
+| Quyền | Dùng để | Nơi thực thi |
+| --- | --- | --- |
+| `ai.use` | gọi Edge Function `ai-studio` để tạo/chỉnh ảnh | `supabase/functions/ai-studio/index.ts` |
+| `settings.view` | mở (ký URL) ảnh kết quả trong bucket `company-photos` | policy `company_photos_obj_select` |
+| `settings.edit` | "Lưu vào thư viện ảnh" (ghi `company_photo_assets`) | policy `company_photo_assets_insert` + `save_library` |
+
+Trước đây tab AI Studio nằm trong nhóm nút chỉ hiện khi có `settings.edit`, còn lịch sử lại chỉ cần `ai.use` ⇒
+người được cấp dùng AI (không sửa cài đặt) không mở được màn hình, và người chỉ có `settings.edit` mở được nhưng
+bấm tạo là lỗi 403. Nay: tab mở theo `ai.use`, thiếu quyền thì vẫn bấm được để đọc **lý do bằng tiếng Việt**;
+nút "Lưu vào thư viện ảnh" chỉ hiện khi có `settings.edit` (thiếu thì ghi rõ lý do thay vì để bấm rồi lỗi).
+
+### 10.5 Không còn "AI tự ghi vé / lịch chạy"
+
+Tính năng nhắn tin cho AI để ghi vé + lịch chạy (kèm bảng `ai_actions`, hàm `ai_apply` / `ai_undo` /
+`ai_schedule_preview`) **đã bị gỡ** ở migration `20261205110000_go_tinh_nang_ai_luu_ve.sql` và được giữ nguyên
+trạng thái gỡ bởi `supabase/tests/database/69_go_ai_luu_ve.test.sql`. Đừng đọc file migration cũ
+`20261205100000_ai_ghi_ve_lich.sql` mà tưởng các hàm này còn tồn tại: chúng không có trong schema hiện hành và
+không nơi nào trong `web/src` hay `supabase/functions` gọi tới. Nhân viên AI hiện **chỉ lập đề xuất**; Worker ghi
+`execution_mode = 'proposal_requires_human_review'` và một bản ghi phê duyệt để người có thẩm quyền xem xét.
+
 ## 11. Sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân / xử lý |
@@ -218,6 +243,4 @@ mở lại đúng lúc hết backoff. Không có cơ chế nào tự tạo nhi�
   (đăng nhập/phân quyền, hợp tác DAG đầu-cuối với Worker thật trên Supabase local, Silent Update).
 - pgTAP mới của đợt rà soát sâu: `105` registry miễn phí (ghi/đọc quyền), `107` chính sách model nhà xe
   không làm gián đoạn AI (từ chối gỡ model đang dùng, tự chuyển + audit khi model bị thu hồi),
-  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày,
-  `110` `ai_apply`/`ai_undo` (ghi lịch chạy + vé và hoàn tác): chặn thiếu quyền, chặn lô > 200 dòng,
-  tuyến lạ không tạo chuyến, nhà xe khác không hoàn tác được, mỗi lần ghi chỉ hoàn tác một lần.
+  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày.

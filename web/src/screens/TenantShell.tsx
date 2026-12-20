@@ -9,6 +9,7 @@ import { Centered } from '../components/Centered';
 import { config } from '../config';
 import { companyFileUrl } from '../lib/documents';
 import { loadPermissions, type Permissions } from '../lib/permissions';
+import { studioAccess } from '../lib/aiStudioLogic';
 import { moveOldFiles } from '../lib/fileStore';
 import { setBusName } from '../lib/theme';
 import { errMsg, supabase, type AccountContext } from '../lib/supabase';
@@ -338,7 +339,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'reports' && <ReportsScreen />}
           {tab === 'users' && <UsersScreen ctx={ctx} perms={perms} />}
           {tab === 'routes' && <RoutesScreen perms={perms} />}
-          {tab === 'gioithieu' && <GioiThieuScreen tenantId={ctx.tenant_id ?? ''} canManage={perms.has('settings.edit')} />}
+          {tab === 'gioithieu' && <GioiThieuScreen tenantId={ctx.tenant_id ?? ''} canManage={perms.has('settings.edit')} studio={studioAccess({ hasAiUse: perms.hasAnywhere('ai.use'), hasSettingsView: perms.has('settings.view'), hasSettingsEdit: perms.has('settings.edit') })} />}
           {tab === 'sell' && <SellScreen ctx={ctx} perms={perms} />}
           {tab === 'trips' && <TripsScreen ctx={ctx} perms={perms} />}
           {tab === 'staff' && <StaffScreen ctx={ctx} perms={perms} />}

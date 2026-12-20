@@ -18,6 +18,7 @@ import {
   studioFileName,
   studioPromptSuggestions,
   studioStatusLabel,
+  type StudioAccess,
   type StudioCreation,
   type StudioHistoryRow,
   type StudioKind,
@@ -45,7 +46,7 @@ type HistoryEntry = StudioHistoryRow & { previewUrl?: string; loading?: boolean 
 const HISTORY_LIMIT = 30;
 
 /** Màn hình AI Studio. Giao diện hiển thị đúng trạng thái: đang tạo / thành công / lỗi / hết hạn mức. */
-export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
+export function AiStudioScreen({ tenantId, access }: { tenantId: string; access: StudioAccess }) {
   const [mode, setMode] = useState<StudioKind>('tao_moi');
   const [prompt, setPrompt] = useState('');
   const [aspect, setAspect] = useState<string>('16:9');
@@ -393,10 +394,13 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
             </select>
           </label>
         ) : null}
-        <button type="button" className="btn primary as-run" disabled={creating || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
+        <button type="button" className="btn primary as-run"
+                disabled={creating || !access.canGenerate || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
+                title={access.canGenerate ? undefined : access.blockedReason}
                 onClick={() => void create()}>
           {creating ? 'Đang tạo…' : mode === 'tao_moi' ? 'Tạo ảnh với Nano Banana' : 'Chỉnh sửa ảnh với Nano Banana'}
         </button>
+        {access.canGenerate ? null : <p className="muted small">{access.blockedReason}</p>}
       </div>
 
       {creating ? <div className="as-progress" role="status">{status}</div> : null}
@@ -404,7 +408,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
       {error ? (
         <div className="as-note error" role="alert">
           <span>{error}</span>
-          {quotaBlocked && canManage ? (
+          {quotaBlocked && access.canGenerate ? (
             <button type="button" className="btn small" disabled={fallbackBusy} onClick={() => void createFallbackBackground()}>
               {fallbackBusy ? 'Đang tạo nền dự phòng…' : 'Tạo nền dự phòng bằng Cloudflare (chỉ nền)'}
             </button>
@@ -427,12 +431,14 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
                   <button type="button" className="btn small" disabled={!!exportingId} onClick={() => void exportPng(studioDataUrl(r.mime, r.image), studioFileName(r.kind, new Date().toISOString(), r.mime), r.id)}>
                     {exportingId === r.id ? 'Đang xuất…' : 'Tải PNG'}
                   </button>
-                  {canManage ? (
+                  {access.canSaveLibrary ? (
                     <button type="button" className="btn small" disabled={!!savingId} onClick={() => void saveToLibrary(r.id)}>
                       {savingId === r.id ? 'Đang lưu…' : 'Lưu vào thư viện'}
                     </button>
-                  ) : null}
-                  {canManage ? (
+                  ) : (
+                    <span className="muted small">Cần quyền sửa Cài đặt để lưu vào thư viện ảnh.</span>
+                  )}
+                  {access.canGenerate ? (
                     <button type="button" className="btn small" onClick={() => continueFromCreation(r.id, `${STUDIO_KIND_LABEL[r.kind]} · ${new Date().toLocaleTimeString('vi-VN')}`)}>
                       Chỉnh tiếp ảnh này
                     </button>
@@ -482,7 +488,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
                         <button type="button" className="btn small" disabled={!!h.loading} onClick={() => void openCreation(h)}>
                           {h.loading ? 'Đang mở…' : h.previewUrl ? 'Xem lại' : 'Mở ảnh'}
                         </button>
-                        {canManage ? (
+                        {access.canGenerate ? (
                           <button type="button" className="btn small" title="Dùng ảnh này làm ảnh cơ sở cho lượt chỉnh tiếp"
                                   onClick={() => continueFromCreation(h.id, `${STUDIO_KIND_LABEL[h.kind]} · ${new Date(h.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`)}>
                             Chỉnh tiếp

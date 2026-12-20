@@ -69,6 +69,35 @@ export function defaultSaveCategory(kind: StudioKind): string {
   return kind === 'chinh_sua' ? 'xe' : 'nhan_dien';
 }
 
+/**
+ * AI Studio cần ba quyền khác nhau và cả ba đều được kiểm ở máy chủ:
+ *  - `ai.use`        : Edge Function `ai-studio` từ chối tạo ảnh nếu thiếu (phần sinh ảnh là AI).
+ *  - `settings.view` : ảnh nằm trong bucket `company-photos`, policy đọc đòi quyền xem Cài đặt.
+ *  - `settings.edit` : "Lưu vào thư viện ảnh" ghi vào `company_photo_assets` nên cần quyền sửa.
+ * Gộp lại một chỗ để giao diện không mở ra một màn hình mà bấm gì cũng lỗi 403.
+ */
+export interface StudioAccess {
+  /** Mở được AI Studio và tạo được ảnh (đủ quyền dùng AI + xem được ảnh kết quả). */
+  canOpen: boolean;
+  /** Bấm tạo ảnh được (Edge Function đòi `ai.use`). */
+  canGenerate: boolean;
+  /** Bấm "Lưu vào thư viện ảnh" được (đòi `settings.edit`). */
+  canSaveLibrary: boolean;
+  /** Lý do bằng tiếng Việt khi chưa mở được; rỗng khi đã đủ quyền. */
+  blockedReason: string;
+}
+
+export function studioAccess(input: { hasAiUse: boolean; hasSettingsView: boolean; hasSettingsEdit: boolean }): StudioAccess {
+  const canGenerate = input.hasAiUse;
+  const canOpen = input.hasAiUse && input.hasSettingsView;
+  const blockedReason = canOpen
+    ? ''
+    : !input.hasAiUse
+      ? 'Tài khoản chưa được cấp quyền “AI Workforce: Xem và sử dụng” nên không tạo được ảnh AI. Nhờ chủ nhà xe cấp quyền trong mục Phân quyền.'
+      : 'Tài khoản chưa được cấp quyền xem Cài đặt nên không mở được ảnh AI đã tạo (ảnh lưu trong thư viện ảnh nhà xe).';
+  return { canOpen, canGenerate, canSaveLibrary: input.hasSettingsEdit, blockedReason };
+}
+
 /** Ghép data URL để xem trước / tải ảnh; chỉ nhận mime ảnh thật. */
 export function studioDataUrl(mime: string, base64: string): string {
   const safe = mime.startsWith('image/') ? mime : 'image/png';

@@ -422,7 +422,8 @@ export class VexereAdapter {
       await this.selectDate(page, target);
       await this.waitForStableTable(page, baselineSignature, mutationWatchArmed);
     } finally {
-      if (mutationWatchArmed) await this.disarmTableMutationWatch(page);
+      // Trang có thể đóng/điều hướng giữa lúc đọc; lỗi dọn observer không được che lỗi gốc.
+      if (mutationWatchArmed) await this.disarmTableMutationWatch(page).catch(() => undefined);
     }
     await this.assertNoAdditionalPages(page);
     // Kiểm tra lại ngày sau khi bảng tải xong: tránh trả dữ liệu cũ gắn ngày mới.

@@ -97,6 +97,19 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 4. Chuẩn hóa số trước khi cộng, trừ, so sánh. Điều kiện lọc (ngày, trạng thái, tuyến, vai trò, mã) viết một lần và dùng chung giữa các màn hình.
 5. Kiểm thử đơn vị cho hàm tính toán chạy bằng `npm run test:unit`. Thay đổi cách tính phải có ca kiểm thử đi kèm.
 
+## 15. ROOT-CAUSE ONLY – Dọn lỗi dây chuyền (bắt buộc)
+
+**Mục tiêu:** sửa đúng nguyên nhân gốc, không che triệu chứng, không tạo thêm lỗi ở tầng khác. Mục này bổ sung mục 14 ZERO-DRIFT EDITING; mục 12 tiếp tục quyết định mức kiểm thử theo rủi ro.
+
+1. **Không chữa triệu chứng:** không thêm `try/catch` để nuốt lỗi, không dùng `any`, `@ts-ignore` hoặc giá trị mặc định giả như `|| ""`, `?? []` chỉ nhằm làm biến mất báo lỗi. Các cấu trúc này vẫn được phép khi có lý do nghiệp vụ/kỹ thuật rõ ràng, xử lý lỗi minh bạch và không che mất trạng thái sai. Phải truy nguyên dữ liệu hoặc luồng điều khiển gây lỗi và sửa tại nguồn.
+2. **Ưu tiên tầng thấp nhất có lỗi:** kiểm tra theo thứ tự Database/Schema/RLS/API contract → Types/Interfaces/Hooks/Services/Utils dùng chung → UI/Components/Layout. Chỉ sửa tầng thấp nhất thực sự có nguyên nhân gây lỗi; xác minh tầng đó trước khi thay đổi tầng phụ thuộc. Không mặc định lỗi hiển thị là lỗi UI nếu nguyên nhân nằm ở dữ liệu hoặc hợp đồng API.
+3. **Một lỗi gốc mỗi lượt:** khi phát hiện nhiều lỗi, liệt kê ngắn gọn các lỗi và chọn một lỗi gốc để xử lý trong lượt hiện tại. Không tiện tay sửa lỗi độc lập hoặc refactor ngoài phạm vi. Có thể sửa nhiều dòng/nhiều file nếu chúng trực tiếp cấu thành cùng một nguyên nhân gốc; không được tách giả tạo thành một file duy nhất rồi để luồng vẫn sai.
+4. **Báo cáo đúng 3 ý trước khi sửa code:** (a) Nguyên nhân gốc: file/dòng hoặc vị trí và vì sao sai; (b) Phạm vi ảnh hưởng: caller/callee, hàm hoặc file liên quan trực tiếp; (c) Cách sửa ít chạm nhất: nội dung sẽ đổi và hành vi/hợp đồng sẽ giữ nguyên. Nếu cách sửa cần thay đổi từ 3 file trở lên, hoặc thay đổi schema/API contract, phải dừng và xin chủ đầu tư xác nhận trước khi viết code. Việc đọc/điều tra và báo cáo không bị hạn chế.
+5. **Zero Regression Check:** sau khi sửa, rà lại caller/callee trực tiếp, diff, kiểu dữ liệu và các luồng dùng chung bị ảnh hưởng. Chạy kiểm tra mục tiêu phù hợp; nhắc và thực hiện typecheck/build toàn cục khi môi trường cho phép để xác nhận lỗi tổng thể giảm hoặc không phát sinh lỗi mới ở file khác. Nếu không chạy được, nêu rõ lệnh nào chưa chạy và lý do; không được tuyên bố đã đạt.
+6. **Không phá vỡ quy trình an toàn hiện hành:** quy tắc này không cho phép bỏ qua kiểm tra chuyên biệt về DB, RLS, auth, secrets, tiền/vé hoặc tenant isolation. Khi có nguy cơ mất dữ liệu, thay đổi quyền/schema/API hoặc ảnh hưởng diện rộng, áp dụng cổng xác nhận và an toàn tại mục 1, 10 và 14.
+
+**Nguyên tắc tốc độ:** báo cáo 3 ý ngắn, chỉ xử lý một nguyên nhân gốc trong một lượt, không lặp lại phân tích đã có bằng chứng và không chạy full test suite cho thay đổi nhỏ không liên quan.
+
 ## 17. Tự động dự phòng nhà cung cấp AI miễn phí trong ứng dụng TMS (bắt buộc)
 
 - Mục tiêu: ứng dụng TMS phải tận dụng Gemini tối đa cho các nghiệp vụ AI phù hợp, đồng thời tự động tiếp tục công việc khi một key/model/provider hết quota, bị rate-limit hoặc tạm thời không khả dụng.

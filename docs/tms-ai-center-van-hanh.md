@@ -218,6 +218,26 @@ trạng thái gỡ bởi `supabase/tests/database/69_go_ai_luu_ve.test.sql`. Đ�
 không nơi nào trong `web/src` hay `supabase/functions` gọi tới. Nhân viên AI hiện **chỉ lập đề xuất**; Worker ghi
 `execution_mode = 'proposal_requires_human_review'` và một bản ghi phê duyệt để người có thẩm quyền xem xét.
 
+### 10.6 PostgREST chỉ thấy schema `public` (bẫy đã từng làm hỏng màn Super Admin)
+
+Các bảng nội bộ nằm ở schema `app.*` (đúng chủ trương: không phơi ra API). Nhưng supabase-js luôn gọi
+PostgREST, mà PostgREST chỉ phơi schema `public` ⇒ `.from('infrastructure_providers')`,
+`.from('migration_steps')`, `.rpc('migration_create_job')` trong Edge Function **luôn** trả 404, dù bảng/hàm
+có thật. Hệ quả trước khi sửa: tạo/sửa/xóa nhà cung cấp, ghi credentials, kiểm tra sức khỏe thành phần, tạo job
+di dời, xem bước/nhà xe/tài sản của job, và đọc `platform_stats` — tất cả đều lỗi.
+
+Cách sửa (`20261231220000_public_bridge_super_admin_app_schema.sql`): mở **đúng 8 view** `security_invoker`
+trong `public` (hạ tầng: providers/components/health_checks/credentials; di dời: steps/job_tenants/job_assets;
+`platform_stats`), chỉ cấp cho `service_role`, và 3 hàm bọc `public.migration_{create_job,list_jobs,update_step}`
+chuyển tiếp xuống `app.*` (giữ nguyên `app.is_platform_admin()` theo JWT). **Không** mở cả schema `app` cho
+PostgREST: hàm trong `app` mặc định `EXECUTE` cho PUBLIC nên mở schema sẽ thành lỗ hổng (ví dụ gọi được hàm dọn
+nhật ký). `platform-migration` cũng được sửa để gọi `migration_create_job` bằng client **của người dùng** —
+gọi bằng service_role thì `auth.uid() = null` nên hàm luôn báo “Chỉ Super Admin”.
+
+Kiểm thử: `supabase/tests/database/111_public_bridge_super_admin_app_schema.test.sql` (8 view tồn tại và
+`security_invoker`; `authenticated`/`anon` không có quyền nào; hàm bọc vẫn từ chối người thường; Super Admin tạo
+job ⇒ đủ 8 bước, `created_by` đúng; service_role tạo/xóa được nhà cung cấp qua view).
+
 ## 11. Sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân / xử lý |
@@ -243,4 +263,5 @@ không nơi nào trong `web/src` hay `supabase/functions` gọi tới. Nhân vi�
   (đăng nhập/phân quyền, hợp tác DAG đầu-cuối với Worker thật trên Supabase local, Silent Update).
 - pgTAP mới của đợt rà soát sâu: `105` registry miễn phí (ghi/đọc quyền), `107` chính sách model nhà xe
   không làm gián đoạn AI (từ chối gỡ model đang dùng, tự chuyển + audit khi model bị thu hồi),
-  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày.
+  `108` `public.infrastructure_list()` chỉ Super Admin, `109` lưu trữ nhật ký Trợ lý AI 90 ngày,
+  `111` cầu nối `app.*` → `public` cho PostgREST (chỉ service_role; hàm bọc vẫn chặn người thường).

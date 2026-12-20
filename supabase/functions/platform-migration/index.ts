@@ -59,7 +59,10 @@ async function handle(req: Request): Promise<Response> {
       const destRef = body.dest_ref as string | undefined | null;
       const config = body.config as Record<string, unknown> | undefined | null;
       if (!scope) return json(400, { error: 'Thiếu scope' });
-      const { data, error } = await admin.rpc('migration_create_job', {
+      // Gọi bằng client CỦA NGƯỜI DÙNG: `app.migration_create_job` kiểm tra `app.is_platform_admin()`
+      // theo JWT và ghi `created_by = auth.uid()`. Gọi bằng service_role sẽ mất danh tính
+      // (auth.uid() = null) nên hàm luôn báo "Chỉ Super Admin".
+      const { data, error } = await userClient.rpc('migration_create_job', {
         p_scope: scope,
         p_source_ref: sourceRef,
         p_dest_ref: destRef,

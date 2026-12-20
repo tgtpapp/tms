@@ -39,6 +39,12 @@ test('nhật ký che cookie, token, mật khẩu, khóa', () => {
   assert.equal(out.note, 'hello');
 });
 
+test('nhật ký che token và cookie khi chúng xuất hiện bên trong chuỗi tự do', () => {
+  const out = redactForLog('Authorization: Bearer abcdefghijklmnopqrstuvwxyz; api_key=super-secret; Cookie: sessionid=private') as string;
+  assert.match(out, /Bearer \\[đã ẩn\\]/i);
+  assert.doesNotMatch(out, /abcdefghijklmnopqrstuvwxyz|super-secret|sessionid=private/);
+});
+
 test('phiên: đúng token + đúng origin thì hợp lệ; sai origin bị từ chối', () => {
   let t = 1_000_000;
   const store = new SessionStore(() => t);

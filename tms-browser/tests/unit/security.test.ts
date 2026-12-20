@@ -41,7 +41,7 @@ test('nhật ký che cookie, token, mật khẩu, khóa', () => {
 
 test('nhật ký che token và cookie khi chúng xuất hiện bên trong chuỗi tự do', () => {
   const out = redactForLog('Authorization: Bearer abcdefghijklmnopqrstuvwxyz; api_key=super-secret; Cookie: sessionid=private') as string;
-  assert.match(out, /Bearer \\[đã ẩn\\]/i);
+  assert.match(out, /Bearer \[đã ẩn\]/i);
   assert.doesNotMatch(out, /abcdefghijklmnopqrstuvwxyz|super-secret|sessionid=private/);
 });
 

@@ -117,7 +117,7 @@ function TenantItem({ tenant, geminiPolicy, onDone }: {
   }, [geminiPolicy?.allowed_models?.join('|')]);
 
   async function saveGeminiModels() {
-    const models = [...new Set(modelsText.split(/[,;\\n]/).map((value) => value.trim()).filter(Boolean))];
+    const models = [...new Set(modelsText.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean))];
     if (models.length === 0) return toast('error', 'Nhập ít nhất một model Gemini được duyệt.');
     if (models.some((value) => !/^gemini-[0-9A-Za-z.-]{1,80}$/.test(value))) {
       return toast('error', 'Chỉ chấp nhận mã model Gemini hợp lệ, ví dụ gemini-3.5-flash-lite.');

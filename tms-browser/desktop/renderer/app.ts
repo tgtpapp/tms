@@ -207,7 +207,7 @@ $('btnDiagnose').addEventListener('click', () => void run(async () => {
   setLoginState(rep.looksLoggedOut ? 'expired' : (rep.tableFound ? 'ok' : 'unknown'), rep.looksLoggedOut ? 'VeXeRe chưa đăng nhập / phiên đã hết' : (rep.tableFound ? 'Đã phát hiện trang điều hành' : 'Chưa xác nhận phiên VeXeRe'), rep.looksLoggedOut ? 'Đăng nhập trực tiếp trong cửa sổ Chromium. Không nhập mật khẩu vào TMS.' : 'Đây là nhận diện giao diện; hãy đọc thử lịch để xác minh quyền truy cập.');
 }));
 $('btnRead').addEventListener('click', () => void run(() => readDate(input('date').value)));
-$('btnRefresh').addEventListener('click', () => void run(() => readDate(lastState.lastDate ? lastState.lastDate : input('date').value)));
+$('btnRefresh').addEventListener('click', () => void run(() => readDate(input('date').value)));
 $('btnRestart').addEventListener('click', () => void run(async () => { await api.restartAgent(); }));
 $('btnRevoke').addEventListener('click', () => void run(async () => { await api.revokeSessions(); $('readResult').textContent = 'Đã thu hồi mọi phiên TMS.'; $('readResult').style.color = '#15803d'; }));
 $('btnExport').addEventListener('click', () => void run(async () => { const r = await api.exportLogs(); if (r.ok) $('readResult').textContent = 'Đã xuất nhật ký: ' + r.path; }));

@@ -284,6 +284,36 @@ export class VexereAdapter {
     return { headers, rows };
   }
 
+  // Không được coi trang đầu là toàn bộ lịch. Giai đoạn này chưa tự chuyển trang nên phải chặn nếu còn trang kế tiếp.
+  async assertNoAdditionalPages(page: Page): Promise<void> {
+    const selectors = [
+      'button[aria-label*="next page" i]',
+      'button[aria-label*="go to next page" i]',
+      'button[aria-label*="trang sau" i]',
+      'button[title*="next page" i]',
+      'a[aria-label*="next page" i]',
+      '[class*="pagination-next" i]',
+    ];
+    for (const selector of selectors) {
+      const candidates = page.locator(selector);
+      const count = await candidates.count();
+      for (let i = 0; i < count; i++) {
+        const control = candidates.nth(i);
+        if (!(await control.isVisible().catch(() => false))) continue;
+        const ariaDisabled = await control.getAttribute('aria-disabled');
+        const disabledAttr = await control.getAttribute('disabled');
+        const className = await control.getAttribute('class') ?? '';
+        const disabled = (await control.isDisabled().catch(() => false))
+          || ariaDisabled === 'true'
+          || disabledAttr !== null
+          || /disabled/i.test(className);
+        if (!disabled) {
+          throw new AgentError(ERROR_CODES.SNAPSHOT_INCOMPLETE, 'Lịch VeXeRe còn trang tiếp theo; phiên bản này chưa đọc hết phân trang nên đã dừng để tránh thiếu chuyến.');
+        }
+      }
+    }
+  }
+
   // Luồng đọc đầy đủ: mở trang → kiểm tra phiên → chọn ngày → xác minh → chờ dữ liệu → đọc → kiểm tra.
   async readCalendar(tenantId: string, target: YMD): Promise<ReadResult> {
     if (tenantId !== this.tenantId) throw new AgentError(ERROR_CODES.VEXERE_NOT_OPEN, 'Không tìm thấy phiên của nhà xe này.');
@@ -300,6 +330,7 @@ export class VexereAdapter {
     await this.selectDate(page, target);
     const allRoutes = await this.ensureAllRoutes(page);
     await this.waitForStableTable(page);
+    await this.assertNoAdditionalPages(page);
     // Kiểm tra lại ngày sau khi bảng tải xong: tránh trả dữ liệu cũ gắn ngày mới.
     const confirm = await this.readDisplayedDate(page);
     if (!confirm || formatIsoDate(confirm) !== formatIsoDate(target)) {

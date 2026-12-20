@@ -3411,13 +3411,16 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
 .rc-cell.thieu { background: #fffbeb; border-color: #fcd34d; }
 .rc-cell.qua { border-color: #dc2626; box-shadow: inset 0 0 0 1px #dc2626; }
 .rc-cell.huy { opacity: .5; }
-.rc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.rc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.rc-top-meta { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; flex: 0 0 auto; }
 /* Icon trạng thái khóa/mở khóa: luôn có kích thước rõ ràng, không bị flex co hoặc CSS theme ẩn. */
-.dh-lock-state { display: inline-block !important; width: 14px !important; height: 14px !important; min-width: 14px; min-height: 14px; flex: 0 0 14px; vertical-align: -2px; opacity: 1 !important; visibility: visible !important; }
-.dh-lock-state.is-locked { color: #dc2626; }
-.dh-lock-state.is-unlocked { color: #16a34a; }
+.dh-lock-state { display: inline-block !important; width: 16px !important; height: 16px !important; min-width: 16px; min-height: 16px; flex: 0 0 16px; vertical-align: -2px; opacity: 1 !important; visibility: visible !important; }
+.dh-lock-state.is-locked { color: #b91c1c; }
+.dh-lock-state.is-unlocked { color: #15803d; }
+.rc-top-meta .dh-lock-state { padding: 3px; border-radius: 7px; box-sizing: content-box; background: #fee2e2; }
+.rc-top-meta .dh-lock-state.is-unlocked { background: #dcfce7; }
 .dh-cell .dh-t { display: inline-flex; align-items: center; gap: 5px; }
-.rc-top .dh-lock-state { margin-inline: auto; }
+.rc-top .dh-lock-state { margin-inline: 0; }
 .rc-top b { font-size: .95rem; font-weight: 800; }
 .rc-top b.huy { text-decoration: line-through; }
 .rc-top small { font-weight: 700; color: var(--primary); }

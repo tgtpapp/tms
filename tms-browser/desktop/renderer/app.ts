@@ -144,7 +144,12 @@ async function run(fn: () => Promise<void>): Promise<void> {
 }
 
 async function readDate(date: string): Promise<void> {
-  const [year, month, day] = date.split('-').map(Number);\n  const candidate = new Date(year, month - 1, day);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !year || candidate.getFullYear() !== year || candidate.getMonth() !== month - 1 || candidate.getDate() !== day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Ngày phải theo định dạng YYYY-MM-DD.');
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const candidate = new Date(year, month - 1, day);
+  if (!year || candidate.getFullYear() !== year || candidate.getMonth() !== month - 1 || candidate.getDate() !== day) {
     throw new Error('Vui lòng chọn ngày hợp lệ trước khi đọc lịch.');
   }
   const res = await api.readCalendar(date);

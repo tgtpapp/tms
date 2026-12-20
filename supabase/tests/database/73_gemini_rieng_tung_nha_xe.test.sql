@@ -32,6 +32,10 @@ select lives_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-b'),
   array['gemini-3.8-flash']
 ) $policy$, 'Super Admin duyệt model miễn phí cho nhà xe B');
+select is((select allowed_models from public.platform_tenant_gemini_models()
+  where tenant_id = (select id from public.tenants where code = 'nha-xe-a')),
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash']::text[],
+  'Super Admin đọc được allowlist đúng nhà xe');
 select throws_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-a'),
   array['gemini-4-neon']
@@ -98,6 +102,8 @@ select throws_ok($policy$ select public.platform_set_tenant_gemini_models(
   (select id from public.tenants where code = 'nha-xe-a'),
   array['gemini-3.8-flash']
 ) $policy$, '42501', null, 'Chủ nhà xe không được tự sửa allowlist cấp nền tảng');
+select throws_ok($policy$ select * from public.platform_tenant_gemini_models() $policy$,
+  '42501', null, 'Chủ nhà xe không được xem allowlist của toàn nền tảng');
 
 -- Lái xe (không có settings.edit, không có ai.use) không xem / không lưu được
 reset role;
@@ -138,6 +144,9 @@ select is((select api_key from public.svc_tenant_gemini_secret((select id from p
   'AIzaFakeKeyForTenantA000000000', 'Máy chủ đọc đúng khóa của nhà xe A');
 select is((select model from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-b'))),
   'gemini-3.8-flash', 'Máy chủ đọc đúng model của nhà xe B');
+select is((select allowed_models from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a'))),
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash']::text[],
+  'Worker nhận đúng allowlist của nhà xe A cùng khóa riêng');
 reset role;
 
 -- Ngắt kết nối: xóa bí mật khỏi Vault, nhà xe B vẫn còn

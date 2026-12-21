@@ -21,7 +21,7 @@
 | M05 | Bảo dưỡng – nhiên liệu | Bảo trì, sửa chữa, nhiên liệu, định mức |
 | M06 | Văn bản – hồ sơ | Văn bản, biểu mẫu, hồ sơ và lưu trữ |
 | M07 | Quản trị hệ thống | Người dùng, vai trò, quyền, cấu hình và chi nhánh |
-| M08 | Giới thiệu nhà xe | Hồ sơ doanh nghiệp, banner, thư viện ảnh, infographic, AI Studio |
+| M08 | Giới thiệu nhà xe | Hồ sơ doanh nghiệp, banner, thư viện ảnh, infographic |
 | M09 | Trung tâm AI | AI Command Center, AI Workforce, nhiệm vụ, tri thức, giám sát |
 | M10 | Tích hợp | Vé Xe Rẻ, tiện ích trình duyệt và dịch vụ bên ngoài |
 

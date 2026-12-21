@@ -28,6 +28,55 @@ const short = (r: BRoute | undefined, d: Dir) => {
 /** Thứ tự tuyến: từng cặp tuyến, chiều đi rồi chiều về (Biên Hòa - Vũng Tàu, Vũng Tàu - Biên Hòa, Hố Nai - Vũng Tàu, Vũng Tàu - Hố Nai…) */
 export const byPair = (pa: string, da: string, pb: string, db: string) => pa.localeCompare(pb, 'vi') || (da === 'di' ? 0 : 1) - (db === 'di' ? 0 : 1);
 
+/* ===== Dò nhanh (highlight đồng bộ) theo xe / tài xế =====
+   Chọn 1 thẻ chuyến → sáng TẤT CẢ thẻ cùng xe / tài xế trên toàn lưới (mọi tuyến, mọi khung giờ,
+   cả 2 dạng xem, kể cả cột đang cuộn ngang) và đánh dấu xe tương ứng ở thanh Xe chưa điều / đã điều.
+   Khóa xe / tài xế được chuẩn hóa ở tầng memo (hlInfo trong Trips) — từng ô chỉ nhận prop
+   số/boolean (selHl, hlCount) nên việc click chọn không làm quét lại dữ liệu trong từng ô.
+   Không đổi bố cục lưới: highlight bằng outline/box-shadow (không chiếm chỗ), badge đếm chuyến
+   đặt absolute nên không đổi chiều cao hàng hay vị trí cột. */
+export type HlMode = 'vehicle' | 'driver' | 'both';
+/** Khóa xe chuẩn hóa: bỏ khoảng trắng, viết hoa — so khớp ĐẦY ĐỦ biển số (tránh hai xe khác đầu số nhưng cùng đuôi bị dò nhầm là một) */
+export const vehicleKeyOf = (plate: string | null | undefined): string => (plate ?? '').replace(/\s+/g, '').toUpperCase();
+/** Khóa tài xế chuẩn hóa: trim + lowercase */
+export const driverKeyOf = (name: string): string => name.trim().toLowerCase();
+/** Lựa chọn hiện tại: xuất phát từ 1 thẻ chuyến; label để hiển thị trên thanh công cụ */
+export interface HlSel { tripId: string; vehicleKey: string | null; driverKeys: string[]; label: string }
+export type HlSelState = HlSel | null;
+/** Trạng thái highlight của một thẻ: 1 = khớp (sáng), -1 = không khớp (làm mờ), 0 = không có lựa chọn */
+export type HlCellState = 0 | 1 | -1;
+
+/** Thanh công cụ dò nhanh: chuyển chế độ Xe / Tài xế / Cả hai; khi đang chọn hiện thẻ đã chọn,
+    số chuyến khớp, nút cuộn tới chuyến khớp kế tiếp / trước đó và nút bỏ chọn. */
+export function HlBar(props: { mode: HlMode; setMode: (m: HlMode) => void; sel: HlSelState; count: number; onClear: () => void; onNext: () => void; onPrev: () => void }) {
+  const { mode, sel, count } = props;
+  const modes: { id: HlMode; label: string; title: string }[] = [
+    { id: 'vehicle', label: 'Xe', title: 'Dò theo xe (biển số)' },
+    { id: 'driver', label: 'Tài xế', title: 'Dò theo tài xế' },
+    { id: 'both', label: 'Cả hai', title: 'Dò cả xe và tài xế' },
+  ];
+  return (
+    <div className="dh-hl-bar" data-hl-keep role="group" aria-label="Dò nhanh theo xe / tài xế">
+      <span className="dh-hl-cap">Dò nhanh:</span>
+      <div className="seg dh-hl-seg" role="group" aria-label="Chế độ dò">
+        {modes.map((m) => (
+          <button key={m.id} type="button" className={mode === m.id ? 'on' : ''} aria-pressed={mode === m.id}
+            title={m.title} onClick={() => props.setMode(m.id)}>{m.label}</button>
+        ))}
+      </div>
+      {sel && (
+        <span className="dh-hl-info">
+          <b className="dh-hl-key" title="Thẻ đang chọn">{sel.label}</b>
+          <span className={count ? 'dh-hl-badge' : 'dh-hl-badge zero'} role="status">{count} chuyến</span>
+          <button type="button" className="btn small" disabled={!count} title="Nhảy tới chuyến khớp kế tiếp (phím →)" onClick={props.onNext}>Cuộn tới chuyến tiếp ⟶</button>
+          <button type="button" className="btn small" disabled={!count} title="Chuyến khớp trước đó (phím ←)" onClick={props.onPrev}>⟵ Trước</button>
+          <button type="button" className="btn small link" title="Bỏ dò nhanh (Esc)" onClick={props.onClear}>Bỏ chọn ×</button>
+        </span>
+      )}
+    </div>
+  );
+}
+
 export interface Filter { mode: 'tuyen' | 'nhom'; keys: string[]; group: string }
 export function useBoardFilter() {
   const [f, setF] = useState<Filter>(() => {
@@ -196,16 +245,18 @@ export function useTripSeats(trips: BTrip[], enabled = true) {
 }
 
 /** Dạng bảng: hàng = tuyến theo chiều, cột = giờ; ô = biển số | lái xe | vé đã bán / số ghế */
-const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicle, driverIds, driverName, helperName, sold, capacity, highlight, canEdit, onOpen, onHover }: {
+const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicle, driverIds, driverName, helperName, sold, capacity, highlight, selHl = 0, hlCount = 0, canEdit, onOpen, onHover }: {
   trip: BTrip; route?: BRoute; direction: Dir; vehicle?: BVeh; driverIds: string[]; driverName: string; helperName: string;
-  sold: number; capacity?: number; highlight: boolean; canEdit: boolean;
+  sold: number; capacity?: number; highlight: boolean; selHl?: HlCellState; hlCount?: number; canEdit: boolean;
   onOpen: (trip: BTrip) => void; onHover: (staffId: string | null) => void;
 }) {
   const ready = trip.status === 'mo' && !!vehicle && driverIds.length > 0;
   return (
-    <button type="button" className={['dh-cell', trip.status === 'huy' ? 'huy' : ready ? 'ok' : 'thieu', highlight ? 'dh-cung' : ''].join(' ')}
+    <button type="button" className={['dh-cell', trip.status === 'huy' ? 'huy' : ready ? 'ok' : 'thieu', highlight ? 'dh-cung' : '', selHl === 1 ? 'sel-hl' : selHl === -1 ? 'sel-dim' : ''].join(' ')}
       aria-label={`Chuyến ${hhmm(trip.depart_at)} ${dirName(route, direction)}`} data-trip={trip.id}
+      aria-pressed={selHl === 1 ? true : undefined}
       disabled={!canEdit || (trip.status !== 'mo' && trip.status !== 'huy')} onClick={() => onOpen(trip)}>
+      {selHl === 1 && hlCount > 0 && <span className="dh-hl-count" aria-hidden="true">{hlCount} chuyến</span>}
       <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<svg className={`dh-lock-state ${trip.departed_at && !trip.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label={trip.departed_at && !trip.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img">
         {trip.departed_at && !trip.edit_unlocked_at
           ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
@@ -220,7 +271,8 @@ const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicl
 });
 
 /** Bảng điều hành: lập chỉ mục theo ID/ô giờ và memo từng ô để giảm render khi dữ liệu chuyến không đổi. */
-export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean }) {
+export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[]; vehicles: BVeh[]; staff: BStaff[]; onOpen: (t: BTrip) => void; canEdit: boolean;
+  selMap?: Map<string, HlCellState>; hlCount?: number }) {
   const { routes, trips, crew, vehicles, staff, onOpen } = props;
   const { sold, cap } = useTripSeats(trips);
   const [hoverStaff, setHoverStaff] = useState<string | null>(null);
@@ -254,7 +306,7 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
   }, [trips]);
   if (!trips.length) return <p className="muted">Không có chuyến.</p>;
   return (
-    <div className="table-wrap dh-grid-wrap">
+    <div className={props.hlCount ? 'table-wrap dh-grid-wrap sel-on' : 'table-wrap dh-grid-wrap'}>
       <table className="dh-grid">
         <thead><tr><th />{hours.map((hour) => <th key={hour}>{hour}:00</th>)}</tr></thead>
         <tbody>
@@ -273,10 +325,12 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
                       const helper = members.find((member) => member.role === 'phu_xe');
                       const helperName = helper ? staffById.get(helper.staff_id)?.full_name ?? '' : '';
                       const vehicle = trip.vehicle_id ? vehicleById.get(trip.vehicle_id) : undefined;
+                      const selHl: HlCellState = props.selMap?.get(trip.id) ?? 0;
                       return <GridTripCell key={trip.id} trip={trip} route={r} direction={d} vehicle={vehicle}
                         driverIds={driverIds} driverName={driverName} helperName={helperName}
                         sold={sold[trip.id] ?? 0} capacity={trip.vehicle_type_id ? cap[trip.vehicle_type_id] : undefined}
-                        highlight={!!hoverStaff && driverIds.includes(hoverStaff)} canEdit={props.canEdit}
+                        highlight={!!hoverStaff && driverIds.includes(hoverStaff)} selHl={selHl} hlCount={selHl === 1 ? props.hlCount ?? 0 : 0}
+                        canEdit={props.canEdit}
                         onOpen={onOpen} onHover={onHoverStaff} />;
                     })}
                   </td>
@@ -290,16 +344,18 @@ export function GridView(props: { routes: BRoute[]; trips: BTrip[]; crew: BCrew[
   );
 }
 
-/** Xe chưa điều / xe đã điều trong ngày (số trong ngoặc = số chuyến) */
-export function VehicleUsage({ trips, vehicles }: { trips: BTrip[]; vehicles: BVeh[] }) {
+/** Xe chưa điều / xe đã điều trong ngày (số trong ngoặc = số chuyến).
+    hlVehicleKey: khóa xe đang dò nhanh (vehicleKeyOf) — chip trùng biển số được đánh dấu sáng. */
+export function VehicleUsage({ trips, vehicles, hlVehicleKey }: { trips: BTrip[]; vehicles: BVeh[]; hlVehicleKey?: string | null }) {
   const used: Record<string, number> = {};
   for (const t of trips) if (t.status === 'mo' && t.vehicle_id) used[t.vehicle_id] = (used[t.vehicle_id] ?? 0) + 1;
   const act = vehicles.filter((v) => v.is_active).sort((a, b) => a.plate.localeCompare(b.plate));
   const free = act.filter((v) => !used[v.id]), busy = act.filter((v) => used[v.id]);
+  const hl = (v: BVeh) => !!hlVehicleKey && vehicleKeyOf(v.plate) === hlVehicleKey;
   return (
-    <div className="dh-usage small">
-      <div><b>Xe chưa điều ({free.length}):</b> {free.length ? free.map((v) => <span key={v.id} className="dh-veh free">{v.plate}</span>) : <span className="muted">không có</span>}</div>
-      <div><b>Xe đã điều ({busy.length}):</b> {busy.length ? busy.map((v) => <span key={v.id} className="dh-veh busy">{v.plate} ({used[v.id]})</span>) : <span className="muted">chưa có</span>}</div>
+    <div className="dh-usage small" data-hl-keep>
+      <div><b>Xe chưa điều ({free.length}):</b> {free.length ? free.map((v) => <span key={v.id} className={hl(v) ? 'dh-veh free hl' : 'dh-veh free'}>{v.plate}</span>) : <span className="muted">không có</span>}</div>
+      <div><b>Xe đã điều ({busy.length}):</b> {busy.length ? busy.map((v) => <span key={v.id} className={hl(v) ? 'dh-veh busy hl' : 'dh-veh busy'}>{v.plate} ({used[v.id]})</span>) : <span className="muted">chưa có</span>}</div>
     </div>
   );
 }

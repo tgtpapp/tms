@@ -637,3 +637,29 @@ Deno.test('verify_key: giữ AIza cũ, nhận AQ. đúng cấu trúc và từ ch
   assertEquals(err.status, 400);
   assertEquals(calls, 0);
 });
+
+Deno.test('Tenant HTTP 404 không discovery model ngoài allowlist tenant', async () => {
+  const requests: string[] = [];
+  const error = await assertRejects(
+    () =>
+      runAiChat(
+        { model: 'gemini', message: 'phân tích' },
+        {
+          ...ENV,
+          tenantKeyOnly: true,
+          allowModelFallback: true,
+          allowedGeminiModels: [],
+        },
+        (url) => {
+          requests.push(String(url));
+          return Promise.resolve(
+            new Response('{"error":{"message":"model not found"}}', { status: 404 }),
+          );
+        },
+      ),
+    ReaderError,
+  );
+  assertEquals(requests.length, 1);
+  assertEquals(requests.some((url) => url.includes('/models?')), false);
+  assertEquals(error.status, 404);
+});

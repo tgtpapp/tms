@@ -9,6 +9,10 @@ import { rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import {
   createTenantOwner,
+  createPlatformTenant,
+  setTenantSubscription,
+  configureTenantGemini,
+  disconnectTenantGemini,
   errMsg,
   getProviderSecretStatus,
   listInfrastructure,
@@ -31,7 +35,12 @@ export function SuperAdminTenants() {
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [providers, setProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '' });
+  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14' });
+  const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
+  const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', reason: '' });
+  const [aiTarget, setAiTarget] = useState<TenantRow | null>(null);
+  const [aiForm, setAiForm] = useState({ apiKey: '', model: 'gemini-3.5-flash-lite' });
+  const [disconnectTarget, setDisconnectTarget] = useState<TenantRow | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState<string | null>(null);
   const [ownerForm, setOwnerForm] = useState({ name: '', phone: '', password: '' });
@@ -49,7 +58,7 @@ export function SuperAdminTenants() {
 
   const load = useCallback(async () => {
     try {
-      setTenants(await rpc<TenantRow[]>('platform_tenants'));
+      setTenants(await rpc<TenantRow[]>('platform_tenants_admin_list'));
     } catch (e) {
       toast('error', errMsg(e));
       return;
@@ -82,14 +91,9 @@ export function SuperAdminTenants() {
     if (form.name.trim() === '') return toast('error', 'Tên nhà xe không được để trống');
     setBusy(true);
     try {
-      await rpc<string>('create_tenant', {
-        p_code: form.code,
-        p_name: form.name.trim(),
-        p_legal_name: form.legalName.trim() || null,
-        p_tax_code: form.taxCode.trim() || null,
-      });
+      await createPlatformTenant({ code: form.code, name: form.name.trim(), legalName: form.legalName.trim(), taxCode: form.taxCode.trim(), plan: form.plan, trialDays: Number(form.trialDays) });
       toast('ok', `Đã tạo nhà xe ${form.name}`);
-      setForm({ code: '', name: '', legalName: '', taxCode: '' });
+      setForm({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial', trialDays: '14' });
       setOpenCreate(false);
       await load();
     } catch (e2) {
@@ -97,6 +101,50 @@ export function SuperAdminTenants() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openPlanEditor(t: TenantRow) {
+    setPlanTarget(t);
+    setPlanForm({ plan: t.subscription_plan ?? 'basic', trialDays: '14', expiresAt: t.subscription_expires_at ? new Date(t.subscription_expires_at).toISOString().slice(0, 16) : '', reason: '' });
+  }
+
+  async function savePlan(e: FormEvent) {
+    e.preventDefault();
+    if (!planTarget) return;
+    if (!planForm.reason.trim()) return toast('error', 'Nhập lý do thay đổi gói dịch vụ');
+    if (planForm.plan === 'trial' && (!Number.isInteger(Number(planForm.trialDays)) || Number(planForm.trialDays) < 1 || Number(planForm.trialDays) > 365)) return toast('error', 'Thời hạn Trial phải từ 1 đến 365 ngày');
+    setBusy(true);
+    try {
+      await setTenantSubscription({ tenantId: planTarget.id, plan: planForm.plan, trialDays: Number(planForm.trialDays), expiresAt: planForm.expiresAt ? new Date(planForm.expiresAt).toISOString() : null, openrouterFallbackEnabled: planTarget.openrouter_fallback_enabled, reason: planForm.reason.trim() });
+      toast('ok', 'Đã cập nhật gói dịch vụ cho ' + planTarget.name);
+      setPlanTarget(null);
+      await load();
+    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
+  }
+
+  async function saveGemini(e: FormEvent) {
+    e.preventDefault();
+    if (!aiTarget) return;
+    if (!aiForm.apiKey.trim()) return toast('error', 'Nhập API Key Gemini mới');
+    setBusy(true);
+    try {
+      const result = await configureTenantGemini({ tenantId: aiTarget.id, apiKey: aiForm.apiKey.trim(), model: aiForm.model.trim() });
+      toast('ok', 'Đã lưu Gemini cho ' + aiTarget.name + ' · Model: ' + result.model);
+      setAiTarget(null);
+      setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' });
+      await load();
+    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
+  }
+
+  async function confirmDisconnectGemini() {
+    if (!disconnectTarget) return;
+    setBusy(true);
+    try {
+      await disconnectTenantGemini(disconnectTarget.id);
+      toast('ok', 'Đã ngắt Gemini của ' + disconnectTarget.name);
+      setDisconnectTarget(null);
+      await load();
+    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
   }
 
   async function toggleStatus(t: TenantRow) {
@@ -171,7 +219,7 @@ export function SuperAdminTenants() {
     }
   }
 
-  const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const setOwnerField = (k: keyof typeof ownerForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -217,8 +265,17 @@ export function SuperAdminTenants() {
                 <span className={`badge ${t.status}`}>{badge(t.status)}</span>
                 {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
                 {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
+                <div className="muted small" style={{ marginTop: 5 }}>
+                  Gói: <b>{t.subscription_plan === 'trial' ? 'Trial' : t.subscription_plan === 'premium' ? 'Premium' : 'Basic'}</b>
+                  {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
+                  {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
+                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã kết nối' : 'Chưa kết nối'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
+                </div>
               </div>
               <div className="actions" style={{ gap: 6 }}>
+                <button className="btn small" onClick={() => openPlanEditor(t)}>Gói dịch vụ</button>
+                <button className="btn small" onClick={() => { setAiTarget(t); setAiForm({ apiKey: '', model: t.gemini_model || 'gemini-3.5-flash-lite' }); }}>Cấu hình Gemini</button>
+                {t.gemini_connected && <button className="btn small danger" onClick={() => setDisconnectTarget(t)}>Ngắt Gemini</button>}
                 <button
                   className="btn small"
                   onClick={() => toggleStatus(t)}
@@ -283,6 +340,13 @@ export function SuperAdminTenants() {
               Mã số thuế
               <input value={form.taxCode} onChange={setField('taxCode')} />
             </label>
+            <label>
+              Gói dịch vụ
+              <select value={form.plan} onChange={setField('plan')}>
+                <option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option>
+              </select>
+            </label>
+            {form.plan === 'trial' && <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={form.trialDays} onChange={setField('trialDays')} required /></label>}
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
@@ -309,6 +373,32 @@ export function SuperAdminTenants() {
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo Chủ nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOwnerOpen(null)}>Hủy</button>
         </form>
+      )}
+      {planTarget && (
+        <Modal title={'Gói dịch vụ · ' + planTarget.name} onClose={() => setPlanTarget(null)}>
+          <form className="form" onSubmit={savePlan}>
+            <label>Gói dịch vụ<select value={planForm.plan} onChange={(e) => setPlanForm(v => ({ ...v, plan: e.target.value as typeof v.plan }))}><option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option></select></label>
+            {planForm.plan === 'trial' ? <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={planForm.trialDays} onChange={(e) => setPlanForm(v => ({ ...v, trialDays: e.target.value }))} required /></label> : <label>Ngày hết hạn (để trống nếu không hết hạn)<input type="datetime-local" value={planForm.expiresAt} onChange={(e) => setPlanForm(v => ({ ...v, expiresAt: e.target.value }))} /></label>}
+            <label>Lý do thay đổi (bắt buộc)<textarea rows={3} value={planForm.reason} onChange={(e) => setPlanForm(v => ({ ...v, reason: e.target.value }))} required /></label>
+            <p className="muted small">Mọi thay đổi gói dịch vụ và thời hạn được ghi vào nhật ký kiểm toán nền tảng. OpenRouter fallback hiện giữ nguyên trạng thái hiện có; chưa bật công tắc khi runtime chưa hỗ trợ.</p>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu gói dịch vụ'}</button>
+          </form>
+        </Modal>
+      )}
+      {aiTarget && (
+        <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
+          <form className="form" onSubmit={saveGemini}>
+            <p className="muted small">{aiTarget.gemini_connected ? `Đang dùng model ${aiTarget.gemini_model || 'chưa rõ'}. Nhập API Key mới để thay thế.` : 'Nhà xe chưa kết nối Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
+            <label>Gemini API Key<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
+            <label>Model Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>
+          </form>
+        </Modal>
+      )}
+      {disconnectTarget && (
+        <Modal title={'Ngắt Gemini · ' + disconnectTarget.name} onClose={() => setDisconnectTarget(null)}>
+          <div className="form"><p>Ngắt kết nối sẽ xóa secret Gemini của nhà xe khỏi Vault. AI runtime của nhà xe sẽ không còn dùng khóa này.</p><div style={{ display: 'flex', gap: 8 }}><button className="btn danger" disabled={busy} onClick={() => void confirmDisconnectGemini()}>{busy ? 'Đang ngắt…' : 'Xác nhận ngắt'}</button><button className="btn" onClick={() => setDisconnectTarget(null)}>Hủy</button></div></div>
+        </Modal>
       )}
       {pendingStatus && (
         <Modal

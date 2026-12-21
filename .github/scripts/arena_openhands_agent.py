@@ -108,7 +108,9 @@ def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_ove
     from openhands.tools.terminal import TerminalTool
 
     if provider == "arena":
-        if not model_override:\n            raise ValueError("Arena cần model ID rõ ràng để tránh định tuyến ẩn sang Gemini.")\n        model, base_url = f"openai/{model_override}", ARENA_BASE_URL
+        if not model_override:
+            raise ValueError("Arena cần model ID rõ ràng để tránh định tuyến ẩn sang Gemini.")
+        model, base_url = f"openai/{model_override}", ARENA_BASE_URL
     elif provider == "openrouter":
         model, base_url = OPENROUTER_MODEL, OPENROUTER_BASE_URL
     else:

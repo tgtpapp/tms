@@ -429,6 +429,7 @@ jobs:
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-code-agent --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-agent-notify --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)

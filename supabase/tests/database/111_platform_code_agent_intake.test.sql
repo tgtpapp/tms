@@ -55,7 +55,7 @@ select is((select count(*)::int from public.platform_code_requests), 1, 'Yêu c�
 select is((select status from public.platform_code_requests limit 1), 'pending', 'Yêu cầu mặc định chờ duyệt');
 select is((select context ->> 'screen' from public.platform_code_requests limit 1), 'Điều hành', 'Ngữ cảnh màn hình được giữ');
 select ok((select not (context ? 'private_field') from public.platform_code_requests limit 1), 'Trường ngoài danh sách kỹ thuật bị loại bỏ');
-select like((select request_text from public.platform_code_requests limit 1), '%[REDACTED]%', 'Nội dung yêu cầu đã che khóa API');
+select ok((select request_text like '%[REDACTED]%' from public.platform_code_requests limit 1), 'Nội dung yêu cầu đã che khóa API');
 select ok((select request_text not like '%abcdefghijklmnopqrstuv%' from public.platform_code_requests limit 1), 'Không lưu khóa API thô trong hàng đợi nền tảng');
 select ok((select exists (
   select 1 from jsonb_array_elements_text(context -> 'errors') e

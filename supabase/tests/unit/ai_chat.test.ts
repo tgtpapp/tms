@@ -143,6 +143,10 @@ Deno.test('Capability guard chặn model ảnh/âm thanh dù registry gắn nh�
   assertEquals(isGeminiTextModel('gemini-3.5-flash-lite'), true);
   assertEquals(isGeminiTextModel('gemini-2.5-flash-image'), false);
   assertEquals(isGeminiTextModel('gemini-2.5-flash-tts'), false);
+  assertEquals(isGeminiTextModel('gemini-helium'), true);
+  assertEquals(isGeminiTextModel('gemini-4-hydrogen'), true);
+  assertEquals(isGeminiTextModel('gemini-4-neon'), false);
+  assertEquals(isGeminiTextModel('gemini-4-carbon'), false);
   assertEquals(isGeminiTextModel('openai-gpt-mini'), false);
 });
 

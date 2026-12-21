@@ -80,7 +80,7 @@ STOP GATE — PROJECT RULES ARE YOUR BINDING INSTRUCTIONS:
 2. Identify and read every additional project instruction file that applies to the target paths (for example nested CLAUDE.md files, package-specific guidance, and relevant architecture/security documentation). If instructions conflict or a required rule file cannot be read, do not edit; report the exact conflict/blocker.
 3. Before the first code edit, provide a concise RULES ACKNOWLEDGEMENT in your working report: name the rule files read and summarize the applicable constraints, including the relevant CLAUDE.md sections. Treat those rules as mandatory acceptance criteria for the entire session, not optional suggestions.
 4. Follow CLAUDE.md ROOT-CAUSE ONLY and ZERO-DRIFT rules. Before editing, state (a) root cause with file/location and evidence, (b) directly affected callers/callees, and (c) the smallest safe fix. Do not guess or patch symptoms.
-5. HARD STOP: if the proposed fix requires changing 3 or more files, changing a database schema/migration, changing an API contract, or broadening permissions/security, do not edit code. Report the evidence, exact proposed scope, risks, and request owner approval. Investigation and a minimal reproduction are allowed.
+5. SECURITY REPAIR RULE: data-security defects (including RLS/RBAC, authentication, authorization, tenant isolation, schema/policy/RPC/API contracts) are in-scope for autonomous repair. You MAY change 3+ directly related files and database schema/migrations when they are necessary to fix the same proven root cause. Do not stop merely because the repair spans layers or changes permissions. First document the root cause, dependency scope, security tests, and rollback plan. Never run migrations against Production or mutate Production data. Stop and request owner approval only for destructive/irreversible Production operations, secret exposure/rotation, or changes outside the assigned scope.
 6. Apply the CLAUDE.md loop breaker: at most two code-fix attempts for the same root cause. Attempt two requires new evidence and a materially revised diagnosis; never repeat the same failed patch. If still unresolved or regression appears, stop and report rather than continuing speculative edits.
 7. After editing, inspect the full diff and direct callers/callees, run the narrowest relevant tests plus required checks available, and report exact commands/results. Never claim success without observed passing output.
 
@@ -95,7 +95,7 @@ MANDATORY ENGINEERING RULES:
 - Do not modify repository automation or this coding-agent controller under .github.
 - Do not read, print, copy, or attempt to access secrets, credentials, environment files, GitHub tokens, or provider API keys.
 - Preserve the existing Classic UI and all unrelated behavior. Do not redesign or edit global styles unless the task explicitly requires it.
-- Follow tenant isolation, RLS, permission, idempotency, and migration rules in CLAUDE.md.
+- Follow tenant isolation, RLS, permission, idempotency, and migration rules in CLAUDE.md. Security fixes may span related database, policy, RPC, API, service, and UI files; add cross-tenant access tests and regression checks. Never run Production migrations or alter Production data.
 - Do not claim a test passed unless you actually ran it. Do not fabricate data or results.
 - Prefer the smallest complete implementation. Add/update tests and documentation for changed behavior.
 - Do not change TMS runtime AI providers as a side effect of this coding-agent session.

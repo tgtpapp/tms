@@ -32,9 +32,9 @@ def main() -> None:
         raise ValueError("Thiếu OPENROUTER_API_KEY trong GitHub Actions Secrets.")
     target_file = os.environ["TARGET_FILE"]
     instruction = os.environ["INSTRUCTION"].strip()
-    model_name = os.environ.get("MODEL_NAME", "deepseek/deepseek-r1:free").strip()
-    if not instruction or not model_name:
-        raise ValueError("INSTRUCTION và MODEL_NAME không được để trống.")
+    model_name = os.environ.get("MODEL_NAME", "").strip() or "openrouter/free"
+    if not instruction:
+        raise ValueError("INSTRUCTION không được để trống.")
     path = resolve_target_file(target_file)
     original_code = path.read_text(encoding="utf-8")
     client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1", timeout=90.0, max_retries=1)

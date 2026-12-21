@@ -455,37 +455,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package.json
-      - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
+      - name: Cấu hình backend giả lập an toàn cho Preview (không kết nối Production)
         run: |
-          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
-            -o /tmp/cloudflare-admin.json
-          python3 - <<'PY'
-          import json, os, re, secrets
-          d = json.load(open('/tmp/cloudflare-admin.json'))
-          if not d.get('success'):
-              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
-          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
-          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
-          missing = [key for key in required if not (envs.get(key) or {}).get('value')]
-          if missing:
-              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
-          if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
-              raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
-          with open(os.environ['GITHUB_ENV'], 'a') as out:
-              for key, item in envs.items():
-                  if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
-                      continue
-                  if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
-                      raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
-                  if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
-                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview: ' + key)
-                  value = str(item['value'])
-                  delimiter = '__GITHUB_ENV_ADMIN_' + secrets.token_hex(16) + '__'
-                  while delimiter in value:
-                      delimiter = '__GITHUB_ENV_ADMIN_' + secrets.token_hex(16) + '__'
-                  out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
-          PY
+          {
+            echo 'VITE_APP_NAME=TMS AI · Preview'
+            echo 'VITE_APP_ENV=staging'
+            echo 'VITE_SUPABASE_URL=https://preview-disabled.invalid'
+            echo 'VITE_SUPABASE_PUBLISHABLE_KEY=preview-disabled-key'
+            echo 'VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid'
+          } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng cổng Super Admin
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build:admin

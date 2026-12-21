@@ -584,6 +584,24 @@ jobs:
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận domain Production trả đúng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          url="https://tmsadmin.pages.dev/"
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$url" -o /tmp/tmsadmin-production.html; then
+              if grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/tmsadmin-production.html; then
+                echo "Super Admin Production root OK: $url"
+                exit 0
+              fi
+              echo "::error::tmsadmin.pages.dev trả HTML nhưng không phải Super Admin; kiểm tra Pages project/domain và output dist-admin."
+              head -c 500 /tmp/tmsadmin-production.html
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được tmsadmin.pages.dev sau 60 giây."
+          exit 1
 
   web:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.

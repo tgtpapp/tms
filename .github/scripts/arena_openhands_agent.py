@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Iterable
 
@@ -16,6 +17,9 @@ ARENA_MODEL_PREFERENCE = (
 )
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODEL = "openrouter/free"
+MODEL_REQUEST_TIMEOUT_SECONDS = 90
+MODEL_MAX_RETRIES = 0
+AGENT_MAX_ITERATIONS = 18
 
 FORBIDDEN_PARTS = {".git", ".env", ".env.local", ".env.production", "secrets", "credentials"}
 FORBIDDEN_EXACT = {
@@ -116,14 +120,20 @@ def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_ove
     else:
         raise ValueError("Coding provider không hợp lệ.")
 
-    llm = LLM(model=model, api_key=api_key, base_url=base_url)
+    llm = LLM(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        timeout=MODEL_REQUEST_TIMEOUT_SECONDS,
+        num_retries=MODEL_MAX_RETRIES,
+    )
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
 
     # Never expose provider credentials to the agent's terminal/file tools.
     for key in ("ARENA_API_KEY", "OPENROUTER_API_KEY", "GITHUB_TOKEN", "GH_TOKEN"):
         os.environ.pop(key, None)
 
-    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=35)
+    conversation = Conversation(agent=agent, workspace=str(repo_root), max_iteration_per_run=AGENT_MAX_ITERATIONS)
     try:
         conversation.send_message(build_task(task))
         conversation.run()
@@ -159,15 +169,18 @@ def main() -> int:
         arena_succeeded = False
         arena_errors: list[str] = []
         for model in arena_chain:
+            started_at = time.monotonic()
             try:
-                print(f"Coding provider: Arena / {model}.")
+                print(f"Coding provider: Arena / {model} (timeout mỗi request {MODEL_REQUEST_TIMEOUT_SECONDS}s, retries {MODEL_MAX_RETRIES}).", flush=True)
                 run_agent(repo_root, task, arena_key, "arena", model_override=model)
                 arena_succeeded = True
+                print(f"Arena model {model} hoàn tất sau {time.monotonic() - started_at:.1f}s.", flush=True)
                 break
             except Exception as model_error:
                 error_name = type(model_error).__name__
+                elapsed = time.monotonic() - started_at
                 arena_errors.append(f"{model}: {error_name}")
-                print(f"Arena model {model} thất bại ({error_name}); tự chuyển model kế tiếp.")
+                print(f"Arena model {model} thất bại sau {elapsed:.1f}s ({error_name}); tự chuyển model kế tiếp.", flush=True)
                 git("reset", "--hard", "HEAD")
                 git("clean", "-fd")
 

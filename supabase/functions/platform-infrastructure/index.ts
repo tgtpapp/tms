@@ -125,8 +125,10 @@ async function handle(req: Request): Promise<Response> {
             message = 'Chưa cấu hình HTTPS endpoint để kiểm tra';
           } else {
             const endpoint = safeProbeUrl(String(comp.endpoint));
-            let response = await fetch(endpoint, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(8000) });
-            if (response.status === 405) response = await fetch(endpoint, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8000) });
+            // Do not follow redirects: a public endpoint could redirect the probe to a private/internal host.
+            // Treat redirects as a degraded health result rather than risking an SSRF via redirect chains.
+            let response = await fetch(endpoint, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+            if (response.status === 405) response = await fetch(endpoint, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000) });
             const latency = Date.now() - started;
             if (response.ok) { status = 'ok'; message = `Endpoint phản hồi HTTP ${response.status} (${latency} ms)`; }
             else if (response.status >= 500) { status = 'down'; message = `Dịch vụ trả HTTP ${response.status}`; }

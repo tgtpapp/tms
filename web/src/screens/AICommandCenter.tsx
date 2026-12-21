@@ -243,7 +243,7 @@ function OverviewStrip({
         <small>Tổng cộng {totalApprovals} yêu cầu trong hàng đợi</small>
       </article>
       <article className="tms-ai-overview-card">
-        <span className="tms-ai-overview-label">Kết nối AI (Gemini riêng của nhà xe)</span>
+        <span className="tms-ai-overview-label">Kết nối AI (Gemini + OpenRouter dự phòng)</span>
         {connection.error ? (
           <>
             <strong>Chưa đọc được</strong>
@@ -254,8 +254,9 @@ function OverviewStrip({
             <strong>{connection.data.runtime?.model ?? connection.data.model ?? 'Đã kết nối'}</strong>
             <small>
               {connection.data.runtime
-                ? `Model thực tế gần nhất${connection.data.runtime.fallbackAttempts > 0 ? ` · dự phòng (${connection.data.runtime.fallbackReason ?? 'lỗi tạm thời'})` : ' · model chính'}${connection.data.runtime.updatedAt ? ` · cập nhật ${fmt(connection.data.runtime.updatedAt)}` : ''}`
-                : `Đã kết nối · model cấu hình ${connection.data.model ?? 'chưa rõ'}; chưa có lượt chạy runtime được ghi nhận.`}
+                ? `Model thực tế gần nhất: ${connection.data.runtime.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} · ${connection.data.runtime.fallbackAttempts > 0 ? `đã chuyển dự phòng (${connection.data.runtime.fallbackReason ?? 'lỗi tạm thời'})` : 'model chính'}${connection.data.runtime.updatedAt ? ` · cập nhật ${fmt(connection.data.runtime.updatedAt)}` : ''}`
+                : `Đã kết nối · model Gemini ${connection.data.model ?? 'chưa rõ'}; chưa có lượt chạy runtime được ghi nhận.`}
+              {` · OpenRouter dự phòng: ${connection.data.openrouterFallback?.enabled ? (connection.data.openrouterFallback.configured ? 'đã bật' : 'đã bật nhưng thiếu API Key') : 'đang tắt'}`}
             </small>
           </>
         ) : connection.data ? (

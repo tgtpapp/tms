@@ -1,4 +1,4 @@
-// Lõi trợ lý "Hỏi AI" cho TMS: chỉ dùng Gemini (tab ChatGPT/GPT đã gỡ bỏ).
+// Lõi trợ lý "Hỏi AI" cho TMS: Gemini là model chính; OpenRouter chỉ là fallback được Super Admin bật theo tenant.
 // - Đọc khóa từ biến môi trường máy chủ (GEMINI_API_KEY) và/hoặc cấu hình AI_PROVIDERS có sẵn (mục type "gemini").
 // - Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời tin Messenger Fanpage
 //   từ dữ liệu thật của nhà xe do máy chủ nạp vào `facts`; người dùng sửa trước khi gửi).

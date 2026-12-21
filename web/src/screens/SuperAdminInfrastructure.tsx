@@ -49,13 +49,13 @@ export function SuperAdminInfrastructure() {
   }, [load]);
 
   // Nhóm theo category → provider → component
-  const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
+  const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { id: string; name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
   for (const r of rows) {
     let cat = categories.get(r.category_id);
     if (!cat) { cat = { id: r.category_id, code: r.category_code, name: r.category_name, providers: new Map() }; categories.set(r.category_id, cat); }
     if (r.provider_id) {
       let prov = cat.providers.get(r.provider_id);
-      if (!prov) { prov = { name: r.provider_name ?? '', display: r.provider_display_name ?? '', adapter: r.adapter_type ?? '', endpoint: r.endpoint, components: [] }; cat.providers.set(r.provider_id, prov); }
+      if (!prov) { prov = { id: r.provider_id, name: r.provider_name ?? '', display: r.provider_display_name ?? '', adapter: r.adapter_type ?? '', endpoint: r.endpoint, components: [] }; cat.providers.set(r.provider_id, prov); }
       if (r.component_id) prov.components.push(r);
     }
   }
@@ -136,7 +136,7 @@ export function SuperAdminInfrastructure() {
             </div>
             <ul className="list">
               {[...cat.providers.values()].map((prov) => (
-                <li key={prov.name} className="item infra-provider">
+                <li key={prov.id} className="item infra-provider">
                   <div className="item-head">
                     <div>
                       <b>{prov.display || prov.name}</b> <span className="muted small">· {prov.adapter}</span>
@@ -145,7 +145,7 @@ export function SuperAdminInfrastructure() {
                     <div className="actions" style={{ gap: 6 }}>
                       <button
                         className="btn small link"
-                        onClick={() => checkHealth(prov.components[0]?.id ?? '')}
+                        onClick={() => checkHealth(prov.components[0]?.component_id ?? '')}
                         disabled={!prov.components.length}
                         title="Kiểm tra kết nối nhà cung cấp"
                       >
@@ -158,7 +158,7 @@ export function SuperAdminInfrastructure() {
                   )}
                   <ul className="list">
                     {prov.components.map((comp) => (
-                      <li key={comp.id} className="item infra-component">
+                      <li key={comp.component_id ?? comp.id} className="item infra-component">
                         <div className="item-head">
                           <div>
                             <b>{comp.component_name}</b> <span className="muted small">· {comp.component_type}</span>
@@ -168,7 +168,7 @@ export function SuperAdminInfrastructure() {
                             {statusBadge(comp.status)}
                             <button
                               className="btn small link"
-                              onClick={() => checkHealth(comp.id)}
+                              onClick={() => checkHealth(comp.component_id ?? '')}
                               title="Kiểm tra sức khỏe thành phần"
                             >
                               Kiểm tra

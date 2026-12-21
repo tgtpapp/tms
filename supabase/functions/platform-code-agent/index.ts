@@ -43,10 +43,45 @@ Deno.serve(async (req) => {
     return json(403, { error: "Chỉ Super Admin được kích hoạt tác nhân lập trình." });
   }
 
-  const body = await req.json().catch(() => null) as { request_id?: unknown } | null;
+  const body = await req.json().catch(() => null) as { request_id?: unknown; action?: unknown } | null;
   const requestId = typeof body?.request_id === "string" ? body.request_id : "";
+  const action = body?.action === "status" ? "status" : "dispatch";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
     return json(400, { error: "Mã yêu cầu không hợp lệ." });
+  }
+
+  if (action === "status") {
+    const prefix = "ai/openhands-issue-" + requestId + "-";
+    const runsResponse = await fetch(
+      `https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`,
+      { headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "TMS-Super-Admin-Code-Agent",
+      } },
+    );
+    if (!runsResponse.ok) {
+      return json(502, { error: `Không đọc được trạng thái GitHub Actions (HTTP ${runsResponse.status}).` });
+    }
+    const payload = await runsResponse.json() as { workflow_runs?: Array<Record<string, unknown>> };
+    const matching = (payload.workflow_runs ?? [])
+      .filter((run) => typeof run.head_branch === "string" && run.head_branch.startsWith(prefix))
+      .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+    const run = matching[0];
+    if (!run) return json(200, { found: false, request_id: requestId });
+    return json(200, {
+      found: true,
+      request_id: requestId,
+      run: {
+        id: run.id,
+        status: run.status,
+        conclusion: run.conclusion,
+        html_url: run.html_url,
+        created_at: run.created_at,
+        updated_at: run.updated_at,
+      },
+    });
   }
 
   const service = createClient(SUPABASE_URL, SERVICE_KEY, {

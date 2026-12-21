@@ -297,7 +297,7 @@ export function SuperAdminTenants() {
               <input value={ownerForm.name} onChange={setOwnerField('name')} required />
             </label>
             <label>
-              Số điện thoại liên hệ nhà xe
+              Số điện thoại
               <input value={ownerForm.phone} onChange={setOwnerField('phone')} inputMode="tel" autoComplete="tel" required />
               <span className="muted small">Số này phải trùng số liên hệ nhà xe và sẽ được xác minh bằng SMS trước khi cấp quyền Chủ.</span>
             </label>

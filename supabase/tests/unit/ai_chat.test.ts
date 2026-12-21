@@ -1,5 +1,5 @@
 // Kiểm thử lõi trợ lý Hỏi AI (fetch giả, không gọi AI thật):
-// chỉ Gemini, ghép khóa từ env riêng + AI_PROVIDERS, chế độ messenger soạn nháp từ dữ liệu thật,
+// Gemini chính + OpenRouter fallback theo tenant, chế độ messenger soạn nháp từ dữ liệu thật,
 // báo lỗi rõ khi thiếu khóa / 429 / 401 / quá giờ, không lộ khóa.
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import { AiProviderExecutionError, availableModels, buildMessengerSystemPrompt, type ChatEnv, cleanMessengerDraft, isGeminiTextModel, resolveChatProviders, runAiChat, validateChatBody, verifyGeminiKey } from '../../functions/_shared/ai_chat.ts';

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -17,7 +18,8 @@ ARENA_MODEL_PREFERENCE = (
 )
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODEL = "openrouter/free"
-MODEL_REQUEST_TIMEOUT_SECONDS = 90
+MODEL_REQUEST_TIMEOUT_SECONDS = 45
+MODEL_SESSION_TIMEOUT_SECONDS = 75
 MODEL_MAX_RETRIES = 0
 AGENT_MAX_ITERATIONS = 18
 
@@ -160,6 +162,27 @@ def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_ove
         conversation.close()
 
 
+def run_agent_with_deadline(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
+    """Hard-stop one provider/model session so fallback cannot wait indefinitely."""
+    if not hasattr(signal, "setitimer") or not hasattr(signal, "SIGALRM"):
+        raise RuntimeError("Môi trường không hỗ trợ giới hạn thời gian phiên agent.")
+
+    def deadline_handler(_signum, _frame):
+        raise TimeoutError(f"Agent session exceeded {MODEL_SESSION_TIMEOUT_SECONDS}s")
+
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.setitimer(signal.ITIMER_REAL, 0)
+    try:
+        signal.signal(signal.SIGALRM, deadline_handler)
+        signal.setitimer(signal.ITIMER_REAL, MODEL_SESSION_TIMEOUT_SECONDS)
+        run_agent(repo_root, task, api_key, provider, model_override=model_override)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0] > 0:
+            signal.setitimer(signal.ITIMER_REAL, previous_timer[0], previous_timer[1])
+
+
 def main() -> int:
     repo_root = Path.cwd().resolve()
     arena_key = os.environ.pop("ARENA_API_KEY", "").strip()
@@ -182,7 +205,7 @@ def main() -> int:
 
     if provider_mode == "openrouter_only":
         print("OPENROUTER_ONLY đang bật; bỏ qua Arena và chạy OpenRouter.")
-        run_agent(repo_root, task, openrouter_key, "openrouter")
+        run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
     elif provider_mode == "openrouter":
         print("ARENA_API_KEY chưa có; dùng OpenRouter.")
         run_agent(repo_root, task, openrouter_key, "openrouter")
@@ -194,8 +217,8 @@ def main() -> int:
         for model in arena_chain:
             started_at = time.monotonic()
             try:
-                print(f"Coding provider: Arena / {model} (timeout mỗi request {MODEL_REQUEST_TIMEOUT_SECONDS}s, retries {MODEL_MAX_RETRIES}).", flush=True)
-                run_agent(repo_root, task, arena_key, "arena", model_override=model)
+                print(f"Coding provider: Arena / {model} (timeout phiên {MODEL_SESSION_TIMEOUT_SECONDS}s, mỗi request {MODEL_REQUEST_TIMEOUT_SECONDS}s, retries {MODEL_MAX_RETRIES}).", flush=True)
+                run_agent_with_deadline(repo_root, task, arena_key, "arena", model_override=model)
                 arena_succeeded = True
                 print(f"Arena model {model} hoàn tất sau {time.monotonic() - started_at:.1f}s.", flush=True)
                 break

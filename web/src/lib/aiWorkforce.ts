@@ -164,9 +164,15 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
   approval_id: string | null;
 }>> {
   if (!taskId.trim()) return { ok: false, code: 'invalid', message: 'Thiếu mã nhiệm vụ.' };
-  const { data, error } = await supabase.functions.invoke('ai-task-worker', {
-    body: { task_id: taskId },
-  });
+  let data: unknown;
+  let error: unknown;
+  try {
+    ({ data, error } = await supabase.functions.invoke('ai-task-worker', {
+      body: { task_id: taskId },
+    }));
+  } catch (e) {
+    return await workerInvokeFailure(e);
+  }
   if (error) return await workerInvokeFailure(error);
   if (!data || data.ok !== true || typeof data.task_id !== 'string') {
     return {

@@ -438,6 +438,16 @@ select is(
   true,
   'Danh sách nhà xe phản ánh Chủ nhà xe sau khi claim'
 );
+select ok(
+  exists (
+    select 1 from public.platform_audit_logs_list(200, 0)
+    where entity = 'tenant_owner'
+      and entity_id = (select v from t.ids where k = 'A')::text
+      and detail->>'user_id' = '00000000-0000-0000-0000-000000000002'
+      and detail->>'action' = 'claim_owner'
+  ),
+  'Việc nhận quyền Chủ nhà xe được ghi nhận trong nhật ký cấp nền tảng'
+);
 
 -- ---------------------------------------------------------------------
 -- 20. Số điện thoại đã xác minh không trùng số liên hệ nhà xe: từ chối

@@ -6,6 +6,15 @@ export interface TenantGeminiSecret {
   allowedModels: string[];
 }
 
+/** Fallback candidates must be approved both globally and for this tenant. */
+export function intersectTenantApprovedModels(
+  platformApproved: readonly string[],
+  tenantAllowed: readonly string[],
+): string[] {
+  const tenantSet = new Set(tenantAllowed);
+  return [...new Set(platformApproved)].filter((model) => tenantSet.has(model));
+}
+
 type SecretRpcResult = { data: unknown; error?: unknown };
 type SecretLoader = (tenantId: string) => Promise<SecretRpcResult>;
 type ApprovedModelsLoader = (

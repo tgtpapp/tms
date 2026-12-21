@@ -30,6 +30,11 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
     def test_openrouter_fallback_is_free_router_only(self):
         self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/free")
 
+    def test_model_calls_have_bounded_timeout_and_no_retries(self):
+        self.assertEqual(MODULE.MODEL_REQUEST_TIMEOUT_SECONDS, 90)
+        self.assertEqual(MODULE.MODEL_MAX_RETRIES, 0)
+        self.assertEqual(MODULE.AGENT_MAX_ITERATIONS, 18)
+
     def test_accepts_normal_source_paths(self):
         self.assertEqual(MODULE.validate_changed_paths(["web/src/lib/example.ts", "docs/example.md"]),
                          ["web/src/lib/example.ts", "docs/example.md"])

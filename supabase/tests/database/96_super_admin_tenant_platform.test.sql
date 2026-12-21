@@ -1,0 +1,70 @@
+-- Super Admin: kiểm thử quản lý gói thuê bao, Gemini Vault và API migration.
+begin;
+create extension if not exists pgtap with schema extensions;
+select * from no_plan();
+
+insert into auth.users(id,email) values
+ ('00000000-0000-0000-0000-0000000000d1','platform-subscription@test.local'),
+ ('00000000-0000-0000-0000-0000000000d2','not-platform-admin@test.local');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}';
+select lives_ok($$ select public.bootstrap_platform_admin() $$,'Bootstrap Super Admin');
+select lives_ok($$ select public.platform_create_tenant('tenant-trial-test','Tenant Trial Test',null,null,'trial',10) $$,
+  'Super Admin tạo nhà xe gói Trial');
+select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'trial',
+  'Nhà xe mới nhận đúng gói Trial');
+select ok((select trial_ends_at > trial_started_at + interval '9 days' and trial_ends_at <= trial_started_at + interval '11 days'
+  from public.tenants where code='tenant-trial-test'),'Trial có thời hạn đúng xấp xỉ 10 ngày');
+select is((select count(*)::int from public.platform_tenants_admin_list() where code='tenant-trial-test'),1,
+  'Danh sách Super Admin đọc được gói nhà xe');
+
+select lives_ok($$ select public.platform_tenant_gemini_configure(
+  (select id from public.tenants where code='tenant-trial-test'),
+  'AIzaFakeKeyForTenantAdminTest000000','gemini-3.5-flash-lite') $$,
+  'Super Admin cấu hình Gemini cho tenant qua Vault');
+select is((select gemini_model from public.platform_tenants_admin_list() where code='tenant-trial-test'),
+  'gemini-3.5-flash-lite','Model Gemini được hiển thị nhưng API key không được trả về');
+select ok((select gemini_connected from public.platform_tenants_admin_list() where code='tenant-trial-test'),
+  'Trạng thái Gemini được xác nhận từ secret Vault còn tồn tại');
+
+select lives_ok($$ select public.platform_migration_create_job('tenants','server-cu','server-moi') $$,
+  'Tạo job migration bằng RPC có kiểm tra quyền');
+select is((select count(*)::int from public.platform_migration_get_steps(
+  (select id from app.migration_jobs order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
+select lives_ok($$ select public.platform_migration_add_tenant(
+  (select id from app.migration_jobs order by created_at desc limit 1),'tenant-trial-test') $$,
+  'Thêm tenant theo mã nhà xe vào phạm vi migration');
+select is((select count(*)::int from public.platform_migration_get_tenants(
+  (select id from app.migration_jobs order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
+select lives_ok($$ select public.platform_migration_update_step(
+  (select id from app.migration_jobs order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
+  'Cập nhật trạng thái bước migration');
+select is((select status from public.platform_migration_get_steps(
+  (select id from app.migration_jobs order by created_at desc limit 1)) where step_number=2),'ok',
+  'Trạng thái bước được lưu đúng');
+
+select lives_ok($$ select public.platform_tenant_subscription_set(
+  (select id from public.tenants where code='tenant-trial-test'),'premium',14,null,false,'Nghiệm thu chuyển gói') $$,
+  'Chuyển gói Trial sang Premium');
+select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'premium',
+  'Gói Premium được lưu');
+select is((select trial_ends_at from public.tenants where code='tenant-trial-test'),null::timestamptz,
+  'Chuyển khỏi Trial thì xóa mốc Trial');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d2","role":"authenticated"}';
+select throws_ok($$ select * from public.platform_tenants_admin_list() $$,'42501',null,
+  'Tài khoản thường không đọc được danh sách tenant nền tảng');
+select throws_ok($$ select public.platform_create_tenant('blocked-tenant','Blocked',null,null,'trial',7) $$,'42501',null,
+  'Tài khoản thường không tạo được tenant');
+select throws_ok($$ select public.platform_tenant_gemini_configure(
+  (select id from public.tenants where code='tenant-trial-test'),'AIzaFakeKeyForTenantAdminTest000000','gemini-3.5-flash-lite') $$,
+  '42501',null,'Tài khoản thường không cấu hình được Gemini tenant khác');
+select throws_ok($$ select public.platform_migration_create_job('platform','a','b') $$,'42501',null,
+  'Tài khoản thường không tạo được job migration');
+reset role;
+
+select * from finish();
+rollback;

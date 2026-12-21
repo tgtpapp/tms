@@ -62,7 +62,7 @@ export function SuperAdminAccounts() {
 
   async function sendPhoneLinkOtp() {
     const normalized = phoneE164(phone);
-    if (!/^\\+84[0-9]{9}$/.test(normalized)) {
+    if (!/^\+84[0-9]{9}$/.test(normalized)) {
       toast('error', 'Nhập số điện thoại Việt Nam gồm 10 số, bắt đầu bằng 0.');
       return;
     }
@@ -85,7 +85,7 @@ export function SuperAdminAccounts() {
 
   async function verifyPhoneLinkOtp() {
     const normalized = phoneE164(phone);
-    if (!/^\\+84[0-9]{9}$/.test(normalized) || !/^\\d{6,}$/.test(otp.trim())) {
+    if (!/^\+84[0-9]{9}$/.test(normalized) || !/^\d{6,}$/.test(otp.trim())) {
       toast('error', 'Kiểm tra lại số điện thoại và mã OTP.');
       return;
     }

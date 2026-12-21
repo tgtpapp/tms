@@ -59,10 +59,25 @@ Deno.serve(async (req) => {
       const requestId = match?.[0] ?? null;
       const failed = conclusion !== "success";
       const title = failed ? "AI Coding Agent đã dừng do lỗi" : "AI Coding Agent đã hoàn thành";
-      const reason = conclusion === "failure" ? "Workflow thất bại" :
+      let reason = conclusion === "failure" ? "Workflow thất bại" :
         conclusion === "cancelled" ? "Workflow đã bị hủy" :
         conclusion === "timed_out" ? "Workflow hết thời gian" :
         conclusion === "success" ? "Đã hoàn thành các bước chạy" : `Kết quả: ${conclusion}`;
+      if (failed) {
+        try {
+          const jobsResponse = await fetch(`https://api.github.com/repos/tgtpapp/tms/actions/runs/${runId}/jobs?per_page=100`, {
+            headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "TMS-Platform-Agent-Alerts" },
+          });
+          if (jobsResponse.ok) {
+            const jobsData = await jobsResponse.json() as { jobs?: Array<{ name?: string; conclusion?: string; steps?: Array<{ name?: string; conclusion?: string }> }> };
+            const failedJob = (jobsData.jobs ?? []).find((job) => job.conclusion === "failure" || job.conclusion === "timed_out");
+            const failedStep = failedJob?.steps?.find((step) => step.conclusion === "failure" || step.conclusion === "timed_out");
+            if (failedJob) reason += ` · Job: ${failedJob.name ?? "không rõ"}`;
+            if (failedStep) reason += ` · Bước lỗi: ${failedStep.name ?? "không rõ"}`;
+          }
+        } catch { /* vẫn gửi cảnh báo kết quả chính nếu API jobs tạm lỗi */ }
+      }
       const url = typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/") ? run.html_url : "https://github.com/tgtpapp/tms/actions";
       const { data: inserted, error: insertError } = await db.from("platform_agent_alerts").insert({
         github_run_id: runId, request_id: requestId, title, body: `${reason}. ${titleText.slice(0, 180)}`,

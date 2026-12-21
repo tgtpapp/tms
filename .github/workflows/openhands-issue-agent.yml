@@ -119,7 +119,7 @@ jobs:
       - name: Install OpenHands SDK
         run: python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools
 
-      - name: Run OpenHands with Arena primary and OpenRouter fallback
+      - name: Run OpenHands with explicit Arena coding models and OpenRouter fallback
         env:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -150,10 +150,10 @@ jobs:
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
           if [[ -n "${REQUEST_ID:-}" ]]; then
             title="TMS Support request $REQUEST_ID"
-            body="Automated TMS AI coding run. Approved TMS Support request: $REQUEST_ID. Arena arena-auto primary; OpenRouter free fallback. Draft PR only; no auto-merge or deploy."
+            body="Automated TMS AI coding run. Approved TMS Support request: $REQUEST_ID. Arena explicit coding-model rotation; OpenRouter fallback. Draft PR only; no auto-merge or deploy."
           else
             title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
-            body="Automated TMS AI coding run. Issue: #$ISSUE_NUMBER. Arena arena-auto primary; OpenRouter free fallback. No auto-merge or deploy."
+            body="Automated TMS AI coding run. Issue: #$ISSUE_NUMBER. Arena explicit coding-model rotation; OpenRouter fallback. No auto-merge or deploy."
           fi
           gh pr create --draft --base main --head "$AGENT_BRANCH" \
             --title "OpenHands Agent: ${title:0:160}" \

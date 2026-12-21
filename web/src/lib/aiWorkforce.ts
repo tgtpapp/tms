@@ -353,6 +353,7 @@ export type AiConnectionStatus = {
   model: string | null;
   connected_at: string | null;
   runtime: AiRuntimeStatus | null;
+  openrouterFallback: { enabled: boolean; configured: boolean; model: string } | null;
 };
 
 export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnectionStatus>> {
@@ -363,8 +364,19 @@ export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnect
   let runtime: AiRuntimeStatus | null = null;
   const runtimeResponse = await supabase.functions.invoke('ai-chat', { body: { action: 'status' } });
   if (!runtimeResponse.error && runtimeResponse.data && typeof runtimeResponse.data === 'object') {
-    const payload = runtimeResponse.data as { runtime?: unknown; runtimeUpdatedAt?: unknown };
+    const payload = runtimeResponse.data as {
+      runtime?: unknown;
+      runtimeUpdatedAt?: unknown;
+      openrouterFallback?: { enabled?: unknown; configured?: unknown; model?: unknown };
+    };
     const value = payload.runtime as Record<string, unknown> | null | undefined;
+    const openrouterFallback = payload.openrouterFallback && typeof payload.openrouterFallback === 'object'
+      ? {
+        enabled: payload.openrouterFallback.enabled === true,
+        configured: payload.openrouterFallback.configured === true,
+        model: typeof payload.openrouterFallback.model === 'string' ? payload.openrouterFallback.model : 'openrouter/free',
+      }
+      : null;
     if (value && typeof value.provider === 'string' && typeof value.model === 'string') {
       runtime = {
         provider: value.provider,
@@ -383,6 +395,7 @@ export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnect
       model: connected && typeof row?.model === 'string' && row.model ? row.model : null,
       connected_at: connected && typeof row?.connected_at === 'string' ? row.connected_at : null,
       runtime,
+      openrouterFallback,
     },
   };
 }

@@ -1260,10 +1260,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
   await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
   await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
-  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await page.getByLabel('Xe', { exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
+  await expect(page.getByLabel('Xe', { exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 390, height: 500 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {

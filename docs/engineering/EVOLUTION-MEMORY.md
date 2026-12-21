@@ -130,3 +130,13 @@
 - **Kết quả:** Đã tạo commit sửa tên migration; chờ full CI chạy lại. Chưa xác nhận migration local, Supabase Production hay Cloudflare deployment.
 - **Bài học tái sử dụng:** trước khi thêm migration phải kiểm tra version duy nhất trên toàn thư mục; CI phải xác nhận chạy toàn bộ migration từ database sạch trước khi bất kỳ bước deploy nào được mở.
 - **Phòng ngừa:** migration timestamp phải duy nhất; nếu đổi tên, đổi đường dẫn và xóa đường dẫn cũ trong một commit atomic; không sửa migration ledger Production để né xung đột.
+## EM-007 — E2E điều hướng quá sớm làm hủy request khởi tạo Super Admin
+
+- **ID / Ngày:** EM-007 / 2026-12-21.
+- **Phạm vi:** `web/e2e/dang-nhap-phan-quyen.spec.ts` — khởi tạo tài khoản Super Admin rồi mở `/admin.html`.
+- **Triệu chứng và bằng chứng:** CI run [50760386916](https://github.com/tgtpapp/tms/actions/runs/50760386916), job `156638185228`, lỗi tại dòng 74 khi tìm tab “Quản lý doanh nghiệp”. Ảnh screenshot trong artifact `playwright-report` cho thấy `/admin.html` đang hiển thị đúng màn hình “Đăng nhập Super Admin”, không phải Control Center. Trace xác nhận request `POST /auth/v1/token?grant_type=password` bị `net::ERR_ABORTED` ngay khi test điều hướng sang `/admin.html`.
+- **Nguyên nhân gốc đã xác nhận:** test click “Tạo Super Admin” rồi lập tức `page.goto('/admin.html')`. `click()` chỉ chờ thao tác click được dispatch, không chờ handler bất đồng bộ hoàn tất. Điều hướng mới hủy request đăng nhập đầu tiên trong `BootstrapScreen.submit`; do đó chưa tạo phiên Auth và chưa chạy `bootstrap_platform_admin`. Đây là race trong E2E, không phải lỗi accessible name của tab hay bằng chứng lỗi đăng nhập Production.
+- **Giải pháp:** chờ tab “Quản lý doanh nghiệp” xuất hiện ở ứng dụng gốc (chỉ xuất hiện sau khi đăng nhập và bootstrap thành công), rồi mới điều hướng sang entry riêng `/admin.html`. Giữ nguyên luồng Auth, RPC, RLS và cổng Super Admin độc lập.
+- **Giải pháp trước đó không hiệu quả:** thêm `aria-label` vào tab ở commit `d12a797`; run 50760386916 vẫn lỗi vì nguyên nhân thực là request bị hủy trước khi UI được dựng.
+- **Kiểm chứng cần có:** chạy lại E2E trên CI; xác nhận bước bootstrap thành công ở `/`, sau đó `/admin.html` mở Control Center và các test tạo nhà xe/Chủ nhà xe tiếp tục chạy. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Bài học:** với test luồng Auth/bootstrap bất đồng bộ, phải chờ trạng thái UI/phiên đã xác nhận trước khi đổi entry hoặc reload; không xem click thành công là nghiệp vụ đã hoàn tất.

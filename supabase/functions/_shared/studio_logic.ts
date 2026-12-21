@@ -430,15 +430,11 @@ export async function callGeminiImageWithFallback(
     fallbackReason: string | null;
   }
 > {
-  const candidates = [
-    primaryModel,
-    ...approvedFallbackModels
-      .filter((model) =>
-        model.length <= 100 && isGeminiImageModel(model) &&
-        model !== primaryModel
-      )
-      .slice(0, 2),
-  ];
+  // Model ảnh Free đã xác minh được ưu tiên trước; model cấu hình chính là phương án cuối.
+  const freeCandidates = [...new Set(approvedFallbackModels.filter((model) =>
+    model.length <= 100 && isGeminiImageModel(model) && model !== primaryModel
+  ))];
+  const candidates = [...freeCandidates, primaryModel];
   let lastError: unknown;
   let fallbackReason: string | null = null;
   const attemptedModels: string[] = [];

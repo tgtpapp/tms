@@ -40,12 +40,13 @@ export function SuperAdminMigration() {
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
 
-  const loadJob = useCallback(async () => {
-    if (!job) return;
+  const loadJob = useCallback(async (jobId?: string) => {
+    const targetJobId = jobId ?? job?.id;
+    if (!targetJobId) return;
     const [s, t, a] = await Promise.all([
-      invokeInfra<any[]>({ action: 'get_steps', job_id: job.id }),
-      invokeInfra<any[]>({ action: 'get_tenants', job_id: job.id }),
-      invokeInfra<any[]>({ action: 'get_assets', job_id: job.id }),
+      invokeInfra<any[]>({ action: 'get_steps', job_id: targetJobId }),
+      invokeInfra<any[]>({ action: 'get_tenants', job_id: targetJobId }),
+      invokeInfra<any[]>({ action: 'get_assets', job_id: targetJobId }),
     ]);
     setSteps(s);
     setTenants(t);
@@ -65,7 +66,7 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
-      await loadJob();
+      await loadJob(res.job_id);
       await platformWriteAudit({
         action: 'create',
         entity: 'migration_jobs',
@@ -130,7 +131,7 @@ export function SuperAdminMigration() {
           Bắt đầu lại
         </button>
       </div>
-      <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Cutover khi chủ sở hữu phê duyệt. Có thể Rollback nếu phát hiện lỗi nghiêm trọng.</p>
+      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý job, phạm vi và nhật ký checklist. Nó chưa tự sao chép database, storage, Auth, frontend hay chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Cutover vẫn cần phê duyệt riêng.</div>
 
       {/* Progress bar */}
       <div className="migration-progress">
@@ -260,7 +261,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[4].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' })}>
-              Đã sao lưu + thử nghiệm → Di dời
+              Ghi nhận đã backup + dry-run
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
@@ -275,7 +276,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[5].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(5, 'ok', { migrated: 'completed' })}>
-              Đã di dời xong → Kiểm thử
+              Ghi nhận đã di dời thực tế
             </button>
             <button className="btn" onClick={() => setCurrentStep(4)}>Trở lại</button>
           </div>
@@ -289,7 +290,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[6].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(6, 'ok', { tested: 'passed' })}>
-              Kiểm thử passed → Cutover
+              Ghi nhận kiểm thử đã đạt
             </button>
             <button className="btn" onClick={() => setCurrentStep(5)}>Trở lại</button>
           </div>
@@ -304,7 +305,7 @@ export function SuperAdminMigration() {
           <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (split-brain).</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
-              Tôi đã phê duyệt → Cutover
+              Ghi nhận cutover đã được phê duyệt và thực hiện
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
             <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang Rollback</button>
@@ -319,7 +320,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[8].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
-              Xác nhận Rollback về nguồn
+              Ghi nhận đã rollback thực tế
             </button>
             <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại Cutover</button>
           </div>

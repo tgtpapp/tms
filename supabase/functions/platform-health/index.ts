@@ -57,10 +57,10 @@ function healthFromStats(
   // The current telemetry writer only publishes Neon backup status.
   // Do not infer Storage, AI or hosting health from unrelated database metrics.
   return {
-    backend: 'ok', // This Edge Function is executing successfully for this request.
+    backend: 'unknown', // One health endpoint cannot prove every Edge Function / API is healthy.
     database: 'ok', // Authenticated platform_health_stats RPC below succeeded.
     storage: 'unknown',
-    auth: 'ok', // my_account_context verified the caller's session.
+    auth: 'unknown', // A valid JWT does not prove the Supabase Auth service is currently healthy.
     ai: 'unknown',
     backup,
     hosting: 'unknown',

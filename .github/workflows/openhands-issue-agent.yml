@@ -68,7 +68,8 @@ jobs:
     if: >-
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request == null &&
-       github.event.comment.body == '/openrouter' &&
+       (github.event.comment.body == '/openrouter' ||
+        github.event.comment.body == '/arena-only') &&
        (github.event.comment.author_association == 'OWNER' ||
         github.event.comment.author_association == 'MEMBER')) ||
       (github.event_name == 'workflow_dispatch' &&
@@ -122,6 +123,7 @@ jobs:
       - name: Run OpenHands with explicit Arena coding models and OpenRouter fallback
         env:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          ARENA_ONLY: ${{ github.event.comment.body == '/arena-only' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}

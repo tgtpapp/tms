@@ -46,7 +46,7 @@ function statusOf(value: unknown): Status {
 }
 
 function healthFromStats(rows: StatRow[]): Health {
-  const map = new Map(rows.map(row => [row.key, row.value]));
+  const map = new Map<string, unknown>(rows.map(row => [row.key, row.value] as [string, unknown]));
   const latest = rows.map(row => row.updated_at).filter(Boolean).sort().at(-1) ?? null;
   const drive = map.get('storage') ?? map.get('drive_files_bytes');
   const backup = map.get('backup') ?? map.get('backup_status');

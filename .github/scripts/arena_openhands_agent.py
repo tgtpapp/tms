@@ -1,6 +1,7 @@
 """Run the TMS OpenHands coding agent with Arena primary and OpenRouter fallback."""
 from __future__ import annotations
 
+import multiprocessing
 import os
 import signal
 import subprocess

@@ -466,6 +466,12 @@ jobs:
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          missing = [key for key in required if not (envs.get(key) or {}).get('value')]
+          if missing:
+              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
+          if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
+              raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               for key, item in envs.items():
                   if not (key.startswith('VITE_') or key == 'NODE_VERSION'):

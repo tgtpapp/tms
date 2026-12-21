@@ -149,7 +149,7 @@ jobs:
           language plpgsql
           security definer
           set search_path = ''
-          as $
+          as $function$
           begin
             if not exists (select 1 from public.platform_admins)
                and not exists (select 1 from public.platform_bootstrap_allowlist) then
@@ -158,7 +158,7 @@ jobs:
             end if;
             return new;
           end;
-          $;
+          $function$;
           drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
           create trigger ci_allow_first_platform_bootstrap_user
             after insert on auth.users

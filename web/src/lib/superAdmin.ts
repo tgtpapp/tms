@@ -231,8 +231,9 @@ export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
 }
 
 /** Thu hồi quyền Super Admin của một tài khoản (không thể thu hồi chính mình). */
-export async function lockAdmin(targetUserId: string, reason?: string): Promise<void> {
-  await rpc<void>('platform_lock_admin', { p_target_user_id: targetUserId, p_reason: reason ?? null });
+export async function lockAdmin(targetUserId: string, reason: string): Promise<void> {
+  if (!reason.trim()) throw new Error('Bắt buộc nhập lý do thu hồi quyền Super Admin');
+  await rpc<void>('platform_lock_admin', { p_target_user_id: targetUserId, p_reason: reason.trim() });
 }
 
 /** Nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */

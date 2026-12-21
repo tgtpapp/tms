@@ -1,4 +1,4 @@
--- Super Admin: kiểm thử quản lý gói thuê bao, Gemini Vault và API migration.
+-- Super Admin: kiểm thử quản lý gói thuê bao, Gemini Vault, migration và hạ tầng.
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
@@ -52,6 +52,21 @@ select is((select subscription_plan from public.tenants where code='tenant-trial
 select is((select trial_ends_at from public.tenants where code='tenant-trial-test'),null::timestamptz,
   'Chuyển khỏi Trial thì xóa mốc Trial');
 
+select lives_ok($$ select public.platform_infrastructure_provider_create(
+  (select id from public.platform_infrastructure_list() where category_code='backend' limit 1),
+  'test-provider','Test Provider','supabase','https://example.com','{"region":"ap-southeast-1"}'::jsonb,
+  'Test API','api') $$,'Tạo provider đồng thời tạo component giám sát');
+select is((select count(*)::int from public.platform_infrastructure_list() where provider_name='Test Provider'),1,
+  'Danh sách hạ tầng đọc qua RPC public');
+select is((select count(*)::int from public.platform_infrastructure_list() where component_name='Test API'),1,
+  'Provider mới có component để kiểm tra health');
+select lives_ok($$ select public.platform_infrastructure_health_record(
+  (select component_id from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+  'ok',7,'HTTP 200') $$,'Ghi kết quả health check');
+select is((select status from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+  'ok','Trạng thái health được cập nhật vào component');
+select lives_ok($$ select * from public.platform_health_stats() $$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
+
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d2","role":"authenticated"}';
@@ -62,27 +77,13 @@ select throws_ok($$ select public.platform_create_tenant('blocked-tenant','Block
 select throws_ok($$ select public.platform_tenant_gemini_configure(
   (select id from public.tenants where code='tenant-trial-test'),'AIzaFakeKeyForTenantAdminTest000000','gemini-3.5-flash-lite') $$,
   '42501',null,'Tài khoản thường không cấu hình được Gemini tenant khác');
-select throws_ok($ select public.platform_migration_create_job('platform','a','b') $,'42501',null,
+select throws_ok($$ select public.platform_migration_create_job('platform','a','b') $$,'42501',null,
   'Tài khoản thường không tạo được job migration');
-select throws_ok($ select * from public.platform_infrastructure_list() $,'42501',null,
+select throws_ok($$ select * from public.platform_infrastructure_list() $$,'42501',null,
   'Tài khoản thường không đọc được hạ tầng nền tảng');
-select throws_ok($ select * from public.platform_health_stats() $,'42501',null,
+select throws_ok($$ select * from public.platform_health_stats() $$,'42501',null,
   'Tài khoản thường không đọc được telemetry nền tảng');
 reset role;
 
-select lives_ok($ select public.platform_infrastructure_provider_create(
-  (select id from public.platform_infrastructure_list() where category_code='backend' limit 1),
-  'test-provider','Test Provider','supabase','https://example.com','{"region":"ap-southeast-1"}'::jsonb,
-  'Test API','api') $,'Tạo provider đồng thời tạo component giám sát');
-select is((select count(*)::int from public.platform_infrastructure_list() where provider_name='Test Provider'),1,
-  'Danh sách hạ tầng đọc qua RPC public');
-select is((select count(*)::int from public.platform_infrastructure_list() where component_name='Test API'),1,
-  'Provider mới có component để kiểm tra health');
-select lives_ok($ select public.platform_infrastructure_health_record(
-  (select component_id from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
-  'ok',7,'HTTP 200') $,'Ghi kết quả health check');
-select is((select status from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
-  'ok','Trạng thái health được cập nhật vào component');
-select lives_ok($ select * from public.platform_health_stats() $,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
 select * from finish();
 rollback;

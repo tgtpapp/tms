@@ -411,11 +411,12 @@ export async function runAiChat(
     const candidates = p0.type === 'gemini'
       ? (env.tenantKeyOnly && env.allowModelFallback === true
         ? [
-          p0,
+          // Free Tier đã xác minh luôn chạy trước; model tenant cấu hình (có thể trả phí)
+          // chỉ là phương án cuối khi toàn bộ lựa chọn Free gặp quota/lỗi tạm thời.
           ...approvedFallbackModels
             .filter((m) => m !== p0.model)
-            .slice(0, 2)
             .map((m) => ({ ...p0, model: m, name: `gemini:${m}` })),
+          p0,
         ]
         : p0.model === 'auto'
         ? (await geminiModels(p0, fetchFn)).map((m) => ({

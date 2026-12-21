@@ -158,7 +158,17 @@ begin
   if not found then
     raise exception 'Không tìm thấy yêu cầu hoặc yêu cầu đã được xử lý' using errcode = 'P0002';
   end if;
+
+  insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+  values (
+    null,
+    auth.uid(),
+    case when p_status = 'approved' then 'approve' else 'reject' end,
+    'platform_code_request',
+    p_request_id::text,
+    jsonb_build_object('status', p_status, 'note', nullif(trim(p_note), ''))
+  );
 end;
-$$;
+$;
 revoke execute on function public.platform_code_request_set_status(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.platform_code_request_set_status(uuid, text, text) to authenticated;

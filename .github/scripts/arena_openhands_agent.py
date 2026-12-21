@@ -305,7 +305,7 @@ def main() -> int:
         raise RuntimeError("Nội dung task rỗng.")
 
     branch = os.environ.get("AGENT_BRANCH", "").strip()
-    if not branch.startswith("ai/openhands-issue-"):
+    if not branch.startswith("ai/openhands-repair-"):
         raise RuntimeError("Tên nhánh agent không hợp lệ.")
     # Reuse the stable repair branch when a prior model/run already pushed work.
     subprocess.run(["git", "fetch", "origin", branch], check=False,

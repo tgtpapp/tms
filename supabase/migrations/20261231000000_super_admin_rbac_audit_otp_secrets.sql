@@ -140,8 +140,25 @@ begin
   update public.app_users
   set tenant_id = p_tenant_id, updated_at = now()
   where id = v_user_id;
+
+  -- Owner claim is a platform lifecycle event, not a tenant operations log.
+  -- Keep only the tenant/user identifiers needed for platform accountability; never store the phone itself.
+  insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+  values (
+    null,
+    v_user_id,
+    'update',
+    'tenant_owner',
+    p_tenant_id::text,
+    jsonb_build_object(
+      'action', 'claim_owner',
+      'tenant_id', p_tenant_id,
+      'user_id', v_user_id,
+      'phone_verified', true
+    )
+  );
 end;
-$$;
+$;
 
 revoke execute on function public.platform_claim_owner(uuid) from public, anon;
 grant execute on function public.platform_claim_owner(uuid) to authenticated;

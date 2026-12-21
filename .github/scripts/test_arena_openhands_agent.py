@@ -17,7 +17,17 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
 
     def test_arena_endpoint_and_model_are_configured(self):
         self.assertEqual(MODULE.ARENA_BASE_URL, "https://api.arena.ai/v1")
-        self.assertEqual(MODULE.ARENA_MODEL, "openai/arena-auto")
+        self.assertEqual(MODULE.ARENA_MODEL, "arena-auto")
+
+
+    def test_arena_rotation_uses_router_then_only_available_frontier_models(self):
+        chain = MODULE.select_arena_model_chain([
+            "arena-auto", "claude-opus-5-5", "gemini-4-neon", "unlisted-model"
+        ])
+        self.assertEqual(chain, ["arena-auto", "claude-opus-5-5", "gemini-4-neon"])
+
+    def test_arena_rotation_skips_unavailable_models(self):
+        self.assertEqual(MODULE.select_arena_model_chain(["some-other-model"]), [])
 
     def test_openrouter_fallback_is_free_router_only(self):
         self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/openrouter/free")

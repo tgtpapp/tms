@@ -157,6 +157,11 @@ begin
     raise exception 'Không được thu hồi API Key của tenant khác' using errcode = '42501';
   end if;
 
+  -- Serialize revoke with set for the same provider/key/scope.
+  perform pg_advisory_xact_lock(hashtext(
+    p_provider_id::text || ':' || coalesce(p_tenant_id::text, 'platform') || ':' || trim(p_secret_key)
+  ));
+
   delete from app.provider_credentials
    where provider_id = p_provider_id
      and secret_key = trim(p_secret_key)

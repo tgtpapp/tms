@@ -124,6 +124,7 @@ jobs:
         env:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
           ARENA_ONLY: ${{ github.event.comment.body == '/arena-only' }}
+          OPENROUTER_ONLY: ${{ github.event.comment.body == '/openrouter' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
           AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}

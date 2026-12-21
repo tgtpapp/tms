@@ -206,9 +206,20 @@ jobs:
         run: |
           supabase status -o env > ../status.env
           set -a; . ../status.env; set +a
-          VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \
-          VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          export VITE_APP_NAME=TMS
+          export VITE_APP_ENV=local
+          export VITE_TENANT_CODE=thinh-phat
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
+          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
           npx vite build --mode ci
+          npm run build:admin
+          test -f dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+          grep -q 'Super Admin Control Center' dist/admin.html
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:

@@ -174,19 +174,20 @@ export async function runTask(taskId: string): Promise<WorkforceResult<{
     return await workerInvokeFailure(e);
   }
   if (error) return await workerInvokeFailure(error);
-  if (!data || data.ok !== true || typeof data.task_id !== 'string') {
+  const payload = data as { ok?: boolean; task_id?: string; result?: unknown; approval_id?: string | null; error?: string } | null;
+  if (!payload || payload.ok !== true || typeof payload.task_id !== 'string') {
     return {
       ok: false,
       code: 'unknown',
-      message: typeof data?.error === 'string' ? data.error : 'Worker chưa xác nhận hoàn tất nhiệm vụ.',
+      message: typeof payload?.error === 'string' ? payload.error : 'Worker chưa xác nhận hoàn tất nhiệm vụ.',
     };
   }
   return {
     ok: true,
     data: {
-      task_id: data.task_id,
-      result: data.result,
-      approval_id: typeof data.approval_id === 'string' ? data.approval_id : null,
+      task_id: payload.task_id,
+      result: payload.result,
+      approval_id: typeof payload.approval_id === 'string' ? payload.approval_id : null,
     },
   };
 }

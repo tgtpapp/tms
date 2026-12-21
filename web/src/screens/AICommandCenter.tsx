@@ -501,9 +501,8 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
     ...(canStudio ? [['aistudio', 'AI Studio (Nano Banana)', null] as const] : []),
   ];
   const opsPanel = tab === 'giam_sat' && <AIOperationsScreen perms={perms} />;
-  const aistudioPanel = tab === 'aistudio' && canStudio ? <AiStudioScreen tenantId={tenantId} canManage={canStudio} /> : null;
   const independentPanel = tab === 'kho_tri_thuc' && canKnowledge ? <AIKnowledgeBase perms={perms} tenantId={tenantId} />
-    : tab === 'aistudio' && canStudio ? <AiStudioScreen tenantId={tenantId} canManage={canStudio} />
+    : tab === 'aistudio' && canStudio ? <AiStudioScreen tenantId={tenantId ?? ''} canManage={canStudio} />
     : opsPanel || (tab === 'phan_tich' && canIntel ? <AIIntelligenceScreen perms={perms} /> : null);
   const tabButton = ([k, label, n]: readonly [string, string, number | null]) => (
     <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k as Tab)} type="button">

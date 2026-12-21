@@ -393,4 +393,109 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
             </select>
           </label>
         ) : null}
-        <button type="button" className="btn primary as-run" disabled={creating || connected !== true || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
+        <button type="button" className="btn primary as-run" disabled={creating || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
+                onClick={() => void create()}>
+          {creating ? 'Đang tạo…' : mode === 'tao_moi' ? 'Tạo ảnh với Nano Banana' : 'Chỉnh sửa ảnh với Nano Banana'}
+        </button>
+      </div>
+
+      {creating ? <div className="as-progress" role="status">{status}</div> : null}
+      {!creating && status ? <p className="muted small" role="status">{status}</p> : null}
+      {error ? (
+        <div className="as-note error" role="alert">
+          <span>{error}</span>
+          {quotaBlocked && canManage ? (
+            <button type="button" className="btn small" disabled={fallbackBusy} onClick={() => void createFallbackBackground()}>
+              {fallbackBusy ? 'Đang tạo nền dự phòng…' : 'Tạo nền dự phòng bằng Cloudflare (chỉ nền)'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {warnings.map((w) => <p key={w} className="as-note warn" role="note">{w}</p>)}
+      {notice ? <p className="muted small" role="status">{notice}</p> : null}
+
+      {results.length ? (
+        <div className="as-results" ref={resultsRef}>
+          <p className="muted small">Kết quả {resultModel ? `· model ${resultModel}` : ''} · ảnh đã lưu vào lịch sử nhà xe. Chọn phương án ưng ý để tải về hoặc lưu vào thư viện.</p>
+          <div className="as-grid">
+            {results.map((r) => (
+              <article key={r.id} className="as-item">
+                <img src={studioDataUrl(r.mime, r.image)} alt={`Kết quả AI ${r.aspect}`} />
+                {r.model && <p className="muted small">Model thực tế: {r.model}{r.fallbackAttempts ? ` · fallback ${r.fallbackAttempts} lần (${r.fallbackReason ?? 'lỗi provider'})` : ''}</p>}
+                <div className="as-item-act">
+                  <a className="btn small" href={studioDataUrl(r.mime, r.image)} download={studioFileName(r.kind, new Date().toISOString(), r.mime)}>Tải về</a>
+                  <button type="button" className="btn small" disabled={!!exportingId} onClick={() => void exportPng(studioDataUrl(r.mime, r.image), studioFileName(r.kind, new Date().toISOString(), r.mime), r.id)}>
+                    {exportingId === r.id ? 'Đang xuất…' : 'Tải PNG'}
+                  </button>
+                  {canManage ? (
+                    <button type="button" className="btn small" disabled={!!savingId} onClick={() => void saveToLibrary(r.id)}>
+                      {savingId === r.id ? 'Đang lưu…' : 'Lưu vào thư viện'}
+                    </button>
+                  ) : null}
+                  {canManage ? (
+                    <button type="button" className="btn small" onClick={() => continueFromCreation(r.id, `${STUDIO_KIND_LABEL[r.kind]} · ${new Date().toLocaleTimeString('vi-VN')}`)}>
+                      Chỉnh tiếp ảnh này
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {preview ? (
+        <div className="as-preview">
+          <h4>Xem trước</h4>
+          <img src={preview.url} alt="Ảnh đang xem" />
+          <div className="as-item-act">
+            <button type="button" className="btn small" onClick={downloadPreview}>Tải ảnh này về</button>
+            <button type="button" className="btn small" disabled={!!exportingId} onClick={() => void exportPng(preview.url, preview.name, 'preview')}>
+              {exportingId === 'preview' ? 'Đang xuất…' : 'Tải PNG'}
+            </button>
+            <button type="button" className="btn small" onClick={() => setPreview(null)}>Đóng xem trước</button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="as-history">
+        <h4>Lịch sử tạo ảnh của nhà xe</h4>
+        <p className="muted small">Chỉ nhà xe này thấy được; người cần có quyền Sử dụng AI. Chỉ xem và tải lại ảnh đã tạo.</p>
+        {historyLoading ? <p className="muted small">Đang tải lịch sử…</p>
+          : history.length === 0 ? <p className="muted small">Chưa có lần tạo nào.</p>
+          : (
+            <ul className="as-history-list">
+              {history.map((h) => (
+                <li key={h.id} className={h.status === 'failed' ? 'failed' : ''}>
+                  {h.previewUrl ? <img className="as-h-thumb" src={h.previewUrl} alt="" loading="lazy" /> : null}
+                  <div className="as-h-body">
+                    <b>{STUDIO_KIND_LABEL[h.kind]} · {h.aspect}</b>
+                    <span className="muted small">{new Date(h.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {studioStatusLabel(h)}</span>
+                    <span className="muted small">Model thực tế: {h.model}{h.configured_model && h.configured_model !== h.model ? ` · cấu hình: ${h.configured_model}` : ''}</span>
+                    {h.fallback_attempts ? <span className="muted small">Fallback {h.fallback_attempts} lần · {h.fallback_reason ?? 'lỗi provider'}</span> : null}
+                    <span className="as-h-prompt" title={h.prompt}>{h.prompt}</span>
+                    {h.failure_reason ? <span className="as-h-err">{h.failure_reason}</span> : null}
+                  </div>
+                  <div className="as-h-act">
+                    {h.status === 'done' ? (
+                      <>
+                        <button type="button" className="btn small" disabled={!!h.loading} onClick={() => void openCreation(h)}>
+                          {h.loading ? 'Đang mở…' : h.previewUrl ? 'Xem lại' : 'Mở ảnh'}
+                        </button>
+                        {canManage ? (
+                          <button type="button" className="btn small" title="Dùng ảnh này làm ảnh cơ sở cho lượt chỉnh tiếp"
+                                  onClick={() => continueFromCreation(h.id, `${STUDIO_KIND_LABEL[h.kind]} · ${new Date(h.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`)}>
+                            Chỉnh tiếp
+                          </button>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
+    </section>
+  );
+}

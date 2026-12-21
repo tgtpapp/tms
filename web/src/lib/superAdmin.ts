@@ -12,4 +12,180 @@ export interface PlatformAiModel {
   fallback_priority: number;
   free_source_url: string | null;
   free_verified_at: string | null;
-  free_verified_by: string | null;
+  updated_at: string;
+}
+
+export interface TenantRow {
+  id: string;
+  code: string;
+  name: string;
+  status: 'pending' | 'active' | 'suspended';
+  has_owner: boolean;
+}
+
+export interface PlatformHealth {
+  backend: 'ok' | 'degraded' | 'down';
+  database: 'ok' | 'degraded' | 'down';
+  storage: 'ok' | 'degraded' | 'down';
+  auth: 'ok' | 'degraded' | 'down';
+  ai: 'ok' | 'degraded' | 'down';
+  backup: 'ok' | 'degraded' | 'down';
+  hosting: 'ok' | 'degraded' | 'down';
+  updated_at: string | null;
+}
+
+export interface InfraRow {
+  id: string;
+  category_id: string;
+  category_code: string;
+  category_name: string;
+  provider_id: string | null;
+  provider_name: string | null;
+  provider_display_name: string | null;
+  adapter_type: string | null;
+  component_id: string | null;
+  component_name: string | null;
+  component_type: string | null;
+  status: string | null;
+  endpoint: string | null;
+  last_checked: string | null;
+}
+
+export interface InfraHealthResult {
+  status: 'ok' | 'degraded' | 'down';
+  latency_ms: number;
+  message: string;
+}
+
+/** Danh mục model AI cấp nền tảng; RPC tự xác minh Super Admin phía database. */
+export async function listPlatformAiModels(): Promise<PlatformAiModel[]> {
+  return rpc<PlatformAiModel[]>('platform_ai_model_registry_list');
+}
+
+export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'updated_at'>): Promise<string> {
+  return rpc<string>('platform_ai_model_registry_upsert', {
+    p_provider: model.provider,
+    p_model_id: model.model_id,
+    p_capability: model.capability,
+    p_free_tier: model.free_tier,
+    p_enabled: model.enabled,
+    p_fallback_priority: model.fallback_priority,
+    p_free_source_url: model.free_source_url,
+  });
+}
+
+/** Danh sách tất cả nhà xe (chỉ Super Admin). */
+export async function listTenants(): Promise<TenantRow[]> {
+  return rpc<TenantRow[]>('platform_tenants');
+}
+
+/** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */
+export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended' | 'pending'): Promise<void> {
+  await rpc<void>('set_tenant_status', { p_tenant_id: tenantId, p_status: status });
+}
+
+/** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
+export async function fetchPlatformHealth(): Promise<PlatformHealth> {
+  const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
+  if (error) {
+    return unknownHealth();
+  }
+  return data as PlatformHealth;
+}
+
+function unknownHealth(): PlatformHealth {
+  const now = new Date().toISOString();
+  return {
+    backend: 'degraded',
+    database: 'degraded',
+    storage: 'degraded',
+    auth: 'degraded',
+    ai: 'degraded',
+    backup: 'degraded',
+    hosting: 'degraded',
+    updated_at: now,
+  };
+}
+
+/** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
+export async function listInfrastructure(): Promise<InfraRow[]> {
+  return rpc<InfraRow[]>('infrastructure_list');
+}
+
+/** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */
+export async function invokeInfra<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-infrastructure', { body });
+  if (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(String(error));
+  }
+  return data as T;
+}
+
+/** Tạo chủ nhà xe cho một nhà xe chưa có chủ (gắn vào Edge Function admin-users hiện có). */
+export async function createTenantOwner({
+  tenantId,
+  phone,
+  fullName,
+  password,
+}: {
+  tenantId: string;
+  phone: string;
+  fullName: string;
+  password: string;
+}): Promise<void> {
+  await adminUsers<void>({
+    action: 'create_tenant_owner',
+    tenant_id: tenantId,
+    phone,
+    full_name: fullName,
+    password,
+  });
+}
+
+/** Danh sách tài khoản Super Admin cấp nền tảng. Chỉ Super Admin xem được. */
+export interface PlatformAdminRow {
+  user_id: string;
+  email: string;
+  role: string;
+  status: string;
+  created_at: string;
+}
+
+/** Lấy danh sách tài khoản Super Admin. Chỉ Super Admin. */
+export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
+  return rpc<PlatformAdminRow[]>('platform_admins_list');
+}
+
+/** Thu hồi quyền Super Admin của một tài khoản (không tự thu hồi mình). Chỉ Super Admin. */
+export async function lockAdmin(userId: string, reason: string): Promise<void> {
+  await rpc<void>('platform_admin_lock', { p_user_id: userId, p_reason: reason });
+}
+
+/** Dòng nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin xem được. */
+export interface PlatformAuditRow {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  detail: unknown;
+  created_at: string;
+}
+
+/** Lấy nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin. */
+export async function listPlatformAuditLogs({
+  limit,
+  offset,
+}: {
+  limit: number;
+  offset: number;
+}): Promise<PlatformAuditRow[]> {
+  return rpc<PlatformAuditRow[]>('platform_audit_logs_list', {
+    p_limit: limit,
+    p_offset: offset,
+  });
+}
+
+export { errMsg };

@@ -120,18 +120,19 @@ function dedupeProviders(list: Provider[]): Provider[] {
  *  - Còn lại: ghép khóa cấu hình chung của máy chủ (GEMINI_API_KEY + AI_PROVIDERS) như trước. */
 export function resolveChatProviders(env: ChatEnv): Provider[] {
   const tenantKeys = splitKeys(env.geminiApiKey);
+  const out: Provider[] = [];
   if (env.tenantKeyOnly) {
     // Tenant mode is fail-closed: missing/empty tenant key must never fall through
     // to GEMINI_API_KEY or AI_PROVIDERS shared by the server.
     if (!tenantKeys.length) return [];
     const model = (env.geminiModel ?? '').trim() || 'auto';
-    return dedupeProviders([{
+    out.push({
       type: 'gemini',
       name: `gemini:${model}`,
       model,
       base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
       keys: tenantKeys,
-    }]);
+    });
   }
   const fromJson = (() => {
     try {
@@ -141,8 +142,7 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
     }
   })();
 
-  const out: Provider[] = [];
-  const keys = splitKeys(env.geminiApiKey);
+  const keys = env.tenantKeyOnly ? [] : splitKeys(env.geminiApiKey);
   if (keys.length) {
     const model = (env.geminiModel ?? '').trim() || 'auto';
     out.push({
@@ -505,7 +505,7 @@ export async function runAiChat(
           return {
             reply,
             model: actualModel,
-            provider: p.type,
+            provider: p.name === 'openrouter' ? 'openrouter' : p.type,
             configuredModel: p0.model,
             fallbackAttempts,
             fallbackReason,

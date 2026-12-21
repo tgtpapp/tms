@@ -82,7 +82,6 @@ export function SuperAdminControlCenter() {
   );
 }
 
-
 interface PlatformCodeRequest {
   id: string;
   source_ticket_id: string;
@@ -127,6 +126,7 @@ function SuperAdminCodeAgent() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
       setBusy(false);
     }
   }
@@ -149,6 +149,7 @@ function SuperAdminCodeAgent() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
       setBusy(false);
     }
   }

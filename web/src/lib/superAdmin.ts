@@ -33,13 +33,13 @@ export interface TenantRow {
 }
 
 export interface PlatformHealth {
-  backend: 'ok' | 'degraded' | 'down';
-  database: 'ok' | 'degraded' | 'down';
-  storage: 'ok' | 'degraded' | 'down';
-  auth: 'ok' | 'degraded' | 'down';
-  ai: 'ok' | 'degraded' | 'down';
-  backup: 'ok' | 'degraded' | 'down';
-  hosting: 'ok' | 'degraded' | 'down';
+  backend: 'ok' | 'degraded' | 'down' | 'unknown';
+  database: 'ok' | 'degraded' | 'down' | 'unknown';
+  storage: 'ok' | 'degraded' | 'down' | 'unknown';
+  auth: 'ok' | 'degraded' | 'down' | 'unknown';
+  ai: 'ok' | 'degraded' | 'down' | 'unknown';
+  backup: 'ok' | 'degraded' | 'down' | 'unknown';
+  hosting: 'ok' | 'degraded' | 'down' | 'unknown';
   updated_at: string | null;
 }
 
@@ -61,7 +61,7 @@ export interface InfraRow {
 }
 
 export interface InfraHealthResult {
-  status: 'ok' | 'degraded' | 'down';
+  status: 'ok' | 'degraded' | 'down' | 'unknown';
   latency_ms: number;
   message: string;
 }

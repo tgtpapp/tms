@@ -65,6 +65,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
+  // Super Admin là cổng độc lập; chuyển sang entry admin.html thay vì tiếp tục ở tenant app (/).
+  await page.goto('/admin.html');
+
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
   const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
@@ -100,6 +103,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
   await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
+  await page.goto('/');
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');

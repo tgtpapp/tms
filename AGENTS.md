@@ -21,6 +21,24 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 - Keep changes scoped to the assigned task. Avoid unrelated refactors, duplicate branches, and duplicate pull requests.
 - Do not use Gemini for coding, code editing, PR review, or code verification workflows. This restriction does not apply to Gemini features inside the running TMS application; follow `CLAUDE.md` for runtime AI behavior.
 
+## Fast delivery across the entire TMS ecosystem
+
+Áp dụng cho mọi module và mọi loại thay đổi: Super Admin, Điều hành, AI Center, nhân sự, lịch xe, vé, tài chính, tích hợp trình duyệt và các ứng dụng liên quan.
+
+- Chọn con đường ngắn nhất an toàn: xác định nguyên nhân → sửa đúng phạm vi → kiểm tra theo rủi ro → triển khai theo quy trình đã được cho phép → xác nhận trên ứng dụng thực tế.
+- Tự phân loại phạm vi ảnh hưởng; không bắt người dùng quyết định lại mức kiểm thử cho từng thay đổi thông thường.
+- Sửa giao diện nhỏ: chạy kiểm tra frontend nhanh và kiểm tra đúng màn hình bị ảnh hưởng.
+- Sửa chức năng/API/tích hợp: kiểm thử luồng và hợp đồng liên quan.
+- Sửa xác thực, phân quyền, RLS, tenant isolation, dữ liệu, tiền/vé hoặc migration: giữ đầy đủ các kiểm tra bảo mật, toàn vẹn dữ liệu và migration liên quan.
+- Chạy song song các job độc lập; tận dụng cache và kết quả PASS còn hợp lệ. Không chạy lại kiểm thử không bị ảnh hưởng trên cùng đầu vào/commit.
+- Chỉ build module riêng khi cấu trúc dự án thực sự hỗ trợ build độc lập; nếu dùng chung bundle hoặc dependency thì phải kiểm tra phần dùng chung bị ảnh hưởng.
+- Không để lỗi không liên quan chặn một thay đổi độc lập đã đạt các điều kiện phát hành. Không được bỏ qua required checks, ci-gate, kiểm tra bảo mật hoặc full pipeline bắt buộc trên main/release/Production theo CLAUDE.md mục 12.
+- Khi đủ điều kiện, tiếp tục push/deploy theo quyền và quy trình đã được CLAUDE.md cho phép; không thêm vòng PR, preview hay phê duyệt trung gian chỉ vì thói quen.
+- Sau triển khai, xác minh đúng commit/phiên bản và chức năng thực tế; không đồng nhất trạng thái build, push hoặc deploy với nghiệm thu.
+- Báo cáo ngắn: nội dung sửa, kiểm tra đã chạy/kế thừa, commit, trạng thái deploy và lỗi còn lại. Không báo cáo tiến độ dài hoặc tuyên bố PASS khi chưa có bằng chứng.
+
+Mục tiêu: mọi yêu cầu sửa đổi trên toàn TMS phải được xử lý nhanh gọn, không kiểm tra trùng lặp, nhưng tuyệt đối không đánh đổi an toàn dữ liệu, bảo mật hoặc độ tin cậy Production.
+
 ## Agent acknowledgement
 
 At the start of each task, state that `AGENTS.md` and the applicable `CLAUDE.md` rules were read. If the tool cannot access either file, stop and ask for the instructions rather than proceeding from assumptions.

@@ -26,6 +26,167 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   code_agent: { label: 'AI Code Agent', hint: 'Yêu cầu sửa code từ TMS Support và kiểm soát phê duyệt' },
 };
 
+interface PlatformAgentAlert {
+  id: string;
+  request_id: string | null;
+  title: string;
+  body: string;
+  conclusion: string | null;
+  run_url: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+function decodeVapidKey(value: string): Uint8Array {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+/** Chuông và Web Push riêng cho Super Admin; không đọc/ghi notifications của tenant. */
+function PlatformAgentBell() {
+  const [alerts, setAlerts] = useState<PlatformAgentAlert[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [pushState, setPushState] = useState<"unknown" | "on" | "off" | "unsupported">("unknown");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const rows = await rpc<PlatformAgentAlert[]>("platform_agent_alerts_list");
+      setAlerts(rows ?? []);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 20000);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      setPushState("unsupported");
+    } else {
+      void navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(async (registration) => {
+        const sub = await registration.pushManager.getSubscription();
+        setPushState(sub ? "on" : "off");
+      }).catch(() => setPushState("off"));
+    }
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  async function enablePush() {
+    setLoading(true);
+    setMessage("");
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Trình duyệt này chưa hỗ trợ thông báo đẩy.");
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Bạn chưa cấp quyền thông báo cho Super Admin.");
+      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const ready = await navigator.serviceWorker.ready;
+      const { data: keyData, error: keyError } = await supabase.functions.invoke("platform-agent-notify", { body: { action: "key" } });
+      if (keyError) throw keyError;
+      if (!keyData?.public_key) throw new Error("Máy chủ chưa cấp khóa nhận thông báo.");
+      let subscription = await ready.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await ready.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidKey(keyData.public_key) as BufferSource,
+        });
+      }
+      const { error } = await supabase.functions.invoke("platform-agent-notify", {
+        body: { action: "subscribe", subscription: subscription.toJSON(), device: navigator.userAgent.slice(0, 120) },
+      });
+      if (error) throw error;
+      setPushState("on");
+      setMessage("Đã bật thông báo đẩy cho thiết bị này.");
+      void registration;
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+      setPushState("off");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function disablePush() {
+    setLoading(true);
+    setMessage("");
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await supabase.functions.invoke("platform-agent-notify", {
+          body: { action: "unsubscribe", endpoint: subscription.endpoint },
+        });
+        await subscription.unsubscribe();
+      }
+      setPushState("off");
+      setMessage("Đã tắt thông báo đẩy trên thiết bị này.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openAlert(alert: PlatformAgentAlert) {
+    if (!alert.read_at) {
+      await rpc("platform_agent_alert_mark_read", { p_id: alert.id }).catch(() => undefined);
+      setAlerts((current) => current.map((item) => item.id === alert.id ? { ...item, read_at: new Date().toISOString() } : item));
+    }
+    window.open(alert.run_url, "_blank", "noopener,noreferrer");
+  }
+
+  const unread = alerts.filter((item) => !item.read_at).length;
+  return (
+    <div style={{ position: "relative" }}>
+      <button type="button" className="btn link" aria-label={`Cảnh báo AI: ${unread} chưa đọc`} title="Cảnh báo AI Coding Agent"
+        onClick={() => { setOpen((value) => !value); if (!open) void load(); }}>
+        <span aria-hidden="true">🔔</span>{unread > 0 ? <b style={{ marginLeft: 5, color: "var(--danger)" }}>{unread > 99 ? "99+" : unread}</b> : null}
+      </button>
+      {open ? (
+        <div role="dialog" aria-label="Cảnh báo AI Coding Agent" style={{
+          position: "absolute", right: 0, top: "calc(100% + 8px)", zIndex: 30, width: "min(92vw, 390px)",
+          maxHeight: "min(70vh, 560px)", overflowY: "auto", padding: 12, border: "1px solid var(--line)",
+          borderRadius: 12, background: "var(--surface)", boxShadow: "var(--shadow)",
+        }}>
+          <div className="item-head">
+            <b>Cảnh báo AI Coding Agent</b>
+            <button type="button" className="btn small" onClick={() => void load()}>Làm mới</button>
+          </div>
+          <div className="actions" style={{ margin: "10px 0" }}>
+            {pushState === "on"
+              ? <button type="button" className="btn small" disabled={loading} onClick={() => void disablePush()}>Tắt thông báo đẩy</button>
+              : <button type="button" className="btn small primary" disabled={loading || pushState === "unsupported"} onClick={() => void enablePush()}>
+                  {loading ? "Đang bật…" : "Bật thông báo khi đóng app"}
+                </button>}
+            {pushState === "unsupported" ? <span className="small muted">Thiết bị/trình duyệt không hỗ trợ Web Push.</span> : null}
+          </div>
+          {message ? <p className="small muted" role="status">{message}</p> : null}
+          {alerts.length === 0 ? <p className="small muted">Chưa có cảnh báo AI.</p> : (
+            <div style={{ display: "grid", gap: 8 }}>
+              {alerts.map((alert) => (
+                <button key={alert.id} type="button" onClick={() => void openAlert(alert)} style={{
+                  textAlign: "left", padding: 10, border: "1px solid var(--line)", borderRadius: 8,
+                  background: alert.read_at ? "var(--surface)" : "var(--primary-soft)", color: "var(--text)", cursor: "pointer",
+                }}>
+                  <b style={{ display: "block", fontSize: ".9rem" }}>{alert.title}</b>
+                  <span className="small">{alert.body}</span>
+                  <span className="small muted" style={{ display: "block", marginTop: 5 }}>
+                    {new Date(alert.created_at).toLocaleString("vi-VN")} · {alert.conclusion ?? "Không rõ kết quả"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SuperAdminControlCenter() {
   const [tab, setTab] = useState<Tab>('overview');
 
@@ -41,6 +202,7 @@ export function SuperAdminControlCenter() {
           <span className="muted" style={{ fontSize: '0.85rem', marginLeft: 6 }}>› Super Admin</span>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <PlatformAgentBell />
           <button className="btn link" onClick={() => void signOut()}>Đăng xuất</button>
         </div>
       </header>

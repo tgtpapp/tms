@@ -1,5 +1,5 @@
 // Edge Function: Quản lý hạ tầng cho Super Admin (provider-independent).
-// Chỉ Super Admin gọi. Credentials chỉ được ghi/đọc bằng service_role (frontend không đọc trực tiếp).
+// Chỉ Super Admin gọi. Bí mật được lưu trong Supabase Vault; bảng ứng dụng chỉ giữ Vault ID.
 // Triển khai: supabase functions deploy platform-infrastructure
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -20,13 +20,25 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
+async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string; is_platform_admin: boolean; tenant_id: string | null }> {
   const { data, error } = await userClient.rpc('my_account_context').single();
   if (error || !data) throw new Error('Phiên đăng nhập không hợp lệ');
-  const ctx = data as { user_id: string | null; is_platform_admin: boolean };
+  const ctx = data as { user_id: string | null; tenant_id: string | null; is_platform_admin: boolean };
   if (!ctx.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
-  if (!ctx.is_platform_admin) throw new Error('Chỉ Super Admin');
-  return ctx;
+  return { user_id: ctx.user_id, is_platform_admin: !!ctx.is_platform_admin, tenant_id: ctx.tenant_id ?? null };
+}
+
+function ensurePlatformAdmin(admin: { is_platform_admin: boolean }): void {
+  if (!admin.is_platform_admin) throw new Error('Chỉ Super Admin');
+}
+
+// Kiểm tra quyền truy cập Vault: Super Admin được mọi scope;
+// tenant chỉ được thao tác tenant của chính phiên đang xác thực.
+function ensureVaultAccess(admin: { is_platform_admin: boolean; tenant_id: string | null }, pTenantId: string | null | undefined): string | null {
+  if (admin.is_platform_admin) return pTenantId ?? null;
+  if (pTenantId == null) throw new Error('Phải chỉ định tenant_id');
+  if (admin.tenant_id == null || pTenantId !== admin.tenant_id) throw new Error('Không được truy cập Vault của tenant khác');
+  return pTenantId;
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -46,13 +58,14 @@ async function handle(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  await callerContext(userClient);
+  const ctx = await callerContext(userClient);
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = body.action as string | undefined;
 
   switch (action) {
     case 'list': {
+      ensurePlatformAdmin(ctx);
       // Đọc qua RPC (authenticated, RLS kiểm tra platform admin)
       const { data, error } = await userClient.rpc('infrastructure_list');
       if (error) return json(500, { error: error.message });
@@ -60,6 +73,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'create_provider': {
+      ensurePlatformAdmin(ctx);
       const categoryId = body.category_id as string | undefined;
       const name = body.name as string | undefined;
       const displayName = body.display_name as string | undefined;
@@ -80,31 +94,25 @@ async function handle(req: Request): Promise<Response> {
           display_name: displayName.trim(),
           adapter_type: adapterType.trim(),
           endpoint: endpoint ?? null,
+          config: config ?? {},
           is_active: true,
         })
         .select('id')
         .single();
       if (perr || !provider) return json(500, { error: perr?.message ?? 'Không tạo được nhà cung cấp' });
 
-      // Ghi credentials (chỉ service_role)
+      // Không ghi credential trực tiếp vào bảng ứng dụng. Mọi bí mật phải đi qua
+      // platform_provider_secret_set; RPC này lưu giá trị bằng vault.create_secret/update_secret.
       if (credentials && credentials.length > 0) {
-        const rows = credentials.map((c) => ({
-          provider_id: provider.id,
-          secret_key: c.secret_key.trim(),
-          encrypted_value: c.value.trim(), // lưu thô trong giai đoạn này; mã hóa sau khi có khóa KMS
-        }));
-        const { error: cerr } = await admin.from('provider_credentials').insert(rows);
-        if (cerr) {
-          // rollback provider
-          await admin.from('infrastructure_providers').delete().eq('id', provider.id);
-          return json(500, { error: cerr.message });
-        }
+        await admin.from('infrastructure_providers').delete().eq('id', provider.id);
+        return json(400, { error: 'Không hỗ trợ gửi credentials khi tạo provider. Hãy lưu từng khóa qua API Key Vault.' });
       }
 
       return json(200, { provider_id: provider.id });
     }
 
     case 'update_provider': {
+      ensurePlatformAdmin(ctx);
       const providerId = body.provider_id as string | undefined;
       const updates: Record<string, unknown> = {};
       if (body.display_name !== undefined) updates.display_name = body.display_name as string;
@@ -125,6 +133,7 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'delete_provider': {
+      ensurePlatformAdmin(ctx);
       const providerId = body.provider_id as string | undefined;
       if (!providerId) return json(400, { error: 'Thiếu provider_id' });
       const { error: derr } = await admin
@@ -136,22 +145,17 @@ async function handle(req: Request): Promise<Response> {
     }
 
     case 'check_health': {
+      ensurePlatformAdmin(ctx);
       const componentId = body.component_id as string | undefined;
       if (!componentId) return json(400, { error: 'Thiếu component_id' });
 
-      // Lấy thông tin component + credentials để kiểm tra kết nối
+      // Health probe hiện chỉ kiểm tra endpoint công khai; không đọc bí mật khi chưa có adapter xác thực.
       const { data: comp, error: cerr } = await admin
         .from('infrastructure_components')
         .select('id, name, component_type, endpoint, config, provider_id')
         .eq('id', componentId)
         .single();
       if (cerr || !comp) return json(404, { error: 'Không tìm thấy thành phần' });
-
-      const { data: creds, error: kcerr } = await admin
-        .from('provider_credentials')
-        .select('secret_key, encrypted_value')
-        .eq('provider_id', comp.provider_id);
-      if (kcerr) return json(500, { error: kcerr.message });
 
       const started = Date.now();
       let status: 'ok' | 'degraded' | 'down' = 'down';
@@ -189,6 +193,68 @@ async function handle(req: Request): Promise<Response> {
       if (uerr) return json(500, { error: uerr.message });
 
       return json(200, { status, latency_ms: Date.now() - started, message });
+    }
+
+    case 'set_secret': {
+      const providerId = body.provider_id as string | undefined;
+      const secretKey = body.secret_key as string | undefined;
+      const encryptedValue = body.encrypted_value as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId || !secretKey || !encryptedValue) {
+        return json(400, { error: 'Thiếu provider_id, secret_key, encrypted_value' });
+      }
+
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
+      // Gọi RPC (chạy với ngữ cảnh người dùng, SECURITY DEFINER kiểm tra quyền Vault)
+      const { error: serr } = await userClient.rpc('platform_provider_secret_set', {
+        p_provider_id: providerId,
+        p_secret_key: secretKey.trim(),
+        p_encrypted_value: encryptedValue.trim(),
+        p_tenant_id: vTenantId,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, { ok: true });
+    }
+
+    case 'get_secret_status': {
+      const providerId = body.provider_id as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId) return json(400, { error: 'Thiếu provider_id' });
+
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
+      const { data, error: serr } = await userClient.rpc('platform_provider_secret_status', {
+        p_provider_id: providerId,
+        p_tenant_id: vTenantId,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, data);
+    }
+
+    case 'revoke_secret': {
+      const providerId = body.provider_id as string | undefined;
+      const secretKey = body.secret_key as string | undefined;
+      const tenantId = body.tenant_id as string | undefined | null;
+
+      if (!providerId || !secretKey) {
+        return json(400, { error: 'Thiếu provider_id hoặc secret_key' });
+      }
+
+      const vTenantId = ensureVaultAccess(ctx, tenantId);
+
+      const { error: serr } = await userClient.rpc('platform_provider_secret_revoke', {
+        p_provider_id: providerId,
+        p_secret_key: secretKey.trim(),
+        p_tenant_id: vTenantId,
+      });
+      if (serr) return json(403, { error: serr.message });
+
+      return json(200, { ok: true });
     }
 
     default:

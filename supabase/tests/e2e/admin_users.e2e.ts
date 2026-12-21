@@ -54,6 +54,65 @@ check(!bootErr, 'Super Admin khởi tạo hệ thống', bootErr);
 const { data: initAfter } = await anon.rpc('platform_initialized');
 check(initAfter === true, 'Hệ thống đã khởi tạo');
 
+async function callPlatformAuth(email: string, password: string): Promise<{ status: number; data: any }> {
+  const res = await fetch(`${API_URL}/functions/v1/platform-auth`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ANON_KEY}`, apikey: ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'password_login', email, password }),
+  });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+
+// 1b. Password login phải kiểm quyền platform và thực thi khóa sau 5 lần sai.
+const platformAuthOptions = await fetch(`${API_URL}/functions/v1/platform-auth`, {
+  method: 'OPTIONS',
+  headers: { apikey: ANON_KEY, 'Access-Control-Request-Method': 'POST' },
+});
+check(platformAuthOptions.status === 204, 'Gateway Super Admin trả CORS preflight hợp lệ');
+
+const validPlatformLogin = await callPlatformAuth(superEmail, 'Super@123');
+check(validPlatformLogin.status === 200
+  && typeof validPlatformLogin.data?.session?.access_token === 'string'
+  && typeof validPlatformLogin.data?.session?.refresh_token === 'string',
+  'Cổng Super Admin cấp phiên hợp lệ qua gateway sau khi xác thực quyền');
+
+let resetWindowPass = true;
+for (let i = 0; i < 4; i++) {
+  const attempt = await callPlatformAuth(superEmail, 'Wrong@123');
+  if (attempt.status !== 401) resetWindowPass = false;
+}
+const successfulReset = await callPlatformAuth(superEmail, 'Super@123');
+const failureAfterReset = await callPlatformAuth(superEmail, 'Wrong@123');
+check(resetWindowPass && successfulReset.status === 200 && failureAfterReset.status === 401,
+  'Đăng nhập thành công reset chuỗi lỗi của gateway');
+
+const lockoutEmail = 'lockout.platform.e2e@gmail.com';
+const { data: lockoutUser, error: lockoutCreateError } = await admin.auth.admin.createUser({
+  email: lockoutEmail, password: 'Lockout@123', email_confirm: true,
+});
+check(!lockoutCreateError && !!lockoutUser.user, 'Tạo tài khoản Super Admin riêng để kiểm thử khóa đăng nhập', lockoutCreateError);
+if (lockoutUser.user) {
+  const { error: grantLockoutAdminError } = await admin.from('platform_admins').insert({ user_id: lockoutUser.user.id });
+  check(!grantLockoutAdminError, 'Cấp quyền Super Admin cho tài khoản kiểm thử khóa', grantLockoutAdminError);
+  let failedAttempts = true;
+  for (let i = 0; i < 5; i++) {
+    const attempt = await callPlatformAuth(lockoutEmail, 'Wrong@123');
+    if (attempt.status !== 401) failedAttempts = false;
+  }
+  check(failedAttempts, 'Năm lần đăng nhập sai được ghi nhận và trả lỗi xác thực chung');
+  const { data: lockoutState, error: lockoutStateError } = await admin.rpc('platform_check_login_lockout', {
+    p_email: lockoutEmail,
+  });
+  const lockedAttempt = await callPlatformAuth(lockoutEmail, 'Lockout@123');
+  check(lockedAttempt.status === 429, 'Đăng nhập bị chặn sau 5 lần sai trong cửa sổ 15 phút', {
+    http_status: lockedAttempt.status,
+    response: lockedAttempt.data,
+    lockout_state: lockoutState,
+    lockout_state_error: lockoutStateError?.message ?? null,
+  });
+}
+
+
 // 2. Tạo 2 nhà xe + Chủ nhà xe
 const { data: tenantA } = await sup.client.rpc('create_tenant', { p_code: 'thinh-phat', p_name: 'Nhà xe Thịnh Phát' });
 const { data: tenantB } = await sup.client.rpc('create_tenant', { p_code: 'nha-xe-b', p_name: 'Nhà xe B' });
@@ -61,7 +120,11 @@ check(typeof tenantA === 'string' && typeof tenantB === 'string', 'Super Admin t
 
 let r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantA, phone: '0901000001',
   full_name: 'Chủ Thịnh Phát', password: 'chu123' });
-check(r.status === 200, 'Super Admin tạo Chủ nhà xe A', r);
+check(r.status === 200, 'Super Admin tạo Chủ nhà xe A ở trạng thái chờ xác minh OTP', r);
+const tenantLoginAtPlatform = await callPlatformAuth(loginEmail('0901000001', 'thinh-phat', DOMAIN), 'chu123');
+check(tenantLoginAtPlatform.status === 401 && !tenantLoginAtPlatform.data?.session,
+  'Gateway Super Admin từ chối tài khoản Chủ nhà xe dù mật khẩu đúng');
+const ownerAId = r.data?.user_id as string;
 r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantB, phone: '0901000001',
   full_name: 'Chủ nhà xe B', password: 'chub123' });
 check(r.status === 200, 'Cùng số điện thoại vẫn tạo được ở nhà xe khác', r);
@@ -69,8 +132,18 @@ r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantA,
   full_name: 'Chủ thứ hai', password: 'chu2abc9' });
 check(r.status === 409, 'Nhà xe đã có Chủ: Super Admin không thêm được tài khoản', r);
 
-// 3. Chủ A đăng nhập bằng số điện thoại + mật khẩu
+// 3. Chủ A phải xác minh số điện thoại trước khi nhận quyền owner.
+// E2E không gửi SMS thật: service_role mô phỏng trạng thái phone_confirmed_at do Supabase Auth đặt sau OTP.
+const { error: confirmOwnerErr } = await admin.auth.admin.updateUserById(ownerAId, {
+  phone: '+84901000001', phone_confirm: true,
+});
+check(!confirmOwnerErr, 'Mô phỏng Auth xác nhận OTP cho Chủ A', confirmOwnerErr);
 const ownerA = await signIn(loginEmail('0901000001', 'thinh-phat', DOMAIN), 'chu123');
+const { data: pendingCtxA } = await ownerA.client.rpc('my_account_context').single();
+check((pendingCtxA as any)?.can_manage_users === false,
+  'Chủ A chưa xác minh OTP thì chưa có quyền quản lý người dùng', pendingCtxA);
+const { error: claimOwnerErr } = await ownerA.client.rpc('platform_claim_owner', { p_tenant_id: tenantA });
+check(!claimOwnerErr, 'Chủ A nhận quyền sau khi OTP được xác minh', claimOwnerErr);
 const { data: ctxA } = await ownerA.client.rpc('my_account_context').single();
 check((ctxA as any)?.tenant_code === 'thinh-phat' && (ctxA as any)?.can_manage_users === true,
   'Chủ A đăng nhập, đúng nhà xe, có quyền quản lý người dùng', ctxA);
@@ -111,7 +184,7 @@ check(!relog.error, 'Nhân viên đăng nhập bằng mật khẩu mới', relog
 // 7. Cách ly nhà xe: Chủ B không đụng được nhân viên nhà xe A
 const ownerB = await signIn(loginEmail('0901000001', 'nha-xe-b', DOMAIN), 'chub123');
 r = await callFn(ownerB.token, { action: 'reset_password', user_id: staffId, password: 'hack1234' });
-check(r.status === 404, 'Chủ B không đặt lại được mật khẩu nhân viên nhà xe A', r);
+check(r.status === 403, 'Chủ B chưa xác minh OTP nên không có quyền tác động nhân viên nhà xe A', r);
 const { data: bUsers } = await ownerB.client.from('app_users').select('id');
 check(bUsers?.length === 1, 'Chủ B chỉ thấy người dùng nhà xe B', bUsers);
 

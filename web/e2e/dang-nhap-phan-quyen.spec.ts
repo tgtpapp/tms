@@ -129,9 +129,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         'Local CI deterministic provider only'
       );
       INSERT INTO public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
-      VALUES (v_tenant, v_secret, 'gemini-2.5-flash', v_owner)
+      VALUES (v_tenant, v_secret, 'gemini-3.5-flash-lite', v_owner)
       ON CONFLICT (tenant_id) DO UPDATE
         SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
+
+      INSERT INTO public.tenant_gemini_model_policies (tenant_id, allowed_models)
+      VALUES (v_tenant, ARRAY['gemini-3.5-flash-lite'])
+      ON CONFLICT (tenant_id) DO UPDATE
+        SET allowed_models = EXCLUDED.allowed_models;
     END IF;
 
     INSERT INTO public.ai_agents

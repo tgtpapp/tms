@@ -698,13 +698,14 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                   </div>
                   <textarea
                     ref={inputRef}
-                    rows={2}
+                    rows={1}
                     value={draft}
                     maxLength={4000}
                     disabled={busy || voiceOn}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={onInputKey}
-                    placeholder={voiceOn ? 'Đang ở chế độ giọng nói — bấm ⌨ hoặc 🎙 để trở lại chat chữ' : 'Hỏi Gemini… (Enter để gửi, Shift+Enter xuống dòng)'}
+                    placeholder={voiceOn ? 'Đang ở chế độ giọng nói — bấm ⌨ hoặc 🎙 để trở lại chat chữ' : 'Hỏi Gemini…'}
+                    title="Enter để gửi · Shift+Enter xuống dòng"
                     aria-label="Nhập câu hỏi cho AI"
                   />
                   <div className="ai-compose-acts">

@@ -143,4 +143,49 @@ export async function createTenantOwner({
   });
 }
 
+/** Danh sách tài khoản Super Admin cấp nền tảng. Chỉ Super Admin xem được. */
+export interface PlatformAdminRow {
+  user_id: string;
+  email: string;
+  role: string;
+  status: string;
+  created_at: string;
+}
+
+/** Lấy danh sách tài khoản Super Admin. Chỉ Super Admin. */
+export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
+  return rpc<PlatformAdminRow[]>('platform_admins_list');
+}
+
+/** Thu hồi quyền Super Admin của một tài khoản (không tự thu hồi mình). Chỉ Super Admin. */
+export async function lockAdmin(userId: string, reason: string): Promise<void> {
+  await rpc<void>('platform_admin_lock', { p_user_id: userId, p_reason: reason });
+}
+
+/** Dòng nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin xem được. */
+export interface PlatformAuditRow {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  detail: unknown;
+  created_at: string;
+}
+
+/** Lấy nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin. */
+export async function listPlatformAuditLogs({
+  limit,
+  offset,
+}: {
+  limit: number;
+  offset: number;
+}): Promise<PlatformAuditRow[]> {
+  return rpc<PlatformAuditRow[]>('platform_audit_logs_list', {
+    p_limit: limit,
+    p_offset: offset,
+  });
+}
+
 export { errMsg };

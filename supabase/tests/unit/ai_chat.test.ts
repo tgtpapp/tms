@@ -154,7 +154,7 @@ Deno.test('Tenant fallback khi 429 chỉ thử model text do server allowlist, g
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
-      approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+      allowedGeminiModels: ['gemini-3.1-flash-lite'],
     },
     (url, init) => {
       calls.push({
@@ -200,7 +200,7 @@ Deno.test('Toàn bộ model lỗi: lưu telemetry đã thử, không lưu prompt
           ...ENV,
           tenantKeyOnly: true,
           allowModelFallback: true,
-          approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+          allowedGeminiModels: ['gemini-3.1-flash-lite'],
         },
         () => {
           calls++;
@@ -239,7 +239,7 @@ Deno.test('Tenant HTTP 400 không thử model dự phòng do yêu cầu bị t�
           ...ENV,
           tenantKeyOnly: true,
           allowModelFallback: true,
-          approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+          allowedGeminiModels: ['gemini-3.1-flash-lite'],
         },
         () => {
           calls++;
@@ -268,7 +268,7 @@ Deno.test('Tenant billing hoặc 4xx khác không retry model dự phòng', asyn
             ...ENV,
             tenantKeyOnly: true,
             allowModelFallback: true,
-            approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+            allowedGeminiModels: ['gemini-3.1-flash-lite'],
           },
           () => {
             calls++;
@@ -322,7 +322,7 @@ Deno.test('RESOURCE_EXHAUSTED vẫn được xem là quota có thể fallback d�
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
-      approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+      allowedGeminiModels: ['gemini-3.1-flash-lite'],
     },
     () => {
       calls++;
@@ -356,7 +356,7 @@ Deno.test('Tenant lỗi xác thực không được fallback sang model khác', 
           ...ENV,
           tenantKeyOnly: true,
           allowModelFallback: true,
-          approvedFreeGeminiModels: ['gemini-3.1-flash-lite'],
+          allowedGeminiModels: ['gemini-3.1-flash-lite'],
         },
         () => {
           calls++;

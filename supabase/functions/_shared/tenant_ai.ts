@@ -3,6 +3,7 @@ import { ReaderError } from './doc_reader.ts';
 export interface TenantGeminiSecret {
   apiKey: string;
   model: string;
+  allowedModels: string[];
 }
 
 type SecretRpcResult = { data: unknown; error?: unknown };
@@ -74,7 +75,7 @@ export async function resolveTenantGeminiSecret(
   }
 
   const row = (Array.isArray(result.data) ? result.data[0] : result.data) as
-    | { api_key?: unknown; model?: unknown }
+    | { api_key?: unknown; model?: unknown; allowed_models?: unknown }
     | null
     | undefined;
   if (!row) return null;
@@ -87,7 +88,10 @@ export async function resolveTenantGeminiSecret(
     );
   }
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : 'gemini-3.5-flash-lite';
-  return { apiKey, model };
+  const allowedModels = Array.isArray(row.allowed_models)
+    ? row.allowed_models.filter((m): m is string => typeof m === 'string' && m.length > 0)
+    : [];
+  return { apiKey, model, allowedModels };
 }
 
 /** Status visibility: ai.use may be scoped; settings.edit must be tenant-wide. */

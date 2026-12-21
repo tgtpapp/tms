@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAudioRate, resamplePcm16, DEFAULT_PLAY_RATE } from '../../src/lib/liveAudio.ts';
 import { pickViVoice } from '../../src/lib/voice.ts';
-import { buildLiveSetup, normalizeLiveVoice, LIVE_VOICE_DEFAULT } from '../../../supabase/functions/_shared/ai_live.ts';
+import { buildLiveSetup, buildLiveSpeechConfig, liveSetupProblems, normalizeLiveVoice, LIVE_VOICE_DEFAULT } from '../../../supabase/functions/_shared/ai_live.ts';
 
 // ---------- (1) Tỷ lệ lấy mẫu của đường phát ----------
 
@@ -66,6 +66,108 @@ test('buildLiveSetup: giọng khóa đúng MỘT trường oneof (prebuiltVoiceC
   assert.deepEqual(gc.speechConfig.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Aoede' } },
     'VoiceConfig là oneof: đặt cả voice cạnh prebuiltVoiceConfig làm auth_tokens từ chối');
   assert.equal('voice' in gc.speechConfig.voiceConfig, false);
+});
+
+// ---------- (2b) Chốt chặn cấu trúc: oneof voice_config chỉ một trường, một chuẩn đặt tên ----------
+
+const TOOL_WITH_SNAKE_ARGS = {
+  name: 'search_trips',
+  description: 'Tìm chuyến theo ngày / tuyến',
+  parameters: {
+    type: 'object' as const,
+    properties: { route_name: { type: 'string', description: 'Tên tuyến' }, date: { type: 'string', description: 'Ngày' } },
+    required: ['route_name'],
+  },
+};
+
+test('buildLiveSpeechConfig: VoiceConfig có đúng MỘT trường oneof, giọng rác về mặc định', () => {
+  const sc = buildLiveSpeechConfig('Kore');
+  assert.deepEqual(Object.keys(sc.voiceConfig), ['prebuiltVoiceConfig']);
+  assert.deepEqual(sc.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Kore' } });
+  assert.deepEqual(buildLiveSpeechConfig('giọng lạ').voiceConfig, { prebuiltVoiceConfig: { voiceName: LIVE_VOICE_DEFAULT } });
+  assert.deepEqual(buildLiveSpeechConfig(null).voiceConfig, { prebuiltVoiceConfig: { voiceName: LIVE_VOICE_DEFAULT } });
+});
+
+test('buildLiveSetup: không lỗi cấu trúc; tên tham số snake_case trong properties không bị coi là trường API', () => {
+  const setup = buildLiveSetup({
+    model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [TOOL_WITH_SNAKE_ARGS],
+  });
+  assert.deepEqual(liveSetupProblems(setup), [], 'payload gửi auth_tokens phải sạch: oneof một trường, toàn camelCase');
+});
+
+test('buildLiveSetup: đúng tập khóa camelCase của BidiGenerateContentSetup (không tự thêm/đổi tên)', () => {
+  const setup = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [TOOL_WITH_SNAKE_ARGS] });
+  // Khóa cấp 1 theo tài liệu Live API: model, systemInstruction, tools, generationConfig,
+  // realtimeInputConfig, inputAudioTranscription, outputAudioTranscription, contextWindowCompression.
+  assert.deepEqual(Object.keys(setup).sort(), [
+    'contextWindowCompression', 'generationConfig', 'inputAudioTranscription',
+    'model', 'outputAudioTranscription', 'realtimeInputConfig', 'systemInstruction', 'tools',
+  ]);
+  assert.equal(setup.model, 'models/gemini-3.8-live');
+  const gc = setup.generationConfig as Record<string, unknown>;
+  assert.deepEqual(Object.keys(gc).sort(), ['responseModalities', 'speechConfig']);
+  const ric = setup.realtimeInputConfig as Record<string, unknown>;
+  assert.deepEqual(Object.keys(ric).sort(), ['activityHandling', 'automaticActivityDetection', 'turnCoverage'],
+    'activityHandling/turnCoverage nằm ở cấp realtimeInputConfig, không nằm trong automaticActivityDetection');
+  assert.deepEqual(Object.keys(ric.automaticActivityDetection as object).sort(), [
+    'disabled', 'endOfSpeechSensitivity', 'prefixPaddingMs', 'silenceDurationMs', 'startOfSpeechSensitivity',
+  ]);
+  // Trường oneof khác của voice_config cũng phải bị chặn nếu ai đó thêm vào.
+  const withReplicated = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: { speechConfig: { voiceConfig: Record<string, unknown> } };
+  };
+  withReplicated.generationConfig.speechConfig.voiceConfig.replicatedVoiceConfig = { voiceSampleAudio: 'AAA' };
+  assert.ok(liveSetupProblems(withReplicated).some((p) => p.includes('oneof')),
+    'replicatedVoiceConfig là một nhánh khác của cùng oneof → phải bị bắt');
+});
+
+test('liveSetupProblems: bắt đúng lỗi "Cannot set voice" và lỗi trộn snake_case', () => {
+  // (a) đúng lỗi production: thêm `voice` cạnh prebuiltVoiceConfig
+  const withVoice = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: { speechConfig: { voiceConfig: Record<string, unknown> } };
+  };
+  withVoice.generationConfig.speechConfig.voiceConfig.voice = 'Aoede';
+  assert.ok(liveSetupProblems(withVoice).some((p) => p.includes('oneof')),
+    'phải phát hiện voice_config đặt hai trường oneof');
+
+  // (b) trùng lặp giữa camelCase và snake_case của cùng một object
+  const mixed = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: Record<string, unknown>;
+  };
+  mixed.generationConfig.speech_config = mixed.generationConfig.speechConfig;
+  assert.ok(liveSetupProblems(mixed).some((p) => p.includes('snake_case')),
+    'phải phát hiện khóa snake_case lẫn trong payload REST');
+
+  // (c) chỉ snake_case cũng không được: payload thống nhất một chuẩn
+  const snakeOnly = buildLiveSetup({ model: 'gemini-3.8-live', voice: 'Aoede', systemInstruction: 'x', tools: [] }) as {
+    generationConfig: Record<string, unknown>;
+  };
+  snakeOnly.generationConfig.speechConfig = { voiceConfig: { prebuilt_voice_config: { voice_name: 'Aoede' } } };
+  assert.ok(liveSetupProblems(snakeOnly).length > 0);
+});
+
+test('nguồn: đúng bộ ba wire của ephemeral token (v1beta/auth_tokens + bidiGenerateContentSetup + Constrained)', async () => {
+  const fs = await import('node:fs');
+  const token = fs.readFileSync('../supabase/functions/gemini-live-token/index.ts', 'utf8');
+  assert.ok(token.includes('/v1beta/auth_tokens'), 'ephemeral token chỉ dùng được ở v1beta');
+  assert.ok(token.includes('bidiGenerateContentSetup: setup'),
+    'REST nhận đúng trường bidiGenerateContentSetup (liveConnectConstraints chỉ là tên tùy chọn của SDK)');
+  assert.equal(token.includes('liveConnectConstraints'), false,
+    'gửi liveConnectConstraints lên REST sẽ bị 400 — không phải tên trường của API');
+  assert.ok(token.includes('liveSetupProblems(setup)'), 'phải soi cấu trúc setup trước khi gửi Google');
+  const hook = fs.readFileSync('../web/src/hooks/useGeminiLive.ts', 'utf8');
+  assert.ok(hook.includes('BidiGenerateContentConstrained'), 'token chỉ dùng được với endpoint …Constrained');
+  assert.ok(hook.includes('?access_token='), 'token truyền qua access_token khi mở WebSocket');
+  assert.ok(hook.includes("binaryType = 'arraybuffer'"), 'Gemini gửi khung nhị phân — phải đọc dạng ArrayBuffer');
+});
+
+test('nguồn ai_live.ts: voiceConfig chỉ được dựng ở đúng một chỗ', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('../supabase/functions/_shared/ai_live.ts', 'utf8');
+  assert.equal((src.match(/return \{ voiceConfig: \{ prebuiltVoiceConfig:/g) ?? []).length, 1,
+    'chỉ buildLiveSpeechConfig được dựng voiceConfig — thêm chỗ thứ hai là nguy cơ tái diễn lỗi oneof');
+  assert.equal((src.match(/speechConfig\s*:/g) ?? []).length, 1, 'speechConfig chỉ được gán trong buildLiveSetup');
+  assert.ok(src.includes('speechConfig: buildLiveSpeechConfig(input.voice)'));
 });
 
 test('normalizeLiveVoice: giá trị rác không được lọt vào speechConfig', () => {

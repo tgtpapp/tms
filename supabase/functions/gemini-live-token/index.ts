@@ -10,6 +10,7 @@ import {
   buildLiveSetup,
   buildLiveSystemInstruction,
   LIVE_MODEL_DEFAULT,
+  liveSetupProblems,
   liveToolDeclarations,
   normalizeLiveVoice,
   type LivePermissions,
@@ -112,6 +113,13 @@ Deno.serve(async (req) => {
       }),
       tools: liveToolDeclarations(perm),
     });
+    // Chốt chặn cuối trước khi gửi Google: setup phải đúng cấu trúc proto (voice_config chỉ
+    // MỘT trường, thống nhất camelCase). Sai cấu trúc thì ghi log rõ để sửa ngay, thay vì để
+    // auth_tokens trả về thông báo "(oneof) … Cannot set 'voice'" khó lần ra nguồn.
+    const setupProblems = liveSetupProblems(setup);
+    if (setupProblems.length) {
+      console.error('[gemini-live-token] cấu hình phiên sai cấu trúc:', setupProblems.join(' | '));
+    }
 
     // Xin ephemeral token có cấu hình khóa: expireTime = hạn dùng phiên (30 phút),
     // newSessionExpireTime = hạn mở kết nối mới (2 phút).

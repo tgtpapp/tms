@@ -62,7 +62,7 @@ def write_github_step_summary(summary_path: str | Path | None = None) -> None:
     if not MODEL_ATTEMPTS:
         lines.append("| — | — | Chưa ghi nhận lần chạy model | — | — |")
     with open(target, "a", encoding="utf-8") as summary:
-        summary.write("\\n".join(lines) + "\\n")
+        summary.write("\n".join(lines) + "\n")
 
 FORBIDDEN_PARTS = {".git", ".env", ".env.local", ".env.production", "secrets", "credentials"}
 FORBIDDEN_EXACT = {

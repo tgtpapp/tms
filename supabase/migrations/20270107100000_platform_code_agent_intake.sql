@@ -73,9 +73,9 @@ as $$
           '(?i)bearer[[:space:]]+[A-Za-z0-9._~+/-]+=*',
           'Bearer [REDACTED]', 'g'),
         '(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|passwd|secret|service[_-]?role|private[_-]?key)[[:space:]]*[:=][[:space:]]*("[^"]*"|''[^'']*''|[^[:space:],;&}]+)',
-        E'\\1=[REDACTED]', 'g'),
+        '[REDACTED]', 'g'),
       'AIza[0-9A-Za-z_-]{20,}', '[REDACTED_GOOGLE_KEY]', 'g'),
-    'gh[pousr]_[A-Za-z0-9]{20,}', '[REDACTED_GITHUB_TOKEN]', 'g')
+    '(gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16})', '[REDACTED_TOKEN]', 'g')
 $$;
 revoke execute on function app.support_code_agent_redact(text) from public, anon, authenticated;
 

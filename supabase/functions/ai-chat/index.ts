@@ -1,6 +1,6 @@
 // Edge Function: proxy "Hỏi AI" an toàn cho giao diện TMS (trình duyệt & PWA).
 // - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
-// - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
+// - Gemini là model chính; OpenRouter chỉ được gọi khi Gemini lỗi và Super Admin bật cho tenant. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
 //   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
 // - Chỉ dùng Gemini API Key riêng của đúng nhà xe, đọc từ Supabase Vault qua RPC service_role; KHÔNG gửi khóa về client.
 // - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.

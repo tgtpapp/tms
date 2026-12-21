@@ -10,6 +10,7 @@ const PAGE = 50;
 
 const ACTION_LABEL: Record<string, string> = {
   insert: 'Thêm',
+  create: 'Tạo',
   update: 'Sửa',
   delete: 'Xóa',
 };

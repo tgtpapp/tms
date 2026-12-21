@@ -100,8 +100,16 @@ if (lockoutUser.user) {
     if (attempt.status !== 401) failedAttempts = false;
   }
   check(failedAttempts, 'Năm lần đăng nhập sai được ghi nhận và trả lỗi xác thực chung');
+  const { data: lockoutState, error: lockoutStateError } = await admin.rpc('platform_check_login_lockout', {
+    p_email: lockoutEmail,
+  });
   const lockedAttempt = await callPlatformAuth(lockoutEmail, 'Lockout@123');
-  check(lockedAttempt.status === 429, 'Đăng nhập bị chặn sau 5 lần sai trong cửa sổ 15 phút');
+  check(lockedAttempt.status === 429, 'Đăng nhập bị chặn sau 5 lần sai trong cửa sổ 15 phút', {
+    http_status: lockedAttempt.status,
+    response: lockedAttempt.data,
+    lockout_state: lockoutState,
+    lockout_state_error: lockoutStateError?.message ?? null,
+  });
 }
 
 

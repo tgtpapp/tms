@@ -91,7 +91,10 @@ async function createMember(admin: SupabaseClient, tenantId: string, tenantCode:
     p_role_code: roleCode,
   });
   if (regErr) {
-    await admin.auth.admin.deleteUser(userId);
+    const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+    if (rollbackError) {
+      throw new HttpError(500, `Không đăng ký được người dùng và không thể dọn tài khoản đăng nhập vừa tạo: ${rollbackError.message}`);
+    }
     if (regErr.code === '23505') throw new HttpError(409, 'Số điện thoại đã có trong nhà xe');
     throw new HttpError(400, `Không đăng ký được người dùng: ${regErr.message}`);
   }
@@ -159,8 +162,11 @@ async function handle(req: Request): Promise<Response> {
       if (!tenant.phone) {
         const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
         if (phoneErr) {
-          await admin.auth.admin.deleteUser(userId);
-          throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) {
+            throw new HttpError(500, `Không lưu được số liên hệ nhà xe và không thể dọn tài khoản vừa tạo: ${phoneErr.message}; ${rollbackError.message}`);
+          }
+          throw new HttpError(500, `Không lưu được số liên hệ nhà xe; tài khoản vừa tạo đã được dọn: ${phoneErr.message}`);
         }
       }
       return json(200, { user_id: userId, owner_pending_verification: true });

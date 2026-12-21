@@ -112,7 +112,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Local CI mô phỏng trạng thái sau khi Supabase Auth xác minh SMS thành công.
   // Không tạo owner giả hoặc cấp quyền trực tiếp: vẫn gọi RPC platform_claim_owner
   // dưới JWT của đúng người dùng; production chỉ đạt trạng thái này qua OTP thật.
-  const ownerClaimFixtureSql = String.raw\`BEGIN;
+  const ownerClaimFixtureSql = String.raw`BEGIN;
   UPDATE auth.users au
      SET phone = '+84901000001', phone_confirmed_at = now()
     FROM public.app_users u
@@ -127,7 +127,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   SELECT public.platform_claim_owner(
     (SELECT tenant_id FROM public.app_users WHERE phone = '0901000001')
   );
-  COMMIT;\`;
+  COMMIT;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimFixtureSql], { stdio: 'pipe' });
   const collaborationFixtureSql = String.raw`DO $fixture$
   DECLARE

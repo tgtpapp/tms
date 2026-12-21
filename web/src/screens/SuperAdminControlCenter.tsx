@@ -8,10 +8,19 @@ import { supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
-import { SuperAdminMigration } from './SuperAdminMigration';
 import { SuperAdminAiModels } from './SuperAdminAiModels';
+import { SuperAdminMigration } from './SuperAdminMigration';
+import { SuperAdminAccounts } from './SuperAdminAccounts';
+import { SuperAdminAudit } from './SuperAdminAudit';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration';
+type Tab =
+  | 'overview'
+  | 'tenants'
+  | 'infrastructure'
+  | 'ai_models'
+  | 'migration'
+  | 'accounts'
+  | 'audit';
 
 const TABS: Record<Tab, { label: string; hint: string }> = {
   overview: { label: 'Tổng quan nền tảng', hint: 'Số nhà xe, sức khỏe hệ thống, dịch vụ' },
@@ -19,6 +28,8 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   infrastructure: { label: 'Quản lý hạ tầng', hint: 'Frontend, backend, database, storage, auth, AI' },
   ai_models: { label: 'Provider & Model AI', hint: 'Danh mục model, năng lực, nguồn xác minh miễn phí và thứ tự dự phòng' },
   migration: { label: 'Trung tâm di dời server', hint: 'Chuyển nhà giữa các nhà cung cấp hạ tầng' },
+  accounts: { label: 'Tài khoản Super Admin', hint: 'Danh sách tài khoản quản trị nền tảng' },
+  audit: { label: 'Nhật ký kiểm toán', hint: 'Ai làm gì, lúc nào, đối tượng, kết quả, lý do' },
 };
 
 export function SuperAdminControlCenter() {
@@ -58,7 +69,7 @@ export function SuperAdminControlCenter() {
           })}
           <div className="super-admin-divider"></div>
           <div className="super-admin-caption">
-            Cấp nền.platform · {config.appEnv}
+            Cấp nền platform · {config.appEnv}
           </div>
         </nav>
         <main className="super-admin-content">
@@ -67,6 +78,8 @@ export function SuperAdminControlCenter() {
           {tab === 'infrastructure' && <SuperAdminInfrastructure />}
           {tab === 'ai_models' && <SuperAdminAiModels />}
           {tab === 'migration' && <SuperAdminMigration />}
+          {tab === 'accounts' && <SuperAdminAccounts />}
+          {tab === 'audit' && <SuperAdminAudit />}
         </main>
       </div>
     </div>

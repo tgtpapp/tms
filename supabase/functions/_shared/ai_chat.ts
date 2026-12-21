@@ -538,11 +538,8 @@ export async function runAiChat(
             env.allowModelFallback === true &&
             upstreamStatus !== null && nonRetryableTenantStatus
           ) {
-            if (providerIndex < providers.length - 1) {
-              // Không thử model Gemini khác với lỗi 4xx, nhưng vẫn cho phép
-              // OpenRouter làm provider dự phòng nếu tenant đã được bật.
-              break candidateLoop;
-            }
+            // Lỗi xác thực, request sai hoặc billing không tự chuyển provider:
+            // cần sửa cấu hình Gemini, tránh âm thầm phát sinh lượt gọi ngoài dự kiến.
             const status = upstreamStatus;
             throw new AiProviderExecutionError(
               status,

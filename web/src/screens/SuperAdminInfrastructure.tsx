@@ -33,6 +33,8 @@ export function SuperAdminInfrastructure() {
     name: '',
     display_name: '',
     adapter_type: '',
+    component_name: '',
+    component_type: '',
     endpoint: '',
     config: '{}',
     reason: '',
@@ -69,6 +71,8 @@ export function SuperAdminInfrastructure() {
         name: addForm.name.trim(),
         display_name: addForm.display_name.trim(),
         adapter_type: addForm.adapter_type.trim(),
+        component_name: addForm.component_name.trim(),
+        component_type: addForm.component_type.trim(),
         endpoint: addForm.endpoint.trim() || null,
         config: addForm.config ? JSON.parse(addForm.config) : {},
         credentials: [],
@@ -86,7 +90,7 @@ export function SuperAdminInfrastructure() {
         },
       });
       toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}', reason: '' });
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -208,6 +212,14 @@ export function SuperAdminInfrastructure() {
           <label>
             Loại adapter
             <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3…" required />
+          </label>
+          <label>
+            Tên thành phần cần giám sát
+            <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: Production API / Database" required />
+          </label>
+          <label>
+            Loại thành phần (code)
+            <input value={addForm.component_type} onChange={setField('component_type')} pattern="[a-z0-9_]{2,60}" placeholder="api, database, hosting, storage…" required />
           </label>
           <label>
             Endpoint mặc định

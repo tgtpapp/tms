@@ -315,8 +315,10 @@ async function handle(req: Request): Promise<Response> {
       const jobId = body.job_id as string;
       const tenantRef = typeof body.tenant_id === 'string' ? body.tenant_id.trim() : '';
       if (!jobId || !tenantRef) return json(400, { error: 'Thiếu job_id hoặc mã nhà xe' });
-      const { data: tenant, error: tenantError } = await admin.from('tenants')
-        .select('id, code').or('id.eq.' + tenantRef + ',code.eq.' + tenantRef).maybeSingle();
+      const tenantQuery = admin.from('tenants').select('id, code');
+      const { data: tenant, error: tenantError } = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantRef)
+        ? await tenantQuery.eq('id', tenantRef).maybeSingle()
+        : await tenantQuery.eq('code', tenantRef).maybeSingle();
       if (tenantError || !tenant) return json(404, { error: 'Không tìm thấy nhà xe theo ID hoặc mã đã nhập' });
       const { error: insertError } = await admin.schema('app').from('migration_job_tenants')
         .insert({ job_id: jobId, tenant_id: tenant.id });

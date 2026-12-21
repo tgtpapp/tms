@@ -335,6 +335,9 @@ select ok(
 );
 
 -- ---------------------------------------------------------------------
+reset role;
+set local role postgres;
+
 -- 15b. Provider credentials không còn plaintext trong schema ứng dụng; giá trị ở Vault
 -- ---------------------------------------------------------------------
 select ok(

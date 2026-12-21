@@ -71,6 +71,15 @@ select lives_ok(
 );
 reset role;
 select is((select status from public.platform_code_requests limit 1), 'approved', 'Trạng thái duyệt được lưu');
+select ok(
+  exists (
+    select 1 from public.platform_audit_logs_list(200, 0)
+    where entity = 'platform_code_request'
+      and entity_id = (select id::text from code_req)
+      and action = 'approve'
+  ),
+  'Quyết định duyệt được ghi vào nhật ký nền tảng'
+);
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';

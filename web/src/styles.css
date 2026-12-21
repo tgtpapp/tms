@@ -3057,7 +3057,10 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-foot { border-color
 
 /* 4. Hộp thoại: nền dịu, kính mờ */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { background: rgba(0, 0, 0, 0.45); }
-html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay,
+/* Khung xem / in giấy tờ (.lenh-overlay): nền ĐẶC không trong suốt — pha trong suốt 16% trước đây khiến
+   app phía sau lọt quanh tờ giấy (viền 2 bên + đáy nhìn như "mất viền" ở hộp phiếu PSX); giữ sắc tím dịu
+   của theme bằng màu đặc pha tương đương trên nền sáng. crop-overlay giữ trong suốt: khi cắt ảnh cần thấy nền. */
+html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay { background: #e4dff2; }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .crop-overlay { background: rgba(76, 29, 149, .16); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-bar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big-wrap { background: rgba(237, 233, 254, .85); }

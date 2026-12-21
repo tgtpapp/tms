@@ -1,0 +1,32 @@
+name: TMS Super Admin - Agent completion alerts
+on:
+  workflow_run:
+    workflows: ["TMS AI Coding Agent (Arena + OpenRouter fallback)"]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  notify-platform-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send platform alert (including failure, cancellation and timeout)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          WEBHOOK_SECRET: ${{ secrets.PLATFORM_AGENT_WEBHOOK_SECRET }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL" || { echo "::error::Thiếu GitHub secret SUPABASE_URL"; exit 1; }
+          test -n "$WEBHOOK_SECRET" || { echo "::error::Thiếu GitHub secret PLATFORM_AGENT_WEBHOOK_SECRET"; exit 1; }
+          REQUEST_ID="$(printf '%s' "$RUN_TITLE" | grep -Eio '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' | head -n1 || true)"
+          jq -n --arg rid "$REQUEST_ID" --arg run "$RUN_ID" --arg title "$RUN_TITLE" --arg conclusion "$CONCLUSION" --arg url "$RUN_URL" --arg updated "$UPDATED_AT" \
+            '{action:"notify",request_id:(if $rid=="" then null else $rid end),run_id:($run|tonumber),task:$title,conclusion:$conclusion,run_url:$url,updated_at:$updated}' > payload.json
+          curl --fail-with-body --silent --show-error -X POST "$SUPABASE_URL/functions/v1/platform-agent-notify" \
+            -H "Content-Type: application/json" -H "x-platform-agent-secret: $WEBHOOK_SECRET" \
+            --data-binary @payload.json

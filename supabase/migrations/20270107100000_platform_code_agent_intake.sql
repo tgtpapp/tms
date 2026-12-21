@@ -65,7 +65,7 @@ grant all on public.platform_code_requests to service_role;
 create or replace function app.support_code_agent_redact(p_text text)
 returns text
 language sql immutable set search_path = ''
-as $
+as $$
   select regexp_replace(
     regexp_replace(
       regexp_replace(
@@ -76,13 +76,13 @@ as $
         E'\\1=[REDACTED]', 'g'),
       'AIza[0-9A-Za-z_-]{20,}', '[REDACTED_GOOGLE_KEY]', 'g'),
     'gh[pousr]_[A-Za-z0-9]{20,}', '[REDACTED_GITHUB_TOKEN]', 'g')
-$;
+$$;
 revoke execute on function app.support_code_agent_redact(text) from public, anon, authenticated;
 
 create or replace function app.support_code_agent_clean_context(p jsonb)
 returns jsonb
 language sql immutable set search_path = ''
-as $
+as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'screen', app.support_code_agent_redact(left(p ->> 'screen', 80)),
     'path', app.support_code_agent_redact(left(p ->> 'path', 200)),
@@ -103,7 +103,7 @@ as $
       order by i desc limit 10
     ) s)
   ))
-$;
+$$;
 revoke execute on function app.support_code_agent_clean_context(jsonb) from public, anon, authenticated;
 
 -- Tenant caller: must have the explicit support.code_request permission.

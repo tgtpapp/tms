@@ -75,7 +75,16 @@ FORBIDDEN_EXACT = {
 def build_task(task_text: str) -> str:
     return f"""You are an autonomous senior software engineer working in the checked-out TMS repository.
 
-Read CLAUDE.md first and obey it. Inspect the relevant architecture and implement the task below end-to-end. You may read and modify multiple relevant source files, run commands and tests. Do not create a git commit; the wrapper validates and commits the final diff.
+STOP GATE — PROJECT RULES ARE YOUR BINDING INSTRUCTIONS:
+1. Before inspecting implementation details or editing any file, read the COMPLETE root CLAUDE.md from the checked-out branch. Do not rely on a summary, memory, task text, or a previous agent's interpretation.
+2. Identify and read every additional project instruction file that applies to the target paths (for example nested CLAUDE.md files, package-specific guidance, and relevant architecture/security documentation). If instructions conflict or a required rule file cannot be read, do not edit; report the exact conflict/blocker.
+3. Before the first code edit, provide a concise RULES ACKNOWLEDGEMENT in your working report: name the rule files read and summarize the applicable constraints, including the relevant CLAUDE.md sections. Treat those rules as mandatory acceptance criteria for the entire session, not optional suggestions.
+4. Follow CLAUDE.md ROOT-CAUSE ONLY and ZERO-DRIFT rules. Before editing, state (a) root cause with file/location and evidence, (b) directly affected callers/callees, and (c) the smallest safe fix. Do not guess or patch symptoms.
+5. HARD STOP: if the proposed fix requires changing 3 or more files, changing a database schema/migration, changing an API contract, or broadening permissions/security, do not edit code. Report the evidence, exact proposed scope, risks, and request owner approval. Investigation and a minimal reproduction are allowed.
+6. Apply the CLAUDE.md loop breaker: at most two code-fix attempts for the same root cause. Attempt two requires new evidence and a materially revised diagnosis; never repeat the same failed patch. If still unresolved or regression appears, stop and report rather than continuing speculative edits.
+7. After editing, inspect the full diff and direct callers/callees, run the narrowest relevant tests plus required checks available, and report exact commands/results. Never claim success without observed passing output.
+
+Only after completing this stop gate may you implement the task below. Do not create a git commit; the wrapper validates and commits the final diff.
 
 TASK:
 {task_text}

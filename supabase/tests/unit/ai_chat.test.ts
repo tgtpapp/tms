@@ -146,7 +146,7 @@ Deno.test('Capability guard chặn model ảnh/âm thanh dù registry gắn nh�
   assertEquals(isGeminiTextModel('openai-gpt-mini'), false);
 });
 
-Deno.test('Tenant fallback khi 429 chỉ thử model text do server allowlist, giữ nguyên khóa tenant và trả model thực tế', async () => {
+Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant cấu hình; giữ nguyên khóa riêng', async () => {
   const calls: Array<{ url: string; key: string }> = [];
   const result = await runAiChat(
     { model: 'gemini', message: 'phân tích' },
@@ -154,14 +154,14 @@ Deno.test('Tenant fallback khi 429 chỉ thử model text do server allowlist, g
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
-      allowedGeminiModels: ['gemini-3.1-flash-lite'],
+      allowedGeminiModels: ['gemini-3.1-flash-lite', 'gemini-2.0-flash-lite'],
     },
     (url, init) => {
       calls.push({
         url,
         key: new Headers(init.headers).get('x-goog-api-key') ?? '',
       });
-      if (calls.length === 1) {
+      if (calls.length <= 2) {
         return Promise.resolve(
           new Response('{"error":{"message":"quota"}}', { status: 429 }),
         );
@@ -176,14 +176,16 @@ Deno.test('Tenant fallback khi 429 chỉ thử model text do server allowlist, g
       );
     },
   );
-  assertEquals(calls.length, 2);
-  assertStringIncludes(calls[0].url, '/models/gemini-3.5-flash-lite:');
-  assertStringIncludes(calls[1].url, '/models/gemini-3.1-flash-lite:');
+  assertEquals(calls.length, 3);
+  assertStringIncludes(calls[0].url, '/models/gemini-3.1-flash-lite:');
+  assertStringIncludes(calls[1].url, '/models/gemini-2.0-flash-lite:');
+  assertStringIncludes(calls[2].url, '/models/gemini-3.5-flash-lite:');
   assertEquals(calls.map((call) => call.key), [
     'AIzaFakeKey1234567890',
     'AIzaFakeKey1234567890',
+    'AIzaFakeKey1234567890',
   ]);
-  assertEquals(result.model, 'gemini-3.1-flash-lite');
+  assertEquals(result.model, 'gemini-3.5-flash-lite');
   assertEquals(result.provider, 'gemini');
   assertEquals(result.configuredModel, 'gemini-3.5-flash-lite');
   assertEquals(result.fallbackAttempts, 1);
@@ -217,8 +219,8 @@ Deno.test('Toàn bộ model lỗi: lưu telemetry đã thử, không lưu prompt
   assertEquals(error.telemetry.provider, 'gemini');
   assertEquals(error.telemetry.configuredModel, 'gemini-3.5-flash-lite');
   assertEquals(error.telemetry.attemptedModels, [
-    'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
+    'gemini-3.5-flash-lite',
   ]);
   assertEquals(error.telemetry.fallbackAttempts, 1);
   assertEquals(
@@ -342,7 +344,7 @@ Deno.test('RESOURCE_EXHAUSTED vẫn được xem là quota có thể fallback d�
     },
   );
   assertEquals(calls, 2);
-  assertEquals(result.model, 'gemini-3.1-flash-lite');
+  assertEquals(result.model, 'gemini-3.5-flash-lite');
   assertEquals(result.fallbackAttempts, 1);
 });
 

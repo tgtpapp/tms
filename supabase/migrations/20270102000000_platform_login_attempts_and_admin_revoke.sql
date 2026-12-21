@@ -15,9 +15,7 @@ alter table public.platform_login_attempts enable row level security;
 create index platform_login_attempts_email_time_idx
   on public.platform_login_attempts (email, created_at desc);
 
--- Chỉ Super Admin xem danh sách lần thử đăng nhập (giám sát brute-force)
-create policy login_attempts_select on public.platform_login_attempts for select to authenticated
-  using (app.is_platform_admin());
+-- Bảng này chỉ dành cho backend; không mở quyền đọc trực tiếp cho trình duyệt.
 
 -- service_role ghi nhận (gọi từ Edge Function / RPC sau xác thực)
 revoke all on public.platform_login_attempts from public, anon, authenticated;
@@ -79,9 +77,12 @@ begin
   end if;
 
   -- Trạng thái hợp lệ
-  if p_status not in ('success', 'failure') then
+  if p_status is null or p_status not in ('success', 'failure') then
     raise exception 'Trạng thái đăng nhập không hợp lệ' using errcode = '22023';
   end if;
+
+  -- Khóa theo email để phép đếm + ghi không vượt giới hạn khi nhiều request đồng thời.
+  perform pg_advisory_xact_lock(hashtext(v_email));
 
   -- Giới hạn tần suất: tối đa 10 bản ghi/email/phút (chống spam / ghi log giả)
   select count(*) into v_count
@@ -116,6 +117,9 @@ begin
 
   if not exists (select 1 from public.platform_admins where user_id = p_target_user_id) then
     raise exception 'Tài khoản không phải Super Admin' using errcode = 'P0002';
+  end if;
+  if nullif(trim(p_reason), '') is null then
+    raise exception 'Bắt buộc nhập lý do thu hồi quyền Super Admin' using errcode = '22023';
   end if;
 
   delete from public.platform_admins where user_id = p_target_user_id;

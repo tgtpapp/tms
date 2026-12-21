@@ -11,6 +11,8 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store, private',
+  'Pragma': 'no-cache',
 };
 
 function json(status: number, body: unknown): Response {

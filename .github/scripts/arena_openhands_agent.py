@@ -308,7 +308,8 @@ def main() -> int:
     if not branch.startswith("ai/openhands-issue-"):
         raise RuntimeError("Tên nhánh agent không hợp lệ.")
     # Reuse the stable repair branch when a prior model/run already pushed work.
-    git("fetch", "origin", branch)
+    subprocess.run(["git", "fetch", "origin", branch], check=False,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     remote_branch = subprocess.run(
         ["git", "rev-parse", "--verify", f"refs/remotes/origin/{branch}"],
         check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

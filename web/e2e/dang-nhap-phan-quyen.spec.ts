@@ -171,6 +171,41 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   $fixture$;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
 
+  // Super Admin tạo Chủ nhà xe ở trạng thái chờ OTP. E2E này không kiểm thử SMS,
+  // nên fixture local mô phỏng trạng thái sau khi OTP đã được xác minh và chủ đã claim.
+  // Không thay đổi luồng xác minh hoặc cấp quyền trong ứng dụng/Production.
+  const ownerClaimSql = String.raw\`begin;
+  update auth.users au
+  set phone = u.phone, phone_confirmed_at = coalesce(au.phone_confirmed_at, now())
+  from public.app_users u
+  where u.id = au.id and u.phone in ('0901000001', '0903000003');
+
+  select set_config('request.jwt.claim.sub',
+    (select id::text from public.app_users where phone = '0901000001'), true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', (select id::text from public.app_users where phone = '0901000001'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_claim_owner((select tenant_id from public.app_users where phone = '0901000001'));
+  reset role;
+
+  select set_config('request.jwt.claim.sub',
+    (select id::text from public.app_users where phone = '0903000003'), true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', (select id::text from public.app_users where phone = '0903000003'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_claim_owner((select tenant_id from public.app_users where phone = '0903000003'));
+  do $verify$
+  begin
+    if not public.my_is_admin() then
+      raise exception 'Fixture OTP chưa cấp đúng quyền Chủ nhà xe';
+    end if;
+  end
+  $verify$;
+  commit;\`;
+  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimSql], { stdio: 'pipe' });
+
   // Premium is explicitly enabled only for this test, then restored to Classic below.
   await page.evaluate(() => {
     localStorage.setItem('tms.experience-mode', 'premium');

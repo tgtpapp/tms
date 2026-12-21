@@ -176,7 +176,7 @@ export function SuperAdminMigration() {
             )}
             <div className="migration-actions">
               {job ? (
-                <button className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
+                <button type="button" className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
               ) : (
                 <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo job…' : 'Tạo job di dời'}</button>
               )}
@@ -231,7 +231,7 @@ export function SuperAdminMigration() {
               <textarea value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} rows={6} required />
             </label>
             <div className="migration-actions" style={{ marginTop: 12 }}>
-              <button className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
+              <button type="button" className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
               <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Backup & Dry Run'}</button>
             </div>
           </form>

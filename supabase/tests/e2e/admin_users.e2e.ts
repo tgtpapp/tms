@@ -170,6 +170,12 @@ const { data: orphanRoleUser } = await admin.from('app_users').select('id').eq('
 check(r.status === 400 && !orphanRoleUser,
   'Vai trò không tồn tại phải báo lỗi và rollback tài khoản vừa tạo', { response: r, orphan: orphanRoleUser });
 
+r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000007', full_name: 'Phạm vi không hợp lệ',
+  password: 'abc123', role_code: 'seller', scope_type: 'invalid' });
+const { data: orphanScopeUser } = await admin.from('app_users').select('id').eq('phone', '0902000007').maybeSingle();
+check(r.status === 403 && !orphanScopeUser,
+  'Gán vai trò thất bại phải rollback tài khoản vừa tạo', { response: r, orphan: orphanScopeUser });
+
 // 5. Nhân viên đăng nhập, chỉ thấy chính mình, không quản lý được người dùng
 const staff = await signIn(loginEmail('0902000002', 'thinh-phat', DOMAIN), 'nv1234');
 const { data: staffUsers } = await staff.client.from('app_users').select('id');

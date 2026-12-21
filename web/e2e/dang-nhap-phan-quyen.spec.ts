@@ -122,10 +122,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     FROM public.app_users u
    WHERE u.id = au.id AND u.phone IN ('0901000001', '0903000003');
 
-  SET LOCAL ROLE authenticated;
-  -- Mô phỏng xác minh SMS thật cho từng chủ nhà xe: quyền owner chỉ được cấp qua RPC claim.
-  -- auth.uid() in the local Supabase auth shim reads the legacy scalar
-  -- request.jwt.claim.sub setting; setting only the JSON claims object is not enough.
+  -- Resolve fixture identities while running as the database owner. Once the
+  -- role is switched to authenticated, app_users RLS intentionally hides rows
+  -- until auth.uid() is established; querying app_users afterwards produced a
+  -- NULL JWT subject and the RPC correctly rejected the request as unauthenticated.
   SELECT set_config(
     'request.jwt.claim.sub',
     (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0901000001'),
@@ -138,10 +138,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
        FROM public.app_users u WHERE u.phone = '0901000001'),
     true
   );
+  SET LOCAL ROLE authenticated;
   SELECT public.platform_claim_owner(
-    (SELECT tenant_id FROM public.app_users WHERE phone = '0901000001')
+    (SELECT tenant_id FROM public.tenants WHERE phone = '0901000001')
   );
 
+  RESET ROLE;
   SELECT set_config(
     'request.jwt.claim.sub',
     (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0903000003'),
@@ -154,8 +156,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
        FROM public.app_users u WHERE u.phone = '0903000003'),
     true
   );
+  SET LOCAL ROLE authenticated;
   SELECT public.platform_claim_owner(
-    (SELECT tenant_id FROM public.app_users WHERE phone = '0903000003')
+    (SELECT id FROM public.tenants WHERE phone = '0903000003')
   );
   COMMIT;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimFixtureSql], { stdio: 'pipe' });

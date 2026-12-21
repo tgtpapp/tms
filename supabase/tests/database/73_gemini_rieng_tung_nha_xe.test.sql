@@ -44,29 +44,29 @@ where t.code = 'nha-xe-a';
 -- Chủ A: chưa kết nối, lưu khóa sai định dạng bị từ chối
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'false', 'Chưa kết nối');
-select throws_ok($$ select public.tenant_gemini_connection('save', 'sk-khong-phai-gemini', 'gemini-2.5-flash') $$,
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected', 'false', 'Chưa kết nối');
+select throws_ok($$ select public.tenant_gemini_connection('save', 'sk-khong-phai-gemini', 'gemini-3.5-flash-lite') $$,
   '22023', null, 'Khóa không bắt đầu bằng AIza: từ chối');
 select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantA000000000', 'gpt-4') $$,
   '22023', null, 'Model không phải Gemini: từ chối');
-select throws_ok($$ select public.tenant_gemini_connection('xoa_het', null, 'gemini-2.5-flash') $$,
+select throws_ok($$ select public.tenant_gemini_connection('xoa_het', null, 'gemini-3.5-flash-lite') $$,
   '22023', null, 'Thao tác lạ: từ chối');
 
 -- Chủ A kết nối khóa riêng
-select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantA000000000', 'gemini-2.5-flash') ->> 'model',
-  'gemini-2.5-flash', 'Lưu khóa riêng của nhà xe A');
+select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantA000000000', 'gemini-3.5-flash-lite') ->> 'model',
+  'gemini-3.5-flash-lite', 'Lưu khóa riêng của nhà xe A');
 reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 1, 'Có đúng 1 kết nối');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true', 'Trạng thái: đã kết nối');
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected', 'true', 'Trạng thái: đã kết nối');
 -- Không trả khóa ra ngoài ở bất kỳ trường nào
-select ok(position('AIzaFakeKeyForTenantA000000000' in public.tenant_gemini_connection('status', null, 'gemini-2.5-flash')::text) = 0,
+select ok(position('AIzaFakeKeyForTenantA000000000' in public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite')::text) = 0,
   'Trạng thái không chứa khóa');
 reset role;
 select ok((select position('AIzaFakeKeyForTenantA000000000' in coalesce(string_agg(detail::text, ' '), '')) from public.audit_logs
             where action = 'tenant_gemini_connect') = 0, 'Nhật ký không ghi khóa');
-select is((select detail ->> 'model' from public.audit_logs where action = 'tenant_gemini_connect'), 'gemini-2.5-flash',
+select is((select detail ->> 'model' from public.audit_logs where action = 'tenant_gemini_connect'), 'gemini-3.5-flash-lite',
   'Nhật ký chỉ ghi model');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
@@ -80,33 +80,33 @@ select throws_ok($$ select * from public.svc_tenant_gemini_secret((select id fro
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b5","role":"authenticated"}';
-select throws_ok($$ select public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') $$, '42501', null, 'Lái xe không xem được trạng thái');
-select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyForDriver000000000', 'gemini-2.5-flash') $$, '42501', null, 'Lái xe không lưu được khóa');
+select throws_ok($$ select public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') $$, '42501', null, 'Lái xe không xem được trạng thái');
+select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyForDriver000000000', 'gemini-3.5-flash-lite') $$, '42501', null, 'Lái xe không lưu được khóa');
 
 -- Người chỉ có ai.use theo phạm vi chi nhánh: được xem trạng thái, không được lưu/ngắt khóa.
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b6","role":"authenticated"}';
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected', 'true',
   'Người có ai.use theo chi nhánh xem được trạng thái kết nối');
-select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyScopedUser0000000', 'gemini-2.5-flash') $$,
+select throws_ok($$ select public.tenant_gemini_connection('save', 'AIzaFakeKeyScopedUser0000000', 'gemini-3.5-flash-lite') $$,
   '42501', null, 'ai.use theo chi nhánh không được lưu khóa');
-select throws_ok($$ select public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash') $$,
+select throws_ok($$ select public.tenant_gemini_connection('disconnect', null, 'gemini-3.5-flash-lite') $$,
   '42501', null, 'ai.use theo chi nhánh không được ngắt khóa');
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'true',
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected', 'true',
   'Khóa vẫn kết nối sau khi người có ai.use thử ghi/ngắt');
 
 -- Nhà xe B không thấy và không ngắt được kết nối của nhà xe A
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected', 'false', 'Nhà xe B: chưa kết nối');
-select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantB000000000', 'gemini-2.5-flash-lite') ->> 'model',
-  'gemini-2.5-flash-lite', 'Nhà xe B lưu khóa riêng');
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected', 'false', 'Nhà xe B: chưa kết nối');
+select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantB000000000', 'gemini-3.5-flash-lite') ->> 'model',
+  'gemini-3.5-flash-lite', 'Nhà xe B lưu khóa riêng');
 reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 2, 'Hai nhà xe hai kết nối riêng');
 select is((select model from public.tenant_ai_connections c join public.tenants t on t.id = c.tenant_id where t.code = 'nha-xe-a'),
-  'gemini-2.5-flash', 'Khóa của A không bị B ghi đè');
+  'gemini-3.5-flash-lite', 'Khóa của A không bị B ghi đè');
 select is((select count(distinct secret_id)::int from public.tenant_ai_connections), 2, 'Mỗi nhà xe một bí mật riêng trong Vault');
 
 -- Chỉ service_role đọc được khóa; đọc đúng khóa của đúng nhà xe
@@ -114,13 +114,13 @@ set local role service_role;
 select is((select api_key from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-a'))),
   'AIzaFakeKeyForTenantA000000000', 'Máy chủ đọc đúng khóa của nhà xe A');
 select is((select model from public.svc_tenant_gemini_secret((select id from public.tenants where code = 'nha-xe-b'))),
-  'gemini-2.5-flash-lite', 'Máy chủ đọc đúng model của nhà xe B');
+  'gemini-3.5-flash-lite', 'Máy chủ đọc đúng model của nhà xe B');
 reset role;
 
 -- Ngắt kết nối: xóa bí mật khỏi Vault, nhà xe B vẫn còn
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is(public.tenant_gemini_connection('disconnect', null, 'gemini-2.5-flash') ->> 'connected', 'false', 'Ngắt kết nối A');
+select is(public.tenant_gemini_connection('disconnect', null, 'gemini-3.5-flash-lite') ->> 'connected', 'false', 'Ngắt kết nối A');
 reset role;
 select is((select count(*)::int from public.tenant_ai_connections), 1, 'Chỉ còn kết nối của nhà xe B');
 select is((select count(*)::int from vault.secrets where name like 'tms-gemini-%'), 1, 'Đã xóa bí mật của A trong Vault');
@@ -134,9 +134,9 @@ delete from vault.secrets
              join public.tenants t on t.id = c.tenant_id where t.code = 'nha-xe-b');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
-select is(public.tenant_gemini_connection('status', null, 'gemini-2.5-flash') ->> 'connected',
+select is(public.tenant_gemini_connection('status', null, 'gemini-3.5-flash-lite') ->> 'connected',
   'false', 'Vault secret bị mất thì trạng thái phải báo chưa kết nối');
-select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantBRestored000000', 'gemini-2.5-flash-lite') ->> 'connected',
+select is(public.tenant_gemini_connection('save', 'AIzaFakeKeyForTenantBRestored000000', 'gemini-3.5-flash-lite') ->> 'connected',
   'true', 'Kết nối lại sẽ tự tạo secret Vault mới nếu secret cũ đã mất');
 reset role;
 set local role service_role;

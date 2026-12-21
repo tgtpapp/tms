@@ -18,19 +18,26 @@ export function SuperAdminAccounts() {
   const [lockReason, setLockReason] = useState('');
   const [search, setSearch] = useState('');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentPhone, setCurrentPhone] = useState('');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [phoneStage, setPhoneStage] = useState<'send' | 'verify'>('send');
+  const [phoneBusy, setPhoneBusy] = useState(false);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
     setBusy(true);
     try {
-      const [list, { data: session }] = await Promise.all([
+      const [list, { data: session }, { data: userData }] = await Promise.all([
         listPlatformAdmins(),
         supabase.auth.getSession(),
+        supabase.auth.getUser(),
       ]);
       if (mine !== seq.current) return;
       setRows(list);
       setCurrentUserId(session?.session?.user.id ?? null);
+      setCurrentPhone(userData.user?.phone ?? '');
     } catch (e) {
       if (mine !== seq.current) return;
       toast('error', 'Không tải được danh sách tài khoản Super Admin: ' + (e instanceof Error ? e.message : String(e)));
@@ -45,6 +52,62 @@ export function SuperAdminAccounts() {
 
   const filtered = rows.filter((r) => !search || r.email.toLowerCase().includes(search.toLowerCase()));
   const isSelf = (id: string) => currentUserId ? id === currentUserId : false;
+
+  function phoneE164(value: string): string {
+    const digits = value.replace(/[^0-9]/g, '');
+    if (digits.startsWith('84')) return '+' + digits;
+    if (digits.startsWith('0')) return '+84' + digits.slice(1);
+    return '';
+  }
+
+  async function sendPhoneLinkOtp() {
+    const normalized = phoneE164(phone);
+    if (!/^\\+84[0-9]{9}$/.test(normalized)) {
+      toast('error', 'Nhập số điện thoại Việt Nam gồm 10 số, bắt đầu bằng 0.');
+      return;
+    }
+    if (normalized === currentPhone) {
+      toast('info', 'Số điện thoại này đã liên kết với tài khoản.');
+      return;
+    }
+    setPhoneBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ phone: normalized });
+      if (error) throw error;
+      setPhoneStage('verify');
+      toast('ok', 'Đã gửi OTP. Nhập mã SMS để hoàn tất liên kết số điện thoại.');
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Không gửi được OTP.');
+    } finally {
+      setPhoneBusy(false);
+    }
+  }
+
+  async function verifyPhoneLinkOtp() {
+    const normalized = phoneE164(phone);
+    if (!/^\\+84[0-9]{9}$/.test(normalized) || !/^\\d{6,}$/.test(otp.trim())) {
+      toast('error', 'Kiểm tra lại số điện thoại và mã OTP.');
+      return;
+    }
+    setPhoneBusy(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        phone: normalized,
+        token: otp.trim(),
+        type: 'phone_change',
+      });
+      if (error) throw error;
+      setCurrentPhone(normalized);
+      setPhone('');
+      setOtp('');
+      setPhoneStage('send');
+      toast('ok', 'Đã xác minh và liên kết số điện thoại với tài khoản Super Admin.');
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'OTP không hợp lệ hoặc đã hết hạn.');
+    } finally {
+      setPhoneBusy(false);
+    }
+  }
 
   async function confirmLock() {
     if (!lockTarget) return;
@@ -74,6 +137,48 @@ export function SuperAdminAccounts() {
         Danh sách tài khoản có quyền Super Admin của nền tảng. Mỗi tài khoản được tạo trực tiếp trong Supabase Auth;
         Super Admin không tự nâng quyền và không tự cấp quyền Chủ nhà xe cho bất kỳ tài khoản nào.
       </p>
+      <div className="item" style={{ marginBottom: 16 }}>
+        <h3>Liên kết số điện thoại cho tài khoản đang đăng nhập</h3>
+        <p className="muted small">
+          Số điện thoại chỉ được gắn vào tài khoản sau khi Supabase Auth xác minh OTP SMS.
+          {currentPhone ? ` Đã liên kết: ${currentPhone}.` : ' Tài khoản chưa liên kết số điện thoại.'}
+        </p>
+        {phoneStage === 'send' ? (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              aria-label="Số điện thoại liên kết Super Admin"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="0901234567"
+              inputMode="tel"
+              autoComplete="tel"
+              style={{ flex: '1 1 220px', minWidth: 0 }}
+            />
+            <button type="button" className="btn small" disabled={phoneBusy} onClick={() => void sendPhoneLinkOtp()}>
+              {phoneBusy ? 'Đang gửi…' : 'Gửi OTP liên kết'}
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input value={phone} readOnly aria-label="Số điện thoại chờ xác minh" style={{ flex: '1 1 180px', minWidth: 0 }} />
+            <input
+              aria-label="Mã OTP liên kết Super Admin"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              placeholder="Mã OTP SMS"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              style={{ flex: '1 1 150px', minWidth: 0 }}
+            />
+            <button type="button" className="btn small primary" disabled={phoneBusy} onClick={() => void verifyPhoneLinkOtp()}>
+              {phoneBusy ? 'Đang xác minh…' : 'Xác minh'}
+            </button>
+            <button type="button" className="btn small" disabled={phoneBusy} onClick={() => { setPhoneStage('send'); setOtp(''); }}>
+              Hủy
+            </button>
+          </div>
+        )}
+      </div>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input
           value={search}

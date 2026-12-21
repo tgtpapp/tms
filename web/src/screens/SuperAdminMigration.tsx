@@ -5,7 +5,7 @@
  */
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra } from '../lib/superAdmin';
+import { invokeInfra, platformWriteAudit } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
@@ -66,8 +66,18 @@ export function SuperAdminMigration() {
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
       await loadJob();
+      await platformWriteAudit({
+        action: 'create',
+        entity: 'migration_jobs',
+        entityId: res.job_id,
+        detail: {
+          scope: form1.scope,
+          source_ref: form1.source_ref.trim() || null,
+          dest_ref: form1.dest_ref.trim() || null,
+        },
+      });
       setCurrentStep(2);
-      toast('ok', `Đã tạo job di dời (${SCOPES[form1.scope]})`);
+      toast('ok', 'Đã tạo job di dời (' + SCOPES[form1.scope] + ')');
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
@@ -81,7 +91,7 @@ export function SuperAdminMigration() {
     try {
       await invokeInfra<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'ok' ? 'ok' : 'error', `Bước ${stepNumber}: ${status}`);
+      toast(status === 'ok' ? 'ok' : 'error', 'Bước ' + stepNumber + ': ' + status);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
@@ -182,7 +192,7 @@ export function SuperAdminMigration() {
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => `${a.asset_name} (${a.asset_type})`).join(', ')}
+              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
             </div>
           )}
         </div>
@@ -211,8 +221,8 @@ export function SuperAdminMigration() {
               'Phụ thuộc bên ngoài',
             ].map((check) => (
               <div key={check} className="migration-check">
-                <input type="checkbox" id={`check-${check}`} />
-                <label htmlFor={`check-${check}`}>{check}</label>
+                <input type="checkbox" id={'check-' + check} />
+                <label htmlFor={'check-' + check}>{check}</label>
               </div>
             ))}
           </div>
@@ -350,13 +360,13 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${t.status})`).join(', ')}
+              <b>Tenant trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + t.status + ')').join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tenant khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => `${a.asset_name} (${a.asset_type}) - ${a.status}`).join(', ')}
+              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + a.status).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}

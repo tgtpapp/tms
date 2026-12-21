@@ -5,17 +5,25 @@ on:
     inputs:
       target_file:
         description: "Đường dẫn file cần sửa (ví dụ: web/src/example.ts)"
-        required: true
+        required: false
+        default: "web/src/screens/SuperAdminControlCenter.tsx"
         type: string
       instruction:
         description: "Mô tả lỗi hoặc yêu cầu sửa code"
-        required: true
+        required: false
+        default: "Kiểm tra Super Admin Control Center, tìm một lỗi nhỏ có thật trong file này và sửa tối thiểu. Không thay đổi giao diện hoặc nghiệp vụ không liên quan. Không sửa file khác."
         type: string
       model:
         description: "Model OpenRouter (để trống sẽ tự chọn model miễn phí)"
         required: false
         default: "openrouter/free"
         type: string
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/openrouter-pr.yml"
+      - ".github/scripts/openrouter_fix.py"
 
 permissions:
   contents: write
@@ -46,9 +54,9 @@ jobs:
       - name: Run OpenRouter code edit
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TARGET_FILE: ${{ inputs.target_file }}
-          INSTRUCTION: ${{ inputs.instruction }}
-          MODEL_NAME: ${{ inputs.model }}
+          TARGET_FILE: ${{ inputs.target_file || 'web/src/screens/SuperAdminControlCenter.tsx' }}
+          INSTRUCTION: ${{ inputs.instruction || 'Kiểm tra Super Admin Control Center, tìm một lỗi nhỏ có thật trong file này và sửa tối thiểu. Không thay đổi giao diện hoặc nghiệp vụ không liên quan. Không sửa file khác.' }}
+          MODEL_NAME: ${{ inputs.model || 'openrouter/free' }}
         run: python .github/scripts/openrouter_fix.py
 
       - name: Create Pull Request
@@ -56,8 +64,8 @@ jobs:
         with:
           commit-message: "fix(ai): update requested file"
           branch: "ai-fix/${{ github.run_number }}"
-          title: "AI Fix: ${{ inputs.target_file }}"
+          title: "AI Fix: ${{ inputs.target_file || 'SuperAdminControlCenter.tsx' }}"
           body: |
             Pull Request được tạo tự động qua OpenRouter.
-            - **File đã sửa:** `${{ inputs.target_file }}`
+            - **File đã sửa:** `${{ inputs.target_file || 'web/src/screens/SuperAdminControlCenter.tsx' }}`
             - **Model:** `${{ inputs.model || 'openrouter/free' }}`

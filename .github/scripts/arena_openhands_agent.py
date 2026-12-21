@@ -23,6 +23,46 @@ MODEL_SESSION_TIMEOUT_SECONDS = 75
 MODEL_MAX_RETRIES = 0
 AGENT_MAX_ITERATIONS = 18
 
+MODEL_ATTEMPTS: list[dict[str, str]] = []
+RUN_OUTCOME = "Chưa hoàn tất"
+
+
+def record_model_attempt(provider: str, model: str, outcome: str,
+                         elapsed_seconds: float, error_type: str = "") -> None:
+    """Keep a credential-free, structured record for the GitHub Actions summary."""
+    MODEL_ATTEMPTS.append({
+        "provider": provider,
+        "model": model,
+        "outcome": outcome,
+        "elapsed": f"{elapsed_seconds:.1f}s",
+        "error": error_type[:80],
+    })
+
+
+def write_github_step_summary(summary_path: str | Path | None = None) -> None:
+    """Publish model rotation and fallback outcomes in the Actions run summary."""
+    target = str(summary_path or os.environ.get("GITHUB_STEP_SUMMARY", "")).strip()
+    if not target:
+        return
+    lines = [
+        "## TMS AI Coding Agent",
+        "",
+        f"**Kết quả:** {RUN_OUTCOME}",
+        "",
+        "| Nhà cung cấp | Model | Kết quả | Thời gian | Loại lỗi |",
+        "|---|---|---|---:|---|",
+    ]
+    for attempt in MODEL_ATTEMPTS:
+        lines.append(
+            "| {provider} | {model} | {outcome} | {elapsed} | {error} |".format(
+                **{**attempt, "error": attempt["error"] or "—"}
+            )
+        )
+    if not MODEL_ATTEMPTS:
+        lines.append("| — | — | Chưa ghi nhận lần chạy model | — | — |")
+    with open(target, "a", encoding="utf-8") as summary:
+        summary.write("\\n".join(lines) + "\\n")
+
 FORBIDDEN_PARTS = {".git", ".env", ".env.local", ".env.production", "secrets", "credentials"}
 FORBIDDEN_EXACT = {
     ".github/workflows/openhands-issue-agent.yml",
@@ -259,12 +299,18 @@ def main() -> int:
         raise RuntimeError("Tên nhánh agent không hợp lệ.")
     git("checkout", "-b", branch)
 
-    if provider_mode == "openrouter_only":
-        print("OPENROUTER_ONLY đang bật; bỏ qua Arena và chạy OpenRouter.")
-        run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
-    elif provider_mode == "openrouter":
-        print("ARENA_API_KEY chưa có; dùng OpenRouter.")
-        run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
+    if provider_mode in {"openrouter_only", "openrouter"}:
+        print("OPENROUTER_ONLY đang bật; bỏ qua Arena và chạy OpenRouter." if provider_mode == "openrouter_only"
+              else "ARENA_API_KEY chưa có; dùng OpenRouter.")
+        started_at = time.monotonic()
+        try:
+            run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
+            record_model_attempt("OpenRouter", OPENROUTER_MODEL, "Thành công",
+                                 time.monotonic() - started_at)
+        except Exception as model_error:
+            record_model_attempt("OpenRouter", OPENROUTER_MODEL, "Thất bại",
+                                 time.monotonic() - started_at, type(model_error).__name__)
+            raise
     elif provider_mode in {"arena_only", "arena_fallback"}:
         arena_chain = select_arena_model_chain()
         print("Arena coding models (ưu tiên): " + ", ".join(arena_chain))
@@ -275,12 +321,15 @@ def main() -> int:
             try:
                 print(f"Coding provider: Arena / {model} (timeout phiên {MODEL_SESSION_TIMEOUT_SECONDS}s, mỗi request {MODEL_REQUEST_TIMEOUT_SECONDS}s, retries {MODEL_MAX_RETRIES}).", flush=True)
                 run_agent_with_deadline(repo_root, task, arena_key, "arena", model_override=model)
+                elapsed = time.monotonic() - started_at
+                record_model_attempt("Arena", model, "Thành công", elapsed)
                 arena_succeeded = True
-                print(f"Arena model {model} hoàn tất sau {time.monotonic() - started_at:.1f}s.", flush=True)
+                print(f"Arena model {model} hoàn tất sau {elapsed:.1f}s.", flush=True)
                 break
             except Exception as model_error:
                 error_name = type(model_error).__name__
                 elapsed = time.monotonic() - started_at
+                record_model_attempt("Arena", model, "Thất bại", elapsed, error_name)
                 arena_errors.append(f"{model}: {error_name}")
                 print(f"Arena model {model} thất bại sau {elapsed:.1f}s ({error_name}); tự chuyển model kế tiếp.", flush=True)
                 prepare_fallback_after_model_failure()
@@ -292,7 +341,15 @@ def main() -> int:
                 details = "; ".join(arena_errors)
                 raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")
             print("Arena hết model khả dụng hoặc gặp lỗi; chuyển sang OpenRouter dự phòng.")
-            run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
+            started_at = time.monotonic()
+            try:
+                run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
+                record_model_attempt("OpenRouter", OPENROUTER_MODEL, "Thành công (fallback)",
+                                     time.monotonic() - started_at)
+            except Exception as model_error:
+                record_model_attempt("OpenRouter", OPENROUTER_MODEL, "Thất bại (fallback)",
+                                     time.monotonic() - started_at, type(model_error).__name__)
+                raise
     status_result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z"],
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -311,6 +368,8 @@ def main() -> int:
     git("config", "user.name", "TMS AI Coding Agent")
     git("config", "user.email", "tms-ai-agent@users.noreply.github.com")
     git("commit", "-m", "feat(ai): implement approved TMS support request")
+    global RUN_OUTCOME
+    RUN_OUTCOME = f"Hoàn tất · {len(staged)} file thay đổi"
     print(f"OpenHands hoàn tất. Số file thay đổi: {len(staged)}")
     for path in staged:
         print(f"Changed: {path}")
@@ -321,5 +380,11 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
+        RUN_OUTCOME = f"Thất bại · {type(exc).__name__}"
         print(f"OpenHands agent failed: {type(exc).__name__}: {str(exc)[:500]}", file=sys.stderr)
         raise SystemExit(1)
+    finally:
+        try:
+            write_github_step_summary()
+        except Exception as summary_error:
+            print(f"Không ghi được Actions summary: {type(summary_error).__name__}", file=sys.stderr)

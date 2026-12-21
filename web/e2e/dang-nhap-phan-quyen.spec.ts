@@ -75,6 +75,15 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await tenantTab.click();
   await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
+  // Các màn quản trị cấp nền tảng phải truy cập được từ cổng độc lập.
+  await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
+  await expect(page.locator('.super-admin-content')).toContainText('superadmin.ui@gmail.com');
+  await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
     await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới', exact: true })).toBeVisible();

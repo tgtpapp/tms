@@ -351,7 +351,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'audit' && <AuditScreen />}
           {tab === 'ai-center' && <AICommandCenterScreen perms={perms} tenantId={ctx.tenant_id} />}
           {tab === 'account' && <AccountScreen ctx={ctx} canManage={perms.has('staff.edit')} />}
-          {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} lastKey={lastScreen || undefined}
+          {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} canRequestCode={perms.has('support.code_request')} lastKey={lastScreen || undefined}
                                                prefill={report || undefined} onPrefillUsed={clearReport} />}
           </Suspense>
           </ScreenGuard>

@@ -222,6 +222,32 @@ jobs:
             sleep 2
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
+      - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
+        if: steps.chg.outputs.sb == 'true'
+        # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
+        # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
         uses: actions/cache@v4
         with:

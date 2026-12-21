@@ -393,7 +393,7 @@ export function AiStudioScreen({ tenantId, canManage }: { tenantId: string; canM
             </select>
           </label>
         ) : null}
-        <button type="button" className="btn primary as-run" disabled={creating || connected === false || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
+        <button type="button" className="btn primary as-run" disabled={creating || connected !== true || !prompt.trim() || (mode === 'chinh_sua' && refIds.length === 0)}
                 onClick={() => void create()}>
           {creating ? 'Đang tạo…' : mode === 'tao_moi' ? 'Tạo ảnh với Nano Banana' : 'Chỉnh sửa ảnh với Nano Banana'}
         </button>

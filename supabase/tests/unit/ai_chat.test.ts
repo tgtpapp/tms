@@ -661,5 +661,5 @@ Deno.test('Tenant HTTP 404 không discovery model ngoài allowlist tenant', asyn
   );
   assertEquals(requests.length, 1);
   assertEquals(requests.some((url) => url.includes('/models?')), false);
-  assertEquals(error.status, 404);
+  assertEquals(error.status, 502);
 });

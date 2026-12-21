@@ -64,6 +64,44 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
         finally:
             MODULE.MODEL_SESSION_TIMEOUT_SECONDS = original_timeout
 
+    @unittest.skipUnless(hasattr(MODULE.os, "setsid"), "requires Linux process groups")
+    def test_timeout_kills_terminal_descendant_too(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        original_timeout = MODULE.MODEL_SESSION_TIMEOUT_SECONDS
+        with tempfile.TemporaryDirectory() as temp_dir:
+            pid_file = Path(temp_dir) / "child.pid"
+
+            def spawn_long_lived_child(*_args, **_kwargs):
+                child = MODULE.subprocess.Popen(
+                    [MODULE.sys.executable, "-c", "import time; time.sleep(30)"]
+                )
+                pid_file.write_text(str(child.pid), encoding="utf-8")
+                time.sleep(30)
+
+            try:
+                MODULE.MODEL_SESSION_TIMEOUT_SECONDS = 0.5
+                with patch.object(MODULE, "run_agent", side_effect=spawn_long_lived_child):
+                    with self.assertRaises(TimeoutError):
+                        MODULE.run_agent_with_deadline(Path.cwd(), "test", "fake-key", "arena", "test-model")
+
+                child_pid = int(pid_file.read_text(encoding="utf-8"))
+                proc_stat = Path(f"/proc/{child_pid}/stat")
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and proc_stat.exists():
+                    fields = proc_stat.read_text(encoding="utf-8").split()
+                    if len(fields) > 2 and fields[2] == "Z":
+                        break
+                    time.sleep(0.05)
+                if proc_stat.exists():
+                    fields = proc_stat.read_text(encoding="utf-8").split()
+                    self.assertGreater(len(fields), 2)
+                    self.assertEqual(fields[2], "Z", "terminal descendant is still running")
+            finally:
+                MODULE.MODEL_SESSION_TIMEOUT_SECONDS = original_timeout
+
     def test_failed_model_preserves_partial_workspace_for_fallback(self):
         status = " M web/src/App.tsx" + chr(0) + "?? web/src/new-file.ts" + chr(0)
         with patch.object(MODULE, "git", return_value=status) as git_mock:

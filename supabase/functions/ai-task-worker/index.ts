@@ -377,21 +377,13 @@ Deno.serve(async (req) => {
         });
       },
     );
-    const allowedGeminiModels = secret.allowedModels.filter((model) =>
-      approvedFreeGeminiModels.includes(model),
-    );
-    if (!allowedGeminiModels.includes(secret.model)) {
-      throw new ReaderError(
-        503,
-        'Model Gemini của nhà xe chưa được Super Admin xác minh Free Tier trên nền tảng.',
-      );
-    }
+    // Tất cả model Free đã xác minh được thử trước; model cấu hình tenant là phương án cuối.
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
-      allowedGeminiModels,
+      allowedGeminiModels: approvedFreeGeminiModels,
       tenantKeyOnly: true,
-      allowModelFallback: allowedGeminiModels.includes(secret.model),
+      allowModelFallback: true,
       timeoutMs: 45_000,
     };
     const result = await runAiChat(

@@ -51,7 +51,6 @@ Deno.serve(async (req) => {
   }
 
   if (action === "status") {
-    const prefix = "ai/openhands-issue-" + requestId + "-";
     const runsResponse = await fetch(
       `https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`,
       { headers: {
@@ -66,7 +65,7 @@ Deno.serve(async (req) => {
     }
     const payload = await runsResponse.json() as { workflow_runs?: Array<Record<string, unknown>> };
     const matching = (payload.workflow_runs ?? [])
-      .filter((run) => typeof run.head_branch === "string" && run.head_branch.startsWith(prefix))
+      .filter((run) => typeof run.display_title === "string" && run.display_title.includes(requestId))
       .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
     const run = matching[0];
     if (!run) return json(200, { found: false, request_id: requestId });

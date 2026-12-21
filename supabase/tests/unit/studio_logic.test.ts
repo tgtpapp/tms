@@ -423,8 +423,8 @@ Deno.test('Ảnh AI: ghi telemetry nếu model dự phòng cuối bị lỗi quy
   );
   assertEquals(calls, 2);
   assertEquals(error.telemetry.attemptedModels, [
-    'gemini-2.5-flash-image',
     'gemini-3-pro-image',
+    'gemini-2.5-flash-image',
   ]);
   assertEquals(error.telemetry.fallbackAttempts, 1);
   assertEquals(

@@ -17,14 +17,20 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
 
     def test_arena_endpoint_and_model_are_configured(self):
         self.assertEqual(MODULE.ARENA_BASE_URL, "https://api.arena.ai/v1")
-        self.assertEqual(MODULE.ARENA_MODEL, "arena-auto")
 
 
-    def test_arena_rotation_uses_router_then_only_available_frontier_models(self):
+    def test_arena_rotation_uses_only_explicit_allowed_models(self):
         chain = MODULE.select_arena_model_chain([
-            "arena-auto", "claude-opus-5-5", "gemini-4-neon", "unlisted-model"
+            "arena-auto", "claude-opus-5-5", "gpt-6-3-astra",
+            "gemini-4-neon", "deepseek-v4p1-flash-1214", "kimi-k3p1-pro",
+            "unlisted-model"
         ])
-        self.assertEqual(chain, ["arena-auto", "claude-opus-5-5", "gemini-4-neon"])
+        self.assertEqual(chain, [
+            "claude-opus-5-5", "gpt-6-3-astra",
+            "deepseek-v4p1-flash-1214", "kimi-k3p1-pro"
+        ])
+        self.assertNotIn("gemini-4-neon", chain)
+        self.assertNotIn("arena-auto", chain)
 
     def test_arena_rotation_skips_unavailable_models(self):
         self.assertEqual(MODULE.select_arena_model_chain(["some-other-model"]), [])

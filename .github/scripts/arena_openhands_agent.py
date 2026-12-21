@@ -15,7 +15,7 @@ ARENA_MODEL_PREFERENCE = (
     "kimi-k3p1-pro",
 )
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-OPENROUTER_MODEL = "openrouter/openrouter/free"
+OPENROUTER_MODEL = "openrouter/free"
 
 FORBIDDEN_PARTS = {".git", ".env", ".env.local", ".env.production", "secrets", "credentials"}
 FORBIDDEN_EXACT = {

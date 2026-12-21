@@ -11,7 +11,7 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { config, missingConfig } from './config';
-import { supabase, loadAccountContext, type AccountContext } from './lib/supabase';
+import { supabase, type AccountContext } from './lib/supabase';
 import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { AdminLogin } from './screens/AdminLogin';
@@ -21,6 +21,13 @@ if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';
   document.documentElement.dataset.experience = 'premium';
   void import('./styles.premium.css');
+}
+
+// Platform authorization must be fresh on every portal load; never accept an offline cached tenant context.
+async function loadFreshAccountContext(): Promise<AccountContext> {
+  const { data, error } = await supabase.rpc('my_account_context').single();
+  if (error || !data) throw new Error(error?.message ?? 'Không xác minh được quyền nền tảng');
+  return data as AccountContext;
 }
 
 type View =
@@ -43,7 +50,7 @@ export function AdminApp() {
         setView({ kind: 'login' });
         return;
       }
-      const ctx = await loadAccountContext();
+      const ctx = await loadFreshAccountContext();
       if (ctx.is_platform_admin) setView({ kind: 'platform' });
       else setView({ kind: 'no_access', ctx });
     } catch (e) {

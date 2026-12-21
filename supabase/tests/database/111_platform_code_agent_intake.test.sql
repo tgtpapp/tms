@@ -68,7 +68,7 @@ select throws_ok($$ select public.support_code_request_open('Tự ý sửa code'
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select is((select count(*)::int from public.platform_code_requests_list()), 1, 'Super Admin đọc được hàng đợi');
 select lives_ok(
-  format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from public.platform_code_requests limit 1), 'approved', 'Đã duyệt kiểm thử'),
+  format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from public.platform_code_requests_list() limit 1), 'approved', 'Đã duyệt kiểm thử'),
   'Super Admin duyệt được yêu cầu'
 );
 reset role;

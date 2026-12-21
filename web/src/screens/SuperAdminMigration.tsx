@@ -77,6 +77,7 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
+      await invokeMigration({ action: 'update_step', job_id: res.job_id, step_number: 1, status: 'ok', detail: { source_ref: form1.source_ref.trim(), dest_ref: form1.dest_ref.trim() } });
       await loadJob(res.job_id);
       if (form1.scope === 'tenants' && tenantRef.trim()) {
         await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
@@ -126,7 +127,7 @@ export function SuperAdminMigration() {
     <section className="card">
       <div className="item-head">
         <h2>Trung tâm di dời server</h2>
-        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); }}>
+        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); }}>
           Bắt đầu lại
         </button>
       </div>

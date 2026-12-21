@@ -49,7 +49,7 @@ begin
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
-  select al.id, al.tenant_id, al.actor_id, au.email, al.action, al.entity,
+  select al.id, al.tenant_id, al.actor_id, au.email::text, al.action, al.entity,
          al.entity_id, al.detail, al.created_at
   from public.audit_logs al
   left join auth.users au on au.id = al.actor_id

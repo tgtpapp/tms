@@ -68,6 +68,7 @@ export function PermMatrix({ catalog, value, onChange, allowed, inherited, readO
               ['ai.use', 'Sử dụng Hỏi AI'],
               ['ai.data.view', 'Tra cứu dữ liệu nhà xe'],
               ['ai.analyze', 'Phân tích, so sánh và tổng hợp dữ liệu'],
+              ['support.code_request', 'Đề xuất AI sửa mã nguồn (Super Admin duyệt)'],
             ] as [string, string][]).map(([code, label]) => (
               <tr key={code}>
                 <td>{label}</td>

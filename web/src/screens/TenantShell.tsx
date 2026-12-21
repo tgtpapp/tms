@@ -89,6 +89,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   const [isDriver, setIsDriver] = useState(false);   // hồ sơ là lái xe: có mục Việc của tôi
   const [isAdmin, setIsAdmin] = useState(false);   // Admin của nhà xe (Chủ nhà xe / Quản trị): xem được mọi thứ, kể cả Việc của tôi
   const [myStaff, setMyStaff] = useState<string | null>(null);
+  const [assignedVehiclePlate, setAssignedVehiclePlate] = useState<string | null>(null);
   // Phiếu đổ dầu lái xe gửi đang chờ duyệt: biểu tượng Nhiên liệu nhấp nháy đỏ đến khi duyệt / bỏ hết
   const [fuelWait, setFuelWait] = useState(0);
   const avas = useAvatars(ctx.tenant_id);
@@ -166,6 +167,22 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // Reuse the driver's existing my_trips RPC: it only returns trips assigned to auth.uid()
+  // for the server's local current day. Never infer a vehicle from unrelated fleet data.
+  useEffect(() => {
+    let live = true;
+    setAssignedVehiclePlate(null);
+    if (!isDriver || !ctx.user_id) return () => { live = false; };
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('my_trips', { p_from: null, p_to: null });
+        if (!live || error || !Array.isArray(data)) return;
+        const trip = (data as { plate?: unknown }[]).find((row) => typeof row.plate === 'string' && row.plate.trim());
+        if (trip && typeof trip.plate === 'string') setAssignedVehiclePlate(trip.plate.trim());
+      } catch { /* unavailable RPC: omit the badge rather than guess */ }
+    })();
+    return () => { live = false; };
+  }, [isDriver, ctx.user_id]);
   // Quyền theo nhóm áp dụng ngay khi chủ / quản lý sửa nhóm hoặc gán nhóm khác (không phải đăng xuất, tải lại trang):
   // quay lại app và cứ 5 phút hỏi lại danh sách quyền (nhỏ), có đổi mới cập nhật giao diện
   useEffect(() => {
@@ -316,7 +333,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                        onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
           <Suspense fallback={<p className="muted">Đang mở màn hình…</p>}>
           {shareMsg && <p className="card error-text" role="alert">{shareMsg} <button type="button" className="btn small link" onClick={() => setShareMsg('')}>Đóng</button></p>}
-          {tab === 'menu' && <AdminMenu shown={shown} current={tab} userId={ctx.user_id ?? ''} tenantName={ctx.tenant_name ?? config.appName} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined}
+          {tab === 'menu' && <AdminMenu shown={shown} current={tab} userId={ctx.user_id ?? ''} tenantName={ctx.tenant_name ?? config.appName} fullName={ctx.full_name ?? ''} avatarUrl={myStaff ? avas[myStaff] : undefined} assignedVehiclePlate={assignedVehiclePlate}
                                         isAdmin={isAdmin} isDriver={isDriver} canViewAll={perms.has('staff.view_all')} fuelWait={fuelWait}
                                         onOpen={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }}
                                         onScan={() => window.dispatchEvent(new Event('tms-qr-scan'))} />}

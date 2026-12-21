@@ -174,7 +174,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Super Admin tạo Chủ nhà xe ở trạng thái chờ OTP. E2E này không kiểm thử SMS,
   // nên fixture local mô phỏng trạng thái sau khi OTP đã được xác minh và chủ đã claim.
   // Không thay đổi luồng xác minh hoặc cấp quyền trong ứng dụng/Production.
-  const ownerClaimSql = String.raw\`begin;
+  const ownerClaimSql = String.raw`begin;
   update auth.users au
   set phone = u.phone, phone_confirmed_at = coalesce(au.phone_confirmed_at, now())
   from public.app_users u
@@ -203,7 +203,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     end if;
   end
   $verify$;
-  commit;\`;
+  commit;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimSql], { stdio: 'pipe' });
 
   // Premium is explicitly enabled only for this test, then restored to Classic below.

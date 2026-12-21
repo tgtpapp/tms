@@ -62,8 +62,12 @@ select throws_ok($$ select public.platform_create_tenant('blocked-tenant','Block
 select throws_ok($$ select public.platform_tenant_gemini_configure(
   (select id from public.tenants where code='tenant-trial-test'),'AIzaFakeKeyForTenantAdminTest000000','gemini-3.5-flash-lite') $$,
   '42501',null,'Tài khoản thường không cấu hình được Gemini tenant khác');
-select throws_ok($$ select public.platform_migration_create_job('platform','a','b') $$,'42501',null,
+select throws_ok($ select public.platform_migration_create_job('platform','a','b') $,'42501',null,
   'Tài khoản thường không tạo được job migration');
+select throws_ok($ select * from public.platform_infrastructure_list() $,'42501',null,
+  'Tài khoản thường không đọc được hạ tầng nền tảng');
+select throws_ok($ select * from public.platform_health_stats() $,'42501',null,
+  'Tài khoản thường không đọc được telemetry nền tảng');
 reset role;
 
 select lives_ok($ select public.platform_infrastructure_provider_create(

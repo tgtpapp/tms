@@ -41,7 +41,7 @@ where t.code = 'code-agent-test';
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
+select ok(app.has_permission_anywhere('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
 select lives_ok(
   $$ select public.support_code_request_open(
     'Thu nhỏ popup Điều hành; api_key=sk-abcdefghijklmnopqrstuv',
@@ -68,11 +68,11 @@ select ok((select not exists (
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
-select ok(not app.has_permission('support.code_request'), 'Nhân viên không được mặc định có quyền');
+select ok(not app.has_permission_anywhere('support.code_request'), 'Nhân viên không được mặc định có quyền');
 select throws_ok($$ select public.support_code_request_open('Tự ý sửa code', '{}') $$, '42501', null, 'Nhân viên không thể gửi yêu cầu sửa code');
 
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b5","role":"authenticated"}';
-select ok(not app.has_permission('support.code_request'), 'Quản trị không được mặc định có quyền');
+select ok(not app.has_permission_anywhere('support.code_request'), 'Quản trị không được mặc định có quyền');
 select throws_ok($$ select public.support_code_request_open('Tự ý sửa code', '{}') $$, '42501', null, 'Quản trị không thể gửi yêu cầu nếu chưa được cấp riêng');
 
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';

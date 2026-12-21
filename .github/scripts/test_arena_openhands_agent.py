@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("arena_openhands_agent.py")
@@ -51,6 +52,13 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
         self.assertTrue(callable(MODULE.run_agent_with_deadline))
         self.assertEqual(MODULE.MODEL_MAX_RETRIES, 0)
         self.assertEqual(MODULE.AGENT_MAX_ITERATIONS, 18)
+
+    def test_failed_model_preserves_partial_workspace_for_fallback(self):
+        status = " M web/src/App.tsx" + chr(0) + "?? web/src/new-file.ts" + chr(0)
+        with patch.object(MODULE, "git", return_value=status) as git_mock:
+            changed = MODULE.prepare_fallback_after_model_failure()
+        self.assertEqual(changed, ["web/src/App.tsx", "web/src/new-file.ts"])
+        git_mock.assert_called_once_with("status", "--porcelain=v1", "-z")
 
     def test_accepts_normal_source_paths(self):
         self.assertEqual(MODULE.validate_changed_paths(["web/src/lib/example.ts", "docs/example.md"]),

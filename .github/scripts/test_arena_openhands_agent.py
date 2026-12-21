@@ -30,6 +30,21 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
     def test_openrouter_fallback_is_free_router_only(self):
         self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/free")
 
+    def test_openrouter_only_mode_skips_arena(self):
+        self.assertEqual(MODULE.select_provider_mode(True, True, False, True), "openrouter_only")
+
+    def test_arena_only_mode_requires_arena_key(self):
+        with self.assertRaisesRegex(RuntimeError, "ARENA_API_KEY"):
+            MODULE.select_provider_mode(False, True, True, False)
+
+    def test_provider_modes_cannot_conflict(self):
+        with self.assertRaisesRegex(ValueError, "đồng thời"):
+            MODULE.select_provider_mode(True, True, True, True)
+
+    def test_missing_provider_keys_are_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "Thiếu"):
+            MODULE.select_provider_mode(False, False, False, False)
+
     def test_model_calls_have_bounded_timeout_and_no_retries(self):
         self.assertEqual(MODULE.MODEL_REQUEST_TIMEOUT_SECONDS, 90)
         self.assertEqual(MODULE.MODEL_MAX_RETRIES, 0)

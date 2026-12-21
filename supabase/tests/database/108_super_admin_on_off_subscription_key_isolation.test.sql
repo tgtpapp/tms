@@ -525,6 +525,7 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- 25. Nhật ký nền tảng không được lộ audit nghiệp vụ của tenant
 -- ---------------------------------------------------------------------
+reset role;
 insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
 values
   ((select v from t.ids where k = 'A'),

@@ -266,7 +266,7 @@ def main() -> int:
         run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
     elif provider_mode == "openrouter":
         print("ARENA_API_KEY chưa có; dùng OpenRouter.")
-        run_agent(repo_root, task, openrouter_key, "openrouter")
+        run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
     elif provider_mode in {"arena_only", "arena_fallback"}:
         arena_chain = select_arena_model_chain()
         print("Arena coding models (ưu tiên): " + ", ".join(arena_chain))
@@ -294,7 +294,7 @@ def main() -> int:
                 details = "; ".join(arena_errors)
                 raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")
             print("Arena hết model khả dụng hoặc gặp lỗi; chuyển sang OpenRouter dự phòng.")
-            run_agent(repo_root, task, openrouter_key, "openrouter")
+            run_agent_with_deadline(repo_root, task, openrouter_key, "openrouter")
     status_result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z"],
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

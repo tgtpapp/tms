@@ -23,6 +23,13 @@ export interface TenantRow {
   status: 'pending' | 'active' | 'suspended';
   has_owner: boolean;
   owner_pending: boolean;
+  subscription_plan: 'trial' | 'basic' | 'premium';
+  trial_started_at: string | null;
+  trial_ends_at: string | null;
+  subscription_expires_at: string | null;
+  openrouter_fallback_enabled: boolean;
+  gemini_connected: boolean;
+  gemini_model: string | null;
 }
 
 export interface PlatformHealth {
@@ -78,7 +85,32 @@ export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'f
 
 /** Danh sách tất cả nhà xe (chỉ Super Admin). */
 export async function listTenants(): Promise<TenantRow[]> {
-  return rpc<TenantRow[]>('platform_tenants');
+  return rpc<TenantRow[]>('platform_tenants_admin_list');
+}
+
+export async function createPlatformTenant(input: { code: string; name: string; legalName?: string; taxCode?: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number }): Promise<string> {
+  return rpc<string>('platform_create_tenant', {
+    p_code: input.code, p_name: input.name, p_legal_name: input.legalName || null,
+    p_tax_code: input.taxCode || null, p_plan: input.plan, p_trial_days: input.trialDays,
+  });
+}
+
+export async function setTenantSubscription(input: { tenantId: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number; expiresAt: string | null; openrouterFallbackEnabled: boolean; reason: string }): Promise<void> {
+  return rpc<void>('platform_tenant_subscription_set', {
+    p_tenant_id: input.tenantId, p_plan: input.plan, p_trial_days: input.trialDays,
+    p_subscription_expires_at: input.expiresAt, p_openrouter_fallback_enabled: input.openrouterFallbackEnabled,
+    p_reason: input.reason,
+  });
+}
+
+export async function configureTenantGemini(input: { tenantId: string; apiKey: string; model: string }): Promise<{ connected: boolean; model: string }> {
+  return rpc<{ connected: boolean; model: string }>('platform_tenant_gemini_configure', {
+    p_tenant_id: input.tenantId, p_api_key: input.apiKey, p_model: input.model,
+  });
+}
+
+export async function disconnectTenantGemini(tenantId: string): Promise<void> {
+  return rpc<void>('platform_tenant_gemini_disconnect', { p_tenant_id: tenantId });
 }
 
 /** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */

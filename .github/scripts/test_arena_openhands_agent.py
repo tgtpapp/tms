@@ -44,6 +44,8 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
             self.assertIn("TimeoutError", content)
             self.assertIn("Thành công (fallback)", content)
             self.assertIn("Hoàn tất", content)
+            self.assertIn("\n| Nhà cung cấp |", content)
+            self.assertNotIn("\\n| Nhà cung cấp |", content)
             self.assertNotIn("API_KEY", content)
 
     def test_openrouter_fallback_is_free_router_only(self):

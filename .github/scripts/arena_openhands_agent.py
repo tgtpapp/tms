@@ -162,6 +162,20 @@ def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_ove
         conversation.close()
 
 
+def prepare_fallback_after_model_failure() -> list[str]:
+    """Keep partial work from a timed-out model for the next model to inspect."""
+    status = git("status", "--porcelain=v1", "-z")
+    changed = parse_porcelain_paths(status)
+    if changed:
+        print(
+            f"Giữ lại {len(changed)} file sửa dở để model tiếp theo kiểm tra và tiếp tục; không reset/clean.",
+            flush=True,
+        )
+    else:
+        print("Model trước chưa tạo thay đổi; workspace sạch.", flush=True)
+    return changed
+
+
 def run_agent_with_deadline(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
     """Hard-stop one provider/model session so fallback cannot wait indefinitely."""
     if not hasattr(signal, "setitimer") or not hasattr(signal, "SIGALRM"):
@@ -227,8 +241,7 @@ def main() -> int:
                 elapsed = time.monotonic() - started_at
                 arena_errors.append(f"{model}: {error_name}")
                 print(f"Arena model {model} thất bại sau {elapsed:.1f}s ({error_name}); tự chuyển model kế tiếp.", flush=True)
-                git("reset", "--hard", "HEAD")
-                git("clean", "-fd")
+                prepare_fallback_after_model_failure()
 
         if not arena_succeeded:
             if arena_only:

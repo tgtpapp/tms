@@ -135,7 +135,7 @@ jobs:
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
-        run: sed -i 's/^port = 55432$/port = 55432/' supabase/config.toml
+        run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
         run: .github/scripts/supabase-start.sh full
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)

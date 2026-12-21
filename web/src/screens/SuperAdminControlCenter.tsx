@@ -55,6 +55,7 @@ export function SuperAdminControlCenter() {
                 className={`super-admin-tab ${active ? 'on' : ''}`}
                 onClick={() => setTab(t)}
                 title={info.hint}
+                aria-label={info.label}
               >
                 {info.label}
               </button>

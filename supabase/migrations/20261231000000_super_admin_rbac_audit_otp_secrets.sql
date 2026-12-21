@@ -43,6 +43,7 @@ create policy otp_own_update on public.platform_owner_claim_otp
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+revoke all on public.platform_owner_claim_otp from public, anon;
 grant select, insert, update on public.platform_owner_claim_otp to authenticated;
 grant select, insert, update on public.platform_owner_claim_otp to service_role;
 
@@ -100,6 +101,11 @@ begin
   if v_auth_phone is null then
     raise exception 'Tài khoản chưa có số điện thoại trong Supabase Auth' using errcode = '42501';
   end if;
+
+  -- Lấy nhà xe hiện tại của tài khoản (nếu có) để kiểm tra không chuyển tenant trái phép
+  select au2.tenant_id into v_user_tenant_id
+  from public.app_users au2
+  where au2.id = v_user_id;
 
   -- 4. Số điện thoại do frontend gửi phải khớp với auth.users.phone của session
   if p_phone is null or trim(p_phone) <> v_auth_phone then

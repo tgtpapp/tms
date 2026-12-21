@@ -21,13 +21,13 @@ grant select on t.ids to authenticated;
 -- Tạo tài khoản kiểm thử giả lập trong auth.users
 -- ---------------------------------------------------------------------
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-0000000000sa', 'super@test.local', null, null, '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000ta', 'usera@test.local', '0900000001', now(), '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-0000000000tb', 'userb@test.local', '0900000002', now(), '{"phone_verified": "true"}');
+  ('00000000-0000-0000-0000-000000000001', 'super@test.local', null, null, '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-000000000002', 'usera@test.local', '0900000001', now(), '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-000000000003', 'userb@test.local', '0900000002', now(), '{"phone_verified": "true"}');
 
 -- Tạo Super Admin (sa)
 insert into public.platform_admins (user_id) values
-  ('00000000-0000-0000-0000-0000000000sa');
+  ('00000000-0000-0000-0000-000000000001');
 
 -- Tạo hai tenant A và B
 insert into public.tenants (code, name, status) values
@@ -40,14 +40,14 @@ insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-b';
 
 -- Đăng ký app_user cho tenant A và B (tenant_id NOT NULL, full_name bắt buộc)
 insert into public.app_users (id, tenant_id, phone, full_name, status) values
-  ('00000000-0000-0000-0000-0000000000ta', (select v from t.ids where k = 'A'), '0900000001', 'User A', 'active'),
-  ('00000000-0000-0000-0000-0000000000tb', (select v from t.ids where k = 'B'), '0900000002', 'User B', 'active');
+  ('00000000-0000-0000-0000-000000000002', (select v from t.ids where k = 'A'), '0900000001', 'User A', 'active'),
+  ('00000000-0000-0000-0000-000000000003', (select v from t.ids where k = 'B'), '0900000002', 'User B', 'active');
 
 -- Tạo provider kiểm thử
 insert into app.infrastructure_categories (code, name) values ('test_provider', 'Test Provider');
 insert into app.infrastructure_providers (id, category_id, name, display_name, adapter_type, endpoint)
 values (
-  '00000000-0000-0000-0000-0000000000p1',
+  '00000000-0000-0000-0000-000000000004',
   (select id from app.infrastructure_categories where code = 'test_provider'),
   'test-provider', 'Test Provider', 'test', 'https://test.example.com'
 );
@@ -62,7 +62,7 @@ on conflict do nothing;
 -- 0. Kiểm tra app.is_platform_admin() nhận diện đúng Super Admin
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select is_true(
   app.is_platform_admin(),
   'Super Admin (sa) được nhận diện bởi app.is_platform_admin()'
@@ -72,7 +72,7 @@ select is_true(
 -- 1. Người thường (ta) KHÔNG phải Super Admin
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select is_true(
   not app.is_platform_admin(),
   'Người thường (ta) không phải Super Admin'
@@ -82,11 +82,11 @@ select is_true(
 -- 2. Super Admin có thể gọi platform_provider_secret_set (scope platform)
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_PLATFORM',
     'encrypted_platform_value_123',
     null
@@ -98,7 +98,7 @@ select lives_ok(
 select is_true(
   exists (
     select 1 from app.provider_credentials
-    where provider_id = '00000000-0000-0000-0000-0000000000p1'
+    where provider_id = '00000000-0000-0000-0000-000000000004'
       and secret_key = 'TEST_KEY_PLATFORM'
       and tenant_id is null
   ),
@@ -109,11 +109,11 @@ select is_true(
 -- 3. Tenant A có thể thiết lập API Key cho tenant A (scope tenant)
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_TENANT_A',
     'encrypted_tenant_a_value_456',
     (select v from t.ids where k = 'A')
@@ -128,7 +128,7 @@ select lives_ok(
 select throws_ok(
   $$
   select * from public.platform_provider_secret_status(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     (select v from t.ids where k = 'B')
   )
   $$,
@@ -140,11 +140,11 @@ select throws_ok(
 -- 5. Super Admin thiết lập API Key cho tenant B
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_TENANT_B',
     'encrypted_tenant_b_value_789',
     (select v from t.ids where k = 'B')
@@ -157,11 +157,11 @@ select lives_ok(
 -- 6. Tenant A KHÔNG được sửa API Key của tenant B
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_TENANT_B',
     'encrypted_tenant_b_hacked',
     (select v from t.ids where k = 'B')
@@ -177,7 +177,7 @@ select throws_ok(
 select throws_ok(
   $$
   select public.platform_provider_secret_revoke(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_TENANT_B',
     (select v from t.ids where k = 'B')
   )
@@ -192,7 +192,7 @@ select throws_ok(
 select throws_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_PLATFORM_HACK',
     'encrypted_hack_value',
     null
@@ -206,11 +206,11 @@ select throws_ok(
 -- 9. Super Admin có thể thu hồi API Key nền tảng
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_provider_secret_revoke(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_PLATFORM',
     null
   )
@@ -221,7 +221,7 @@ select lives_ok(
 select is_true(
   not exists (
     select 1 from app.provider_credentials
-    where provider_id = '00000000-0000-0000-0000-0000000000p1'
+    where provider_id = '00000000-0000-0000-0000-000000000004'
       and secret_key = 'TEST_KEY_PLATFORM'
       and tenant_id is null
   ),
@@ -236,7 +236,7 @@ set local role authenticated;
 select throws_ok(
   $$
   select public.platform_provider_secret_set(
-    '00000000-0000-0000-0000-0000000000p1',
+    '00000000-0000-0000-0000-000000000004',
     'TEST_KEY_UNAUTH',
     'encrypted_unauth_value',
     null
@@ -250,7 +250,7 @@ select throws_ok(
 -- 11. app.sync_provider_secret_scope: NULL → 'platform', NOT NULL → 'tenant'
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select is(
   app.sync_provider_secret_scope(null),
   'platform',
@@ -266,10 +266,10 @@ select is(
 -- 12. RLS không cho tenant đọc chéo qua bảng trực tiếp (bypass RPC)
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select is(
   (select count(*)::int from app.provider_credentials
-   where provider_id = '00000000-0000-0000-0000-0000000000p1'
+   where provider_id = '00000000-0000-0000-0000-000000000004'
      and tenant_id = (select v from t.ids where k = 'B')),
   0,
   'RLS ngăn Tenant A đọc trực tiếp secret của tenant B từ bảng'
@@ -279,7 +279,7 @@ select is(
 -- 13. svc_platform_provider_secret chỉ grant cho service_role
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000sa","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select is_true(
   not exists (
     select 1 from information_schema.routine_privileges rp
@@ -342,7 +342,7 @@ select is_true(
 -- 18. OTP: tạo OTP cho phiên claim (đúng tài khoản, đúng số điện thoại)
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_create_owner_claim_otp(
@@ -373,7 +373,7 @@ select lives_ok(
 -- 20. OTP: claim_owner với OTP của User A nhưng phiên đăng nhập là User B (chéo tenant)
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tb","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_claim_owner(
@@ -391,12 +391,12 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- Tạo user chưa xác minh số điện thoại
 insert into auth.users (id, email, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-0000000000tu', 'userx@test.local', '0900000003', null, '{"phone_verified": "false"}');
+  ('00000000-0000-0000-0000-000000000005', 'userx@test.local', '0900000003', null, '{"phone_verified": "false"}');
 insert into public.app_users (id, tenant_id, phone, full_name, status) values
-  ('00000000-0000-0000-0000-0000000000tu', null, '0900000003', 'User X', 'active');
+  ('00000000-0000-0000-0000-000000000005', null, '0900000003', 'User X', 'active');
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tu","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000005","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_create_owner_claim_otp(
@@ -414,7 +414,7 @@ select throws_ok(
 -- 22. OTP: OTP hết hạn
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ta","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select lives_ok(
   $$
   select public.platform_create_owner_claim_otp(
@@ -514,7 +514,7 @@ select throws_ok(
 -- Tenant A đã có Chủ nhà xe (user ta đã claim ở test 19)
 -- Tạo user mới thuộc tenant B, thử claim làm Chủ cho tenant A
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000tb","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
 select throws_ok(
   $$
   select public.platform_claim_owner(

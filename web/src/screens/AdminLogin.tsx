@@ -13,7 +13,6 @@ import QRCode from 'qrcode';
 import { deviceName } from '../lib/device';
 import { Centered } from '../components/Centered';
 import { supabase } from '../lib/supabase';
-import { checkLoginLockout, recordLoginAttempt, type LoginLockout } from '../lib/superAdmin';
 import { useToast } from '../lib/toast';
 
 type Tab = 'password' | 'qr' | 'otp';
@@ -40,25 +39,12 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     if (!eMail.includes('@')) return setError('Nhập email Super Admin (vd: admin@donvi.vn)');
     if (pw.length < 6) return setError('Mật khẩu không được để trống');
 
-    // Kiểm tra khóa tạm do brute-force trước khi gửi yêu cầu đăng nhập
-    try {
-      const lock: LoginLockout = await checkLoginLockout(eMail);
-      if (lock.is_locked) {
-        setError(`Tài khoản bị khóa tạm thời do quá nhiều lần sai mật khẩu. Thử lại sau ${lock.window_start ? new Date(lock.window_start).toLocaleString('vi-VN') : '15 phút'}.`);
-        return;
-      }
-    } catch {
-      // Nếu kiểm tra lockout bị lỗi (ví dụ RPC chưa triển khai), vẫn cho phép thử đăng nhập
-    }
-
     setBusy(true);
     try {
       const { error: err } = await supabase.auth.signInWithPassword({ email: eMail, password: pw });
       if (err) {
-        await recordLoginAttempt(eMail, 'failure').catch(() => undefined);
         return setError('Sai email hoặc mật khẩu');
       }
-      await recordLoginAttempt(eMail, 'success').catch(() => undefined);
       void onSignedIn();
     } finally {
       setBusy(false);
@@ -141,10 +127,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     try {
       const { error: err } = await supabase.auth.verifyOtp({ phone: p, token: code, type: 'sms' });
       if (err) {
-        await recordLoginAttempt(p, 'failure').catch(() => undefined);
         return setOtpError('Mã OTP không đúng hoặc đã hết hạn');
       }
-      await recordLoginAttempt(p, 'success').catch(() => undefined);
       void onSignedIn();
     } finally {
       setOtpBusy(false);

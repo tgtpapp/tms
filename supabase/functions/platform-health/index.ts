@@ -32,8 +32,9 @@ function json(status: number, body: unknown): Response {
 
 async function callerContext(userClient: SupabaseClient): Promise<void> {
   const { data, error } = await userClient.rpc('my_account_context').single();
-  if (error || !data?.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
-  if (!data.is_platform_admin) throw new Error('Chỉ Super Admin');
+  const context = data as { user_id: string | null; is_platform_admin: boolean } | null;
+  if (error || !context?.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
+  if (!context.is_platform_admin) throw new Error('Chỉ Super Admin');
 }
 
 function statusOf(value: unknown): Status {

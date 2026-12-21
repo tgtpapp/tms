@@ -98,25 +98,11 @@ export async function setTenantStatus(
 /** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
 export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
-  if (error) {
-    return unknownHealth();
-  }
+  if (error) throw new Error(error.message || 'Không lấy được dữ liệu sức khỏe nền tảng');
+  if (!data || typeof data !== 'object') throw new Error('Dữ liệu sức khỏe nền tảng không hợp lệ');
   return data as PlatformHealth;
 }
 
-function unknownHealth(): PlatformHealth {
-  const now = new Date().toISOString();
-  return {
-    backend: 'degraded',
-    database: 'degraded',
-    storage: 'degraded',
-    auth: 'degraded',
-    ai: 'degraded',
-    backup: 'degraded',
-    hosting: 'degraded',
-    updated_at: now,
-  };
-}
 
 /** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
 export async function listInfrastructure(): Promise<InfraRow[]> {

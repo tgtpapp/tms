@@ -115,14 +115,37 @@ function SuperAdminCodeAgent() {
 
   useEffect(() => { void load(); }, [load]);
 
+  async function dispatchAgent(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
+        body: { request_id: id },
+      });
+      if (invokeError) throw invokeError;
+      if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
   async function review(id: string, status: 'approved' | 'rejected') {
     setBusy(true);
     setError('');
     try {
       const note = status === 'approved'
-        ? 'Đã duyệt yêu cầu; chờ kết nối tác nhân lập trình và thông tin xác thực.'
+        ? 'Đã được Super Admin duyệt; sẵn sàng kích hoạt coding agent.'
         : 'Super Admin từ chối yêu cầu.';
       await rpc('platform_code_request_set_status', { p_request_id: id, p_status: status, p_note: note });
+      if (status === 'approved') {
+        const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
+          body: { request_id: id },
+        });
+        if (invokeError) throw invokeError;
+        if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -131,7 +154,7 @@ function SuperAdminCodeAgent() {
   }
 
   const label = (s: PlatformCodeRequest['status']) =>
-    s === 'pending' ? 'Chờ duyệt' : s === 'approved' ? 'Đã duyệt – chờ tác nhân' : 'Đã từ chối';
+    s === 'pending' ? 'Chờ duyệt' : s === 'approved' ? 'Đã duyệt' : 'Đã từ chối';
 
   return (
     <section className="card">
@@ -169,6 +192,11 @@ function SuperAdminCodeAgent() {
                       <div className="actions">
                         <button type="button" className="btn small primary" disabled={busy} onClick={() => void review(r.id, 'approved')}>Duyệt</button>
                         <button type="button" className="btn small" disabled={busy} onClick={() => void review(r.id, 'rejected')}>Từ chối</button>
+                      </div>
+                    ) : r.status === 'approved' ? (
+                      <div className="actions">
+                        <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>Chạy Agent</button>
+                        <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
                       </div>
                     ) : <span className="small muted">{r.review_note ?? '—'}</span>}
                     {r.context?.errors?.length ? <details className="small"><summary>{r.context.errors.length} lỗi gần nhất</summary><ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details> : null}

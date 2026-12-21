@@ -13,7 +13,6 @@ import QRCode from 'qrcode';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { deviceName } from '../lib/device';
 import { Centered } from '../components/Centered';
-import { InstallApp } from '../components/InstallApp';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 
@@ -230,7 +229,6 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
             )}
           </>
         )}
-        <InstallApp name="TMS Super Admin" />
       </form>
     </Centered>
   );

@@ -1,25 +1,12 @@
 /** Quản lý doanh nghiệp (Tenant Management).
  *  Vòng đời nhà xe: tạo, kích hoạt, tạm ngưng, xem chi tiết, tạo Chủ nhà xe.
  *  Không đọc hay sửa dữ liệu nghiệp vụ riêng tư bên trong nhà xe.
- *  Kiểm tra trạng thái API Key Vault theo tenant (không trả plaintext).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MIN_PASSWORD, PHONE_RE, weakPassword } from '../lib/login';
 import { rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
-import {
-  createTenantOwner,
-  createPlatformTenant,
-  setTenantSubscription,
-  configureTenantGemini,
-  disconnectTenantGemini,
-  errMsg,
-  getProviderSecretStatus,
-  listInfrastructure,
-  type ProviderSecretStatus,
-  type TenantRow,
-} from '../lib/superAdmin';
-import { Modal } from '../components/Modal';
+import { createTenantOwner, errMsg, type TenantRow } from '../lib/superAdmin';
 
 function badge(status: string) {
   const map: Record<string, string> = {
@@ -33,52 +20,14 @@ function badge(status: string) {
 export function SuperAdminTenants() {
   const toast = useToast();
   const [tenants, setTenants] = useState<TenantRow[]>([]);
-  const [providers, setProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14' });
-  const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
-  const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', reason: '' });
-  const [aiTarget, setAiTarget] = useState<TenantRow | null>(null);
-  const [aiForm, setAiForm] = useState({ apiKey: '', model: 'gemini-3.5-flash-lite' });
-  const [disconnectTarget, setDisconnectTarget] = useState<TenantRow | null>(null);
+  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '' });
   const [openCreate, setOpenCreate] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState<string | null>(null);
   const [ownerForm, setOwnerForm] = useState({ name: '', phone: '', password: '' });
-  const [statusReason, setStatusReason] = useState('');
-  const [pendingStatus, setPendingStatus] = useState<{ tenant: TenantRow; nextStatus: TenantRow['status'] } | null>(null);
-
-  // API Key Vault kiểm tra theo tenant
-  const [secretCheck, setSecretCheck] = useState<{
-    tenantId: string;
-    providerId: string;
-    status: ProviderSecretStatus | null;
-    checking: boolean;
-    error: string | null;
-  } | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      setTenants(await rpc<TenantRow[]>('platform_tenants_admin_list'));
-    } catch (e) {
-      toast('error', errMsg(e));
-      return;
-    }
-
-    // Danh sách provider chỉ phục vụ nút kiểm tra Vault; lỗi tải provider
-    // không được chặn màn hình quản lý nhà xe.
-    try {
-      const infrastructureRows = await listInfrastructure();
-      const providerMap = new Map<string, string>();
-      for (const row of infrastructureRows) {
-        if (row.provider_id) {
-          providerMap.set(row.provider_id, row.provider_display_name || row.provider_name || row.provider_id);
-        }
-      }
-      setProviders([...providerMap].map(([id, name]) => ({ id, name })));
-    } catch (e) {
-      setProviders([]);
-      toast('error', 'Không tải được danh sách nhà cung cấp: ' + errMsg(e));
-    }
+    try { setTenants(await rpc<TenantRow[]>('platform_tenants')); } catch (e) { toast('error', errMsg(e)); }
   }, [toast]);
 
   useEffect(() => {
@@ -91,9 +40,14 @@ export function SuperAdminTenants() {
     if (form.name.trim() === '') return toast('error', 'Tên nhà xe không được để trống');
     setBusy(true);
     try {
-      await createPlatformTenant({ code: form.code, name: form.name.trim(), legalName: form.legalName.trim(), taxCode: form.taxCode.trim(), plan: form.plan, trialDays: Number(form.trialDays) });
+      await rpc<string>('create_tenant', {
+        p_code: form.code,
+        p_name: form.name.trim(),
+        p_legal_name: form.legalName.trim() || null,
+        p_tax_code: form.taxCode.trim() || null,
+      });
       toast('ok', `Đã tạo nhà xe ${form.name}`);
-      setForm({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial', trialDays: '14' });
+      setForm({ code: '', name: '', legalName: '', taxCode: '' });
       setOpenCreate(false);
       await load();
     } catch (e2) {
@@ -103,70 +57,12 @@ export function SuperAdminTenants() {
     }
   }
 
-  function openPlanEditor(t: TenantRow) {
-    setPlanTarget(t);
-    setPlanForm({ plan: t.subscription_plan ?? 'basic', trialDays: '14', expiresAt: t.subscription_expires_at ? new Date(t.subscription_expires_at).toISOString().slice(0, 16) : '', reason: '' });
-  }
-
-  async function savePlan(e: FormEvent) {
-    e.preventDefault();
-    if (!planTarget) return;
-    if (!planForm.reason.trim()) return toast('error', 'Nhập lý do thay đổi gói dịch vụ');
-    if (planForm.plan === 'trial' && (!Number.isInteger(Number(planForm.trialDays)) || Number(planForm.trialDays) < 1 || Number(planForm.trialDays) > 365)) return toast('error', 'Thời hạn Trial phải từ 1 đến 365 ngày');
-    setBusy(true);
-    try {
-      await setTenantSubscription({ tenantId: planTarget.id, plan: planForm.plan, trialDays: Number(planForm.trialDays), expiresAt: planForm.expiresAt ? new Date(planForm.expiresAt).toISOString() : null, openrouterFallbackEnabled: planTarget.openrouter_fallback_enabled, reason: planForm.reason.trim() });
-      toast('ok', 'Đã cập nhật gói dịch vụ cho ' + planTarget.name);
-      setPlanTarget(null);
-      await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
-  }
-
-  async function saveGemini(e: FormEvent) {
-    e.preventDefault();
-    if (!aiTarget) return;
-    if (!aiForm.apiKey.trim()) return toast('error', 'Nhập API Key Gemini mới');
-    setBusy(true);
-    try {
-      const result = await configureTenantGemini({ tenantId: aiTarget.id, apiKey: aiForm.apiKey.trim(), model: aiForm.model.trim() });
-      toast('ok', 'Đã lưu Gemini cho ' + aiTarget.name + ' · Model: ' + result.model);
-      setAiTarget(null);
-      setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' });
-      await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
-  }
-
-  async function confirmDisconnectGemini() {
-    if (!disconnectTarget) return;
-    setBusy(true);
-    try {
-      await disconnectTenantGemini(disconnectTarget.id);
-      toast('ok', 'Đã ngắt Gemini của ' + disconnectTarget.name);
-      setDisconnectTarget(null);
-      await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
-  }
-
   async function toggleStatus(t: TenantRow) {
     const next = t.status === 'active' ? 'suspended' : 'active';
-    setPendingStatus({ tenant: t, nextStatus: next });
-    setStatusReason('');
-  }
-
-  async function confirmStatusChange() {
-    if (!pendingStatus) return;
-    if (statusReason.trim() === '') return toast('error', 'Bắt buộc nhập lý do khi thay đổi trạng thái nhà xe');
-    const { tenant, nextStatus } = pendingStatus;
     setBusy(true);
     try {
-      await rpc<void>('set_tenant_status', {
-        p_tenant_id: tenant.id,
-        p_status: nextStatus,
-        p_reason: statusReason.trim(),
-      });
-      toast('ok', `Đã ${nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe ${tenant.name}`);
-      setPendingStatus(null);
-      setStatusReason('');
+      await rpc<void>('set_tenant_status', { p_tenant_id: t.id, p_status: next });
+      toast('ok', `Đã ${next === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe ${t.name}`);
       await load();
     } catch (e) {
       toast('error', errMsg(e));
@@ -184,7 +80,7 @@ export function SuperAdminTenants() {
     setBusy(true);
     try {
       await createTenantOwner({ tenantId, phone: ownerForm.phone, fullName: ownerForm.name, password: ownerForm.password });
-      toast('ok', 'Đã tạo tài khoản Chủ nhà xe chờ xác minh. Người dùng đăng nhập bằng số điện thoại, mã nhà xe và mật khẩu ban đầu; sau đó xác minh SMS để nhận quyền Chủ nhà xe.');
+      toast('ok', `Đã tạo Chủ nhà xe`);
       setOwnerForm({ name: '', phone: '', password: '' });
       setOwnerOpen(null);
       await load();
@@ -195,59 +91,11 @@ export function SuperAdminTenants() {
     }
   }
 
-  /** Kiểm tra trạng thái API Key Vault cho một tenant (không trả plaintext). */
-  async function checkSecret(tenant: TenantRow, providerId: string) {
-    setSecretCheck({ tenantId: tenant.id, providerId, status: null, checking: true, error: null });
-    try {
-      const status = await getProviderSecretStatus({ providerId, tenantId: tenant.id });
-      setSecretCheck((prev) =>
-        prev && prev.tenantId === tenant.id && prev.providerId === providerId
-          ? { ...prev, status, checking: false, error: null }
-          : prev
-      );
-    } catch (e) {
-      setSecretCheck((prev) =>
-        prev && prev.tenantId === tenant.id && prev.providerId === providerId
-          ? {
-              ...prev,
-              status: null,
-              checking: false,
-              error: e instanceof Error ? e.message : String(e),
-            }
-          : prev
-      );
-    }
-  }
-
-  const setField = (k: 'code' | 'name' | 'legalName' | 'taxCode' | 'trialDays') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const setOwnerField = (k: keyof typeof ownerForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setOwnerForm({ ...ownerForm, [k]: e.target.value });
-
-  const isChecking = (t: TenantRow, providerId: string) =>
-    !!secretCheck &&
-    secretCheck.tenantId === t.id &&
-    secretCheck.providerId === providerId &&
-    secretCheck.checking;
-
-  const checkError = (t: TenantRow, providerId: string) =>
-    !!secretCheck &&
-    secretCheck.tenantId === t.id &&
-    secretCheck.providerId === providerId &&
-    !secretCheck.checking &&
-    !!secretCheck.error
-      ? secretCheck.error
-      : null;
-
-  const checkResult = (t: TenantRow, providerId: string) =>
-    !!secretCheck &&
-    secretCheck.tenantId === t.id &&
-    secretCheck.providerId === providerId &&
-    !secretCheck.checking &&
-    !!secretCheck.status
-      ? secretCheck.status
-      : null;
 
   return (
     <section className="card">
@@ -263,19 +111,9 @@ export function SuperAdminTenants() {
               <div>
                 <b>{t.name}</b> <span className="muted">· {t.code}</span>
                 <span className={`badge ${t.status}`}>{badge(t.status)}</span>
-                {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
-                {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
-                <div className="muted small" style={{ marginTop: 5 }}>
-                  Gói: <b>{t.subscription_plan === 'trial' ? 'Trial' : t.subscription_plan === 'premium' ? 'Premium' : 'Basic'}</b>
-                  {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
-                  {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
-                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã kết nối' : 'Chưa kết nối'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
-                </div>
+                {!t.has_owner && <span className="muted small">· Chưa có Chủ nhà xe</span>}
               </div>
               <div className="actions" style={{ gap: 6 }}>
-                <button className="btn small" onClick={() => openPlanEditor(t)}>Gói dịch vụ</button>
-                <button className="btn small" onClick={() => { setAiTarget(t); setAiForm({ apiKey: '', model: t.gemini_model || 'gemini-3.5-flash-lite' }); }}>Cấu hình Gemini</button>
-                {t.gemini_connected && <button className="btn small danger" onClick={() => setDisconnectTarget(t)}>Ngắt Gemini</button>}
                 <button
                   className="btn small"
                   onClick={() => toggleStatus(t)}
@@ -283,40 +121,13 @@ export function SuperAdminTenants() {
                 >
                   {t.status === 'active' ? 'Tạm ngưng' : 'Kích hoạt'}
                 </button>
-                {!t.has_owner && !t.owner_pending && (
+                {!t.has_owner && (
                   <button className="btn small link" onClick={() => setOwnerOpen(t.id)}>
                     Tạo Chủ nhà xe
                   </button>
                 )}
-                {providers.map((provider) => (
-                  <button
-                    key={provider.id}
-                    className="btn small link"
-                    onClick={() => void checkSecret(t, provider.id)}
-                    title={`Kiểm tra trạng thái API Key Vault của ${provider.name} cho nhà xe này`}
-                    disabled={isChecking(t, provider.id)}
-                  >
-                    {isChecking(t, provider.id) ? 'Đang kiểm tra…' : `API Key · ${provider.name}`}
-                  </button>
-                ))}
               </div>
             </div>
-            {providers.map((provider) => {
-              const status = checkResult(t, provider.id);
-              const error = checkError(t, provider.id);
-              if (!status && !error) return null;
-              return (
-                <div key={provider.id} className="muted small" style={{ paddingLeft: 20, marginTop: 4 }}>
-                  {provider.name}: {error ? <span className="error-text">Lỗi kiểm tra API Key: {error}</span> : (
-                    <>
-                      <b>{status?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
-                      Scope: {status?.scope}{' · '}
-                      Cập nhật: {status?.updated_at ? new Date(String(status.updated_at)).toLocaleString('vi-VN') : '—'}
-                    </>
-                  )}
-                </div>
-              );
-            })}
           </li>
         ))}
       </ul>
@@ -340,13 +151,6 @@ export function SuperAdminTenants() {
               Mã số thuế
               <input value={form.taxCode} onChange={setField('taxCode')} />
             </label>
-            <label>
-              Gói dịch vụ
-              <select value={form.plan} onChange={(e) => setForm((v) => ({ ...v, plan: e.target.value as typeof v.plan }))}>
-                <option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option>
-              </select>
-            </label>
-            {form.plan === 'trial' && <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={form.trialDays} onChange={setField('trialDays')} required /></label>}
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
@@ -362,8 +166,7 @@ export function SuperAdminTenants() {
             </label>
             <label>
               Số điện thoại
-              <input aria-label="Số điện thoại" value={ownerForm.phone} onChange={setOwnerField('phone')} inputMode="tel" autoComplete="tel" required />
-              <span className="muted small">Số này phải trùng số liên hệ nhà xe và sẽ được xác minh bằng SMS trước khi cấp quyền Chủ.</span>
+              <input value={ownerForm.phone} onChange={setOwnerField('phone')} inputMode="tel" required />
             </label>
             <label>
               Mật khẩu ban đầu
@@ -373,62 +176,6 @@ export function SuperAdminTenants() {
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo Chủ nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOwnerOpen(null)}>Hủy</button>
         </form>
-      )}
-      {planTarget && (
-        <Modal title={'Gói dịch vụ · ' + planTarget.name} onClose={() => setPlanTarget(null)}>
-          <form className="form" onSubmit={savePlan}>
-            <label>Gói dịch vụ<select value={planForm.plan} onChange={(e) => setPlanForm(v => ({ ...v, plan: e.target.value as typeof v.plan }))}><option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option></select></label>
-            {planForm.plan === 'trial' ? <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={planForm.trialDays} onChange={(e) => setPlanForm(v => ({ ...v, trialDays: e.target.value }))} required /></label> : <label>Ngày hết hạn (để trống nếu không hết hạn)<input type="datetime-local" value={planForm.expiresAt} onChange={(e) => setPlanForm(v => ({ ...v, expiresAt: e.target.value }))} /></label>}
-            <label>Lý do thay đổi (bắt buộc)<textarea rows={3} value={planForm.reason} onChange={(e) => setPlanForm(v => ({ ...v, reason: e.target.value }))} required /></label>
-            <p className="muted small">Mọi thay đổi gói dịch vụ và thời hạn được ghi vào nhật ký kiểm toán nền tảng. OpenRouter fallback hiện giữ nguyên trạng thái hiện có; chưa bật công tắc khi runtime chưa hỗ trợ.</p>
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu gói dịch vụ'}</button>
-          </form>
-        </Modal>
-      )}
-      {aiTarget && (
-        <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
-          <form className="form" onSubmit={saveGemini}>
-            <p className="muted small">{aiTarget.gemini_connected ? `Đang dùng model ${aiTarget.gemini_model || 'chưa rõ'}. Nhập API Key mới để thay thế.` : 'Nhà xe chưa kết nối Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
-            <label>Gemini API Key<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
-            <label>Model Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>
-          </form>
-        </Modal>
-      )}
-      {disconnectTarget && (
-        <Modal title={'Ngắt Gemini · ' + disconnectTarget.name} onClose={() => setDisconnectTarget(null)}>
-          <div className="form"><p>Ngắt kết nối sẽ xóa secret Gemini của nhà xe khỏi Vault. AI runtime của nhà xe sẽ không còn dùng khóa này.</p><div style={{ display: 'flex', gap: 8 }}><button className="btn danger" disabled={busy} onClick={() => void confirmDisconnectGemini()}>{busy ? 'Đang ngắt…' : 'Xác nhận ngắt'}</button><button className="btn" onClick={() => setDisconnectTarget(null)}>Hủy</button></div></div>
-        </Modal>
-      )}
-      {pendingStatus && (
-        <Modal
-          title={`Xác nhận ${pendingStatus.nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'} nhà xe`}
-          onClose={() => { setPendingStatus(null); setStatusReason(''); }}
-        >
-          <div className="form">
-            <p>
-              Bạn đang <b>{pendingStatus.nextStatus === 'active' ? 'kích hoạt' : 'tạm ngưng'}</b> nhà xe <b>{pendingStatus.tenant.name}</b> ({pendingStatus.tenant.code}).
-            </p>
-            <label>
-              Lý do thay đổi trạng thái (bắt buộc)
-              <textarea
-                value={statusReason}
-                onChange={(e) => setStatusReason(e.target.value)}
-                rows={3}
-                required
-              />
-            </label>
-            <p className="muted small">Lý do sẽ được ghi vào nhật ký kiểm toán cấp nền tảng.</p>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button className="btn primary" disabled={busy || statusReason.trim() === ''} onClick={confirmStatusChange}>
-                {busy ? 'Đang xử lý…' : 'Xác nhận'}
-              </button>
-              <button className="btn" type="button" onClick={() => { setPendingStatus(null); setStatusReason(''); }}>
-                Hủy
-              </button>
-            </div>
-          </div>
-        </Modal>
       )}
     </section>
   );

@@ -29,8 +29,8 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    const groups = page.locator('section.adm-grp');
-    // Tìm trong mọi nhóm, kể cả "Thường dùng": mục có thể được ghim theo lịch sử sử dụng. So khớp chính xác nhãn.
+    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
+    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
     const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
@@ -108,66 +108,6 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
   const testDb = process.env.TMS_TEST_DB;
   if (!testDb) throw new Error('Thiếu TMS_TEST_DB cho E2E AI Collaboration.');
-
-  // Local CI mô phỏng trạng thái sau khi Supabase Auth xác minh SMS thành công.
-  // Không tạo owner giả hoặc cấp quyền trực tiếp: vẫn gọi RPC platform_claim_owner
-  // dưới JWT của đúng người dùng; production chỉ đạt trạng thái này qua OTP thật.
-  const ownerClaimFixtureSql = String.raw`BEGIN;
-  UPDATE auth.users au
-     SET phone = CASE u.phone
-       WHEN '0901000001' THEN '+84901000001'
-       WHEN '0903000003' THEN '+84903000003'
-     END,
-     phone_confirmed_at = now()
-    FROM public.app_users u
-   WHERE u.id = au.id AND u.phone IN ('0901000001', '0903000003');
-
-  -- Resolve fixture identities while running as the database owner. Once the
-  -- role is switched to authenticated, app_users RLS intentionally hides rows
-  -- until auth.uid() is established; querying app_users afterwards produced a
-  -- NULL JWT subject and the RPC correctly rejected the request as unauthenticated.
-  SELECT set_config(
-    'request.jwt.claim.sub',
-    (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0901000001'),
-    true
-  );
-  SELECT set_config('request.jwt.claim.role', 'authenticated', true);
-  SELECT set_config(
-    'request.jwt.claims',
-    (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text
-       FROM public.app_users u WHERE u.phone = '0901000001'),
-    true
-  );
-  SELECT set_config(
-    'tms.e2e.tenant_id',
-    (SELECT u.tenant_id::text FROM public.app_users u WHERE u.phone = '0901000001'),
-    true
-  );
-  SET LOCAL ROLE authenticated;
-  SELECT public.platform_claim_owner(current_setting('tms.e2e.tenant_id', true)::uuid);
-
-  RESET ROLE;
-  SELECT set_config(
-    'request.jwt.claim.sub',
-    (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0903000003'),
-    true
-  );
-  SELECT set_config('request.jwt.claim.role', 'authenticated', true);
-  SELECT set_config(
-    'request.jwt.claims',
-    (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text
-       FROM public.app_users u WHERE u.phone = '0903000003'),
-    true
-  );
-  SELECT set_config(
-    'tms.e2e.tenant_id',
-    (SELECT u.tenant_id::text FROM public.app_users u WHERE u.phone = '0903000003'),
-    true
-  );
-  SET LOCAL ROLE authenticated;
-  SELECT public.platform_claim_owner(current_setting('tms.e2e.tenant_id', true)::uuid);
-  COMMIT;`;
-  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimFixtureSql], { stdio: 'pipe' });
   const collaborationFixtureSql = String.raw`DO $fixture$
   DECLARE
     v_tenant uuid;
@@ -189,9 +129,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         'Local CI deterministic provider only'
       );
       INSERT INTO public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
-      VALUES (v_tenant, v_secret, 'gemini-2.5-flash', v_owner)
+      VALUES (v_tenant, v_secret, 'gemini-3.5-flash-lite', v_owner)
       ON CONFLICT (tenant_id) DO UPDATE
         SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
+
+      INSERT INTO public.tenant_gemini_model_policies (tenant_id, allowed_models)
+      VALUES (v_tenant, ARRAY['gemini-3.5-flash-lite'])
+      ON CONFLICT (tenant_id) DO UPDATE
+        SET allowed_models = EXCLUDED.allowed_models;
     END IF;
 
     INSERT INTO public.ai_agents

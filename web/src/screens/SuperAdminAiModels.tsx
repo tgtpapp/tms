@@ -9,7 +9,6 @@ const empty = {
   enabled: false,
   fallback_priority: 100,
   free_source_url: null as string | null,
-  free_verified_by: null as string | null,
 };
 
 export function SuperAdminAiModels() {
@@ -40,11 +39,7 @@ export function SuperAdminAiModels() {
     setError(null);
     setNotice(null);
     try {
-      await savePlatformAiModel({
-        ...form,
-        model_id: form.model_id.trim(),
-        free_source_url: form.free_tier ? form.free_source_url?.trim() || null : null,
-      });
+      await savePlatformAiModel({ ...form, model_id: form.model_id.trim(), free_source_url: form.free_tier ? form.free_source_url?.trim() || null : null });
       setNotice('Đã lưu cấu hình model. Thay đổi có hiệu lực cho các lượt runtime tiếp theo.');
       setForm(empty);
       await refresh();
@@ -58,13 +53,8 @@ export function SuperAdminAiModels() {
   return (
     <section className="super-admin-section" aria-labelledby="platform-ai-models-title">
       <div className="section-heading">
-        <div>
-          <h2 id="platform-ai-models-title">Danh mục Provider & Model AI</h2>
-          <p>Chỉ model bật và được Super Admin xác nhận miễn phí mới được dùng làm dự phòng tự động.</p>
-        </div>
-        <button className="btn" type="button" onClick={() => void refresh()} disabled={loading}>
-          Làm mới
-        </button>
+        <div><h2 id="platform-ai-models-title">Danh mục Provider & Model AI</h2><p>Chỉ model bật và được Super Admin xác nhận miễn phí mới được dùng làm dự phòng tự động.</p></div>
+        <button className="btn" type="button" onClick={() => void refresh()} disabled={loading}>Làm mới</button>
       </div>
       <div className="notice notice-warn" role="note">
         Xác nhận miễn phí là quyết định quản trị dựa trên nguồn giá chính thức. Hệ thống lưu URL nguồn và người xác nhận; không tự suy đoán mọi model của provider đều miễn phí.
@@ -85,65 +75,19 @@ export function SuperAdminAiModels() {
 
       <div style={{ overflowX: 'auto', marginTop: 16 }}>
         <table className="table">
-          <thead>
-            <tr>
-              <th>Provider / Model</th>
-              <th>Năng lực</th>
-              <th>Free-tier</th>
-              <th>Trạng thái</th>
-              <th>Ưu tiên</th>
-              <th>Nguồn xác minh</th>
-              <th>Người xác minh</th>
-              <th>Cập nhật</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Provider / Model</th><th>Năng lực</th><th>Free-tier</th><th>Trạng thái</th><th>Ưu tiên</th><th>Nguồn xác minh</th><th>Cập nhật</th><th>Thao tác</th></tr></thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <strong>{row.provider}</strong><br />
-                  <code>{row.model_id}</code>
-                </td>
-                <td>{row.capability}</td>
-                <td>{row.free_tier ? 'Đã xác minh' : 'Chưa xác minh'}</td>
-                <td>{row.enabled ? 'Bật' : 'Tắt'}</td>
-                <td>{row.fallback_priority}</td>
-                <td>{row.free_source_url ? <a href={row.free_source_url} target="_blank" rel="noreferrer">Nguồn HTTPS</a> : '—'}</td>
-                <td>{row.free_verified_by ? row.free_verified_by.slice(0, 8) : '—'}</td>
-                <td>{row.updated_at ? new Date(row.updated_at).toLocaleString() : '—'}</td>
-                <td>
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() =>
-                      setForm({
-                        provider: row.provider,
-                        model_id: row.model_id,
-                        capability: row.capability,
-                        free_tier: row.free_tier,
-                        enabled: row.enabled,
-                        fallback_priority: row.fallback_priority,
-                        free_source_url: row.free_source_url,
-                        free_verified_by: row.free_verified_by,
-                      })
-                    }
-                  >
-                    Sửa
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!loading && rows.length === 0 && (
-              <tr>
-                <td colSpan={9}>Chưa có model nào được đăng ký.</td>
-              </tr>
-            )}
-            <tr>
-              <td colSpan={9} className="muted small">
-                Chỉ lưu tên model, cấp năng lực, trạng thái bật/tắt và nguồn xác minh miễn phí. Không lưu API key gốc; key gốc không bao giờ hiển thị trên giao diện.
-              </td>
-            </tr>
+            {rows.map((row) => <tr key={row.id}>
+              <td><strong>{row.provider}</strong><br /><code>{row.model_id}</code></td>
+              <td>{row.capability}</td>
+              <td>{row.free_tier ? 'Đã xác minh' : 'Chưa xác minh'}</td>
+              <td>{row.enabled ? 'Bật' : 'Tắt'}</td>
+              <td>{row.fallback_priority}</td>
+              <td>{row.free_source_url ? <a href={row.free_source_url} target="_blank" rel="noreferrer">Nguồn HTTPS</a> : '—'}</td>
+              <td>{row.updated_at ? new Date(row.updated_at).toLocaleString() : '—'}</td>
+              <td><button className="btn" type="button" onClick={() => setForm({ provider: row.provider, model_id: row.model_id, capability: row.capability, free_tier: row.free_tier, enabled: row.enabled, fallback_priority: row.fallback_priority, free_source_url: row.free_source_url })}>Sửa</button></td>
+            </tr>)}
+            {!loading && rows.length === 0 && <tr><td colSpan={8}>Chưa có model nào được đăng ký.</td></tr>}
           </tbody>
         </table>
         {loading && <p role="status">Đang tải danh mục model…</p>}

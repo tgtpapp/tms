@@ -50,7 +50,7 @@ jobs:
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
           # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(\.github/workflows/ci\.yml|web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|supabase/(migrations/|functions/(platform-|admin-users/)))'; then admin=true; else admin=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
@@ -524,24 +524,6 @@ jobs:
           d = json.load(open('/tmp/cloudflare-admin.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
-          # CI là nguồn triển khai duy nhất cho tmsadmin: Production phải lấy mã main,
-          # không để Git integration tự build nhầm dist của ứng dụng nhà xe.
-          result = d['result']
-          source = result.get('source') or {}
-          if source:
-              config = source.get('config') or {}
-              config['production_deployments_enabled'] = False
-              import urllib.request
-              req = urllib.request.Request(
-                  'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT']),
-                  data=json.dumps({'production_branch': 'main', 'source': {'type': source.get('type'), 'config': config}}).encode(),
-                  method='PATCH', headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
-              patched = json.load(urllib.request.urlopen(req))
-              if not patched.get('success'):
-                  raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
-          with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
-              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
-          print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not (envs.get(key) or {}).get('value')]
@@ -558,11 +540,6 @@ jobs:
                   raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
               out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
               names.append(k)
-          # Super Admin dùng chung config loader; nếu project riêng chưa khai báo tên app,
-          # đặt mặc định công khai để config.ts không báo thiếu VITE_APP_NAME.
-          if not (envs.get('VITE_APP_NAME') or {}).get('value', '').strip():
-              out.write('VITE_APP_NAME<<__EOF__\nTMS\n__EOF__\n')
-              names.append('VITE_APP_NAME (mặc định TMS)')
           print('Biến lấy từ Cloudflare tmsadmin:', ', '.join(sorted(names)) or 'không có')
           PY
       - name: Dựng cổng Super Admin
@@ -572,7 +549,7 @@ jobs:
       - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
-        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
 
   web:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.

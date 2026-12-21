@@ -5,7 +5,7 @@
  */
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeMigration, platformWriteAudit } from '../lib/superAdmin';
+import { invokeInfra } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
@@ -39,15 +39,13 @@ export function SuperAdminMigration() {
 
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
-  const [tenantRef, setTenantRef] = useState('');
 
-  const loadJob = useCallback(async (jobId?: string) => {
-    const targetJobId = jobId ?? job?.id;
-    if (!targetJobId) return;
+  const loadJob = useCallback(async () => {
+    if (!job) return;
     const [s, t, a] = await Promise.all([
-      invokeMigration<any[]>({ action: 'get_steps', job_id: targetJobId }),
-      invokeMigration<any[]>({ action: 'get_tenants', job_id: targetJobId }),
-      invokeMigration<any[]>({ action: 'get_assets', job_id: targetJobId }),
+      invokeInfra<any[]>({ action: 'get_steps', job_id: job.id }),
+      invokeInfra<any[]>({ action: 'get_tenants', job_id: job.id }),
+      invokeInfra<any[]>({ action: 'get_assets', job_id: job.id }),
     ]);
     setSteps(s);
     setTenants(t);
@@ -58,7 +56,7 @@ export function SuperAdminMigration() {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await invokeMigration<{ job_id: string }>({
+      const res = await invokeInfra<{ job_id: string }>({
         action: 'create_job',
         scope: form1.scope,
         source_ref: form1.source_ref.trim() || null,
@@ -67,43 +65,47 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
-      await loadJob(res.job_id);
-      if (form1.scope === 'tenants' && tenantRef.trim()) {
-        await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
-        await loadJob(res.job_id);
-      }
-      await platformWriteAudit({
-        action: 'create',
-        entity: 'migration_jobs',
-        entityId: res.job_id,
-        detail: {
-          scope: form1.scope,
-          source_ref: form1.source_ref.trim() || null,
-          dest_ref: form1.dest_ref.trim() || null,
-        },
-      });
+      await loadJob();
       setCurrentStep(2);
-      toast('ok', 'Đã tạo job di dời (' + SCOPES[form1.scope] + ')');
+      toast('ok', `Đã tạo job di dời (${SCOPES[form1.scope]})`);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
       setBusy(false);
     }
-  }, [form1, loadJob, tenantRef]);
+  }, [form1, loadJob]);
 
   const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped', detail: any = {}, errorMessage: string | null = null) => {
     if (!job) return;
     setBusy(true);
     try {
-      await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
+      await invokeInfra<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'ok' ? 'ok' : 'error', 'Bước ' + stepNumber + ': ' + status);
+      toast(status === 'ok' ? 'ok' : 'error', `Bước ${stepNumber}: ${status}`);
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
       setBusy(false);
     }
   }, [job, loadJob]);
+
+  const addTenant = useCallback(async (tenantId: string) => {
+    if (!job || !tenantId.trim()) return;
+    try {
+      await invokeInfra<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
+      await loadJob();
+      toast('ok', 'Đã thêm tenant vào phạm vi di dời');
+    } catch (e2) {
+      toast('error', e2 instanceof Error ? e2.message : String(e2));
+    }
+  }, [job, loadJob]);
+
+  const handleAddTenant = useCallback(() => {
+    if (form1.source_ref.trim()) {
+      void addTenant(form1.source_ref.trim());
+      setForm1({ ...form1, source_ref: '' });
+    }
+  }, [form1.source_ref, addTenant]);
 
   const setField = (k: keyof typeof form1) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm1({ ...form1, [k]: e.target.value });
@@ -118,7 +120,7 @@ export function SuperAdminMigration() {
           Bắt đầu lại
         </button>
       </div>
-      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý job, phạm vi và nhật ký checklist. Nó chưa tự sao chép database, storage, Auth, frontend hay chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Cutover vẫn cần phê duyệt riêng.</div>
+      <p className="muted small">Quy trình 8 bước. Chỉ thực hiện Cutover khi chủ sở hữu phê duyệt. Có thể Rollback nếu phát hiện lỗi nghiêm trọng.</p>
 
       {/* Progress bar */}
       <div className="migration-progress">
@@ -147,18 +149,22 @@ export function SuperAdminMigration() {
               </label>
               <label>
                 Nguồn (server/provider hiện tại)
-                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" required />
+                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" />
               </label>
               <label>
                 Đích (server/provider mới)
-                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" required />
+                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" />
               </label>
             </div>
             {form1.scope === 'tenants' && (
               <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginBottom: 4 }}>Mã hoặc ID nhà xe cần di dời</label>
-                <input value={tenantRef} onChange={(e) => setTenantRef(e.target.value)} placeholder="Ví dụ: tuong-gia-thinh-phat" style={{ width: '100%' }} />
-                <p className="muted small">Nhà xe được thêm vào phạm vi job sau khi tạo job; dữ liệu nghiệp vụ của tenant không hiển thị tại đây.</p>
+                <label style={{ display: 'block', marginBottom: 4 }}>Chọn tenant (thêm theo mã nhà xe)</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="ID hoặc mã nhà xe" style={{ flex: 1 }} />
+                  <button className="btn small" type="button" onClick={handleAddTenant}>
+                    Thêm tenant
+                  </button>
+                </div>
               </div>
             )}
             <div className="migration-actions">
@@ -176,7 +182,7 @@ export function SuperAdminMigration() {
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
+              <b>Tài sản:</b> {assets.map((a) => `${a.asset_name} (${a.asset_type})`).join(', ')}
             </div>
           )}
         </div>
@@ -205,8 +211,8 @@ export function SuperAdminMigration() {
               'Phụ thuộc bên ngoài',
             ].map((check) => (
               <div key={check} className="migration-check">
-                <input type="checkbox" id={'check-' + check} />
-                <label htmlFor={'check-' + check}>{check}</label>
+                <input type="checkbox" id={`check-${check}`} />
+                <label htmlFor={`check-${check}`}>{check}</label>
               </div>
             ))}
           </div>
@@ -244,7 +250,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[4].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' })}>
-              Ghi nhận đã backup + dry-run
+              Đã sao lưu + thử nghiệm → Di dời
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
@@ -259,7 +265,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[5].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(5, 'ok', { migrated: 'completed' })}>
-              Ghi nhận đã di dời thực tế
+              Đã di dời xong → Kiểm thử
             </button>
             <button className="btn" onClick={() => setCurrentStep(4)}>Trở lại</button>
           </div>
@@ -273,7 +279,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[6].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(6, 'ok', { tested: 'passed' })}>
-              Ghi nhận kiểm thử đã đạt
+              Kiểm thử passed → Cutover
             </button>
             <button className="btn" onClick={() => setCurrentStep(5)}>Trở lại</button>
           </div>
@@ -288,7 +294,7 @@ export function SuperAdminMigration() {
           <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (split-brain).</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
-              Ghi nhận cutover đã được phê duyệt và thực hiện
+              Tôi đã phê duyệt → Cutover
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
             <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang Rollback</button>
@@ -303,7 +309,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[8].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
-              Ghi nhận đã rollback thực tế
+              Xác nhận Rollback về nguồn
             </button>
             <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại Cutover</button>
           </div>
@@ -344,13 +350,13 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + t.status + ')').join(', ')}
+              <b>Tenant trong phạm vi:</b> {tenants.map((t) => `${t.tenant_id} (${t.status})`).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tenant khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + a.status).join(', ')}
+              <b>Tài sản:</b> {assets.map((a) => `${a.asset_name} (${a.asset_type}) - ${a.status}`).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}

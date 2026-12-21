@@ -125,6 +125,9 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       ...(isAdmin
         ? {
+            // Tách riêng tên thư mục asset để có thể ghép admin.html vào dist trong CI E2E
+            // mà không ghi đè bundle của ứng dụng nhà xe.
+            assetsDir: 'admin-assets',
             rollupOptions: {
               input: {
                 // Cloudflare Pages serves index.html at the project root; source entry remains admin.html.

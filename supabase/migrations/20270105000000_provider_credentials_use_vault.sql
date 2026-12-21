@@ -31,7 +31,7 @@ alter table app.provider_credentials
   drop constraint if exists provider_credentials_vault_secret_fk;
 alter table app.provider_credentials
   add constraint provider_credentials_vault_secret_fk
-  foreign key (vault_secret_id) references vault.secrets(id) on delete cascade;
+  foreign key (vault_secret_id) references vault.secrets(id) on delete restrict;
 
 -- The old uniqueness rule prevented separate tenants from using the same key name.
 alter table app.provider_credentials
@@ -43,6 +43,7 @@ create unique index if not exists provider_credentials_tenant_key_uidx
 create unique index if not exists provider_credentials_vault_secret_uidx
   on app.provider_credentials(vault_secret_id);
 
+-- RESTRICT avoids a circular FK/trigger cascade: delete the app row first, then the AFTER DELETE trigger removes its Vault secret.
 -- No plaintext credential column remains in the application schema.
 alter table app.provider_credentials drop column encrypted_value;
 

@@ -18,7 +18,10 @@ import { useToast } from '../lib/toast';
 type Tab = 'password' | 'qr' | 'otp';
 
 function formatPhone(phone: string): string {
-  return phone.replace(/\s+/g, '');
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (digits.startsWith('84') && digits.length === 11) return '+' + digits;
+  if (digits.startsWith('0') && digits.length === 10) return '+84' + digits.slice(1);
+  return '';
 }
 
 export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
@@ -35,9 +38,9 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     e.preventDefault();
     setError('');
     const eMail = email.trim().toLowerCase();
-    const pw = password.trim();
+    const pw = password;
     if (!eMail.includes('@')) return setError('Nhập email Super Admin (vd: admin@donvi.vn)');
-    if (pw.length < 6) return setError('Mật khẩu không được để trống');
+    if (pw.length < 6) return setError('Mật khẩu phải có ít nhất 6 ký tự');
 
     setBusy(true);
     try {
@@ -106,7 +109,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
   const sendOtp = useCallback(async () => {
     setOtpError('');
     const p = formatPhone(phone);
-    if (!/^0[0-9]{9}$/.test(p)) return setOtpError('Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
+    if (!/^\+84[0-9]{9}$/.test(p)) return setOtpError('Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
     setOtpBusy(true);
     try {
       const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms', shouldCreateUser: false } });
@@ -133,7 +136,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     } finally {
       setOtpBusy(false);
     }
-  }, [otpCode, onSignedIn]);
+  }, [phone, otpCode, onSignedIn]);
 
   const handlePasswordSubmit = (e: FormEvent) => void signInWithPassword(e);
 
@@ -187,7 +190,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
                   Số điện thoại
                   <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" required />
                 </label>
-                <button className="btn primary" disabled={otpBusy} onClick={sendOtp}>{otpBusy ? 'Đang gửi…' : 'Gửi mã OTP'}</button>
+                <button type="button" className="btn primary" disabled={otpBusy} onClick={() => void sendOtp()}>{otpBusy ? 'Đang gửi…' : 'Gửi mã OTP'}</button>
                 {otpError && <p className="error-text">{otpError}</p>}
               </>
             )}
@@ -197,7 +200,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
                   Mã OTP từ SMS
                   <input value={otpCode} onChange={(e) => setOtpCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required />
                 </label>
-                <button className="btn primary" disabled={otpBusy} onClick={verifyOtp}>{otpBusy ? 'Đang xác minh…' : 'Xác minh và đăng nhập'}</button>
+                <button type="button" className="btn primary" disabled={otpBusy} onClick={() => void verifyOtp()}>{otpBusy ? 'Đang xác minh…' : 'Xác minh và đăng nhập'}</button>
                 {otpError && <p className="error-text">{otpError}</p>}
                 <button type="button" className="btn link" onClick={() => { setTab('password'); setError(''); }}>Quay lại email / mật khẩu</button>
               </>

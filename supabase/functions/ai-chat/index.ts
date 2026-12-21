@@ -73,7 +73,7 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     },
   );
   if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
-  const approvedFreeGeminiModels = await loadApprovedFreeModels(
+  const platformApprovedFreeGeminiModels = await loadApprovedFreeModels(
     SERVICE_KEY,
     'gemini',
     'text',
@@ -87,11 +87,15 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
       });
     },
   );
-  // Registry chỉ trả model Free Tier đã được Super Admin xác minh.
-  // Model cấu hình riêng của tenant được giữ làm phương án cuối (có thể trả phí).
+  // Fallback phải đồng thời được Super Admin xác nhận ở cấp nền tảng
+  // và nằm trong allowlist riêng của tenant. Không mở rộng chính sách tenant
+  // chỉ vì một model khác đã được đánh dấu miễn phí toàn nền tảng.
+  const tenantApprovedFreeGeminiModels = platformApprovedFreeGeminiModels.filter(
+    (model) => secret.allowedModels.includes(model),
+  );
   return {
     ...readEnv(),
-    allowedGeminiModels: approvedFreeGeminiModels,
+    allowedGeminiModels: tenantApprovedFreeGeminiModels,
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,

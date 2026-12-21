@@ -42,11 +42,13 @@ where t.code = 'code-agent-test';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
-create temp table code_req as
-  select public.support_code_request_open(
+select lives_ok(
+  $ select public.support_code_request_open(
     'Thu nhỏ popup Điều hành',
     '{"screen":"Điều hành","errors":["ResizeObserver loop"],"private_field":"must-not-pass"}'
-  ) id;
+  ) $,
+  'Chủ nhà xe gửi được yêu cầu sửa code'
+);
 reset role;
 
 select is((select count(*)::int from public.platform_code_requests), 1, 'Yêu cầu được chuyển vào hàng đợi nền tảng');
@@ -66,7 +68,7 @@ select throws_ok($$ select public.support_code_request_open('Tự ý sửa code'
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select is((select count(*)::int from public.platform_code_requests_list()), 1, 'Super Admin đọc được hàng đợi');
 select lives_ok(
-  format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from code_req), 'approved', 'Đã duyệt kiểm thử'),
+  format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from public.platform_code_requests limit 1), 'approved', 'Đã duyệt kiểm thử'),
   'Super Admin duyệt được yêu cầu'
 );
 reset role;
@@ -75,7 +77,7 @@ select ok(
   exists (
     select 1 from public.platform_audit_logs_list(200, 0)
     where entity = 'platform_code_request'
-      and entity_id = (select id::text from code_req)
+      and entity_id in (select id::text from public.platform_code_requests)
       and action = 'approve'
   ),
   'Quyết định duyệt được ghi vào nhật ký nền tảng'

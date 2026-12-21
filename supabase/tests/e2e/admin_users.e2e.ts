@@ -164,6 +164,12 @@ r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000009', ful
   password: 'abc123', role_code: 'owner' });
 check(r.status === 200, 'Tạo được tài khoản kèm vai trò Chủ nhà xe (do Chủ nhà xe tạo)', r);
 
+r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000008', full_name: 'Vai trò không tồn tại',
+  password: 'abc123', role_code: 'role-khong-ton-tai' });
+const { data: orphanRoleUser } = await admin.from('app_users').select('id').eq('phone', '0902000008').maybeSingle();
+check(r.status === 400 && !orphanRoleUser,
+  'Vai trò không tồn tại phải báo lỗi và rollback tài khoản vừa tạo', { response: r, orphan: orphanRoleUser });
+
 // 5. Nhân viên đăng nhập, chỉ thấy chính mình, không quản lý được người dùng
 const staff = await signIn(loginEmail('0902000002', 'thinh-phat', DOMAIN), 'nv1234');
 const { data: staffUsers } = await staff.client.from('app_users').select('id');

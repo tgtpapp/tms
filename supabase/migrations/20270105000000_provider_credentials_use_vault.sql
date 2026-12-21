@@ -40,6 +40,8 @@ create unique index if not exists provider_credentials_platform_key_uidx
   on app.provider_credentials(provider_id, secret_key) where tenant_id is null;
 create unique index if not exists provider_credentials_tenant_key_uidx
   on app.provider_credentials(provider_id, secret_key, tenant_id) where tenant_id is not null;
+create unique index if not exists provider_credentials_vault_secret_uidx
+  on app.provider_credentials(vault_secret_id);
 
 -- No plaintext credential column remains in the application schema.
 alter table app.provider_credentials drop column encrypted_value;
@@ -97,6 +99,11 @@ begin
   if not exists (select 1 from app.infrastructure_providers where id = p_provider_id) then
     raise exception 'Không tìm thấy nhà cung cấp hạ tầng' using errcode = 'P0002';
   end if;
+
+  -- Serialize concurrent writes to the same provider/key/scope to avoid orphaned Vault secrets.
+  perform pg_advisory_xact_lock(hashtext(
+    p_provider_id::text || ':' || coalesce(p_tenant_id::text, 'platform') || ':' || trim(p_secret_key)
+  ));
 
   select pc.vault_secret_id into v_secret_id
     from app.provider_credentials pc

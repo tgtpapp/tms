@@ -61,7 +61,8 @@ check(typeof tenantA === 'string' && typeof tenantB === 'string', 'Super Admin t
 
 let r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantA, phone: '0901000001',
   full_name: 'Chủ Thịnh Phát', password: 'chu123' });
-check(r.status === 200, 'Super Admin tạo Chủ nhà xe A', r);
+check(r.status === 200, 'Super Admin tạo Chủ nhà xe A ở trạng thái chờ xác minh OTP', r);
+const ownerAId = r.data?.user_id as string;
 r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantB, phone: '0901000001',
   full_name: 'Chủ nhà xe B', password: 'chub123' });
 check(r.status === 200, 'Cùng số điện thoại vẫn tạo được ở nhà xe khác', r);
@@ -69,8 +70,18 @@ r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantA,
   full_name: 'Chủ thứ hai', password: 'chu2abc9' });
 check(r.status === 409, 'Nhà xe đã có Chủ: Super Admin không thêm được tài khoản', r);
 
-// 3. Chủ A đăng nhập bằng số điện thoại + mật khẩu
+// 3. Chủ A phải xác minh số điện thoại trước khi nhận quyền owner.
+// E2E không gửi SMS thật: service_role mô phỏng trạng thái phone_confirmed_at do Supabase Auth đặt sau OTP.
+const { error: confirmOwnerErr } = await admin.auth.admin.updateUserById(ownerAId, {
+  phone: '+84901000001', phone_confirm: true,
+});
+check(!confirmOwnerErr, 'Mô phỏng Auth xác nhận OTP cho Chủ A', confirmOwnerErr);
 const ownerA = await signIn(loginEmail('0901000001', 'thinh-phat', DOMAIN), 'chu123');
+const { data: pendingCtxA } = await ownerA.client.rpc('my_account_context').single();
+check((pendingCtxA as any)?.can_manage_users === false,
+  'Chủ A chưa xác minh OTP thì chưa có quyền quản lý người dùng', pendingCtxA);
+const { error: claimOwnerErr } = await ownerA.client.rpc('platform_claim_owner', { p_tenant_id: tenantA });
+check(!claimOwnerErr, 'Chủ A nhận quyền sau khi OTP được xác minh', claimOwnerErr);
 const { data: ctxA } = await ownerA.client.rpc('my_account_context').single();
 check((ctxA as any)?.tenant_code === 'thinh-phat' && (ctxA as any)?.can_manage_users === true,
   'Chủ A đăng nhập, đúng nhà xe, có quyền quản lý người dùng', ctxA);

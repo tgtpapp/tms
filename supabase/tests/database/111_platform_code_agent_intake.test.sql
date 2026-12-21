@@ -43,10 +43,10 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
 select lives_ok(
-  $ select public.support_code_request_open(
+  $$ select public.support_code_request_open(
     'Thu nhỏ popup Điều hành',
     '{"screen":"Điều hành","errors":["ResizeObserver loop"],"private_field":"must-not-pass"}'
-  ) $,
+  ) $$,
   'Chủ nhà xe gửi được yêu cầu sửa code'
 );
 reset role;

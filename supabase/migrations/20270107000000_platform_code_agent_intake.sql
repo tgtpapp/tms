@@ -133,7 +133,7 @@ begin
   if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin được duyệt yêu cầu AI Code Agent' using errcode = '42501';
   end if;
-  if p_status not in ('approved', 'rejected') then
+  if p_status is null or p_status not in ('approved', 'rejected') then
     raise exception 'Trạng thái duyệt không hợp lệ' using errcode = '22023';
   end if;
   if p_note is not null and length(p_note) > 500 then

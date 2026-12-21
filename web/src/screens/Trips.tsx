@@ -1,6 +1,6 @@
 import { dirName } from '../lib/routes';
 import { confirmInApp } from '../lib/confirm';
-import { applyFilter, byPair, GridView, RouteFilterBar, useBoardFilter, useTripSeats, VehicleUsage, type Group } from '../components/DispatchBoard';
+import { applyFilter, byPair, driverKeyOf, GridView, HlBar, RouteFilterBar, useBoardFilter, useTripSeats, vehicleKeyOf, VehicleUsage, type Group, type HlCellState, type HlMode, type HlSelState } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
 import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
@@ -507,6 +507,15 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     return () => document.removeEventListener('pointerdown', off);
   }, [menu]);
   const { f, setF, view, setView, showHuy, setShowHuy } = useBoardFilter();
+  // ===== Dò nhanh (highlight đồng bộ) theo xe / tài xế =====
+  // Chế độ dò: Xe / Tài xế / Cả hai — nhớ lựa chọn của người dùng trên máy này.
+  const [hlMode, setHlMode] = useState<HlMode>(() => {
+    try { const v = localStorage.getItem('dh.hl.che_do'); return v === 'driver' || v === 'both' ? v : 'vehicle'; } catch { return 'vehicle'; }
+  });
+  useEffect(() => { try { localStorage.setItem('dh.hl.che_do', hlMode); } catch { /* bỏ qua */ } }, [hlMode]);
+  // Thẻ đang chọn: xuất phát từ 1 chuyến (khóa xe + các khóa tài xế của chuyến đó) — null khi không dò.
+  const [sel, setSel] = useState<HlSelState>(null);
+  const hlIdx = useRef(0);   // vị trí đang nhảy trong các chuyến khớp (cuộn tới kế tiếp / trước)
   const [groups, setGroups] = useState<Group[]>([]);
   const visible = showHuy ? trips : trips.filter((t) => t.status !== 'huy');
   const shown = applyFilter(visible, f, (id) => groups.find((g) => g.id === id)?.routes ?? null);
@@ -547,6 +556,92 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
     const state = huy ? 'huy' : quaGio ? 'qua' : ok ? 'ok' : 'thieu';
     return { veh, lai, huy, ok, quaGio, state };
   };
+  // Khóa xe / tài xế CHUẨN HÓA của từng chuyến — tính 1 lần ở tầng memo (không quét lại trong từng ô khi click).
+  const hlInfo = useMemo(() => {
+    const map = new Map<string, { vehicleKey: string | null; driverKeys: string[]; vLabel: string; dLabel: string }>();
+    for (const t of shown) {
+      const i = tripInfo(t);
+      const names = (crewByTrip.get(t.id) ?? [])
+        .filter((c) => (c.active || t.status === 'huy') && c.role.startsWith('lai_xe'))
+        .map((c) => person(c.staff_id));
+      map.set(t.id, {
+        vehicleKey: i.veh ? vehicleKeyOf(i.veh.plate) : null,
+        driverKeys: names.map(driverKeyOf).filter(Boolean),
+        vLabel: i.veh ? plateSuffix(i.veh.plate) : '',
+        dLabel: names[0] ?? '',
+      });
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, vehicleById, crewByTrip, staff]);
+  // Bản đồ trạng thái dò nhanh cho từng chuyến: 1 = khớp (sáng + badge), -1 = không khớp (làm mờ), 0 = bình thường.
+  const selMatch = useMemo(() => {
+    const empty = { map: new Map<string, HlCellState>(), ids: [] as string[], count: 0 };
+    if (!sel) return empty;
+    const map = new Map<string, HlCellState>();
+    const ids: string[] = [];
+    for (const t of shown) {
+      const info = hlInfo.get(t.id);
+      if (!info) continue;
+      const byVeh = !!sel.vehicleKey && info.vehicleKey === sel.vehicleKey;
+      const byDrv = sel.driverKeys.length > 0 && info.driverKeys.some((k) => sel.driverKeys.includes(k));
+      const hit = hlMode === 'vehicle' ? byVeh : hlMode === 'driver' ? byDrv : byVeh || byDrv;
+      if (hit) { map.set(t.id, 1); ids.push(t.id); }
+    }
+    if (!ids.length) return empty;   // không khớp thẻ nào: không làm mờ toàn lưới
+    for (const t of shown) if (!map.has(t.id)) map.set(t.id, -1);
+    return { map, ids, count: ids.length };
+  }, [sel, hlMode, shown, hlInfo]);
+  // Chuyến đã chọn biến mất (đổi ngày / hủy / nạp lại): tự bỏ dò.
+  useEffect(() => { if (sel && !hlInfo.has(sel.tripId)) setSel(null); }, [sel, hlInfo]);
+  /** Bấm 1 thẻ: chọn thẻ đó để dò (mặc định theo xe); bấm lại đúng thẻ đang chọn thì bỏ dò. */
+  const setSelFromTrip = useCallback((tripId: string) => {
+    setSel((prev) => {
+      if (prev && prev.tripId === tripId) return null;
+      const info = hlInfo.get(tripId);
+      if (!info) return prev;
+      const parts = [info.vLabel, info.dLabel].filter(Boolean).join(' + ');
+      return { tripId, vehicleKey: info.vehicleKey, driverKeys: info.driverKeys, label: parts || 'Chuyến chưa xếp' };
+    });
+    hlIdx.current = 0;
+  }, [hlInfo]);
+  const clearSel = useCallback(() => { setSel(null); hlIdx.current = 0; }, []);
+  /** Cuộn tới chuyến khớp kế tiếp / trước đó trong thứ tự trên màn hình (cả cột đang cuộn ngang). */
+  const stepSel = useCallback((dir: 1 | -1) => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('.sel-hl[data-trip]'));
+    if (!nodes.length) return;
+    const n = nodes.length;
+    const next = (hlIdx.current + dir + n) % n;
+    hlIdx.current = next;
+    const el = nodes[next];
+    el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    el.classList.remove('sel-flash');   // nháy vòng sáng để nhận biết chuyến đang nhảy tới
+    void el.offsetWidth;
+    el.classList.add('sel-flash');
+  }, []);
+  // Phím tắt khi đang dò: Esc bỏ chọn, ←/→ nhảy chuyến khớp — bỏ qua khi popup/modal đang mở hoặc đang gõ trong ô nhập.
+  useEffect(() => {
+    if (!sel) return;
+    const busyHere = () => !!document.querySelector('.modal-back');
+    const onKey = (e: KeyboardEvent) => {
+      if (busyHere()) return;
+      if (e.key === 'Escape') { clearSel(); return; }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      e.preventDefault();
+      stepSel(e.key === 'ArrowRight' ? 1 : -1);
+    };
+    // Click vùng trống ngoài lưới / thanh dò / xe chưa-đã điều / popup → bỏ dò.
+    const onDown = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (el && el.closest('[data-trip],[data-hl-keep],.dh-grid-wrap,.rc-list,.dh-filter,.dh-actions,.dh-day,.modal-back,.item-head')) return;
+      clearSel();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
+  }, [sel, clearSel, stepSel]);
   // Thẻ tuyến (mỗi tuyến theo chiều một thẻ), sắp như Dạng bảng
   const routeKeys = [...new Set(shown.map((t) => `${t.route_id}|${t.direction}`))]
     .map((k) => { const [id, d] = k.split('|'); const r = routes.find((x) => x.id === id); return { k, r, d: d as Dir }; })
@@ -639,13 +734,15 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
 
       <RouteFilterBar routes={routes} trips={visible} crew={crew} f={f} setF={setF} canEditGroups={canEdit} view={view} setView={setView} showHuy={showHuy} setShowHuy={setShowHuy} onGroups={setGroups}
         stats={`${open_.length} chuyến · ${ready} đủ · ${open_.length - ready} chưa xếp · ${trips.length - open_.length} hủy`} />
+      <HlBar mode={hlMode} setMode={setHlMode} sel={sel} count={selMatch.count} onClear={clearSel} onNext={() => stepSel(1)} onPrev={() => stepSel(-1)} />
       {trips.length === 0 && <p className="muted">Không có chuyến trong ngày.</p>}
       {view === 'bang' && (
         <GridView routes={routes} trips={shown} crew={crew} vehicles={vehicles} staff={staff} canEdit={canDispatch}
-          onOpen={(t) => { revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
+          selMap={selMatch.map} hlCount={selMatch.count}
+          onOpen={(t) => { setSelFromTrip(t.id); revealEdit(document.querySelector(`[data-trip="${t.id}"]`)); setTripMenu(t.id); }} />
       )}
       {view === 'ds' && (
-        <div className={routeKeys.length === 1 ? 'rc-list rc-list-single' : 'rc-list'}>
+        <div className={`${routeKeys.length === 1 ? 'rc-list rc-list-single' : 'rc-list'}${selMatch.count ? ' sel-on' : ''}`}>
           {routeKeys.map(({ k, r, d }) => {
             const T = shown.filter((t) => `${t.route_id}|${t.direction}` === k).sort((a, b) => a.depart_at.localeCompare(b.depart_at));
             const nHuy = T.filter((t) => t.status === 'huy').length;
@@ -671,10 +768,14 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                     const label = `${hhmm(t.depart_at)} ${name}`;
                     // Chạm để mở popup thao tác: chuyến đã hủy vẫn bấm được ở mọi ngày để khôi phục.
                     const tap = (canDispatch && t.status === 'mo') || (canEdit && i.huy);
+                    const selHl: HlCellState = selMatch.map.get(t.id) ?? 0;
                     return (
-                      <button key={t.id} type="button" className={`rc-cell ${i.state}`} disabled={!tap}
+                      <button key={t.id} type="button" className={`rc-cell ${i.state}${selHl === 1 ? ' sel-hl' : selHl === -1 ? ' sel-dim' : ''}`}
+                              aria-pressed={selHl === 1 ? true : undefined}
+                              disabled={!tap}
                               aria-label={tap ? `Thao tác chuyến ${label}` : `Chuyến ${label}`} data-trip={t.id}
-                              onClick={(e) => { revealEdit(e.currentTarget); setTripMenu(t.id); }}>
+                              onClick={(e) => { setSelFromTrip(t.id); revealEdit(e.currentTarget); setTripMenu(t.id); }}>
+                        {selHl === 1 && selMatch.count > 0 && <span className="dh-hl-count" aria-hidden="true">{selMatch.count} chuyến</span>}
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
                           <span className="rc-top-meta">
@@ -704,7 +805,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
         if (!t) return null;
         return <TripActionModal key={t.id} {...props} trip={t} soldCount={seats.sold[t.id] ?? 0} onClose={closeTripMenu} />;
       })()}
-      <VehicleUsage trips={trips} vehicles={vehicles} />
+      <VehicleUsage trips={trips} vehicles={vehicles} hlVehicleKey={sel && hlMode !== 'driver' ? sel.vehicleKey : null} />
     </section>
   );
 }

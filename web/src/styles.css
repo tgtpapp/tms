@@ -748,6 +748,50 @@ button.chip.on { background: var(--primary); border-color: var(--primary); color
 .dh-veh { display: inline-block; margin: 2px 6px 2px 0; }
 .dh-veh::before { content: '●'; margin-right: 3px; color: #16a34a; }
 .dh-veh.free { color: #dc2626; }
+
+/* ===== Dò nhanh xe / tài xế: chọn 1 thẻ → highlight đồng bộ mọi thẻ cùng xe / tài xế =====
+   Highlight bằng outline + box-shadow (không chiếm chỗ) và badge đếm chuyến absolute
+   → không đổi bố cục lưới, chiều cao hàng hay vị trí cột. Thẻ không khớp làm mờ opacity. */
+.dh-hl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 2px; }
+.dh-hl-cap { font-size: .8rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.dh-hl-seg { flex: none; }
+.dh-hl-seg button { min-height: 34px; padding: 5px 12px; font-size: .82rem; }
+.dh-hl-info { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 6px 3px 12px; }
+.dh-hl-key { font-size: .82rem; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.dh-hl-badge { font-size: .74rem; font-weight: 700; color: #fff; background: var(--primary); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.dh-hl-badge.zero { background: #94a3b8; }
+.dh-cell, .rc-cell { position: relative; }
+/* Tiền tố html: thắng trạng thái nền sẵn có (.dh-cell.ok/.thieu, .rc-cell.ok/.thieu/.qua —
+   một số định nghĩa đứng SAU block này trong file) mà không cần !important */
+html .dh-cell.sel-hl, html .rc-cell.sel-hl {
+  outline: 2px solid var(--primary); outline-offset: -1px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+  background-color: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
+}
+html .dh-cell.sel-hl b, html .rc-cell.sel-hl b { color: var(--primary); }
+.dh-hl-count {
+  position: absolute; right: 2px; bottom: 1px; z-index: 1;
+  font-size: 9.5px; line-height: 1; font-weight: 700; color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: 999px; padding: 2px 5px; pointer-events: none; white-space: nowrap;
+}
+/* Thẻ không khớp làm mờ nhẹ khi đang dò (opacity không đổi bố cục); giữ nguyên thẻ đang hover cùng lái (dh-cung) */
+.dh-grid-wrap.sel-on .dh-cell:not(.sel-hl):not(.dh-cung),
+.rc-list.sel-on .rc-cell:not(.sel-hl) { opacity: .45; }
+/* Nháy vòng sáng khi nhảy tới chuyến khớp bằng nút Cuộn tới chuyến tiếp / phím ← → */
+.sel-flash { animation: dh-hl-flash .9s ease; }
+@keyframes dh-hl-flash { 0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); } 40% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--primary) 48%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .sel-flash { animation: none; } }
+/* Chip xe trùng biển số ở thanh Xe chưa điều / đã điều: đánh dấu sáng */
+.dh-veh.hl {
+  outline: 2px solid var(--primary); outline-offset: -1px;
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-radius: 6px; padding: 1px 5px; margin-right: 4px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  font-weight: 700;
+}
 /* Lý lịch phương tiện */
 .vp-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; margin: 8px 0; }
 .vp-sum div { display: flex; flex-direction: column; }

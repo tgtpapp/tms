@@ -14,6 +14,8 @@ select lives_ok($$ select public.platform_create_tenant('tenant-trial-test','Ten
   'Super Admin tạo nhà xe gói Trial');
 select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'trial',
   'Nhà xe mới nhận đúng gói Trial');
+select is((select allowed_models[1] from public.platform_tenant_gemini_models() where tenant_id=(select id from public.tenants where code='tenant-trial-test')),
+  'gemini-3.5-flash-lite','Nhà xe mới tự nhận model Gemini miễn phí được duyệt mặc định');
 select ok((select trial_ends_at > trial_started_at + interval '9 days' and trial_ends_at <= trial_started_at + interval '11 days'
   from public.tenants where code='tenant-trial-test'),'Trial có thời hạn đúng xấp xỉ 10 ngày');
 select is((select count(*)::int from public.platform_tenants_admin_list() where code='tenant-trial-test'),1,
@@ -32,9 +34,14 @@ select lives_ok($$ select public.platform_migration_create_job('tenants','server
   'Tạo job migration bằng RPC có kiểm tra quyền');
 select is((select count(*)::int from public.platform_migration_get_steps(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
-select lives_ok($$ select public.platform_migration_add_tenant(
-  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,
+select lives_ok($ select public.platform_migration_add_tenant(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $,
   'Thêm tenant theo mã nhà xe vào phạm vi migration');
+select lives_ok($ select public.platform_migration_add_asset(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'domain','tmsadmin.pages.dev') $,
+  'Thêm tài sản domain vào phạm vi migration');
+select is((select count(*)::int from public.platform_migration_get_assets(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Đọc danh sách tài sản migration không lỗi');
 select is((select count(*)::int from public.platform_migration_get_tenants(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
 select lives_ok($$ select public.platform_migration_update_step(

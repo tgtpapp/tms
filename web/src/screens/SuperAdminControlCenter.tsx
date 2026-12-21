@@ -99,6 +99,7 @@ function SuperAdminCodeAgent() {
   const [rows, setRows] = useState<PlatformCodeRequest[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(() => new Set());
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -124,6 +125,7 @@ function SuperAdminCodeAgent() {
       });
       if (invokeError) throw invokeError;
       if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
+      setDispatchedIds((current) => new Set(current).add(id));
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -145,6 +147,7 @@ function SuperAdminCodeAgent() {
         });
         if (invokeError) throw invokeError;
         if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
+        setDispatchedIds((current) => new Set(current).add(id));
       }
       await load();
     } catch (e) {
@@ -195,7 +198,9 @@ function SuperAdminCodeAgent() {
                       </div>
                     ) : r.status === 'approved' ? (
                       <div className="actions">
-                        <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>Chạy Agent</button>
+                        {dispatchedIds.has(r.id)
+                          ? <span className="small" role="status">Đã gửi GitHub Actions</span>
+                          : <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>Gửi Agent</button>}
                         <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
                       </div>
                     ) : <span className="small muted">{r.review_note ?? '—'}</span>}

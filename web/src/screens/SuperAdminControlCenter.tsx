@@ -83,6 +83,15 @@ export function SuperAdminControlCenter() {
 }
 
 
+interface PlatformCodeAgentRun {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
 interface PlatformCodeRequest {
   id: string;
   source_ticket_id: string;
@@ -100,6 +109,8 @@ function SuperAdminCodeAgent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(() => new Set());
+  const [agentRuns, setAgentRuns] = useState<Record<string, PlatformCodeAgentRun | null>>({});
+  const [checkingIds, setCheckingIds] = useState<Set<string>>(() => new Set());
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -115,6 +126,22 @@ function SuperAdminCodeAgent() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function checkAgentStatus(id: string) {
+    setCheckingIds((current) => new Set(current).add(id));
+    setError('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
+        body: { action: 'status', request_id: id },
+      });
+      if (invokeError) throw invokeError;
+      setAgentRuns((current) => ({ ...current, [id]: data?.found ? data.run as PlatformCodeAgentRun : null }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCheckingIds((current) => { const next = new Set(current); next.delete(id); return next; });
+    }
+  }
 
   async function dispatchAgent(id: string) {
     setBusy(true);
@@ -201,6 +228,17 @@ function SuperAdminCodeAgent() {
                         {dispatchedIds.has(r.id)
                           ? <span className="small" role="status">Đã gửi GitHub Actions</span>
                           : <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>Gửi Agent</button>}
+                        <button type="button" className="btn small" disabled={checkingIds.has(r.id)} onClick={() => void checkAgentStatus(r.id)}>
+                          {checkingIds.has(r.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
+                        </button>
+                        {agentRuns[r.id] ? (
+                          <span className="small" role="status">
+                            {agentRuns[r.id]?.status === 'completed'
+                              ? `Đã kết thúc: ${agentRuns[r.id]?.conclusion ?? 'không rõ kết quả'}`
+                              : `Đang chạy: ${agentRuns[r.id]?.status ?? 'chưa rõ'}`}
+                            {' · '}<a href={agentRuns[r.id]?.html_url} target="_blank" rel="noreferrer">Mở GitHub Actions</a>
+                          </span>
+                        ) : null}
                         <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
                       </div>
                     ) : <span className="small muted">{r.review_note ?? '—'}</span>}

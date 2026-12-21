@@ -3501,6 +3501,43 @@ html .modal-back > .modal.modal {
 html .modal-back > .modal.modal.wide { max-width: 680px; }
 html .modal-back > .modal.modal.xwide { width: min(1500px, calc(100vw - 16px)); max-width: min(1500px, calc(100vw - 16px)); }
 
+/* ===== 14b. Hộp thoại xác nhận / nhập liệu dùng chung (lib/confirm.tsx → cls="tms-confirm-modal"):
+   auto-fit gọn theo nội dung trên mọi màn hình & app:
+   - Bề ngang bằng nội dung (fit-content), sàn 320px cho chữ ngắn 1–2 dòng, trần 460px cho nội dung
+     dài — hết trạng thái hộp luôn full-bề-ngang (calc(100% - 32px)) dù thông báo chỉ vài chữ.
+   - Cao tự co: nội dung ít thì gọn (không ép min-height), nội dung nhiều (danh sách, cảnh báo dài)
+     giãn tới trần 100dvh − 32px rồi mới cuộn bên trong thân (.modal-body) — nút Hủy/Xác nhận không
+     tràn ra ngoài màn hình.
+   - Header/thân đệm gọn (12–14px), cụm nút cùng hàng không xuống dòng.
+   Không đụng logic/callback/nội dung thông báo. Lớp nền (modal-back) giữ trong suốt, không kính mờ,
+   không vỡ layout nền; hộp thoại mở sau luôn nằm trên hộp mở trước (sơ đồ xếp xe / lái xe…) nhờ
+   z-index tăng dần theo lib/layers.ts (nextLayer) trên .modal-back chứa cả hộp con. ===== */
+html .modal-back > .modal.modal.tms-confirm-modal {
+  width: fit-content;
+  min-width: min(320px, calc(100vw - 32px));   /* chặn sàn theo màn hình: không tràn trên máy nhỏ */
+  max-width: min(460px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html .modal-back > .modal.modal.tms-confirm-modal > .modal-head { padding: 12px 16px; flex: 0 0 auto; }
+html .modal-back > .modal.modal.tms-confirm-modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+/* Thông báo: hết margin 16px cộng dồn gap 12px của .form (trước đây ~28px khoảng trống trước nút) */
+html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-msg { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* Cụm nút: luôn cuối hộp, thẳng hàng, không xuống dòng, không bị bóp */
+html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
+html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts .btn { white-space: nowrap; flex-shrink: 0; }
+/* Ô nhập lý do (kind=prompt) chiếm hết bề ngang thân hộp */
+html .modal-back > .modal.modal.tms-confirm-modal textarea { width: 100%; max-width: 100%; }
+
 /* Băng ảnh giới thiệu (BannerSlider): đặt trên khung tên nhà xe ở màn Giới thiệu */
 .bn { position: relative; margin: 0 0 14px; user-select: none; -webkit-user-select: none; }
 .bn-view { position: relative; overflow: hidden; border-radius: 16px; aspect-ratio: 16 / 10; background: #f4f6f8; touch-action: pan-y; }

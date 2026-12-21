@@ -12,9 +12,9 @@ on:
         required: true
         type: string
       model:
-        description: "Model OpenRouter"
+        description: "Model OpenRouter (để trống sẽ tự chọn model miễn phí)"
         required: false
-        default: "deepseek/deepseek-r1:free"
+        default: "openrouter/free"
         type: string
 
 permissions:
@@ -60,4 +60,4 @@ jobs:
           body: |
             Pull Request được tạo tự động qua OpenRouter.
             - **File đã sửa:** `${{ inputs.target_file }}`
-            - **Model:** `${{ inputs.model }}`
+            - **Model:** `${{ inputs.model || 'openrouter/free' }}`

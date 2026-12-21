@@ -509,6 +509,7 @@ export async function runAiChat(
           if (env.allowModelFallback === false) break candidateLoop;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
           if (
+            !env.tenantKeyOnly &&
             p0.type === 'gemini' && p0.model !== 'auto' &&
             reason.includes('(404)') && Date.now() - t0 < 40_000
           ) {

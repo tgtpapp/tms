@@ -90,10 +90,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     setQrImg(await QRCode.toDataURL(`${location.origin}${location.pathname}#qr=${c.id}`, { margin: 1, width: 280 }));
   }, []);
 
-  useEffect(() => { void startQr(); }, [startQr]);
-
   useEffect(() => {
-    if (!qrCode || qrState !== 'cho') return;
+    if (tab !== 'qr' || !qrCode || qrState !== 'cho') return;
     const mine = ++qrSeq.current;
     const t = setInterval(async () => {
       const { data, error } = await supabase.functions.invoke('qr-login', {
@@ -115,7 +113,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       }
     }, 2000);
     return () => clearInterval(t);
-  }, [qrCode, qrState, onSignedIn]);
+  }, [tab, qrCode, qrState, onSignedIn]);
 
   /* ---------- OTP SMS ---------- */
   const [phone, setPhone] = useState('');
@@ -134,6 +132,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       if (err) return setOtpError(err.message.includes('SMS') ? 'SMS provider chưa được cấu hình cho hệ thống. Vui lòng dùng email hoặc QR.' : err.message);
       setOtpStage('verify');
       toast('ok', 'Đã gửi mã OTP. Mã có hiệu lực trong thời gian ngắn.');
+    } catch (e) {
+      setOtpError(e instanceof Error ? e.message : 'Không gửi được mã OTP. Vui lòng thử lại.');
     } finally {
       setOtpBusy(false);
     }
@@ -151,6 +151,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         return setOtpError('Mã OTP không đúng hoặc đã hết hạn');
       }
       void onSignedIn();
+    } catch (e) {
+      setOtpError(e instanceof Error ? e.message : 'Không xác minh được OTP. Vui lòng thử lại.');
     } finally {
       setOtpBusy(false);
     }
@@ -164,7 +166,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         <h2>Đăng nhập Super Admin</h2>
         <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
           <button type="button" className={`btn ${tab === 'password' ? 'primary' : ''}`} onClick={() => { setTab('password'); setError(''); }} disabled={tab === 'password'}>Email / mật khẩu</button>
-          <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); }} disabled={tab === 'qr'}>Mã QR</button>
+          <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); if (!qrCode || qrState !== 'cho') void startQr(); }} disabled={tab === 'qr'}>Mã QR</button>
           <button type="button" className={`btn ${tab === 'otp' ? 'primary' : ''}`} onClick={() => { setTab('otp'); setError(''); }} disabled={tab === 'otp'}>OTP qua SMS</button>
         </div>
         {error && <p className="error-text">{error}</p>}
@@ -214,12 +216,14 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
             )}
             {otpStage === 'verify' && (
               <>
+                <p className="muted small">Mã đã gửi tới {phone}.</p>
                 <label>
                   Mã OTP từ SMS
                   <input value={otpCode} onChange={(e) => setOtpCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required />
                 </label>
                 <button type="button" className="btn primary" disabled={otpBusy} onClick={() => void verifyOtp()}>{otpBusy ? 'Đang xác minh…' : 'Xác minh và đăng nhập'}</button>
                 {otpError && <p className="error-text">{otpError}</p>}
+                <button type="button" className="btn link" onClick={() => { setOtpStage('send'); setOtpCode(''); setOtpError(''); }}>Đổi số điện thoại</button>
                 <button type="button" className="btn link" onClick={() => { setTab('password'); setError(''); }}>Quay lại email / mật khẩu</button>
               </>
             )}

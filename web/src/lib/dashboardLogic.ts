@@ -175,7 +175,7 @@ export function fmtMoney(v: unknown): string {
   const a = Math.abs(n);
   if (a >= 1e9) return `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ`;
   if (a >= 1e6) return `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`;
-  return `${n.toLocaleString('vi-VN')} đ`;
+  return `${Math.round(n).toLocaleString('vi-VN')} đ`;
 }
 
 /** Phần trăm có kẹp 0..100; mẫu số 0 ⇒ "--" (không chia cho 0 để ra Infinity). */

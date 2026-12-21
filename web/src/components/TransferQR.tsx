@@ -19,7 +19,7 @@ export function TransferQR(props: {
 
   return (
     <div className="transfer">
-      {img && <img src={img} alt={`Mã QR chuyển khoản ${amount.toLocaleString('vi-VN')} đ`} className="transfer-qr" />}
+      {img && <img src={img} alt={`Mã QR chuyển khoản ${Math.round(amount).toLocaleString('vi-VN')} đ`} className="transfer-qr" />}
       <dl className="info small">
         <dt>Ngân hàng</dt><dd>{bankName(bank.bin)}</dd>
         <dt>Số tài khoản</dt><dd><b>{bank.account}</b></dd>

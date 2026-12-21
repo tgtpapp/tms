@@ -31,7 +31,7 @@ const TZ = 'Asia/Ho_Chi_Minh';
 export const dt = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false });
 const toLocal = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 16);   // giờ Việt Nam cho ô datetime-local
 const fromLocal = (v: string) => (v ? new Date(`${v}:00+07:00`).toISOString() : '');
-const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 const EMPTY = { customer_name: '', customer_phone: '', customer_tax_code: '', customer_address: '', pickup_place: '', destination: '', itinerary: '',
   start: '', end: '', passengers: '', vehicle_id: '', driver1_id: '', driver2_id: '', price: '', deposit: '', note: '', pax: '',
   logo_chim: 'true', contract_no: '', signed_on: '', customer_email: '', customer_rep: '', distance_km: '', payment_terms: '', toll_by: '', meals_by: '', attendant: '', round_trip: 'true' };

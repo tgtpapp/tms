@@ -37,7 +37,7 @@ const mapUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=$
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
-const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 const ROLE = { lai_xe_1: 'Lái xe 1', lai_xe_2: 'Lái xe 2', phu_xe: 'Phụ xe' } as const;
 /** Chuyến còn phải chạy: chưa hủy, chưa đến bến, đang chạy hoặc chưa tới giờ xuất bến,
  *  và chưa có chuyến sau nó tới giờ / đã xuất bến (tới giờ chuyến sau thì chuyến trước coi như đã kết thúc). */

@@ -18,7 +18,7 @@ interface Kk { id: string; name: string; file_name: string | null; mime: string 
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const KK_PATH = (y: string) => [y, '01. Pháp lý công ty', 'Kê khai giá cước'];
 const DONE_KEY = 'tms.niemyet.da_in';
 const readDone = (): string[] => { try { return JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]') as string[]; } catch { return []; } };

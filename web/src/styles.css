@@ -1459,6 +1459,8 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-line .c-x { align-self: end; grid-column: 4; grid-row: 2; }
   .rep-line .c-tt { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
 }
+/* Tiền: không xuống dòng tách số và đơn vị (cột hẹp / thẻ màn hình nhỏ) — mọi bề rộng desktop, tablet, mobile */
+.rep-table .c-tien b { white-space: nowrap; }
 /* Danh sách sửa chữa: điện thoại / máy tính bảng hiện dạng thẻ, đủ nội dung không phải kéo ngang */
 @media (max-width: 1024px) {
   .rep-table { display: block; border: 0; background: none; overflow: visible; }

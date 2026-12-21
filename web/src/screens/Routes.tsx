@@ -15,7 +15,7 @@ interface RouteStop { route_id: string; seq: number; stop_id: string; minutes_fr
 interface Fare { route_id: string; price: number; valid_from: string; valid_to: string | null; table_id: string; from_stop_id: string | null; to_stop_id: string | null }
 
 const KIND: Record<StopKind, string> = { ben_xe: 'Bến xe', van_phong: 'Văn phòng', diem_don_tra: 'Điểm đón trả', tram_dung: 'Trạm dừng nghỉ' };
-const money = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('vi-VN')} đ`);
+const money = (n: number | null) => (n == null ? '—' : `${Math.round(n).toLocaleString('vi-VN')} đ`);
 // Ngày theo giờ Việt Nam (khớp app.local_today() của database)
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 

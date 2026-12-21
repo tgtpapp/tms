@@ -147,7 +147,7 @@ const lines = (s: string | undefined) => String(s ?? '').split('\n').map((x) => 
 const dm = (iso: string | undefined) => { if (!iso) return 'ngày ..... tháng ..... năm ......'; const [y, m, d] = iso.split('-'); return `ngày ${d} tháng ${m} năm ${y}`; };
 const dd = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '......./....../..........');
 const dots = (v: string | null | undefined, n = 30) => (v ? `<b>${esc(v)}</b>` : '.'.repeat(n));
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 
 export interface DocCtx { company: Company; boss: Boss; title: string; person: Person | null; offSat: boolean; tax?: string; phone?: string; bank?: string;
   /** CCCD giám đốc (Cài đặt › Thông tin công ty › Hồ sơ pháp lý); null nếu chưa nhập hoặc không có quyền soạn văn bản */

@@ -1083,7 +1083,7 @@ function WorkPay({ s, p, branches, papers }: { s: Staff; p: StaffPrivate | undef
     });
     return () => { live = false; };
   }, [s.id]);
-  const money = (n: unknown) => `${Number(n || 0).toLocaleString('vi-VN')} đ`;
+  const money = (n: unknown) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
   const allow = ctr?.allowances ? sumBy(Object.values(ctr.allowances), (x) => x).total : 0;
   const gplx = papers.find((d) => d.staff_id === s.id && d.doc_type === 'gplx' && d.is_current);
   return (

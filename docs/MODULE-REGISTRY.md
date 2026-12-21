@@ -24,6 +24,7 @@
 | M08 | Giới thiệu nhà xe | Hồ sơ doanh nghiệp, banner, thư viện ảnh, infographic |
 | M09 | Trung tâm AI | AI Command Center, AI Workforce, nhiệm vụ, tri thức, giám sát |
 | M10 | Tích hợp | Vé Xe Rẻ, tiện ích trình duyệt và dịch vụ bên ngoài |
+| M11 | AI Code Agent | Hàng đợi yêu cầu sửa code, phê duyệt nền tảng, truy vết lỗi và điều phối coding runtime |
 
 ## Công việc xuyên module (trạng thái kiểm tra ngày 2026-12-19)
 

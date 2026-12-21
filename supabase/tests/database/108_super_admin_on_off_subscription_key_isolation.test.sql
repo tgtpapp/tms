@@ -520,5 +520,46 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- Kết thúc
 -- ---------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------
+-- 25. Nhật ký nền tảng không được lộ audit nghiệp vụ của tenant
+-- ---------------------------------------------------------------------
+insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
+values
+  ((select v from t.ids where k = 'A'),
+   '00000000-0000-0000-0000-000000000002',
+   'update', 'tenant_private_test', 'private-1',
+   jsonb_build_object('private_marker', 'TENANT_PRIVATE_MARKER')),
+  (null,
+   '00000000-0000-0000-0000-000000000001',
+   'update', 'platform_audit_test', 'platform-1',
+   jsonb_build_object('platform_marker', 'PLATFORM_AUDIT_MARKER'));
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+select ok(
+  not exists (
+    select 1 from public.platform_audit_logs_list(200, 0)
+    where detail->>'private_marker' = 'TENANT_PRIVATE_MARKER'
+  ),
+  'Super Admin audit không trả nhật ký riêng tư của tenant'
+);
+select ok(
+  exists (
+    select 1 from public.platform_audit_logs_list(200, 0)
+    where detail->>'platform_marker' = 'PLATFORM_AUDIT_MARKER'
+  ),
+  'Super Admin audit vẫn trả sự kiện cấp nền tảng'
+);
+select ok(
+  to_regprocedure('public.set_tenant_status(uuid,text)') is null,
+  'RPC set_tenant_status 2 tham số cũ đã bị loại bỏ để không bỏ qua lý do/audit'
+);
+select throws_ok(
+  $ select public.set_tenant_status((select v from t.ids where k = 'A'), 'suspended', '   ') $,
+  '22023', null,
+  'Không thể đổi trạng thái tenant nếu thiếu lý do'
+);
+
 select * from finish();
 rollback;

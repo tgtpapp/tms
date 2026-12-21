@@ -9,6 +9,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'probe-admin@test.local'),
   ('00000000-0000-0000-0000-0000000000b1', 'probe-owner@test.local');
 
+insert into public.platform_bootstrap_allowlist(user_id) values ('00000000-0000-0000-0000-0000000000a1') on conflict do nothing;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo hệ thống');

@@ -1,4 +1,5 @@
 // Public login gateway for the standalone Super Admin portal.
+// Adds portal-UI throttling only; Supabase Auth native rate limits remain primary because the shared Auth API also serves tenant logins.
 // Password verification remains in Supabase Auth; service_role is used only
 // for the platform-specific lockout counter and never leaves this function.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';

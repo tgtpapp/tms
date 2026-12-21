@@ -20,8 +20,8 @@ function json(status: number, body: unknown): Response {
 
 async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string; is_platform_admin: boolean; tenant_id: string | null }> {
   const { data, error } = await userClient.rpc('my_account_context').single();
-  if (error || !data?.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
-  const ctx = data as { user_id: string; tenant_id: string | null; is_platform_admin: boolean };
+  const ctx = data as { user_id: string | null; tenant_id: string | null; is_platform_admin: boolean } | null;
+  if (error || !ctx?.user_id) throw new Error('Phiên đăng nhập không hợp lệ');
   return { user_id: ctx.user_id, is_platform_admin: !!ctx.is_platform_admin, tenant_id: ctx.tenant_id ?? null };
 }
 

@@ -72,7 +72,7 @@ const DOT = '............';
 const hv = (x: unknown, dflt = DOT) => (x != null && String(x).trim() !== '' ? esc(x) : dflt);
 const hd8 = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : DOT);
 const pad = (n: number) => String(n).padStart(2, '0');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 export const months = (tu: string, den: string | null) => (den ? (+den.slice(0, 4) - +tu.slice(0, 4)) * 12 + (+den.slice(5, 7) - +tu.slice(5, 7)) + 1 : 0);
 
 /** Các trang A4 của 1 hợp đồng (hợp đồng, Phụ lục I, Phụ lục II – mỗi phần bắt đầu trang mới), có logo chìm theo tùy chọn. */

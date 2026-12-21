@@ -29,7 +29,7 @@ const vnDate = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { time
 const vnTime = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const hm = (iso: string) => { const [h, m] = vnTime(iso).split(':'); return `${h} giờ ${m} phút`; };
 const dmy = (d: string) => d.split('-').reverse().join('/');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const party = (x: string | null) => (x === 'A' ? 'Bên A chịu' : x === 'B' ? 'Bên B chịu' : 'theo thỏa thuận');
 const dots = (n = 20) => '.'.repeat(n);
 /** Ô ghi tay rộng hết phần còn lại của dòng (có dữ liệu thì in đậm) */

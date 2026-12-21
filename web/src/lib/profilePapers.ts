@@ -14,7 +14,7 @@ import { logoPages } from './brand';
 export interface Page { html: string; land: boolean }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const d = (x: string | null | undefined) => (x ? x.slice(0, 10).split('-').reverse().join('/') : '');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const uniq = (a: (string | null | undefined)[]) => [...new Set(a.map((x) => (x ?? '').trim()).filter(Boolean))];
 const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));

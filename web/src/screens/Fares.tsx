@@ -12,7 +12,7 @@ interface Row { from: string; to: string; price: string }
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const fmtDate = (d: string) => d.split('-').reverse().join('/');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
 const range = (t: Table) => `Từ ${fmtDate(t.valid_from)}${t.valid_to ? ` đến ${fmtDate(t.valid_to)}` : ' · không giới hạn'}`;
 function status(t: Table): [string, string] {

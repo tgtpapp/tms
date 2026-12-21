@@ -35,7 +35,7 @@ export const leaseSignKey = (leaseId: string, who: 'a' | 'b') => `hdtx_${leaseId
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const hv = (x: unknown, d = '........') => (x != null && String(x).trim() !== '' ? esc(x) : d);
 const dmy = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : '../../...');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const BODY: Record<string, string> = { ghe_ngoi: 'Xe ô tô khách', giuong_nam: 'Xe ô tô khách giường nằm', limousine: 'Xe ô tô khách (limousine)', phong_nam: 'Xe ô tô khách giường nằm (cabin)', khac: 'Xe ô tô' };
 
 export async function loadLeaseCtx(tenantId: string, me: { id: string | null; name: string }, vehicleIds: string[], leaseId: string | null = null): Promise<LeaseCtx> {

@@ -31,8 +31,8 @@ function summary(f: Form, driver: string): string {
     '⛽ BÁO ĐỔ DẦU',
     `Xe: ${f.plate}${ten ? ` · LX: ${ten}` : ''}`,
     `Ngày: ${fmtDate(f.entry_date)}${f.entry_time ? ` ${f.entry_time.slice(0, 5)}` : ''}`,
-    `Số lít: ${num(lit, 3)} lít${gia ? ` × ${num(gia)} đ` : ''}`,
-    `Thành tiền: ${num(tien)} đ`,
+    `Số lít: ${num(lit, 3)} lít${gia ? ` × ${num(Math.round(gia))} đ` : ''}`,
+    `Thành tiền: ${num(Math.round(tien))} đ`,
     km ? `Km đồng hồ: ${num(km)} km` : '',
     [f.supplier.trim() && `Cây xăng: ${f.supplier.trim()}`, f.invoice_no.trim() && `HĐ số: ${f.invoice_no.trim()}`].filter(Boolean).join(' · '),
   ].filter(Boolean).join('\n');

@@ -269,7 +269,7 @@ export function SuperAdminTenants() {
                   Gói: <b>{t.subscription_plan === 'trial' ? 'Trial' : t.subscription_plan === 'premium' ? 'Premium' : 'Basic'}</b>
                   {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
                   {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
-                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã kết nối' : 'Chưa kết nối'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
+                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã lưu API key · chưa xác minh' : 'Chưa cấu hình'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
                 </div>
               </div>
               <div className="actions" style={{ gap: 6 }}>
@@ -388,7 +388,7 @@ export function SuperAdminTenants() {
       {aiTarget && (
         <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
           <form className="form" onSubmit={saveGemini}>
-            <p className="muted small">{aiTarget.gemini_connected ? `Đang dùng model ${aiTarget.gemini_model || 'chưa rõ'}. Nhập API Key mới để thay thế.` : 'Nhà xe chưa kết nối Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
+            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu API Key cho model ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập API Key mới để thay thế.` : 'Nhà xe chưa cấu hình API Key Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
             <label>Gemini API Key<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
             <label>Model Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>

@@ -524,13 +524,24 @@ jobs:
           d = json.load(open('/tmp/cloudflare-admin.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
-          # Deploy vào đúng nhánh Production đang cấu hình trên Cloudflare, không hard-code main.
-          production_branch = (d['result'].get('production_branch') or '').strip()
-          if not production_branch:
-              raise SystemExit('Cloudflare tmsadmin chưa cấu hình Production branch; dừng deploy để tránh tạo Preview.')
+          # CI là nguồn triển khai duy nhất cho tmsadmin: Production phải lấy mã main,
+          # không để Git integration tự build nhầm dist của ứng dụng nhà xe.
+          result = d['result']
+          source = result.get('source') or {}
+          if source:
+              config = source.get('config') or {}
+              config['production_deployments_enabled'] = False
+              import urllib.request
+              req = urllib.request.Request(
+                  'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT']),
+                  data=json.dumps({'production_branch': 'main', 'source': {'type': source.get('type'), 'config': config}}).encode(),
+                  method='PATCH', headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
+              patched = json.load(urllib.request.urlopen(req))
+              if not patched.get('success'):
+                  raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
           with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
-              branch_out.write(f'CF_PAGES_PRODUCTION_BRANCH={production_branch}\\n')
-          print('Cloudflare tmsadmin Production branch:', production_branch)
+              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\\n')
+          print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not (envs.get(key) or {}).get('value')]

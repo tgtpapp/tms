@@ -89,7 +89,7 @@ export function SuperAdminMigration() {
     } finally {
       setBusy(false);
     }
-  }, [form1, loadJob]);
+  }, [form1, loadJob, tenantRef]);
 
   const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped', detail: any = {}, errorMessage: string | null = null) => {
     if (!job) return;
@@ -102,17 +102,6 @@ export function SuperAdminMigration() {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
       setBusy(false);
-    }
-  }, [job, loadJob]);
-
-  const addTenant = useCallback(async (tenantId: string) => {
-    if (!job || !tenantId.trim()) return;
-    try {
-      await invokeInfra<void>({ action: 'add_tenant', job_id: job.id, tenant_id: tenantId.trim() });
-      await loadJob();
-      toast('ok', 'Đã thêm tenant vào phạm vi di dời');
-    } catch (e2) {
-      toast('error', e2 instanceof Error ? e2.message : String(e2));
     }
   }, [job, loadJob]);
 
@@ -158,11 +147,11 @@ export function SuperAdminMigration() {
               </label>
               <label>
                 Nguồn (server/provider hiện tại)
-                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" />
+                <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" required />
               </label>
               <label>
                 Đích (server/provider mới)
-                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" />
+                <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" required />
               </label>
             </div>
             {form1.scope === 'tenants' && (

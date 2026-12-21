@@ -187,7 +187,11 @@ async function handle(req: Request): Promise<Response> {
       if (roleCode) {
         const { data: role, error: roleError } = await userClient.from('roles')
           .select('id').eq('tenant_id', ctx.tenant_id).eq('code', roleCode).maybeSingle();
-        if (roleError) throw new HttpError(500, `Không kiểm tra được vai trò: ${roleError.message}`);
+        if (roleError) {
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) throw new HttpError(500, `Không kiểm tra được vai trò và không thể dọn tài khoản vừa tạo: ${roleError.message}; ${rollbackError.message}`);
+          throw new HttpError(500, `Không kiểm tra được vai trò; tài khoản vừa tạo đã được dọn: ${roleError.message}`);
+        }
         if (!role) {
           const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
           if (rollbackError) throw new HttpError(500, `Không tìm thấy vai trò và không thể dọn tài khoản vừa tạo: ${rollbackError.message}`);

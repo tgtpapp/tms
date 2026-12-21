@@ -4,16 +4,13 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import json
-import urllib.request
-from urllib.error import HTTPError, URLError
 from pathlib import Path
 from typing import Iterable
 
 ARENA_BASE_URL = "https://api.arena.ai/v1"
 ARENA_MODEL_PREFERENCE = (
     "claude-opus-5-5",
-    "gpt-6-3-astra",
+    "gpt-6.3-astra",
     "deepseek-v4p1-flash-1214",
     "kimi-k3p1-pro",
 )
@@ -98,22 +95,11 @@ def git_nul_paths(*args: str) -> list[str]:
     return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
 
 
-def get_arena_models(api_key: str) -> list[str]:
-    request = urllib.request.Request(
-        f"{ARENA_BASE_URL}/models",
-        headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=20) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    entries = payload.get("data", []) if isinstance(payload, dict) else []
-    return [item["id"] for item in entries if isinstance(item, dict) and isinstance(item.get("id"), str)]
-
-
-def select_arena_model_chain(available: Iterable[str]) -> list[str]:
-    available_set = set(available)
-    # Use explicit model IDs only: Arena Auto can route to an undisclosed
-    # underlying model, which would violate TMS policy forbidding Gemini for code.
-    return [model for model in ARENA_MODEL_PREFERENCE if model in available_set]
+def select_arena_model_chain() -> list[str]:
+    # Keep coding on explicitly approved non-Gemini models. Do not require
+    # GET /v1/models: some Arena workspaces restrict inventory discovery while
+    # still permitting direct model calls.
+    return list(ARENA_MODEL_PREFERENCE)
 
 
 def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
@@ -122,7 +108,7 @@ def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_ove
     from openhands.tools.terminal import TerminalTool
 
     if provider == "arena":
-        model, base_url = model_override or ARENA_MODEL, ARENA_BASE_URL
+        if not model_override:\n            raise ValueError("Arena cần model ID rõ ràng để tránh định tuyến ẩn sang Gemini.")\n        model, base_url = f"openai/{model_override}", ARENA_BASE_URL
     elif provider == "openrouter":
         model, base_url = OPENROUTER_MODEL, OPENROUTER_BASE_URL
     else:
@@ -166,32 +152,8 @@ def main() -> int:
     git("checkout", "-b", branch)
 
     if arena_key:
-        try:
-            discovered_models = get_arena_models(arena_key)
-            print(f"Arena API authentication: HTTP 200; discovered {len(discovered_models)} model(s).")
-            arena_chain = select_arena_model_chain(discovered_models)
-            print("Arena allowed models available: " + (", ".join(arena_chain) if arena_chain else "(none)"))
-        except HTTPError as discovery_error:
-            # Log the HTTP status and a short provider reason, never request headers or credentials.
-            reason = str(discovery_error.reason or "unknown")[:160].replace("\\n", " ")
-            print(f"Arena API authentication/discovery failed: HTTP {discovery_error.code}; reason={reason}.")
-            if arena_only:
-                raise RuntimeError(f"Arena API từ chối yêu cầu (HTTP {discovery_error.code}); arena-only không cho phép fallback.") from discovery_error
-            arena_chain = []
-        except URLError as discovery_error:
-            reason = str(discovery_error.reason or "network error")[:160].replace("\\n", " ")
-            print(f"Arena API connection failed: {reason}.")
-            if arena_only:
-                raise RuntimeError("Không kết nối được Arena API; arena-only không cho phép fallback.") from discovery_error
-            arena_chain = []
-        except Exception as discovery_error:
-            print(f"Arena API authentication/discovery failed ({type(discovery_error).__name__}).")
-            if arena_only:
-                raise RuntimeError("Không xác thực được Arena API; chế độ arena-only không cho phép fallback.") from discovery_error
-            arena_chain = []
-
-        if arena_only and not arena_chain:
-            raise RuntimeError("Arena API đã xác thực nhưng không có model nào khớp danh sách coding model được cho phép.")
+        arena_chain = select_arena_model_chain()
+        print("Arena coding models (ưu tiên): " + ", ".join(arena_chain))
         arena_succeeded = False
         arena_errors: list[str] = []
         for model in arena_chain:
@@ -211,7 +173,7 @@ def main() -> int:
             if arena_only:
                 raise RuntimeError("Tất cả model Arena được thử đều thất bại; arena-only chặn OpenRouter fallback.")
             if not openrouter_key:
-                details = "; ".join(arena_errors) or "không có model Arena khả dụng"
+                details = "; ".join(arena_errors)
                 raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")
             print("Arena hết model khả dụng hoặc gặp lỗi; chuyển sang OpenRouter dự phòng.")
             run_agent(repo_root, task, openrouter_key, "openrouter")

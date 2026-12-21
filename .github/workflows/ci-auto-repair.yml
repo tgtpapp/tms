@@ -88,7 +88,7 @@ jobs:
           - Chẩn đoán toàn bộ log được cung cấp, xác định root cause và callers/callees.
           - Tối đa hai lần sửa cho cùng một root cause; lần hai phải có bằng chứng mới và chẩn đoán khác thực chất.
           - Không sửa workflow/controller .github, không chạy migration Production, không deploy, không merge.
-          - Nếu cần từ 3 file trở lên, schema/API contract, hoặc thay đổi bảo mật/phân quyền diện rộng: dừng và báo phạm vi/rủi ro.
+          - Với lỗi bảo mật dữ liệu (RLS/RBAC/auth/tenant isolation), được phép sửa đồng bộ từ 3 file trở lên và schema/API contract nếu trực tiếp cần thiết cho cùng root cause; phải thêm kiểm thử truy cập chéo tenant và nêu phương án rollback. Không chạy migration hoặc sửa dữ liệu Production. Chỉ dừng xin duyệt trước thao tác phá hủy/không thể hoàn tác trên Production, xử lý/làm lộ secret, hoặc thay đổi ngoài phạm vi nhiệm vụ.
           - Chạy kiểm tra phù hợp; tạo Draft PR để owner xem xét. Không tuyên bố PASS nếu chưa có kết quả.
           
           LOG LỖI (đã giới hạn và lọc thông tin nhạy cảm):

@@ -54,6 +54,41 @@ check(!bootErr, 'Super Admin khởi tạo hệ thống', bootErr);
 const { data: initAfter } = await anon.rpc('platform_initialized');
 check(initAfter === true, 'Hệ thống đã khởi tạo');
 
+async function callPlatformAuth(email: string, password: string): Promise<{ status: number; data: any }> {
+  const res = await fetch(`${API_URL}/functions/v1/platform-auth`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ANON_KEY}`, apikey: ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'password_login', email, password }),
+  });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+
+// 1b. Password login phải kiểm quyền platform và thực thi khóa sau 5 lần sai.
+const validPlatformLogin = await callPlatformAuth(superEmail, 'Super@123');
+check(validPlatformLogin.status === 200
+  && typeof validPlatformLogin.data?.session?.access_token === 'string'
+  && typeof validPlatformLogin.data?.session?.refresh_token === 'string',
+  'Cổng Super Admin cấp phiên hợp lệ qua gateway sau khi xác thực quyền');
+
+const lockoutEmail = 'lockout.platform.e2e@gmail.com';
+const { data: lockoutUser, error: lockoutCreateError } = await admin.auth.admin.createUser({
+  email: lockoutEmail, password: 'Lockout@123', email_confirm: true,
+});
+check(!lockoutCreateError && !!lockoutUser.user, 'Tạo tài khoản Super Admin riêng để kiểm thử khóa đăng nhập', lockoutCreateError);
+if (lockoutUser.user) {
+  const { error: grantLockoutAdminError } = await admin.from('platform_admins').insert({ user_id: lockoutUser.user.id });
+  check(!grantLockoutAdminError, 'Cấp quyền Super Admin cho tài khoản kiểm thử khóa', grantLockoutAdminError);
+  let failedAttempts = true;
+  for (let i = 0; i < 5; i++) {
+    const attempt = await callPlatformAuth(lockoutEmail, 'Wrong@123');
+    if (attempt.status !== 401) failedAttempts = false;
+  }
+  check(failedAttempts, 'Năm lần đăng nhập sai được ghi nhận và trả lỗi xác thực chung');
+  const lockedAttempt = await callPlatformAuth(lockoutEmail, 'Lockout@123');
+  check(lockedAttempt.status === 429, 'Đăng nhập bị chặn sau 5 lần sai trong cửa sổ 15 phút');
+}
+
+
 // 2. Tạo 2 nhà xe + Chủ nhà xe
 const { data: tenantA } = await sup.client.rpc('create_tenant', { p_code: 'thinh-phat', p_name: 'Nhà xe Thịnh Phát' });
 const { data: tenantB } = await sup.client.rpc('create_tenant', { p_code: 'nha-xe-b', p_name: 'Nhà xe B' });

@@ -94,6 +94,30 @@ Deno.serve(async (req) => {
   if (rowError || !row) return json(404, { error: "Không tìm thấy yêu cầu sửa code." });
   if (row.status !== "approved") return json(409, { error: "Yêu cầu chưa được Super Admin duyệt." });
 
+  const existingRunsResponse = await fetch(
+    `https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`,
+    { headers: {
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "TMS-Super-Admin-Code-Agent",
+    } },
+  );
+  if (existingRunsResponse.ok) {
+    const existingPayload = await existingRunsResponse.json() as { workflow_runs?: Array<Record<string, unknown>> };
+    const existingRun = (existingPayload.workflow_runs ?? []).find(
+      (run) => typeof run.display_title === "string" && run.display_title.includes(requestId),
+    );
+    if (existingRun) {
+      return json(202, {
+        accepted: true,
+        already_started: true,
+        request_id: row.id,
+        message: "Yêu cầu này đã có một lượt GitHub Actions; không tạo lượt chạy trùng.",
+      });
+    }
+  }
+
   const task = [
     "YÊU CẦU SỬA CODE ĐÃ ĐƯỢC SUPER ADMIN DUYỆT",
     "Mã yêu cầu: " + row.id,

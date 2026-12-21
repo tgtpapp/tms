@@ -28,7 +28,7 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
         self.assertFalse(any("gemini" in model.lower() for model in chain))
 
     def test_openrouter_fallback_is_free_router_only(self):
-        self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/openrouter/free")
+        self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/free")
 
     def test_accepts_normal_source_paths(self):
         self.assertEqual(MODULE.validate_changed_paths(["web/src/lib/example.ts", "docs/example.md"]),

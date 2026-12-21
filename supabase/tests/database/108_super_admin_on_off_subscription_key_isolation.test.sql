@@ -23,7 +23,8 @@ grant select on t.ids to authenticated;
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-0000-0000-000000000001', 'super@test.local', null, null, '{"phone_verified": "true"}'),
   ('00000000-0000-0000-0000-000000000002', 'usera@test.local', '+84900000001', now(), '{"phone_verified": "true"}'),
-  ('00000000-0000-0000-0000-000000000003', 'userb@test.local', '+84900000002', now(), '{"phone_verified": "true"}');
+  ('00000000-0000-0000-0000-000000000003', 'userb@test.local', '+84900000002', now(), '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-000000000007', 'otheradmin@test.local', null, null, '{}');
 
 -- Tạo Super Admin (sa)
 insert into public.platform_admins (user_id) values
@@ -560,11 +561,14 @@ select ok(
   ),
   'Xóa Vault secret đang được tham chiếu bị chặn để tránh vòng cascade với trigger'
 );
+reset role;
 insert into public.platform_admins (user_id)
-values ('00000000-0000-0000-0000-000000000005')
+values ('00000000-0000-0000-0000-000000000007')
 on conflict (user_id) do nothing;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select throws_ok(
-  $ select public.platform_lock_admin('00000000-0000-0000-0000-000000000005', '   ') $,
+  'select public.platform_lock_admin(''00000000-0000-0000-0000-000000000007'', ''   '')',
   '22023', null,
   'Không thể thu hồi quyền Super Admin nếu thiếu lý do kiểm toán'
 );
@@ -573,7 +577,7 @@ select ok(
   'RPC set_tenant_status 2 tham số cũ đã bị loại bỏ để không bỏ qua lý do/audit'
 );
 select throws_ok(
-  $ select public.set_tenant_status((select v from t.ids where k = 'A'), 'suspended', '   ') $,
+  'select public.set_tenant_status((select v from t.ids where k = ''A''), ''suspended'', ''   '')',
   '22023', null,
   'Không thể đổi trạng thái tenant nếu thiếu lý do'
 );

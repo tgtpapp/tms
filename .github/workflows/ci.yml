@@ -101,7 +101,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Cài thư viện
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
@@ -513,7 +513,8 @@ jobs:
         id: cf
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: bỏ qua triển khai cổng Super Admin (tmsadmin)."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai cổng Super Admin (tmsadmin)."
+            exit 1
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -688,10 +689,10 @@ jobs:
           PY
 
   web-fast:
-    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
-    needs: [changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false'
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

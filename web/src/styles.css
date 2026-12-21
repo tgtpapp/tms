@@ -5094,3 +5094,105 @@ table td.actions { display: table-cell; vertical-align: middle; }
  .super-admin .actions { flex-wrap:wrap; }
 }
 @media(max-width:380px) { .super-admin .super-admin-tab { flex-basis:60px; min-width:60px; font-size:.61rem; } .super-admin .super-admin-content { padding-left:9px; padding-right:9px; } }
+
+/* Bố cục desktop cho modal xếp xe/lái xe: ưu tiên vùng thao tác, giữ cột thông tin gọn.
+   Chỉ áp dụng trong modal chuyến; không đổi hành vi lưu, hủy hoặc lọc danh sách. */
+@media (min-width: 1024px) {
+  .trip-detail-layout.is-assigning {
+    grid-template-columns: minmax(200px, .45fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: start;
+    align-content: start;
+    gap: 16px;
+  }
+
+  .trip-detail-layout.is-assigning > .trip-detail-summary {
+    align-self: start;
+    height: fit-content;
+  }
+
+  .trip-detail-layout.is-assigning > .trip-assign-panel {
+    max-height: 64dvh;
+    overflow: auto;
+  }
+
+  /* Tăng thêm chỗ cho danh sách lái xe; phụ xe dùng trọn chiều ngang hàng dưới. */
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning .trip-assign-grid {
+    grid-template-columns: minmax(136px, .82fr) minmax(0, 1.18fr);
+    column-gap: 10px;
+    row-gap: 8px;
+  }
+
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning .trip-assign-grid > label:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning .multi-chips {
+    min-height: 36px;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning .multi-trigger {
+    margin-top: 4px;
+  }
+
+  html .modal-back > .modal.modal.trip-pop.trip-pop-assigning .multi-listbox {
+    margin-top: 4px;
+  }
+
+  /* Khi một bộ chọn đang mở, dành một khung cuộn riêng cho các trường và ghim footer bên dưới.
+     Tách vùng cuộn khỏi footer để nút không phủ lên tên tài xế. */
+  .trip-detail-layout.is-assigning > .trip-assign-panel:has(.ipk) {
+    display: flex;
+    flex-direction: column;
+    max-height: min(64dvh, calc(85dvh - 100px), 520px);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-panel:has(.ipk) > .trip-assign-form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    gap: 8px;
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-panel:has(.ipk) .trip-assign-grid {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-panel:has(.ipk) .trip-assign-actions {
+    position: static;
+    flex: 0 0 auto;
+    bottom: auto;
+    margin: 8px -12px -12px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-grid .ipk {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-grid .ipk-q {
+    width: calc(100% - 16px);
+    min-height: 40px;
+    margin: 6px 8px;
+    padding: 7px 10px;
+    white-space: nowrap;
+  }
+
+  .trip-detail-layout.is-assigning .trip-assign-grid .ipk-list {
+    flex: 1 1 auto;
+    min-height: 240px;
+    max-height: min(46dvh, 360px);
+    overflow-y: auto;
+  }
+}

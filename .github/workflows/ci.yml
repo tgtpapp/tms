@@ -50,7 +50,7 @@ jobs:
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
           # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))'; then admin=true; else admin=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(\.github/workflows/ci\.yml|web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|supabase/(migrations/|functions/(platform-|admin-users/)))'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"

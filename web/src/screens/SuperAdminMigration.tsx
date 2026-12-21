@@ -102,13 +102,13 @@ export function SuperAdminMigration() {
     }
   }, [form1, loadJob, tenantRef]);
 
-  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
+  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped' | 'pending', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
     if (!job) return false;
     setBusy(true);
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'ok' ? 'ok' : 'error', 'Bước ' + stepNumber + ': ' + status);
+      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + status);
       return true;
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -334,8 +334,8 @@ export function SuperAdminMigration() {
                       <button
                         className="btn small link"
                         disabled={busy}
-                        onClick={() => void updateStep(s.step_number, 'skipped')}
-                        title="Đánh dấu bước này chưa hoàn tất"
+                        onClick={() => void updateStep(s.step_number, 'pending')}
+                        title="Đặt lại bước về trạng thái chờ thực hiện"
                       >
                         Chưa làm
                       </button>

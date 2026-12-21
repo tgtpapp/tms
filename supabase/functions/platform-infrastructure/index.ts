@@ -1,5 +1,5 @@
 // Edge Function: Quản lý hạ tầng cho Super Admin (provider-independent).
-// Chỉ Super Admin gọi. Credentials chỉ được ghi/đọc bằng service_role (frontend không đọc trực tiếp).
+// Chỉ Super Admin gọi. Bí mật được lưu trong Supabase Vault; bảng ứng dụng chỉ giữ Vault ID.
 // Triển khai: supabase functions deploy platform-infrastructure
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -100,19 +100,11 @@ async function handle(req: Request): Promise<Response> {
         .single();
       if (perr || !provider) return json(500, { error: perr?.message ?? 'Không tạo được nhà cung cấp' });
 
-      // Ghi credentials (chỉ service_role)
+      // Không ghi credential trực tiếp vào bảng ứng dụng. Mọi bí mật phải đi qua
+      // platform_provider_secret_set; RPC này lưu giá trị bằng vault.create_secret/update_secret.
       if (credentials && credentials.length > 0) {
-        const rows = credentials.map((c) => ({
-          provider_id: provider.id,
-          secret_key: c.secret_key.trim(),
-          encrypted_value: c.value.trim(), // lưu thô trong giai đoạn này; mã hóa sau khi có khóa KMS
-        }));
-        const { error: cerr } = await admin.from('provider_credentials').insert(rows);
-        if (cerr) {
-          // rollback provider
-          await admin.from('infrastructure_providers').delete().eq('id', provider.id);
-          return json(500, { error: cerr.message });
-        }
+        await admin.from('infrastructure_providers').delete().eq('id', provider.id);
+        return json(400, { error: 'Không hỗ trợ gửi credentials khi tạo provider. Hãy lưu từng khóa qua API Key Vault.' });
       }
 
       return json(200, { provider_id: provider.id });
@@ -156,19 +148,13 @@ async function handle(req: Request): Promise<Response> {
       const componentId = body.component_id as string | undefined;
       if (!componentId) return json(400, { error: 'Thiếu component_id' });
 
-      // Lấy thông tin component + credentials để kiểm tra kết nối
+      // Health probe hiện chỉ kiểm tra endpoint công khai; không đọc bí mật khi chưa có adapter xác thực.
       const { data: comp, error: cerr } = await admin
         .from('infrastructure_components')
         .select('id, name, component_type, endpoint, config, provider_id')
         .eq('id', componentId)
         .single();
       if (cerr || !comp) return json(404, { error: 'Không tìm thấy thành phần' });
-
-      const { data: creds, error: kcerr } = await admin
-        .from('provider_credentials')
-        .select('secret_key, encrypted_value')
-        .eq('provider_id', comp.provider_id);
-      if (kcerr) return json(500, { error: kcerr.message });
 
       const started = Date.now();
       let status: 'ok' | 'degraded' | 'down' = 'down';

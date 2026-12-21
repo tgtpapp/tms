@@ -154,14 +154,14 @@ Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant 
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
-      allowedGeminiModels: ['gemini-3.1-flash-lite', 'gemini-2.0-flash-lite'],
+      allowedGeminiModels: ['gemini-3.1-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite'],
     },
     (url, init) => {
       calls.push({
         url,
         key: new Headers(init.headers).get('x-goog-api-key') ?? '',
       });
-      if (calls.length <= 2) {
+      if (calls.length <= 3) {
         return Promise.resolve(
           new Response('{"error":{"message":"quota"}}', { status: 429 }),
         );
@@ -176,11 +176,13 @@ Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant 
       );
     },
   );
-  assertEquals(calls.length, 3);
+  assertEquals(calls.length, 4);
   assertStringIncludes(calls[0].url, '/models/gemini-3.1-flash-lite:');
   assertStringIncludes(calls[1].url, '/models/gemini-2.0-flash-lite:');
-  assertStringIncludes(calls[2].url, '/models/gemini-3.5-flash-lite:');
+  assertStringIncludes(calls[2].url, '/models/gemini-2.5-flash-lite:');
+  assertStringIncludes(calls[3].url, '/models/gemini-3.5-flash-lite:');
   assertEquals(calls.map((call) => call.key), [
+    'AIzaFakeKey1234567890',
     'AIzaFakeKey1234567890',
     'AIzaFakeKey1234567890',
     'AIzaFakeKey1234567890',
@@ -188,7 +190,7 @@ Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant 
   assertEquals(result.model, 'gemini-3.5-flash-lite');
   assertEquals(result.provider, 'gemini');
   assertEquals(result.configuredModel, 'gemini-3.5-flash-lite');
-  assertEquals(result.fallbackAttempts, 1);
+  assertEquals(result.fallbackAttempts, 3);
   assertStringIncludes(result.fallbackReason ?? '', '429');
 });
 

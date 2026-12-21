@@ -34,11 +34,11 @@ select lives_ok($$ select public.platform_migration_create_job('tenants','server
   'Tạo job migration bằng RPC có kiểm tra quyền');
 select is((select count(*)::int from public.platform_migration_get_steps(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
-select lives_ok($ select public.platform_migration_add_tenant(
-  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $,
+select lives_ok($$ select public.platform_migration_add_tenant(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,
   'Thêm tenant theo mã nhà xe vào phạm vi migration');
-select lives_ok($ select public.platform_migration_add_asset(
-  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'domain','tmsadmin.pages.dev') $,
+select lives_ok($$ select public.platform_migration_add_asset(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'domain','tmsadmin.pages.dev') $$,
   'Thêm tài sản domain vào phạm vi migration');
 select is((select count(*)::int from public.platform_migration_get_assets(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Đọc danh sách tài sản migration không lỗi');

@@ -14,6 +14,8 @@ select lives_ok($$ select public.platform_create_tenant('tenant-trial-test','Ten
   'Super Admin tạo nhà xe gói Trial');
 select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'trial',
   'Nhà xe mới nhận đúng gói Trial');
+select is((select allowed_models[1] from public.platform_tenant_gemini_models() where tenant_id=(select id from public.tenants where code='tenant-trial-test')),
+  'gemini-3.5-flash-lite','Nhà xe mới tự nhận model Gemini miễn phí được duyệt mặc định');
 select ok((select trial_ends_at > trial_started_at + interval '9 days' and trial_ends_at <= trial_started_at + interval '11 days'
   from public.tenants where code='tenant-trial-test'),'Trial có thời hạn đúng xấp xỉ 10 ngày');
 select is((select count(*)::int from public.platform_tenants_admin_list() where code='tenant-trial-test'),1,
@@ -35,6 +37,11 @@ select is((select count(*)::int from public.platform_migration_get_steps(
 select lives_ok($$ select public.platform_migration_add_tenant(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,
   'Thêm tenant theo mã nhà xe vào phạm vi migration');
+select lives_ok($$ select public.platform_migration_add_asset(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'domain','tmsadmin.pages.dev') $$,
+  'Thêm tài sản domain vào phạm vi migration');
+select is((select count(*)::int from public.platform_migration_get_assets(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Đọc danh sách tài sản migration không lỗi');
 select is((select count(*)::int from public.platform_migration_get_tenants(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
 select lives_ok($$ select public.platform_migration_update_step(
@@ -56,14 +63,14 @@ select lives_ok($$ select public.platform_infrastructure_provider_create(
   (select id from public.platform_infrastructure_list() where category_code='backend' limit 1),
   'test-provider','Test Provider','supabase','https://example.com','{"region":"ap-southeast-1"}'::jsonb,
   'Test API','api') $$,'Tạo provider đồng thời tạo component giám sát');
-select is((select count(*)::int from public.platform_infrastructure_list() where provider_name='Test Provider'),1,
+select is((select count(*)::int from public.platform_infrastructure_list() where provider_display_name='Test Provider'),1,
   'Danh sách hạ tầng đọc qua RPC public');
 select is((select count(*)::int from public.platform_infrastructure_list() where component_name='Test API'),1,
   'Provider mới có component để kiểm tra health');
 select lives_ok($$ select public.platform_infrastructure_health_record(
-  (select component_id from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+  (select component_id from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok',7,'HTTP 200') $$,'Ghi kết quả health check');
-select is((select status from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+select is((select status from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok','Trạng thái health được cập nhật vào component');
 select lives_ok($$ select * from public.platform_health_stats() $$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
 

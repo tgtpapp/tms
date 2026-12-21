@@ -101,7 +101,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Cài thư viện
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
@@ -206,9 +206,20 @@ jobs:
         run: |
           supabase status -o env > ../status.env
           set -a; . ../status.env; set +a
-          VITE_APP_NAME=TMS VITE_APP_ENV=local VITE_TENANT_CODE=thinh-phat \
-          VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          export VITE_APP_NAME=TMS
+          export VITE_APP_ENV=local
+          export VITE_TENANT_CODE=thinh-phat
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
+          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
           npx vite build --mode ci
+          npm run build:admin
+          test -f dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+          grep -q 'Super Admin Control Center' dist/admin.html
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:
@@ -388,7 +399,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Lấy cấu hình giao diện công khai từ Cloudflare Production
         run: |
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -454,7 +465,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Cấu hình backend giả lập an toàn cho Preview (không kết nối Production)
         run: |
           {
@@ -502,7 +513,8 @@ jobs:
         id: cf
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: bỏ qua triển khai cổng Super Admin (tmsadmin)."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai cổng Super Admin (tmsadmin)."
+            exit 1
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -512,7 +524,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
         if: steps.cf.outputs.ok == 'true'
         run: |
@@ -524,6 +536,24 @@ jobs:
           d = json.load(open('/tmp/cloudflare-admin.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          # CI là nguồn triển khai duy nhất cho tmsadmin: Production phải lấy mã main,
+          # không để Git integration tự build nhầm dist của ứng dụng nhà xe.
+          result = d['result']
+          source = result.get('source') or {}
+          if source:
+              config = source.get('config') or {}
+              config['production_deployments_enabled'] = False
+              import urllib.request
+              req = urllib.request.Request(
+                  'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT']),
+                  data=json.dumps({'production_branch': 'main', 'source': {'type': source.get('type'), 'config': config}}).encode(),
+                  method='PATCH', headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
+              patched = json.load(urllib.request.urlopen(req))
+              if not patched.get('success'):
+                  raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
+          with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
+              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
+          print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not (envs.get(key) or {}).get('value')]
@@ -540,6 +570,11 @@ jobs:
                   raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
               out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
               names.append(k)
+          # Super Admin dùng chung config loader; nếu project riêng chưa khai báo tên app,
+          # đặt mặc định công khai để config.ts không báo thiếu VITE_APP_NAME.
+          if not (envs.get('VITE_APP_NAME') or {}).get('value', '').strip():
+              out.write('VITE_APP_NAME<<__EOF__\nTMS\n__EOF__\n')
+              names.append('VITE_APP_NAME (mặc định TMS)')
           print('Biến lấy từ Cloudflare tmsadmin:', ', '.join(sorted(names)) or 'không có')
           PY
       - name: Dựng cổng Super Admin
@@ -549,7 +584,25 @@ jobs:
       - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
-        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận domain Production trả đúng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          url="https://tmsadmin.pages.dev/"
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$url" -o /tmp/tmsadmin-production.html; then
+              if grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/tmsadmin-production.html; then
+                echo "Super Admin Production root OK: $url"
+                exit 0
+              fi
+              echo "::error::tmsadmin.pages.dev trả HTML nhưng không phải Super Admin; kiểm tra Pages project/domain và output dist-admin."
+              head -c 500 /tmp/tmsadmin-production.html
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được tmsadmin.pages.dev sau 60 giây."
+          exit 1
 
   web:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
@@ -636,10 +689,10 @@ jobs:
           PY
 
   web-fast:
-    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
-    needs: [changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false'
+    needs: [test, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

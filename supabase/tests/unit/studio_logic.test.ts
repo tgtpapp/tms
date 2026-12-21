@@ -376,7 +376,8 @@ Deno.test('Ảnh Nano Banana: chỉ fallback sang model ảnh đã duyệt, gi�
     fetchImpl,
   );
   assertEquals(calls.length, 2);
-  assertStringIncludes(calls[1].url, '/models/gemini-3-pro-image:');
+  assertStringIncludes(calls[0].url, '/models/gemini-3-pro-image:');
+  assertStringIncludes(calls[1].url, '/models/gemini-2.5-flash-image:');
   assertEquals(
     new Headers(calls[0].init.headers).get('x-goog-api-key'),
     'tenant-key-test',
@@ -391,7 +392,7 @@ Deno.test('Ảnh Nano Banana: chỉ fallback sang model ảnh đã duyệt, gi�
   assertEquals(JSON.parse(String(calls[1].init.body)).contents[0].parts[1], {
     inline_data: { mime_type: 'image/jpeg', data: 'REFERENCE_BASE64' },
   });
-  assertEquals(out.model, 'gemini-3-pro-image');
+  assertEquals(out.model, 'gemini-2.5-flash-image');
   assertEquals(out.fallbackAttempts, 1);
   assertEquals(out.fallbackReason, 'provider_failure_429');
   assertEquals(out.variant.mime, 'image/png');
@@ -423,8 +424,8 @@ Deno.test('Ảnh AI: ghi telemetry nếu model dự phòng cuối bị lỗi quy
   );
   assertEquals(calls, 2);
   assertEquals(error.telemetry.attemptedModels, [
-    'gemini-2.5-flash-image',
     'gemini-3-pro-image',
+    'gemini-2.5-flash-image',
   ]);
   assertEquals(error.telemetry.fallbackAttempts, 1);
   assertEquals(

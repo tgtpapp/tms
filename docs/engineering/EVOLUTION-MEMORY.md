@@ -118,3 +118,34 @@
 - **Phòng ngừa:** dùng `PYTHONDONTWRITEBYTECODE=1` hoặc `python -B` khi phù hợp; ignore `__pycache__/` và `*.py[cod]`; dọn artifact trong `finally`; trước publish kiểm tra `git status --short` và toàn bộ diff. Đặt `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `TERM=dumb`, `CI=1` trong runner phù hợp; dùng timeout hữu hạn, lệnh non-interactive và giới hạn output.
 - **Trạng thái lịch sử:** thay đổi được thử trên PR #320 tại thời điểm ghi nhận chưa được CI/controller xác nhận. Không dùng ghi chép này để kết luận trạng thái hiện tại của PR #320.
 - **Liên kết:** [Issue #404](https://github.com/tgtpapp/tms/issues/404), [PR #320](https://github.com/tgtpapp/tms/pull/320), [Workflow run 50094475037](https://github.com/tgtpapp/tms/actions/runs/50094475037).
+
+ 
+## EM-006 — Supabase local startup blocked by duplicate migration version
+
+- **ID / Ngày:** EM-006 / 2026-12-21.
+- **Nhiệm vụ / phạm vi:** PR #414, migration Super Admin/Gemini; workflow run [50755116110](https://github.com/tgtpapp/tms/actions/runs/50755116110).
+- **Triệu chứng và bằng chứng:** Job kiểm thử thất bại tại bước khởi động Supabase local. Log xác nhận `duplicate key value violates unique constraint "schema_migrations_pkey"`, `Key (version)=(20270109000000) already exists`. Hai file migration `20270109000000_fix_super_admin_gemini_policy_and_migration_rpcs.sql` và `20270109000000_super_admin_infrastructure_rpc_api.sql` cùng dùng một version.
+- **Nguyên nhân gốc:** **Đã xác nhận từ danh sách migration và log CI:** trùng timestamp migration; không phải lỗi SQL bên trong hai migration.
+- **Giải pháp:** đổi version của migration fix thành `20270109010000`, giữ nguyên nội dung SQL; thực hiện đổi tên trong cùng một commit để không tạo trạng thái trung gian trên `main`.
+- **Kết quả:** Đã tạo commit sửa tên migration; chờ full CI chạy lại. Chưa xác nhận migration local, Supabase Production hay Cloudflare deployment.
+- **Bài học tái sử dụng:** trước khi thêm migration phải kiểm tra version duy nhất trên toàn thư mục; CI phải xác nhận chạy toàn bộ migration từ database sạch trước khi bất kỳ bước deploy nào được mở.
+- **Phòng ngừa:** migration timestamp phải duy nhất; nếu đổi tên, đổi đường dẫn và xóa đường dẫn cũ trong một commit atomic; không sửa migration ledger Production để né xung đột.
+## EM-007 — E2E điều hướng quá sớm làm hủy request khởi tạo Super Admin
+
+- **ID / Ngày:** EM-007 / 2026-12-21.
+- **Phạm vi:** `web/e2e/dang-nhap-phan-quyen.spec.ts` — khởi tạo tài khoản Super Admin rồi mở `/admin.html`.
+- **Triệu chứng và bằng chứng:** CI run [50760386916](https://github.com/tgtpapp/tms/actions/runs/50760386916), job `156638185228`, lỗi tại dòng 74 khi tìm tab “Quản lý doanh nghiệp”. Ảnh screenshot trong artifact `playwright-report` cho thấy `/admin.html` đang hiển thị đúng màn hình “Đăng nhập Super Admin”, không phải Control Center. Trace xác nhận request `POST /auth/v1/token?grant_type=password` bị `net::ERR_ABORTED` ngay khi test điều hướng sang `/admin.html`.
+- **Nguyên nhân gốc đã xác nhận:** test click “Tạo Super Admin” rồi lập tức `page.goto('/admin.html')`. `click()` chỉ chờ thao tác click được dispatch, không chờ handler bất đồng bộ hoàn tất. Điều hướng mới hủy request đăng nhập đầu tiên trong `BootstrapScreen.submit`; do đó chưa tạo phiên Auth và chưa chạy `bootstrap_platform_admin`. Đây là race trong E2E, không phải lỗi accessible name của tab hay bằng chứng lỗi đăng nhập Production.
+- **Giải pháp:** chờ tab “Quản lý doanh nghiệp” xuất hiện ở ứng dụng gốc (chỉ xuất hiện sau khi đăng nhập và bootstrap thành công), rồi mới điều hướng sang entry riêng `/admin.html`. Giữ nguyên luồng Auth, RPC, RLS và cổng Super Admin độc lập.
+- **Giải pháp trước đó không hiệu quả:** thêm `aria-label` vào tab ở commit `d12a797`; run 50760386916 vẫn lỗi vì nguyên nhân thực là request bị hủy trước khi UI được dựng.
+- **Kiểm chứng cần có:** chạy lại E2E trên CI; xác nhận bước bootstrap thành công ở `/`, sau đó `/admin.html` mở Control Center và các test tạo nhà xe/Chủ nhà xe tiếp tục chạy. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Bài học:** với test luồng Auth/bootstrap bất đồng bộ, phải chờ trạng thái UI/phiên đã xác nhận trước khi đổi entry hoặc reload; không xem click thành công là nghiệp vụ đã hoàn tất.
+## EM-008 — RPC danh sách Super Admin lỗi kiểu trả về varchar/text
+
+- **ID / Ngày:** EM-008 / 2026-12-21.
+- **Phạm vi:** `public.platform_admins_list()` trong migration `20270101000000_platform_admin_accounts_and_audit.sql`; màn hình `web/src/screens/SuperAdminAccounts.tsx` gọi qua `listPlatformAdmins()`.
+- **Triệu chứng và bằng chứng:** CI run [50762814398](https://github.com/tgtpapp/tms/actions/runs/50762814398), job `156646156233`; Playwright đã vào Control Center nhưng tab Tài khoản Super Admin hiển thị “Chưa có tài khoản Super Admin nào”. Trace ghi RPC `POST /rest/v1/rpc/platform_admins_list` trả HTTP 400, PostgreSQL `42804`: `Returned type character varying(255) does not match expected type text in column 2`.
+- **Nguyên nhân gốc đã xác nhận:** hàm khai báo `RETURNS TABLE (... email text ...)` nhưng `RETURN QUERY` chọn trực tiếp `auth.users.email` kiểu `varchar(255)`. PostgreSQL không tự ép kiểu trong kiểm tra cấu trúc kết quả `RETURN QUERY`. UI bắt lỗi tải danh sách rồi vẫn render empty state, làm lỗi RPC trông giống danh sách thực sự rỗng.
+- **Giải pháp:** migration bổ sung `20270111020000_fix_platform_admins_list_email_type.sql` thay thân hàm bằng `au.email::text`; giữ nguyên `SECURITY DEFINER`, kiểm tra `app.is_platform_admin()`, signature, `search_path` và GRANT/REVOKE hiện hành. Không đọc dữ liệu nghiệp vụ tenant.
+- **Kiểm chứng cần có:** CI chạy migration từ database sạch, sau đó E2E xác nhận email `superadmin.ui@gmail.com` xuất hiện trong danh sách tài khoản Super Admin. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Bài học:** khi RPC `RETURNS TABLE` dùng `RETURN QUERY`, phải đối chiếu kiểu thực tế từng cột với kiểu khai báo; lỗi RPC bị UI bắt cần có trạng thái lỗi rõ ràng, không được nhầm với danh sách rỗng.

@@ -19,10 +19,6 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","r
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo');
 select lives_ok($$ select public.create_tenant('nha-xe-a', 'Nhà xe A') $$, 'Tạo nhà xe A');
 select lives_ok($$ select public.create_tenant('nha-xe-b', 'Nhà xe B') $$, 'Tạo nhà xe B');
--- Cấp policy model cho cả hai nhà xe (Super Admin đã duyệt gemini-3.5-flash-lite)
-insert into public.tenant_gemini_model_policies (tenant_id, allowed_models)
-select id, array['gemini-3.5-flash-lite'] from public.tenants where code in ('nha-xe-a', 'nha-xe-b')
-on conflict (tenant_id) do nothing;
 reset role;
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'nha-xe-a'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b5', (select id from public.tenants where code = 'nha-xe-a'), '0900000005', 'Lái A', 'driver') $$, 'Lái xe A');

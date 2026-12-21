@@ -29,7 +29,7 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
+    const groups = page.locator('section.adm-grp');
     // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
     const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
@@ -65,11 +65,27 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
+  // Chờ ứng dụng gốc hoàn tất sign-up, lưu phiên Auth và bootstrap quyền platform.
+  // Nếu điều hướng ngay sau click, request Auth đang chạy sẽ bị hủy (ERR_ABORTED).
+  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
+
+  // Super Admin là cổng độc lập; chỉ chuyển entry sau khi phiên và quyền đã sẵn sàng.
+  await page.goto('/admin.html');
+
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
   const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
   await expect(tenantTab).toBeVisible();
   await tenantTab.click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+
+  // Các màn quản trị cấp nền tảng phải truy cập được từ cổng độc lập.
+  await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
+  await expect(page.locator('.super-admin-content')).toContainText('superadmin.ui@gmail.com');
+  await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
@@ -100,6 +116,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
   await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
+  await page.goto('/');
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
@@ -152,6 +170,41 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   END;
   $fixture$;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
+
+  // Super Admin tạo Chủ nhà xe ở trạng thái chờ OTP. E2E này không kiểm thử SMS,
+  // nên fixture local mô phỏng trạng thái sau khi OTP đã được xác minh và chủ đã claim.
+  // Không thay đổi luồng xác minh hoặc cấp quyền trong ứng dụng/Production.
+  const ownerClaimSql = String.raw`begin;
+  update auth.users au
+  set phone = u.phone, phone_confirmed_at = coalesce(au.phone_confirmed_at, now())
+  from public.app_users u
+  where u.id = au.id and u.phone in ('0901000001', '0903000003');
+
+  select set_config('request.jwt.claim.sub',
+    (select id::text from public.app_users where phone = '0901000001'), true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', (select id::text from public.app_users where phone = '0901000001'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_claim_owner((select tenant_id from public.app_users where phone = '0901000001'));
+  reset role;
+
+  select set_config('request.jwt.claim.sub',
+    (select id::text from public.app_users where phone = '0903000003'), true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', (select id::text from public.app_users where phone = '0903000003'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_claim_owner((select tenant_id from public.app_users where phone = '0903000003'));
+  do $verify$
+  begin
+    if not public.my_is_admin() then
+      raise exception 'Fixture OTP chưa cấp đúng quyền Chủ nhà xe';
+    end if;
+  end
+  $verify$;
+  commit;`;
+  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimSql], { stdio: 'pipe' });
 
   // Premium is explicitly enabled only for this test, then restored to Classic below.
   await page.evaluate(() => {

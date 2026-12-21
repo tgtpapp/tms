@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Mã bản build: mã commit (CI có GITHUB_SHA) hoặc thời điểm build. Mỗi bản đăng khác mã → tệp và sw.js đổi, trình duyệt không dùng bản cũ. */
@@ -23,6 +23,21 @@ function cacheVersion(build: string): Plugin {
       const src = readFileSync(file, 'utf-8');
       if (!src.includes('__BUILD_ID__')) throw new Error('sw.js thiếu chỗ đóng dấu __BUILD_ID__');
       writeFileSync(file, src.replaceAll('__BUILD_ID__', build));
+    },
+  };
+}
+
+/** Cloudflare Pages chỉ phục vụ index.html ở đường dẫn gốc. Admin dùng admin.html làm source riêng,
+ *  nên sau khi build phải xuất thêm index.html cùng nội dung để / mở đúng cổng Super Admin. */
+function adminRootIndex(): Plugin {
+  return {
+    name: 'tms-admin-root-index',
+    apply: 'build',
+    closeBundle() {
+      const dir = join(process.cwd(), 'dist-admin');
+      const source = join(dir, 'admin.html');
+      if (!existsSync(source)) throw new Error('Build Super Admin không tạo admin.html');
+      copyFileSync(source, join(dir, 'index.html'));
     },
   };
 }
@@ -104,12 +119,15 @@ export default defineConfig(({ mode }) => {
   const isAdmin = mode === 'admin';
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID)],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {
       outDir: isAdmin ? 'dist-admin' : 'dist',
       sourcemap: true,
       ...(isAdmin
         ? {
+            // Tách riêng tên thư mục asset để có thể ghép admin.html vào dist trong CI E2E
+            // mà không ghi đè bundle của ứng dụng nhà xe.
+            assetsDir: 'admin-assets',
             rollupOptions: {
               input: {
                 // Cloudflare Pages serves index.html at the project root; source entry remains admin.html.

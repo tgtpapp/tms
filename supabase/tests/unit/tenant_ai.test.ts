@@ -119,7 +119,6 @@ Deno.test('Tenant secret resolver: đọc đúng khóa/model từ row Vault, m�
         data: [{
           api_key: '  AIzaTenantA000000000000  ',
           model: 'gemini-2.5-flash-lite',
-          allowed_models: [],
         }],
       };
     },

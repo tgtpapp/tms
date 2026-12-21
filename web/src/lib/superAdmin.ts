@@ -12,6 +12,7 @@ export interface PlatformAiModel {
   fallback_priority: number;
   free_source_url: string | null;
   free_verified_at: string | null;
+  free_verified_by: string | null;
   updated_at: string;
 }
 
@@ -21,16 +22,24 @@ export interface TenantRow {
   name: string;
   status: 'pending' | 'active' | 'suspended';
   has_owner: boolean;
+  owner_pending: boolean;
+  subscription_plan: 'trial' | 'basic' | 'premium';
+  trial_started_at: string | null;
+  trial_ends_at: string | null;
+  subscription_expires_at: string | null;
+  openrouter_fallback_enabled: boolean;
+  gemini_connected: boolean;
+  gemini_model: string | null;
 }
 
 export interface PlatformHealth {
-  backend: 'ok' | 'degraded' | 'down';
-  database: 'ok' | 'degraded' | 'down';
-  storage: 'ok' | 'degraded' | 'down';
-  auth: 'ok' | 'degraded' | 'down';
-  ai: 'ok' | 'degraded' | 'down';
-  backup: 'ok' | 'degraded' | 'down';
-  hosting: 'ok' | 'degraded' | 'down';
+  backend: 'ok' | 'degraded' | 'down' | 'unknown';
+  database: 'ok' | 'degraded' | 'down' | 'unknown';
+  storage: 'ok' | 'degraded' | 'down' | 'unknown';
+  auth: 'ok' | 'degraded' | 'down' | 'unknown';
+  ai: 'ok' | 'degraded' | 'down' | 'unknown';
+  backup: 'ok' | 'degraded' | 'down' | 'unknown';
+  hosting: 'ok' | 'degraded' | 'down' | 'unknown';
   updated_at: string | null;
 }
 
@@ -52,7 +61,7 @@ export interface InfraRow {
 }
 
 export interface InfraHealthResult {
-  status: 'ok' | 'degraded' | 'down';
+  status: 'ok' | 'degraded' | 'down' | 'unknown';
   latency_ms: number;
   message: string;
 }
@@ -62,7 +71,7 @@ export async function listPlatformAiModels(): Promise<PlatformAiModel[]> {
   return rpc<PlatformAiModel[]>('platform_ai_model_registry_list');
 }
 
-export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'updated_at'>): Promise<string> {
+export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'free_verified_by' | 'updated_at'>): Promise<string> {
   return rpc<string>('platform_ai_model_registry_upsert', {
     p_provider: model.provider,
     p_model_id: model.model_id,
@@ -76,40 +85,125 @@ export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'f
 
 /** Danh sách tất cả nhà xe (chỉ Super Admin). */
 export async function listTenants(): Promise<TenantRow[]> {
-  return rpc<TenantRow[]>('platform_tenants');
+  return rpc<TenantRow[]>('platform_tenants_admin_list');
+}
+
+export async function createPlatformTenant(input: { code: string; name: string; legalName?: string; taxCode?: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number }): Promise<string> {
+  return rpc<string>('platform_create_tenant', {
+    p_code: input.code, p_name: input.name, p_legal_name: input.legalName || null,
+    p_tax_code: input.taxCode || null, p_plan: input.plan, p_trial_days: input.trialDays,
+  });
+}
+
+export async function setTenantSubscription(input: { tenantId: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number; expiresAt: string | null; openrouterFallbackEnabled: boolean; reason: string }): Promise<void> {
+  return rpc<void>('platform_tenant_subscription_set', {
+    p_tenant_id: input.tenantId, p_plan: input.plan, p_trial_days: input.trialDays,
+    p_subscription_expires_at: input.expiresAt, p_openrouter_fallback_enabled: input.openrouterFallbackEnabled,
+    p_reason: input.reason,
+  });
+}
+
+export async function configureTenantGemini(input: { tenantId: string; apiKey: string; model: string }): Promise<{ connected: boolean; model: string }> {
+  return rpc<{ connected: boolean; model: string }>('platform_tenant_gemini_configure', {
+    p_tenant_id: input.tenantId, p_api_key: input.apiKey, p_model: input.model,
+  });
+}
+
+export async function disconnectTenantGemini(tenantId: string): Promise<void> {
+  return rpc<void>('platform_tenant_gemini_disconnect', { p_tenant_id: tenantId });
 }
 
 /** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */
-export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended' | 'pending'): Promise<void> {
-  await rpc<void>('set_tenant_status', { p_tenant_id: tenantId, p_status: status });
+export async function setTenantStatus(
+  tenantId: string,
+  status: 'active' | 'suspended' | 'pending',
+  reason: string,
+): Promise<void> {
+  if (!reason.trim()) throw new Error('Bắt buộc nhập lý do thay đổi trạng thái nhà xe');
+  await rpc<void>('set_tenant_status', {
+    p_tenant_id: tenantId,
+    p_status: status,
+    p_reason: reason.trim(),
+  });
 }
 
 /** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
 export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
-  if (error) {
-    return unknownHealth();
-  }
+  if (error) throw new Error(error.message || 'Không lấy được dữ liệu sức khỏe nền tảng');
+  if (!data || typeof data !== 'object') throw new Error('Dữ liệu sức khỏe nền tảng không hợp lệ');
   return data as PlatformHealth;
 }
 
-function unknownHealth(): PlatformHealth {
-  const now = new Date().toISOString();
-  return {
-    backend: 'degraded',
-    database: 'degraded',
-    storage: 'degraded',
-    auth: 'degraded',
-    ai: 'degraded',
-    backup: 'degraded',
-    hosting: 'degraded',
-    updated_at: now,
-  };
-}
 
 /** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
 export async function listInfrastructure(): Promise<InfraRow[]> {
-  return rpc<InfraRow[]>('infrastructure_list');
+  return rpc<InfraRow[]>('platform_infrastructure_list');
+}
+
+/** Thông tin trạng thái API Key Vault (không trả plaintext). */
+export interface ProviderSecretStatus {
+  has_secret: boolean;
+  scope: 'platform' | 'tenant';
+  tenant_id: string | null;
+  updated_at: string | null;
+}
+
+/** Lưu/ghi đè API Key; RPC chuyển giá trị trực tiếp vào Supabase Vault, không lưu plaintext trong bảng ứng dụng. */
+export async function setProviderSecret({
+  providerId,
+  secretKey,
+  encryptedValue,
+  tenantId,
+}: {
+  providerId: string;
+  secretKey: string;
+  encryptedValue: string;
+  tenantId?: string | null;
+}): Promise<void> {
+  await rpc<void>('platform_provider_secret_set', {
+    p_provider_id: providerId,
+    p_secret_key: secretKey,
+    p_encrypted_value: encryptedValue,
+    p_tenant_id: tenantId ?? null,
+  });
+}
+
+/** Xem trạng thái API Key (không trả plaintext). */
+export async function getProviderSecretStatus({
+  providerId,
+  tenantId,
+}: {
+  providerId: string;
+  tenantId?: string | null;
+}): Promise<ProviderSecretStatus> {
+  const rows = await rpc<ProviderSecretStatus[]>('platform_provider_secret_status', {
+    p_provider_id: providerId,
+    p_tenant_id: tenantId ?? null,
+  });
+  return rows[0] ?? {
+    has_secret: false,
+    scope: tenantId ? 'tenant' : 'platform',
+    tenant_id: tenantId ?? null,
+    updated_at: null,
+  };
+}
+
+/** Thu hồi (xóa) API Key khỏi Vault. */
+export async function revokeProviderSecret({
+  providerId,
+  secretKey,
+  tenantId,
+}: {
+  providerId: string;
+  secretKey: string;
+  tenantId?: string | null;
+}): Promise<void> {
+  await rpc<void>('platform_provider_secret_revoke', {
+    p_provider_id: providerId,
+    p_secret_key: secretKey,
+    p_tenant_id: tenantId ?? null,
+  });
 }
 
 /** Gọi Edge Function platform-infrastructure (chỉ Super Admin). */
@@ -119,6 +213,13 @@ export async function invokeInfra<T = unknown>(body: Record<string, unknown>): P
     if (error instanceof Error) throw error;
     throw new Error(String(error));
   }
+  return data as T;
+}
+
+/** Gọi Edge Function riêng cho điều phối di dời nền tảng. */
+export async function invokeMigration<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-migration', { body });
+  if (error) throw error instanceof Error ? error : new Error(String(error));
   return data as T;
 }
 
@@ -143,48 +244,63 @@ export async function createTenantOwner({
   });
 }
 
-/** Danh sách tài khoản Super Admin cấp nền tảng. Chỉ Super Admin xem được. */
+/** Danh sách tài khoản Super Admin (chỉ Super Admin). */
 export interface PlatformAdminRow {
   user_id: string;
   email: string;
-  role: string;
-  status: string;
   created_at: string;
 }
 
-/** Lấy danh sách tài khoản Super Admin. Chỉ Super Admin. */
 export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
   return rpc<PlatformAdminRow[]>('platform_admins_list');
 }
 
-/** Thu hồi quyền Super Admin của một tài khoản (không tự thu hồi mình). Chỉ Super Admin. */
-export async function lockAdmin(userId: string, reason: string): Promise<void> {
-  await rpc<void>('platform_admin_lock', { p_user_id: userId, p_reason: reason });
+/** Thu hồi quyền Super Admin của một tài khoản (không thể thu hồi chính mình). */
+export async function lockAdmin(targetUserId: string, reason: string): Promise<void> {
+  if (!reason.trim()) throw new Error('Bắt buộc nhập lý do thu hồi quyền Super Admin');
+  await rpc<void>('platform_lock_admin', { p_target_user_id: targetUserId, p_reason: reason.trim() });
 }
 
-/** Dòng nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin xem được. */
+/** Nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */
 export interface PlatformAuditRow {
-  id: string;
+  id: number;
+  tenant_id: string | null;
   actor_id: string | null;
   actor_email: string | null;
   action: string;
   entity: string;
   entity_id: string | null;
-  detail: unknown;
+  detail: { old?: unknown; new?: unknown } | null;
   created_at: string;
 }
 
-/** Lấy nhật ký kiểm toán cấp nền tảng. Chỉ Super Admin. */
 export async function listPlatformAuditLogs({
-  limit,
-  offset,
-}: {
-  limit: number;
-  offset: number;
-}): Promise<PlatformAuditRow[]> {
+  limit = 200,
+  offset = 0,
+}: { limit?: number; offset?: number } = {}): Promise<PlatformAuditRow[]> {
   return rpc<PlatformAuditRow[]>('platform_audit_logs_list', {
     p_limit: limit,
     p_offset: offset,
+  });
+}
+
+/** Ghi nhật ký kiểm toán cấp nền tảng (chỉ Super Admin). */
+export async function platformWriteAudit({
+  action,
+  entity,
+  entityId,
+  detail,
+}: {
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  detail?: Record<string, unknown>;
+}): Promise<void> {
+  await rpc<void>('platform_write_audit', {
+    p_action: action,
+    p_entity: entity,
+    p_entity_id: entityId ?? null,
+    p_detail: detail ?? {},
   });
 }
 

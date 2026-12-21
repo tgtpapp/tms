@@ -81,7 +81,7 @@ const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
 /** Reject models for other modalities even if a registry row is misclassified as text. */
 export function isGeminiTextModel(model: string): boolean {
   return /^gemini-[a-z0-9][a-z0-9.-]{0,100}$/.test(model) &&
-    !/(?:image|audio|tts|veo|embedding|live|robotics)/i.test(model);
+    !/(?:image|audio|tts|veo|embedding|live|robotics|neon|carbon)/i.test(model);
 }
 
 export const MAX_MESSAGE = 4_000;
@@ -411,11 +411,14 @@ export async function runAiChat(
     const candidates = p0.type === 'gemini'
       ? (env.tenantKeyOnly && env.allowModelFallback === true
         ? [
-          p0,
-          ...approvedFallbackModels
-            .filter((m) => m !== p0.model)
-            .slice(0, 2)
-            .map((m) => ({ ...p0, model: m, name: `gemini:${m}` })),
+          // Free Tier đã xác minh luôn chạy trước theo fallback_priority.
+          ...approvedFallbackModels.map((m) => ({
+            ...p0,
+            model: m,
+            name: `gemini:${m}`,
+          })),
+          // Model tenant cấu hình (có thể trả phí) chỉ là phương án cuối.
+          ...(approvedFallbackModels.includes(p0.model) ? [] : [p0]),
         ]
         : p0.model === 'auto'
         ? (await geminiModels(p0, fetchFn)).map((m) => ({

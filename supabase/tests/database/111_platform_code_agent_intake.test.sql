@@ -1,33 +1,58 @@
--- AI Code Agent intake: chỉ người được cấp quyền mới chuyển yêu cầu sang hàng đợi nền tảng.
+-- AI Code Agent intake: permission-gated tenant submission and platform-only review.
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
 
-insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-0000000000a1', 'platform@test.local'),
-  ('00000000-0000-0000-0000-0000000000b1', 'owner@test.local'),
-  ('00000000-0000-0000-0000-0000000000b3', 'seller@test.local'),
-  ('00000000-0000-0000-0000-0000000000b5', 'admin@test.local');
+-- Isolated fixtures: no production tenant data is read or modified.
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 'platform-code-agent@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'owner-code-agent@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000b3', 'seller-code-agent@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000b5', 'admin-code-agent@test.local', '{}');
 
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
-select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo Super Admin kiểm thử');
-select lives_ok($$ select public.create_tenant('code-agent-test', 'Nhà xe kiểm thử') $$, 'Tạo tenant kiểm thử');
-reset role;
+insert into public.platform_admins (user_id)
+values ('00000000-0000-0000-0000-0000000000a1');
 
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select id from public.tenants where code = 'code-agent-test'), '0900000001', 'Chủ nhà xe', 'owner') $$, 'Tạo Chủ nhà xe');
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b3', (select id from public.tenants where code = 'code-agent-test'), '0900000003', 'Nhân viên bán vé', 'seller') $$, 'Tạo nhân viên');
-select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b5', (select id from public.tenants where code = 'code-agent-test'), '0900000005', 'Quản trị', 'admin') $$, 'Tạo Quản trị');
+insert into public.tenants (code, name, status, phone)
+values ('code-agent-test', 'Nhà xe kiểm thử AI Code Agent', 'active', '0900000099');
+
+select app.seed_system_roles((select id from public.tenants where code = 'code-agent-test'));
+
+insert into public.app_users (id, tenant_id, phone, full_name, status)
+select v.user_id, t.id, v.phone, v.full_name, 'active'
+from public.tenants t
+cross join (values
+  ('00000000-0000-0000-0000-0000000000b1'::uuid, '0900000001', 'Chủ nhà xe kiểm thử'),
+  ('00000000-0000-0000-0000-0000000000b3'::uuid, '0900000003', 'Nhân viên kiểm thử'),
+  ('00000000-0000-0000-0000-0000000000b5'::uuid, '0900000005', 'Quản trị kiểm thử')
+) v(user_id, phone, full_name)
+where t.code = 'code-agent-test';
+
+insert into public.user_roles (tenant_id, user_id, role_id, scope_type, scope_id)
+select t.id, v.user_id, r.id, 'tenant', null
+from public.tenants t
+join (values
+  ('00000000-0000-0000-0000-0000000000b1'::uuid, 'owner'),
+  ('00000000-0000-0000-0000-0000000000b3'::uuid, 'seller'),
+  ('00000000-0000-0000-0000-0000000000b5'::uuid, 'admin')
+) v(user_id, role_code) on true
+join public.roles r on r.tenant_id = t.id and r.code = v.role_code
+where t.code = 'code-agent-test';
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
 create temp table code_req as
-  select public.support_code_request_open('Thu nhỏ popup Điều hành', '{"screen":"Điều hành","errors":["ResizeObserver loop"]}') id;
+  select public.support_code_request_open(
+    'Thu nhỏ popup Điều hành',
+    '{"screen":"Điều hành","errors":["ResizeObserver loop"],"private_field":"must-not-pass"}'
+  ) id;
 reset role;
+
 select is((select count(*)::int from public.platform_code_requests), 1, 'Yêu cầu được chuyển vào hàng đợi nền tảng');
 select is((select status from public.platform_code_requests limit 1), 'pending', 'Yêu cầu mặc định chờ duyệt');
-select is((select context ->> 'screen' from public.platform_code_requests limit 1), 'Điều hành', 'Chỉ lưu ngữ cảnh kỹ thuật đã lọc');
+select is((select context ->> 'screen' from public.platform_code_requests limit 1), 'Điều hành', 'Ngữ cảnh màn hình được giữ');
+select ok((select not (context ? 'private_field') from public.platform_code_requests limit 1), 'Trường ngoài danh sách kỹ thuật bị loại bỏ');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
@@ -39,8 +64,11 @@ select ok(not app.has_permission('support.code_request'), 'Quản trị không �
 select throws_ok($$ select public.support_code_request_open('Tự ý sửa code', '{}') $$, '42501', null, 'Quản trị không thể gửi yêu cầu nếu chưa được cấp riêng');
 
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
-select is((select count(*)::int from public.platform_code_requests_list()), 1, 'Chỉ Super Admin đọc được hàng đợi');
-select lives_ok(format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from code_req), 'approved', 'Đã duyệt kiểm thử'), 'Super Admin duyệt được yêu cầu');
+select is((select count(*)::int from public.platform_code_requests_list()), 1, 'Super Admin đọc được hàng đợi');
+select lives_ok(
+  format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from code_req), 'approved', 'Đã duyệt kiểm thử'),
+  'Super Admin duyệt được yêu cầu'
+);
 reset role;
 select is((select status from public.platform_code_requests limit 1), 'approved', 'Trạng thái duyệt được lưu');
 
@@ -48,6 +76,5 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok($$ select * from public.platform_code_requests_list() $$, '42501', null, 'Chủ nhà xe không đọc được hàng đợi nền tảng');
 
-reset role;
 select * from finish();
 rollback;

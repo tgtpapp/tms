@@ -57,7 +57,7 @@ export function SuperAdminAiModels() {
         <button className="btn" type="button" onClick={() => void refresh()} disabled={loading}>Làm mới</button>
       </div>
       <div className="notice notice-warn" role="note">
-        Xác nhận miễn phí là quyết định quản trị dựa trên nguồn giá chính thức. Hệ thống lưu URL nguồn và người xác nhận; không tự suy đoán mọi model của provider đều miễn phí.
+        Runtime tự thử toàn bộ model Free Tier đã xác minh theo thứ tự ưu tiên trước. Model được cấu hình riêng cho nhà xe (ví dụ Gemini Helium) chỉ được gọi sau cùng nếu nhóm Free hết quota hoặc gặp lỗi tạm thời. Khóa API vẫn là khóa riêng của chính nhà xe.
       </div>
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       {notice && <div className="notice notice-success" role="status">{notice}</div>}

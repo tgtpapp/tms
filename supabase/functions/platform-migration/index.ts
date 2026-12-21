@@ -44,10 +44,11 @@ async function handle(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
+    db: { schema: 'app' },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  await callerContext(userClient);
+  const caller = await callerContext(userClient);
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = body.action as string | undefined;
@@ -59,18 +60,22 @@ async function handle(req: Request): Promise<Response> {
       const destRef = body.dest_ref as string | undefined | null;
       const config = body.config as Record<string, unknown> | undefined | null;
       if (!scope) return json(400, { error: 'Thiếu scope' });
-      const { data, error } = await admin.rpc('migration_create_job', {
-        p_scope: scope,
-        p_source_ref: sourceRef,
-        p_dest_ref: destRef,
-        p_config: config ?? {},
-      });
-      if (error) return json(500, { error: error.message });
-      return json(200, { job_id: data });
+      const allowedScopes = ['frontend', 'frontend_backend', 'database', 'storage', 'authentication', 'tenants', 'platform'];
+      if (!allowedScopes.includes(scope)) return json(400, { error: 'Phạm vi di dời không hợp lệ' });
+      if (!sourceRef?.trim() || !destRef?.trim()) return json(400, { error: 'Phải khai báo nguồn và đích di dời' });
+      const { data: job, error } = await admin.from('migration_jobs').insert({
+        scope, source_ref: sourceRef.trim(), dest_ref: destRef.trim(), config: config ?? {},
+        created_by: caller.user_id, started_at: new Date().toISOString(),
+      }).select('id').single();
+      if (error || !job) return json(500, { error: error?.message ?? 'Không tạo được job' });
+      const stepNames = ['Chọn nguồn và đích', 'Kiểm tra trước khi di dời', 'Lập kế hoạch di dời', 'Backup và Dry Run', 'Di dời', 'Kiểm thử server mới', 'Cutover', 'Rollback'];
+      const { error: stepError } = await admin.from('migration_steps').insert(stepNames.map((step_name, i) => ({ job_id: job.id, step_number: i + 1, step_name })));
+      if (stepError) { await admin.from('migration_jobs').delete().eq('id', job.id); return json(500, { error: stepError.message }); }
+      return json(200, { job_id: job.id });
     }
 
     case 'list_jobs': {
-      const { data, error } = await userClient.rpc('migration_list_jobs');
+      const { data, error } = await admin.from('migration_jobs').select('id, scope, source_ref, dest_ref, status, error_message, created_by, created_at, started_at, completed_at').order('created_at', { ascending: false });
       if (error) return json(500, { error: error.message });
       return json(200, data);
     }
@@ -118,14 +123,16 @@ async function handle(req: Request): Promise<Response> {
       if (!jobId || stepNumber === undefined || !status) {
         return json(400, { error: 'Thiếu job_id, step_number, status' });
       }
-      const { error } = await admin.rpc('migration_update_step', {
-        p_job_id: jobId,
-        p_step_number: stepNumber,
-        p_status: status,
-        p_detail: detail ?? {},
-        p_error_message: errorMessage,
-      });
+      if (!Number.isInteger(stepNumber) || stepNumber < 1 || stepNumber > 8 || !['pending', 'running', 'ok', 'failed', 'skipped'].includes(status)) return json(400, { error: 'Trạng thái bước không hợp lệ' });
+      const { data: job } = await admin.from('migration_jobs').select('id').eq('id', jobId).maybeSingle();
+      if (!job) return json(404, { error: 'Không tìm thấy job di dời' });
+      const { error } = await admin.from('migration_steps').update({
+        status, detail: detail ?? {}, error_message: errorMessage ?? null,
+        started_at: status === 'running' ? new Date().toISOString() : undefined,
+        completed_at: ['ok', 'failed', 'skipped'].includes(status) ? new Date().toISOString() : null,
+      }).eq('job_id', jobId).eq('step_number', stepNumber);
       if (error) return json(500, { error: error.message });
+      if (status === 'failed') await admin.from('migration_jobs').update({ status: 'failed', error_message: errorMessage ?? null }).eq('id', jobId);
       return json(200, { ok: true });
     }
 
@@ -133,9 +140,12 @@ async function handle(req: Request): Promise<Response> {
       const jobId = body.job_id as string | undefined;
       const tenantId = body.tenant_id as string | undefined;
       if (!jobId || !tenantId) return json(400, { error: 'Thiếu job_id, tenant_id' });
-      const { error } = await admin
-        .from('migration_job_tenants')
-        .insert({ job_id: jobId, tenant_id: tenantId, status: 'pending' });
+      const tenantQuery = admin.schema('public').from('tenants').select('id');
+      const { data: tenant, error: tenantError } = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)
+        ? await tenantQuery.eq('id', tenantId).maybeSingle()
+        : await tenantQuery.eq('code', tenantId).maybeSingle();
+      if (tenantError || !tenant) return json(404, { error: 'Không tìm thấy nhà xe' });
+      const { error } = await admin.from('migration_job_tenants').insert({ job_id: jobId, tenant_id: tenant.id, status: 'pending' });
       if (error) return json(500, { error: error.message });
       return json(200, { ok: true });
     }

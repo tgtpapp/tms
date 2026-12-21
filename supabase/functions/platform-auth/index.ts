@@ -21,7 +21,7 @@ function json(status: number, body: unknown): Response {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return json(204, {});
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Chỉ cho phép POST' });
   if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     return json(503, { error: 'Máy chủ đăng nhập chưa được cấu hình' });

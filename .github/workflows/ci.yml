@@ -543,7 +543,7 @@ jobs:
           # Super Admin dùng chung config loader; nếu project riêng chưa khai báo tên app,
           # đặt mặc định công khai để config.ts không báo thiếu VITE_APP_NAME.
           if not (envs.get('VITE_APP_NAME') or {}).get('value', '').strip():
-              out.write('VITE_APP_NAME<<__EOF__\\nTMS\\n__EOF__\\n')
+              out.write('VITE_APP_NAME<<__EOF__\nTMS\n__EOF__\n')
               names.append('VITE_APP_NAME (mặc định TMS)')
           print('Biến lấy từ Cloudflare tmsadmin:', ', '.join(sorted(names)) or 'không có')
           PY

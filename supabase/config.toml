@@ -76,3 +76,6 @@ verify_jwt = false
 # OTP SMS phải được Supabase Auth gửi và xác minh trước khi claim Chủ nhà xe.
 [auth.sms]
 enable_confirmations = true
+
+[functions.platform-auth]
+verify_jwt = false

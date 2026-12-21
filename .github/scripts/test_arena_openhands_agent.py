@@ -13,7 +13,10 @@ SPEC.loader.exec_module(MODULE)
 class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
     def test_task_requires_project_rules_and_prevents_deploy(self):
         task = MODULE.build_task("Fix support request")
-        self.assertIn("Read CLAUDE.md", task)
+        self.assertIn("Read the COMPLETE root CLAUDE.md", task)
+        self.assertIn("RULES ACKNOWLEDGEMENT", task)
+        self.assertIn("HARD STOP", task)
+        self.assertIn("at most two code-fix attempts", task)
         self.assertIn("Do not", task)
         self.assertIn("Do not change TMS runtime AI providers", task)
 

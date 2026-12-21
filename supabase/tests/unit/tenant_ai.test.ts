@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
-import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
+import { intersectTenantApprovedModels, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../../functions/_shared/tenant_ai.ts';
 
 Deno.test('Model registry: thiếu quyền service hoặc RPC lỗi thì không có model dự phòng', async () => {
   let calls = 0;
@@ -137,4 +137,15 @@ Deno.test('Tenant secret resolver: đọc đúng khóa/model từ row Vault, m�
     }),
   );
   assertEquals(defaultModel?.model, 'gemini-3.5-flash-lite');
+});
+
+Deno.test('Tenant model policy: fallback là giao của allowlist nền tảng và allowlist tenant', () => {
+  assertEquals(
+    intersectTenantApprovedModels(
+      ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-helium'],
+      ['gemini-3.5-flash-lite', 'gemini-tenant-paid'],
+    ),
+    ['gemini-3.5-flash-lite'],
+  );
+  assertEquals(intersectTenantApprovedModels(['gemini-helium'], []), []);
 });

@@ -725,24 +725,25 @@ Deno.test('Gemini lỗi thì mới fallback sang OpenRouter; không gửi khóa 
   assertStringIncludes(result.fallbackReason ?? '', '429');
 });
 
-Deno.test('Gemini 4xx không thử model Gemini khác nhưng vẫn chuyển OpenRouter đã bật', async () => {
+Deno.test('Gemini lỗi xác thực 403 không tự chuyển OpenRouter, tránh che lỗi cấu hình', async () => {
   const urls: string[] = [];
-  const result = await runAiChat(
-    { model: 'gemini', message: 'Xin chào' },
-    {
-      ...ENV,
-      tenantKeyOnly: true,
-      openRouterEnabled: true,
-      openRouterApiKey: 'sk-or-v1-openrouter-test-key-123456',
-    },
-    (url) => {
-      urls.push(url);
-      return Promise.resolve(url.includes('generativelanguage.googleapis.com')
-        ? new Response('{"error":{"message":"invalid key"}}', { status: 403 })
-        : new Response(JSON.stringify({ choices: [{ message: { content: 'Dự phòng OK' } }] }), { status: 200 }));
-    },
+  const error = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'Xin chào' },
+      {
+        ...ENV,
+        tenantKeyOnly: true,
+        openRouterEnabled: true,
+        openRouterApiKey: 'sk-or-v1-openrouter-test-key-123456',
+      },
+      (url) => {
+        urls.push(url);
+        return Promise.resolve(new Response('{"error":{"message":"invalid key"}}', { status: 403 }));
+      },
+    ),
+    AiProviderExecutionError,
   );
-  assertEquals(urls.length, 2);
-  assertEquals(result.provider, 'openrouter');
-  assertEquals(result.reply, 'Dự phòng OK');
+  assertEquals(urls.length, 1);
+  assertEquals(error.status, 403);
+  assertEquals(error.telemetry.fallbackAttempts, 0);
 });

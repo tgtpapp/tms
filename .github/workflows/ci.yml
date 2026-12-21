@@ -540,7 +540,7 @@ jobs:
               if not patched.get('success'):
                   raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
           with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
-              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\\n')
+              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
           print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')

@@ -106,6 +106,25 @@ def select_arena_model_chain() -> list[str]:
     return list(ARENA_MODEL_PREFERENCE)
 
 
+def select_provider_mode(arena_key_present: bool, openrouter_key_present: bool,
+                        arena_only: bool, openrouter_only: bool) -> str:
+    if arena_only and openrouter_only:
+        raise ValueError("Không thể bật đồng thời ARENA_ONLY và OPENROUTER_ONLY.")
+    if arena_only:
+        if not arena_key_present:
+            raise RuntimeError("ARENA_ONLY đang bật nhưng thiếu ARENA_API_KEY.")
+        return "arena_only"
+    if openrouter_only:
+        if not openrouter_key_present:
+            raise RuntimeError("OPENROUTER_ONLY đang bật nhưng thiếu OPENROUTER_API_KEY.")
+        return "openrouter_only"
+    if arena_key_present:
+        return "arena_fallback"
+    if openrouter_key_present:
+        return "openrouter"
+    raise RuntimeError("Thiếu ARENA_API_KEY và OPENROUTER_API_KEY trong GitHub Actions Secrets.")
+
+
 def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
     from openhands.sdk import Agent, Conversation, LLM, Tool
     from openhands.tools.file_editor import FileEditorTool
@@ -146,10 +165,8 @@ def main() -> int:
     arena_key = os.environ.pop("ARENA_API_KEY", "").strip()
     openrouter_key = os.environ.pop("OPENROUTER_API_KEY", "").strip()
     arena_only = os.environ.get("ARENA_ONLY", "").strip().lower() in {"1", "true", "yes"}
-    if arena_only and not arena_key:
-        raise RuntimeError("ARENA_ONLY đang bật nhưng GitHub Secret ARENA_API_KEY không được truyền vào workflow.")
-    if not arena_key and not openrouter_key:
-        raise RuntimeError("Thiếu ARENA_API_KEY và OPENROUTER_API_KEY trong GitHub Actions Secrets.")
+    openrouter_only = os.environ.get("OPENROUTER_ONLY", "").strip().lower() in {"1", "true", "yes"}
+    provider_mode = select_provider_mode(bool(arena_key), bool(openrouter_key), arena_only, openrouter_only)
 
     task_file = Path(os.environ.get("AGENT_TASK_FILE", ""))
     if not task_file.is_file():
@@ -163,7 +180,13 @@ def main() -> int:
         raise RuntimeError("Tên nhánh agent không hợp lệ.")
     git("checkout", "-b", branch)
 
-    if arena_key:
+    if provider_mode == "openrouter_only":
+        print("OPENROUTER_ONLY đang bật; bỏ qua Arena và chạy OpenRouter.")
+        run_agent(repo_root, task, openrouter_key, "openrouter")
+    elif provider_mode == "openrouter":
+        print("ARENA_API_KEY chưa có; dùng OpenRouter.")
+        run_agent(repo_root, task, openrouter_key, "openrouter")
+    elif provider_mode in {"arena_only", "arena_fallback"}:
         arena_chain = select_arena_model_chain()
         print("Arena coding models (ưu tiên): " + ", ".join(arena_chain))
         arena_succeeded = False
@@ -192,12 +215,6 @@ def main() -> int:
                 raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")
             print("Arena hết model khả dụng hoặc gặp lỗi; chuyển sang OpenRouter dự phòng.")
             run_agent(repo_root, task, openrouter_key, "openrouter")
-    else:
-        if not openrouter_key:
-            raise RuntimeError("Thiếu ARENA_API_KEY và OPENROUTER_API_KEY trong GitHub Actions Secrets.")
-        print("ARENA_API_KEY chưa có; dùng OpenRouter dự phòng.")
-        run_agent(repo_root, task, openrouter_key, "openrouter")
-
     status_result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z"],
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

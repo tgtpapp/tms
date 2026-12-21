@@ -335,6 +335,29 @@ select ok(
 );
 
 -- ---------------------------------------------------------------------
+-- 15b. Provider credentials không còn plaintext trong schema ứng dụng; giá trị ở Vault
+-- ---------------------------------------------------------------------
+select ok(
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'app' and table_name = 'provider_credentials'
+      and column_name = 'encrypted_value'
+  ),
+  'Bảng provider_credentials không còn cột chứa giá trị bí mật'
+);
+select ok(
+  exists (
+    select 1
+    from app.provider_credentials pc
+    join vault.decrypted_secrets ds on ds.id = pc.vault_secret_id
+    where pc.provider_id = '00000000-0000-0000-0000-000000000004'
+      and pc.secret_key = 'TEST_KEY_TENANT_A'
+      and ds.decrypted_secret = 'encrypted_tenant_a_value_456'
+  ),
+  'Giá trị API Key được lưu và giải mã qua Supabase Vault, bảng ứng dụng chỉ giữ Vault ID'
+);
+
+-- ---------------------------------------------------------------------
 -- 16. Có ít nhất 4 RLS policy trên provider_credentials
 -- ---------------------------------------------------------------------
 select ok(

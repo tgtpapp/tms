@@ -233,12 +233,10 @@ def run_agent_with_deadline(repo_root: Path, task: str, api_key: str, provider: 
     if process.exitcode != 0:
         _stop_process_group(process.pid, process)
         raise RuntimeError(f"Agent worker exited with code {process.exitcode}.")
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    finally:
-        process.close()
+    # The SDK worker may finish while a terminal child is still alive.
+    # Reap the entire session group even on a nominally successful return.
+    _stop_process_group(process.pid, process)
+    process.close()
 
 
 def main() -> int:

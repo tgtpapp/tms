@@ -12,6 +12,7 @@ import { Modal } from '../components/Modal';
 export function SuperAdminAccounts() {
   const toast = useToast();
   const [rows, setRows] = useState<PlatformAdminRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [locking, setLocking] = useState<string | null>(null);
   const [lockTarget, setLockTarget] = useState<{ user_id: string; email: string } | null>(null);
@@ -23,6 +24,7 @@ export function SuperAdminAccounts() {
   const load = useCallback(async () => {
     const mine = ++seq.current;
     setBusy(true);
+    setLoadError(null);
     try {
       const [list, { data: session }] = await Promise.all([
         listPlatformAdmins(),
@@ -33,7 +35,9 @@ export function SuperAdminAccounts() {
       setCurrentUserId(session?.session?.user.id ?? null);
     } catch (e) {
       if (mine !== seq.current) return;
-      toast('error', 'Không tải được danh sách tài khoản Super Admin: ' + (e instanceof Error ? e.message : String(e)));
+      const message = 'Không tải được danh sách tài khoản Super Admin: ' + (e instanceof Error ? e.message : String(e));
+      setLoadError(message);
+      toast('error', message);
     } finally {
       if (mine === seq.current) setBusy(false);
     }
@@ -97,11 +101,15 @@ export function SuperAdminAccounts() {
           </tr>
         </thead>
         <tbody>
-          {filtered.length === 0 && (
+          {loadError ? (
+            <tr>
+              <td colSpan={4} className="error-text">{loadError}</td>
+            </tr>
+          ) : filtered.length === 0 ? (
             <tr>
               <td colSpan={4} className="muted">Chưa có tài khoản Super Admin nào.</td>
             </tr>
-          )}
+          ) : null}
           {filtered.map((r) => (
             <tr key={r.user_id}>
               <td>{r.email}</td>

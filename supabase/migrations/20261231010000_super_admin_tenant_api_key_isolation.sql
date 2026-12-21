@@ -186,14 +186,12 @@ begin
     end if;
     return query
     select
-      exists (select 1 from app.provider_credentials
-              where provider_id = p_provider_id and tenant_id is null) as has_secret,
+      exists (select 1 from app.provider_credentials pc
+              where pc.provider_id = p_provider_id and pc.tenant_id is null) as has_secret,
       'platform'::text as scope,
       null::uuid as tenant_id,
-      max(updated_at) as updated_at
-    from app.provider_credentials
-    where provider_id = p_provider_id and tenant_id is null
-    group by provider_id;
+      (select max(pc.updated_at) from app.provider_credentials pc
+       where pc.provider_id = p_provider_id and pc.tenant_id is null) as updated_at;
   else
     if p_tenant_id is null then
       raise exception 'Phải chỉ định tenant_id' using errcode = '42501';
@@ -203,14 +201,12 @@ begin
     end if;
     return query
     select
-      exists (select 1 from app.provider_credentials
-              where provider_id = p_provider_id and tenant_id = p_tenant_id) as has_secret,
+      exists (select 1 from app.provider_credentials pc
+              where pc.provider_id = p_provider_id and pc.tenant_id = p_tenant_id) as has_secret,
       'tenant'::text as scope,
       p_tenant_id as tenant_id,
-      max(updated_at) as updated_at
-    from app.provider_credentials
-    where provider_id = p_provider_id and tenant_id = p_tenant_id
-    group by provider_id;
+      (select max(pc.updated_at) from app.provider_credentials pc
+       where pc.provider_id = p_provider_id and pc.tenant_id = p_tenant_id) as updated_at;
   end if;
 end;
 $$;

@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { deviceName } from '../lib/device';
 import { Centered } from '../components/Centered';
 import { supabase } from '../lib/supabase';
@@ -18,7 +19,10 @@ import { useToast } from '../lib/toast';
 type Tab = 'password' | 'qr' | 'otp';
 
 function formatPhone(phone: string): string {
-  return phone.replace(/\s+/g, '');
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (digits.startsWith('84') && digits.length === 11) return '+' + digits;
+  if (digits.startsWith('0') && digits.length === 10) return '+84' + digits.slice(1);
+  return '';
 }
 
 export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
@@ -35,17 +39,34 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     e.preventDefault();
     setError('');
     const eMail = email.trim().toLowerCase();
-    const pw = password.trim();
+    const pw = password;
     if (!eMail.includes('@')) return setError('Nhập email Super Admin (vd: admin@donvi.vn)');
-    if (pw.length < 6) return setError('Mật khẩu không được để trống');
+    if (pw.length < 6) return setError('Mật khẩu phải có ít nhất 6 ký tự');
 
     setBusy(true);
     try {
-      const { error: err } = await supabase.auth.signInWithPassword({ email: eMail, password: pw });
+      const { data, error: err } = await supabase.functions.invoke('platform-auth', {
+        body: { action: 'password_login', email: eMail, password: pw },
+      });
       if (err) {
-        return setError('Sai email hoặc mật khẩu');
+        if (err instanceof FunctionsHttpError) {
+          const payload = await err.context.json().catch(() => null) as { error?: string } | null;
+          return setError(payload?.error ?? 'Không đăng nhập được. Vui lòng thử lại.');
+        }
+        return setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
       }
+      const tokens = data?.session as { access_token?: string; refresh_token?: string } | undefined;
+      if (!tokens?.access_token || !tokens.refresh_token) {
+        return setError('Máy chủ đăng nhập trả về phiên không hợp lệ.');
+      }
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+      });
+      if (sessionError) return setError('Không tạo được phiên đăng nhập. Vui lòng thử lại.');
       void onSignedIn();
+    } catch {
+      setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
     } finally {
       setBusy(false);
     }
@@ -69,10 +90,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     setQrImg(await QRCode.toDataURL(`${location.origin}${location.pathname}#qr=${c.id}`, { margin: 1, width: 280 }));
   }, []);
 
-  useEffect(() => { void startQr(); }, [startQr]);
-
   useEffect(() => {
-    if (!qrCode || qrState !== 'cho') return;
+    if (tab !== 'qr' || !qrCode || qrState !== 'cho') return;
     const mine = ++qrSeq.current;
     const t = setInterval(async () => {
       const { data, error } = await supabase.functions.invoke('qr-login', {
@@ -94,7 +113,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       }
     }, 2000);
     return () => clearInterval(t);
-  }, [qrCode, qrState, onSignedIn]);
+  }, [tab, qrCode, qrState, onSignedIn]);
 
   /* ---------- OTP SMS ---------- */
   const [phone, setPhone] = useState('');
@@ -106,13 +125,15 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
   const sendOtp = useCallback(async () => {
     setOtpError('');
     const p = formatPhone(phone);
-    if (!/^0[0-9]{9}$/.test(p)) return setOtpError('Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
+    if (!/^\+84[0-9]{9}$/.test(p)) return setOtpError('Số điện thoại phải gồm 10 số, bắt đầu bằng 0');
     setOtpBusy(true);
     try {
-      const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms' } });
+      const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms', shouldCreateUser: false } });
       if (err) return setOtpError(err.message.includes('SMS') ? 'SMS provider chưa được cấu hình cho hệ thống. Vui lòng dùng email hoặc QR.' : err.message);
       setOtpStage('verify');
       toast('ok', 'Đã gửi mã OTP. Mã có hiệu lực trong thời gian ngắn.');
+    } catch (e) {
+      setOtpError(e instanceof Error ? e.message : 'Không gửi được mã OTP. Vui lòng thử lại.');
     } finally {
       setOtpBusy(false);
     }
@@ -130,10 +151,12 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         return setOtpError('Mã OTP không đúng hoặc đã hết hạn');
       }
       void onSignedIn();
+    } catch (e) {
+      setOtpError(e instanceof Error ? e.message : 'Không xác minh được OTP. Vui lòng thử lại.');
     } finally {
       setOtpBusy(false);
     }
-  }, [otpCode, onSignedIn]);
+  }, [phone, otpCode, onSignedIn]);
 
   const handlePasswordSubmit = (e: FormEvent) => void signInWithPassword(e);
 
@@ -143,7 +166,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         <h2>Đăng nhập Super Admin</h2>
         <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
           <button type="button" className={`btn ${tab === 'password' ? 'primary' : ''}`} onClick={() => { setTab('password'); setError(''); }} disabled={tab === 'password'}>Email / mật khẩu</button>
-          <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); }} disabled={tab === 'qr'}>Mã QR</button>
+          <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); if (!qrCode || qrState !== 'cho') void startQr(); }} disabled={tab === 'qr'}>Mã QR</button>
           <button type="button" className={`btn ${tab === 'otp' ? 'primary' : ''}`} onClick={() => { setTab('otp'); setError(''); }} disabled={tab === 'otp'}>OTP qua SMS</button>
         </div>
         {error && <p className="error-text">{error}</p>}
@@ -187,18 +210,20 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
                   Số điện thoại
                   <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" required />
                 </label>
-                <button className="btn primary" disabled={otpBusy} onClick={sendOtp}>{otpBusy ? 'Đang gửi…' : 'Gửi mã OTP'}</button>
+                <button type="button" className="btn primary" disabled={otpBusy} onClick={() => void sendOtp()}>{otpBusy ? 'Đang gửi…' : 'Gửi mã OTP'}</button>
                 {otpError && <p className="error-text">{otpError}</p>}
               </>
             )}
             {otpStage === 'verify' && (
               <>
+                <p className="muted small">Mã đã gửi tới {phone}.</p>
                 <label>
                   Mã OTP từ SMS
                   <input value={otpCode} onChange={(e) => setOtpCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required />
                 </label>
-                <button className="btn primary" disabled={otpBusy} onClick={verifyOtp}>{otpBusy ? 'Đang xác minh…' : 'Xác minh và đăng nhập'}</button>
+                <button type="button" className="btn primary" disabled={otpBusy} onClick={() => void verifyOtp()}>{otpBusy ? 'Đang xác minh…' : 'Xác minh và đăng nhập'}</button>
                 {otpError && <p className="error-text">{otpError}</p>}
+                <button type="button" className="btn link" onClick={() => { setOtpStage('send'); setOtpCode(''); setOtpError(''); }}>Đổi số điện thoại</button>
                 <button type="button" className="btn link" onClick={() => { setTab('password'); setError(''); }}>Quay lại email / mật khẩu</button>
               </>
             )}

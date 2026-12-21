@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:ext && npm run build:zip && vite build",
+    "build:admin": "vite build --mode admin",
     "preview": "vite preview",
+    "preview:admin": "vite preview --mode admin --outDir dist-admin",
     "typecheck": "tsc --noEmit",
     "check": "node scripts/check-icons.mjs && npm run typecheck && npm run test:unit && npm run build && npm run build:ext -- --check && npm run test:extension:vexere && npm run build:zip -- --check",
     "test:ui": "playwright test",

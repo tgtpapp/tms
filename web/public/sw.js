@@ -140,7 +140,8 @@ self.addEventListener('notificationclick', (e) => {
   const url = (e.notification.data && e.notification.data.url) || '/';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
     const w = ws.find((x) => new URL(x.url).origin === self.location.origin);
-    if (w) { w.postMessage({ type: 'mo-thong-bao' }); return w.focus(); }
+    if (w) { w.postMessage({ type: 'mo-thong-bao', url }); return w.focus(); }
+    if (/^https:\/\/github\.com\//.test(url)) return self.clients.openWindow(url);
     return self.clients.openWindow(url + (url.includes('?') ? '&' : '?') + 'thong-bao=1');
   }));
 });

@@ -122,7 +122,7 @@ export interface ProviderSecretStatus {
   updated_at: string | null;
 }
 
-/** Lưu/ghi đè API Key vào Vault (chỉ encrypted_value, không plaintext). */
+/** Lưu/ghi đè API Key; RPC chuyển giá trị trực tiếp vào Supabase Vault, không lưu plaintext trong bảng ứng dụng. */
 export async function setProviderSecret({
   providerId,
   secretKey,

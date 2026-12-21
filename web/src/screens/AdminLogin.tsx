@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { deviceName } from '../lib/device';
 import { Centered } from '../components/Centered';
 import { supabase } from '../lib/supabase';
@@ -44,11 +45,28 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
 
     setBusy(true);
     try {
-      const { error: err } = await supabase.auth.signInWithPassword({ email: eMail, password: pw });
+      const { data, error: err } = await supabase.functions.invoke('platform-auth', {
+        body: { action: 'password_login', email: eMail, password: pw },
+      });
       if (err) {
-        return setError('Sai email hoặc mật khẩu');
+        if (err instanceof FunctionsHttpError) {
+          const payload = await err.context.json().catch(() => null) as { error?: string } | null;
+          return setError(payload?.error ?? 'Không đăng nhập được. Vui lòng thử lại.');
+        }
+        return setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
       }
+      const tokens = data?.session as { access_token?: string; refresh_token?: string } | undefined;
+      if (!tokens?.access_token || !tokens.refresh_token) {
+        return setError('Máy chủ đăng nhập trả về phiên không hợp lệ.');
+      }
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+      });
+      if (sessionError) return setError('Không tạo được phiên đăng nhập. Vui lòng thử lại.');
       void onSignedIn();
+    } catch {
+      setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
     } finally {
       setBusy(false);
     }

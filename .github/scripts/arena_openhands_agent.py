@@ -176,25 +176,69 @@ def prepare_fallback_after_model_failure() -> list[str]:
     return changed
 
 
-def run_agent_with_deadline(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
-    """Hard-stop one provider/model session so fallback cannot wait indefinitely."""
-    if not hasattr(signal, "setitimer") or not hasattr(signal, "SIGALRM"):
-        raise RuntimeError("Môi trường không hỗ trợ giới hạn thời gian phiên agent.")
+def _agent_process_worker(ready, repo_root: str, task: str, api_key: str,
+                          provider: str, model_override: str | None) -> None:
+    """Run one model in its own process group so descendants can be reaped on timeout."""
+    os.setsid()
+    ready.set()
+    run_agent(Path(repo_root), task, api_key, provider, model_override=model_override)
 
-    def deadline_handler(_signum, _frame):
-        raise TimeoutError(f"Agent session exceeded {MODEL_SESSION_TIMEOUT_SECONDS}s")
 
-    previous_handler = signal.getsignal(signal.SIGALRM)
-    previous_timer = signal.setitimer(signal.ITIMER_REAL, 0)
+def _stop_process_group(process_id: int, process) -> None:
+    """Stop the worker and any terminal commands it spawned."""
     try:
-        signal.signal(signal.SIGALRM, deadline_handler)
-        signal.setitimer(signal.ITIMER_REAL, MODEL_SESSION_TIMEOUT_SECONDS)
-        run_agent(repo_root, task, api_key, provider, model_override=model_override)
+        os.killpg(process_id, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    process.join(timeout=3)
+    try:
+        os.killpg(process_id, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.join(timeout=2)
+    if process.is_alive():
+        process.kill()
+        process.join(timeout=2)
+
+
+def run_agent_with_deadline(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
+    """Hard-stop a model session and every subprocess in its process group."""
+    if not hasattr(os, "setsid") or not hasattr(os, "killpg"):
+        raise RuntimeError("Môi trường không hỗ trợ dừng toàn bộ tiến trình agent.")
+
+    # GitHub Actions uses Linux. Fork keeps secrets in process memory, never in argv.
+    try:
+        context = multiprocessing.get_context("fork")
+    except ValueError as exc:
+        raise RuntimeError("Không có multiprocessing fork an toàn cho phiên agent.") from exc
+
+    ready = context.Event()
+    process = context.Process(
+        target=_agent_process_worker,
+        args=(ready, str(repo_root), task, api_key, provider, model_override),
+        name=f"tms-agent-{provider}",
+    )
+    process.start()
+    if not ready.wait(timeout=5):
+        process.join(timeout=1)
+        _stop_process_group(process.pid, process)
+        raise RuntimeError("Không khởi động được nhóm tiến trình agent.")
+
+    process.join(timeout=MODEL_SESSION_TIMEOUT_SECONDS)
+    if process.is_alive():
+        _stop_process_group(process.pid, process)
+        raise TimeoutError(f"Agent session exceeded {MODEL_SESSION_TIMEOUT_SECONDS}s; process group terminated.")
+
+    # Also clean up any orphaned terminal child if the SDK worker exited abnormally.
+    if process.exitcode != 0:
+        _stop_process_group(process.pid, process)
+        raise RuntimeError(f"Agent worker exited with code {process.exitcode}.")
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous_handler)
-        if previous_timer[0] > 0:
-            signal.setitimer(signal.ITIMER_REAL, previous_timer[0], previous_timer[1])
+        process.close()
 
 
 def main() -> int:

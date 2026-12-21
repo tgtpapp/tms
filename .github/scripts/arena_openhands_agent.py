@@ -4,11 +4,20 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import json
+import urllib.request
 from pathlib import Path
 from typing import Iterable
 
 ARENA_BASE_URL = "https://api.arena.ai/v1"
-ARENA_MODEL = "openai/arena-auto"
+ARENA_MODEL = "arena-auto"
+ARENA_MODEL_PREFERENCE = (
+    "claude-opus-5-5",
+    "gpt-6-3-astra",
+    "gemini-4-neon",
+    "deepseek-v4p1-flash-1214",
+    "kimi-k3p1-pro",
+)
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODEL = "openrouter/openrouter/free"
 
@@ -90,13 +99,31 @@ def git_nul_paths(*args: str) -> list[str]:
     return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
 
 
-def run_agent(repo_root: Path, task: str, api_key: str, provider: str) -> None:
+def get_arena_models(api_key: str) -> list[str]:
+    request = urllib.request.Request(
+        f"{ARENA_BASE_URL}/models",
+        headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    entries = payload.get("data", []) if isinstance(payload, dict) else []
+    return [item["id"] for item in entries if isinstance(item, dict) and isinstance(item.get("id"), str)]
+
+
+def select_arena_model_chain(available: Iterable[str]) -> list[str]:
+    available_set = set(available)
+    chain = [ARENA_MODEL] if ARENA_MODEL in available_set else []
+    chain.extend(model for model in ARENA_MODEL_PREFERENCE if model in available_set and model not in chain)
+    return chain
+
+
+def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
     from openhands.sdk import Agent, Conversation, LLM, Tool
     from openhands.tools.file_editor import FileEditorTool
     from openhands.tools.terminal import TerminalTool
 
     if provider == "arena":
-        model, base_url = ARENA_MODEL, ARENA_BASE_URL
+        model, base_url = model_override or ARENA_MODEL, ARENA_BASE_URL
     elif provider == "openrouter":
         model, base_url = OPENROUTER_MODEL, OPENROUTER_BASE_URL
     else:
@@ -138,16 +165,35 @@ def main() -> int:
 
     if arena_key:
         try:
-            print("Coding provider: Arena (arena-auto).")
-            run_agent(repo_root, task, arena_key, "arena")
-        except Exception as arena_error:
+            arena_chain = select_arena_model_chain(get_arena_models(arena_key))
+        except Exception as discovery_error:
+            print(f"Không lấy được danh sách model Arena ({type(discovery_error).__name__}); thử Arena Auto.")
+            arena_chain = [ARENA_MODEL]
+
+        arena_succeeded = False
+        arena_errors: list[str] = []
+        for model in arena_chain:
+            try:
+                print(f"Coding provider: Arena / {model}.")
+                run_agent(repo_root, task, arena_key, "arena", model_override=model)
+                arena_succeeded = True
+                break
+            except Exception as model_error:
+                error_name = type(model_error).__name__
+                arena_errors.append(f"{model}: {error_name}")
+                print(f"Arena model {model} thất bại ({error_name}); tự chuyển model kế tiếp.")
+                git("reset", "--hard", "HEAD")
+                git("clean", "-fd")
+
+        if not arena_succeeded:
             if not openrouter_key:
-                raise RuntimeError(f"Arena thất bại và chưa cấu hình OpenRouter dự phòng: {type(arena_error).__name__}") from arena_error
-            print(f"Arena không hoàn tất ({type(arena_error).__name__}); chuyển sang OpenRouter dự phòng.")
-            git("reset", "--hard", "HEAD")
-            git("clean", "-fd")
+                details = "; ".join(arena_errors) or "không có model Arena khả dụng"
+                raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")
+            print("Arena hết model khả dụng hoặc gặp lỗi; chuyển sang OpenRouter dự phòng.")
             run_agent(repo_root, task, openrouter_key, "openrouter")
     else:
+        if not openrouter_key:
+            raise RuntimeError("Thiếu ARENA_API_KEY và OPENROUTER_API_KEY trong GitHub Actions Secrets.")
         print("ARENA_API_KEY chưa có; dùng OpenRouter dự phòng.")
         run_agent(repo_root, task, openrouter_key, "openrouter")
 

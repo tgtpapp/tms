@@ -112,7 +112,8 @@ export default defineConfig(({ mode }) => {
         ? {
             rollupOptions: {
               input: {
-                admin: join(__dirname, 'admin.html'),
+                // Cloudflare Pages serves index.html at the project root; source entry remains admin.html.
+                index: join(__dirname, 'admin.html'),
               },
             },
           }

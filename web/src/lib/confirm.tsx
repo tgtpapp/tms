@@ -21,11 +21,11 @@ function AppDialog({ title, message, kind, initialValue = '', onResolve }: Dialo
   return (
     <Modal title={title} onClose={() => finish(kind === 'confirm' ? false : null)} cls="tms-confirm-modal">
       <div className="form">
-        <p style={{ whiteSpace: 'pre-line', margin: '0 0 16px' }}>{message}</p>
+        <p className="tms-confirm-msg">{message}</p>
         {kind === 'prompt' && <label>Lý do
           <textarea autoFocus value={value} onChange={(e) => setValue(e.target.value)} rows={3} />
         </label>}
-        <div className="actions" style={{ justifyContent: 'flex-end', gap: 8 }}>
+        <div className="actions tms-confirm-acts">
           <button type="button" className="btn" onClick={() => finish(kind === 'confirm' ? false : null)}>Hủy</button>
           <button type="button" className="btn primary" onClick={() => finish(kind === 'confirm' ? true : value)}>Xác nhận</button>
         </div>

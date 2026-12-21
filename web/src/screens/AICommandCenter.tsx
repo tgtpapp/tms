@@ -9,13 +9,14 @@ import {
   canAttempt, capabilitiesFrom, deciderLabel, describeRetry, formatTaskResult, runWorkforceLoad, summarizeAgents, summarizeProbes, summarizeTasks,
 } from '../lib/aiWorkforceLogic';
 import { DailyAiHeroBanner } from '../components/DailyAiHeroBanner';
+import { AiStudioScreen } from '../components/AiStudioScreen';
 import './AICommandCenter.css';
 import { AICollaborationPanel } from './AICollaborationPanel';
 import { AIKnowledgeBase } from './AIKnowledgeBase';
 import { AIOperationsScreen } from './AIOperations';
 import { AIIntelligenceScreen } from './AIIntelligence';
 
-type Tab = 'doi' | 'nhiem_vu' | 'phoi_hop' | 'phe_duyet' | 'nhat_ky' | 'kho_tri_thuc' | 'giam_sat' | 'phan_tich';
+type Tab = 'doi' | 'nhiem_vu' | 'phoi_hop' | 'phe_duyet' | 'nhat_ky' | 'kho_tri_thuc' | 'giam_sat' | 'phan_tich' | 'aistudio';
 
 const TASK_LABEL: Record<string, string> = {
   cho_giao: 'Chờ giao', dang_chay: 'Đang chạy', xong: 'Hoàn tất', loi: 'Lỗi', huy: 'Đã hủy', cho_duyet: 'Chờ duyệt',
@@ -492,13 +493,17 @@ export function AICommandCenterScreen({ perms, tenantId }: { perms?: Permissions
   const canKnowledge = !!perms?.hasAnywhere('ai.kb.read') || !!perms?.hasAnywhere('ai.kb.edit');
   const canOps = !!perms?.hasAnywhere('ai.use') || !!perms?.hasAnywhere('ai.ops.run') || !!perms?.hasAnywhere('ai.ops.edit') || !!perms?.hasAnywhere('ai.ops.approve');
   const canIntel = !!perms?.hasAnywhere('ai.intel.view');
+  const canStudio = !!perms?.has('settings.edit');
   const independentTabs = [
     ...(canKnowledge ? [['kho_tri_thuc', 'Kho tri thức', null] as const] : []),
     ...(canOps ? [['giam_sat', 'Giám sát', null] as const] : []),
     ...(canIntel ? [['phan_tich', 'Phân tích & dự báo', null] as const] : []),
+    ...(canStudio ? [['aistudio', 'AI Studio (Nano Banana)', null] as const] : []),
   ];
   const opsPanel = tab === 'giam_sat' && <AIOperationsScreen perms={perms} />;
+  const aistudioPanel = tab === 'aistudio' && canStudio ? <AiStudioScreen tenantId={tenantId} canManage={canStudio} /> : null;
   const independentPanel = tab === 'kho_tri_thuc' && canKnowledge ? <AIKnowledgeBase perms={perms} tenantId={tenantId} />
+    : tab === 'aistudio' && canStudio ? <AiStudioScreen tenantId={tenantId} canManage={canStudio} />
     : opsPanel || (tab === 'phan_tich' && canIntel ? <AIIntelligenceScreen perms={perms} /> : null);
   const tabButton = ([k, label, n]: readonly [string, string, number | null]) => (
     <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k as Tab)} type="button">

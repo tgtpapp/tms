@@ -36,6 +36,7 @@
 | AI Center, tổng hợp các giai đoạn | #385 | Đang mở | Phải đối chiếu từng file với main; không merge mù toàn bộ. |
 | AI Studio Nano Banana | #384 | Đã merge | Chỉ tham khảo lịch sử. |
 | Đồng bộ lịch Vé Xe Rẻ | #387 | Đã merge | Giữ nguyên các quy tắc bảo toàn luồng ổn định trong CLAUDE.md. |
+| Trợ lý giọng nói (Gemini Live) + chẩn đoán deploy | #429 | Đang mở (kiểm tra 2026-12-20) | Bản sửa oneof `voice_config` của Trợ lý đa phương thức (M09) + in lỗi bước `supabase db push` ra chú thích CI. Deploy Supabase trên `main` đỏ ở bước migration từ 2026-12-20 nên Edge Function đã sửa chưa lên Production (EM-005). |
 
 ## Cách sử dụng
 

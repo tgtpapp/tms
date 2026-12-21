@@ -25,10 +25,11 @@ type Props = {
   embedded?: boolean;
   /** Yêu cầu mở phiên ngay khi vào: mở thường / mở kèm camera / mở kèm chia sẻ màn hình. */
   wish?: 'open' | 'camera' | 'screen';
+  screenRequest?: Promise<MediaStream> | null;
   onExit?: () => void;
 };
 
-export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, wish, onExit }: Props) {
+export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, wish, screenRequest, onExit }: Props) {
   // panelOpen = ý người dùng: chỉ đóng khi người bấm "Thu gọn"/"Kết thúc" —
   // phiên lỗi không được tự sập panel, kẻo lỗi hiện chưa kịp đọc đã mất nút bấm.
   // Trong khung Hỏi AI (embedded): luôn hiển thị nội dung, thoát bằng nút "Trở lại chat chữ".
@@ -38,6 +39,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
   const live = useGeminiLive({ screenLabel, day: new Date().toLocaleDateString('vi-VN'), tenantId });
   const vision = useMediaVision(live.sendVideoFrame);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const startedScreenRequestRef = useRef<Promise<MediaStream> | null>(null);
 
   // Báo đổi màn hình để AI cập nhật ngữ cảnh (không sinh lời).
   const firstScreenRef = useRef(screenLabel);
@@ -65,15 +67,21 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
   useEffect(() => {
     if (!embedded || !wish) return;
     let on = true;
+    const startLive = live.status === 'off' ? live.start() : Promise.resolve();
+    // The display request was already made inside AiChatDock's user-click handler. Consume that
+    // exact promise here; do not call getDisplayMedia from an effect after lazy import/network work.
+    if (wish === 'screen' && screenRequest && startedScreenRequestRef.current !== screenRequest) {
+      startedScreenRequestRef.current = screenRequest;
+      void vision.startScreen(screenRequest);
+    }
     void (async () => {
-      if (live.status === 'off') await live.start();
+      await startLive;
       if (!on) return;
       if (wish === 'camera') await vision.startCamera();
-      if (wish === 'screen') await vision.startScreen();
     })();
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [embedded, wish]);
+  }, [embedded, wish, screenRequest]);
 
   // Thoát về khung chat chữ: kết thúc phiên + tắt camera/chia sẻ (lịch sử chat chữ giữ nguyên ở khung Hỏi AI).
   const backToChat = useCallback(() => {

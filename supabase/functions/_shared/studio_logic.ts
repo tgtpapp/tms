@@ -22,14 +22,21 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export const isHex = (v: unknown): v is string => typeof v === 'string' && HEX.test(v);
 
 export function isStudioAspect(v: unknown): v is StudioAspect {
-  return typeof v === 'string' && (STUDIO_ASPECTS as readonly string[]).includes(v);
+  return typeof v === 'string' &&
+    (STUDIO_ASPECTS as readonly string[]).includes(v);
 }
 
 /** Chuẩn hóa mô tả tiếng Việt của người dùng: gọn khoảng trắng, giới hạn độ dài. Rỗng → báo lỗi rõ. */
-export function normalizeStudioPrompt(raw: unknown): { ok: true; prompt: string } | { ok: false; error: string } {
-  if (typeof raw !== 'string') return { ok: false, error: 'Vui lòng nhập mô tả ảnh bằng tiếng Việt.' };
+export function normalizeStudioPrompt(
+  raw: unknown,
+): { ok: true; prompt: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Vui lòng nhập mô tả ảnh bằng tiếng Việt.' };
+  }
   const prompt = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_PROMPT_LEN);
-  if (!prompt) return { ok: false, error: 'Vui lòng nhập mô tả ảnh bằng tiếng Việt.' };
+  if (!prompt) {
+    return { ok: false, error: 'Vui lòng nhập mô tả ảnh bằng tiếng Việt.' };
+  }
   return { ok: true, prompt };
 }
 
@@ -76,17 +83,23 @@ export function buildStudioPrompt(
 }
 
 /** Đọc ảnh kết quả trong phản hồi của Gemini (Nano Banana): hỗ trợ cả inlineData lẫn inline_data. */
-export function extractGeminiImage(payload: unknown): { mime: string; data: string } | null {
-  const root = payload as { candidates?: { content?: { parts?: Record<string, unknown>[] } }[] } | null;
+export function extractGeminiImage(
+  payload: unknown,
+): { mime: string; data: string } | null {
+  const root = payload as {
+    candidates?: { content?: { parts?: Record<string, unknown>[] } }[];
+  } | null;
   const parts = root?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return null;
   for (const part of parts) {
-    const inline = (part.inlineData ?? part.inline_data) as { mimeType?: unknown; mime_type?: unknown; data?: unknown } | undefined;
+    const inline = (part.inlineData ?? part.inline_data) as {
+      mimeType?: unknown;
+      mime_type?: unknown;
+      data?: unknown;
+    } | undefined;
     const data = typeof inline?.data === 'string' ? inline.data : '';
     if (!data) continue;
-    const mime = typeof inline?.mimeType === 'string' && inline.mimeType
-      ? inline.mimeType
-      : typeof (inline as { mime_type?: unknown })?.mime_type === 'string' ? String((inline as { mime_type: unknown }).mime_type) : 'image/png';
+    const mime = typeof inline?.mimeType === 'string' && inline.mimeType ? inline.mimeType : typeof (inline as { mime_type?: unknown })?.mime_type === 'string' ? String((inline as { mime_type: unknown }).mime_type) : 'image/png';
     return { mime, data: data.replace(/^data:[^;]+;base64,/, '') };
   }
   return null;
@@ -94,7 +107,10 @@ export function extractGeminiImage(payload: unknown): { mime: string; data: stri
 
 /** Lý do nhà cung cấp không trả ảnh (chặn an toàn, rỗng…) để báo đúng nguyên nhân. */
 export function geminiFinishReason(payload: unknown): string {
-  const root = payload as { candidates?: { finishReason?: unknown }[]; promptFeedback?: { blockReason?: unknown } } | null;
+  const root = payload as {
+    candidates?: { finishReason?: unknown }[];
+    promptFeedback?: { blockReason?: unknown };
+  } | null;
   const fromCandidate = typeof root?.candidates?.[0]?.finishReason === 'string' ? String(root.candidates[0].finishReason) : '';
   const fromFeedback = typeof root?.promptFeedback?.blockReason === 'string' ? String(root.promptFeedback.blockReason) : '';
   return fromFeedback || fromCandidate;
@@ -103,19 +119,25 @@ export function geminiFinishReason(payload: unknown): string {
 /** Che khóa AI trong thông điệp lỗi: mọi dạng AIza… và chính khóa đã dùng đều bị thay bằng nhãn. */
 function redactKey(text: string, apiKey?: string): string {
   let out = text.replace(/AIza[0-9A-Za-z_-]{8,}/g, '[REDACTED_KEY]');
-  if (apiKey && apiKey.length >= 8) out = out.split(apiKey).join('[REDACTED_KEY]');
+  if (apiKey && apiKey.length >= 8) {
+    out = out.split(apiKey).join('[REDACTED_KEY]');
+  }
   return out;
 }
 
 /** Ánh xạ lỗi nhà cung cấp thành câu chữ tiếng Việt rõ ràng cho từng tình huống (không lộ khóa). */
-export function mapProviderError(status: number, payload: unknown, apiKey?: string, mode?: StudioMode): string {
-  const detail = (payload as { error?: { message?: unknown; status?: unknown } } | null)?.error;
+export function mapProviderError(
+  status: number,
+  payload: unknown,
+  apiKey?: string,
+  mode?: StudioMode,
+): string {
+  const detail = (payload as { error?: { message?: unknown; status?: unknown } } | null)
+    ?.error;
   const message = typeof detail?.message === 'string' ? redactKey(detail.message, apiKey) : '';
   const apiStatus = typeof detail?.status === 'string' ? detail.status : '';
   if (status === 429 || apiStatus === 'RESOURCE_EXHAUSTED') {
-    return mode === 'chinh_sua'
-      ? 'Hết hạn mức Gemini (quota) cho thao tác chỉnh sửa ảnh. Cloudflare dự phòng chỉ tạo nền mới, không chỉnh sửa ảnh tham chiếu; hãy thử lại khi quota hồi phục hoặc kiểm tra hạn mức/khóa Gemini của nhà xe.'
-      : 'Hết hạn mức Gemini (quota). Hãy thử lại khi quota hồi phục hoặc dùng nền dự phòng Cloudflare; nền dự phòng không thay thế thao tác chỉnh sửa ảnh thật.';
+    return mode === 'chinh_sua' ? 'Hết hạn mức Gemini (quota) cho thao tác chỉnh sửa ảnh. Cloudflare dự phòng chỉ tạo nền mới, không chỉnh sửa ảnh tham chiếu; hãy thử lại khi quota hồi phục hoặc kiểm tra hạn mức/khóa Gemini của nhà xe.' : 'Hết hạn mức Gemini (quota). Hãy thử lại khi quota hồi phục hoặc dùng nền dự phòng Cloudflare; nền dự phòng không thay thế thao tác chỉnh sửa ảnh thật.';
   }
   if (status === 401 || (status === 400 && /api[_ ]?key/i.test(message))) {
     return 'Khóa Gemini riêng của nhà xe không hợp lệ hoặc đã thu hồi. Kiểm tra lại ở Cấu hình → AI.';
@@ -134,13 +156,20 @@ export function mapProviderError(status: number, payload: unknown, apiKey?: stri
 }
 
 /** Kích thước khung ảnh dự phòng của Cloudflare Workers AI theo tỷ lệ đã chọn. */
-export function cloudflareSizeFor(aspect: StudioAspect): { width: string; height: string } {
+export function cloudflareSizeFor(
+  aspect: StudioAspect,
+): { width: string; height: string } {
   switch (aspect) {
-    case '16:9': return { width: '1024', height: '576' };
-    case '9:16': return { width: '576', height: '1024' };
-    case '4:3': return { width: '1024', height: '768' };
-    case '3:4': return { width: '768', height: '1024' };
-    default: return { width: '768', height: '768' };
+    case '16:9':
+      return { width: '1024', height: '576' };
+    case '9:16':
+      return { width: '576', height: '1024' };
+    case '4:3':
+      return { width: '1024', height: '768' };
+    case '3:4':
+      return { width: '768', height: '1024' };
+    default:
+      return { width: '768', height: '768' };
   }
 }
 
@@ -153,7 +182,10 @@ export const MAX_IMAGE_RESPONSE_TEXT_BYTES = 20 * 1024 * 1024;
  * Đọc thân phản hồi với trần byte cứng: phản hồi lỗi khổng lồ từ nhà cung cấp
  * không được gây cạn bộ nhớ worker. Vượt trần → trả chuỗi rỗng (đi vào nhánh "phản hồi không đọc được").
  */
-export async function readCappedText(response: Response, maxBytes = MAX_RESPONSE_TEXT_BYTES): Promise<string> {
+export async function readCappedText(
+  response: Response,
+  maxBytes = MAX_RESPONSE_TEXT_BYTES,
+): Promise<string> {
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => {});
@@ -204,11 +236,21 @@ export function base64ToBytes(text: string): Uint8Array {
   return bytes;
 }
 
-export interface RefImage { mime: string; data: string }
+export interface RefImage {
+  mime: string;
+  data: string;
+}
 
-export interface RefImages { images: RefImage[]; ids: string[] }
+export interface RefImages {
+  images: RefImage[];
+  ids: string[];
+}
 
-export interface VariantResult { mime: string; data: string; bytes: number }
+export interface VariantResult {
+  mime: string;
+  data: string;
+  bytes: number;
+}
 
 /**
  * Gọi Gemini (Nano Banana) tạo MỘT ảnh; không có ảnh trong phản hồi → lỗi rõ ràng, không dựng giả.
@@ -237,41 +279,65 @@ export async function callGeminiImage(
     });
   }
   if (variantIndex > 0) {
-    parts.push({ text: `Variation ${variantIndex + 1}: offer a clearly different composition and lighting mood than a standard take. Keep every other instruction.` });
+    parts.push({
+      text: `Variation ${variantIndex + 1}: offer a clearly different composition and lighting mood than a standard take. Keep every other instruction.`,
+    });
   }
   parts.push({ text: `Output image aspect ratio: ${aspect}.` });
 
   let response: Response;
   try {
-    response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          responseModalities: ['IMAGE'],
-          imageConfig: { aspectRatio: aspect },
+    response = await fetchImpl(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': apiKey,
+          'Content-Type': 'application/json',
         },
-      }),
-      signal: AbortSignal.timeout(90_000),
-    });
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseModalities: ['IMAGE'],
+            imageConfig: { aspectRatio: aspect },
+          },
+        }),
+        signal: AbortSignal.timeout(90_000),
+      },
+    );
   } catch (e) {
-    if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
-      throw new ReaderError(504, 'Nhà cung cấp AI quá thời gian chờ (90 giây). Vui lòng thử lại.');
+    if (
+      e instanceof DOMException &&
+      (e.name === 'TimeoutError' || e.name === 'AbortError')
+    ) {
+      throw new ReaderError(
+        504,
+        'Nhà cung cấp AI quá thời gian chờ (90 giây). Vui lòng thử lại.',
+      );
     }
-    throw new ReaderError(502, 'Không kết nối được nhà cung cấp AI. Vui lòng thử lại sau.');
+    throw new ReaderError(
+      502,
+      'Không kết nối được nhà cung cấp AI. Vui lòng thử lại sau.',
+    );
   }
 
   // Trần đọc riêng cho phản hồi chứa ảnh base64 (2 MB mặc định chỉ dành cho phản hồi lỗi/văn bản).
-  const rawText = await readCappedText(response, MAX_IMAGE_RESPONSE_TEXT_BYTES).catch(() => '');
+  const rawText = await readCappedText(response, MAX_IMAGE_RESPONSE_TEXT_BYTES)
+    .catch(() => '');
   let payload: unknown = null;
-  try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
+  try {
+    payload = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    payload = null;
+  }
 
   if (!response.ok) {
-    const apiStatus = (payload as { error?: { status?: unknown } } | null)?.error?.status;
-    const isQuota = response.status === 429 || apiStatus === 'RESOURCE_EXHAUSTED';
+    const apiStatus = (payload as { error?: { status?: unknown } } | null)
+      ?.error?.status;
+    const isQuota = response.status === 429 ||
+      apiStatus === 'RESOURCE_EXHAUSTED';
     throw new ReaderError(
-      isQuota ? 429 : 502,
+      isQuota ? 429 : response.status,
       mapProviderError(response.status, payload, apiKey, mode),
     );
   }
@@ -279,21 +345,146 @@ export async function callGeminiImage(
   const image = extractGeminiImage(payload);
   if (!image) {
     const reason = geminiFinishReason(payload);
-    throw new ReaderError(502, reason
-      ? `Nhà cung cấp AI không tạo được ảnh (lý do: ${reason}). Nội dung yêu cầu có thể vi phạm chính sách an toàn.`
-      : 'Nhà cung cấp AI không trả về ảnh nào. Vui lòng thử lại với mô tả khác.');
+    throw new ReaderError(
+      502,
+      reason ? `Nhà cung cấp AI không tạo được ảnh (lý do: ${reason}). Nội dung yêu cầu có thể vi phạm chính sách an toàn.` : 'Nhà cung cấp AI không trả về ảnh nào. Vui lòng thử lại với mô tả khác.',
+    );
   }
   const bytes = base64ToBytes(image.data);
-  if (!bytes.length) throw new ReaderError(502, 'Ảnh trả về từ nhà cung cấp AI bị rỗng.');
+  if (!bytes.length) {
+    throw new ReaderError(502, 'Ảnh trả về từ nhà cung cấp AI bị rỗng.');
+  }
   if (bytes.length > MAX_RESULT_BYTES) {
-    throw new ReaderError(502, 'Ảnh kết quả vượt giới hạn lưu trữ 12 MiB. Vui lòng thử lại.');
+    throw new ReaderError(
+      502,
+      'Ảnh kết quả vượt giới hạn lưu trữ 12 MiB. Vui lòng thử lại.',
+    );
   }
   const mime = imageMime(bytes) ?? image.mime;
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) {
-    throw new ReaderError(502, `Nhà cung cấp AI trả định dạng ảnh (${mime}) ngoài danh sách được phép lưu trữ. Vui lòng thử lại.`);
+    throw new ReaderError(
+      502,
+      `Nhà cung cấp AI trả định dạng ảnh (${mime}) ngoài danh sách được phép lưu trữ. Vui lòng thử lại.`,
+    );
   }
-  if (!mime.startsWith('image/')) throw new ReaderError(502, 'Dữ liệu trả về không phải ảnh hợp lệ.');
+  if (!mime.startsWith('image/')) {
+    throw new ReaderError(502, 'Dữ liệu trả về không phải ảnh hợp lệ.');
+  }
   return { mime, data: image.data, bytes: bytes.length };
+}
+
+export class StudioProviderExecutionError extends ReaderError {
+  readonly telemetry: {
+    provider: 'gemini';
+    configuredModel: string;
+    attemptedModels: string[];
+    fallbackAttempts: number;
+    fallbackReason: string;
+  };
+
+  constructor(
+    status: number,
+    message: string,
+    telemetry: StudioProviderExecutionError['telemetry'],
+  ) {
+    super(status, message);
+    this.name = 'StudioProviderExecutionError';
+    this.telemetry = telemetry;
+  }
+}
+
+export function isGeminiImageModel(model: string): boolean {
+  return /^gemini-[a-z0-9][a-z0-9._-]{0,99}$/i.test(model) &&
+    /(?:image|nano-banana)/i.test(model);
+}
+
+function canFallbackStudioImage(error: unknown): error is ReaderError {
+  if (
+    !(error instanceof ReaderError) ||
+    ![404, 429, 500, 502, 503, 504].includes(error.status)
+  ) return false;
+  // Avoid retrying an ambiguous timeout/network failure or safety/input rejection: the upstream
+  // may already have generated an image, and duplicate generation would burn tenant quota.
+  return !/(?:quá thời gian|không kết nối|lý do:|vi phạm|khóa .*không hợp lệ|không được phép|không trả về ảnh)/i
+    .test(error.message);
+}
+
+/** Fallback uses only explicitly free-approved image models; request content and reference images are unchanged. */
+export async function callGeminiImageWithFallback(
+  apiKey: string,
+  primaryModel: string,
+  approvedFallbackModels: readonly string[],
+  mode: StudioMode,
+  userPrompt: string,
+  aspect: string,
+  variantIndex: number,
+  refs: RefImage[],
+  brand?: StudioBrand,
+  baseIsAiPlate = false,
+  fetchImpl: typeof fetch = fetch,
+): Promise<
+  {
+    model: string;
+    variant: VariantResult;
+    fallbackAttempts: number;
+    fallbackReason: string | null;
+  }
+> {
+  // Model ảnh Free đã xác minh được ưu tiên trước; model cấu hình chính là phương án cuối.
+  const freeCandidates = [...new Set(approvedFallbackModels.filter((model) =>
+    model.length <= 100 && isGeminiImageModel(model)
+  ))];
+  const candidates = [
+    ...freeCandidates,
+    ...(freeCandidates.includes(primaryModel) ? [] : [primaryModel]),
+  ];
+  let lastError: unknown;
+  let fallbackReason: string | null = null;
+  const attemptedModels: string[] = [];
+  for (let index = 0; index < candidates.length; index++) {
+    const model = candidates[index];
+    attemptedModels.push(model);
+    try {
+      const variant = await callGeminiImage(
+        apiKey,
+        model,
+        mode,
+        userPrompt,
+        aspect,
+        variantIndex,
+        refs,
+        brand,
+        baseIsAiPlate,
+        fetchImpl,
+      );
+      return { model, variant, fallbackAttempts: index, fallbackReason };
+    } catch (error) {
+      lastError = error;
+      if (!canFallbackStudioImage(error)) {
+        if (index > 0 && error instanceof ReaderError) {
+          throw new StudioProviderExecutionError(error.status, error.message, {
+            provider: 'gemini',
+            configuredModel: primaryModel,
+            attemptedModels,
+            fallbackAttempts: index,
+            fallbackReason: `non_retryable_provider_error_${error.status}`,
+          });
+        }
+        throw error;
+      }
+      fallbackReason = `provider_failure_${error.status}`;
+      if (index + 1 >= candidates.length) {
+        throw new StudioProviderExecutionError(error.status, error.message, {
+          provider: 'gemini',
+          configuredModel: primaryModel,
+          attemptedModels,
+          fallbackAttempts: Math.max(0, attemptedModels.length - 1),
+          fallbackReason,
+        });
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new ReaderError(502, 'Không có model hình ảnh miễn phí khả dụng.');
 }
 
 /* ===== Phanh tần suất tập trung trong DB (hiệu lực cả khi chạy nhiều instance song song) ===== */
@@ -315,7 +506,10 @@ export async function exceededDbRateBrake(
       .from('ai_studio_creations')
       .select('id', { count: 'exact', head: true })
       .eq('created_by', userId)
-      .gte('created_at', new Date(nowMs - STUDIO_DB_BRAKE_WINDOW_MS).toISOString());
+      .gte(
+        'created_at',
+        new Date(nowMs - STUDIO_DB_BRAKE_WINDOW_MS).toISOString(),
+      );
     if (error) return false;
     return typeof count === 'number' && count >= STUDIO_DB_BRAKE_MAX_IMAGES;
   } catch {

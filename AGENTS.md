@@ -4,8 +4,8 @@
 
 Before inspecting, planning, editing, testing, reviewing, committing, or deploying any code in this repository:
 
-1. Read the complete root-level `CLAUDE.md`. It is the canonical source of project rules and approved business decisions.
-2. Read the relevant module entry in `MODULE-REGISTRY.md` (if present) and any linked module-specific instructions.
+1. Read the complete root-level `CLAUDE.md`. It is the canonical source of project rules and approved business decisions. Read `CLAUDE.md` once at the start of a session and apply it throughout; re-read only if the file changes or when switching to a different module.
+2. Read the relevant module entry in `docs/MODULE-REGISTRY.md` (if present) and any linked module-specific instructions.
 3. Treat these instructions as mandatory. Do not override, weaken, or silently reinterpret `CLAUDE.md`.
 4. If instructions conflict, stop and report the exact conflict. Do not guess.
 
@@ -13,12 +13,31 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 
 - Follow the repository's architecture, security, tenant-isolation, authorization, data-integrity, UI, and business rules in `CLAUDE.md`.
 - Never expose secrets, tenant credentials, personal data, or production data in code, prompts, logs, commits, or test fixtures.
-- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment infrastructure/configuration without explicit owner approval. This restriction does not require separate approval for ordinary application code commits and Production deployments already authorized by `CLAUDE.md` section 10; do not reinterpret it as a PR, Preview, or manual-approval gate.
+- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment infrastructure/configuration without explicit owner approval. If a task genuinely requires changes to RLS, authentication, permissions, or destructive migrations, draft the migration/proposal file only and stop for explicit owner approval before applying it to the database. This restriction does not require separate approval for ordinary application code commits and Production deployments already authorized by `CLAUDE.md` section 10; do not reinterpret it as a PR, Preview, or manual-approval gate.
 - For ordinary approved fixes, use the owner's requested direct-to-`main` iterative workflow when repository permissions permit it. Do not create a pull request merely by habit.
 - If direct push is blocked, do not bypass branch protections or weaken security controls. Report the blocker and use the approved route.
+- Stop-loop / retry limit: Do not blindly retry or oscillate between edits. If the same error or failed check persists after 2 consecutive fix attempts, stop editing, report the exact failure, what was tried, and ask the owner before making further changes.
 - Do not claim a change is tested, deployed, or verified without evidence. Report the exact commit, checks performed, and deployment status.
 - Keep changes scoped to the assigned task. Avoid unrelated refactors, duplicate branches, and duplicate pull requests.
 - Do not use Gemini for coding, code editing, PR review, or code verification workflows. This restriction does not apply to Gemini features inside the running TMS application; follow `CLAUDE.md` for runtime AI behavior.
+
+## Fast delivery across the entire TMS ecosystem
+
+Áp dụng cho mọi module và mọi loại thay đổi: Super Admin, Điều hành, AI Center, nhân sự, lịch xe, vé, tài chính, tích hợp trình duyệt và các ứng dụng liên quan.
+
+- Chọn con đường ngắn nhất an toàn: xác định nguyên nhân → sửa đúng phạm vi → kiểm tra theo rủi ro → triển khai theo quy trình đã được cho phép → xác nhận trên ứng dụng thực tế.
+- Tự phân loại phạm vi ảnh hưởng; không bắt người dùng quyết định lại mức kiểm thử cho từng thay đổi thông thường.
+- Sửa giao diện nhỏ: chạy kiểm tra frontend nhanh và kiểm tra đúng màn hình bị ảnh hưởng.
+- Sửa chức năng/API/tích hợp: kiểm thử luồng và hợp đồng liên quan.
+- Sửa xác thực, phân quyền, RLS, tenant isolation, dữ liệu, tiền/vé hoặc migration: giữ đầy đủ các kiểm tra bảo mật, toàn vẹn dữ liệu và migration liên quan.
+- Chạy song song các job độc lập; tận dụng cache và kết quả PASS còn hợp lệ. Không chạy lại kiểm thử không bị ảnh hưởng trên cùng đầu vào/commit.
+- Chỉ build module riêng khi cấu trúc dự án thực sự hỗ trợ build độc lập; nếu dùng chung bundle hoặc dependency thì phải kiểm tra phần dùng chung bị ảnh hưởng.
+- Không để lỗi không liên quan chặn một thay đổi độc lập đã đạt các điều kiện phát hành. Không được bỏ qua required checks, ci-gate, kiểm tra bảo mật hoặc full pipeline bắt buộc trên main/release/Production theo CLAUDE.md mục 12.
+- Khi đủ điều kiện, tiếp tục push/deploy theo quyền và quy trình đã được CLAUDE.md cho phép; không thêm vòng PR, preview hay phê duyệt trung gian chỉ vì thói quen.
+- Sau triển khai, xác minh đúng commit/phiên bản và chức năng thực tế; không đồng nhất trạng thái build, push hoặc deploy với nghiệm thu.
+- Báo cáo ngắn: nội dung sửa, kiểm tra đã chạy/kế thừa, commit, trạng thái deploy và lỗi còn lại. Không báo cáo tiến độ dài hoặc tuyên bố PASS khi chưa có bằng chứng.
+
+Mục tiêu: mọi yêu cầu sửa đổi trên toàn TMS phải được xử lý nhanh gọn, không kiểm tra trùng lặp, nhưng tuyệt đối không đánh đổi an toàn dữ liệu, bảo mật hoặc độ tin cậy Production.
 
 ## Agent acknowledgement
 

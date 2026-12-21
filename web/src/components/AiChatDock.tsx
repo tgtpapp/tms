@@ -21,12 +21,13 @@ import {
 } from '../lib/tabCommand';
 import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
 import { primeLiveAudio } from '../lib/liveAudio';
+import { requestScreenCapture } from '../lib/screenCapture';
 import { supabase } from '../lib/supabase';
 
 /** Kiểu component Trợ lý Đa phương thức (nạp động) — chế độ nhúng trong khung Hỏi AI. */
 type LiveProps = {
   screenKey: string; screenLabel: string; tenantName: string; tenantId: string;
-  embedded?: boolean; wish?: 'open' | 'camera' | 'screen'; onExit?: () => void;
+  embedded?: boolean; wish?: 'open' | 'camera' | 'screen'; screenRequest?: Promise<MediaStream> | null; onExit?: () => void;
 };
 
 interface Msg {
@@ -112,6 +113,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
   // text = chat chữ (Gemini), voice = nhúng phiên Live (nghe/nói/camera/chia sẻ màn hình) rồi trở lại chat.
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceWish, setVoiceWish] = useState<'open' | 'camera' | 'screen'>('open');
+  const [screenRequest, setScreenRequest] = useState<Promise<MediaStream> | null>(null);
   const [liveAllowed, setLiveAllowed] = useState<boolean | null>(null);   // null = đang đọc công tắc
   const [plusOpen, setPlusOpen] = useState(false);
   const [LiveComp, setLiveComp] = useState<ComponentType<LiveProps> | null>(null);
@@ -178,16 +180,28 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
 
   const enterVoice = (wish: 'open' | 'camera' | 'screen') => {
     if (!liveAllowed) return;
-    // Prime AudioContext NGAY trong thao tác chạm này (gesture hợp lệ với trình duyệt di động):
-    // nếu để tới useEffect mới tạo context thì mic + tiếng AI có thể bị treo 'suspended'.
+    // getDisplayMedia phải được gọi ngay trong sự kiện chạm/click, trước lazy import và kết nối Live.
+    // Nếu chờ tới useEffect của GeminiLiveAssistant thì Chromium mất transient user activation.
+    let requestedScreen: Promise<MediaStream> | null = null;
+    if (wish === 'screen') {
+      requestedScreen = requestScreenCapture(navigator.mediaDevices);
+      // Mark rejection handled while the lazy-loaded child is still being imported; the original
+      // promise remains rejected and useMediaVision will display the precise user-facing reason.
+      void requestedScreen.catch(() => undefined);
+    }
+    // Prime AudioContext NGAY trong thao tác chạm này (gesture hợp lệ với trình duyệt di động).
     primeLiveAudio();
     setPlusOpen(false);
     setVoiceWish(wish);
+    setScreenRequest(requestedScreen);
     setVoiceOn(true);
     if (!LiveComp) loadLive();   // bấm ngay khi idle chưa nạp xong
   };
   // Thoát chế độ giọng nói: unmount phiên Live (WS tự đóng, camera tự tắt) — lịch sử chat chữ giữ nguyên.
-  const exitVoice = useCallback(() => setVoiceOn(false), []);
+  const exitVoice = useCallback(() => {
+    setVoiceOn(false);
+    setScreenRequest(null);
+  }, []);
   const [tab, setTabState] = useState<AiTab>(() => getSavedAiTab());
   const [sendCtx, setSendCtxState] = useState<boolean>(() => getSavedSendCtx());
   const [draft, setDraft] = useState('');
@@ -529,7 +543,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
               {voiceOn ? (
                 <div className="ai-voice">
                   {LiveComp && liveAllowed
-                    ? <LiveComp embedded wish={voiceWish} onExit={exitVoice} screenKey={screenKey} screenLabel={screenLabel} tenantName={tenantName} tenantId={tenantId ?? ''} />
+                    ? <LiveComp embedded wish={voiceWish} screenRequest={screenRequest} onExit={exitVoice} screenKey={screenKey} screenLabel={screenLabel} tenantName={tenantName} tenantId={tenantId ?? ''} />
                     : <p className="ai-hello">Đang nạp Trợ lý AI Đa phương thức…</p>}
                 </div>
               ) : (
@@ -684,13 +698,14 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
                   </div>
                   <textarea
                     ref={inputRef}
-                    rows={2}
+                    rows={1}
                     value={draft}
                     maxLength={4000}
                     disabled={busy || voiceOn}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={onInputKey}
-                    placeholder={voiceOn ? 'Đang ở chế độ giọng nói — bấm ⌨ hoặc 🎙 để trở lại chat chữ' : 'Hỏi Gemini… (Enter để gửi, Shift+Enter xuống dòng)'}
+                    placeholder={voiceOn ? 'Đang ở chế độ giọng nói — bấm ⌨ hoặc 🎙 để trở lại chat chữ' : 'Hỏi Gemini…'}
+                    title="Enter để gửi · Shift+Enter xuống dòng"
                     aria-label="Nhập câu hỏi cho AI"
                   />
                   <div className="ai-compose-acts">

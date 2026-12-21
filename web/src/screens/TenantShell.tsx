@@ -3,6 +3,7 @@ import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
+import { AskAiSheetPreview } from '../components/AskAiSheetPreview';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Centered } from '../components/Centered';
@@ -358,6 +359,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </div>
       <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
+      {/* Bản xem trước AskAiSheet (kiểu Gemini Overlay Sheet): chỉ mở khi URL có ?askai-preview=1, mọi trang khác trả về null */}
+      <AskAiSheetPreview />
       {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}
       {config.aiChat && perms.hasAnywhere('ai.use') && (
         <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}

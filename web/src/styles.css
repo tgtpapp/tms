@@ -5049,11 +5049,48 @@ table td.actions { display: table-cell; vertical-align: middle; }
 /* Bàn phím ảo làm co visual viewport: neo popup xếp xe vào phần màn hình còn nhìn thấy. */
 @media (max-width: 639px) {
   html .modal-back > .modal.modal.trip-pop.trip-pop-assigning {
-    top: calc(var(--trip-vv-top, 0px) + var(--trip-vv-height, 100dvh) - max(8px, env(safe-area-inset-bottom, 0px)));
+    /* Clamp stale visualViewport values after orientation/automated viewport resize. */
+    --trip-safe-vv-height: min(var(--trip-vv-height, 100dvh), 100dvh);
+    --trip-safe-vv-top: min(var(--trip-vv-top, 0px), max(0px, calc(100dvh - var(--trip-safe-vv-height))));
+    top: calc(var(--trip-safe-vv-top) + var(--trip-safe-vv-height) - max(8px, env(safe-area-inset-bottom, 0px)));
     transform: translate(-50%, -100%);
-    max-height: min(85dvh, calc(var(--trip-vv-height, 100dvh) - 16px));
+    max-height: min(85dvh, calc(var(--trip-safe-vv-height) - 16px));
   }
 }
 
 @media (max-width: 520px) {
 }
+
+/* Super Admin PWA – mobile-first, tách biệt giao diện tenant */
+.super-admin { min-height:100dvh; background:#f5f8fa; color:#17212b; }
+.super-admin .topbar { min-height:64px; padding:12px clamp(16px,3vw,32px); background:rgba(255,255,255,.95); border-bottom:1px solid #e7edf0; }
+.super-admin .super-admin-body { min-height:calc(100dvh - 64px); }
+.super-admin .super-admin-sidebar { background:#fff; border-right:1px solid #e7edf0; }
+.super-admin .super-admin-brand { color:#0f766e; letter-spacing:-.02em; }
+.super-admin .super-admin-tab { min-height:48px; border-radius:0 14px 14px 0; margin:2px 10px 2px 0; width:calc(100% - 10px); }
+.super-admin .super-admin-tab.on { background:#e6f7f4; color:#0f766e; border-left:3px solid #14b8a6; font-weight:700; }
+.super-admin .super-admin-content { padding:clamp(16px,3vw,32px); padding-bottom:40px; }
+.super-admin .card,.super-admin .super-stat { border-radius:18px; box-shadow:0 5px 22px rgba(20,55,65,.045); border-color:#e8eef0; }
+.super-admin .btn.primary { background:#0f9b8e; border-color:#0f9b8e; }
+.super-admin .btn,.super-admin input,.super-admin select,.super-admin textarea { border-radius:12px; }
+@media(max-width:720px) {
+ .super-admin .topbar { position:sticky; top:0; z-index:20; min-height:58px; padding:10px 16px; }
+ .super-admin .topbar b { font-size:1rem!important; }
+ .super-admin .super-admin-body { display:block; min-height:calc(100dvh - 58px); }
+ .super-admin .super-admin-sidebar { position:fixed; z-index:50; top:auto; bottom:max(8px,env(safe-area-inset-bottom)); left:10px; right:10px; width:auto; height:72px; padding:6px 5px; flex-direction:row; align-items:stretch; gap:2px; overflow-x:auto; overflow-y:hidden; border:1px solid rgba(210,225,226,.9); border-radius:24px; background:rgba(255,255,255,.94); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); box-shadow:0 8px 30px rgba(25,55,60,.14); scrollbar-width:none; }
+ .super-admin .super-admin-sidebar::-webkit-scrollbar { display:none; }
+ .super-admin .super-admin-brand,.super-admin .super-admin-divider,.super-admin .super-admin-caption { display:none; }
+ .super-admin .super-admin-tab { flex:1 0 68px; width:auto; min-width:64px; min-height:58px; margin:0; padding:5px 3px; border:0; border-radius:16px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:2px; text-align:center; font-size:.66rem; line-height:1.15; white-space:normal; }
+ .super-admin .super-admin-tab:before { content:attr(data-icon); display:block; font-size:1.25rem; line-height:1.2; }
+ .super-admin .super-admin-tab.on { border:0; background:#dff7f3; color:#087f75; }
+ .super-admin .super-admin-tab-label { display:block; max-width:100%; }
+ .super-admin .super-admin-content { padding:16px 12px calc(104px + env(safe-area-inset-bottom)); overflow:visible; }
+ .super-admin .super-admin-content h1 { font-size:1.35rem; }
+ .super-admin .super-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+ .super-admin .super-stat { min-width:0; padding:12px; }
+ .super-admin .super-stat-value { font-size:1.3rem; }
+ .super-admin .item-head { align-items:flex-start; }
+ .super-admin table { display:block; max-width:100%; overflow-x:auto; }
+ .super-admin .actions { flex-wrap:wrap; }
+}
+@media(max-width:380px) { .super-admin .super-admin-tab { flex-basis:60px; min-width:60px; font-size:.61rem; } .super-admin .super-admin-content { padding-left:9px; padding-right:9px; } }

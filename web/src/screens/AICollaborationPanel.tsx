@@ -163,7 +163,13 @@ export function AICollaborationPanel({ agents, canAssign, tenantId }: { agents: 
       if (terminal(current.data.status)) break;
       const wave = getNextCollaborationWave(current.data.tasks, current.data.max_parallel_tasks);
       if (wave.length === 0) break;
-      const results = await Promise.all(wave.map((task) => runTask(task.task_id)));
+      let results: Awaited<ReturnType<typeof runTask>>[];
+      try {
+        results = await Promise.all(wave.map((task) => runTask(task.task_id)));
+      } catch (e) {
+        failureMessage = e instanceof Error ? e.message : 'Lỗi không xác định khi chạy nhiệm vụ.';
+        break;
+      }
       if (generation !== requestGeneration.current) return;
       const failed = results.find((result) => !result.ok);
       rounds += 1;

@@ -1,0 +1,496 @@
+/* ============================================================================
+   AskAiSheet — style tự chứa của khung "Hỏi AI" kiểu Gemini Overlay Sheet.
+   KHÔNG sửa CSS toàn cục: mọi selector đều tiền tố .askai-, màu/đo đạc cố định
+   theo mẫu thiết kế (trắng tinh #FFFFFF, pill nhập #F0F4F9, bo 28px, gradient
+   xanh #4285F4 → tím #9B72CB → hồng #D96570). Không đổi font/màu của trang cha
+   (kế thừa font, chỉ đặt màu bên trong khung).
+   ========================================================================== */
+
+/* ---------- Lớp phủ mờ nhẹ + khung sheet ---------- */
+.askai-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: rgba(17, 24, 39, .34);
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+}
+
+.askai-sheet {
+  position: fixed;
+  z-index: 9601;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100vh - 44px);
+  height: calc(100dvh - 44px);              /* co giãn theo bàn phím ảo / thanh địa chỉ */
+  max-height: 880px;
+  background: #FFFFFF;
+  color: #1F2937;
+  border-radius: 28px 28px 0 0;             /* rounded-t-3xl / 28px như mẫu Gemini */
+  box-shadow: 0 -12px 44px rgba(15, 23, 42, .22);
+  overflow: hidden;
+  font: inherit;                            /* kế thừa font trang cha */
+  transform: translateZ(0);                 /* tạo stacking context cho menu nổi */
+  animation: askai-sheet-in .24s cubic-bezier(.2, .8, .3, 1);
+}
+
+@keyframes askai-sheet-in {
+  from { opacity: 0; transform: translateY(28px) translateZ(0); }
+  to   { opacity: 1; transform: translateY(0) translateZ(0); }
+}
+
+/* Tablet / desktop: thẻ nổi căn giữa, tròn đều 28px */
+@media (min-width: 768px) {
+  .askai-sheet {
+    left: 50%;
+    right: auto;
+    bottom: 20px;
+    width: min(680px, calc(100vw - 48px));
+    height: min(80vh, 760px);
+    height: min(80dvh, 760px);
+    border-radius: 28px;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, .26);
+    animation: askai-sheet-in-float .24s cubic-bezier(.2, .8, .3, 1);
+  }
+}
+
+@keyframes askai-sheet-in-float {
+  from { opacity: 0; transform: translateX(-50%) translateY(18px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askai-sheet { animation: none; }
+}
+
+/* ---------- Header gọn nhẹ ---------- */
+.askai-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px 8px 18px;
+}
+
+.askai-head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+
+.askai-title {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: #1F2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.askai-head-right { display: flex; align-items: center; gap: 2px; }
+
+.askai-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  color: #5F6368;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.askai-icon-btn:hover { background: #F1F3F4; color: #1F2937; }
+.askai-icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #C2D7FF; }
+
+/* Menu nổi (3 chấm ở header và "…" ở từng câu trả lời) */
+.askai-menu-wrap { position: relative; display: inline-flex; }
+.askai-menu-wrap.open { z-index: 31; }
+
+.askai-pop {
+  position: absolute;
+  z-index: 31;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .16);
+}
+
+.askai-head-pop { right: 0; top: calc(100% + 6px); }
+.askai-msg-pop { right: 0; top: calc(100% + 4px); }
+
+.askai-pop button {
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: .86rem;
+  color: #1F2937;
+  padding: 9px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.askai-pop button:hover:not(:disabled) { background: #F1F3F4; }
+.askai-pop button:disabled { color: #9AA0A6; cursor: default; }
+
+/* Lớp trong suốt bắt click để đóng menu nổi */
+.askai-popaway {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: transparent;
+}
+
+/* ---------- Vùng nội dung cuộn ---------- */
+.askai-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 18px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Màn chào khi chưa có tin nhắn */
+.askai-empty {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 26px 10px;
+}
+
+.askai-greet { margin: 0; font-size: 1.25rem; font-weight: 650; color: #1F2937; }
+
+.askai-ctx-chip {
+  margin: 0;
+  font-size: .78rem;
+  color: #0B57D0;
+  background: #E8F0FE;
+  border-radius: 999px;
+  padding: 4px 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.askai-hint { margin: 0; font-size: .82rem; color: #70757A; }
+
+/* Tin nhắn */
+.askai-msg { display: flex; flex-direction: column; min-width: 0; }
+
+.askai-user { align-items: flex-end; }
+
+.askai-user-bubble {
+  background: #F0F4F9;
+  color: #1F2937;
+  border-radius: 18px;
+  padding: 9px 14px;
+  font-size: .92rem;
+  line-height: 1.5;
+  max-width: 85%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.askai-assistant { align-items: stretch; gap: 6px; }
+.askai-failed .askai-answer { color: #B3261E; font-size: .86rem; }
+
+.askai-answer {
+  font-size: .92rem;
+  line-height: 1.6;
+  color: #1F2937;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.askai-p { margin: 0; overflow-wrap: anywhere; }
+.askai-h { margin: 2px 0 0; font-weight: 650; font-size: .96rem; }
+.askai-hr { border: 0; border-top: 1px solid #E5E7EB; margin: 4px 0; }
+
+/* Code pill nền xám nhạt */
+.askai-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .84em;
+  background: #F1F3F4;
+  color: #1F2937;
+  border-radius: 6px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
+
+/* Danh sách */
+.askai-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+/* Trích dẫn */
+.askai-quote {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 3px solid #D7DBE2;
+  color: #5F6368;
+  background: #F8FAFC;
+  border-radius: 0 8px 8px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Bảng */
+.askai-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  max-width: 100%;
+}
+
+.askai-table { border-collapse: collapse; width: 100%; font-size: .84rem; }
+
+.askai-table th,
+.askai-table td {
+  border-bottom: 1px solid #E5E7EB;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.askai-table th { background: #F8FAFC; font-weight: 650; }
+.askai-table tr:last-child td { border-bottom: 0; }
+
+/* Thanh action dưới câu trả lời: Like / Dislike / Tạo lại / Copy / More */
+.askai-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.askai-act {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  color: #5F6368;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.askai-act:hover:not(:disabled) { background: #F1F3F4; color: #1F2937; }
+.askai-act.on { color: #0B57D0; background: #E8F0FE; }
+.askai-act:disabled { opacity: .4; cursor: default; }
+.askai-act:focus-visible { outline: none; box-shadow: 0 0 0 2px #C2D7FF; }
+
+.askai-more-wrap { position: relative; display: inline-flex; }
+.askai-more-wrap.open { z-index: 31; }
+
+/* Disclaimer nhỏ căn giữa dưới mỗi câu trả lời */
+.askai-disclaimer {
+  margin: 0;
+  font-size: .72rem;
+  color: #70757A;
+  text-align: center;
+}
+
+/* Skeleton khi đang chờ phản hồi */
+.askai-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-width: 320px;
+  padding: 4px 0;
+}
+
+.askai-skeleton span {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #EEF1F4 25%, #E2E7ED 45%, #EEF1F4 65%);
+  background-size: 200% 100%;
+  animation: askai-shimmer 1.15s linear infinite;
+}
+
+.askai-skeleton span:nth-child(1) { width: 92%; }
+.askai-skeleton span:nth-child(2) { width: 100%; }
+.askai-skeleton span:nth-child(3) { width: 60%; }
+
+@keyframes askai-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* ---------- Lịch sử hội thoại ---------- */
+.askai-history { gap: 8px; }
+
+.askai-hist-title {
+  margin: 4px 0 0;
+  font-size: .78rem;
+  font-weight: 650;
+  color: #5F6368;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.askai-hist-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 4px 6px 4px 4px;
+  background: #FFFFFF;
+}
+
+.askai-hist-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.askai-hist-open:hover { background: #F1F3F4; }
+.askai-hist-t { font-size: .88rem; color: #1F2937; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.askai-hist-meta { font-size: .74rem; color: #70757A; }
+.askai-empty-note { margin: auto 0; text-align: center; color: #70757A; font-size: .86rem; }
+
+/* ---------- Composer pill cố định dưới đáy ---------- */
+.askai-composer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 14px 0;
+  padding: 6px 8px 6px 16px;
+  background: #F0F4F9;
+  border: 1px solid transparent;
+  border-radius: 999px;                      /* rounded-full */
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.askai-composer:focus-within { background: #F3F4F6; border-color: #D7DBE2; }
+
+.askai-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  resize: none;
+  color: #1F2937;
+  font: inherit;
+  font-size: .95rem;
+  line-height: 1.45;
+  min-height: 30px;
+  max-height: 120px;
+  padding: 4px 0;
+  overflow-y: auto;
+  field-sizing: content;                     /* tự cao theo nội dung (trình duyệt hỗ trợ) */
+}
+
+.askai-input::placeholder { color: #70757A; }
+
+/* Chống iOS Safari tự zoom khi focus ô nhập */
+@media (max-width: 767px) {
+  .askai-input { font-size: 16px; }
+}
+
+/* Nút gửi / voice: đổi trạng thái mượt khi có chữ (crossfade trong cùng ô 38px) */
+.askai-composer-acts {
+  position: relative;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+}
+
+.askai-mic,
+.askai-send {
+  position: absolute;
+  inset: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity .18s ease, transform .18s ease, background-color .18s ease, color .18s ease;
+}
+
+.askai-mic { background: transparent; color: #5F6368; }
+.askai-mic:hover:not(:disabled) { background: #E3E6EB; color: #1F2937; }
+.askai-mic:disabled { opacity: .45; cursor: default; }
+.askai-mic.hidden { opacity: 0; transform: scale(.5); pointer-events: none; }
+
+.askai-send {
+  background: #E3E6EB;
+  color: #9AA0A6;
+  opacity: 0;
+  transform: scale(.5);
+  pointer-events: none;
+}
+
+.askai-send.show { background: #0B57D0; color: #FFFFFF; opacity: 1; transform: none; pointer-events: auto; }
+.askai-send.show:hover { background: #0A4CB8; }
+.askai-send:focus-visible,
+.askai-mic:focus-visible { outline: none; box-shadow: 0 0 0 2px #C2D7FF; }
+
+/* Khoảng thở đáy panel + safe-area (tai thỏ / thanh hệ thống) */
+.askai-safe-pad {
+  flex: 0 0 auto;
+  height: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- Toast phản hồi nhỏ (copy…) ---------- */
+.askai-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  background: #1F2937;
+  color: #FFFFFF;
+  font-size: .82rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .28);
+  white-space: nowrap;
+  animation: askai-toast-in .18s ease;
+  pointer-events: none;
+}
+
+@keyframes askai-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askai-toast { animation: none; }
+}

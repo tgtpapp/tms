@@ -65,11 +65,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
+  // Super Admin là cổng độc lập; chuyển sang entry admin.html thay vì tiếp tục ở tenant app (/).
+  await page.goto('/admin.html');
+
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
   const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
   await expect(tenantTab).toBeVisible();
   await tenantTab.click();
+  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+
+  // Các màn quản trị cấp nền tảng phải truy cập được từ cổng độc lập.
+  await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
+  await expect(page.locator('.super-admin-content')).toContainText('superadmin.ui@gmail.com');
+  await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
@@ -100,6 +112,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
   await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
+  await page.goto('/');
 
   // 3. Chủ nhà xe đăng nhập bằng số điện thoại
   await login(page, '0901000001', 'chu123');
@@ -132,6 +146,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
       VALUES (v_tenant, v_secret, 'gemini-3.5-flash-lite', v_owner)
       ON CONFLICT (tenant_id) DO UPDATE
         SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
+
+      INSERT INTO public.tenant_gemini_model_policies (tenant_id, allowed_models)
+      VALUES (v_tenant, ARRAY['gemini-3.5-flash-lite'])
+      ON CONFLICT (tenant_id) DO UPDATE
+        SET allowed_models = EXCLUDED.allowed_models;
     END IF;
 
     -- The connection is created after migrations have completed in this E2E.
@@ -1269,10 +1288,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(assignmentCalls.filter((path) => path.endsWith('/assign_trip_multi'))).toHaveLength(1);
   const assignmentResult = await assignmentResponse.json().catch(() => null) as { saved?: boolean; warnings?: unknown } | null;
   expect(assignmentResponse.ok(), `RPC xếp xe lỗi: ${JSON.stringify(assignmentResult)}`).toBe(true);
-  expect(assignmentResult?.saved, `Lái xe chưa có GPLX phải tạo cảnh báo: ${JSON.stringify(assignmentResult)}`).toBe(false);
-  await expect(page.getByText('Cần lưu ý trước khi xếp:')).toBeVisible();
-  await page.getByLabel('Lý do vẫn xếp').fill('Đang bổ sung giấy tờ');
-  await page.getByRole('button', { name: 'Vẫn lưu' }).click();
+  // Quy tắc hiện hành (migration 20261219190000): xếp xe không kiểm tra GPLX/hồ sơ, lưu thẳng, không cảnh báo.
+  expect(assignmentResult?.saved, `Xếp xe phải lưu thẳng theo quy tắc mới: ${JSON.stringify(assignmentResult)}`).toBe(true);
   await expect(page.getByText('Đã xếp xe cho chuyến')).toBeVisible();
   await expect(page.locator('.trip-pop')).toHaveCount(0); // xếp thành công thì popup tự đóng
   const assignedTrip = page.locator('.rc-grid').getByRole('button', { name: /23:55 Hố Nai – Vũng Tàu$/ });

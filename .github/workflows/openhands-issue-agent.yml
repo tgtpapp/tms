@@ -38,7 +38,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: openhands-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
+  group: openhands-repair-${{ inputs.request_id || github.event.issue.number || inputs.issue_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -128,7 +128,7 @@ jobs:
           OPENROUTER_ONLY: ${{ github.event.comment.body == '/openrouter' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-repair-${{ inputs.request_id || format('issue-{0}', github.event.issue.number || inputs.issue_number) }}
         run: |
           set -euo pipefail
           python .github/scripts/test_arena_openhands_agent.py
@@ -147,7 +147,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           REQUEST_ID: ${{ inputs.request_id }}
           REQUEST_TEXT: ${{ inputs.request_text }}
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-repair-${{ inputs.request_id || format('issue-{0}', github.event.issue.number || inputs.issue_number) }}
         run: |
           set -euo pipefail
           gh auth setup-git
@@ -159,6 +159,25 @@ jobs:
             title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
             body="Automated TMS AI coding run. Issue: #$ISSUE_NUMBER. Arena explicit coding-model rotation; OpenRouter fallback. No auto-merge or deploy."
           fi
-          gh pr create --draft --base main --head "$AGENT_BRANCH" \
-            --title "OpenHands Agent: ${title:0:160}" \
-            --body "$body"
+          body="$body
+
+          <!-- tms-repair-id:${AGENT_BRANCH} -->"
+          existing="$(gh pr list --state all --head "$AGENT_BRANCH" --json number,state,isDraft,url --jq '.[0] // empty')"
+          if [[ -n "$existing" ]]; then
+            state="$(printf '%s' "$existing" | jq -r '.state')"
+            number="$(printf '%s' "$existing" | jq -r '.number')"
+            if [[ "$state" == "MERGED" ]]; then
+              echo "Hồ sơ sửa chữa đã được merge tại PR #$number; không tạo PR mới."
+              exit 0
+            fi
+            if [[ "$state" != "OPEN" ]]; then
+              echo "::error::PR #$number của hồ sơ này đã đóng nhưng chưa merge. Dừng; không tạo PR thay thế."
+              exit 1
+            fi
+            gh pr edit "$number" --title "OpenHands Agent: ${title:0:160}" --body "$body"
+            echo "Đã cập nhật PR hiện có #$number; không tạo PR trùng."
+          else
+            gh pr create --draft --base main --head "$AGENT_BRANCH" \
+              --title "OpenHands Agent: ${title:0:160}" \
+              --body "$body"
+          fi

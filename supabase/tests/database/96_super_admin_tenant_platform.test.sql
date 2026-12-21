@@ -31,17 +31,17 @@ select ok((select gemini_connected from public.platform_tenants_admin_list() whe
 select lives_ok($$ select public.platform_migration_create_job('tenants','server-cu','server-moi') $$,
   'Tạo job migration bằng RPC có kiểm tra quyền');
 select is((select count(*)::int from public.platform_migration_get_steps(
-  (select id from app.migration_jobs order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
 select lives_ok($$ select public.platform_migration_add_tenant(
-  (select id from app.migration_jobs order by created_at desc limit 1),'tenant-trial-test') $$,
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,
   'Thêm tenant theo mã nhà xe vào phạm vi migration');
 select is((select count(*)::int from public.platform_migration_get_tenants(
-  (select id from app.migration_jobs order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
 select lives_ok($$ select public.platform_migration_update_step(
-  (select id from app.migration_jobs order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
   'Cập nhật trạng thái bước migration');
 select is((select status from public.platform_migration_get_steps(
-  (select id from app.migration_jobs order by created_at desc limit 1)) where step_number=2),'ok',
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1)) where step_number=2),'ok',
   'Trạng thái bước được lưu đúng');
 
 select lives_ok($$ select public.platform_tenant_subscription_set(
@@ -71,7 +71,7 @@ select throws_ok($ select * from public.platform_health_stats() $,'42501',null,
 reset role;
 
 select lives_ok($ select public.platform_infrastructure_provider_create(
-  (select id from app.infrastructure_categories where code='backend'),
+  (select id from public.platform_infrastructure_list() where category_code='backend' limit 1),
   'test-provider','Test Provider','supabase','https://example.com','{"region":"ap-southeast-1"}'::jsonb,
   'Test API','api') $,'Tạo provider đồng thời tạo component giám sát');
 select is((select count(*)::int from public.platform_infrastructure_list() where provider_name='Test Provider'),1,

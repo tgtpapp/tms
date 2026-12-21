@@ -82,8 +82,17 @@ export async function listTenants(): Promise<TenantRow[]> {
 }
 
 /** Thay đổi trạng thái nhà xe (active / suspended / pending). Chỉ Super Admin. */
-export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended' | 'pending'): Promise<void> {
-  await rpc<void>('set_tenant_status', { p_tenant_id: tenantId, p_status: status });
+export async function setTenantStatus(
+  tenantId: string,
+  status: 'active' | 'suspended' | 'pending',
+  reason: string,
+): Promise<void> {
+  if (!reason.trim()) throw new Error('Bắt buộc nhập lý do thay đổi trạng thái nhà xe');
+  await rpc<void>('set_tenant_status', {
+    p_tenant_id: tenantId,
+    p_status: status,
+    p_reason: reason.trim(),
+  });
 }
 
 /** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */

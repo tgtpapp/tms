@@ -524,6 +524,13 @@ jobs:
           d = json.load(open('/tmp/cloudflare-admin.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          # Deploy vào đúng nhánh Production đang cấu hình trên Cloudflare, không hard-code main.
+          production_branch = (d['result'].get('production_branch') or '').strip()
+          if not production_branch:
+              raise SystemExit('Cloudflare tmsadmin chưa cấu hình Production branch; dừng deploy để tránh tạo Preview.')
+          with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
+              branch_out.write(f'CF_PAGES_PRODUCTION_BRANCH={production_branch}\\n')
+          print('Cloudflare tmsadmin Production branch:', production_branch)
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not (envs.get(key) or {}).get('value')]
@@ -554,7 +561,7 @@ jobs:
       - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
-        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
 
   web:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.

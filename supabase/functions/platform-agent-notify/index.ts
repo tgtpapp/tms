@@ -5,7 +5,6 @@ import webpush from "npm:web-push@3.6.7";
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const WEBHOOK_SECRET = Deno.env.get("PLATFORM_AGENT_WEBHOOK_SECRET") ?? "";
 const CORS = {
   "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -38,23 +37,36 @@ Deno.serve(async (req) => {
     const db = service();
 
     if (body.action === "notify") {
-      if (!WEBHOOK_SECRET || req.headers.get("x-platform-agent-secret") !== WEBHOOK_SECRET) {
-        return json(403, { error: "Webhook không hợp lệ." });
-      }
       const runId = Number(body.run_id);
-      if (!Number.isSafeInteger(runId) || runId <= 0) return json(400, { error: "Run ID không hợp lệ." });
-      const conclusion = typeof body.conclusion === "string" ? body.conclusion : "unknown";
-      const requestId = typeof body.request_id === "string" && /^[0-9a-f-]{36}$/i.test(body.request_id) ? body.request_id : null;
+      const githubToken = req.headers.get("x-github-token") ?? "";
+      if (!Number.isSafeInteger(runId) || runId <= 0 || !githubToken.startsWith("ghs_")) {
+        return json(401, { error: "Thiếu GitHub Actions token hợp lệ." });
+      }
+      // Xác minh run trực tiếp với GitHub; token ngắn hạn do workflow cấp, không cần lưu shared secret.
+      const gh = await fetch(`https://api.github.com/repos/tgtpapp/tms/actions/runs/${runId}`, {
+        headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "TMS-Platform-Agent-Alerts" },
+      });
+      if (!gh.ok) return json(403, { error: "GitHub không xác minh được workflow run." });
+      const run = await gh.json() as Record<string, unknown>;
+      if (run.path !== ".github/workflows/openhands-issue-agent.yml" ||
+          (run.repository as { full_name?: string } | undefined)?.full_name !== "tgtpapp/tms") {
+        return json(403, { error: "Workflow run không thuộc TMS AI Coding Agent." });
+      }
+      const conclusion = typeof run.conclusion === "string" ? run.conclusion : "unknown";
+      const titleText = typeof run.display_title === "string" ? run.display_title : "Nhiệm vụ AI Coding Agent";
+      const match = titleText.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
+      const requestId = match?.[0] ?? null;
       const failed = conclusion !== "success";
       const title = failed ? "AI Coding Agent đã dừng do lỗi" : "AI Coding Agent đã hoàn thành";
       const reason = conclusion === "failure" ? "Workflow thất bại" :
         conclusion === "cancelled" ? "Workflow đã bị hủy" :
         conclusion === "timed_out" ? "Workflow hết thời gian" :
         conclusion === "success" ? "Đã hoàn thành các bước chạy" : `Kết quả: ${conclusion}`;
-      const detail = typeof body.task === "string" ? body.task.slice(0, 180) : "Nhiệm vụ coding agent";
-      const url = typeof body.run_url === "string" && body.run_url.startsWith("https://github.com/") ? body.run_url : "https://github.com/tgtpapp/tms/actions";
+      const url = typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/") ? run.html_url : "https://github.com/tgtpapp/tms/actions";
       const { data: inserted, error: insertError } = await db.from("platform_agent_alerts").insert({
-        github_run_id: runId, request_id: requestId, title, body: `${reason}. ${detail}`, conclusion, run_url: url,
+        github_run_id: runId, request_id: requestId, title, body: `${reason}. ${titleText.slice(0, 180)}`,
+        conclusion, run_url: url,
       }).select("id").maybeSingle();
       if (insertError) throw insertError;
       if (!inserted) return json(200, { ok: true, duplicate: true });
@@ -66,12 +78,12 @@ Deno.serve(async (req) => {
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            JSON.stringify({ title, body: `${reason}. ${detail}`, tag: `platform-agent-${runId}`, url }),
+            JSON.stringify({ title, body: `${reason}. ${titleText.slice(0, 180)}`, tag: `platform-agent-${runId}`, url }),
             { TTL: 6 * 3600, urgency: failed ? "high" : "normal", timeout: 15000 },
           );
           sent++;
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode;
+        } catch (err) {
+          const code = (err as { statusCode?: number }).statusCode;
           if (code === 404 || code === 410) {
             await db.from("platform_agent_push_subscriptions").delete().eq("id", sub.id);
             removed++;

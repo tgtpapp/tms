@@ -169,6 +169,6 @@ begin
     jsonb_build_object('status', p_status, 'note', nullif(trim(p_note), ''))
   );
 end;
-$;
+$$;
 revoke execute on function public.platform_code_request_set_status(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.platform_code_request_set_status(uuid, text, text) to authenticated;

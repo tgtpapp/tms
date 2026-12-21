@@ -342,7 +342,7 @@ export function SuperAdminTenants() {
             </label>
             <label>
               Gói dịch vụ
-              <select value={form.plan} onChange={setField('plan')}>
+              <select value={form.plan} onChange={(e) => setForm((v) => ({ ...v, plan: e.target.value as typeof v.plan }))}>
                 <option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option>
               </select>
             </label>

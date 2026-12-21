@@ -553,10 +553,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
-  // e) AI Studio: tab xuất hiện; nhà xe chưa kết nối khóa Gemini riêng → lịch sử trống, không có ảnh giả.
-  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
-  await expect(page.getByText('Chưa có lần tạo nào.')).toBeVisible();
+  // e) AI Studio thuộc Trung tâm AI, không còn nằm trong mục Giới thiệu nhà xe.
+  await expect(page.getByRole('tab', { name: 'AI Studio', exact: true })).toHaveCount(0);
   await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');

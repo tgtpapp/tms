@@ -29,8 +29,8 @@ async function mo(page: Page, name: string) {
   const isMobile = await page.evaluate(() => window.innerWidth < 720);
   if (isMobile) {
     await moMenu(page);
-    const groups = page.locator('section.adm-grp:not([aria-label="Thường dùng"])');
-    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+    const groups = page.locator('section.adm-grp');
+    // Tìm trong mọi nhóm, kể cả "Thường dùng": mục có thể được ghim theo lịch sử sử dụng. So khớp chính xác nhãn.
     const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
     await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();

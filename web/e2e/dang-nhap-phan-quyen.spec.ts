@@ -115,12 +115,6 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
   await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
-  await page.goto('/');
-
-  // 3. Chủ nhà xe đăng nhập bằng số điện thoại
-  await login(page, '0901000001', 'chu123');
 
   // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
   // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
@@ -205,6 +199,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   $verify$;
   commit;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimSql], { stdio: 'pipe' });
+
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
+  await page.goto('/');
+
+  // 3. Đăng nhập sau khi fixture đã xác minh OTP và claim quyền Chủ nhà xe.
+  await login(page, '0901000001', 'chu123');
+
 
   // Premium is explicitly enabled only for this test, then restored to Classic below.
   await page.evaluate(() => {

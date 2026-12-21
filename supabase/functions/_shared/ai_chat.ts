@@ -52,6 +52,10 @@ export interface ChatEnv {
   tenantKeyOnly?: boolean;
   /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
   allowedGeminiModels?: readonly string[];
+  /** OpenRouter chỉ được thêm như fallback khi Super Admin bật cho tenant. */
+  openRouterApiKey?: string | null;
+  openRouterModel?: string | null;
+  openRouterEnabled?: boolean;
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -151,6 +155,16 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
   }
   for (const p of fromJson) {
     if (p.type === 'gemini') out.push(p);
+  }
+  const openRouterKey = String(env.openRouterApiKey ?? '').trim();
+  if (env.openRouterEnabled === true && openRouterKey) {
+    out.push({
+      type: 'openai',
+      name: 'openrouter',
+      model: String(env.openRouterModel ?? '').trim() || 'openrouter/free',
+      base_url: 'https://openrouter.ai/api/v1',
+      keys: [openRouterKey],
+    });
   }
   return dedupeProviders(out);
 }
@@ -324,36 +338,66 @@ async function callProvider(
   const model = p.type === 'gemini' && p.model === 'auto' ? 'gemini-flash-latest' : p.model;
   try {
     const base = (p.base_url ?? GEMINI_URL).replace(/\/$/, '');
-    const contents = [
-      ...history.map((t) => ({
-        role: t.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: t.text }],
-      })),
-      { role: 'user', parts: [{ text: message }] },
-    ];
-    const res = await fetchFn(
-      `${base}/models/${encodeURIComponent(model)}:generateContent`,
-      {
+    let res: Response;
+    if (p.type === 'gemini') {
+      const contents = [
+        ...history.map((t) => ({
+          role: t.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: t.text }],
+        })),
+        { role: 'user', parts: [{ text: message }] },
+      ];
+      res = await fetchFn(
+        `${base}/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents,
+            generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+          }),
+        },
+      );
+    } else {
+      const messages = [
+        { role: 'system', content: system },
+        ...history.map((turn) => ({
+          role: turn.role,
+          content: turn.text,
+        })),
+        { role: 'user', content: message },
+      ];
+      res = await fetchFn(`${base}/chat/completions`, {
         method: 'POST',
         signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+          'HTTP-Referer': 'https://thinhphat.pages.dev',
+          'X-Title': 'TMS AI',
+        },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+          model,
+          messages,
+          temperature: 0.4,
+          max_tokens: 1600,
         }),
-      },
-    );
+      });
+    }
     const body = await res.text();
     if (!res.ok) {
       if (res.status === 404 && p.type === 'gemini') markDeadModel(model);
       throw new Error(statusReason(res.status, body));
     }
     const j = JSON.parse(body);
-    const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
-      .filter((x: { thought?: boolean }) => !x.thought)
-      .map((x: { text?: string }) => x.text ?? '')
-      .join('');
+    const text: string = p.type === 'gemini'
+      ? (j?.candidates?.[0]?.content?.parts ?? [])
+        .filter((x: { thought?: boolean }) => !x.thought)
+        .map((x: { text?: string }) => x.text ?? '')
+        .join('')
+      : String(j?.choices?.[0]?.message?.content ?? '');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
     return reply;
@@ -406,7 +450,8 @@ export async function runAiChat(
   const attemptedModels: string[] = [];
   const t0 = Date.now();
 
-  for (const p0 of providers) {
+  for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
+    const p0 = providers[providerIndex]!;
     // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
     const candidates = p0.type === 'gemini'
       ? (env.tenantKeyOnly && env.allowModelFallback === true
@@ -442,7 +487,7 @@ export async function runAiChat(
         try {
           const remainingMs = 55_000 - (Date.now() - t0);
           if (remainingMs < 50) break;
-          if (candidateIndex > 0) fallbackAttempts++;
+          if (providerIndex > 0 || candidateIndex > 0) fallbackAttempts++;
           attemptedModels.push(
             p.model === 'auto' ? 'gemini-flash-latest' : p.model,
           );
@@ -489,9 +534,15 @@ export async function runAiChat(
           const nonRetryableTenantStatus = upstreamStatus !== null &&
             !retryableTenantStatuses.has(upstreamStatus);
           if (
-            env.tenantKeyOnly && env.allowModelFallback === true &&
+            p0.type === 'gemini' && env.tenantKeyOnly &&
+            env.allowModelFallback === true &&
             upstreamStatus !== null && nonRetryableTenantStatus
           ) {
+            if (providerIndex < providers.length - 1) {
+              // Không thử model Gemini khác với lỗi 4xx, nhưng vẫn cho phép
+              // OpenRouter làm provider dự phòng nếu tenant đã được bật.
+              break candidateLoop;
+            }
             const status = upstreamStatus;
             throw new AiProviderExecutionError(
               status,
@@ -554,7 +605,7 @@ export async function runAiChat(
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
     502,
-    `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
+    `AI chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
     {
       provider: 'gemini',
       configuredModel: providers[0]?.model ?? 'unknown',

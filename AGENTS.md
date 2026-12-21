@@ -4,8 +4,8 @@
 
 Before inspecting, planning, editing, testing, reviewing, committing, or deploying any code in this repository:
 
-1. Read the complete root-level `CLAUDE.md`. It is the canonical source of project rules and approved business decisions.
-2. Read the relevant module entry in `MODULE-REGISTRY.md` (if present) and any linked module-specific instructions.
+1. Read the complete root-level `CLAUDE.md`. It is the canonical source of project rules and approved business decisions. Read `CLAUDE.md` once at the start of a session and apply it throughout; re-read only if the file changes or when switching to a different module.
+2. Read the relevant module entry in `docs/MODULE-REGISTRY.md` (if present) and any linked module-specific instructions.
 3. Treat these instructions as mandatory. Do not override, weaken, or silently reinterpret `CLAUDE.md`.
 4. If instructions conflict, stop and report the exact conflict. Do not guess.
 
@@ -13,7 +13,7 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 
 - Follow the repository's architecture, security, tenant-isolation, authorization, data-integrity, UI, and business rules in `CLAUDE.md`.
 - Never expose secrets, tenant credentials, personal data, or production data in code, prompts, logs, commits, or test fixtures.
-- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment infrastructure/configuration without explicit owner approval. This restriction does not require separate approval for ordinary application code commits and Production deployments already authorized by `CLAUDE.md` section 10; do not reinterpret it as a PR, Preview, or manual-approval gate.
+- Do not change production data, secrets, billing, permissions, authentication, destructive migrations, or deployment infrastructure/configuration without explicit owner approval. If a task genuinely requires changes to RLS, authentication, permissions, or destructive migrations, draft the migration/proposal file only and stop for explicit owner approval before applying it to the database. This restriction does not require separate approval for ordinary application code commits and Production deployments already authorized by `CLAUDE.md` section 10; do not reinterpret it as a PR, Preview, or manual-approval gate.
 - For ordinary approved fixes, use the owner's requested direct-to-`main` iterative workflow when repository permissions permit it. Do not create a pull request merely by habit.
 - If direct push is blocked, do not bypass branch protections or weaken security controls. Report the blocker and use the approved route.
 - Do not claim a change is tested, deployed, or verified without evidence. Report the exact commit, checks performed, and deployment status.

@@ -76,6 +76,16 @@ check(validPlatformLogin.status === 200
   && typeof validPlatformLogin.data?.session?.refresh_token === 'string',
   'Cổng Super Admin cấp phiên hợp lệ qua gateway sau khi xác thực quyền');
 
+let resetWindowPass = true;
+for (let i = 0; i < 4; i++) {
+  const attempt = await callPlatformAuth(superEmail, 'Wrong@123');
+  if (attempt.status !== 401) resetWindowPass = false;
+}
+const successfulReset = await callPlatformAuth(superEmail, 'Super@123');
+const failureAfterReset = await callPlatformAuth(superEmail, 'Wrong@123');
+check(resetWindowPass && successfulReset.status === 200 && failureAfterReset.status === 401,
+  'Đăng nhập thành công reset chuỗi lỗi của gateway');
+
 const lockoutEmail = 'lockout.platform.e2e@gmail.com';
 const { data: lockoutUser, error: lockoutCreateError } = await admin.auth.admin.createUser({
   email: lockoutEmail, password: 'Lockout@123', email_confirm: true,

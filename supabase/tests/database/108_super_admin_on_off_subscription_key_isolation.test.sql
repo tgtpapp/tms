@@ -560,6 +560,14 @@ select ok(
   ),
   'Xóa Vault secret đang được tham chiếu bị chặn để tránh vòng cascade với trigger'
 );
+insert into public.platform_admins (user_id)
+values ('00000000-0000-0000-0000-000000000005')
+on conflict (user_id) do nothing;
+select throws_ok(
+  $ select public.platform_lock_admin('00000000-0000-0000-0000-000000000005', '   ') $,
+  '22023', null,
+  'Không thể thu hồi quyền Super Admin nếu thiếu lý do kiểm toán'
+);
 select ok(
   to_regprocedure('public.set_tenant_status(uuid,text)') is null,
   'RPC set_tenant_status 2 tham số cũ đã bị loại bỏ để không bỏ qua lý do/audit'

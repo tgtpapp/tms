@@ -3557,8 +3557,17 @@ html .modal-back > .modal.modal.xwide { width: min(1500px, calc(100vw - 16px)); 
      căn phải trên Desktop/Tablet, trên Mobile chia đều 2 cột (flex: 1) vùng bấm ≥ 40px.
    Không đụng logic/callback/nội dung thông báo. Hộp luôn căn giữa viewport (section 14: fixed
    top/left 50% + translate) và nằm trên modal mở phía trước (chi tiết chuyến xe…) nhờ modal-back
-   z-index tăng dần theo lib/layers.ts (nextLayer) — lớp nền trong suốt, không vỡ layout nền. ===== */
-html .modal-back > .modal.modal.tms-confirm-modal {
+   z-index tăng dần theo lib/layers.ts (nextLayer) — lớp nền trong suốt, không vỡ layout nền.
+   Chống đè: selector dùng tiền tố `html body` (specificity (0,4,2)) để LUÔN thắng khối
+   "Premium modal layout verification" `html[data-experience='premium'] .modal-back > .modal.modal`
+   ((0,4,1) nhưng đứng sau trong file) vốn ép height min(88dvh,…) + mép trên clamp 12–48px cho mọi
+   modal ở chế độ Premium — nếu thua, hộp xác nhận bị kéo dài full chiều cao dù nội dung vài dòng.
+   Đồng thời khai báo đủ position/top/left/transform căn giữa để khối Premium không lấn vị trí. ===== */
+html body .modal-back > .modal.modal.tms-confirm-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: fit-content;
   min-width: min(320px, calc(100vw - 32px));   /* chặn sàn theo màn hình: không tràn trên máy nhỏ */
   max-width: min(480px, calc(100vw - 32px));
@@ -3571,7 +3580,7 @@ html .modal-back > .modal.modal.tms-confirm-modal {
 }
 /* Mobile: full-bề-ngang trừ lề 16px mỗi bên (đúng yêu cầu), trần 400px */
 @media (max-width: 767px) {
-  html .modal-back > .modal.modal.tms-confirm-modal {
+  html body .modal-back > .modal.modal.tms-confirm-modal {
     width: calc(100vw - 32px);
     min-width: 0;
     max-width: 400px;

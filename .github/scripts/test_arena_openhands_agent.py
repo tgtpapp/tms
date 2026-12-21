@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+import time
 from unittest.mock import patch
 from pathlib import Path
 
@@ -27,6 +28,23 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
         ])
         self.assertNotIn("arena-auto", chain)
         self.assertFalse(any("gemini" in model.lower() for model in chain))
+
+    def test_model_attempts_are_written_to_actions_summary_without_credentials(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            MODULE.MODEL_ATTEMPTS.clear()
+            MODULE.record_model_attempt("Arena", "model-a", "Thất bại", 2.4, "TimeoutError")
+            MODULE.record_model_attempt("OpenRouter", MODULE.OPENROUTER_MODEL,
+                                         "Thành công (fallback)", 3.1)
+            MODULE.RUN_OUTCOME = "Hoàn tất · 2 file thay đổi"
+            MODULE.write_github_step_summary(summary)
+            content = summary.read_text(encoding="utf-8")
+            self.assertIn("model-a", content)
+            self.assertIn("TimeoutError", content)
+            self.assertIn("Thành công (fallback)", content)
+            self.assertIn("Hoàn tất", content)
+            self.assertNotIn("API_KEY", content)
 
     def test_openrouter_fallback_is_free_router_only(self):
         self.assertEqual(MODULE.OPENROUTER_MODEL, "openrouter/free")

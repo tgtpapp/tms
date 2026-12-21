@@ -46,8 +46,14 @@ const { data: initBefore } = await anon.rpc('platform_initialized');
 check(initBefore === false, 'Hệ thống mới: chưa có Super Admin');
 
 const superEmail = 'superadmin.e2e@gmail.com';
-const { error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
-check(!suErr, 'Tạo tài khoản Super Admin', suErr);
+const { data: superUser, error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
+check(!suErr && !!superUser.user, 'Tạo tài khoản Super Admin', suErr);
+if (superUser.user) {
+  // CI mô phỏng thao tác cấp phép một lần của người vận hành qua service_role.
+  const { error: allowlistError } = await admin.from('platform_bootstrap_allowlist')
+    .insert({ user_id: superUser.user.id });
+  check(!allowlistError, 'Cấp quyền khởi tạo Super Admin qua allowlist vận hành', allowlistError);
+}
 const sup = await signIn(superEmail, 'Super@123');
 const { error: bootErr } = await sup.client.rpc('bootstrap_platform_admin');
 check(!bootErr, 'Super Admin khởi tạo hệ thống', bootErr);

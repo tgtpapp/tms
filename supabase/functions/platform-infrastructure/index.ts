@@ -94,6 +94,7 @@ async function handle(req: Request): Promise<Response> {
           display_name: displayName.trim(),
           adapter_type: adapterType.trim(),
           endpoint: endpoint ?? null,
+          config: config ?? {},
           is_active: true,
         })
         .select('id')

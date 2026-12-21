@@ -24,10 +24,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
 create temp table code_req as
   select public.support_code_request_open('Thu nhỏ popup Điều hành', '{"screen":"Điều hành","errors":["ResizeObserver loop"]}') id;
+reset role;
 select is((select count(*)::int from public.platform_code_requests), 1, 'Yêu cầu được chuyển vào hàng đợi nền tảng');
 select is((select status from public.platform_code_requests limit 1), 'pending', 'Yêu cầu mặc định chờ duyệt');
 select is((select context ->> 'screen' from public.platform_code_requests limit 1), 'Điều hành', 'Chỉ lưu ngữ cảnh kỹ thuật đã lọc');
 
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';
 select ok(not app.has_permission('support.code_request'), 'Nhân viên không được mặc định có quyền');
 select throws_ok($$ select public.support_code_request_open('Tự ý sửa code', '{}') $$, '42501', null, 'Nhân viên không thể gửi yêu cầu sửa code');
@@ -39,8 +41,10 @@ select throws_ok($$ select public.support_code_request_open('Tự ý sửa code'
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select is((select count(*)::int from public.platform_code_requests_list()), 1, 'Chỉ Super Admin đọc được hàng đợi');
 select lives_ok(format('select public.platform_code_request_set_status(%L, %L, %L)', (select id from code_req), 'approved', 'Đã duyệt kiểm thử'), 'Super Admin duyệt được yêu cầu');
+reset role;
 select is((select status from public.platform_code_requests limit 1), 'approved', 'Trạng thái duyệt được lưu');
 
+set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok($$ select * from public.platform_code_requests_list() $$, '42501', null, 'Chủ nhà xe không đọc được hàng đợi nền tảng');
 

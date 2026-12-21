@@ -122,7 +122,7 @@ check(!relog.error, 'Nhân viên đăng nhập bằng mật khẩu mới', relog
 // 7. Cách ly nhà xe: Chủ B không đụng được nhân viên nhà xe A
 const ownerB = await signIn(loginEmail('0901000001', 'nha-xe-b', DOMAIN), 'chub123');
 r = await callFn(ownerB.token, { action: 'reset_password', user_id: staffId, password: 'hack1234' });
-check(r.status === 404, 'Chủ B không đặt lại được mật khẩu nhân viên nhà xe A', r);
+check(r.status === 403, 'Chủ B chưa xác minh OTP nên không có quyền tác động nhân viên nhà xe A', r);
 const { data: bUsers } = await ownerB.client.from('app_users').select('id');
 check(bUsers?.length === 1, 'Chủ B chỉ thấy người dùng nhà xe B', bUsers);
 

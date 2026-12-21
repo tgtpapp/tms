@@ -169,9 +169,9 @@ function SuperAdminCodeAgent() {
       <div className="card" style={{ background: 'var(--surface-2, var(--surface))', marginBottom: 14 }}>
         <b>Kết nối tác nhân lập trình</b>
         <p className="small">
-          Arena là cổng model chính. Ba cổng dự phòng đang để trống. API Arena hiện cung cấp suy luận model;
-          để tự đọc/sửa repository và chạy kiểm thử còn cần coding runtime riêng cùng quyền GitHub giới hạn.
-          Chưa bật tự sửa code khi các kết nối này chưa được xác minh.
+          Khi duyệt, hệ thống gửi lệnh tới GitHub Actions. OpenHands làm việc trên nhánh riêng,
+          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy. GitHub Actions cần có secret
+          OPENROUTER_API_KEY để chạy mô hình lập trình.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}

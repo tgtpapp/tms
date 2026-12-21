@@ -32,7 +32,8 @@ async function handle(req: Request): Promise<Response> {
   });
 
   try {
-    const { data: context, error: contextError } = await userClient.rpc('my_account_context').single();
+    const { data, error: contextError } = await userClient.rpc('my_account_context').single();
+    const context = data as { user_id: string | null; is_platform_admin: boolean } | null;
     if (contextError || !context?.user_id) return json(401, { error: 'Phiên đăng nhập không hợp lệ' });
     if (!context.is_platform_admin) return json(403, { error: 'Chỉ Super Admin' });
 

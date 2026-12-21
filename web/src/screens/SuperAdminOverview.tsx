@@ -28,9 +28,14 @@ export function SuperAdminOverview() {
   const load = useCallback(async () => {
     setBusy(true);
     try {
-      const [t, h] = await Promise.all([listTenants(), fetchPlatformHealth()]);
-      setTenants(t);
-      setHealth(h);
+      const [tenantResult, healthResult] = await Promise.allSettled([listTenants(), fetchPlatformHealth()]);
+      if (tenantResult.status === 'fulfilled') setTenants(tenantResult.value);
+      else toast('error', 'Không tải được danh sách nhà xe: ' + (tenantResult.reason instanceof Error ? tenantResult.reason.message : String(tenantResult.reason)));
+      if (healthResult.status === 'fulfilled') setHealth(healthResult.value);
+      else {
+        setHealth(null);
+        toast('error', 'Không lấy được sức khỏe hệ thống: ' + (healthResult.reason instanceof Error ? healthResult.reason.message : String(healthResult.reason)));
+      }
     } catch (e) {
       toast('error', 'Không tải được tổng quan nền tảng: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
@@ -49,7 +54,7 @@ export function SuperAdminOverview() {
   const withoutOwner = tenants.filter((t) => !t.has_owner).length;
 
   const statusLabel = (h: PlatformHealth['backend']) =>
-    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Giảm suát' : 'Ngừng hoạt động';
+    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Suy giảm' : 'Ngừng hoạt động';
 
   return (
     <section className="card">

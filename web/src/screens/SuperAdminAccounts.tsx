@@ -67,7 +67,7 @@ export function SuperAdminAccounts() {
       return;
     }
     if (normalized === currentPhone) {
-      toast('info', 'Số điện thoại này đã liên kết với tài khoản.');
+      toast('ok', 'Số điện thoại này đã liên kết với tài khoản.');
       return;
     }
     setPhoneBusy(true);

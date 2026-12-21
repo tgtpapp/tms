@@ -200,13 +200,13 @@ export function SuperAdminMigration() {
           <h3>{STEPS[2].title}</h3>
           <p className="muted small">{STEPS[2].hint}</p>
           <div className="migration-checks">
-            MIGRATION_CHECKS.map((check) => (
+            {MIGRATION_CHECKS.map((check) => (
               <div key={check} className="migration-check">
                 <input type="checkbox" id={'check-' + check} checked={checks[check] === true}
                   onChange={(e) => setChecks((current) => ({ ...current, [check]: e.target.checked }))} />
                 <label htmlFor={'check-' + check}>{check}</label>
               </div>
-            ))
+            ))}
           </div>
           <div className="migration-actions" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setCurrentStep(1)}>Trở lại</button>

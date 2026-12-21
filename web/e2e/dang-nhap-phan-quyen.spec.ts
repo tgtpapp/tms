@@ -134,6 +134,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
     END IF;
 
+    -- The connection is created after migrations have completed in this E2E.
+    -- Model approval is a separate Super Admin policy and must be seeded explicitly.
+    INSERT INTO public.tenant_gemini_model_policies (tenant_id, allowed_models, updated_by)
+    VALUES (v_tenant, ARRAY['gemini-3.5-flash-lite'], v_owner)
+    ON CONFLICT (tenant_id) DO UPDATE
+      SET allowed_models = EXCLUDED.allowed_models, updated_by = EXCLUDED.updated_by, updated_at = now();
+
     INSERT INTO public.ai_agents
       (tenant_id, code, name, role, description, status, scope, capabilities, template_code, created_by)
     VALUES

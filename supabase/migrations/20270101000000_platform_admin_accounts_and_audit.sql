@@ -53,13 +53,19 @@ begin
          al.entity_id, al.detail, al.created_at
   from public.audit_logs al
   left join auth.users au on au.id = al.actor_id
+  -- Chỉ đọc audit cấp nền tảng; tuyệt đối không trả nhật ký nghiệp vụ của tenant.
+  where al.tenant_id is null
   order by al.created_at desc, al.id desc
-  limit p_limit offset p_offset;
+  limit least(greatest(coalesce(p_limit, 50), 1), 200)
+  offset greatest(coalesce(p_offset, 0), 0);
 end;
 $$;
 
 revoke execute on function public.platform_audit_logs_list(integer, integer) from public, anon, authenticated;
 grant execute on function public.platform_audit_logs_list(integer, integer) to authenticated;
+
+-- Thay thế RPC cũ 2 tham số để không còn đường đổi trạng thái thiếu lý do/thiếu audit.
+drop function if exists public.set_tenant_status(uuid, text);
 
 -- Cập nhật set_tenant_status: thêm lý do + ghi nhật ký kiểm toán cấp nền tảng
 create or replace function public.set_tenant_status(
@@ -77,6 +83,9 @@ begin
   if p_status not in ('active', 'suspended', 'pending') then
     raise exception 'Trạng thái không hợp lệ' using errcode = '22023';
   end if;
+  if nullif(trim(p_reason), '') is null then
+    raise exception 'Bắt buộc nhập lý do thay đổi trạng thái' using errcode = '22023';
+  end if;
 
   if not exists (select 1 from public.tenants where id = p_tenant_id) then
     raise exception 'Không tìm thấy nhà xe' using errcode = 'P0002';
@@ -87,12 +96,13 @@ begin
   -- Ghi nhật ký kiểm toán (tenant_id = nhà xe bị tác động; actor = Super Admin)
   insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
   values (
-    p_tenant_id,
+    null,
     auth.uid(),
     'update',
     'tenants',
     p_tenant_id::text,
     jsonb_build_object(
+      'tenant_id', p_tenant_id,
       'status', p_status,
       'reason', p_reason
     )

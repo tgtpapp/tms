@@ -146,6 +146,9 @@ def main() -> int:
     repo_root = Path.cwd().resolve()
     arena_key = os.environ.pop("ARENA_API_KEY", "").strip()
     openrouter_key = os.environ.pop("OPENROUTER_API_KEY", "").strip()
+    arena_only = os.environ.get("ARENA_ONLY", "").strip().lower() in {"1", "true", "yes"}
+    if arena_only and not arena_key:
+        raise RuntimeError("ARENA_ONLY đang bật nhưng GitHub Secret ARENA_API_KEY không được truyền vào workflow.")
     if not arena_key and not openrouter_key:
         raise RuntimeError("Thiếu ARENA_API_KEY và OPENROUTER_API_KEY trong GitHub Actions Secrets.")
 
@@ -163,11 +166,18 @@ def main() -> int:
 
     if arena_key:
         try:
-            arena_chain = select_arena_model_chain(get_arena_models(arena_key))
+            discovered_models = get_arena_models(arena_key)
+            print(f"Arena API authentication: HTTP 200; discovered {len(discovered_models)} model(s).")
+            arena_chain = select_arena_model_chain(discovered_models)
+            print("Arena allowed models available: " + (", ".join(arena_chain) if arena_chain else "(none)"))
         except Exception as discovery_error:
-            print(f"Không lấy được danh sách model Arena ({type(discovery_error).__name__}); bỏ qua Arena để dùng nhà cung cấp dự phòng.")
+            print(f"Arena API authentication/discovery failed ({type(discovery_error).__name__}).")
+            if arena_only:
+                raise RuntimeError("Không xác thực được Arena API; chế độ arena-only không cho phép fallback.") from discovery_error
             arena_chain = []
 
+        if arena_only and not arena_chain:
+            raise RuntimeError("Arena API đã xác thực nhưng không có model nào khớp danh sách coding model được cho phép.")
         arena_succeeded = False
         arena_errors: list[str] = []
         for model in arena_chain:
@@ -184,6 +194,8 @@ def main() -> int:
                 git("clean", "-fd")
 
         if not arena_succeeded:
+            if arena_only:
+                raise RuntimeError("Tất cả model Arena được thử đều thất bại; arena-only chặn OpenRouter fallback.")
             if not openrouter_key:
                 details = "; ".join(arena_errors) or "không có model Arena khả dụng"
                 raise RuntimeError(f"Tất cả model Arena thất bại ({details}); chưa có OpenRouter dự phòng.")

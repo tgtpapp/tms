@@ -74,9 +74,9 @@ export function SupportScreen({ me, canHandle, canRequestCode, lastKey, prefill,
                     placeholder="vd: Không vào được màn hình đặt vé" />
         </label>
         {canRequestCode && (
-          <label className="support-code-request">
+          <label className="support-code-request" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 8 }}>
             <input type="checkbox" checked={codeRequest} onChange={(e) => setCodeRequest(e.target.checked)} />
-            <span><b>Yêu cầu AI sửa mã nguồn</b><small>Chỉ chọn khi muốn đề nghị thay đổi code. Super Admin sẽ xem xét trước khi thực hiện.</small></span>
+            <span><b>Yêu cầu AI sửa mã nguồn</b><small style={{ display: 'block', marginTop: 3 }}>Chỉ chọn khi muốn đề nghị thay đổi code. Super Admin sẽ xem xét trước khi thực hiện.</small></span>
           </label>
         )}
         {err && <p className="error-text">{err}</p>

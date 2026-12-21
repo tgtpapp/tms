@@ -39,6 +39,7 @@ export function SuperAdminMigration() {
 
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
+  const [tenantRef, setTenantRef] = useState('');
 
   const loadJob = useCallback(async (jobId?: string) => {
     const targetJobId = jobId ?? job?.id;
@@ -67,6 +68,10 @@ export function SuperAdminMigration() {
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
       await loadJob(res.job_id);
+      if (form1.scope === 'tenants' && tenantRef.trim()) {
+        await invokeInfra({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
+        await loadJob(res.job_id);
+      }
       await platformWriteAudit({
         action: 'create',
         entity: 'migration_jobs',
@@ -110,13 +115,6 @@ export function SuperAdminMigration() {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     }
   }, [job, loadJob]);
-
-  const handleAddTenant = useCallback(() => {
-    if (form1.source_ref.trim()) {
-      void addTenant(form1.source_ref.trim());
-      setForm1({ ...form1, source_ref: '' });
-    }
-  }, [form1.source_ref, addTenant]);
 
   const setField = (k: keyof typeof form1) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm1({ ...form1, [k]: e.target.value });
@@ -169,13 +167,9 @@ export function SuperAdminMigration() {
             </div>
             {form1.scope === 'tenants' && (
               <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginBottom: 4 }}>Chọn tenant (thêm theo mã nhà xe)</label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="ID hoặc mã nhà xe" style={{ flex: 1 }} />
-                  <button className="btn small" type="button" onClick={handleAddTenant}>
-                    Thêm tenant
-                  </button>
-                </div>
+                <label style={{ display: 'block', marginBottom: 4 }}>Mã hoặc ID nhà xe cần di dời</label>
+                <input value={tenantRef} onChange={(e) => setTenantRef(e.target.value)} placeholder="Ví dụ: tuong-gia-thinh-phat" style={{ width: '100%' }} />
+                <p className="muted small">Nhà xe được thêm vào phạm vi job sau khi tạo job; dữ liệu nghiệp vụ của tenant không hiển thị tại đây.</p>
               </div>
             )}
             <div className="migration-actions">

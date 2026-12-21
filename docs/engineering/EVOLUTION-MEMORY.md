@@ -140,3 +140,12 @@
 - **Giải pháp trước đó không hiệu quả:** thêm `aria-label` vào tab ở commit `d12a797`; run 50760386916 vẫn lỗi vì nguyên nhân thực là request bị hủy trước khi UI được dựng.
 - **Kiểm chứng cần có:** chạy lại E2E trên CI; xác nhận bước bootstrap thành công ở `/`, sau đó `/admin.html` mở Control Center và các test tạo nhà xe/Chủ nhà xe tiếp tục chạy. Chưa coi là PASS trước khi run mới hoàn tất.
 - **Bài học:** với test luồng Auth/bootstrap bất đồng bộ, phải chờ trạng thái UI/phiên đã xác nhận trước khi đổi entry hoặc reload; không xem click thành công là nghiệp vụ đã hoàn tất.
+## EM-008 — RPC danh sách Super Admin lỗi kiểu trả về varchar/text
+
+- **ID / Ngày:** EM-008 / 2026-12-21.
+- **Phạm vi:** `public.platform_admins_list()` trong migration `20270101000000_platform_admin_accounts_and_audit.sql`; màn hình `web/src/screens/SuperAdminAccounts.tsx` gọi qua `listPlatformAdmins()`.
+- **Triệu chứng và bằng chứng:** CI run [50762814398](https://github.com/tgtpapp/tms/actions/runs/50762814398), job `156646156233`; Playwright đã vào Control Center nhưng tab Tài khoản Super Admin hiển thị “Chưa có tài khoản Super Admin nào”. Trace ghi RPC `POST /rest/v1/rpc/platform_admins_list` trả HTTP 400, PostgreSQL `42804`: `Returned type character varying(255) does not match expected type text in column 2`.
+- **Nguyên nhân gốc đã xác nhận:** hàm khai báo `RETURNS TABLE (... email text ...)` nhưng `RETURN QUERY` chọn trực tiếp `auth.users.email` kiểu `varchar(255)`. PostgreSQL không tự ép kiểu trong kiểm tra cấu trúc kết quả `RETURN QUERY`. UI bắt lỗi tải danh sách rồi vẫn render empty state, làm lỗi RPC trông giống danh sách thực sự rỗng.
+- **Giải pháp:** migration bổ sung `20270111020000_fix_platform_admins_list_email_type.sql` thay thân hàm bằng `au.email::text`; giữ nguyên `SECURITY DEFINER`, kiểm tra `app.is_platform_admin()`, signature, `search_path` và GRANT/REVOKE hiện hành. Không đọc dữ liệu nghiệp vụ tenant.
+- **Kiểm chứng cần có:** CI chạy migration từ database sạch, sau đó E2E xác nhận email `superadmin.ui@gmail.com` xuất hiện trong danh sách tài khoản Super Admin. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Bài học:** khi RPC `RETURNS TABLE` dùng `RETURN QUERY`, phải đối chiếu kiểu thực tế từng cột với kiểu khai báo; lỗi RPC bị UI bắt cần có trạng thái lỗi rõ ràng, không được nhầm với danh sách rỗng.

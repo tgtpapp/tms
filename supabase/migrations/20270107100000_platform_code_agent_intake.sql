@@ -120,7 +120,7 @@ begin
   if v_tenant is null or v_user is null then
     raise exception 'Chưa đăng nhập nhà xe' using errcode = '42501';
   end if;
-  if not app.has_permission('support.code_request') then
+  if not app.has_permission_anywhere('support.code_request') then
     raise exception 'Tài khoản chưa được cấp quyền đề xuất AI sửa mã nguồn' using errcode = '42501';
   end if;
   if length(trim(coalesce(p_text, ''))) < 3 or length(p_text) > 2000 then

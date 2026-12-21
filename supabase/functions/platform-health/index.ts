@@ -1,5 +1,5 @@
 // Edge Function: sức khỏe hệ thống nền tảng (chỉ Super Admin gọi).
-// Đọc app.platform_stats (chỉ service_role được phép) và trả về trạng thái từng dịch vụ.
+// Đọc telemetry qua RPC platform_health_stats có kiểm tra quyền Super Admin ở database.
 // Triển khai: supabase functions deploy platform-health
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 

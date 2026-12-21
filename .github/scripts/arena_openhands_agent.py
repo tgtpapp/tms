@@ -6,6 +6,7 @@ import subprocess
 import sys
 import json
 import urllib.request
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from typing import Iterable
 
@@ -170,6 +171,19 @@ def main() -> int:
             print(f"Arena API authentication: HTTP 200; discovered {len(discovered_models)} model(s).")
             arena_chain = select_arena_model_chain(discovered_models)
             print("Arena allowed models available: " + (", ".join(arena_chain) if arena_chain else "(none)"))
+        except HTTPError as discovery_error:
+            # Log the HTTP status and a short provider reason, never request headers or credentials.
+            reason = str(discovery_error.reason or "unknown")[:160].replace("\\n", " ")
+            print(f"Arena API authentication/discovery failed: HTTP {discovery_error.code}; reason={reason}.")
+            if arena_only:
+                raise RuntimeError(f"Arena API từ chối yêu cầu (HTTP {discovery_error.code}); arena-only không cho phép fallback.") from discovery_error
+            arena_chain = []
+        except URLError as discovery_error:
+            reason = str(discovery_error.reason or "network error")[:160].replace("\\n", " ")
+            print(f"Arena API connection failed: {reason}.")
+            if arena_only:
+                raise RuntimeError("Không kết nối được Arena API; arena-only không cho phép fallback.") from discovery_error
+            arena_chain = []
         except Exception as discovery_error:
             print(f"Arena API authentication/discovery failed ({type(discovery_error).__name__}).")
             if arena_only:

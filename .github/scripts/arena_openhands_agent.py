@@ -10,11 +10,9 @@ from pathlib import Path
 from typing import Iterable
 
 ARENA_BASE_URL = "https://api.arena.ai/v1"
-ARENA_MODEL = "arena-auto"
 ARENA_MODEL_PREFERENCE = (
     "claude-opus-5-5",
     "gpt-6-3-astra",
-    "gemini-4-neon",
     "deepseek-v4p1-flash-1214",
     "kimi-k3p1-pro",
 )
@@ -112,9 +110,9 @@ def get_arena_models(api_key: str) -> list[str]:
 
 def select_arena_model_chain(available: Iterable[str]) -> list[str]:
     available_set = set(available)
-    chain = [ARENA_MODEL] if ARENA_MODEL in available_set else []
-    chain.extend(model for model in ARENA_MODEL_PREFERENCE if model in available_set and model not in chain)
-    return chain
+    # Use explicit model IDs only: Arena Auto can route to an undisclosed
+    # underlying model, which would violate TMS policy forbidding Gemini for code.
+    return [model for model in ARENA_MODEL_PREFERENCE if model in available_set]
 
 
 def run_agent(repo_root: Path, task: str, api_key: str, provider: str, model_override: str | None = None) -> None:
@@ -167,8 +165,8 @@ def main() -> int:
         try:
             arena_chain = select_arena_model_chain(get_arena_models(arena_key))
         except Exception as discovery_error:
-            print(f"Không lấy được danh sách model Arena ({type(discovery_error).__name__}); thử Arena Auto.")
-            arena_chain = [ARENA_MODEL]
+            print(f"Không lấy được danh sách model Arena ({type(discovery_error).__name__}); bỏ qua Arena để dùng nhà cung cấp dự phòng.")
+            arena_chain = []
 
         arena_succeeded = False
         arena_errors: list[str] = []

@@ -64,7 +64,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 ## 7. Chất lượng
 
-- Mỗi thay đổi: `npm run check` trong `web/` phải đạt (typecheck + build). CI trên GitHub chạy lại toàn bộ.
+- Mỗi thay đổi: chọn kiểm tra theo phạm vi và mức rủi ro; `npm run check` trong `web/` (typecheck + build) là kiểm tra nhanh mặc định cho thay đổi frontend. CI không mặc định chạy lại toàn bộ ở mọi lần sửa PR; áp dụng đầy đủ **CI Selective Execution** tại mục 12. Riêng push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy full pipeline theo mục 12.
 - Không có nút bấm giả, không dùng dữ liệu demo thay nghiệp vụ thật.
 - Giao diện ưu tiên dễ dùng cho nhân viên, chạy tốt trên điện thoại.
 
@@ -96,6 +96,52 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 3. Mọi luồng lọc, gộp, thêm, sửa, xóa, tổng hợp phải đối chiếu được: đầu vào = đã xử lý + bỏ qua; đầu ra = đã xử lý. Không khớp hoặc thiếu trường bắt buộc thì báo rõ, không hiện số mập mờ.
 4. Chuẩn hóa số trước khi cộng, trừ, so sánh. Điều kiện lọc (ngày, trạng thái, tuyến, vai trò, mã) viết một lần và dùng chung giữa các màn hình.
 5. Kiểm thử đơn vị cho hàm tính toán chạy bằng `npm run test:unit`. Thay đổi cách tính phải có ca kiểm thử đi kèm.
+
+## 12. CI SELECTIVE EXECUTION – Tối ưu CI nhưng không giảm an toàn (bắt buộc)
+
+**Mục tiêu:** rút ngắn thời gian phản hồi bằng cách chỉ chạy lại các job thực sự bị ảnh hưởng, nhưng không bỏ required checks, kiểm tra bảo mật hoặc cổng phát hành.
+
+### 12.1. Bảo vệ required checks và ci-gate
+- Tuyệt đối không làm yếu branch protection/ruleset, xóa required checks hoặc đổi điều kiện bảo vệ chỉ để né job chậm/lỗi.
+- Khi workflow có lọc job theo đường dẫn/phạm vi và có job con có thể `skipped`, phải có job tổng hợp cuối cùng (ví dụ `ci-gate`) chạy với `if: always()`, phụ thuộc vào các job liên quan và đánh giá kết quả thực tế.
+- Gate phải FAIL nếu bất kỳ job bắt buộc/đã được chọn nào có kết quả `failure` hoặc `cancelled`; chỉ chấp nhận `skipped` khi bộ lọc phạm vi đã xác định rõ job đó không liên quan và chính sách cho phép bỏ qua. Không coi `skipped` là PASS mặc định.
+- Nếu workflow hiện tại chưa có cơ chế gate phù hợp, không tự ý bật lọc khiến required check biến mất hoặc bị pending. Trước hết phải thiết kế gate tương thích với trạng thái required checks hiện hành; không tự đoán tên job hoặc thay đổi branch protection.
+- Ưu tiên một workflow duy nhất dùng `dorny/paths-filter` hoặc cơ chế `git diff` tương đương để phân loại phạm vi; tránh nhiều workflow `on.pull_request.paths` độc lập làm trạng thái PR khó dự đoán. Chỉ triển khai khi phù hợp cấu trúc workflow hiện có.
+
+### 12.2. Quyết định chạy lại
+1. **Chỉ lỗi hạ tầng/flaky, không có diff code/config/dependency:** chỉ rerun job thất bại hoặc bị gián đoạn; không rerun toàn pipeline.
+2. **Có commit sửa code/test/config/dependency:** chạy lại mọi job có path filter khớp file thay đổi và mọi job phụ thuộc file dùng chung bị ảnh hưởng. Không rerun job không liên quan nếu không có dependency kỹ thuật.
+3. **Push/merge vào `main`, release/tag hoặc kiểm tra ứng viên Production:** luôn chạy full pipeline; không áp dụng selective skip để rút gọn pipeline ở cổng này.
+4. Không chạy lại job đã PASS trên cùng commit nếu không có thay đổi đầu vào hoặc bằng chứng cho thấy kết quả không còn hợp lệ. Khi có commit mới, đánh giá theo diff của commit mới và dependency liên quan.
+
+### 12.3. Path filter phải đầy đủ
+Mỗi job filter phải bao gồm thư mục riêng của job và mọi dependency dùng chung mà job tiêu thụ, tối thiểu xem xét:
+- Code/package dùng chung: `shared/**`, `packages/**` và các thư mục shared thực tế của repo.
+- Manifest/lockfile: `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `requirements.txt`, `go.mod` và manifest thực tế có liên quan.
+- Container/hạ tầng/CI: `Dockerfile*`, `docker-compose*`, `.github/workflows/**`, `.gitlab-ci.yml` và script cấu hình/build/deploy được job sử dụng.
+- Database: `supabase/migrations/**`, schema, seed, generated types và policy/test DB nếu service/job phụ thuộc chúng.
+- Config, tsconfig, bundler, test setup, reusable workflow/action và file môi trường mẫu nếu chúng ảnh hưởng đến job.
+Không thêm đường dẫn phỏng đoán cho repo: phải kiểm tra cấu trúc và dependency thực tế trước khi sửa filter. Nếu không chắc phạm vi ảnh hưởng, chọn chạy job rộng hơn thay vì bỏ sót.
+
+### 12.4. GitHub Actions
+- Ưu tiên một workflow có classifier output theo scope; job downstream dùng `needs` và điều kiện tường minh như `outputs.<scope> == 'true'`.
+- Có `ci-gate` duy nhất làm required status check khi job con có thể `skipped`; gate phải đọc kết quả tất cả job liên quan và áp dụng allowlist skip rõ ràng.
+- Không đặt path filter ở cấp workflow cho workflow đang là required check nếu việc bỏ qua workflow có thể để check pending. Giữ workflow/gate luôn được kích hoạt và lọc ở cấp job khi phù hợp.
+- Giữ nguyên cache, secrets, permissions, matrix, runner và cấu trúc hiện có trừ khi thay đổi là cần thiết để sửa lỗi đúng nguyên nhân. Không tự phát minh job name, action SHA, runner hoặc secret.
+
+### 12.5. GitLab CI
+- Dùng `rules:changes` trên từng job và khai báo rõ cả đường dẫn riêng lẫn shared/config/dependency paths.
+- Có rule override để chạy đầy đủ job trên default branch và release/tag theo cấu trúc biến thực tế của repo (ví dụ `$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` hoặc tag).
+- Không để rules khiến job bảo vệ bắt buộc biến mất khỏi pipeline phát hành.
+
+### 12.6. Báo cáo CI
+Sau mỗi lần thay đổi workflow/filter hoặc xử lý CI, báo cáo ngắn gọn:
+- Job nào được chạy theo scope và vì sao.
+- Shared/config/migration paths nào đã được bổ sung vào filter.
+- Job nào được `skipped` và căn cứ cho phép skip.
+- Kết quả gate và trạng thái từng job quan trọng: `success`, `failure`, `cancelled`, `skipped`, `in_progress`.
+- Các full-run gate còn giữ lại trên `main`/release/Production.
+Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa đạt.
 
 ## 15. ROOT-CAUSE ONLY – Dọn lỗi dây chuyền (bắt buộc)
 
@@ -130,7 +176,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 - **Bỏ quy trình Preview mặc định.** Khi chủ đầu tư yêu cầu sửa lỗi/chức năng thông thường, làm trực tiếp trên nhánh `main`, commit/push và triển khai thẳng lên Cloudflare Pages Production để chủ đầu tư kiểm tra ngay trên ứng dụng thật. Không tạo Preview, không chờ chủ đầu tư duyệt Preview, không tạo PR/branch mới nếu không được yêu cầu.
 - Quy trình mặc định: **Sửa trên main → kiểm tra nhanh đúng phạm vi → commit/push → deploy Production → xác minh deployment/commit SHA → báo chủ đầu tư mở app kiểm tra → nhận lỗi thực tế → sửa tiếp và deploy lại.**
-- **Không bắt buộc chờ toàn bộ CI đối với sửa đổi thông thường, rủi ro thấp** (giao diện, icon, bố cục, sửa lỗi frontend không đụng dữ liệu/quyền/bảo mật): được phép bỏ qua thời gian chờ CI toàn bộ để rút ngắn vòng phản hồi. Trước khi deploy vẫn phải kiểm tra nhanh đúng phạm vi (ví dụ typecheck/build frontend hoặc kiểm tra tương đương); nếu kiểm tra nhanh đạt và pipeline triển khai cho phép, tiến hành Production để chủ đầu tư kiểm tra thực tế. Việc bỏ qua chờ CI không có nghĩa là giả mạo kết quả, tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
+- **Không bỏ qua full pipeline tại cổng main/release/Production:** mọi push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy full pipeline theo mục 12. Với sửa đổi thông thường, rủi ro thấp trên PR/nhánh làm việc, được phép chỉ chạy các job liên quan theo CI Selective Execution; không rerun job không bị ảnh hưởng. Có thể thực hiện build/typecheck mục tiêu song song để phản hồi nhanh, nhưng không được gọi toàn bộ CI là PASS hoặc vượt required gate khi pipeline chưa hoàn tất. Việc tối ưu thời gian không cho phép tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
 - **Không được bỏ qua kiểm tra chuyên biệt đối với thay đổi nhạy cảm**: database/migration, dữ liệu nghiệp vụ, tiền/vé, phân quyền/RLS, xác thực, secrets, bảo mật, cách ly tenant và hạ tầng. Migration additive, backward-compatible, không xóa/ghi đè dữ liệu và có đường tiến/rollback an toàn được kiểm tra chuyên biệt rồi triển khai tự động theo pipeline hiện hành; không yêu cầu thêm một vòng phê duyệt chỉ vì đó là migration. Migration phá hủy dữ liệu, backfill/rewriting có rủi ro, thay đổi quyền/RLS/auth diện rộng hoặc thao tác không thể hoàn tác phải dừng để xin chấp thuận rõ ràng.
 - Không trì hoãn deploy vì review/giả lập lặp lại hoặc kiểm thử không liên quan. Vẫn phải xử lý các lỗi build/deploy thực sự chặn phát hành; không được tắt hoặc vô hiệu hóa security gate để ép deploy.
 - CI, typecheck, build và giả lập chỉ là kiểm tra hỗ trợ; không thay thế kiểm tra trên ứng dụng Production. Khi chủ đầu tư báo lỗi thực tế, ưu tiên tái hiện đúng thao tác và kiểm tra request/response, log, RPC, RLS, dữ liệu và commit đang chạy; sửa đúng nguyên nhân rồi deploy bản tiếp theo.

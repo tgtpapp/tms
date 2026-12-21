@@ -552,6 +552,15 @@ select ok(
   'Super Admin audit vẫn trả sự kiện cấp nền tảng'
 );
 select ok(
+  exists (
+    select 1 from pg_constraint
+    where conname = 'provider_credentials_vault_secret_fk'
+      and contype = 'f'
+      and confdeltype = 'r'
+  ),
+  'Xóa Vault secret đang được tham chiếu bị chặn để tránh vòng cascade với trigger'
+);
+select ok(
   to_regprocedure('public.set_tenant_status(uuid,text)') is null,
   'RPC set_tenant_status 2 tham số cũ đã bị loại bỏ để không bỏ qua lý do/audit'
 );

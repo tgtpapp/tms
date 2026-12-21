@@ -138,10 +138,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
        FROM public.app_users u WHERE u.phone = '0901000001'),
     true
   );
-  SET LOCAL ROLE authenticated;
-  SELECT public.platform_claim_owner(
-    (SELECT tenant_id FROM public.tenants WHERE phone = '0901000001')
+  SELECT set_config(
+    'tms.e2e.tenant_id',
+    (SELECT u.tenant_id::text FROM public.app_users u WHERE u.phone = '0901000001'),
+    true
   );
+  SET LOCAL ROLE authenticated;
+  SELECT public.platform_claim_owner(current_setting('tms.e2e.tenant_id', true)::uuid);
 
   RESET ROLE;
   SELECT set_config(
@@ -156,10 +159,13 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
        FROM public.app_users u WHERE u.phone = '0903000003'),
     true
   );
-  SET LOCAL ROLE authenticated;
-  SELECT public.platform_claim_owner(
-    (SELECT id FROM public.tenants WHERE phone = '0903000003')
+  SELECT set_config(
+    'tms.e2e.tenant_id',
+    (SELECT u.tenant_id::text FROM public.app_users u WHERE u.phone = '0903000003'),
+    true
   );
+  SET LOCAL ROLE authenticated;
+  SELECT public.platform_claim_owner(current_setting('tms.e2e.tenant_id', true)::uuid);
   COMMIT;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimFixtureSql], { stdio: 'pipe' });
   const collaborationFixtureSql = String.raw`DO $fixture$

@@ -129,7 +129,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
         'Local CI deterministic provider only'
       );
       INSERT INTO public.tenant_ai_connections (tenant_id, secret_id, model, connected_by)
-      VALUES (v_tenant, v_secret, 'gemini-2.5-flash', v_owner)
+      VALUES (v_tenant, v_secret, 'gemini-3.5-flash-lite', v_owner)
       ON CONFLICT (tenant_id) DO UPDATE
         SET secret_id = EXCLUDED.secret_id, model = EXCLUDED.model, connected_by = EXCLUDED.connected_by;
     END IF;

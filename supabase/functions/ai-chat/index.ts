@@ -56,6 +56,8 @@ function readEnv(): ChatEnv {
     geminiApiKey: Deno.env.get('GEMINI_API_KEY'),
     geminiModel: Deno.env.get('GEMINI_MODEL'),
     geminiBaseUrl: Deno.env.get('GEMINI_BASE_URL'),
+    openRouterApiKey: Deno.env.get('OPENROUTER_API_KEY'),
+    openRouterModel: Deno.env.get('OPENROUTER_MODEL') || 'openrouter/free',
     timeoutMs: Math.max(15_000, Math.min(45_000, rawTimeout)),
   };
 }
@@ -94,8 +96,21 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     platformApprovedFreeGeminiModels,
     secret.allowedModels,
   );
+  const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  // Cờ fallback chỉ đọc theo tenantId vừa xác minh từ JWT; không nhận tenant_id từ payload.
+  // Nếu DB lỗi, mặc định tắt fallback (fail closed).
+  const { data: tenantConfig, error: tenantConfigError } = await svc
+    .from('tenants')
+    .select('openrouter_fallback_enabled')
+    .eq('id', tenantId)
+    .maybeSingle();
+  const openRouterEnabled = !tenantConfigError &&
+    tenantConfig?.openrouter_fallback_enabled === true;
   return {
     ...readEnv(),
+    openRouterEnabled,
     allowedGeminiModels: tenantApprovedFreeGeminiModels,
     aiProviders: null,
     geminiApiKey: secret.apiKey,
@@ -231,6 +246,11 @@ Deno.serve(async (req) => {
         available: availableModels(env),
         enabled: permissionCodes.includes('ai.use'),
         tenantKey: !!tenantEnv,
+        openrouterFallback: {
+          enabled: env.openRouterEnabled === true,
+          configured: !!String(env.openRouterApiKey ?? '').trim(),
+          model: env.openRouterModel ?? 'openrouter/free',
+        },
         runtime,
         runtimeUpdatedAt,
       });

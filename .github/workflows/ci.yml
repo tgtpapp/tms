@@ -540,6 +540,11 @@ jobs:
                   raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
               out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
               names.append(k)
+          # Super Admin dùng chung config loader; nếu project riêng chưa khai báo tên app,
+          # đặt mặc định công khai để config.ts không báo thiếu VITE_APP_NAME.
+          if not (envs.get('VITE_APP_NAME') or {}).get('value', '').strip():
+              out.write('VITE_APP_NAME<<__EOF__\\nTMS\\n__EOF__\\n')
+              names.append('VITE_APP_NAME (mặc định TMS)')
           print('Biến lấy từ Cloudflare tmsadmin:', ', '.join(sorted(names)) or 'không có')
           PY
       - name: Dựng cổng Super Admin

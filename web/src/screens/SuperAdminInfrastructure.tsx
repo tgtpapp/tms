@@ -1,15 +1,21 @@
 /** Quản lý hạ tầng (Infrastructure Management) - Giai đoạn 2.
  *  Provider-independent: mỗi nhà cung cấp kết nối qua adapter/lớp tích hợp.
- *  Bib mật (credentials) không đọt trực tiếp từ frontend; chỉ gửi qua Edge Function.
+ *  Bí mật (credentials) không đọc trực tiếp từ frontend; chỉ gửi qua Edge Function.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { invokeInfra, listInfrastructure, type InfraRow, type InfraHealthResult } from '../lib/superAdmin';
+import {
+  invokeInfra,
+  listInfrastructure,
+  platformWriteAudit,
+  type InfraRow,
+  type InfraHealthResult,
+} from '../lib/superAdmin';
 
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
     ok: { label: 'Bình thường', cls: 'ok' },
-    degraded: { label: 'Giảm suát', cls: 'warn' },
+    degraded: { label: 'Suy giảm', cls: 'warn' },
     down: { label: 'Ngừng hoạt động', cls: 'err' },
     pending: { label: 'Chờ kiểm tra', cls: 'muted' },
   };
@@ -27,8 +33,11 @@ export function SuperAdminInfrastructure() {
     name: '',
     display_name: '',
     adapter_type: '',
+    component_name: '',
+    component_type: '',
     endpoint: '',
     config: '{}',
+    reason: '',
   });
 
   const load = useCallback(async () => {
@@ -40,19 +49,20 @@ export function SuperAdminInfrastructure() {
   }, [load]);
 
   // Nhóm theo category → provider → component
-  const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
+  const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { id: string; name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
   for (const r of rows) {
     let cat = categories.get(r.category_id);
     if (!cat) { cat = { id: r.category_id, code: r.category_code, name: r.category_name, providers: new Map() }; categories.set(r.category_id, cat); }
     if (r.provider_id) {
       let prov = cat.providers.get(r.provider_id);
-      if (!prov) { prov = { name: r.provider_name ?? '', display: r.provider_display_name ?? '', adapter: r.adapter_type ?? '', endpoint: r.endpoint, components: [] }; cat.providers.set(r.provider_id, prov); }
+      if (!prov) { prov = { id: r.provider_id, name: r.provider_name ?? '', display: r.provider_display_name ?? '', adapter: r.adapter_type ?? '', endpoint: r.endpoint, components: [] }; cat.providers.set(r.provider_id, prov); }
       if (r.component_id) prov.components.push(r);
     }
   }
 
   async function submitAdd(e: FormEvent) {
     e.preventDefault();
+    if (addForm.reason.trim() === '') return toast('error', 'Nhập lý do thêm nhà cung cấp hạ tầng');
     setBusy(true);
     try {
       await invokeInfra<void>({
@@ -61,12 +71,26 @@ export function SuperAdminInfrastructure() {
         name: addForm.name.trim(),
         display_name: addForm.display_name.trim(),
         adapter_type: addForm.adapter_type.trim(),
+        component_name: addForm.component_name.trim(),
+        component_type: addForm.component_type.trim(),
         endpoint: addForm.endpoint.trim() || null,
         config: addForm.config ? JSON.parse(addForm.config) : {},
         credentials: [],
       });
-      toast('ok', `Đã thêm nhà cung cấp ${addForm.display_name}`);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', endpoint: '', config: '{}' });
+      await platformWriteAudit({
+        action: 'create',
+        entity: 'infrastructure_providers',
+        detail: {
+          category_id: addForm.category_id,
+          name: addForm.name.trim(),
+          display_name: addForm.display_name.trim(),
+          adapter_type: addForm.adapter_type.trim(),
+          endpoint: addForm.endpoint.trim() || null,
+          reason: addForm.reason.trim(),
+        },
+      });
+      toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -80,7 +104,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', `Kiểm tra: ${res.status.toUpperCase()} · ${res.message}`);
+      toast(res.status === 'ok' ? 'ok' : 'error', 'Kiểm tra: ' + res.status.toUpperCase() + ' · ' + res.message);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -100,7 +124,7 @@ export function SuperAdminInfrastructure() {
         <h2>Quản lý hạ tầng</h2>
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bib mật chỉ được gửi qua máy chủ, không đọt trực tiếp từ trình duyệt.</p>
+      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
@@ -112,7 +136,7 @@ export function SuperAdminInfrastructure() {
             </div>
             <ul className="list">
               {[...cat.providers.values()].map((prov) => (
-                <li key={prov.name} className="item infra-provider">
+                <li key={prov.id} className="item infra-provider">
                   <div className="item-head">
                     <div>
                       <b>{prov.display || prov.name}</b> <span className="muted small">· {prov.adapter}</span>
@@ -121,7 +145,7 @@ export function SuperAdminInfrastructure() {
                     <div className="actions" style={{ gap: 6 }}>
                       <button
                         className="btn small link"
-                        onClick={() => checkHealth(prov.components[0]?.id ?? '')}
+                        onClick={() => checkHealth(prov.components[0]?.component_id ?? '')}
                         disabled={!prov.components.length}
                         title="Kiểm tra kết nối nhà cung cấp"
                       >
@@ -134,7 +158,7 @@ export function SuperAdminInfrastructure() {
                   )}
                   <ul className="list">
                     {prov.components.map((comp) => (
-                      <li key={comp.id} className="item infra-component">
+                      <li key={comp.component_id ?? comp.id} className="item infra-component">
                         <div className="item-head">
                           <div>
                             <b>{comp.component_name}</b> <span className="muted small">· {comp.component_type}</span>
@@ -144,7 +168,7 @@ export function SuperAdminInfrastructure() {
                             {statusBadge(comp.status)}
                             <button
                               className="btn small link"
-                              onClick={() => checkHealth(comp.id)}
+                              onClick={() => checkHealth(comp.component_id ?? '')}
                               title="Kiểm tra sức khỏe thành phần"
                             >
                               Kiểm tra
@@ -190,6 +214,14 @@ export function SuperAdminInfrastructure() {
             <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3…" required />
           </label>
           <label>
+            Tên thành phần cần giám sát
+            <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: Production API / Database" required />
+          </label>
+          <label>
+            Loại thành phần (code)
+            <input value={addForm.component_type} onChange={setField('component_type')} pattern="[a-z0-9_]{2,60}" placeholder="api, database, hosting, storage…" required />
+          </label>
+          <label>
             Endpoint mặc định
             <input value={addForm.endpoint} onChange={setField('endpoint')} placeholder="https://…" />
           </label>
@@ -197,7 +229,11 @@ export function SuperAdminInfrastructure() {
             Cấu hình (JSON, không bí mật)
             <textarea value={addForm.config} onChange={setField('config')} rows={3} placeholder="{}" />
           </label>
-          <p className="muted small">Bib mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọt trực tiếp.</p>
+          <label>
+            Lý do thay đổi (bắt buộc)
+            <textarea value={addForm.reason} onChange={setField('reason')} rows={2} required />
+          </label>
+          <p className="muted small">Bí mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọc trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

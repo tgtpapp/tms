@@ -10,7 +10,7 @@ import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, val
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, intersectTenantApprovedModels, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -90,8 +90,9 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
   // Fallback phải đồng thời được Super Admin xác nhận ở cấp nền tảng
   // và nằm trong allowlist riêng của tenant. Không mở rộng chính sách tenant
   // chỉ vì một model khác đã được đánh dấu miễn phí toàn nền tảng.
-  const tenantApprovedFreeGeminiModels = platformApprovedFreeGeminiModels.filter(
-    (model) => secret.allowedModels.includes(model),
+  const tenantApprovedFreeGeminiModels = intersectTenantApprovedModels(
+    platformApprovedFreeGeminiModels,
+    secret.allowedModels,
   );
   return {
     ...readEnv(),

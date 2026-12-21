@@ -54,7 +54,7 @@ export function SuperAdminOverview() {
   const withoutOwner = tenants.filter((t) => !t.has_owner).length;
 
   const statusLabel = (h: PlatformHealth['backend']) =>
-    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Suy giảm' : 'Ngừng hoạt động';
+    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Suy giảm' : h === 'down' ? 'Ngừng hoạt động' : 'Chưa có dữ liệu';
 
   return (
     <section className="card">
@@ -66,12 +66,12 @@ export function SuperAdminOverview() {
       <div className="super-stats">
         {statCard('Tổng số doanh nghiệp', String(total), `${active} hoạt động · ${suspended} tạm ngưng · ${pending} chờ kích hoạt`, true)}
         {statCard('Doanh nghiệp chưa có Chủ', String(withoutOwner), withoutOwner === 0 ? 'Mọi nhà xe đều có Chủ' : 'Cần tạo Chủ nhà xe', withoutOwner === 0)}
-        {statCard('Backend', statusLabel(health?.backend ?? 'degraded'), 'API Gateway · Edge Functions', health?.backend === 'ok')}
-        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'degraded'), 'Supabase · RLS · RBAC', health?.database === 'ok')}
-        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'degraded'), 'Storage · tệp · bản sao lưu', health?.storage === 'ok')}
-        {statCard('Xác thực', statusLabel(health?.auth ?? 'degraded'), 'Supabase Auth · phiên · MFA', health?.auth === 'ok')}
-        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'degraded'), 'Trợ lý đa phương thức · sinh banner', health?.ai === 'ok')}
-        {statCard('Sao lưu', statusLabel(health?.backup ?? 'degraded'), 'Backup đêm · Neon · lưu trữ', health?.backup === 'ok')}
+        {statCard('Backend', statusLabel(health?.backend ?? 'unknown'), 'API Gateway · Edge Functions', health?.backend === 'ok')}
+        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'unknown'), 'Supabase · RLS · RBAC', health?.database === 'ok')}
+        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'unknown'), 'Storage · tệp · bản sao lưu', health?.storage === 'ok')}
+        {statCard('Xác thực', statusLabel(health?.auth ?? 'unknown'), 'Supabase Auth · phiên · MFA', health?.auth === 'ok')}
+        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'unknown'), 'Trợ lý đa phương thức · sinh banner', health?.ai === 'ok')}
+        {statCard('Sao lưu', statusLabel(health?.backup ?? 'unknown'), 'Backup đêm · Neon · lưu trữ', health?.backup === 'ok')}
       </div>
       {health && health.updated_at && (
         <div className="super-updated">
@@ -81,6 +81,7 @@ export function SuperAdminOverview() {
           )}
         </div>
       )}
+      {health && !health.updated_at && <p className="muted small">Chưa có telemetry được ghi nhận cho các dịch vụ phụ trợ; hệ thống không tự đánh dấu các dịch vụ này là bình thường.</p>}
       {!health && (
         <p className="muted small">Chức năng sức khỏe hệ thống cần Edge Function `platform-health` được triển khai lên Supabase. Số liệu doanh nghiệp đã tải từ database.</p>
       )}

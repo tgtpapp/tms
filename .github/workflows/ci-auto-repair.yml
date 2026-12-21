@@ -39,15 +39,10 @@ jobs:
           jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100")"
           # Only application verification failures are eligible. Deployment,
           # cancellation, and unrelated workflow failures require human review.
-          failed="$(printf '%s' "$jobs" | jq -r '.jobs[] | select(.conclusion == "failure") | [.id, .name] | @tsv')"
-          if ! printf '%s\n' "$failed" | grep -qE '^[0-9]+\s+Kiểm tra \+'; then
-            echo "eligible=false" >> "$GITHUB_OUTPUT"
-            echo "Không có job kiểm thử ứng dụng đủ điều kiện tự giao agent."
-            exit 0
-          fi
-          job_id="$(printf '%s\n' "$failed" | awk '$2 ~ /^Kiểm/ {print $1; exit}')"
+          job_id="$(printf '%s' "$jobs" | jq -r '.jobs[] | select(.conclusion == "failure" and (.name | startswith("Kiểm tra + kiểm thử"))) | .id' | head -n 1)"
           if [ -z "$job_id" ]; then
             echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "Không có job kiểm thử ứng dụng đủ điều kiện tự giao agent."
             exit 0
           fi
           echo "eligible=true" >> "$GITHUB_OUTPUT"

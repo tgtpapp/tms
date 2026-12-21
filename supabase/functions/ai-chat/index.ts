@@ -87,15 +87,24 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
       });
     },
   );
+  const allowedGeminiModels = secret.allowedModels.filter((model) =>
+    approvedFreeGeminiModels.includes(model),
+  );
+  if (!allowedGeminiModels.includes(secret.model)) {
+    throw new ReaderError(
+      503,
+      'Model Gemini của nhà xe chưa được Super Admin xác minh Free Tier trên nền tảng.',
+    );
+  }
   return {
     ...readEnv(),
-    approvedFreeGeminiModels,
+    allowedGeminiModels,
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,
     geminiBaseUrl: null,
-    // Failover is limited to the approved text-model allowlist and retains this tenant Vault key only.
-    allowModelFallback: true,
+    // Failover is limited to the tenant's Super Admin-approved models and retains this tenant Vault key only.
+    allowModelFallback: allowedGeminiModels.includes(secret.model),
     tenantKeyOnly: true,
   };
 }

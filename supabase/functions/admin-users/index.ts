@@ -91,7 +91,10 @@ async function createMember(admin: SupabaseClient, tenantId: string, tenantCode:
     p_role_code: roleCode,
   });
   if (regErr) {
-    await admin.auth.admin.deleteUser(userId);
+    const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+    if (rollbackError) {
+      throw new HttpError(500, `Không đăng ký được người dùng và không thể dọn tài khoản đăng nhập vừa tạo: ${rollbackError.message}`);
+    }
     if (regErr.code === '23505') throw new HttpError(409, 'Số điện thoại đã có trong nhà xe');
     throw new HttpError(400, `Không đăng ký được người dùng: ${regErr.message}`);
   }
@@ -120,22 +123,53 @@ async function handle(req: Request): Promise<Response> {
     case 'create_tenant_owner': {
       if (!ctx.is_platform_admin) throw new HttpError(403, 'Chỉ Super Admin được tạo Chủ nhà xe');
       const tenantId = requireString(body, 'tenant_id');
-      const { data: tenant, error: tErr } = await admin.from('tenants').select('id, code').eq('id', tenantId).maybeSingle();
+      const { data: tenant, error: tErr } = await admin.from('tenants').select('id, code, phone').eq('id', tenantId).maybeSingle();
       if (tErr) throw new HttpError(500, `Lỗi đọc dữ liệu nhà xe: ${tErr.message}`);
       if (!tenant) throw new HttpError(404, 'Không tìm thấy nhà xe');
-      // Super Admin chỉ tạo Chủ cho nhà xe mới (chưa có Chủ); đã có Chủ thì mọi việc trong nhà xe do Chủ nhà xe tự làm
+      // Super Admin chỉ khởi tạo tài khoản cho nhà xe chưa có Chủ.
       const { data: ownerRole, error: rErr } = await admin.from('roles').select('id').eq('tenant_id', tenant.id).eq('code', 'owner').maybeSingle();
       if (rErr) throw new HttpError(500, `Lỗi đọc vai trò: ${rErr.message}`);
+      if (!ownerRole) throw new HttpError(409, 'Nhà xe chưa được khởi tạo vai trò Chủ nhà xe.');
       if (ownerRole) {
         const { count, error: cErr } = await admin.from('user_roles').select('id', { count: 'exact', head: true })
           .eq('tenant_id', tenant.id).eq('role_id', ownerRole.id);
         if (cErr) throw new HttpError(500, `Lỗi đọc vai trò: ${cErr.message}`);
         if ((count ?? 0) > 0) throw new HttpError(409, 'Nhà xe đã có Chủ nhà xe. Super Admin không thêm tài khoản vào nhà xe đã hoạt động.');
       }
+
+      const ownerPhone = validatePhone(requireString(body, 'phone'));
+      if (tenant.phone && tenant.phone !== ownerPhone) {
+        throw new HttpError(409, 'Số điện thoại Chủ nhà xe phải trùng số liên hệ đã đăng ký của nhà xe.');
+      }
+      // Nếu đã có tài khoản dùng số liên hệ này, không tạo trùng: chủ thể đó đăng nhập và tự xác minh để claim.
+      const { data: existingContact, error: existingErr } = await admin.from('app_users')
+        .select('id').eq('tenant_id', tenant.id).eq('phone', ownerPhone).maybeSingle();
+      if (existingErr) throw new HttpError(500, `Lỗi kiểm tra tài khoản liên hệ: ${existingErr.message}`);
+      if (existingContact) {
+        if (!tenant.phone) {
+          const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
+          if (phoneErr) throw new HttpError(500, `Không lưu được số liên hệ nhà xe: ${phoneErr.message}`);
+        }
+        throw new HttpError(409, 'Số liên hệ đã có tài khoản trong nhà xe. Người dùng đó đăng nhập và xác minh SMS để nhận quyền Chủ nhà xe.');
+      }
+
+      // Tạo tài khoản chưa có quyền owner; quyền chỉ được cấp sau khi chính người dùng xác minh SMS.
       const userId = await createMember(admin, tenant.id, tenant.code,
-        validatePhone(requireString(body, 'phone')), requireString(body, 'full_name'),
-        validatePassword(requireString(body, 'password')), 'owner');
-      return json(200, { user_id: userId });
+        ownerPhone, requireString(body, 'full_name'),
+        validatePassword(requireString(body, 'password')), null);
+
+      // Chỉ ghi số liên hệ tenant sau khi tạo tài khoản thành công; nếu ghi lỗi thì rollback tài khoản vừa tạo.
+      if (!tenant.phone) {
+        const { error: phoneErr } = await admin.from('tenants').update({ phone: ownerPhone }).eq('id', tenant.id);
+        if (phoneErr) {
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) {
+            throw new HttpError(500, `Không lưu được số liên hệ nhà xe và không thể dọn tài khoản vừa tạo: ${phoneErr.message}; ${rollbackError.message}`);
+          }
+          throw new HttpError(500, `Không lưu được số liên hệ nhà xe; tài khoản vừa tạo đã được dọn: ${phoneErr.message}`);
+        }
+      }
+      return json(200, { user_id: userId, owner_pending_verification: true });
     }
 
     case 'create_user': {

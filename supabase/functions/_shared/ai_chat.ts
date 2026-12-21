@@ -50,8 +50,8 @@ export interface ChatEnv {
   allowModelFallback?: boolean;
   /** true: `geminiApiKey` là khóa RIÊNG của nhà xe → không trộn với AI_PROVIDERS / khóa chung. */
   tenantKeyOnly?: boolean;
-  /** Server-side Super Admin allowlist; never accepted from client input. */
-  approvedFreeGeminiModels?: readonly string[];
+  /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
+  allowedGeminiModels?: readonly string[];
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -398,7 +398,7 @@ export async function runAiChat(
   const system = buildSystemPrompt(input);
   const history = input.history ?? [];
   const approvedFallbackModels = [
-    ...new Set((env.approvedFreeGeminiModels ?? [])
+    ...new Set((env.allowedGeminiModels ?? [])
       .filter((model) => isGeminiTextModel(model))),
   ];
   let fallbackAttempts = 0;

@@ -64,7 +64,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 ## 7. Chất lượng
 
-- Mỗi thay đổi: `npm run check` trong `web/` phải đạt (typecheck + build). CI trên GitHub chạy lại toàn bộ.
+- Mỗi thay đổi: chọn kiểm tra theo phạm vi và mức rủi ro; `npm run check` trong `web/` (typecheck + build) là kiểm tra nhanh mặc định cho thay đổi frontend. CI không mặc định chạy lại toàn bộ ở mọi lần sửa PR; áp dụng đầy đủ **CI Selective Execution** tại mục 12. Riêng push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy full pipeline theo mục 12.
 - Không có nút bấm giả, không dùng dữ liệu demo thay nghiệp vụ thật.
 - Giao diện ưu tiên dễ dùng cho nhân viên, chạy tốt trên điện thoại.
 
@@ -97,6 +97,73 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 4. Chuẩn hóa số trước khi cộng, trừ, so sánh. Điều kiện lọc (ngày, trạng thái, tuyến, vai trò, mã) viết một lần và dùng chung giữa các màn hình.
 5. Kiểm thử đơn vị cho hàm tính toán chạy bằng `npm run test:unit`. Thay đổi cách tính phải có ca kiểm thử đi kèm.
 
+## 12. CI SELECTIVE EXECUTION – Tối ưu CI nhưng không giảm an toàn (bắt buộc)
+
+**Mục tiêu:** rút ngắn thời gian phản hồi bằng cách chỉ chạy lại các job thực sự bị ảnh hưởng, nhưng không bỏ required checks, kiểm tra bảo mật hoặc cổng phát hành.
+
+### 12.1. Bảo vệ required checks và ci-gate
+- Tuyệt đối không làm yếu branch protection/ruleset, xóa required checks hoặc đổi điều kiện bảo vệ chỉ để né job chậm/lỗi.
+- Khi workflow có lọc job theo đường dẫn/phạm vi và có job con có thể `skipped`, phải có job tổng hợp cuối cùng (ví dụ `ci-gate`) chạy với `if: always()`, phụ thuộc vào các job liên quan và đánh giá kết quả thực tế.
+- Gate phải FAIL nếu bất kỳ job bắt buộc/đã được chọn nào có kết quả `failure` hoặc `cancelled`; chỉ chấp nhận `skipped` khi bộ lọc phạm vi đã xác định rõ job đó không liên quan và chính sách cho phép bỏ qua. Không coi `skipped` là PASS mặc định.
+- Nếu workflow hiện tại chưa có cơ chế gate phù hợp, không tự ý bật lọc khiến required check biến mất hoặc bị pending. Trước hết phải thiết kế gate tương thích với trạng thái required checks hiện hành; không tự đoán tên job hoặc thay đổi branch protection.
+- Ưu tiên một workflow duy nhất dùng `dorny/paths-filter` hoặc cơ chế `git diff` tương đương để phân loại phạm vi; tránh nhiều workflow `on.pull_request.paths` độc lập làm trạng thái PR khó dự đoán. Chỉ triển khai khi phù hợp cấu trúc workflow hiện có.
+
+### 12.2. Quyết định chạy lại
+1. **Chỉ lỗi hạ tầng/flaky, không có diff code/config/dependency:** chỉ rerun job thất bại hoặc bị gián đoạn; không rerun toàn pipeline.
+2. **Có commit sửa code/test/config/dependency:** chạy lại mọi job có path filter khớp file thay đổi và mọi job phụ thuộc file dùng chung bị ảnh hưởng. Không rerun job không liên quan nếu không có dependency kỹ thuật.
+3. **Push/merge vào `main`, release/tag hoặc kiểm tra ứng viên Production:** luôn chạy full pipeline; không áp dụng selective skip để rút gọn pipeline ở cổng này.
+4. Không chạy lại job đã PASS trên cùng commit nếu không có thay đổi đầu vào hoặc bằng chứng cho thấy kết quả không còn hợp lệ. Khi có commit mới, đánh giá theo diff của commit mới và dependency liên quan.
+
+### 12.3. Path filter phải đầy đủ
+Mỗi job filter phải bao gồm thư mục riêng của job và mọi dependency dùng chung mà job tiêu thụ, tối thiểu xem xét:
+- Code/package dùng chung: `shared/**`, `packages/**` và các thư mục shared thực tế của repo.
+- Manifest/lockfile: `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `requirements.txt`, `go.mod` và manifest thực tế có liên quan.
+- Container/hạ tầng/CI: `Dockerfile*`, `docker-compose*`, `.github/workflows/**`, `.gitlab-ci.yml` và script cấu hình/build/deploy được job sử dụng.
+- Database: `supabase/migrations/**`, schema, seed, generated types và policy/test DB nếu service/job phụ thuộc chúng.
+- Config, tsconfig, bundler, test setup, reusable workflow/action và file môi trường mẫu nếu chúng ảnh hưởng đến job.
+Không thêm đường dẫn phỏng đoán cho repo: phải kiểm tra cấu trúc và dependency thực tế trước khi sửa filter. Nếu không chắc phạm vi ảnh hưởng, chọn chạy job rộng hơn thay vì bỏ sót.
+
+### 12.4. GitHub Actions
+- Ưu tiên một workflow có classifier output theo scope; job downstream dùng `needs` và điều kiện tường minh như `outputs.<scope> == 'true'`.
+- Có `ci-gate` duy nhất làm required status check khi job con có thể `skipped`; gate phải đọc kết quả tất cả job liên quan và áp dụng allowlist skip rõ ràng.
+- Không đặt path filter ở cấp workflow cho workflow đang là required check nếu việc bỏ qua workflow có thể để check pending. Giữ workflow/gate luôn được kích hoạt và lọc ở cấp job khi phù hợp.
+- Giữ nguyên cache, secrets, permissions, matrix, runner và cấu trúc hiện có trừ khi thay đổi là cần thiết để sửa lỗi đúng nguyên nhân. Không tự phát minh job name, action SHA, runner hoặc secret.
+
+### 12.5. GitLab CI
+- Dùng `rules:changes` trên từng job và khai báo rõ cả đường dẫn riêng lẫn shared/config/dependency paths.
+- Có rule override để chạy đầy đủ job trên default branch và release/tag theo cấu trúc biến thực tế của repo (ví dụ `$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` hoặc tag).
+- Không để rules khiến job bảo vệ bắt buộc biến mất khỏi pipeline phát hành.
+
+### 12.6. Báo cáo CI
+Sau mỗi lần thay đổi workflow/filter hoặc xử lý CI, báo cáo ngắn gọn:
+- Job nào được chạy theo scope và vì sao.
+- Shared/config/migration paths nào đã được bổ sung vào filter.
+- Job nào được `skipped` và căn cứ cho phép skip.
+- Kết quả gate và trạng thái từng job quan trọng: `success`, `failure`, `cancelled`, `skipped`, `in_progress`.
+- Các full-run gate còn giữ lại trên `main`/release/Production.
+Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa đạt.
+
+## 15. ROOT-CAUSE ONLY – Dọn lỗi dây chuyền (bắt buộc)
+
+**Mục tiêu:** sửa đúng nguyên nhân gốc, không che triệu chứng, không tạo thêm lỗi ở tầng khác. Mục này bổ sung mục 14 ZERO-DRIFT EDITING; mục 12 tiếp tục quyết định mức kiểm thử theo rủi ro.
+
+1. **Không chữa triệu chứng:** không thêm `try/catch` để nuốt lỗi, không dùng `any`, `@ts-ignore` hoặc giá trị mặc định giả như `|| ""`, `?? []` chỉ nhằm làm biến mất báo lỗi. Các cấu trúc này vẫn được phép khi có lý do nghiệp vụ/kỹ thuật rõ ràng, xử lý lỗi minh bạch và không che mất trạng thái sai. Phải truy nguyên dữ liệu hoặc luồng điều khiển gây lỗi và sửa tại nguồn.
+2. **Ưu tiên tầng thấp nhất có lỗi:** kiểm tra theo thứ tự Database/Schema/RLS/API contract → Types/Interfaces/Hooks/Services/Utils dùng chung → UI/Components/Layout. Chỉ sửa tầng thấp nhất thực sự có nguyên nhân gây lỗi; xác minh tầng đó trước khi thay đổi tầng phụ thuộc. Không mặc định lỗi hiển thị là lỗi UI nếu nguyên nhân nằm ở dữ liệu hoặc hợp đồng API.
+3. **Phân biệt lỗi độc lập và lần thử của cùng một lỗi:** trong một đợt nghiệm thu, được phép lập danh sách và gom xử lý nhiều lỗi độc lập thuộc cùng deliverable theo mục 18; mỗi lỗi phải có root cause, phạm vi và lịch sử thử riêng. Với cùng một lỗi gốc, không tạo nhiều bản vá nối tiếp hoặc thử lại cùng giả thuyết. Có thể sửa nhiều dòng/nhiều file nếu chúng trực tiếp cấu thành cùng một nguyên nhân gốc; không được tách giả tạo thành một file duy nhất rồi để luồng vẫn sai.
+4. **Báo cáo đúng 3 ý trước khi sửa code:** (a) Nguyên nhân gốc: file/dòng hoặc vị trí và vì sao sai; (b) Phạm vi ảnh hưởng: caller/callee, hàm hoặc file liên quan trực tiếp; (c) Cách sửa ít chạm nhất: nội dung sẽ đổi và hành vi/hợp đồng sẽ giữ nguyên. Nếu cách sửa cần thay đổi từ 3 file trở lên, hoặc thay đổi schema/API contract, phải dừng và xin chủ đầu tư xác nhận trước khi viết code. Việc đọc/điều tra và báo cáo không bị hạn chế.
+5. **Zero Regression Check:** sau khi sửa, rà lại caller/callee trực tiếp, diff, kiểu dữ liệu và các luồng dùng chung bị ảnh hưởng. Chạy kiểm tra mục tiêu phù hợp; nhắc và thực hiện typecheck/build toàn cục khi môi trường cho phép để xác nhận lỗi tổng thể giảm hoặc không phát sinh lỗi mới ở file khác. Nếu không chạy được, nêu rõ lệnh nào chưa chạy và lý do; không được tuyên bố đã đạt.
+6. **Không phá vỡ quy trình an toàn hiện hành:** quy tắc này không cho phép bỏ qua kiểm tra chuyên biệt về DB, RLS, auth, secrets, tiền/vé hoặc tenant isolation. Khi có nguy cơ mất dữ liệu, thay đổi quyền/schema/API hoặc ảnh hưởng diện rộng, áp dụng cổng xác nhận và an toàn tại mục 1, 10 và 14.
+
+7. **Loop breaker – tối đa hai lần thử cho cùng một lỗi gốc:**
+   - **Lần 1:** chỉ sửa khi đã có bằng chứng đủ xác định nguyên nhân gốc; ghi lại giả thuyết, bằng chứng và thay đổi dự kiến.
+   - **Lần 2:** chỉ được tiếp tục khi có bằng chứng mới làm thay đổi hoặc củng cố chẩn đoán; phải nêu rõ điểm khác với lần 1. Không lặp lại cùng một cách sửa hoặc thêm workaround để che kết quả.
+   - **Dừng bắt buộc:** nếu lần 2 vẫn không giải quyết được lỗi, hoặc bản sửa làm phát sinh lỗi dây chuyền, dừng chỉnh sửa lỗi đó. Báo các giả thuyết và lần thử đã thực hiện, đề xuất rollback/revert về checkpoint ổn định gần nhất và tạo reproduction case tối thiểu để cô lập nguyên nhân. Chỉ tiếp tục sau khi có chẩn đoán/bằng chứng mới và phạm vi được xác nhận.
+   - Giới hạn này tính theo từng lỗi gốc, không cấm xử lý các lỗi độc lập khác trong cùng đợt nghiệm thu theo mục 18. Không tính việc đọc code, thu thập log, tái hiện lỗi hoặc xác minh một giả thuyết mới là một lần sửa nếu chưa thay đổi code.
+
+8. **Đầu ra bắt buộc khi sửa lỗi:** trước khi viết code, báo ngắn gọn (a) root cause và bằng chứng/vị trí; (b) files/functions và luồng caller/callee bị ảnh hưởng; (c) patch tối thiểu dự kiến và hợp đồng/hành vi cần giữ nguyên. Sau khi sửa, báo (d) danh sách file đã chạm và diff/patch cụ thể; (e) regression risk và kiểm tra đã chạy/chưa chạy, kết quả PASS/FAIL/NOT RUN. Nếu chưa đủ bằng chứng, ghi rõ chưa xác nhận và không bịa tên file, cột, API hoặc nội dung patch.
+
+**Nguyên tắc tốc độ:** báo cáo 3 ý ngắn, chỉ xử lý một nguyên nhân gốc trong một lượt, không lặp lại phân tích đã có bằng chứng và không chạy full test suite cho thay đổi nhỏ không liên quan.
+
 ## 17. Tự động dự phòng nhà cung cấp AI miễn phí trong ứng dụng TMS (bắt buộc)
 
 - Mục tiêu: ứng dụng TMS phải tận dụng Gemini tối đa cho các nghiệp vụ AI phù hợp, đồng thời tự động tiếp tục công việc khi một key/model/provider hết quota, bị rate-limit hoặc tạm thời không khả dụng.
@@ -117,7 +184,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 - **Bỏ quy trình Preview mặc định.** Khi chủ đầu tư yêu cầu sửa lỗi/chức năng thông thường, làm trực tiếp trên nhánh `main`, commit/push và triển khai thẳng lên Cloudflare Pages Production để chủ đầu tư kiểm tra ngay trên ứng dụng thật. Không tạo Preview, không chờ chủ đầu tư duyệt Preview, không tạo PR/branch mới nếu không được yêu cầu.
 - Quy trình mặc định: **Sửa trên main → kiểm tra nhanh đúng phạm vi → commit/push → deploy Production → xác minh deployment/commit SHA → báo chủ đầu tư mở app kiểm tra → nhận lỗi thực tế → sửa tiếp và deploy lại.**
-- **Không bắt buộc chờ toàn bộ CI đối với sửa đổi thông thường, rủi ro thấp** (giao diện, icon, bố cục, sửa lỗi frontend không đụng dữ liệu/quyền/bảo mật): được phép bỏ qua thời gian chờ CI toàn bộ để rút ngắn vòng phản hồi. Trước khi deploy vẫn phải kiểm tra nhanh đúng phạm vi (ví dụ typecheck/build frontend hoặc kiểm tra tương đương); nếu kiểm tra nhanh đạt và pipeline triển khai cho phép, tiến hành Production để chủ đầu tư kiểm tra thực tế. Việc bỏ qua chờ CI không có nghĩa là giả mạo kết quả, tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
+- **Không bỏ qua full pipeline tại cổng main/release/Production:** mọi push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy full pipeline theo mục 12. Với sửa đổi thông thường, rủi ro thấp trên PR/nhánh làm việc, được phép chỉ chạy các job liên quan theo CI Selective Execution; không rerun job không bị ảnh hưởng. Có thể thực hiện build/typecheck mục tiêu song song để phản hồi nhanh, nhưng không được gọi toàn bộ CI là PASS hoặc vượt required gate khi pipeline chưa hoàn tất. Việc tối ưu thời gian không cho phép tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
 - **Không được bỏ qua kiểm tra chuyên biệt đối với thay đổi nhạy cảm**: database/migration, dữ liệu nghiệp vụ, tiền/vé, phân quyền/RLS, xác thực, secrets, bảo mật, cách ly tenant và hạ tầng. Migration additive, backward-compatible, không xóa/ghi đè dữ liệu và có đường tiến/rollback an toàn được kiểm tra chuyên biệt rồi triển khai tự động theo pipeline hiện hành; không yêu cầu thêm một vòng phê duyệt chỉ vì đó là migration. Migration phá hủy dữ liệu, backfill/rewriting có rủi ro, thay đổi quyền/RLS/auth diện rộng hoặc thao tác không thể hoàn tác phải dừng để xin chấp thuận rõ ràng.
 - Không trì hoãn deploy vì review/giả lập lặp lại hoặc kiểm thử không liên quan. Vẫn phải xử lý các lỗi build/deploy thực sự chặn phát hành; không được tắt hoặc vô hiệu hóa security gate để ép deploy.
 - CI, typecheck, build và giả lập chỉ là kiểm tra hỗ trợ; không thay thế kiểm tra trên ứng dụng Production. Khi chủ đầu tư báo lỗi thực tế, ưu tiên tái hiện đúng thao tác và kiểm tra request/response, log, RPC, RLS, dữ liệu và commit đang chạy; sửa đúng nguyên nhân rồi deploy bản tiếp theo.
@@ -134,3 +201,34 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Vòng xử lý: **Sửa → Push main → Deploy Production → Chủ đầu tư kiểm tra → Ghi nhận lỗi → Sửa tiếp → Deploy lại.**
 - Không dùng kết quả giả lập để phủ nhận lỗi chủ đầu tư nhìn thấy trên app. Khi có lỗi, kiểm tra đúng tài khoản, thao tác, ngày/chuyến và dữ liệu liên quan; tìm nguyên nhân gốc thay vì che thông báo hoặc né lỗi.
 - Không báo hoàn thành khi chủ đầu tư chưa xác nhận chức năng hoạt động đúng. Nếu chưa deploy được, phải nói rõ chưa deploy và lý do; tuyệt đối không yêu cầu chủ đầu tư F5 để thay thế việc xác minh deployment.
+
+## 14. ZERO-DRIFT EDITING (bắt buộc)
+
+**Mục tiêu:** sửa đúng chức năng được giao, giữ nguyên hợp đồng dữ liệu và hành vi đang hoạt động; tránh sửa lan và lỗi dây chuyền. Áp dụng theo mức rủi ro, không biến thành quy trình kiểm thử nặng cho mọi thay đổi.
+
+1. **Đọc trước khi sửa – không sửa mù:** trước khi chỉnh sửa, đọc file liên quan và lần theo component cha/con, hook, types, import, các điểm gọi hàm (caller/callee), API/RPC/query DB và RLS/policy có liên quan. Chỉ kiểm tra những phần thực sự nằm trong luồng bị tác động; không cần rà toàn hệ thống với thay đổi nhỏ. Không đoán tên cột, bảng, route, trạng thái hoặc shape dữ liệu.
+2. **Khóa phạm vi:** chỉ sửa đúng chức năng được yêu cầu. Không tự refactor, đổi tên hàng loạt, thay layout/CSS ngoài vùng mục tiêu, xóa code hoặc sửa module khác. Nếu phát hiện lỗi ngoài phạm vi, ghi riêng trong báo cáo cuối; chỉ xử lý phần ngoài phạm vi khi nó là nguyên nhân trực tiếp khiến thay đổi được giao không thể hoạt động an toàn.
+3. **Giữ hợp đồng dữ liệu và hành vi cũ:** mặc định không đổi shape payload, tên trường, endpoint, timezone, định dạng ngày/giờ 24h, quy tắc phân quyền, công thức tính toán, trạng thái nghiệp vụ, mặc định hoặc responsive hiện hành. Chỉ thay đổi khi chủ đầu tư yêu cầu rõ hoặc thay đổi đó là điều kiện cần đã được giải thích và chấp thuận. Khi thay đổi hợp đồng, phải rà toàn bộ caller/callee liên quan.
+4. **Trạng thái giao diện và thao tác:** với luồng bất đồng bộ có giao diện, xử lý đủ các trạng thái loading, empty, error và success phù hợp với nghiệp vụ. Khi đang gửi/lưu, khóa thao tác trùng; bảo đảm mở khóa đúng khi thành công hoặc thất bại, không để giao diện kẹt loading. Không tạo trạng thái giả hoặc dữ liệu demo để che lỗi.
+5. **Tự kiểm tra sau sửa:** rà lại diff, import, kiểu TypeScript, caller/callee, null/undefined, mảng rỗng, mất mạng, lỗi API/RPC và quyền truy cập có liên quan. Kiểm tra các luồng trực tiếp dùng chung thành phần/hàm vừa sửa. Chọn kiểm thử nhỏ nhất đủ chứng minh theo ma trận rủi ro ở mục 12; không chạy toàn bộ test suite nếu không liên quan.
+6. **Thiếu dữ kiện thì dừng đúng chỗ:** nếu thiếu schema, endpoint, mẫu payload/dữ liệu thật hoặc thông tin cần thiết để xác định hành vi mong muốn, không tự bịa giải pháp. Tạm dừng phần sửa phụ thuộc dữ kiện đó và hỏi tối đa 3 câu cụ thể, ngắn gọn. Không hỏi lại những thông tin đã có trong tài liệu hoặc lịch sử dự án.
+7. **Báo cáo kết thúc ngắn gọn:** nêu (a) đã sửa gì và phạm vi file/chức năng, (b) kiểm tra nào đã chạy và rủi ro/điểm chưa được kiểm thử tự động, (c) cách chủ đầu tư kiểm tra tay trong 3 bước. Nêu riêng lỗi ngoài phạm vi nếu phát hiện. Phân biệt rõ đã sửa, đã commit/push, đã deploy và đã được kiểm tra trên ứng dụng thật; không tuyên bố hoàn tất khi chưa có bằng chứng.
+
+**Nguyên tắc tốc độ:** ZERO-DRIFT không yêu cầu đọc toàn bộ codebase hoặc chạy full test cho mọi lỗi nhỏ. Đọc đúng vùng liên quan, sửa diff nhỏ, kiểm tra theo rủi ro và báo cáo trung thực. Quy tắc này bổ sung mục 13 về sửa đúng nguyên nhân và mục 12 về CI/CD tối giản; không thay thế hoặc làm yếu các yêu cầu bảo mật, cách ly tenant và kiểm thử chuyên biệt.
+
+## 18. NGHIỆM THU THEO ĐỢT – CHẤM DỨT VÒNG SỬA LỖI DÂY CHUYỀN (bắt buộc)
+
+**Mục tiêu:** không để chủ đầu tư phải kiểm tra đi kiểm tra lại vì mỗi lần chỉ sửa một lỗi nhỏ rồi mới phát hiện lỗi kế tiếp. Với một chức năng/PR lớn, phải rà soát tổng thể theo các luồng phụ thuộc trước khi tuyên bố hoàn thành.
+
+1. **Rà soát tổng thể trước khi sửa:** đọc toàn bộ danh sách file thay đổi và các luồng chức năng liên quan. Lập một danh sách blocker duy nhất, phân nhóm: (a) build/type/lint; (b) giao diện và luồng người dùng; (c) API/RPC/Edge Function; (d) schema/migration; (e) Auth/RBAC/RLS/tenant isolation; (f) secrets/Vault; (g) tích hợp/deploy. Không chỉ nhìn lỗi CI đầu tiên rồi dừng rà soát.
+2. **Tìm nguyên nhân gốc và dependency:** với từng blocker, xác định nguyên nhân, file/hàm/schema liên quan, caller/callee và các nhóm chức năng có thể bị ảnh hưởng. Gộp các lỗi cùng nguyên nhân thành một thay đổi nhất quán; không tạo nhiều bản vá nối tiếp cho cùng một luồng. Tuân thủ ZERO-DRIFT và ROOT-CAUSE ONLY; không refactor ngoài phạm vi.
+3. **Sửa theo cụm hoàn chỉnh, nhưng theo dõi riêng từng lỗi:** được phép xử lý nhiều nguyên nhân độc lập trong cùng một đợt nghiệm thu khi chúng thuộc cùng deliverable và đã xác định rõ phạm vi/rủi ro. Mỗi lỗi có root cause, files/functions, bằng chứng và bộ đếm tối đa hai lần thử riêng theo mục 15.7; không áp dụng “một lỗi mỗi lượt” để kéo dài dự án, nhưng cũng không gộp nhiều lỗi thành một giả thuyết hoặc dùng bản vá của lỗi này để che lỗi khác. Nếu cần thay đổi từ 3 file trở lên hoặc thay đổi schema/API contract, phải báo trước phạm vi và xin xác nhận theo mục 15; sau khi được duyệt thì xử lý trọn cụm, không hỏi lại từng file.
+4. **Không biến CI thành quy trình khám phá lỗi:** dùng log/check hiện có để xác định lỗi; đọc test và code liên quan; rà các tình huống biên quan trọng trước khi sửa. Không cố tình chạy từng test để chờ lộ lỗi kế tiếp nếu có thể kiểm tra toàn bộ luồng ngay từ đầu. Không tăng timeout, bỏ test, nới assertion, thêm `or true`, mock sai thực tế hoặc tắt gate để làm xanh CI.
+5. **Một vòng xác minh sau khi hoàn tất cụm sửa:** khi đã sửa xong toàn bộ blocker đã xác định, chạy một lần các kiểm tra phù hợp theo ma trận rủi ro: build/typecheck, unit/integration/E2E, migration trên database sạch, kiểm thử quyền bằng vai trò/JWT thực, kiểm tra tenant A/B, và preview/deployment đúng project. Chỉ chạy lại job bị ảnh hưởng khi có commit mới; giữ nguyên kết quả PASS trên cùng commit nếu đầu vào không đổi theo mục 12. Nếu vòng xác minh phát hiện lỗi mới, bổ sung vào cùng danh sách blocker, phân tích nguyên nhân và xử lý theo cụm; không báo “gần xong” sau từng lỗi.
+6. **Bảo mật là blocker, không phải ghi chú:** mọi đường ghi/đọc secrets phải được truy vết từ UI → client → Edge Function/RPC → database/Vault → runtime. Xác minh mã hóa thực sự, quyền gọi, scope platform/tenant, không trả plaintext về frontend/log, không đọc chéo tenant. Tên cột `encrypted_*` hoặc comment không được xem là bằng chứng mã hóa. Kiểm thử RLS/RPC bằng authenticated role và JWT tenant A/B; không dùng test chỉ kiểm tra policy text hoặc assertion luôn đúng.
+7. **Migration và deployment đúng môi trường:** kiểm tra thứ tự migration, cú pháp SQL PostgreSQL, kiểu dữ liệu, quyền EXECUTE, SECURITY DEFINER/search_path, RLS và chạy từ database sạch. Phân biệt rõ từng Cloudflare Pages project/domain; deployment thành công ở project này không chứng minh project khác đã deploy. Chỉ công nhận preview khi đúng project, đúng branch/commit và URL đã xác minh. Không chạy migration Production hoặc thay đổi secrets/settings Production nếu chưa được phép.
+8. **Điều kiện đóng việc:** chỉ kết luận hoàn tất khi tất cả blocker P0/P1 đã được xử lý hoặc có quyết định chấp nhận rủi ro rõ ràng; các kiểm tra bắt buộc đều PASS; không còn job bắt buộc pending/skipped không hợp lệ; đúng preview/project đã deploy thành công; các luồng người dùng trọng yếu có bằng chứng hoạt động. Nếu còn thiếu môi trường/bằng chứng, ghi rõ mục nào chưa thể xác minh và không gọi là nghiệm thu.
+9. **Báo cáo một lần, ngắn gọn:** sau đợt xử lý, báo: (a) số blocker đã đóng theo nhóm; (b) commit SHA; (c) bảng PASS/FAIL/NOT RUN cho các cổng chính; (d) link PR/CI/preview đúng môi trường; (e) blocker còn lại và lý do. Không gửi cập nhật lặp lại chỉ để nói đang chạy; chỉ báo khi có kết quả mới hoặc cần quyết định của chủ đầu tư.
+10. **Không tự ý mở rộng quyền:** việc gom sửa và nghiệm thu không cho phép merge, deploy Production, chạy migration Production, bật provider trả phí, dùng API key thật hoặc thay đổi dữ liệu/secrets thật khi chưa được chủ đầu tư cho phép.
+
+**Nguyên tắc chốt:** rà tổng thể một lần → lập danh sách blocker → sửa trọn các cụm nguyên nhân đã được duyệt → xác minh một vòng đầy đủ theo rủi ro → báo kết quả có bằng chứng. Không để chủ đầu tư làm người phát hiện lỗi thay cho quy trình rà soát của AI agent.

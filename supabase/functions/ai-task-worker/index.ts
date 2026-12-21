@@ -377,14 +377,22 @@ Deno.serve(async (req) => {
         });
       },
     );
+    const allowedGeminiModels = secret.allowedModels.filter((model) =>
+      approvedFreeGeminiModels.includes(model),
+    );
+    if (!allowedGeminiModels.includes(secret.model)) {
+      throw new ReaderError(
+        503,
+        'Model Gemini của nhà xe chưa được Super Admin xác minh Free Tier trên nền tảng.',
+      );
+    }
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
+      allowedGeminiModels,
       tenantKeyOnly: true,
-      // Only this tenant Vault key is supplied; fallback models come only from the platform registry.
-      allowModelFallback: true,
+      allowModelFallback: allowedGeminiModels.includes(secret.model),
       timeoutMs: 45_000,
-      approvedFreeGeminiModels,
     };
     const result = await runAiChat(
       {

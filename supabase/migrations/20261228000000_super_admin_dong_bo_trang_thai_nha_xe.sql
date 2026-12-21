@@ -5,7 +5,7 @@
 -- tenant xử lý phần chặn truy cập khi status <> 'active').
 -- =====================================================================
 
-create function public.set_tenant_status(p_tenant_id uuid, p_status text)
+create or replace function public.set_tenant_status(p_tenant_id uuid, p_status text)
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin

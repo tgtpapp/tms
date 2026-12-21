@@ -59,6 +59,11 @@ export function AdminApp() {
   }, []);
 
   useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => { void navigator.serviceWorker.register('/admin-sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => undefined); }, { once: true });
+  }, []);
+
+  useEffect(() => {
     if (missingConfig.length > 0) return;
     void resolve();
     const { data } = supabase.auth.onAuthStateChange((event) => {

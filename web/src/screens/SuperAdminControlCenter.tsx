@@ -32,6 +32,8 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   audit: { label: 'Nhật ký kiểm toán', hint: 'Ai làm gì, lúc nào, đối tượng, kết quả, lý do' },
 };
 
+const TAB_ICONS: Record<Tab, string> = { overview: '⌂', tenants: '▦', infrastructure: '⚙', ai_models: '✦', migration: '⇄', accounts: '♙', audit: '▤' };
+
 export function SuperAdminControlCenter() {
   const [tab, setTab] = useState<Tab>('overview');
 
@@ -51,7 +53,7 @@ export function SuperAdminControlCenter() {
         </div>
       </header>
       <div className="super-admin-body">
-        <nav className="super-admin-sidebar">
+        <nav className="super-admin-sidebar" aria-label="Điều hướng Super Admin">
           <div className="super-admin-brand">{config.appName}</div>
           {Object.entries(TABS).map(([key, info]) => {
             const t = key as Tab;
@@ -62,8 +64,10 @@ export function SuperAdminControlCenter() {
                 className={`super-admin-tab ${active ? 'on' : ''}`}
                 onClick={() => setTab(t)}
                 title={info.hint}
+                aria-current={active ? 'page' : undefined}
+                data-icon={TAB_ICONS[t]}
               >
-                {info.label}
+                <span className="super-admin-tab-label">{info.label}</span>
               </button>
             );
           })}

@@ -97,6 +97,9 @@ check(typeof tenantA === 'string' && typeof tenantB === 'string', 'Super Admin t
 let r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantA, phone: '0901000001',
   full_name: 'Chủ Thịnh Phát', password: 'chu123' });
 check(r.status === 200, 'Super Admin tạo Chủ nhà xe A ở trạng thái chờ xác minh OTP', r);
+const tenantLoginAtPlatform = await callPlatformAuth(loginEmail('0901000001', 'thinh-phat', DOMAIN), 'chu123');
+check(tenantLoginAtPlatform.status === 401 && !tenantLoginAtPlatform.data?.session,
+  'Gateway Super Admin từ chối tài khoản Chủ nhà xe dù mật khẩu đúng');
 const ownerAId = r.data?.user_id as string;
 r = await callFn(sup.token, { action: 'create_tenant_owner', tenant_id: tenantB, phone: '0901000001',
   full_name: 'Chủ nhà xe B', password: 'chub123' });

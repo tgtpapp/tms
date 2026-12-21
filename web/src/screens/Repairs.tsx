@@ -244,7 +244,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                 const its = itemsOf(o.id);
                 return (
                   <tr key={o.id}>
-                    <td className="c-code"><b>{o.code}</b><div className="small muted">{KIND[o.kind]}</div></td>
+                    <td className="c-code"><b>{o.code}</b><span className="badge">{KIND[o.kind]}</span></td>
                     <td className="c-date" data-l="Ngày">{fmtDate(o.repaired_on)}{(() => { const w = warrantyOf(o, curOdo[o.vehicle_id], today()); return w && <div className={`small ${w.warn ? 'warn-text' : 'muted'}`}>{w.warn && '⚠ '}{w.text}</div>; })()}</td>
                     <td className="c-xe" data-l="Xe">{plate(o.vehicle_id)}{o.driver_id && <div className="small muted">{drivers.find((d) => d.id === o.driver_id)?.full_name}</div>}</td>
                     <td className="c-km" data-l="Km">{o.odo_km ? o.odo_km.toLocaleString('vi-VN') : ''}</td>

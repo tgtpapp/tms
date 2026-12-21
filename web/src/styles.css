@@ -151,12 +151,15 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 
 /* Lệnh vận chuyển (A4) */
 /* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa, nền mờ phía sau */
-/* Cửa sổ xem trước / in: rộng tới 1100px (hoặc 96vw), đặt cách mép trên 6vh; nội dung cuộn bên trong, thanh tiêu đề dính trên cùng */
+/* Cửa sổ xem trước / in: lớp CUỘN toàn màn (padding 16px 16px 28px theo chuẩn chung — đáy 28px để viền dưới
+   giấy không dính mép); khung giấy nằm bên trong, nội dung dài cuộn ở lớp này chứ không cắt ở tờ giấy */
 /* Không lớp mờ: nền sáng đặc để chữ phía sau không lọt qua khoảng trống quanh tờ giấy */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: #f1f5f9; overflow: auto; padding: 6vh 12px; }
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: #f1f5f9; overflow: auto; padding: 16px 16px 28px; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
-.lenh-bar { position: sticky; top: -6vh; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
+/* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */
+@media screen { .lenh-overlay > .lenh { border: 1px solid #cbd5e1; } }
+.lenh-bar { position: sticky; top: -16px; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
             background: var(--surface, #fff); border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
 @media (max-width: 600px) { .lenh-overlay { padding: 0; } .lenh-bar { top: 0; border-radius: 0; } }
 .lenh-bar b { margin-right: auto; }
@@ -195,7 +198,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
   body, body *:has(.lenh, .ve-list, .print-area) { display: block !important; position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important;
     border: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important;
     background: #fff !important; box-shadow: none !important; transform: none !important; }
-  .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; box-shadow: none !important; }
+  .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; border: 0; box-shadow: none !important; }
   .ve-list { background: none !important; }
   .ve-list { page: ve; }
   .ve { page-break-after: always; break-after: page; border: 0 !important; margin: 0 !important; }
@@ -1475,6 +1478,18 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-table .c-act .btn { white-space: nowrap; }
 }
 /* Phiếu sửa chữa A4 */
+/* Tách lớp cuộn khỏi khung giấy (chỉ MÀN HÌNH): trước đây sheet kế thừa .lenh.dp.doc-sheet
+   (height 297mm cố định + overflow hidden) → ở khung hẹp nội dung reflow dài hơn / tràn ngang,
+   bị cắt mất viền trái, phải, dưới (hộp PSX0085). Co giãn theo nội dung, để .lenh-overlay
+   (lớp cuộn) chịu trách nhiệm cuộn; bản in @media print vẫn giữ nguyên bố cục A4 297mm. */
+@media screen {
+  .lenh-overlay > .lenh.dp.doc-sheet.rp-print {
+    height: auto;
+    min-height: 297mm;
+    max-width: 794px;
+    overflow: visible;
+  }
+}
 .rp-print .rp-head { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #000; padding-bottom: 8px; }
 .rp-print .rp-head img { max-height: 60px; max-width: 90px; object-fit: contain; }
 .rp-print .rp-co { font-size: 13px; line-height: 1.4; }
@@ -2307,7 +2322,7 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 }
 table.cc { width: 100%; }
 /* Khung xem bản in: mỗi trang có viền + bóng để thấy rõ mép giấy trên nền tối (không in ra giấy) */
-@media screen { .print-stack > .lenh { border: 1px solid #94a3b8; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); } }
+@media screen { .print-stack > .lenh { border: 1px solid #cbd5e1; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); } }
 /* Khung xem bản in: thanh tiêu đề + phần trang giấy là 1 khung liền (đủ viền trái, phải, dưới), trang giấy nằm giữa khung */
 @media screen {
   .lenh-overlay > .print-stack { box-sizing: border-box; width: min(1100px, 96vw); max-width: none; max-height: calc(88vh - 64px); overflow-y: auto; overscroll-behavior: contain;
@@ -4207,8 +4222,11 @@ img.sc-ava { display: block; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .safety-primary-actions, .safety-report-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .safety-report-actions { margin: 12px 0; }
-.safety-row-actions, .rep-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
-.safety-row-actions .btn, .rep-row-actions .btn { flex: 0 0 auto; }
+.safety-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.safety-row-actions .btn { flex: 0 0 auto; }
+/* Cụm nút In / Biên bản / Sửa / Xóa của bảng phiếu sửa chữa: đồng bộ chuẩn cụm nút danh mục (.row-acts) — gap 8px, xuống dòng khi hẹp */
+.rep-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rep-row-actions .btn { flex: 0 0 auto; }
 .safety-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 @media (min-width: 1024px) {
@@ -4226,7 +4244,8 @@ img.sc-ava { display: block; }
   .safety-report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .safety-report-actions .inline { grid-column: 1 / -1; }
   .safety-report-actions .btn { min-height: 40px; width: 100%; padding-inline: 6px; font-size: .82rem; }
-  .safety-row-actions, .rep-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
+  .safety-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
+  .rep-row-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 190px; }
   .safety-row-actions .btn, .rep-row-actions .btn { min-height: 40px; padding: 6px 9px; }
   .safety-table { min-width: 920px; }
   /* (.rep-table KHÔNG đặt min-width ở đây: từ ≤1024px danh sách sửa chữa đã hiện

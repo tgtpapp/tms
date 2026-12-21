@@ -18,7 +18,8 @@ export interface RepairPrintOrder {
 }
 interface Info { co: { name: string; address: string; phone: string; tax: string }; logo: string | null; driver: string; driverSign: Sign | null; maker: string; sign: Sign | null }
 
-const money = (n: number) => n.toLocaleString('vi-VN');
+// Tiền trên phiếu in: làm tròn nguyên (đồng bộ hiển thị với bảng danh sách phiếu — cùng làm tròn VND)
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
@@ -90,7 +91,7 @@ export function repairSheetPages(o: RepairPrintOrder, info: Info, brand: Brand, 
     <div style="text-align:center;margin-bottom:6px">Số phiếu: <b>${esc(o.code)}</b> · Số xe: <b>${esc(o.plate)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>`;
     const table = `<table style="width:100%;border-collapse:collapse;font-size:12pt"><tr>${head}</tr>${rows}${last ? totalRow : ''}</table>`;
     const tail = last
-      ? `<div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
+      ? `<div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(Math.round(total))) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
     <div style="text-align:right;margin-top:8px;font-style:italic">Ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}</div>
     <table style="width:100%;margin-top:4px;border-collapse:collapse"><tr>${sg.map(([t, n, s]) =>
       `<td style="width:33%;text-align:center;vertical-align:top"><b>${t.toUpperCase()}</b><br><i style="font-size:11pt">(Ký, ghi rõ họ tên)</i>`

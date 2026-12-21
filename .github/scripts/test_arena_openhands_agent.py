@@ -53,6 +53,17 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
         self.assertEqual(MODULE.MODEL_MAX_RETRIES, 0)
         self.assertEqual(MODULE.AGENT_MAX_ITERATIONS, 18)
 
+    @unittest.skipUnless(hasattr(MODULE.os, "setsid"), "requires Linux process groups")
+    def test_model_timeout_terminates_worker_process_group(self):
+        original_timeout = MODULE.MODEL_SESSION_TIMEOUT_SECONDS
+        try:
+            MODULE.MODEL_SESSION_TIMEOUT_SECONDS = 0.2
+            with patch.object(MODULE, "run_agent", side_effect=lambda *args, **kwargs: time.sleep(10)):
+                with self.assertRaisesRegex(TimeoutError, "process group terminated"):
+                    MODULE.run_agent_with_deadline(Path.cwd(), "test", "fake-key", "arena", "test-model")
+        finally:
+            MODULE.MODEL_SESSION_TIMEOUT_SECONDS = original_timeout
+
     def test_failed_model_preserves_partial_workspace_for_fallback(self):
         status = " M web/src/App.tsx" + chr(0) + "?? web/src/new-file.ts" + chr(0)
         with patch.object(MODULE, "git", return_value=status) as git_mock:

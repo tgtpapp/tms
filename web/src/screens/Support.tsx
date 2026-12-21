@@ -79,7 +79,7 @@ export function SupportScreen({ me, canHandle, canRequestCode, lastKey, prefill,
             <span><b>Yêu cầu AI sửa mã nguồn</b><small style={{ display: 'block', marginTop: 3 }}>Chỉ chọn khi muốn đề nghị thay đổi code. Super Admin sẽ xem xét trước khi thực hiện.</small></span>
           </label>
         )}
-        {err && <p className="error-text">{err}</p>
+        {err && <p className="error-text">{err}</p>}
         <button type="button" className="btn primary" disabled={busy || text.trim().length < 3} onClick={() => void send()}>
           {busy ? 'Đang gửi…' : codeRequest ? 'Gửi yêu cầu sửa code' : 'Gửi'}
         </button>

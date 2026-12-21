@@ -64,6 +64,12 @@ async function callPlatformAuth(email: string, password: string): Promise<{ stat
 }
 
 // 1b. Password login phải kiểm quyền platform và thực thi khóa sau 5 lần sai.
+const platformAuthOptions = await fetch(`${API_URL}/functions/v1/platform-auth`, {
+  method: 'OPTIONS',
+  headers: { apikey: ANON_KEY, 'Access-Control-Request-Method': 'POST' },
+});
+check(platformAuthOptions.status === 204, 'Gateway Super Admin trả CORS preflight hợp lệ');
+
 const validPlatformLogin = await callPlatformAuth(superEmail, 'Super@123');
 check(validPlatformLogin.status === 200
   && typeof validPlatformLogin.data?.session?.access_token === 'string'

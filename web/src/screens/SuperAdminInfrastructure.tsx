@@ -15,7 +15,7 @@ import {
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
     ok: { label: 'Bình thường', cls: 'ok' },
-    degraded: { label: 'Giảm suát', cls: 'warn' },
+    degraded: { label: 'Suy giảm', cls: 'warn' },
     down: { label: 'Ngừng hoạt động', cls: 'err' },
     pending: { label: 'Chờ kiểm tra', cls: 'muted' },
   };

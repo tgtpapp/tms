@@ -102,21 +102,3 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const isAdmin = mode === 'admin';
-  return {
-    define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID)],
-    build: {
-      outDir: isAdmin ? 'dist-admin' : 'dist',
-      sourcemap: true,
-      ...(isAdmin
-        ? {
-            rollupOptions: {
-              input: {
-                admin: join(__dirname, 'admin.html'),
-              },
-            },
-          }
-        : {}),
-    },
-  };
-});

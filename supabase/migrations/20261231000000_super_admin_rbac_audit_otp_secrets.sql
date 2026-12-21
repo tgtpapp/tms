@@ -158,7 +158,7 @@ begin
     )
   );
 end;
-$;
+$$;
 
 revoke execute on function public.platform_claim_owner(uuid) from public, anon;
 grant execute on function public.platform_claim_owner(uuid) to authenticated;

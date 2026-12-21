@@ -399,7 +399,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Lấy cấu hình giao diện công khai từ Cloudflare Production
         run: |
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -465,7 +465,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Cấu hình backend giả lập an toàn cho Preview (không kết nối Production)
         run: |
           {
@@ -524,7 +524,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package.json
+          cache-dependency-path: web/package-lock.json
       - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
         if: steps.cf.outputs.ok == 'true'
         run: |

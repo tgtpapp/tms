@@ -59,6 +59,53 @@ alter table public.platform_code_requests enable row level security;
 revoke all on public.platform_code_requests from public, anon, authenticated;
 grant all on public.platform_code_requests to service_role;
 
+-- Redact credential-like values before copying any user-supplied text into the platform queue.
+-- This is defense-in-depth: the original support ticket remains tenant-scoped; the platform queue
+-- receives only the sanitized copy.
+create or replace function app.support_code_agent_redact(p_text text)
+returns text
+language sql immutable set search_path = ''
+as $
+  select regexp_replace(
+    regexp_replace(
+      regexp_replace(
+        regexp_replace(coalesce(p_text, ''),
+          '(?i)bearer[[:space:]]+[A-Za-z0-9._~+/-]+=*',
+          'Bearer [REDACTED]', 'g'),
+        '(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|passwd|secret|service[_-]?role|private[_-]?key)[[:space:]]*[:=][[:space:]]*("[^"]*"|''[^'']*''|[^[:space:],;&}]+)',
+        E'\\1=[REDACTED]', 'g'),
+      'AIza[0-9A-Za-z_-]{20,}', '[REDACTED_GOOGLE_KEY]', 'g'),
+    'gh[pousr]_[A-Za-z0-9]{20,}', '[REDACTED_GITHUB_TOKEN]', 'g')
+$;
+revoke execute on function app.support_code_agent_redact(text) from public, anon, authenticated;
+
+create or replace function app.support_code_agent_clean_context(p jsonb)
+returns jsonb
+language sql immutable set search_path = ''
+as $
+  select jsonb_strip_nulls(jsonb_build_object(
+    'screen', app.support_code_agent_redact(left(p ->> 'screen', 80)),
+    'path', app.support_code_agent_redact(left(p ->> 'path', 200)),
+    'ua', app.support_code_agent_redact(left(p ->> 'ua', 300)),
+    'online', case when jsonb_typeof(p -> 'online') = 'boolean' then p -> 'online' end,
+    'new_version', case when jsonb_typeof(p -> 'new_version') = 'boolean' then p -> 'new_version' end,
+    'session', case when p ->> 'session' in ('ok', 'loi') then p ->> 'session' end,
+    'at', left(p ->> 'at', 40),
+    'need', (select jsonb_agg(left(n, 40)) from (
+      select n from jsonb_array_elements_text(
+        case when jsonb_typeof(p -> 'need') = 'array' then p -> 'need' else '[]'::jsonb end
+      ) n limit 5
+    ) s),
+    'errors', (select jsonb_agg(app.support_code_agent_redact(left(e, 500))) from (
+      select e from jsonb_array_elements_text(
+        case when jsonb_typeof(p -> 'errors') = 'array' then p -> 'errors' else '[]'::jsonb end
+      ) with ordinality x(e, i)
+      order by i desc limit 10
+    ) s)
+  ))
+$;
+revoke execute on function app.support_code_agent_clean_context(jsonb) from public, anon, authenticated;
+
 -- Tenant caller: must have the explicit support.code_request permission.
 -- The request is copied to a platform-scoped queue; no tenant operational tables are exposed to Super Admin.
 create function public.support_code_request_open(p_text text, p_context jsonb default '{}'::jsonb)
@@ -83,7 +130,7 @@ begin
   v_ticket := public.support_open(p_text, p_context);
 
   insert into public.platform_code_requests (tenant_id, source_ticket_id, request_text, context)
-  values (v_tenant, v_ticket, trim(p_text), app.support_clean_context(coalesce(p_context, '{}'::jsonb)))
+  values (v_tenant, v_ticket, app.support_code_agent_redact(trim(p_text)), app.support_code_agent_clean_context(coalesce(p_context, '{}'::jsonb)))
   on conflict (source_ticket_id) do nothing;
 
   if found then

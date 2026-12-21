@@ -118,3 +118,15 @@
 - **Phòng ngừa:** dùng `PYTHONDONTWRITEBYTECODE=1` hoặc `python -B` khi phù hợp; ignore `__pycache__/` và `*.py[cod]`; dọn artifact trong `finally`; trước publish kiểm tra `git status --short` và toàn bộ diff. Đặt `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `TERM=dumb`, `CI=1` trong runner phù hợp; dùng timeout hữu hạn, lệnh non-interactive và giới hạn output.
 - **Trạng thái lịch sử:** thay đổi được thử trên PR #320 tại thời điểm ghi nhận chưa được CI/controller xác nhận. Không dùng ghi chép này để kết luận trạng thái hiện tại của PR #320.
 - **Liên kết:** [Issue #404](https://github.com/tgtpapp/tms/issues/404), [PR #320](https://github.com/tgtpapp/tms/pull/320), [Workflow run 50094475037](https://github.com/tgtpapp/tms/actions/runs/50094475037).
+
+ 
+## EM-006 — Supabase local startup blocked by duplicate migration version
+
+- **ID / Ngày:** EM-006 / 2026-12-21.
+- **Nhiệm vụ / phạm vi:** PR #414, migration Super Admin/Gemini; workflow run [50755116110](https://github.com/tgtpapp/tms/actions/runs/50755116110).
+- **Triệu chứng và bằng chứng:** Job kiểm thử thất bại tại bước khởi động Supabase local. Log xác nhận `duplicate key value violates unique constraint "schema_migrations_pkey"`, `Key (version)=(20270109000000) already exists`. Hai file migration `20270109000000_fix_super_admin_gemini_policy_and_migration_rpcs.sql` và `20270109000000_super_admin_infrastructure_rpc_api.sql` cùng dùng một version.
+- **Nguyên nhân gốc:** **Đã xác nhận từ danh sách migration và log CI:** trùng timestamp migration; không phải lỗi SQL bên trong hai migration.
+- **Giải pháp:** đổi version của migration fix thành `20270109010000`, giữ nguyên nội dung SQL; thực hiện đổi tên trong cùng một commit để không tạo trạng thái trung gian trên `main`.
+- **Kết quả:** Đã tạo commit sửa tên migration; chờ full CI chạy lại. Chưa xác nhận migration local, Supabase Production hay Cloudflare deployment.
+- **Bài học tái sử dụng:** trước khi thêm migration phải kiểm tra version duy nhất trên toàn thư mục; CI phải xác nhận chạy toàn bộ migration từ database sạch trước khi bất kỳ bước deploy nào được mở.
+- **Phòng ngừa:** migration timestamp phải duy nhất; nếu đổi tên, đổi đường dẫn và xóa đường dẫn cũ trong một commit atomic; không sửa migration ledger Production để né xung đột.

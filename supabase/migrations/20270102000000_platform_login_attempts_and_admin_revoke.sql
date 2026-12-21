@@ -1,5 +1,6 @@
 -- =====================================================================
--- Super Admin: chống brute-force đăng nhập + thu hồi quyền Super Admin
+-- Super Admin: bổ sung throttle cho password-login gateway của portal + thu hồi quyền Super Admin
+-- Đây là lớp bổ sung cho UI gateway; Supabase Auth native rate limits vẫn là lớp bảo vệ chính.
 -- Chỉ ghi nhận lần thử đăng nhập cấp nền tảng; không đọc dữ liệu nhà xe.
 -- =====================================================================
 
@@ -36,17 +37,23 @@ declare
   v_email text := lower(trim(coalesce(p_email, '')));
   v_count integer;
   v_since timestamptz;
+  v_last_success timestamptz;
 begin
   if length(v_email) = 0 then
     raise exception 'Email không hợp lệ' using errcode = '22023';
   end if;
 
-  -- Đếm số lần thất bại trong 15 phút gần nhất (chuẩn hóa email, không dò email khác)
+  -- Một lần đăng nhập thành công reset chuỗi lỗi trước đó.
+  select max(created_at) into v_last_success
+  from public.platform_login_attempts
+  where email = v_email and status = 'success';
+
+  -- Đếm số lần sai trong 15 phút kể từ lần thành công gần nhất.
   select count(*), min(created_at) into v_count, v_since
   from public.platform_login_attempts
   where email = v_email
     and status = 'failure'
-    and created_at > now() - interval '15 minutes';
+    and created_at > greatest(now() - interval '15 minutes', coalesce(v_last_success, '-infinity'::timestamptz));
 
   if v_count is null then v_count := 0; end if;
 

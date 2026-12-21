@@ -21,6 +21,14 @@ on:
         description: "GitHub Actions Run ID cần hủy (khi action=cancel)"
         required: false
         type: string
+      request_id:
+        description: "Mã yêu cầu AI Code Agent đã được Super Admin duyệt"
+        required: false
+        type: string
+      request_text:
+        description: "Nội dung kỹ thuật đã được xác thực từ hàng đợi Super Admin"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -65,7 +73,11 @@ jobs:
         github.event.comment.author_association == 'MEMBER')) ||
       (github.event_name == 'workflow_dispatch' &&
        inputs.action != 'cancel' &&
-       inputs.issue_number != '')
+       inputs.issue_number != '') ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.action != 'cancel' &&
+       inputs.request_id != '' &&
+       inputs.request_text != '')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -87,10 +99,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
         run: |
           set -euo pipefail
-          gh issue view "$ISSUE_NUMBER" --json title,body,state > "$RUNNER_TEMP/issue.json"
-          python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/openhands-task.md" <<'PY'
+          if [[ -n "${REQUEST_ID:-}" ]]; then
+            test -n "${REQUEST_TEXT:-}"
+            printf '%s\n' "$REQUEST_TEXT" > "$RUNNER_TEMP/openhands-task.md"
+          else
+            gh issue view "$ISSUE_NUMBER" --json title,body,state > "$RUNNER_TEMP/issue.json"
+            python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/openhands-task.md" <<'PY'
           import json, pathlib, sys
           issue = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           if issue.get("state") != "OPEN":
@@ -98,6 +116,7 @@ jobs:
           task = "## " + issue["title"] + "\n\n" + (issue.get("body") or "") + "\n"
           pathlib.Path(sys.argv[2]).write_text(task, encoding="utf-8")
           PY
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -112,7 +131,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENHANDS_MODEL: openrouter/openrouter/free
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}
         run: |
           set -euo pipefail
           python .openhands-controller/.github/scripts/test_openrouter_agent.py
@@ -130,12 +149,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
+          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number || inputs.request_id }}-${{ github.run_number }}
         run: |
           set -euo pipefail
           gh auth setup-git
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
-          title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
+          if [[ -n "${REQUEST_ID:-}" ]]; then
+            title="TMS Support request $REQUEST_ID"
+            body="Automated OpenHands coding run. Approved TMS Support request: $REQUEST_ID. Free router only. Draft PR only; no auto-merge or deploy."
+          else
+            title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
+            body="Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
+          fi
           gh pr create --draft --base main --head "$AGENT_BRANCH" \
-            --title "OpenHands Agent: #$ISSUE_NUMBER - ${title:0:160}" \
-            --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
+            --title "OpenHands Agent: ${title:0:160}" \
+            --body "$body"

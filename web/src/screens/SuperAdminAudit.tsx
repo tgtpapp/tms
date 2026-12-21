@@ -1,6 +1,6 @@
-/** Nhật ký kiểm toán cấp nền tảng (5.G).
- *  Ai làm gì, lúc nào, đối tượng gì, kết quả thành công/thất bại, lý do thay đổi.
- *  Chỉ đọc; người dùng thường không được sửa/xóa. Không hiển thị API key gốc hay bí mật.
+/**
+ * Nhật ký kiểm toán cấp nền tảng.
+ * Chỉ hiển thị các trường chi tiết đã được cho phép; không render JSON tùy ý vì có thể chứa bí mật.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../lib/toast';
@@ -11,8 +11,11 @@ const PAGE = 50;
 const ACTION_LABEL: Record<string, string> = {
   insert: 'Thêm',
   create: 'Tạo',
-  update: 'Sửa',
+  update: 'Cập nhật',
   delete: 'Xóa',
+  approve: 'Duyệt',
+  reject: 'Từ chối',
+  lock_admin: 'Thu hồi quyền Super Admin',
 };
 
 export function SuperAdminAudit() {
@@ -24,27 +27,24 @@ export function SuperAdminAudit() {
   const [search, setSearch] = useState('');
   const seq = useRef(0);
 
-  const load = useCallback(
-    (nextOffset: number) => {
-      const mine = ++seq.current;
-      setBusy(true);
-      void listPlatformAuditLogs({ limit: PAGE, offset: nextOffset })
-        .then((list) => {
-          if (mine !== seq.current) return;
-          setRows((cur) => (nextOffset === 0 ? list : [...cur, ...list]));
-          setMore(list.length === PAGE);
-          setOffset(nextOffset + list.length);
-        })
-        .catch((e) => {
-          if (mine !== seq.current) return;
-          toast('error', 'Không tải được nhật ký kiểm toán: ' + (e instanceof Error ? e.message : String(e)));
-        })
-        .finally(() => {
-          if (mine === seq.current) setBusy(false);
-        });
-    },
-    [toast]
-  );
+  const load = useCallback((nextOffset: number) => {
+    const mine = ++seq.current;
+    setBusy(true);
+    void listPlatformAuditLogs({ limit: PAGE, offset: nextOffset })
+      .then((list) => {
+        if (mine !== seq.current) return;
+        setRows((cur) => (nextOffset === 0 ? list : [...cur, ...list]));
+        setMore(list.length === PAGE);
+        setOffset(nextOffset + list.length);
+      })
+      .catch((e) => {
+        if (mine !== seq.current) return;
+        toast('error', 'Không tải được nhật ký kiểm toán: ' + (e instanceof Error ? e.message : String(e)));
+      })
+      .finally(() => {
+        if (mine === seq.current) setBusy(false);
+      });
+  }, [toast]);
 
   useEffect(() => {
     void load(0);
@@ -53,23 +53,34 @@ export function SuperAdminAudit() {
   const filtered = rows.filter((r) => {
     if (!search) return true;
     const s = search.toLowerCase();
-    return (
-      (r.actor_email ?? '').toLowerCase().includes(s) ||
+    return (r.actor_email ?? '').toLowerCase().includes(s) ||
       r.entity.toLowerCase().includes(s) ||
       (r.entity_id ?? '').toLowerCase().includes(s) ||
-      (r.action ?? '').toLowerCase().includes(s)
-    );
+      (r.action ?? '').toLowerCase().includes(s);
   });
 
   const actor = (r: PlatformAuditRow) => r.actor_email ?? r.actor_id ?? '—';
   const detailText = (r: PlatformAuditRow) => {
     if (!r.detail) return '';
-    const d = r.detail as { status?: string; reason?: string; old?: unknown; new?: unknown };
+    const d = r.detail as Record<string, unknown>;
     const parts: string[] = [];
-    if (d.status) parts.push('trạng thái: ' + d.status);
-    if (d.reason) parts.push('lý do: ' + d.reason);
+    const add = (label: string, value: unknown) => {
+      if (typeof value === 'string' && value.trim()) parts.push(label + ': ' + value.slice(0, 300));
+      else if (typeof value === 'number' || typeof value === 'boolean') parts.push(label + ': ' + String(value));
+    };
+    // Allowlist: không stringify toàn bộ detail để tránh lộ API key, endpoint credential hoặc dữ liệu nhạy cảm.
+    add('Trạng thái', d.status);
+    add('Lý do', d.reason);
+    add('Ghi chú', d.note);
+    add('Gói', d.plan);
+    add('Nhà cung cấp', d.provider);
+    add('Model', d.model);
+    add('Đã cập nhật bí mật', d.secret_updated);
+    add('Số ngày dùng thử', d.trial_days);
     if (d.old !== undefined || d.new !== undefined) {
-      parts.push('cũ: ' + JSON.stringify(d.old) + ' → mới: ' + JSON.stringify(d.new));
+      const oldValue = typeof d.old === 'string' || typeof d.old === 'number' || typeof d.old === 'boolean' ? String(d.old) : '[chi tiết]';
+      const newValue = typeof d.new === 'string' || typeof d.new === 'number' || typeof d.new === 'boolean' ? String(d.new) : '[chi tiết]';
+      parts.push('Cũ: ' + oldValue.slice(0, 200) + ' → mới: ' + newValue.slice(0, 200));
     }
     return parts.join(' · ');
   };
@@ -81,8 +92,8 @@ export function SuperAdminAudit() {
         <button className="btn small" onClick={() => { setOffset(0); setSearch(''); void load(0); }}>Tải lại</button>
       </div>
       <p className="muted small">
-        Ghi lại từng thao tác cấp nền tảng: ai thực hiện, lúc nào, hành động, đối tượng, kết quả và lý do.
-        Không ghi nội dung bí mật hoặc API key gốc. Người dùng thường không được sửa/xóa nhật ký.
+        Ghi lại thao tác cấp nền tảng: người thực hiện, thời điểm, hành động, đối tượng và lý do.
+        Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị JSON hoặc API key tùy ý.
       </p>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input
@@ -91,45 +102,26 @@ export function SuperAdminAudit() {
           placeholder="Tìm kiếm email, đối tượng, hành động…"
           style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.9rem' }}
         />
-        {search && (
-          <button type="button" className="btn small" onClick={() => setSearch('')}>
-            Xóa
-          </button>
-        )}
+        {search && <button type="button" className="btn small" onClick={() => setSearch('')}>Xóa</button>}
       </label>
       {busy && <p className="muted small">Đang tải…</p>}
       <table className="table">
-        <thead>
-          <tr>
-            <th>Thời điểm</th>
-            <th>Người thực hiện</th>
-            <th>Hành động</th>
-            <th>Đối tượng</th>
-            <th>Mã đối tượng</th>
-            <th>Chi tiết</th>
-          </tr>
-        </thead>
+        <thead><tr>
+          <th>Thời điểm</th><th>Người thực hiện</th><th>Hành động</th><th>Đối tượng</th><th>Mã đối tượng</th><th>Chi tiết</th>
+        </tr></thead>
         <tbody>
-          {filtered.length === 0 && (
-            <tr>
-              <td colSpan={6} className="muted">Chưa có sự kiện kiểm toán nào.</td>
-            </tr>
-          )}
-          {filtered.map((r) => (
-            <tr key={r.id}>
-              <td>{r.created_at ? new Date(r.created_at).toLocaleString('vi-VN') : '—'}</td>
-              <td>{actor(r)}</td>
-              <td>{ACTION_LABEL[r.action] ?? r.action}</td>
-              <td>{r.entity}</td>
-              <td>{r.entity_id ?? '—'}</td>
-              <td className="small">{detailText(r)}</td>
-            </tr>
-          ))}
+          {filtered.length === 0 && <tr><td colSpan={6} className="muted">Chưa có sự kiện kiểm toán nào.</td></tr>}
+          {filtered.map((r) => <tr key={r.id}>
+            <td>{r.created_at ? new Date(r.created_at).toLocaleString('vi-VN') : '—'}</td>
+            <td>{actor(r)}</td>
+            <td>{ACTION_LABEL[r.action] ?? r.action}</td>
+            <td>{r.entity}</td>
+            <td>{r.entity_id ?? '—'}</td>
+            <td className="small">{detailText(r)}</td>
+          </tr>)}
         </tbody>
       </table>
-      {!search && more && (
-        <button className="btn small" onClick={() => void load(offset)}>Xem thêm</button>
-      )}
+      {!search && more && <button className="btn small" onClick={() => void load(offset)}>Xem thêm</button>}
     </section>
   );
 }

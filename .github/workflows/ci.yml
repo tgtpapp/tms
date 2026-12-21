@@ -400,6 +400,12 @@ jobs:
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages: ' + str(d.get('errors', [])))
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          missing = [key for key in required if not (envs.get(key) or {}).get('value')]
+          if missing:
+              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
+          if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
+              raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               for key, item in envs.items():
                   if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
@@ -467,7 +473,7 @@ jobs:
                   if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
                       raise SystemExit('Biến %s không phải plain_text; dừng Preview để không làm lộ secret.' % key)
                   if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
-                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.') % key
+                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview: ' + key)
                   value = str(item['value'])
                   delimiter = '__GITHUB_ENV_ADMIN_' + secrets.token_hex(16) + '__'
                   while delimiter in value:
@@ -480,6 +486,22 @@ jobs:
       - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận cổng Super Admin mở được tại domain Preview root
+        run: |
+          url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$url" -o /tmp/admin-preview.html; then
+              if grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/admin-preview.html; then
+                echo "Super Admin Preview root OK: $url"
+                exit 0
+              fi
+              echo "::error::Preview trả HTML nhưng không phải trang Super Admin root: $url"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được Super Admin Preview root sau 60 giây: $url"
+          exit 1
 
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
@@ -514,11 +536,17 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
             -o /tmp/cloudflare-admin.json
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, secrets
           d = json.load(open('/tmp/cloudflare-admin.json'))
           if not d.get('success'):
               raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          missing = [key for key in required if not (envs.get(key) or {}).get('value')]
+          if missing:
+              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
+          if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
+              raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
           out = open(os.environ['GITHUB_ENV'], 'a')
           names = []
           for k, v in envs.items():

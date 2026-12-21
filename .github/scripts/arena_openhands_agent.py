@@ -307,7 +307,16 @@ def main() -> int:
     branch = os.environ.get("AGENT_BRANCH", "").strip()
     if not branch.startswith("ai/openhands-issue-"):
         raise RuntimeError("Tên nhánh agent không hợp lệ.")
-    git("checkout", "-b", branch)
+    # Reuse the stable repair branch when a prior model/run already pushed work.
+    git("fetch", "origin", branch)
+    remote_branch = subprocess.run(
+        ["git", "rev-parse", "--verify", f"refs/remotes/origin/{branch}"],
+        check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    if remote_branch.returncode == 0:
+        git("checkout", "-B", branch, f"origin/{branch}")
+    else:
+        git("checkout", "-b", branch)
 
     if provider_mode in {"openrouter_only", "openrouter"}:
         print("OPENROUTER_ONLY đang bật; bỏ qua Arena và chạy OpenRouter." if provider_mode == "openrouter_only"

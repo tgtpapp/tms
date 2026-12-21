@@ -63,14 +63,14 @@ select lives_ok($$ select public.platform_infrastructure_provider_create(
   (select id from public.platform_infrastructure_list() where category_code='backend' limit 1),
   'test-provider','Test Provider','supabase','https://example.com','{"region":"ap-southeast-1"}'::jsonb,
   'Test API','api') $$,'Tạo provider đồng thời tạo component giám sát');
-select is((select count(*)::int from public.platform_infrastructure_list() where provider_name='Test Provider'),1,
+select is((select count(*)::int from public.platform_infrastructure_list() where provider_display_name='Test Provider'),1,
   'Danh sách hạ tầng đọc qua RPC public');
 select is((select count(*)::int from public.platform_infrastructure_list() where component_name='Test API'),1,
   'Provider mới có component để kiểm tra health');
 select lives_ok($$ select public.platform_infrastructure_health_record(
-  (select component_id from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+  (select component_id from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok',7,'HTTP 200') $$,'Ghi kết quả health check');
-select is((select status from public.platform_infrastructure_list() where provider_name='Test Provider' limit 1),
+select is((select status from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok','Trạng thái health được cập nhật vào component');
 select lives_ok($$ select * from public.platform_health_stats() $$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
 

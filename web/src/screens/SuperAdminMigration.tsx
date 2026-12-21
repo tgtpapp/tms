@@ -330,13 +330,16 @@ export function SuperAdminMigration() {
                     <span className={`migration-step-badge ${s.status}`}>{s.status}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
-                    <button
-                      className="btn small link"
-                      onClick={() => void updateStep(s.step_number, s.status === 'ok' ? 'skipped' : 'ok')}
-                      title={s.status === 'ok' ? 'Đánh dấu chưa làm' : 'Đánh dấu đã làm'}
-                    >
-                      {s.status === 'ok' ? 'Chưa làm' : 'Đã làm'}
-                    </button>
+                    {s.status === 'ok' && (
+                      <button
+                        className="btn small link"
+                        disabled={busy}
+                        onClick={() => void updateStep(s.step_number, 'skipped')}
+                        title="Đánh dấu bước này chưa hoàn tất"
+                      >
+                        Chưa làm
+                      </button>
+                    )}
                   </div>
                 </div>
                 {s.error_message && <div className="muted small error-text">{s.error_message}</div>}

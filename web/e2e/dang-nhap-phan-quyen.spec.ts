@@ -124,6 +124,14 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   SET LOCAL ROLE authenticated;
   -- Mô phỏng xác minh SMS thật cho từng chủ nhà xe: quyền owner chỉ được cấp qua RPC claim.
+  -- auth.uid() in the local Supabase auth shim reads the legacy scalar
+  -- request.jwt.claim.sub setting; setting only the JSON claims object is not enough.
+  SELECT set_config(
+    'request.jwt.claim.sub',
+    (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0901000001'),
+    true
+  );
+  SELECT set_config('request.jwt.claim.role', 'authenticated', true);
   SELECT set_config(
     'request.jwt.claims',
     (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text
@@ -134,6 +142,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     (SELECT tenant_id FROM public.app_users WHERE phone = '0901000001')
   );
 
+  SELECT set_config(
+    'request.jwt.claim.sub',
+    (SELECT u.id::text FROM public.app_users u WHERE u.phone = '0903000003'),
+    true
+  );
+  SELECT set_config('request.jwt.claim.role', 'authenticated', true);
   SELECT set_config(
     'request.jwt.claims',
     (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text

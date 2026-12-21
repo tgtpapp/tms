@@ -114,18 +114,34 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // dưới JWT của đúng người dùng; production chỉ đạt trạng thái này qua OTP thật.
   const ownerClaimFixtureSql = String.raw`BEGIN;
   UPDATE auth.users au
-     SET phone = '+84901000001', phone_confirmed_at = now()
+     SET phone = CASE u.phone
+       WHEN '0901000001' THEN '+84901000001'
+       WHEN '0903000003' THEN '+84903000003'
+     END,
+     phone_confirmed_at = now()
     FROM public.app_users u
-   WHERE u.id = au.id AND u.phone = '0901000001';
+   WHERE u.id = au.id AND u.phone IN ('0901000001', '0903000003');
+
+  SET LOCAL ROLE authenticated;
+  -- Mô phỏng xác minh SMS thật cho từng chủ nhà xe: quyền owner chỉ được cấp qua RPC claim.
   SELECT set_config(
     'request.jwt.claims',
     (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text
        FROM public.app_users u WHERE u.phone = '0901000001'),
     true
   );
-  SET LOCAL ROLE authenticated;
   SELECT public.platform_claim_owner(
     (SELECT tenant_id FROM public.app_users WHERE phone = '0901000001')
+  );
+
+  SELECT set_config(
+    'request.jwt.claims',
+    (SELECT json_build_object('sub', u.id, 'role', 'authenticated')::text
+       FROM public.app_users u WHERE u.phone = '0903000003'),
+    true
+  );
+  SELECT public.platform_claim_owner(
+    (SELECT tenant_id FROM public.app_users WHERE phone = '0903000003')
   );
   COMMIT;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimFixtureSql], { stdio: 'pipe' });

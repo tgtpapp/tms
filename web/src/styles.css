@@ -150,11 +150,12 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .clear-bg { background-color: #fff !important; background-image: conic-gradient(#dfe3ea 25%, #fff 0 50%, #dfe3ea 0 75%, #fff 0) !important; background-size: 16px 16px !important; }
 
 /* Lệnh vận chuyển (A4) */
-/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa, nền mờ phía sau */
+/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa */
 /* Cửa sổ xem trước / in: lớp CUỘN toàn màn (padding 16px 16px 28px theo chuẩn chung — đáy 28px để viền dưới
    giấy không dính mép); khung giấy nằm bên trong, nội dung dài cuộn ở lớp này chứ không cắt ở tờ giấy */
-/* Không lớp mờ: nền sáng đặc để chữ phía sau không lọt qua khoảng trống quanh tờ giấy */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: #f1f5f9; overflow: auto; padding: 16px 16px 28px; }
+/* KHÔNG lớp phủ màu phía sau bản in: nền trong suốt — tờ giấy đặt trực tiếp trên nền app; lớp vẫn chặn
+   bấm vào app phía sau và chịu trách nhiệm cuộn. Ranh giới tờ giấy = viền #cbd5e1 + bóng nổi. */
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: none; overflow: auto; padding: 16px 16px 28px; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 /* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */
@@ -3057,10 +3058,8 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-foot { border-color
 
 /* 4. Hộp thoại: nền dịu, kính mờ */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { background: rgba(0, 0, 0, 0.45); }
-/* Khung xem / in giấy tờ (.lenh-overlay): nền ĐẶC không trong suốt — pha trong suốt 16% trước đây khiến
-   app phía sau lọt quanh tờ giấy (viền 2 bên + đáy nhìn như "mất viền" ở hộp phiếu PSX); giữ sắc tím dịu
-   của theme bằng màu đặc pha tương đương trên nền sáng. crop-overlay giữ trong suốt: khi cắt ảnh cần thấy nền. */
-html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay { background: #e4dff2; }
+/* crop-overlay (cắt ảnh) giữ trong suốt: thao tác cắt cần thấy nền. .lenh-overlay KHÔNG tô màu theo theme —
+   bỏ lớp phủ phía sau bản in trên mọi theme (nền trong suốt từ rule gốc, không đổi trong chế độ tối). */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .crop-overlay { background: rgba(76, 29, 149, .16); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-bar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big-wrap { background: rgba(237, 233, 254, .85); }

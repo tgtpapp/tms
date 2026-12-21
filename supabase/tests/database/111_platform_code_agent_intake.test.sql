@@ -44,8 +44,8 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select ok(app.has_permission('support.code_request'), 'Chủ nhà xe có quyền đề xuất AI sửa code');
 select lives_ok(
   $$ select public.support_code_request_open(
-    'Thu nhỏ popup Điều hành',
-    '{"screen":"Điều hành","errors":["ResizeObserver loop"],"private_field":"must-not-pass"}'
+    'Thu nhỏ popup Điều hành; api_key=sk-abcdefghijklmnopqrstuv',
+    '{"screen":"Điều hành","errors":["ResizeObserver loop","Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789"],"private_field":"must-not-pass"}'
   ) $$,
   'Chủ nhà xe gửi được yêu cầu sửa code'
 );
@@ -55,6 +55,10 @@ select is((select count(*)::int from public.platform_code_requests), 1, 'Yêu c�
 select is((select status from public.platform_code_requests limit 1), 'pending', 'Yêu cầu mặc định chờ duyệt');
 select is((select context ->> 'screen' from public.platform_code_requests limit 1), 'Điều hành', 'Ngữ cảnh màn hình được giữ');
 select ok((select not (context ? 'private_field') from public.platform_code_requests limit 1), 'Trường ngoài danh sách kỹ thuật bị loại bỏ');
+select like((select request_text from public.platform_code_requests limit 1), '%[REDACTED]%', 'Nội dung yêu cầu đã che khóa API');
+select ok((select request_text not like '%abcdefghijklmnopqrstuv%' from public.platform_code_requests limit 1), 'Không lưu khóa API thô trong hàng đợi nền tảng');
+select like((select context -> 'errors' ->> 1 from public.platform_code_requests limit 1), '%[REDACTED]%', 'Chuỗi lỗi đã che Bearer token');
+select ok((select context -> 'errors' ->> 1 not like '%abcdefghijklmnopqrstuvwxyz0123456789%' from public.platform_code_requests limit 1), 'Không lưu Bearer token thô trong ngữ cảnh');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}';

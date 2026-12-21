@@ -134,7 +134,7 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
       keys: tenantKeys,
     });
   }
-  const fromJson = (() => {
+  const fromJson = env.tenantKeyOnly ? [] : (() => {
     try {
       return parseProviders(env.aiProviders);
     } catch {

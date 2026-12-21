@@ -2,9 +2,9 @@
  *  Tách biệt hoàn toàn khỏi giao diện nghiệp vụ của từng nhà xe (tenant).
  *  Chỉ hiển thị khi `is_platform_admin` = true (xem App.tsx).
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { config } from '../config';
-import { supabase } from '../lib/supabase';
+import { rpc, supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
@@ -13,7 +13,7 @@ import { SuperAdminAiModels } from './SuperAdminAiModels';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit';
+type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'code_agent';
 
 const TABS: Record<Tab, { label: string; hint: string }> = {
   overview: { label: 'Tổng quan nền tảng', hint: 'Số nhà xe, sức khỏe hệ thống, dịch vụ' },
@@ -23,6 +23,7 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   migration: { label: 'Trung tâm di dời server', hint: 'Chuyển nhà giữa các nhà cung cấp hạ tầng' },
   accounts: { label: 'Tài khoản Super Admin', hint: 'Quản lý quyền truy cập cấp nền tảng' },
   audit: { label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lý do thay đổi' },
+  code_agent: { label: 'AI Code Agent', hint: 'Yêu cầu sửa code từ TMS Support và kiểm soát phê duyệt' },
 };
 
 export function SuperAdminControlCenter() {
@@ -74,8 +75,110 @@ export function SuperAdminControlCenter() {
           {tab === 'migration' && <SuperAdminMigration />}
           {tab === 'accounts' && <SuperAdminAccounts />}
           {tab === 'audit' && <SuperAdminAudit />}
+          {tab === 'code_agent' && <SuperAdminCodeAgent />}
         </main>
       </div>
     </div>
+  );
+}
+
+
+interface PlatformCodeRequest {
+  id: string;
+  source_ticket_id: string;
+  request_text: string;
+  context: { screen?: string; path?: string; ua?: string; errors?: string[] } | null;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+/** Hàng đợi yêu cầu sửa code. Chỉ nhận dữ liệu người gửi chủ động chuyển lên nền tảng; không đọc phiếu hỗ trợ hay dữ liệu vận hành tenant. */
+function SuperAdminCodeAgent() {
+  const [rows, setRows] = useState<PlatformCodeRequest[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await rpc<PlatformCodeRequest[]>('platform_code_requests_list');
+      setRows(data ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function review(id: string, status: 'approved' | 'rejected') {
+    setBusy(true);
+    setError('');
+    try {
+      const note = status === 'approved'
+        ? 'Đã duyệt yêu cầu; chờ kết nối tác nhân lập trình và thông tin xác thực.'
+        : 'Super Admin từ chối yêu cầu.';
+      await rpc('platform_code_request_set_status', { p_request_id: id, p_status: status, p_note: note });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  const label = (s: PlatformCodeRequest['status']) =>
+    s === 'pending' ? 'Chờ duyệt' : s === 'approved' ? 'Đã duyệt – chờ tác nhân' : 'Đã từ chối';
+
+  return (
+    <section className="card">
+      <div className="item-head">
+        <h2>AI Code Agent – Yêu cầu sửa mã nguồn</h2>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void load()}>Tải lại</button>
+      </div>
+      <p className="small muted">
+        Chỉ hiển thị nội dung kỹ thuật mà người có quyền trong TMS chủ động gửi để yêu cầu sửa code.
+        Không truy cập dữ liệu vận hành, vé, tiền hoặc hồ sơ của nhà xe.
+      </p>
+      <div className="card" style={{ background: 'var(--surface-2, var(--surface))', marginBottom: 14 }}>
+        <b>Kết nối tác nhân lập trình</b>
+        <p className="small">
+          Arena là cổng model chính. Ba cổng dự phòng đang để trống. API Arena hiện cung cấp suy luận model;
+          để tự đọc/sửa repository và chạy kiểm thử còn cần coding runtime riêng cùng quyền GitHub giới hạn.
+          Chưa bật tự sửa code khi các kết nối này chưa được xác minh.
+        </p>
+      </div>
+      {error && <p className="error-text">{error}</p>}
+      {busy && <p className="muted small">Đang tải / cập nhật…</p>}
+      {rows.length === 0 ? <p className="muted">Chưa có yêu cầu sửa mã nguồn.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Thời điểm</th><th>Yêu cầu</th><th>Màn hình</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{new Date(r.created_at).toLocaleString('vi-VN')}</td>
+                  <td style={{ minWidth: 240, whiteSpace: 'pre-wrap' }}>{r.request_text}</td>
+                  <td>{r.context?.screen ?? r.context?.path ?? '—'}</td>
+                  <td>{label(r.status)}</td>
+                  <td>
+                    {r.status === 'pending' ? (
+                      <div className="actions">
+                        <button type="button" className="btn small primary" disabled={busy} onClick={() => void review(r.id, 'approved')}>Duyệt</button>
+                        <button type="button" className="btn small" disabled={busy} onClick={() => void review(r.id, 'rejected')}>Từ chối</button>
+                      </div>
+                    ) : <span className="small muted">{r.review_note ?? '—'}</span>}
+                    {r.context?.errors?.length ? <details className="small"><summary>{r.context.errors.length} lỗi gần nhất</summary><ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

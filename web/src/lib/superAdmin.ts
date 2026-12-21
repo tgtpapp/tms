@@ -138,7 +138,7 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
 
 /** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
 export async function listInfrastructure(): Promise<InfraRow[]> {
-  return rpc<InfraRow[]>('infrastructure_list');
+  return rpc<InfraRow[]>('platform_infrastructure_list');
 }
 
 /** Thông tin trạng thái API Key Vault (không trả plaintext). */

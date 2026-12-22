@@ -319,8 +319,10 @@ jobs:
       - name: Kiểm tra quyền triển khai Edge Function
         run: |
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Thiếu SUPABASE_ACCESS_TOKEN"; exit 1; }
+      - name: Kết nối đúng project Supabase Production
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Đưa riêng platform-code-agent lên Supabase
-        run: supabase functions deploy platform-code-agent --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+        run: supabase functions deploy platform-code-agent --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)

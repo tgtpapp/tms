@@ -538,6 +538,17 @@ Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, k
 - Ghi rõ trạng thái từng hạng mục: NOT STARTED, IN PROGRESS, VERIFIED hoặc BLOCKED; nêu phạm vi, bằng chứng, giới hạn và rủi ro còn lại.
 
 ### 25.10. Quy tắc quản lý backlog
-- Giữ toàn bộ nội dung mục 25 làm backlog/tiêu chuẩn kiến trúc để triển khai ở giai đoạn sau theo chỉ đạo của chủ dự án.
-- Khi được giao triển khai, agent phải khảo sát kiến trúc và hiện trạng trước, chia thành các thay đổi nhỏ, ưu tiên bảo vệ dữ liệu và duy trì hoạt động vận tải, rồi triển khai và kiểm chứng từng lớp.
-- Trước thời điểm được giao, không tự ý tạo migration, đổi policy, thay secrets, bật chế độ chặn Production hoặc thay đổi hạ tầng chỉ vì mục này đã được ghi vào tài liệu.
+- Mục 25 đã được chủ dự án giao triển khai tự động theo lịch ban đêm. Không còn áp dụng câu "chờ chỉ đạo triển khai" đối với chính backlog Mục 25.
+- Agent phải khảo sát kiến trúc và hiện trạng trước, chia thành các thay đổi nhỏ, ưu tiên bảo vệ dữ liệu và duy trì hoạt động vận tải, rồi triển khai và kiểm chứng từng lớp.
+- Không tự ý triển khai production, merge PR, áp dụng migration production, thay secrets hoặc thực hiện thao tác phá hủy; chỉ tạo code, test và migration chưa áp dụng, rồi mở/cập nhật PR để review.
+- Ghi trạng thái từng hạng mục: NOT STARTED, IN PROGRESS, VERIFIED hoặc BLOCKED; nêu file, kiểm thử, bằng chứng và rủi ro còn lại.
+- Duy trì tiến độ qua các đêm bằng file trạng thái trong repository; không xóa hoặc ghi đè patch đã hoàn thành.
+
+### 25.11. Lịch AI tự triển khai ban đêm
+- Chạy tự động hàng ngày từ 00:00 đến 05:00 theo múi giờ Asia/Ho_Chi_Minh, cho đến khi toàn bộ phạm vi triển khai được kiểm chứng hoàn tất.
+- Sử dụng GitHub Actions schedule lúc 17:00 UTC (tương ứng 00:00 Việt Nam); workflow phải có giới hạn cứng kết thúc lúc 05:00 giờ Việt Nam và timeout tổng tối đa 5 giờ. Nếu GitHub khởi chạy trễ sau 05:00 thì bỏ qua ngày đó, không chạy ngoài khung giờ.
+- Trong mỗi phiên, agent tiếp tục từ checkpoint trước, triển khai nhiều lát nhỏ liên tiếp, chạy kiểm thử, commit checkpoint và giữ tiến độ để đêm sau tiếp tục.
+- Chỉ sử dụng 11 model OpenCode miễn phí theo thứ tự ưu tiên hiện hành; chuyển model khi lỗi/quota/timeout hoặc không tạo được patch. Không sử dụng Gemini, Arena, OpenRouter hoặc model trả phí để viết code.
+- Không có quyền production deployment, production data access, auto-merge hoặc áp dụng migration production. Mọi thay đổi được đẩy lên nhánh triển khai riêng và PR để review.
+- Khi toàn bộ yêu cầu đã có bằng chứng kiểm thử và được xác minh, ghi marker ALL_SCOPE_COMPLETE: VERIFIED, dừng các phiên sau và báo cáo kết quả, phạm vi còn giới hạn và PR cuối cùng.
+- Nếu thiếu OPENCODE_API_KEY hoặc dịch vụ/model không khả dụng, ghi nhận BLOCKED; không giả vờ đã chạy và không fallback sang nhà cung cấp ngoài chính sách.

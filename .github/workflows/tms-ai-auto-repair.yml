@@ -23,7 +23,7 @@ jobs:
       startsWith(github.event.workflow_run.head_branch, 'opencode/task-') &&
       github.event.workflow_run.pull_requests[0].number != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 55
     steps:
       - name: Validate PR, branch and bounded retry budget
         id: target
@@ -66,6 +66,8 @@ jobs:
             echo "repair=false" >> "$GITHUB_OUTPUT"
             echo "Đã hết ngân sách tự sửa (2 lượt); không lặp vô hạn."
           else
+            # Record before doing work so cancelled runners still consume retry budget.
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\\n%s' "$RUN_ID" "Đã bắt đầu lượt tự sửa CI #$RUN_ID; tối đa 2 lượt cho PR này.")"
             echo "repair=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -162,7 +164,7 @@ jobs:
             cat "$RUNNER_TEMP/ci-failure.log"
           } > "$RUNNER_TEMP/full-repair-task.md"
           python .github/tests/test_opencode_free_model_rotation.py
-          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 300
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
 
       - name: Validate, run focused checks and push repair
         if: steps.target.outputs.repair == 'true'
@@ -175,7 +177,16 @@ jobs:
           set -euo pipefail
           rm -f opencode.json
           git diff --check
-          git add -A
+          # Stage tracked edits plus source files, not runner scratch or generated output.
+          git add -u
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              opencode.json|agent-instructions.md|task-context.md|full-agent-task.md|changed-files.txt|pr-body.md|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*)
+                continue
+                ;;
+            esac
+            git add -- "$path"
+          done < <(git ls-files --others --exclude-standard -z)
           mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "AI đã đọc log CI nhưng không tìm thấy bản sửa code an toàn. Xem log run #$RUN_ID để biết nguyên nhân/điểm nghẽn.")"

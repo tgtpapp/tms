@@ -65,10 +65,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // Chờ ứng dụng gốc hoàn tất sign-up, lưu phiên Auth và bootstrap quyền platform.
-  // Nếu điều hướng ngay sau click, request Auth đang chạy sẽ bị hủy (ERR_ABORTED).
-  // Super Admin dùng cổng độc lập; không chờ nút quản trị trong ứng dụng tenant.
-  // Điều hướng thẳng tới admin entry rồi xác nhận phiên/quyền đã được bootstrap.
+  // Chờ sign-up hoàn tất và phiên Supabase được lưu trước khi mở cổng độc lập.
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(localStorage).some((key) => key.endsWith('-auth-token'))
+  ), { timeout: 30_000 }).toBe(true);
   await page.goto('/admin.html');
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 

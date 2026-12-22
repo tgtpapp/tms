@@ -40,8 +40,10 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)
             calls, processes = [], [Mock(), Mock()]
-            processes[0].wait.return_value = 1
-            processes[1].wait.return_value = 0
+            processes[0].returncode = 1
+            processes[0].communicate.return_value = ("429 quota exceeded", None)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("patch created", None)
 
             def fake_popen(command, **kwargs):
                 calls.append(command)
@@ -57,12 +59,52 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
+    def test_authentication_error_stops_without_trying_other_models(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, process = [], Mock()
+            process.returncode = 1
+            process.communicate.return_value = ("401 Unauthorized: invalid API key", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
+                    with self.assertRaisesRegex(RuntimeError, "xác thực"):
+                        MODULE.run_rotation(task, popen=fake_popen)
+            self.assertEqual(len(calls), 1)
+
+    def test_quota_error_is_retryable_and_uses_next_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            processes[0].returncode = 1
+            processes[0].communicate.return_value = ("429 quota exceeded", None)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("patch created", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
+
+
     def test_exit_zero_without_new_patch_falls_through(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)
             calls, processes = [], [Mock(), Mock()]
             for process in processes:
-                process.wait.return_value = 0
+                process.returncode = 0
+                process.communicate.return_value = ("", None)
 
             def fake_popen(command, **kwargs):
                 calls.append(command)
@@ -103,9 +145,12 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)
             calls, processes = [], [Mock(), Mock(), Mock()]
-            processes[0].wait.return_value = 1
-            processes[1].wait.return_value = 0
-            processes[2].wait.return_value = 0
+            processes[0].returncode = 1
+            processes[0].communicate.return_value = ("temporary provider error", None)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("", None)
+            processes[2].returncode = 0
+            processes[2].communicate.return_value = ("patch created", None)
 
             def fake_popen(command, **kwargs):
                 calls.append(command)

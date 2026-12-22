@@ -5,7 +5,9 @@
 -- =====================================================================
 
 -- RPC: liệt kê tất cả tài khoản Super Admin (email từ auth.users)
-create function public.platform_admins_list()
+-- CREATE OR REPLACE is required because the earlier email-type correction
+-- migration already defines this same signature in a clean replay.
+create or replace function public.platform_admins_list()
 returns table (
   user_id uuid,
   email text,
@@ -17,7 +19,7 @@ begin
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
   return query
-  select pa.user_id, au.email, pa.created_at
+  select pa.user_id, au.email::text, pa.created_at
   from public.platform_admins pa
   join auth.users au on au.id = pa.user_id
   order by pa.created_at desc;
@@ -28,7 +30,7 @@ revoke execute on function public.platform_admins_list() from public, anon, auth
 grant execute on function public.platform_admins_list() to authenticated;
 
 -- RPC: nhật ký kiểm toán cấp nền tảng (toàn hệ thống, không giới hạn nhà xe)
-create function public.platform_audit_logs_list(
+create or replace function public.platform_audit_logs_list(
   p_limit integer default 200,
   p_offset integer default 0
 )
@@ -93,7 +95,7 @@ begin
 
   update public.tenants set status = p_status where id = p_tenant_id;
 
-  -- Ghi nhật ký kiểm toán (tenant_id = nhà xe bị tác động; actor = Super Admin)
+  -- Ghi nhật ký kiểm toán cấp nền tảng, không lưu trong phạm vi dữ liệu vận hành tenant.
   insert into public.audit_logs (tenant_id, actor_id, action, entity, entity_id, detail)
   values (
     null,

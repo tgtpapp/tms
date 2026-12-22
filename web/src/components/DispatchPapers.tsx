@@ -98,7 +98,7 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
           <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
           <button className="btn small" onClick={() => setView(null)}>Đóng</button>
         </div>
-        <div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div>
+        <div className="pv-stage"><div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div></div>
       </div>
       </Overlay>
     );

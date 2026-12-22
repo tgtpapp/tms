@@ -72,8 +72,8 @@ class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
             MODULE.select_provider_mode(False, False, False, False)
 
     def test_model_calls_have_bounded_timeout_and_no_retries(self):
-        self.assertEqual(MODULE.MODEL_REQUEST_TIMEOUT_SECONDS, 45)
-        self.assertEqual(MODULE.MODEL_SESSION_TIMEOUT_SECONDS, 75)
+        self.assertEqual(MODULE.MODEL_REQUEST_TIMEOUT_SECONDS, 90)
+        self.assertEqual(MODULE.MODEL_SESSION_TIMEOUT_SECONDS, 300)
         self.assertTrue(callable(MODULE.run_agent_with_deadline))
         self.assertEqual(MODULE.MODEL_MAX_RETRIES, 0)
         self.assertEqual(MODULE.AGENT_MAX_ITERATIONS, 18)

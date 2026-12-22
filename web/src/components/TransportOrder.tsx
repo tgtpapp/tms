@@ -100,6 +100,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
         <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In lại</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
+      <div className="pv-stage">
       <div className="lenh lenh4" ref={ref}>
         <div className="lenh-head">
           <div className="c">
@@ -167,6 +168,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
         </table>
         <p className="small"><b>Lưu ý:</b> Không lái xe quá thời gian quy định, luôn chấp hành luật giao thông, đúng tốc độ cho phép.<br />
           Nộp trả lệnh vận chuyển có đủ xác nhận của bến đi và bến đến.</p>
+      </div>
       </div>
     </div>
     </Overlay>

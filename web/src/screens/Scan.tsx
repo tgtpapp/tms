@@ -401,7 +401,7 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
           <div className="lenh-bar no-print"><b>{name || defaultName()} · {printing.length} trang A4</b>
             <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
             <button className="btn small" onClick={() => { setPrinting(null); clearPrintPage(); }}>Đóng</button></div>
-          <div className="print-stack">{printing.map((src, i) => <div key={i} className="lenh scn-print"><img src={src} alt={`Trang ${i + 1}`} /></div>)}</div>
+          <div className="pv-stage"><div className="print-stack">{printing.map((src, i) => <div key={i} className="lenh scn-print"><img src={src} alt={`Trang ${i + 1}`} /></div>)}</div></div>
         </div>, document.body)}
     </div>
   );

@@ -65,7 +65,14 @@ export function SuperAdminSelfHealing() {
   }
   async function stop() {
     setBusy(true);setMessage('');
-    try { await rpc('platform_self_heal_stop'); update({enabled:false,stop_requested:true}); setMessage('Đã gửi lệnh dừng khẩn cấp và hủy các tác vụ đang chờ.'); await load(); }
+    try {
+      await rpc('platform_self_heal_stop');
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop'}});
+      if(error) throw new Error(error.message);
+      update({enabled:false,stop_requested:true});
+      setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' worker đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
+      await load();
+    }
     catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
   }
   if(loading) return <section><h2>AI Self-Healing – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;

@@ -523,7 +523,7 @@ function SuperAdminCodeAgent() {
           có chống trùng theo mã yêu cầu, giới hạn tần suất, timeout và báo rõ khi trạng thái chờ quá hạn.
         </p>
         <p className="small muted">
-          Cấu hình: GitHub Actions đổi GitHub OIDC token lấy TMS_OPENCODE_TOKEN ngắn hạn; không dùng OPENCODE_API_KEY dạng secret tĩnh. Supabase dùng GITHUB_AGENT_TOKEN của chính tài khoản Owner
+          Cấu hình: GitHub Actions đổi GitHub OIDC token lấy TMS_OPENCODE_TOKEN ngắn hạn; không dùng khóa API tĩnh. Supabase dùng GITHUB_AGENT_TOKEN của chính tài khoản Owner
           <code>tgtpapp</code> (Issues: write, Actions: read, Pull requests: read); token chỉ nằm server-side.
         </p>
       </div>

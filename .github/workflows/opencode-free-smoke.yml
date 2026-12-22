@@ -19,7 +19,7 @@ jobs:
       - name: Checkout main chỉ đọc
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
           persist-credentials: false
           fetch-depth: 1
 

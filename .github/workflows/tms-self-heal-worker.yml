@@ -20,6 +20,16 @@ on:
         description: "CI run thất bại dùng làm bằng chứng"
         required: true
         type: string
+      max_rounds:
+        description: "Số vòng sửa tối đa (1-5)"
+        required: false
+        default: "3"
+        type: string
+      max_minutes:
+        description: "Thời gian sửa tối đa (5-35 phút)"
+        required: false
+        default: "30"
+        type: string
 
 permissions:
   actions: read
@@ -143,46 +153,110 @@ jobs:
           pathlib.Path(sys.argv[2]).write_text(raw[-120000:],encoding="utf-8")
           PY
 
-      - name: Analyze and repair with free OpenCode model rotation
+      - name: Analyze, repair and retest until passing (bounded loop)
         env:
           RUN_ID: ${{ inputs.run_id }}
           SOURCE_BRANCH: ${{ inputs.source_branch }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
+          MAX_ROUNDS: ${{ inputs.max_rounds }}
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+        shell: bash
         run: |
           set -euo pipefail
           test -n "${TMS_OPENCODE_TOKEN:-}"
+          rounds="${MAX_ROUNDS:-3}"
+          minutes="${MAX_MINUTES:-30}"
+          [[ "$rounds" =~ ^[1-5]$ ]] || { echo "::error::Số vòng sửa phải từ 1 đến 5."; exit 1; }
+          [[ "$minutes" =~ ^([5-9]|[12][0-9]|3[0-5])$ ]] || { echo "::error::Thời gian phải từ 5 đến 35 phút."; exit 1; }
+          started="$(date +%s)"
+          deadline=$((started + minutes * 60))
           cat > "$RUNNER_TEMP/self-heal-task.md" <<'PROMPT'
           Bạn là TMS autonomous branch maintenance agent.
           Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và docs/engineering/EVOLUTION-MEMORY.md nếu tồn tại.
-          Dựa vào CI log đính kèm, lần theo root cause và sửa lỗi thực chất trên nhánh repair hiện tại.
-          Có thể sửa code, tests, UI, API, Edge Functions, RLS/RBAC và cách ly tenant nếu có liên quan trực tiếp.
-          Không dùng Gemini, không sửa .github/workflows, CLAUDE.md, AGENTS.md, secrets, .env, khóa riêng hoặc dữ liệu Production.
+          Xác minh lỗi từ log, truy nguyên root cause và sửa thực chất trên nhánh repair riêng hiện tại.
+          Chỉ sửa phần trực tiếp liên quan; không refactor hoặc mở rộng phạm vi.
+          Không dùng Gemini; không sửa .github/workflows, CLAUDE.md, AGENTS.md, secrets, .env, khóa riêng hoặc dữ liệu Production.
           Không xóa/skip/nới lỏng test, không che lỗi, không tự merge hoặc deploy.
-          Chỉ sửa đúng phạm vi của nhánh nguồn đã cung cấp. Không truy cập dữ liệu nghiệp vụ tenant.
-          Chạy kiểm thử liên quan và giữ nguyên mọi thay đổi không liên quan.
+          Không truy cập dữ liệu nghiệp vụ tenant.
+          Nếu đây là vòng sửa tiếp theo, phải đọc log kiểm thử thất bại gần nhất, giải thích nguyên nhân mới và không lặp lại giả thuyết/cách sửa đã thất bại.
           PROMPT
-          {
-            cat "$RUNNER_TEMP/self-heal-task.md"
-            echo
-            echo "Request: $RUN_ID | Source: $SOURCE_BRANCH@$SOURCE_SHA | Failed CI: $CI_RUN_ID"
-            echo "===== SANITIZED FAILED CI LOG ====="
-            cat "$RUNNER_TEMP/sanitized-ci.log"
-          } > "$RUNNER_TEMP/full-task.md"
-          python .github/tests/test_opencode_free_model_rotation.py
-          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 150
-          rm -f opencode.json
-          git diff --check
-          if git diff --quiet; then
-            echo "Không có bản sửa; dừng và giữ nguyên nhánh nguồn."
+          : > "$RUNNER_TEMP/repair-history.log"
+          cp "$RUNNER_TEMP/sanitized-ci.log" "$RUNNER_TEMP/latest-failure.log"
+          passed=false
+          for ((round=1; round<=rounds; round++)); do
+            now="$(date +%s)"
+            remaining=$((deadline - now))
+            if (( remaining < 90 )); then
+              echo "::warning::Đã chạm giới hạn thời gian; dừng an toàn."
+              break
+            fi
+            echo "===== SELF-HEAL ROUND $round/$rounds =====" | tee -a "$RUNNER_TEMP/repair-history.log"
+            {
+              cat "$RUNNER_TEMP/self-heal-task.md"
+              echo
+              echo "Request: $RUN_ID | Source: $SOURCE_BRANCH@$SOURCE_SHA | CI: $CI_RUN_ID | Round: $round/$rounds"
+              echo "===== LỊCH SỬ VÒNG SỬA ====="
+              cat "$RUNNER_TEMP/repair-history.log"
+              echo "===== LOG THẤT BẠI GẦN NHẤT ====="
+              cat "$RUNNER_TEMP/latest-failure.log"
+            } > "$RUNNER_TEMP/full-task.md"
+            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+              echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
+              break
+            fi
+            rm -f opencode.json
+            if ! git diff --check; then
+              echo "git diff --check thất bại ở vòng $round." > "$RUNNER_TEMP/test-failure.log"
+            else
+              : > "$RUNNER_TEMP/test-failure.log"
+              changed="$(git diff --name-only; git ls-files --others --exclude-standard)"
+              if grep -qE '^web/' <<< "$changed"; then
+                if ! (cd web && npm ci --no-audit --no-fund && npm run check) > "$RUNNER_TEMP/web-check.log" 2>&1; then
+                  cat "$RUNNER_TEMP/web-check.log" >> "$RUNNER_TEMP/test-failure.log"
+                fi
+              fi
+              while IFS= read -r file; do
+                [[ -n "$file" ]] || continue
+                if ! deno check "$file" >> "$RUNNER_TEMP/deno-check.log" 2>&1; then
+                  cat "$RUNNER_TEMP/deno-check.log" >> "$RUNNER_TEMP/test-failure.log"
+                fi
+              done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
+              if grep -qE '^\.github/(scripts|tests)/.*\.py$' <<< "$changed"; then
+                if ! python -m unittest discover -s .github/tests -p 'test_*.py' -v > "$RUNNER_TEMP/python-check.log" 2>&1; then
+                  cat "$RUNNER_TEMP/python-check.log" >> "$RUNNER_TEMP/test-failure.log"
+                fi
+              fi
+            fi
+            if [[ ! -s "$RUNNER_TEMP/test-failure.log" ]]; then
+              passed=true
+              echo "Vòng $round: kiểm thử mục tiêu PASS." | tee -a "$RUNNER_TEMP/repair-history.log"
+              break
+            fi
+            echo "Vòng $round: kiểm thử FAIL; lưu log để AI đọc và sửa tiếp." | tee -a "$RUNNER_TEMP/repair-history.log"
+            python3 - "$RUNNER_TEMP/test-failure.log" "$RUNNER_TEMP/latest-failure.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
+          rules=[
+            (r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+',r'\\1[REDACTED]'),
+            (r'(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s,;]+',r'\\1[REDACTED]'),
+            (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
+            (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
+          ]
+          for pattern,replacement in rules: raw=re.sub(pattern,replacement,raw)
+          pathlib.Path(sys.argv[2]).write_text(raw[-80000:],encoding="utf-8")
+          PY
+            if (( round == rounds )); then
+              echo "::warning::Đã hết số vòng sửa tối đa; giữ patch và log để báo cáo."
+            fi
+          done
+          if [[ "$passed" != true ]]; then
+            echo "::error::Self-Healing chưa vượt qua kiểm thử trong giới hạn đã cấu hình; không tạo PR thành công."
             exit 1
           fi
-          if git diff --name-only | grep -q '^web/'; then
-            cd web
-            npm ci --no-audit --no-fund
-            npm run check
-            cd ..
-          fi
+          echo "SELF_HEAL_ROUNDS=$round" >> "$GITHUB_ENV"
+          echo "SELF_HEAL_ELAPSED=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
+          echo "SELF_HEAL_TESTS=passed" >> "$GITHUB_ENV"
 
       - name: Create isolated repair branch and Draft PR to source branch
         env:

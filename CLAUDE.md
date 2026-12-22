@@ -435,3 +435,48 @@ Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, k
 - Không tuyên bố hệ thống an toàn tuyệt đối hoặc sạch mã độc nếu chưa có bằng chứng kiểm tra phù hợp; phần chưa quan sát được phải ghi rõ NOT VERIFIED.
 
 **Ranh giới bắt buộc:** Chỉ kiểm tra và ứng phó trong repo, tài khoản, hệ thống và phạm vi được ủy quyền. Không xâm nhập hệ thống bên ngoài, không vượt quyền, không vô hiệu hóa cơ chế bảo vệ để né kiểm soát. Thao tác phá hủy, thay đổi Production không thể hoàn tác, xoay vòng secret gây gián đoạn hoặc cô lập diện rộng phải có phê duyệt phù hợp.
+
+
+## 24. CHỐNG CÀO DỮ LIỆU VÀ TRUY XUẤT TRÁI PHÉP TỪ TMS (bắt buộc)
+
+**Nguyên tắc:** Không cho phép bất kỳ cá nhân, tổ chức, bot, crawler, scraper hoặc hệ thống bên ngoài nào thu thập dữ liệu TMS khi chưa được chủ sở hữu dữ liệu và nền tảng cho phép rõ ràng. Bảo vệ phải áp dụng cho cả giao diện web, API, endpoint nội bộ bị lộ, export, realtime, Storage, báo cáo và các kênh tích hợp.
+
+### 24.1. Phòng ngừa truy xuất tự động trái phép
+- Mặc định từ chối truy cập không xác thực; mọi API và dữ liệu nghiệp vụ phải kiểm tra danh tính, quyền, tenant và mục đích truy cập ở phía server.
+- Áp dụng least privilege, RLS, kiểm soát quyền theo từng hành động và tenant; không dựa vào việc ẩn nút, ẩn URL hoặc kiểm tra ở frontend.
+- Không công khai service key, secret, token, endpoint quản trị, dữ liệu nội bộ, source map nhạy cảm hoặc thông tin cấu trúc giúp truy xuất trái phép.
+- Giới hạn tốc độ và tần suất theo tài khoản, tenant, IP, session, API key và endpoint; có ngưỡng phát hiện burst, pagination crawling và truy vấn lặp bất thường.
+- Phân trang có giới hạn cứng; giới hạn kích thước phản hồi, trường được phép trả về, thời gian truy vấn và khối lượng export. Không cung cấp endpoint cho phép tải toàn bộ dữ liệu nếu không có quyền nghiệp vụ tương ứng.
+- Chống enumeration ID, dò mã vé/số điện thoại/tài khoản; dùng phản hồi phù hợp để không tiết lộ sự tồn tại của bản ghi thuộc tenant hoặc người dùng khác.
+- Bảo vệ login, OTP, session và token trước brute force, credential stuffing, replay và session hijacking.
+- Cấu hình CORS theo allowlist nguồn thực sự cần thiết; dùng CSRF protection phù hợp với cơ chế cookie/session. Không coi CORS là biện pháp chống scraper độc lập.
+- Không cho phép truy cập trực tiếp Storage hoặc file riêng tư khi chưa có quyền; URL ký phải có thời hạn ngắn và đúng phạm vi.
+- Chỉ cho phép crawler được chủ động phê duyệt đối với nội dung công khai không nhạy cảm; không mặc định cho phép bot thu thập dữ liệu nghiệp vụ.
+
+### 24.2. Phát hiện hành vi cào dữ liệu
+- Theo dõi request rate, số bản ghi đọc, tốc độ phân trang, độ đa dạng ID, truy vấn tuần tự, export bất thường, lỗi xác thực lặp lại và hành vi truy cập nhiều tenant.
+- Phát hiện bot giả lập trình duyệt, headless automation và hành vi scraping phân tán khi có tín hiệu đủ tin cậy; không phụ thuộc duy nhất vào User-Agent hoặc IP.
+- Phát hiện tài khoản hợp lệ nhưng hành vi đọc dữ liệu vượt xa mô hình sử dụng bình thường, kể cả truy xuất ban đêm, nhiều endpoint hoặc nhiều tenant liên tiếp.
+- Gắn correlation/request ID; audit actor, tenant, endpoint, số lượng bản ghi và kết quả ở mức tối thiểu cần thiết. Không ghi secrets, token hoặc dữ liệu cá nhân đầy đủ vào log.
+- Thiết lập cảnh báo theo mức độ: bất thường, nghi vấn scraping, scraping có bằng chứng, rò rỉ dữ liệu đã xác nhận.
+
+### 24.3. Ngăn chặn và ứng phó
+- Khi có dấu hiệu đáng tin cậy, tự động áp dụng biện pháp có thể đảo ngược: rate limit, CAPTCHA/step-up authentication khi phù hợp, chặn endpoint, thu hồi session/token nghi bị chiếm hoặc tạm khóa tài khoản theo chính sách đã phê duyệt.
+- Chặn truy cập trái phép ở server/edge/API; không chỉ chặn giao diện hoặc dựa vào robots.txt.
+- Cô lập API key hoặc integration bị lạm dụng; bảo toàn audit log và bằng chứng, xác định dữ liệu/tenant bị ảnh hưởng.
+- Cảnh báo quản trị viên và chủ thể dữ liệu có trách nhiệm theo quy trình sự cố; ghi nhận thời điểm, phạm vi, dữ liệu có thể bị truy xuất và biện pháp đã thực hiện.
+- Không tự ý khóa toàn bộ hệ thống hoặc chặn người dùng hợp lệ trên diện rộng khi chưa đánh giá false positive và tác động vận hành.
+
+### 24.4. Tích hợp được cấp phép và quyền dữ liệu
+- Tích hợp hợp pháp phải dùng API/service account riêng, scope tối thiểu, tenant binding, quota, audit trail, credential có thể thu hồi và hợp đồng/mục đích truy cập rõ ràng.
+- Không dùng tài khoản nhân viên/chủ nhà xe để tạo đường truy cập dữ liệu rộng cho bên thứ ba.
+- Không cho bất kỳ tenant, nhân viên hoặc Super Admin nào đọc dữ liệu ngoài phạm vi quyền được giao; Super Admin chỉ quản trị nền tảng, không được vượt ranh giới dữ liệu nghiệp vụ tenant.
+- Yêu cầu xuất dữ liệu của người có thẩm quyền phải đi qua luồng export được kiểm soát, có xác nhận quyền, giới hạn phạm vi, ghi audit và bảo vệ file sau khi tạo.
+
+### 24.5. Kiểm thử bắt buộc
+- Có kiểm thử cho unauthenticated access, IDOR, tenant A đọc tenant B, pagination vượt giới hạn, enumeration, rate limit, export abuse, Storage URL, token hết hạn/thu hồi và quyền API.
+- Kiểm thử cả truy cập trực tiếp API, không chỉ thao tác trên UI.
+- Kiểm tra false positive để không làm gián đoạn nhân viên, khách hàng và tích hợp đã được cấp phép.
+- Không tuyên bố chống cào dữ liệu hoàn tất chỉ vì đã thêm robots.txt, CAPTCHA, CORS hoặc chặn một vài User-Agent. Phải có kiểm soát server-side, giám sát, cảnh báo và kiểm thử bằng chứng thực tế.
+
+**Tiêu chí:** Mặc định không cho phép thu thập dữ liệu tự động trái phép; mọi truy cập dữ liệu phải xác thực, phân quyền đúng tenant, giới hạn khối lượng, có giám sát và có thể thu hồi. Không được hứa hẹn ngăn chặn tuyệt đối việc sao chép dữ liệu mà người dùng hợp lệ đã được phép xem; phải giảm thiểu, phát hiện và ứng phó rò rỉ bằng kiểm soát nhiều lớp.

@@ -157,13 +157,17 @@ Deno.serve(async (req) => {
       return json(200, { skipped: true, reason: "outside_schedule", local_date: local.date });
     }
 
+    // One scan per scheduler slot (5-minute cadence), not one scan per calendar day.
+    // This prevents overlapping cron invocations while allowing recurring scans all night.
+    const slotMinute = Math.floor(local.minutes / 5) * 5;
+    const scheduledSlot = `${local.date}T${String(Math.floor(slotMinute / 60)).padStart(2, "0")}:${String(slotMinute % 60).padStart(2, "0")}:00+07:00`;
     const { data: existing } = await service.from("platform_self_heal_runs")
-      .select("id,status").eq("mode", "scheduled").contains("details", { scheduled_date: local.date })
+      .select("id,status").eq("mode", "scheduled").contains("details", { scheduled_slot: scheduledSlot })
       .in("status", ["queued", "running", "success"]).limit(1);
-    if (existing?.length) return json(200, { skipped: true, reason: "already_ran_today", run_id: existing[0].id });
+    if (existing?.length) return json(200, { skipped: true, reason: "already_ran_this_slot", run_id: existing[0].id });
 
     const { data: created, error: createError } = await service.from("platform_self_heal_runs")
-      .insert({ mode: "scheduled", status: "queued", details: { scheduled_date: local.date, timezone: TIME_ZONE } })
+      .insert({ mode: "scheduled", status: "queued", details: { scheduled_date: local.date, scheduled_slot: scheduledSlot, timezone: TIME_ZONE } })
       .select("id,status,mode,details").single();
     if (createError || !created) return json(500, { error: "Không tạo được yêu cầu bảo trì theo lịch." });
     return await scanAndDispatch(service, created.id, created as Record<string, unknown>);

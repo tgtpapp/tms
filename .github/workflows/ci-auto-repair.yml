@@ -1,5 +1,4 @@
-name: TMS CI Auto Repair Intake
-run-name: CI auto-repair intake · ${{ github.event.workflow_run.id }}
+name: TMS CI Auto Repair Intake (Retired)
 
 on:
   workflow_run:
@@ -8,122 +7,14 @@ on:
     branches: [main]
 
 permissions:
-  actions: read
   contents: read
 
-concurrency:
-  group: tms-ci-auto-repair-${{ github.event.workflow_run.id }}
-  cancel-in-progress: false
-
 jobs:
-  dispatch-repair:
-    # Only inspect failed CI runs caused by pushes to main. Never consume PR or
-    # fork code in a privileged coding-agent workflow.
-    if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+  retired:
+    if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
     steps:
-      - name: Inspect failed CI jobs
-        id: failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+      - name: Explain routing change
         run: |
-          set -euo pipefail
-          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100")"
-          # Only application verification failures are eligible. Deployment,
-          # cancellation, and unrelated workflow failures require human review.
-          job_id="$(printf '%s' "$jobs" | jq -r '.jobs[] | select(.conclusion == "failure" and (.name | startswith("Kiểm tra + kiểm thử"))) | .id' | head -n 1)"
-          if [ -z "$job_id" ]; then
-            echo "eligible=false" >> "$GITHUB_OUTPUT"
-            echo "Không có job kiểm thử ứng dụng đủ điều kiện tự giao agent."
-            exit 0
-          fi
-          echo "eligible=true" >> "$GITHUB_OUTPUT"
-          echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
-      - name: Collect bounded failure evidence
-        if: steps.failure.outputs.eligible == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          JOB_ID: ${{ steps.failure.outputs.job_id }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          # workflow_run runs without a checkout; always identify the repository explicitly.
-          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --job "$JOB_ID" --log > "$RUNNER_TEMP/failed-job.log"
-          # Keep only a bounded tail and redact common credential/token patterns.
-          python3 - "$RUNNER_TEMP/failed-job.log" "$RUNNER_TEMP/repair-task.md" "$RUNNER_TEMP/repair-id" "$RUN_ID" "$JOB_ID" "$HEAD_SHA" <<'PY'
-          import hashlib, pathlib, re, sys
-          source, target, id_target, run_id, job_id, sha = sys.argv[1:]
-          raw = pathlib.Path(source).read_text(encoding="utf-8", errors="replace")
-          raw = raw[-50000:]
-          patterns = [
-              (r'(?i)(authorization:\s*bearer\s+)\S+', r'\1[REDACTED]'),
-              (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
-              (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
-              (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
-          ]
-          for pattern, replacement in patterns:
-              raw = re.sub(pattern, replacement, raw)
-          # Fingerprint stable across reruns: strip volatile run metadata before hashing.
-          normalized = re.sub(r"(?i)(?:run[_ -]?id|job[_ -]?id)\s*[:=]\s*\d+", "", raw)
-          normalized = re.sub(r"\b[0-9a-f]{40}\b", "<COMMIT>", normalized)
-          normalized = re.sub(r"\b20\d{2}-\d{2}-\d{2}[T ][0-9:.+Z-]+\b", "<TIME>", normalized)
-          repair_id = "ci-" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:20]
-          pathlib.Path(id_target).write_text(repair_id, encoding="utf-8")
-          task = f"""Tự xử lý CI thất bại theo nguyên tắc an toàn của TMS.
-          
-          CI run: {run_id}
-          Failed job: {job_id}
-          Failed main commit: {sha}
-          
-          Bắt buộc:
-          - Đọc đầy đủ CLAUDE.md và các hướng dẫn liên quan trước khi sửa.
-          - Chẩn đoán toàn bộ log được cung cấp, xác định root cause và callers/callees.
-          - Tối đa hai lần sửa cho cùng một root cause; lần hai phải có bằng chứng mới và chẩn đoán khác thực chất.
-          - Không sửa workflow/controller .github, không chạy migration Production, không deploy, không merge.
-          - Với lỗi bảo mật dữ liệu (RLS/RBAC/auth/tenant isolation), được phép sửa đồng bộ từ 3 file trở lên và schema/API contract nếu trực tiếp cần thiết cho cùng root cause; phải thêm kiểm thử truy cập chéo tenant và nêu phương án rollback. Không chạy migration hoặc sửa dữ liệu Production. Chỉ dừng xin duyệt trước thao tác phá hủy/không thể hoàn tác trên Production, xử lý/làm lộ secret, hoặc thay đổi ngoài phạm vi nhiệm vụ.
-          - Chạy kiểm tra phù hợp; tạo Draft PR để owner xem xét. Không tuyên bố PASS nếu chưa có kết quả.
-          
-          LOG LỖI (đã giới hạn và lọc thông tin nhạy cảm):
-          ```text
-          {raw}
-          ```
-          """
-          pathlib.Path(target).write_text(task, encoding="utf-8")
-          PY
-      - name: Dispatch coding agent
-        if: steps.failure.outputs.eligible == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: |
-          set -euo pipefail
-          python3 - "$RUNNER_TEMP/repair-task.md" "$RUNNER_TEMP/repair-id" "$RUN_ID" <<'PY'
-          import json, pathlib, subprocess, sys
-          task = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-          request_id = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").strip()
-          run_id = sys.argv[3]
-          payload = {
-              "ref": "main",
-              "inputs": {
-                  "action": "run",
-                  "request_id": request_id,
-                  "request_text": task,
-              },
-          }
-          subprocess.run(
-              ["gh", "api", "--method", "POST",
-               f"repos/{__import__('os').environ['GITHUB_REPOSITORY']}/actions/workflows/openhands-issue-agent.yml/dispatches",
-               "--input", "-"],
-              input=json.dumps(payload), text=True, check=True,
-          )
-          print(f"Đã chuyển CI run {run_id} sang hồ sơ sửa chữa ổn định {request_id}.")
-          PY
+          echo "::notice::Luồng CI auto-repair cũ gọi OpenHands đã ngừng."
+          echo "Không dispatch workflow đã bị xóa. Lỗi CI trên main cần tạo yêu cầu TMS AI qua luồng OpenCode đã được owner kiểm soát.";

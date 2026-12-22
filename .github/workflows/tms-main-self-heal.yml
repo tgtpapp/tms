@@ -173,7 +173,7 @@ jobs:
               echo "AI không tạo thay đổi mới trong lượt $attempt."
               exit 1
             fi
-            if git diff --name-only | grep -q '^web/'; then
+            if { git diff --name-only; git ls-files --others --exclude-standard; } | grep -q '^web/'; then
               set +e
               (cd web && npm ci --no-audit --no-fund && npm run check) > "$RUNNER_TEMP/previous-attempt.log" 2>&1
               check_status=$?
@@ -213,11 +213,18 @@ jobs:
           fi
           for path in "${changed[@]}"; do
             case "$path" in
-              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key|package-lock.json|pnpm-lock.yaml|yarn.lock|bun.lock*)
+              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key)
                 echo "::error::Đường dẫn cần bảo vệ: $path"
                 exit 1 ;;
             esac
           done
+          # Allow additive RLS/schema fixes, but never auto-apply destructive SQL to Production.
+          if git diff --cached --name-only | grep -q '^supabase/migrations/'; then
+            if git diff --cached -- '*.sql' | grep -Eiq '^\+[^+].*\b(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|FUNCTION)|TRUNCATE([[:space:]]|$)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE.*DROP)\b'; then
+              echo "::error::Migration chứa thao tác phá hủy dữ liệu/schema; không tự đẩy lên Production."
+              exit 1
+            fi
+          fi
           remote_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
           if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
             echo "::error::Main đã thay đổi trong lúc AI sửa; từ chối push patch trên nền cũ."

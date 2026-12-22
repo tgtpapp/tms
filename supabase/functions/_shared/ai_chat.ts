@@ -535,7 +535,6 @@ export async function runAiChat(
             !retryableTenantStatuses.has(upstreamStatus);
           if (
             p0.type === 'gemini' && env.tenantKeyOnly &&
-            env.allowModelFallback === true &&
             upstreamStatus !== null && nonRetryableTenantStatus
           ) {
             // Lỗi xác thực, request sai hoặc billing không tự chuyển provider:

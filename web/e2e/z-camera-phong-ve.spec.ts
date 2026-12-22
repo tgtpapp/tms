@@ -79,13 +79,17 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     values (${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(code)}, ${sqlLiteral(`TMS E2E Camera ${suffix}`)}, ${sqlLiteral(phone)});
 
     insert into auth.users (
-      id, aud, role, email, encrypted_password, email_confirmed_at,
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new,
+      email_change_token_current, reauthentication_token,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
     ) values (
-      ${sqlLiteral(userId)}::uuid, 'authenticated', 'authenticated', ${sqlLiteral(email)},
-      extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf')), now(),
+      '00000000-0000-0000-0000-000000000000'::uuid, \${sqlLiteral(userId)}::uuid,
+      'authenticated', 'authenticated', \${sqlLiteral(email)},
+      extensions.crypt(\${sqlLiteral(password)}, extensions.gen_salt('bf')), now(),
+      '', '', '', '', '', '',
       '{"provider":"email","providers":["email"]}'::jsonb,
-      ${sqlLiteral(JSON.stringify({ full_name: `Camera E2E ${suffix}` }))}::jsonb,
+      \${sqlLiteral(JSON.stringify({ full_name: \`Camera E2E \${suffix}\` }))}::jsonb,
       now(), now()
     );
 
@@ -95,7 +99,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
       id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
     ) values (
       gen_random_uuid(), ${sqlLiteral(email)}, ${sqlLiteral(userId)}::uuid,
-      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}, 'email_verified', true),
+      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}, 'email_verified', true, 'phone_verified', false),
       'email', now(), now(), now()
     );
 

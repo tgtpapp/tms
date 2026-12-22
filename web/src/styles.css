@@ -5368,3 +5368,12 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .rep-table .c-act .btn { flex: 1 1 auto; min-height: 40px; justify-content: center; }
   .row-acts .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Desktop ≥1024px: cụm In / Biên bản / Sửa / Xóa nằm MỘT hàng ngang trong cột thao tác —
+   nút compact 32px, chữ .85rem, gap 6px, không rớt dòng (trước đây Xóa bị đẩy xuống dòng 2,
+   các hàng cao thấp không đều). Tablet / Mobile giữ wrap + nút lớn đủ chạm. */
+@media (min-width: 1024px) {
+  .rep-row-actions { flex-wrap: nowrap; gap: 6px; }
+  .rep-table .c-act .btn { min-height: 32px; padding: 4px 9px; font-size: .85rem; }
+  .rep-table td.c-act { vertical-align: middle; }
+}

@@ -167,7 +167,6 @@ jobs:
       - name: Configure restricted coding permissions
         if: steps.target.outputs.repair == 'true'
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
         run: |
           set -euo pipefail
           test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
@@ -201,7 +200,6 @@ jobs:
       - name: Ask OpenCode to repair from actual CI evidence
         if: steps.target.outputs.repair == 'true'
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |

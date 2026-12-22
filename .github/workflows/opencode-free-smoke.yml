@@ -37,7 +37,7 @@ jobs:
             echo "::error::Chỉ cho phép model thuộc provider opencode/ hoặc opencode-go/ để tránh gọi nhầm model tính phí."
             exit 1
           fi
-          echo "Credential đã được cung cấp; model thuộc provider free được cho phép."
+          echo "Credential đã được cung cấp; chỉ dùng model DeepSeek V4.1 Flash Free trong allowlist."
 
       - name: Cài OpenCode CLI
         run: npm install --global @opencode/cli

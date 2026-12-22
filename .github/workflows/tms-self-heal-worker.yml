@@ -314,7 +314,8 @@ jobs:
           deadline="\${SELF_HEAL_DEADLINE:-0}"
           [[ "$deadline" =~ ^[0-9]+$ ]]
           while (( $(date +%s) < deadline )); do
-            sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$REPAIR_BRANCH" --jq '.commit.sha')"
+            encoded_branch="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["REPAIR_BRANCH"],safe=""))')"
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded_branch" --jq '.commit.sha')"
             run_json=""
             for poll in {1..40}; do
               run_json="$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$REPAIR_BRANCH" --limit 30 --json databaseId,workflowName,headSha,event,status,conclusion --jq "[.[] | select(.workflowName == \\"CI\\" and .headSha == \\"$sha\\" and .event == \\"pull_request\\")] | first // empty")"

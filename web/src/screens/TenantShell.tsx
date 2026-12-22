@@ -50,6 +50,7 @@ const SupportScreen = lazy(() => import('./Support').then((m) => ({ default: m.S
 const AICommandCenterScreen = lazy(() => import('./AICommandCenter').then((m) => ({ default: m.AICommandCenterScreen })));
 import { ScreenGuard } from '../components/ScreenGuard';
 import { MusicDock } from '../components/MusicDock';
+import { CameraDock } from '../components/CameraDock';
 import { AiChatDock } from '../components/AiChatDock';
 import { DashboardScreen } from './Dashboard';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -247,7 +248,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     // Thông tin của tôi. Chỉ còn ở thanh bên cho người có quyền HĐLĐ / chấm công nhưng không vào được Lái xe & nhân viên.
     { key: 'labor', label: 'Hợp đồng lao động', icon: 'clipboard-list', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('labor.view') && (perms.has('labor.view_all') || !mySelf) },
     { key: 'timesheet', label: 'Bảng chấm công', icon: 'calendar-check', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('timesheet.view') && (perms.has('timesheet.view_all') || !mySelf) },
-    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'sitemap', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
+    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'sitemap', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') || perms.hasAnywhere('office.edit') },
     { key: 'docs', label: 'Văn bản', icon: 'document-signed', group: 'Quản trị', show: perms.has('doc.view') },
     { key: 'archive', label: 'Lưu trữ hồ sơ', icon: 'folder', group: 'Quản trị', show: perms.has('archive.view') },
     { key: 'scan', label: 'Scan tài liệu', icon: 'camera', group: 'Quản trị', show: perms.has('archive.view') || perms.has('archive.add') || isCrew },
@@ -359,6 +360,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       </div>
       <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
       <MusicDock />
+      <CameraDock perms={perms} sessionKey={`${ctx.tenant_id ?? ''}:${ctx.user_id ?? ''}`} />
       {/* Bản xem trước AskAiSheet (kiểu Gemini Overlay Sheet): chỉ mở khi URL có ?askai-preview=1, mọi trang khác trả về null */}
       <AskAiSheetPreview />
       {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}

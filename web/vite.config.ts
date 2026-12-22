@@ -66,8 +66,24 @@ function manifest(name: string): Plugin {
  *  không cho trang khác nhúng app (chống lừa bấm), không đoán kiểu tệp. Địa chỉ máy chủ lấy từ VITE_SUPABASE_URL (không viết cứng). */
 // Worker tạo ảnh nền AI cho infographic (gọi thẳng từ trình duyệt nên phải cho phép kết nối)
 const AI_WORKER = 'https://ai-banner.tgtp-app.workers.dev';
-function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Plugin {
+
+/** Origin máy chủ trung chuyển camera (MediaMTX / Go2RTC) khai tùy chọn qua VITE_CAMERA_GATEWAY_ORIGINS
+ *  (cách nhau bởi khoảng trắng hoặc dấu phẩy). Chỉ nhận origin http/https hợp lệ; không mở script-src. */
+function cameraGatewayOrigins(raw: string): string {
+  const out = new Set<string>();
+  for (const part of raw.split(/[\s,]+/)) {
+    if (!part) continue;
+    try {
+      const u = new URL(part);
+      if (u.protocol === 'http:' || u.protocol === 'https:') out.add(u.origin);
+    } catch { /* bỏ qua chuỗi không phải URL */ }
+  }
+  return out.size ? [...out].join(' ') : '';
+}
+
+function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, camOriginsRaw = ''): Plugin {
   let sb = '', geo = '', tiles = '';
+  const cam = cameraGatewayOrigins(camOriginsRaw);
   try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
   // Dịch vụ tra tọa độ điểm dừng (VITE_GEOCODE_URL): trình duyệt gọi thẳng nên phải cho phép kết nối, nếu không CSP chặn mất
   try { if (geocodeUrl) geo = new URL(geocodeUrl).origin; } catch { /* sai dạng: không mở */ }
@@ -80,9 +96,9 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string): Pl
   // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
   const csp = [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles}`.trimEnd(),
-    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
-    `media-src 'self' blob: ${sb}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles} ${cam}`.trimEnd(),
+    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${cam}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
+    `media-src 'self' blob: ${sb} ${cam}`.trimEnd(), "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join('; ');
   const headers = `/*
   Content-Security-Policy: ${csp}; frame-ancestors 'none'; upgrade-insecure-requests
@@ -119,7 +135,7 @@ export default defineConfig(({ mode }) => {
   const isAdmin = mode === 'admin';
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {
       outDir: isAdmin ? 'dist-admin' : 'dist',
       sourcemap: true,

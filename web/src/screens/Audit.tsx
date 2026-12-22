@@ -40,6 +40,14 @@ const ENTITY: Record<string, string> = {
   trips: 'Chuyến',
   trip_crew: 'Lái xe / phụ xe của chuyến',
   transport_orders: 'Lệnh vận chuyển',
+  place_cameras: 'Camera phòng vé / chi nhánh',
+};
+
+const CAM_FIELD_LABEL: Record<string, string> = {
+  name: 'Tên camera', channel_no: 'Số kênh', protocol: 'Giao thức', proxy_mode: 'Luồng sau proxy',
+  stream_url: 'URL luồng', source_ref: 'RTSP nguồn (tham khảo)', serial_no: 'Serial (DMSS)',
+  note: 'Ghi chú', is_active: 'Đang bật', sort_order: 'Thứ tự', has_password: 'Có mật khẩu trong Vault',
+  branch_id: 'Mã chi nhánh/đơn vị', office_id: 'Mã phòng vé con', id: 'Mã camera', tenant_id: 'Mã nhà xe',
 };
 
 const ACTION: Record<AuditRow['action'], string> = { insert: 'Thêm', update: 'Sửa', delete: 'Xóa' };
@@ -57,7 +65,7 @@ function changes(row: AuditRow): string {
   const { old, new: nu } = row.detail;
   return Object.keys(nu)
     .filter((k) => !IGNORE.has(k) && JSON.stringify(old[k]) !== JSON.stringify(nu[k]))
-    .map((k) => `${k}: ${JSON.stringify(old[k])} → ${JSON.stringify(nu[k])}`)
+    .map((k) => `${row.entity === 'place_cameras' ? (CAM_FIELD_LABEL[k] ?? k) : k}: ${JSON.stringify(old[k])} → ${JSON.stringify(nu[k])}`)
     .join('; ');
 }
 

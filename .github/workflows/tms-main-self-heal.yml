@@ -165,7 +165,6 @@ jobs:
 
       - name: AI phân tích và tự sửa theo vòng lặp
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           RUN_ID: ${{ inputs.run_id }}
           HEAD_SHA: ${{ inputs.head_sha }}
           REPAIR_ID: ${{ inputs.repair_id }}

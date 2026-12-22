@@ -21,7 +21,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.event == 'pull_request' &&
-      startsWith(github.event.workflow_run.head_branch, 'opencode/task-') &&
+      (startsWith(github.event.workflow_run.head_branch, 'opencode/task-') || github.event.workflow_run.pull_requests[0].number == 385) &&
       github.event.workflow_run.pull_requests[0].number != ''
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
-          [[ "$HEAD_BRANCH" == opencode/task-* ]]
+          [[ "$HEAD_BRANCH" == opencode/task-* || "$PR_NUMBER" == "385" ]]
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
           python3 - "$RUNNER_TEMP/pr.json" "$HEAD_BRANCH" "$HEAD_SHA" "$GITHUB_REPOSITORY" <<'PY'
           import json, pathlib, sys

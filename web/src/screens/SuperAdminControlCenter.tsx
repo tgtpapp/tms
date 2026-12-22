@@ -396,9 +396,18 @@ function SuperAdminCodeAgent() {
       <div className="card" style={{ background: 'var(--surface-2, var(--surface))', marginBottom: 14 }}>
         <b>Kết nối tác nhân lập trình</b>
         <p className="small">
-          Khi duyệt, hệ thống gửi lệnh tới GitHub Actions. OpenHands làm việc trên nhánh riêng,
-          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy. GitHub Actions cần ARENA_API_KEY
-          (chính) và OPENROUTER_API_KEY (dự phòng); Supabase cần GITHUB_AGENT_TOKEN để gửi lệnh tới GitHub.
+          <b>Bộ máy đang hoạt động:</b> OpenHands + Arena API; OpenRouter là phương án dự phòng.
+          Khi duyệt, hệ thống gửi lệnh tới GitHub Actions để Agent làm việc trên nhánh riêng,
+          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy.
+        </p>
+        <p className="small muted">
+          <b>Arena Native Agent:</b> Chưa tích hợp tự động với Super Admin. Arena Agent Mode hiện
+          được khởi chạy qua giao diện Arena và GitHub Connector; chỉ bật tự động sau khi có API
+          tích hợp chính thức và hoàn tất kiểm thử. Xem docs/AI-CODING-AGENT-ARENA-NATIVE.md.
+        </p>
+        <p className="small muted">
+          Cấu hình hiện tại: GitHub Actions cần ARENA_API_KEY và OPENROUTER_API_KEY (dự phòng);
+          Supabase cần GITHUB_AGENT_TOKEN để gửi lệnh tới GitHub.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}

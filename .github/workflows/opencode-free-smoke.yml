@@ -65,6 +65,19 @@ jobs:
               { "action": "webfetch", "resource": "*", "effect": "deny" },
               { "action": "websearch", "resource": "*", "effect": "deny" },
               { "action": "question", "resource": "*", "effect": "deny" }
+            ],
+            "policies": [
+              { "action": "tool.use", "resource": "edit:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "shell:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "subagent:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "external_directory:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "webfetch:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "websearch:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "question:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.env", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
             ]
           }
           JSON

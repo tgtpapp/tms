@@ -179,7 +179,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                 print(_safe_cli_output(output), end="\n", flush=True)
             return_code = process.returncode
             elapsed = time.monotonic() - started
-            if return_code != 0 and _is_non_retryable_provider_error(output):
+            if _is_non_retryable_provider_error(output):
                 attempts.append({
                     "priority": index, "model": model,
                     "result": "Dừng: lỗi xác thực/cấu hình", "elapsed": elapsed,

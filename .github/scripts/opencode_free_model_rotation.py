@@ -55,11 +55,31 @@ def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> Non
         summary.write("\n".join(lines) + "\n")
 
 def workspace_has_changes() -> bool:
-    result = subprocess.run(
-        ["git", "status", "--porcelain=v1", "-z"],
+    tracked = subprocess.run(
+        ["git", "diff", "--quiet"], check=False,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    staged = subprocess.run(
+        ["git", "diff", "--cached", "--quiet"], check=False,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    for result in (tracked, staged):
+        if result.returncode not in (0, 1):
+            raise RuntimeError("Không kiểm tra được git diff để xác định patch.")
+        if result.returncode == 1:
+            return True
+
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
-    return bool(result.stdout.strip())
+    generated = {
+        "opencode.json", "agent-instructions.md", "task-context.md",
+        "full-agent-task.md", "changed-files.txt", "pr-body.md",
+    }
+    paths = [path.decode("utf-8", "surrogateescape")
+             for path in untracked.stdout.split(b"\\0") if path]
+    return any(path not in generated for path in paths)
 
 
 def run_rotation(task_file: Path, agent: str = "build",

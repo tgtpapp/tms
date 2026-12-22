@@ -155,21 +155,33 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
    nội dung dài cuộn trong khung; In ngay chỉ in tờ giấy (@page động theo khổ trong lib/print.ts).
    Khổ giấy mô phỏng đúng kích thước thật: A4 dọc 210mm, A4 ngang 297mm (.land), K80 80mm (.k80-doc);
    thiết bị hẹp thì tờ giấy thu vừa bề ngang (zoom trong từng khung xem), không vỡ bố cục. */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .55); overflow: auto; padding: 16px 16px 28px; }
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .55); overflow: auto; padding: 16px 16px 28px;
+  display: flex; flex-direction: column; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 /* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */
-@media screen { .lenh-overlay > .lenh { border: 1px solid #cbd5e1; } }
+@media screen { .pv-stage > .lenh { border: 1px solid #cbd5e1; } }
+/* Khung chứa tờ giấy trong modal xem trước (.pv-stage): vùng cuộn RIÊN nền xám nhạt, tờ giấy nổi GIỮA,
+   viền 4 cạnh đầy đủ + bóng nhẹ, shrink-0 không bị bóp cắt; đáy đệm 32px để cuộn hết vẫn thấy viền dưới + bóng.
+   @media print: ẩn toàn bộ nền xám/padding/bóng của khung — chỉ in nội dung tờ giấy. */
+.pv-stage { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; background: #e2e8f0;
+  border-radius: 14px; padding: 24px 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pv-stage > .lenh, .pv-stage > .k80-doc { box-shadow: 0 4px 14px rgba(15, 23, 42, .14); flex-shrink: 0; }
+@media (max-width: 600px) { .pv-stage { padding: 12px 12px 24px; border-radius: 12px; } }
+@media print {
+  .pv-stage { background: none !important; padding: 0 !important; border-radius: 0 !important; display: block !important; overflow: visible !important; }
+  .pv-stage > .lenh, .pv-stage > .k80-doc { border: 0 !important; box-shadow: none !important; margin: 0 auto; }
+}
 /* Bộ chọn khổ giấy trên thanh công cụ khung xem trước: A4 (Dọc) | K80 (80mm) — chip lớn đủ chạm trên mobile */
 .pv-sizes { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .pv-sizes button { font: inherit; border: 0; background: var(--surface); color: var(--text); padding: 6px 10px; min-height: 40px; cursor: pointer; }
 .pv-sizes button + button { border-left: 1px solid var(--line); }
 .pv-sizes button.on { background: var(--primary); color: #fff; font-weight: 600; }
 /* Phiếu K80 (in nhiệt 80mm): bill dọc căn giữa như cuộn giấy nhiệt, lề trong 2–3mm, chữ 12px; nội dung tự dựng lib/receipt.ts */
-.lenh-overlay > .k80-doc { width: 80mm; background: #fff; color: #000; padding: 2mm 3mm; margin: 0 auto; font-size: 12px; line-height: 1.4; }
-@media screen { .lenh-overlay > .k80-doc { border: 1px solid #cbd5e1; } }
-.lenh-bar { position: sticky; top: -16px; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
-            background: var(--surface, #fff); border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+.pv-stage > .k80-doc { width: 80mm; background: #fff; color: #000; padding: 2mm 3mm; margin: 0 auto; font-size: 12px; line-height: 1.4; }
+@media screen { .pv-stage > .k80-doc { border: 1px solid #cbd5e1; } }
+.lenh-bar { position: static; top: auto; z-index: 2; flex: 0 0 auto; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
+            background: var(--surface, #fff); border-radius: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
 @media (max-width: 600px) { .lenh-overlay { padding: 0; } .lenh-bar { top: 0; border-radius: 0; } }
 .lenh-bar b { margin-right: auto; }
 .lenh { page: auto; width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; padding: 12mm 12mm 8mm; color: #000;
@@ -209,7 +221,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
     background: #fff !important; box-shadow: none !important; transform: none !important; }
   .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; border: 0; box-shadow: none !important; }
   /* Bill K80: giữ đúng bề rộng 80mm + đệm an toàn đầu in (lề trang = 0 theo @page K80), tắt viền/bóng màn hình */
-  .lenh-overlay > .k80-doc { width: 80mm !important; padding: 2mm 3mm !important; border: 0; margin: 0 auto; }
+  .pv-stage > .k80-doc { width: 80mm !important; padding: 2mm 3mm !important; border: 0; margin: 0 auto; }
   .ve-list { background: none !important; }
   .ve-list { page: ve; }
   .ve { page-break-after: always; break-after: page; border: 0 !important; margin: 0 !important; }
@@ -1496,11 +1508,11 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
    bị cắt mất viền trái, phải, dưới (hộp PSX0085). Co giãn theo nội dung, để .lenh-overlay
    (lớp cuộn) chịu trách nhiệm cuộn; bản in @media print vẫn giữ nguyên bố cục A4 297mm. */
 @media screen {
-  .lenh-overlay > .lenh.dp.doc-sheet.rp-print {
+  .pv-stage > .lenh.dp.doc-sheet.rp-print {
     height: auto;
     min-height: 297mm;
-    max-width: 794px;
-    overflow: visible;
+    max-width: min(794px, 100%);   /* desktop 794px nguyên vẹn; tablet/mobile co vừa khít vùng chứa — viền 4 cạnh luôn nhìn thấy */
+    overflow: auto;                /* bảng rộng hơn giấy (khung rất hẹp) cuộn bên trong sheet, không tràn qua viền */
   }
 }
 .rp-print .rp-head { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #000; padding-bottom: 8px; }

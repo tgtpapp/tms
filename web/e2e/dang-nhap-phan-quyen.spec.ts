@@ -52,6 +52,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
+  // Nút nổi Hỏi AI (.ai-fab) và thanh tab đáy (.mtab-bar) là lớp fixed: khi nút đích nằm sát
+  // đáy viewport mobile, Playwright không bấm được (hit-target fail vô hạn → treo tới timeout
+  // test, đã chứng minh ở nút "Nhập dữ liệu" của tab Dữ liệu). Cuộn nhẹ lên rồi thử lại —
+  // đúng hành vi người dùng vẫn làm, không thay đổi ứng dụng.
+  await page.addLocatorHandler(page.locator('.ai-fab'), () => page.evaluate(() => window.scrollBy(0, -180)));
+  await page.addLocatorHandler(page.locator('.mtab-bar button.mtab'), () => page.evaluate(() => window.scrollBy(0, -180)));
   // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic là phương án dự phòng.
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');

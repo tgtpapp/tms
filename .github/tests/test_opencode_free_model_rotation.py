@@ -75,6 +75,28 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                     self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 2)
 
+    def test_exit_zero_that_removes_all_changes_is_not_a_patch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            for process in processes:
+                process.wait.return_value = 0
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint",
+                    side_effect=["partial", "clean", "clean", "new"],
+                ):
+                    with unittest.mock.patch.object(
+                        MODULE, "workspace_has_changes", side_effect=[False, True]
+                    ):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
+
     def test_does_not_attribute_previous_models_partial_patch_to_next_model(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

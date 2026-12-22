@@ -79,6 +79,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Verify checkout is the exact failed SHA
+        if: steps.target.outputs.repair == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$HEAD_SHA" ]]; then
+            echo "::error::PR head moved during checkout; refusing to repair a different commit."
+            exit 1
+          fi
+
       - name: Download and sanitize failed CI logs
         if: steps.target.outputs.repair == 'true'
         env:

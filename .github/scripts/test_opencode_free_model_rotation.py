@@ -39,10 +39,26 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return processes[len(calls) - 1]
             with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
-                self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+                with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                    self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 2)
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
+    def test_exit_zero_without_patch_falls_through_to_next_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = Path(directory) / "task.md"
+            task.write_text("Fix", encoding="utf-8")
+            calls, processes = [], [Mock(), Mock()]
+            processes[0].wait.return_value = 0
+            processes[1].wait.return_value = 0
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+                with unittest.mock.patch.object(MODULE, "workspace_has_changes", side_effect=[False, True]):
+                    self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
 
     def test_does_not_reset_partial_workspace(self):
         import inspect

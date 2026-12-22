@@ -14,7 +14,7 @@ jobs:
   readonly-smoke:
     name: Kiểm tra OpenCode Console free model (chỉ đọc)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - name: Checkout main chỉ đọc
         uses: actions/checkout@v4
@@ -75,11 +75,12 @@ jobs:
           }
           JSON
 
-      - name: Chạy smoke test chỉ đọc
+      - name: Chạy smoke test chỉ đọc qua vòng xoay model
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
-          opencode run --standalone --agent plan --model "$MODEL" --format json \
-            "Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ."
+          cat > "$RUNNER_TEMP/opencode-smoke-task.md" <<'PROMPT'
+          Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ.
+          PROMPT
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/opencode-smoke-task.md" --agent plan --model-timeout 90

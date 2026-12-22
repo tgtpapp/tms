@@ -165,7 +165,17 @@ jobs:
               fi
             } > "$RUNNER_TEMP/full-repair-task.md"
             python .github/tests/test_opencode_free_model_rotation.py
-            python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
+            # One full 11-model rotation is one repair attempt. Do not restart the
+            # same rotation three times when credentials/provider availability fail.
+            set +e
+            python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150 > "$RUNNER_TEMP/opencode-rotation.log" 2>&1
+            rotation_status=$?
+            set -e
+            cat "$RUNNER_TEMP/opencode-rotation.log"
+            if [[ "$rotation_status" -ne 0 ]]; then
+              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 11 models."
+              exit "$rotation_status"
+            fi
             git diff --check
             if git diff --quiet && [[ -z "$(git ls-files --others --exclude-standard)" ]]; then
               echo "AI không tạo thay đổi mới trong lượt $attempt."

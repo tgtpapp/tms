@@ -150,7 +150,10 @@ def run_rotation(task_file: Path, agent: str = "build",
             attempts.append(attempt)
             if return_code == 0:
                 after = _workspace_fingerprint() if require_changes else before
-                created_new_patch = not require_changes or after != before
+                created_new_patch = (
+                    not require_changes
+                    or (after != before and workspace_has_changes())
+                )
                 if created_new_patch:
                     attempt["result"] = "Tạo thay đổi mới"
                     print(

@@ -5,7 +5,7 @@ import { AdminMenu } from '../components/AdminMenu';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { AskAiSheetPreview } from '../components/AskAiSheetPreview';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Centered } from '../components/Centered';
 import { config } from '../config';
 import { companyFileUrl } from '../lib/documents';
@@ -55,6 +55,70 @@ import { DashboardScreen } from './Dashboard';
 const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.LiveMapScreen })));   // màn nạp khi mở, không nạp cùng lúc
 
 type Tab = 'dash' | 'ai-center' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
+type TabItem = { key: Tab; label: string; icon: string; group: string; show: boolean };
+type ActiveTabSnapshot = { key: Tab; uid: string; tid: string };
+type ActiveTabWindow = Window & { __tmsActiveTab?: ActiveTabSnapshot | null };
+const RELOAD_TAB_KEY = 'tms.tai_lai_tab';
+
+function takeReloadTab(): ActiveTabSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(RELOAD_TAB_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(RELOAD_TAB_KEY);
+    const parsed = JSON.parse(raw) as Partial<ActiveTabSnapshot> | null;
+    if (parsed && typeof parsed.key === 'string' && typeof parsed.uid === 'string' && typeof parsed.tid === 'string') {
+      return { key: parsed.key as Tab, uid: parsed.uid, tid: parsed.tid };
+    }
+  } catch { /* bỏ qua */ }
+  return null;
+}
+
+function buildTabs(input: {
+  perms: Permissions;
+  isPremiumExperience: boolean;
+  isDriver: boolean;
+  isAdmin: boolean;
+  isCrew: boolean;
+}): TabItem[] {
+  const { perms, isPremiumExperience, isDriver, isAdmin, isCrew } = input;
+  const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
+  return [
+    // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
+    // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
+    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
+    { key: 'driver', label: 'Việc của tôi', icon: 'steering-wheel', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
+    { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
+    { key: 'charters', label: 'Hợp đồng', icon: 'file-signature', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
+    { key: 'vitri', label: 'Vị trí xe', icon: 'location-arrow', group: 'Bán vé & điều hành', show: perms.has('trip.view') || isAdmin },
+    { key: 'trips', label: 'Điều hành', icon: 'calendar-day', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
+    { key: 'safety', label: 'Giám sát ATGT', icon: 'shield-exclamation', group: 'Bán vé & điều hành', show: perms.has('safety.view') },
+    { key: 'routes', label: 'Tuyến', icon: 'route', group: 'Danh mục', show: perms.has('route.view') },
+    // Trang giới thiệu chung của nhà xe: ai đăng nhập cũng xem được (số liệu đọc qua hàm company_overview)
+    { key: 'gioithieu', label: 'Giới thiệu nhà xe', icon: 'building', group: 'Danh mục', show: true },
+    { key: 'repairs', label: 'Sửa chữa', icon: 'tools', group: 'Danh mục', show: perms.has('repair.view') },
+    { key: 'fuel', label: 'Nhiên liệu', icon: 'gas-pump', group: 'Danh mục', show: perms.has('fuel.view') },
+    { key: 'reports', label: 'Báo cáo', icon: 'chart-histogram', group: 'Danh mục', show: perms.has('report.view') },
+    { key: 'km', label: 'Km xe', icon: 'road', group: 'Danh mục', show: perms.has('km.view') },
+    { key: 'vehicles', label: 'Xe', icon: 'bus', group: 'Danh mục', show: perms.has('vehicle.view') },
+    { key: 'staff', label: perms.has('staff.view_all') ? 'Lái xe & nhân viên' : 'Thông tin của tôi', icon: 'id-badge', group: 'Danh mục', show: perms.has('staff.view') || isCrew },
+    // Hợp đồng lao động + bảng chấm công: người quản lý nhân sự xem trong Lái xe & nhân viên (thẻ riêng); người chỉ xem của mình xem trong
+    // Thông tin của tôi. Chỉ còn ở thanh bên cho người có quyền HĐLĐ / chấm công nhưng không vào được Lái xe & nhân viên.
+    { key: 'labor', label: 'Hợp đồng lao động', icon: 'clipboard-list', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('labor.view') && (perms.has('labor.view_all') || !mySelf) },
+    { key: 'timesheet', label: 'Bảng chấm công', icon: 'calendar-check', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('timesheet.view') && (perms.has('timesheet.view_all') || !mySelf) },
+    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'sitemap', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
+    { key: 'docs', label: 'Văn bản', icon: 'document-signed', group: 'Quản trị', show: perms.has('doc.view') },
+    { key: 'archive', label: 'Lưu trữ hồ sơ', icon: 'folder', group: 'Quản trị', show: perms.has('archive.view') },
+    { key: 'scan', label: 'Scan tài liệu', icon: 'camera', group: 'Quản trị', show: perms.has('archive.view') || perms.has('archive.add') || isCrew },
+    { key: 'users', label: 'Người dùng', icon: 'users', group: 'Quản trị', show: perms.hasAnywhere('user.view') },
+    { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
+    { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
+    { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
+    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isPremiumExperience && (isAdmin || perms.hasAnywhere('ai.use') || perms.hasAnywhere('ai.kb.read') || perms.hasAnywhere('ai.kb.edit') || perms.hasAnywhere('ai.ops.run') || perms.hasAnywhere('ai.ops.edit') || perms.hasAnywhere('ai.ops.approve') || perms.hasAnywhere('ai.intel.view')) },
+    { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
+    { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
+    { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },
+  ];
+}
 
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
@@ -85,6 +149,12 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
     return () => { window.removeEventListener('tms-ui', onUi); window.removeEventListener('tms-experience', onExperience); };
   }, []);
   const [tab, setTab] = useState<Tab | null>(null);
+  const restoreTabRef = useRef<ActiveTabSnapshot | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    const win = window as ActiveTabWindow;
+    win.__tmsActiveTab = tab && ctx.user_id && ctx.tenant_id ? { key: tab, uid: ctx.user_id, tid: ctx.tenant_id } : null;
+  }, [tab, ctx.user_id, ctx.tenant_id]);
+  useEffect(() => () => { (window as ActiveTabWindow).__tmsActiveTab = null; }, []);
   const [isCrew, setIsCrew] = useState(false);   // tài khoản gắn với hồ sơ lái xe / phụ xe / nhân viên
   const [isDriver, setIsDriver] = useState(false);   // hồ sơ là lái xe: có mục Việc của tôi
   const [isAdmin, setIsAdmin] = useState(false);   // Admin của nhà xe (Chủ nhà xe / Quản trị): xem được mọi thứ, kể cả Việc của tôi
@@ -149,8 +219,15 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       setPerms(p);
       // Chủ nhà xe: tệp còn ở kho cũ tự chuyển dần lên Google Drive (chạy nền)
       if (p.has('settings.edit')) void moveOldFiles();
-      // Mở app vào thẳng Bán vé (ai có quyền bán vé); không có thì như cũ
-      setTab((cur) => cur ?? ((p.has('sell.view') || p.has('parcel.view')) ? 'sell' : p.hasAnywhere('user.view') ? 'users' : drv ? 'driver' : crew ? 'staff' : 'account'));
+      if (restoreTabRef.current === undefined) restoreTabRef.current = takeReloadTab();
+      const pending = restoreTabRef.current;
+      const premium = document.documentElement.dataset.experience === 'premium';
+      const restored = pending && pending.uid === ctx.user_id && pending.tid === ctx.tenant_id
+        && buildTabs({ perms: p, isPremiumExperience: premium, isDriver: drv, isAdmin: adm, isCrew: crew }).some((t) => t.show && t.key === pending.key)
+        ? pending.key
+        : null;
+      // Mở app vào thẳng Bán vé (ai có quyền bán vé); nếu vừa tự tải lại để khôi phục tệp /assets/ cũ thì giữ đúng màn đã bấm
+      setTab((cur) => cur ?? restored ?? ((p.has('sell.view') || p.has('parcel.view')) ? 'sell' : p.hasAnywhere('user.view') ? 'users' : drv ? 'driver' : crew ? 'staff' : 'account'));
       if (hasShare()) {
         const files = (await takeSharedFiles()).filter((f) => f.type.startsWith('image/'));
         if (!files.length) setShareMsg('Không nhận được ảnh chia sẻ, thử chia sẻ lại.');
@@ -223,43 +300,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   if (error) return <Centered><p className="error-text">{error}</p></Centered>;
   if (!perms || !tab) return <Centered><p className="muted">Đang tải…</p></Centered>;
 
-  const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
-  const tabs: { key: Tab; label: string; icon: string; group: string; show: boolean }[] = [
-    // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
-    // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
-    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
-    { key: 'driver', label: 'Việc của tôi', icon: 'steering-wheel', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
-    { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
-    { key: 'charters', label: 'Hợp đồng', icon: 'file-signature', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
-    { key: 'vitri', label: 'Vị trí xe', icon: 'location-arrow', group: 'Bán vé & điều hành', show: perms.has('trip.view') || isAdmin },
-    { key: 'trips', label: 'Điều hành', icon: 'calendar-day', group: 'Bán vé & điều hành', show: perms.has('trip.view') || perms.has('order.add') },
-    { key: 'safety', label: 'Giám sát ATGT', icon: 'shield-exclamation', group: 'Bán vé & điều hành', show: perms.has('safety.view') },
-    { key: 'routes', label: 'Tuyến', icon: 'route', group: 'Danh mục', show: perms.has('route.view') },
-    // Trang giới thiệu chung của nhà xe: ai đăng nhập cũng xem được (số liệu đọc qua hàm company_overview)
-    { key: 'gioithieu', label: 'Giới thiệu nhà xe', icon: 'building', group: 'Danh mục', show: true },
-    { key: 'repairs', label: 'Sửa chữa', icon: 'tools', group: 'Danh mục', show: perms.has('repair.view') },
-    { key: 'fuel', label: 'Nhiên liệu', icon: 'gas-pump', group: 'Danh mục', show: perms.has('fuel.view') },
-    { key: 'reports', label: 'Báo cáo', icon: 'chart-histogram', group: 'Danh mục', show: perms.has('report.view') },
-    { key: 'km', label: 'Km xe', icon: 'road', group: 'Danh mục', show: perms.has('km.view') },
-    { key: 'vehicles', label: 'Xe', icon: 'bus', group: 'Danh mục', show: perms.has('vehicle.view') },
-    { key: 'staff', label: perms.has('staff.view_all') ? 'Lái xe & nhân viên' : 'Thông tin của tôi', icon: 'id-badge', group: 'Danh mục', show: perms.has('staff.view') || isCrew },
-    // Hợp đồng lao động + bảng chấm công: người quản lý nhân sự xem trong Lái xe & nhân viên (thẻ riêng); người chỉ xem của mình xem trong
-    // Thông tin của tôi. Chỉ còn ở thanh bên cho người có quyền HĐLĐ / chấm công nhưng không vào được Lái xe & nhân viên.
-    { key: 'labor', label: 'Hợp đồng lao động', icon: 'clipboard-list', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('labor.view') && (perms.has('labor.view_all') || !mySelf) },
-    { key: 'timesheet', label: 'Bảng chấm công', icon: 'calendar-check', group: 'Danh mục', show: !perms.has('staff.view_all') && perms.has('timesheet.view') && (perms.has('timesheet.view_all') || !mySelf) },
-    { key: 'branches', label: 'Chi nhánh & phòng vé', icon: 'sitemap', group: 'Danh mục', show: perms.hasAnywhere('branch.view') || perms.hasAnywhere('office.view') },
-    { key: 'docs', label: 'Văn bản', icon: 'document-signed', group: 'Quản trị', show: perms.has('doc.view') },
-    { key: 'archive', label: 'Lưu trữ hồ sơ', icon: 'folder', group: 'Quản trị', show: perms.has('archive.view') },
-    { key: 'scan', label: 'Scan tài liệu', icon: 'camera', group: 'Quản trị', show: perms.has('archive.view') || perms.has('archive.add') || isCrew },
-    { key: 'users', label: 'Người dùng', icon: 'users', group: 'Quản trị', show: perms.hasAnywhere('user.view') },
-    { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
-    { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
-    { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
-    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isPremiumExperience && (isAdmin || perms.hasAnywhere('ai.use') || perms.hasAnywhere('ai.kb.read') || perms.hasAnywhere('ai.kb.edit') || perms.hasAnywhere('ai.ops.run') || perms.hasAnywhere('ai.ops.edit') || perms.hasAnywhere('ai.ops.approve') || perms.hasAnywhere('ai.intel.view')) },
-    { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
-    { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
-    { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },
-  ];
+  const tabs = buildTabs({ perms, isPremiumExperience, isDriver, isAdmin, isCrew });
   const shown = tabs.filter((t) => t.show);
   const groups = [...new Set(shown.map((t) => t.group))];
   const shownKeys = new Set(shown.map((t) => t.key));

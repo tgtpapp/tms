@@ -100,3 +100,53 @@ begin
 end; $$;
 revoke execute on function public.platform_self_heal_runs_list() from public, anon;
 grant execute on function public.platform_self_heal_runs_list() to authenticated;
+
+
+-- Scheduler nền: chỉ đánh thức Edge Function; cấu hình mặc định OFF.
+create table if not exists public.platform_self_heal_secret (
+  id boolean primary key default true check (id),
+  function_url text not null default 'https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal',
+  cron_secret text not null default encode(extensions.gen_random_bytes(32), 'hex'),
+  updated_at timestamptz not null default now()
+);
+insert into public.platform_self_heal_secret(id) values(true) on conflict(id) do nothing;
+alter table public.platform_self_heal_secret enable row level security;
+revoke all on public.platform_self_heal_secret from public, anon, authenticated, service_role;
+grant select on public.platform_self_heal_secret to service_role;
+
+create or replace function app.svc_platform_self_heal_tick()
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare c record;
+begin
+  select function_url, cron_secret into c
+  from public.platform_self_heal_secret where id = true;
+  if c.function_url is null or c.cron_secret is null then return; end if;
+  perform net.http_post(
+    url := c.function_url,
+    body := '{"action":"cron"}'::jsonb,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-self-heal-cron', c.cron_secret
+    ),
+    timeout_milliseconds := 55000
+  );
+end;
+$$;
+revoke all on function app.svc_platform_self_heal_tick() from public, anon, authenticated, service_role;
+
+do $$
+declare v_job bigint;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and exists (select 1 from pg_extension where extname = 'pg_net')
+     and to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null then
+    select jobid into v_job from cron.job where jobname = 'platform-self-heal-tick' limit 1;
+    if v_job is not null then perform cron.unschedule(v_job); end if;
+    perform cron.schedule('platform-self-heal-tick', '*/5 * * * *', 'select app.svc_platform_self_heal_tick()');
+  else
+    raise notice 'AI Self-Healing scheduler chưa được đăng ký: thiếu pg_cron hoặc pg_net.';
+  end if;
+end;
+$$;

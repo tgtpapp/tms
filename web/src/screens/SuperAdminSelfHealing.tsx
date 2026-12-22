@@ -60,7 +60,7 @@ export function SuperAdminSelfHealing() {
   return <section>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>AI Self-Healing – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi theo từng nhánh độc lập, chỉ chạy trong thời gian cho phép.</p></div>
-      <span style={{marginLeft:'auto',fontWeight:700,color:settings.enabled?'var(--success)':'var(--muted)'}}>{settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
+      <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
     </div>
     <div style={panel}>
       <label style={{display:'flex',alignItems:'center',gap:10,fontWeight:700}}>
@@ -68,6 +68,7 @@ export function SuperAdminSelfHealing() {
         Cho phép bảo trì tự động (mặc định tắt)
       </label>
       <p className="small muted">Múi giờ cố định: Việt Nam (UTC+7). Lịch chỉ điều khiển thời điểm bắt đầu quét.</p>
+      {settings.stop_requested?<p role="alert" className="small">Đang khóa khẩn cấp. Muốn tiếp tục, hãy chủ động bật lại và lưu cấu hình.</p>:null}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>
         <label>Chế độ lịch<select style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.schedule_mode} onChange={e=>update({schedule_mode:e.target.value as Settings['schedule_mode']})}>
           <option value="manual">Chỉnh tay / ngày riêng</option><option value="recurring">Lặp theo thứ trong tuần</option><option value="date_range">Khoảng ngày tùy chọn</option>
@@ -85,7 +86,7 @@ export function SuperAdminSelfHealing() {
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
         <button className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy} onClick={()=>void runNow()}>Chạy bảo trì ngay</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Chạy bảo trì ngay</button>
         <button className="btn danger" disabled={busy} onClick={()=>void stop()}>Dừng khẩn cấp</button>
       </div>
     </div>

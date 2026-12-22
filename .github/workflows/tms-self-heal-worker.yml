@@ -195,13 +195,23 @@ jobs:
           git diff --check
           git add -u
           git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key)
+                echo "::error::Phát hiện tệp ngoài phạm vi cho phép: $path"
+                exit 1
+                ;;
+            esac
+          done < <(git diff --cached --name-only)
           if git diff --cached --quiet; then
             echo "::error::Không có patch an toàn để tạo PR."
             exit 1
           fi
           git -c user.name="TMS AI Self-Healing" -c user.email="tms-ai-self-healing@users.noreply.github.com" commit -m "fix(self-heal): repair failed CI on $SOURCE_BRANCH"
-          current="$(gh api "repos/$GITHUB_REPOSITORY/branches/$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SOURCE_BRANCH"],safe=""))')" --jq '.commit.sha')"
-          if [[ "$current" != "$SOURCE_SHA" ]]; then
+          branch_data="$(gh api "repos/$GITHUB_REPOSITORY/branches/$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SOURCE_BRANCH"],safe=""))')")"
+          current="$(jq -r '.commit.sha' <<< "$branch_data")"
+          protected="$(jq -r '.protected' <<< "$branch_data")"
+          if [[ "$protected" == "true" || "$current" != "$SOURCE_SHA" ]]; then
             echo "::error::Nhánh nguồn đã tiến lên; không tạo PR từ nền cũ."
             exit 1
           fi

@@ -153,6 +153,11 @@ jobs:
           pathlib.Path(sys.argv[2]).write_text(raw[-120000:],encoding="utf-8")
           PY
 
+      - name: Setup Deno for affected Edge Function checks
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - name: Analyze, repair and retest until passing (bounded loop)
         env:
           RUN_ID: ${{ inputs.run_id }}
@@ -238,8 +243,8 @@ jobs:
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
           rules=[
-            (r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+',r'\\1[REDACTED]'),
-            (r'(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s,;]+',r'\\1[REDACTED]'),
+            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\\S+',r'\1[REDACTED]'),
+            (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
           ]
@@ -264,6 +269,7 @@ jobs:
           SOURCE_BRANCH: ${{ inputs.source_branch }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           RUN_ID: ${{ inputs.run_id }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: |
           set -euo pipefail
           git diff --check

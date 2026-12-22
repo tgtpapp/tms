@@ -50,7 +50,9 @@ begin
  if p_schedule_mode='recurring' and (coalesce(array_length(p_weekdays,1),0)=0 or exists(select 1 from unnest(p_weekdays) d where d<0 or d>6)) then raise exception 'Ngày lặp không hợp lệ' using errcode='22023'; end if;
  insert into public.platform_self_heal_settings(id,enabled,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates,stop_requested,updated_at,updated_by)
  values(true,coalesce(p_enabled,false),p_schedule_mode,p_start_time,p_end_time,coalesce(p_weekdays,'{}'),p_date_from,p_date_to,coalesce(p_selected_dates,'{}'),false,now(),auth.uid())
- on conflict(id) do update set enabled=excluded.enabled,schedule_mode=excluded.schedule_mode,start_time=excluded.start_time,end_time=excluded.end_time,weekdays=excluded.weekdays,date_from=excluded.date_from,date_to=excluded.date_to,selected_dates=excluded.selected_dates,stop_requested=false,updated_at=now(),updated_by=auth.uid();
+ on conflict(id) do update set enabled=excluded.enabled,schedule_mode=excluded.schedule_mode,start_time=excluded.start_time,end_time=excluded.end_time,weekdays=excluded.weekdays,date_from=excluded.date_from,date_to=excluded.date_to,selected_dates=excluded.selected_dates,
+   stop_requested=case when excluded.enabled then false else public.platform_self_heal_settings.stop_requested end,
+   updated_at=now(),updated_by=auth.uid();
  insert into public.audit_logs(tenant_id,actor_id,action,entity,detail)
  values(null,auth.uid(),'update','platform_self_heal_settings',jsonb_build_object('enabled',p_enabled,'schedule_mode',p_schedule_mode,'timezone','Asia/Ho_Chi_Minh'));
 end; $$;
@@ -62,6 +64,9 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin' using errcode='42501'; end if;
+ if exists(select 1 from public.platform_self_heal_settings where id=true and stop_requested=true) then
+   raise exception 'Đang bật dừng khẩn cấp. Hãy lưu lại cấu hình và bật lại trước khi chạy.' using errcode='55000';
+ end if;
  insert into public.platform_self_heal_runs(requested_by,mode,status)
  values(auth.uid(),'manual','queued') returning id into v_id;
  insert into public.audit_logs(tenant_id,actor_id,action,entity,entity_id,detail)

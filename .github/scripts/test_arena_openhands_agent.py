@@ -13,7 +13,7 @@ SPEC.loader.exec_module(MODULE)
 class ArenaOpenHandsAgentPolicyTests(unittest.TestCase):
     def test_task_requires_project_rules_and_prevents_deploy(self):
         task = MODULE.build_task("Fix support request")
-        self.assertIn("Read the COMPLETE root CLAUDE.md", task)
+        self.assertIn("read the COMPLETE root CLAUDE.md", task)
         self.assertIn("RULES ACKNOWLEDGEMENT", task)
         self.assertIn("SECURITY REPAIR RULE", task)
         self.assertIn("MAY change 3+ directly related files", task)

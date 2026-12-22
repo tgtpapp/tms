@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
       });
       if (!gh.ok) return json(403, { error: "GitHub không xác minh được workflow run." });
       const run = await gh.json() as Record<string, unknown>;
-      if (run.path !== ".github/workflows/openhands-issue-agent.yml" ||
+      if (run.path !== ".github/workflows/opencode-issue-agent.yml" ||
           (run.repository as { full_name?: string } | undefined)?.full_name !== "tgtpapp/tms") {
         return json(403, { error: "Workflow run không thuộc TMS AI Coding Agent." });
       }

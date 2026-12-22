@@ -1,5 +1,5 @@
 name: TMS OpenCode Free Coding Agent
-run-name: TMS OpenCode Agent · Issue #${{ github.event.issue.number || github.run_id }}
+run-name: TMS AI Code Agent · ${{ github.event.issue.number || github.run_id }}
 
 on:
   issues:

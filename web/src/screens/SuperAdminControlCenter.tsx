@@ -252,6 +252,7 @@ interface PlatformCodeAgentRun {
   html_url: string;
   created_at: string;
   updated_at: string;
+  pull_request?: { number: number; title: string; html_url: string; state: string; draft: boolean } | null;
 }
 
 interface PlatformCodeRequest {
@@ -399,6 +400,11 @@ function SuperAdminCodeAgent() {
                               ? `Đã kết thúc: ${agentRuns[r.id]?.conclusion ?? 'không rõ kết quả'}`
                               : `Đang chạy: ${agentRuns[r.id]?.status ?? 'chưa rõ'}`}
                             {' · '}<a href={agentRuns[r.id]?.html_url} target="_blank" rel="noreferrer">Mở GitHub Actions</a>
+                            {agentRuns[r.id]?.pull_request?.html_url ? (
+                              <> · <a href={agentRuns[r.id]?.pull_request?.html_url} target="_blank" rel="noreferrer">
+                                {agentRuns[r.id]?.pull_request?.draft ? 'Mở Draft PR' : 'Mở Pull Request'} #{agentRuns[r.id]?.pull_request?.number}
+                              </a></>
+                            ) : null}
                           </span>
                         ) : null}
                         <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>

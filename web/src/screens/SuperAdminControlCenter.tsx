@@ -320,16 +320,18 @@ function SuperAdminCodeAgent() {
     }
   }, [rows, agentRuns, checkAgentStatus]);
 
-  // Tự cập nhật tiến trình khi Agent đang chạy, kể cả sau khi Super Admin tải lại trang.
+  // Tự cập nhật tiến trình kể cả khi GitHub chưa kịp tạo run ngay sau HTTP 204.
+  // Các yêu cầu approved chưa tìm thấy run vẫn được dò lại; run đã kết thúc thì dừng.
   useEffect(() => {
-    const activeIds = rows
+    const monitorIds = rows
       .filter((row) => row.status === 'approved'
-        && agentRuns[row.id]?.status !== undefined
-        && agentRuns[row.id]?.status !== 'completed')
+        && (!Object.prototype.hasOwnProperty.call(agentRuns, row.id)
+          || agentRuns[row.id] === null
+          || agentRuns[row.id]?.status !== 'completed'))
       .map((row) => row.id);
-    if (activeIds.length === 0) return;
+    if (monitorIds.length === 0) return;
     const timer = window.setInterval(() => {
-      for (const id of activeIds) {
+      for (const id of monitorIds) {
         if (!checkingIds.has(id)) void checkAgentStatus(id);
       }
     }, 12000);
@@ -346,6 +348,7 @@ function SuperAdminCodeAgent() {
       if (invokeError) throw invokeError;
       if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
       setDispatchedIds((current) => new Set(current).add(id));
+      setAgentRuns((current) => ({ ...current, [id]: null }));
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -368,6 +371,7 @@ function SuperAdminCodeAgent() {
         if (invokeError) throw invokeError;
         if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
         setDispatchedIds((current) => new Set(current).add(id));
+        setAgentRuns((current) => ({ ...current, [id]: null }));
       }
       await load();
     } catch (e) {

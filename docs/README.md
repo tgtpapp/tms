@@ -2,7 +2,7 @@
 
 - **Thiết kế Giai đoạn 1** (đã phê duyệt 14/11/2026): tài liệu "TMS – Hệ sinh thái vận tải: Giai đoạn 1 – Phân tích & Thiết kế" trên claude.ai. Gồm 20 mục: mô hình kinh doanh, kiến trúc, multi-tenant, database, phân quyền, bán vé đa kênh, sổ cái, pháp lý, lộ trình, các quyết định đã chốt.
 - Quy tắc bắt buộc khi phát triển: `../CLAUDE.md`.
-- Thiết kế và lộ trình tích hợp Arena Native Coding Agent: `AI-CODING-AGENT-ARENA-NATIVE.md` (đã duyệt; chờ xác minh giao diện tích hợp chính thức trước khi bật tự động).
+- Quy trình AI Code Agent dùng OpenCode Console Free: `AI-CODING-AGENT-OPENCODE-FREE.md`.
 
 ## Lộ trình
 

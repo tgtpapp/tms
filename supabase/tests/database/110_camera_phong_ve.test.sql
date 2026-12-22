@@ -211,6 +211,7 @@ select ok(not exists (select 1 from public.audit_logs where entity = 'place_came
           and exists (select 1 from public.audit_logs where entity = 'place_cameras'
                       and entity_id = current_setting('ct.c1') and detail::text like '%media-a.example.invalid/[redacted]%'),
           'Audit camera chỉ lưu origin, không lưu token/path của URL luồng');
+reset role;
 select ok(not exists (select 1 from public.audit_logs where entity = 'place_cameras'
                       and entity_id = current_setting('ct.c1')
                       and (detail::text like '%proxy_cam_user%' or detail::text like '%192.0.2.20%'))
@@ -221,6 +222,7 @@ select ok(not exists (select 1 from public.audit_logs where entity = 'place_came
           and exists (select 1 from public.audit_logs where entity = 'place_cameras'
                       and entity_id = current_setting('ct.c1') and detail::text like '%[configured]%'),
           'Audit không lưu username, IP nguồn nội bộ hay Vault ID; source_ref chỉ còn cờ configured');
+set local role authenticated;
 select is((select count(*)::int from public.cam_list(current_setting('ct.pv1')::uuid, null)), 1, 'cam_list trả đúng 1 camera của phòng vé đang xem');
 select is((select t.name from public.cam_list(current_setting('ct.pv1')::uuid, null) t limit 1), 'Camera cổng chính', 'cam_list trả đúng tên camera');
 select is(public.cam_get_config(current_setting('ct.c1')::uuid) ->> 'stream_url',

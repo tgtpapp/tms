@@ -233,10 +233,15 @@ jobs:
           done
           if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
-            npm ci --no-audit --no-fund
             set +e
-            npm run check
-            focused_status=$?
+            npm ci --no-audit --no-fund
+            install_status=$?
+            if [[ "$install_status" -eq 0 ]]; then
+              npm run check
+              focused_status=$?
+            else
+              focused_status="$install_status"
+            fi
             set -e
             if [[ "$focused_status" -eq 0 ]]; then
               echo "FOCUSED_CHECK_OUTCOME=PASS" >> "$GITHUB_ENV"

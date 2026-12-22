@@ -3,6 +3,7 @@
 // ::error:: ngắn. Bước đang chạy (duration = -1) chính là lệnh bị treo — kèm location
 // file:line:cột trong spec = call-site. Chạy trong tiến trình dispatcher, nhận mọi step.
 const GOC_RUNNER = "/home/runner/work/tms/tms/";
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 
 function rutGon(duong) {
   return (duong ?? "").replace(GOC_RUNNER, "").replace(/^web\//, "web/");
@@ -48,9 +49,12 @@ export default function baoCaoBuoc(options = {}) {
       // Annotation 1 — lệnh đang chạy khi kết thúc (call-site nghi treo).
       if (buocTreo) {
         const chuoi = buocTreo.titlePath().join(" > ");
+        const batDau = buocTreo.startTime ? new Date(buocTreo.startTime).toISOString().slice(11, 19) : "?";
+        const ketThuc = result.startTime ? new Date(result.startTime.getTime() + result.duration).toISOString().slice(11, 19) : "?";
         inError(
           `E2E ĐANG CHẠY khi kết thúc [${test.location?.file?.split("/").pop() ?? "?"}:${test.location?.line ?? "?"}]`
           + ` (${result.status}) — LỆNH BỊ TREO: ${chuoi}${viTri(buocTreo.location)}`
+          + ` [bắt đầu ${batDau}, test kết thúc ${ketThuc}]`
         );
       } else if (buocCuoi) {
         inError(
@@ -68,6 +72,12 @@ export default function baoCaoBuoc(options = {}) {
           return `- ${s.title}${viTri(s.location)} (${thoiGian})`;
         });
         inError("Chuỗi bước cuối:\n" + cacDong.join("\n"));
+      }
+      // Annotation 3 — thông báo lỗi của bước cuối CÓ LỖI nếu có (chứa lý do actionability khi action timeout).
+      const buocCoLoi = [...danh].reverse().find((s) => s.error);
+      if (buocCoLoi?.error) {
+        const loi = typeof buocCoLoi.error === "string" ? buocCoLoi.error : buocCoLoi.error?.message;
+        if (loi) inError(`Lỗi của bước « ${buocCoLoi.title} »: ${loi.replace(ANSI, "").slice(0, 1200)}`);
       }
     },
     onEnd(result) {

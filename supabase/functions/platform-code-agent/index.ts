@@ -128,20 +128,45 @@ Deno.serve(async (req) => {
       "User-Agent": "TMS-Super-Admin-Code-Agent",
     } },
   );
-  if (existingRunsResponse.ok) {
-    const existingPayload = await existingRunsResponse.json() as { workflow_runs?: Array<Record<string, unknown>> };
-    const existingRun = (existingPayload.workflow_runs ?? []).find(
-      (run) => typeof run.display_title === "string" && run.display_title.includes(requestId),
-    );
-    if (existingRun) {
-      return json(202, {
-        accepted: true,
-        already_started: true,
-        request_id: row.id,
-        message: "Yêu cầu này đã có một lượt GitHub Actions; không tạo lượt chạy trùng.",
-      });
-    }
+  if (!existingRunsResponse.ok) {
+    return json(502, {
+      error: `Không xác minh được lượt chạy GitHub hiện có (HTTP ${existingRunsResponse.status}); từ chối gửi để tránh chạy trùng.`,
+    });
   }
+  const existingPayload = await existingRunsResponse.json() as { workflow_runs?: Array<Record<string, unknown>> };
+  const matchingRuns = (existingPayload.workflow_runs ?? []).filter(
+    (run) => typeof run.display_title === "string" && run.display_title.includes(requestId),
+  );
+  const activeRun = matchingRuns.find((run) =>
+    ["queued", "in_progress", "waiting", "requested", "pending"].includes(String(run.status)),
+  );
+  if (activeRun) {
+    return json(202, {
+      accepted: true,
+      already_started: true,
+      request_id: row.id,
+      message: "Yêu cầu này đang có lượt GitHub Actions hoạt động; không tạo lượt chạy trùng.",
+    });
+  }
+  const successfulRun = matchingRuns.find(
+    (run) => run.status === "completed" && run.conclusion === "success",
+  );
+  if (successfulRun) {
+    return json(409, {
+      error: "Yêu cầu này đã hoàn tất thành công; không gửi lại để tránh tạo thay đổi trùng.",
+      request_id: row.id,
+    });
+  }
+  const unknownRun = matchingRuns.find(
+    (run) => run.status !== "completed" || !["failure", "cancelled", "timed_out", "action_required", "startup_failure"].includes(String(run.conclusion)),
+  );
+  if (unknownRun) {
+    return json(502, {
+      error: "Trạng thái lượt chạy trước chưa xác định an toàn; từ chối gửi lại.",
+      request_id: row.id,
+    });
+  }
+  // Chỉ cho phép retry khi tất cả lượt trước của yêu cầu đều đã kết thúc không thành công.
 
   const task = [
     "YÊU CẦU SỬA CODE ĐÃ ĐƯỢC SUPER ADMIN DUYỆT",

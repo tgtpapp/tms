@@ -181,13 +181,18 @@ function CreateUserForm({ data, onCreated }: { data: Data; onCreated: () => Prom
     { const w = weakPassword(f.password); if (w) return toast('error', w); }
     setBusy(true);
     try {
-      const res = await adminUsers<{ user_id: string }>({
-        action: 'create_user', phone: f.phone, full_name: f.fullName, password: f.password,
+      const scope = f.roleId ? parseScope(f.scope) : null;
+      await adminUsers<{ user_id: string }>({
+        action: 'create_user',
+        phone: f.phone,
+        full_name: f.fullName,
+        password: f.password,
+        ...(f.roleId && scope ? {
+          role_id: f.roleId,
+          scope_type: scope.scope_type,
+          scope_id: scope.scope_id,
+        } : {}),
       });
-      if (f.roleId) {
-        const s = parseScope(f.scope);
-        await rpc('assign_role', { p_user_id: res.user_id, p_role_id: f.roleId, p_scope_type: s.scope_type, p_scope_id: s.scope_id });
-      }
       toast('ok', `Đã tạo tài khoản ${f.fullName}`);
       setF({ fullName: '', phone: '', password: '', roleId: '', scope: 'tenant' });
       await onCreated();

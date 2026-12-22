@@ -1,8 +1,9 @@
 // Điều hành → Bảng phân công lịch tài & xe + Nghiệm thu an toàn (1 bản / lái xe / ngày): xem, in, lưu PDF vào Lưu trữ hồ sơ.
 import { sanitizeHtml } from '../lib/sanitize';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from './Modal';
 import { Overlay } from '../lib/overlay';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 import { LogoPrefCheck } from './LogoPrefCheck';
 import { useBrand, watermarkPage } from '../lib/brand';
 import { useLogoPref } from '../lib/logoPref';
@@ -14,6 +15,8 @@ import { useToast } from '../lib/toast';
 const addDay = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: string; tenantId: string; me: { id: string | null; name: string }; canSave: boolean; onClose: () => void }) {
+  // Đóng khung in: trả lại bộ @page mặc định cho các luồng in khác
+  useEffect(clearPrintPage, []);
   const toast = useToast();
   const logoOn = useLogoPref(), logo = useBrand()?.logo;
   const [from, setFrom] = useState(day);
@@ -92,10 +95,10 @@ export function DispatchPapers({ day, tenantId, me, canSave, onClose }: { day: s
         <div className="lenh-bar no-print">
           <b>{fmtDate(view.d.day)} · {view.d.rows.length} chuyến</b>
           <LogoPrefCheck />
-          <button className="btn small primary" onClick={() => window.print()}>In</button>
+          <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
           <button className="btn small" onClick={() => setView(null)}>Đóng</button>
         </div>
-        <div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div>
+        <div className="pv-stage"><div className="print-stack">{view.html.map((p, i) => <div key={i} className={`lenh dp${p.land ? ' land' : ''}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(logoOn && logo ? watermarkPage(p.h, logo, p.land) : p.h) }} />)}</div></div>
       </div>
       </Overlay>
     );

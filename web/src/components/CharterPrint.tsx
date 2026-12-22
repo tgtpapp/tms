@@ -8,6 +8,7 @@ import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
 import { useBrand } from '../lib/brand';
 import { moneyWords } from '../lib/vnWords';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 
 export interface CharterDoc {
   logo_chim?: boolean;
@@ -29,7 +30,7 @@ const vnDate = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { time
 const vnTime = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const hm = (iso: string) => { const [h, m] = vnTime(iso).split(':'); return `${h} giờ ${m} phút`; };
 const dmy = (d: string) => d.split('-').reverse().join('/');
-const money = (n: number) => n.toLocaleString('vi-VN');
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const party = (x: string | null) => (x === 'A' ? 'Bên A chịu' : x === 'B' ? 'Bên B chịu' : 'theo thỏa thuận');
 const dots = (n = 20) => '.'.repeat(n);
 /** Ô ghi tay rộng hết phần còn lại của dòng (có dữ liệu thì in đậm) */
@@ -43,6 +44,8 @@ const orderNo = (c: CharterDoc) => {
 };
 
 export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; tenantId: string; onClose: () => void }) {
+  // Đóng khung in: trả lại bộ @page mặc định cho các luồng in khác
+  useEffect(clearPrintPage, []);
   const [co, setCo] = useState<Company | null>(null);
   const [ex, setEx] = useState<Extra | null>(null);
   // Chữ ký giám đốc / lái xe luôn có sẵn; con dấu mặc định không chèn, tích chọn mới chèn
@@ -93,9 +96,10 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
       <div className="lenh-bar no-print">
         <b>{docs.length === 1 ? `Hợp đồng ${docs[0].contract_no}` : `${docs.length} hợp đồng`}</b>
         <label className="check"><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} /> Chèn con dấu</label>
-        <button className="btn small primary" disabled={!co || !ex} onClick={() => window.print()}>In / lưu PDF</button>
+        <button className="btn small primary" disabled={!co || !ex} onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
+      <div className="pv-stage">
       <div ref={ref} className="print-stack">
         {(!co || !ex) && <p className="no-print">Đang chuẩn bị bản in…</p>}
         {co && ex && docs.map((c) => {
@@ -240,6 +244,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
           ];
         })}
+      </div>
       </div>
     </div>
     </Overlay>

@@ -180,13 +180,36 @@ async function handle(req: Request): Promise<Response> {
         validatePhone(requireString(body, 'phone')), requireString(body, 'full_name'),
         validatePassword(requireString(body, 'password')), null);
 
-      // Gán vai trò bằng phiên của người gọi: hàm assign_role tự chặn vượt quyền.
-      const roleCode = typeof body.role_code === 'string' ? body.role_code : null;
+      // Gán vai trò trong cùng luồng tạo tài khoản. Nếu gán thất bại, rollback
+      // tài khoản Auth (app_users tự cascade) để không để lại tài khoản mồ côi.
+      const roleCode = typeof body.role_code === 'string' ? body.role_code.trim() : '';
+      let roleId = typeof body.role_id === 'string' ? body.role_id.trim() : '';
       if (roleCode) {
-        const { data: role } = await userClient.from('roles').select('id').eq('code', roleCode).maybeSingle();
-        if (!role) return json(200, { user_id: userId, role_error: 'Không tìm thấy vai trò' });
-        const { error } = await userClient.rpc('assign_role', { p_user_id: userId, p_role_id: role.id });
-        if (error) return json(200, { user_id: userId, role_error: error.message });
+        const { data: role, error: roleError } = await userClient.from('roles')
+          .select('id').eq('tenant_id', ctx.tenant_id).eq('code', roleCode).maybeSingle();
+        if (roleError) {
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) throw new HttpError(500, `Không kiểm tra được vai trò và không thể dọn tài khoản vừa tạo: ${roleError.message}; ${rollbackError.message}`);
+          throw new HttpError(500, `Không kiểm tra được vai trò; tài khoản vừa tạo đã được dọn: ${roleError.message}`);
+        }
+        if (!role) {
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) throw new HttpError(500, `Không tìm thấy vai trò và không thể dọn tài khoản vừa tạo: ${rollbackError.message}`);
+          throw new HttpError(400, 'Không tìm thấy vai trò; tài khoản vừa tạo đã được dọn.');
+        }
+        roleId = role.id;
+      }
+      if (roleId) {
+        const scopeType = typeof body.scope_type === 'string' ? body.scope_type : 'tenant';
+        const scopeId = typeof body.scope_id === 'string' ? body.scope_id : null;
+        const { error } = await userClient.rpc('assign_role', {
+          p_user_id: userId, p_role_id: roleId, p_scope_type: scopeType, p_scope_id: scopeId,
+        });
+        if (error) {
+          const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+          if (rollbackError) throw new HttpError(500, `Không gán được vai trò và không thể dọn tài khoản vừa tạo: ${error.message}; ${rollbackError.message}`);
+          throw new HttpError(403, `Không gán được vai trò; tài khoản vừa tạo đã được dọn: ${error.message}`);
+        }
       }
       return json(200, { user_id: userId });
     }

@@ -5,6 +5,10 @@ from pathlib import Path
 from openai import OpenAI
 
 
+def log(message: str) -> None:
+    print(message, flush=True)
+
+
 def resolve_target_file(raw_path: str) -> Path:
     if not raw_path.strip():
         raise ValueError("TARGET_FILE không được để trống.")
@@ -32,19 +36,41 @@ def main() -> None:
         raise ValueError("Thiếu OPENROUTER_API_KEY trong GitHub Actions Secrets.")
     target_file = os.environ["TARGET_FILE"]
     instruction = os.environ["INSTRUCTION"].strip()
-    model_name = os.environ.get("MODEL_NAME", "deepseek/deepseek-r1:free").strip()
-    if not instruction or not model_name:
-        raise ValueError("INSTRUCTION và MODEL_NAME không được để trống.")
+    model_name = os.environ.get("MODEL_NAME", "").strip() or "openrouter/free"
+    if not instruction:
+        raise ValueError("INSTRUCTION không được để trống.")
+
     path = resolve_target_file(target_file)
     original_code = path.read_text(encoding="utf-8")
-    client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1", timeout=90.0, max_retries=1)
+    log(f"[1/3] Đã đọc {target_file} ({len(original_code)} ký tự).")
+    log(f"[2/3] Đang gọi OpenRouter model {model_name}; timeout 60 giây, không tự retry.")
+
+    client = OpenAI(
+        api_key=api_key,
+        base_url="https://openrouter.ai/api/v1",
+        timeout=60.0,
+        max_retries=0,
+    )
     response = client.chat.completions.create(
         model=model_name,
         messages=[
-            {"role": "system", "content": "Bạn là lập trình viên sửa code. Trả về TOÀN BỘ nội dung file đã sửa, không giải thích và không bọc trong markdown."},
-            {"role": "user", "content": f"Yêu cầu sửa:\n{instruction}\n\nNội dung file hiện tại:\n{original_code}"},
+            {
+                "role": "system",
+                "content": (
+                    "Bạn là lập trình viên sửa code. Chỉ sửa tối thiểu theo yêu cầu. "
+                    "Trả về TOÀN BỘ nội dung file đã sửa, không giải thích và không bọc markdown."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Yêu cầu sửa:\n{instruction}\n\n"
+                    f"Nội dung file hiện tại:\n{original_code}"
+                ),
+            },
         ],
     )
+    log("[3/3] Đã nhận phản hồi; đang kiểm tra nội dung trước khi ghi.")
     if not response.choices:
         raise ValueError("OpenRouter không trả về lựa chọn hoàn thành.")
     content = response.choices[0].message.content or ""
@@ -58,7 +84,7 @@ def main() -> None:
     if content == original_code.strip():
         raise ValueError("Model không tạo ra thay đổi nào; hủy tạo PR.")
     path.write_text(content + "\n", encoding="utf-8")
-    print(f"Đã cập nhật {path.relative_to(Path.cwd())} bằng model {model_name}.")
+    log(f"Hoàn tất: đã cập nhật {path.relative_to(Path.cwd())} bằng {model_name}.")
 
 
 if __name__ == "__main__":

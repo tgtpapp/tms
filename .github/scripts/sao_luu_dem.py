@@ -46,13 +46,19 @@ def main():
                             (tid, 'dem', r['id'], fname, len(gz), rows))
                 # giữ 30 bản tự động gần nhất
                 old = cur.execute("select id, drive_id from public.tenant_backups where tenant_id = %s and kind = 'dem' order by created_at desc offset %s", (tid, KEEP)).fetchall()
+                removed = 0
+                delete_failures = 0
                 for bid, did in old:
                     try:
                         gas(url, key, {'action': 'hs_del', 'id': did}, 60)
                     except Exception:
-                        pass
+                        # Giữ metadata để lần sao lưu sau có thể thử xóa lại,
+                        # tránh mất dấu một tệp cũ vẫn còn trên Google Drive.
+                        delete_failures += 1
+                        continue
                     cur.execute('delete from public.tenant_backups where id = %s', (bid,))
-                print(f'Nhà xe {i}: {rows} dòng, {len(gz) // 1024} KB, xóa {len(old)} bản cũ')
+                    removed += 1
+                print(f'Nhà xe {i}: {rows} dòng, {len(gz) // 1024} KB, xóa {removed} bản cũ, chưa xóa được {delete_failures}')
             except Exception as e:   # không in chi tiết (có thể chứa địa chỉ / mã)
                 fails += 1
                 print(f'Nhà xe {i}: LỖI {type(e).__name__}')

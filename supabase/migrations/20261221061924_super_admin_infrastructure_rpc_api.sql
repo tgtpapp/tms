@@ -1,8 +1,5 @@
 -- Expose safe infrastructure operations through public RPCs.
 -- app schema remains private; browser and Edge Functions never access app tables directly.
-alter table app.infrastructure_providers
-  add column if not exists config jsonb not null default '{}'::jsonb;
-
 create or replace function public.platform_infrastructure_list()
 returns table(
   id uuid, category_id uuid, category_code text, category_name text,

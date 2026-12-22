@@ -150,14 +150,38 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .clear-bg { background-color: #fff !important; background-image: conic-gradient(#dfe3ea 25%, #fff 0 50%, #dfe3ea 0 75%, #fff 0) !important; background-size: 16px 16px !important; }
 
 /* Lệnh vận chuyển (A4) */
-/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa, nền mờ phía sau */
-/* Cửa sổ xem trước / in: rộng tới 1100px (hoặc 96vw), đặt cách mép trên 6vh; nội dung cuộn bên trong, thanh tiêu đề dính trên cùng */
-/* Không lớp mờ: nền sáng đặc để chữ phía sau không lọt qua khoảng trống quanh tờ giấy */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: #f1f5f9; overflow: auto; padding: 6vh 12px; }
+/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…) = MODAL xem trước bản in dùng chung toàn hệ thống:
+   nền mờ phía sau (không tràn toàn màn hình), tờ giấy là thẻ trắng nổi CĂN GIỮA giữa màn hình;
+   nội dung dài cuộn trong khung; In ngay chỉ in tờ giấy (@page động theo khổ trong lib/print.ts).
+   Khổ giấy mô phỏng đúng kích thước thật: A4 dọc 210mm, A4 ngang 297mm (.land), K80 80mm (.k80-doc);
+   thiết bị hẹp thì tờ giấy thu vừa bề ngang (zoom trong từng khung xem), không vỡ bố cục. */
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .55); overflow: auto; padding: 16px 16px 28px;
+  display: flex; flex-direction: column; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
-.lenh-bar { position: sticky; top: -6vh; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
-            background: var(--surface, #fff); border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+/* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */
+@media screen { .pv-stage > .lenh { border: 1px solid #cbd5e1; } }
+/* Khung chứa tờ giấy trong modal xem trước (.pv-stage): vùng cuộn RIÊN nền xám nhạt, tờ giấy nổi GIỮA,
+   viền 4 cạnh đầy đủ + bóng nhẹ, shrink-0 không bị bóp cắt; đáy đệm 32px để cuộn hết vẫn thấy viền dưới + bóng.
+   @media print: ẩn toàn bộ nền xám/padding/bóng của khung — chỉ in nội dung tờ giấy. */
+.pv-stage { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; background: #e2e8f0;
+  border-radius: 14px; padding: 24px 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pv-stage > .lenh, .pv-stage > .k80-doc { box-shadow: 0 4px 14px rgba(15, 23, 42, .14); flex-shrink: 0; }
+@media (max-width: 600px) { .pv-stage { padding: 12px 12px 24px; border-radius: 12px; } }
+@media print {
+  .pv-stage { background: none !important; padding: 0 !important; border-radius: 0 !important; display: block !important; overflow: visible !important; }
+  .pv-stage > .lenh, .pv-stage > .k80-doc { border: 0 !important; box-shadow: none !important; margin: 0 auto; }
+}
+/* Bộ chọn khổ giấy trên thanh công cụ khung xem trước: A4 (Dọc) | K80 (80mm) — chip lớn đủ chạm trên mobile */
+.pv-sizes { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pv-sizes button { font: inherit; border: 0; background: var(--surface); color: var(--text); padding: 6px 10px; min-height: 40px; cursor: pointer; }
+.pv-sizes button + button { border-left: 1px solid var(--line); }
+.pv-sizes button.on { background: var(--primary); color: #fff; font-weight: 600; }
+/* Phiếu K80 (in nhiệt 80mm): bill dọc căn giữa như cuộn giấy nhiệt, lề trong 2–3mm, chữ 12px; nội dung tự dựng lib/receipt.ts */
+.pv-stage > .k80-doc { width: 80mm; background: #fff; color: #000; padding: 2mm 3mm; margin: 0 auto; font-size: 12px; line-height: 1.4; }
+@media screen { .pv-stage > .k80-doc { border: 1px solid #cbd5e1; } }
+.lenh-bar { position: static; top: auto; z-index: 2; flex: 0 0 auto; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
+            background: var(--surface, #fff); border-radius: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
 @media (max-width: 600px) { .lenh-overlay { padding: 0; } .lenh-bar { top: 0; border-radius: 0; } }
 .lenh-bar b { margin-right: auto; }
 .lenh { page: auto; width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; padding: 12mm 12mm 8mm; color: #000;
@@ -191,11 +215,13 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 /* In giấy A4 / vé: chỉ in phần cần in. Phần còn lại của màn hình phải BỎ HẲN (display: none), không chỉ ẩn (visibility):
    ẩn thì vẫn chiếm chỗ → máy in đẩy ra thêm trang trắng (danh sách dài phía sau = nhiều tờ). */
 @media print {
-  body *:not(:has(.lenh, .ve-list, .print-area)):not(.lenh, .lenh *, .ve-list, .ve-list *, .print-area, .print-area *) { display: none !important; }
-  body, body *:has(.lenh, .ve-list, .print-area) { display: block !important; position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important;
+  body *:not(:has(.lenh, .ve-list, .print-area, .k80-doc)):not(.lenh, .lenh *, .ve-list, .ve-list *, .print-area, .print-area *, .k80-doc, .k80-doc *) { display: none !important; }
+  body, body *:has(.lenh, .ve-list, .print-area, .k80-doc) { display: block !important; position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important;
     border: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important;
     background: #fff !important; box-shadow: none !important; transform: none !important; }
-  .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; box-shadow: none !important; }
+  .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; border: 0; box-shadow: none !important; }
+  /* Bill K80: giữ đúng bề rộng 80mm + đệm an toàn đầu in (lề trang = 0 theo @page K80), tắt viền/bóng màn hình */
+  .pv-stage > .k80-doc { width: 80mm !important; padding: 2mm 3mm !important; border: 0; margin: 0 auto; }
   .ve-list { background: none !important; }
   .ve-list { page: ve; }
   .ve { page-break-after: always; break-after: page; border: 0 !important; margin: 0 !important; }
@@ -1456,6 +1482,8 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-line .c-x { align-self: end; grid-column: 4; grid-row: 2; }
   .rep-line .c-tt { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
 }
+/* Tiền: không xuống dòng tách số và đơn vị (cột hẹp / thẻ màn hình nhỏ) — mọi bề rộng desktop, tablet, mobile */
+.rep-table .c-tien b { white-space: nowrap; }
 /* Danh sách sửa chữa: điện thoại / máy tính bảng hiện dạng thẻ, đủ nội dung không phải kéo ngang */
 @media (max-width: 1024px) {
   .rep-table { display: block; border: 0; background: none; overflow: visible; }
@@ -1475,6 +1503,18 @@ html[data-mode='dark'] .trip-chip.past { background: #263238; border-color: #374
   .rep-table .c-act .btn { white-space: nowrap; }
 }
 /* Phiếu sửa chữa A4 */
+/* Tách lớp cuộn khỏi khung giấy (chỉ MÀN HÌNH): trước đây sheet kế thừa .lenh.dp.doc-sheet
+   (height 297mm cố định + overflow hidden) → ở khung hẹp nội dung reflow dài hơn / tràn ngang,
+   bị cắt mất viền trái, phải, dưới (hộp PSX0085). Co giãn theo nội dung, để .lenh-overlay
+   (lớp cuộn) chịu trách nhiệm cuộn; bản in @media print vẫn giữ nguyên bố cục A4 297mm. */
+@media screen {
+  .pv-stage > .lenh.dp.doc-sheet.rp-print {
+    height: auto;
+    min-height: 297mm;
+    max-width: min(794px, 100%);   /* desktop 794px nguyên vẹn; tablet/mobile co vừa khít vùng chứa — viền 4 cạnh luôn nhìn thấy */
+    overflow: auto;                /* bảng rộng hơn giấy (khung rất hẹp) cuộn bên trong sheet, không tràn qua viền */
+  }
+}
 .rp-print .rp-head { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #000; padding-bottom: 8px; }
 .rp-print .rp-head img { max-height: 60px; max-width: 90px; object-fit: contain; }
 .rp-print .rp-co { font-size: 13px; line-height: 1.4; }
@@ -2307,7 +2347,7 @@ button.nsx-emp-nm { border: 0; background: none; font: inherit; font-weight: 700
 }
 table.cc { width: 100%; }
 /* Khung xem bản in: mỗi trang có viền + bóng để thấy rõ mép giấy trên nền tối (không in ra giấy) */
-@media screen { .print-stack > .lenh { border: 1px solid #94a3b8; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); } }
+@media screen { .print-stack > .lenh { border: 1px solid #cbd5e1; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); } }
 /* Khung xem bản in: thanh tiêu đề + phần trang giấy là 1 khung liền (đủ viền trái, phải, dưới), trang giấy nằm giữa khung */
 @media screen {
   .lenh-overlay > .print-stack { box-sizing: border-box; width: min(1100px, 96vw); max-width: none; max-height: calc(88vh - 64px); overflow-y: auto; overscroll-behavior: contain;
@@ -3040,7 +3080,8 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-foot { border-color
 
 /* 4. Hộp thoại: nền dịu, kính mờ */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .modal-back { background: rgba(0, 0, 0, 0.45); }
-html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-overlay,
+/* crop-overlay (cắt ảnh) giữ trong suốt: thao tác cắt cần thấy nền. .lenh-overlay KHÔNG tô màu theo theme —
+   bỏ lớp phủ phía sau bản in trên mọi theme (nền trong suốt từ rule gốc, không đổi trong chế độ tối). */
 html[data-icon-pack='glassy']:not([data-mode='dark']) .crop-overlay { background: rgba(76, 29, 149, .16); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .lenh-bar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 html[data-icon-pack='glassy']:not([data-mode='dark']) .doc-big-wrap { background: rgba(237, 233, 254, .85); }
@@ -3546,20 +3587,31 @@ html .modal-back > .modal.modal.wide { max-width: 680px; }
 html .modal-back > .modal.modal.xwide { width: min(1500px, calc(100vw - 16px)); max-width: min(1500px, calc(100vw - 16px)); }
 
 /* ===== 14b. Hộp thoại xác nhận / nhập liệu dùng chung (lib/confirm.tsx → cls="tms-confirm-modal"):
-   auto-fit gọn theo nội dung trên mọi màn hình & app:
-   - Bề ngang bằng nội dung (fit-content), sàn 320px cho chữ ngắn 1–2 dòng, trần 460px cho nội dung
-     dài — hết trạng thái hộp luôn full-bề-ngang (calc(100% - 32px)) dù thông báo chỉ vài chữ.
-   - Cao tự co: nội dung ít thì gọn (không ép min-height), nội dung nhiều (danh sách, cảnh báo dài)
-     giãn tới trần 100dvh − 32px rồi mới cuộn bên trong thân (.modal-body) — nút Hủy/Xác nhận không
-     tràn ra ngoài màn hình.
-   - Header/thân đệm gọn (12–14px), cụm nút cùng hàng không xuống dòng.
-   Không đụng logic/callback/nội dung thông báo. Lớp nền (modal-back) giữ trong suốt, không kính mờ,
-   không vỡ layout nền; hộp thoại mở sau luôn nằm trên hộp mở trước (sơ đồ xếp xe / lái xe…) nhờ
-   z-index tăng dần theo lib/layers.ts (nextLayer) trên .modal-back chứa cả hộp con. ===== */
-html .modal-back > .modal.modal.tms-confirm-modal {
+   auto-fit ôm sát nội dung đồng bộ cả Desktop / Tablet / Mobile:
+   - Desktop & Tablet: width fit-content (bề ngang theo nội dung), sàn 320px cho thông báo ngắn
+     1–2 dòng, trần min(480px, 100vw − 32px) cho nội dung dài — hết trạng thái hộp full-bề-ngang
+     dù thông báo chỉ vài chữ; height auto (không cố định chiều cao, không min-height dư thừa).
+   - Mobile (<768px): width calc(100vw − 32px) (cách lề 2 bên đủ 16px), trần 400px, height auto.
+   - Nội dung dài: thân thông báo max-height 85vh (85dvh) + overflow-y auto — cuộn mượt bên trong,
+     không tràn màn hình, nút Hủy/Xác nhận luôn trong tầm nhìn.
+   - Bố cục: đệm gọn 12–16px (head) / 16–20px (body), gap 16px giữa nội dung và cụm nút; cụm nút
+     căn phải trên Desktop/Tablet, trên Mobile chia đều 2 cột (flex: 1) vùng bấm ≥ 40px.
+   Không đụng logic/callback/nội dung thông báo. Hộp luôn căn giữa viewport (section 14: fixed
+   top/left 50% + translate) và nằm trên modal mở phía trước (chi tiết chuyến xe…) nhờ modal-back
+   z-index tăng dần theo lib/layers.ts (nextLayer) — lớp nền trong suốt, không vỡ layout nền.
+   Chống đè: selector dùng tiền tố `html body` (specificity (0,4,2)) để LUÔN thắng khối
+   "Premium modal layout verification" `html[data-experience='premium'] .modal-back > .modal.modal`
+   ((0,4,1) nhưng đứng sau trong file) vốn ép height min(88dvh,…) + mép trên clamp 12–48px cho mọi
+   modal ở chế độ Premium — nếu thua, hộp xác nhận bị kéo dài full chiều cao dù nội dung vài dòng.
+   Đồng thời khai báo đủ position/top/left/transform căn giữa để khối Premium không lấn vị trí. ===== */
+html body .modal-back > .modal.modal.tms-confirm-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: fit-content;
   min-width: min(320px, calc(100vw - 32px));   /* chặn sàn theo màn hình: không tràn trên máy nhỏ */
-  max-width: min(460px, calc(100vw - 32px));
+  max-width: min(480px, calc(100vw - 32px));
   height: auto;
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
@@ -3567,18 +3619,34 @@ html .modal-back > .modal.modal.tms-confirm-modal {
   flex-direction: column;
   overflow: hidden;
 }
+/* Mobile: full-bề-ngang trừ lề 16px mỗi bên (đúng yêu cầu), trần 400px */
+@media (max-width: 767px) {
+  html body .modal-back > .modal.modal.tms-confirm-modal {
+    width: calc(100vw - 32px);
+    min-width: 0;
+    max-width: 400px;
+  }
+}
 html .modal-back > .modal.modal.tms-confirm-modal > .modal-head { padding: 12px 16px; flex: 0 0 auto; }
 html .modal-back > .modal.modal.tms-confirm-modal > .modal-body {
   flex: 1 1 auto;
   min-height: 0;
+  max-height: 85vh;                            /* nội dung quá dài vẫn cuộn được, không tràn màn hình */
+  max-height: 85dvh;
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: 16px 20px;
 }
-/* Thông báo: hết margin 16px cộng dồn gap 12px của .form (trước đây ~28px khoảng trống trước nút) */
+/* Khoảng cách 16px giữa thông báo / ô lý do / cụm nút (hết gap 12px + margin lẻ) */
+html .modal-back > .modal.modal.tms-confirm-modal .form { gap: 16px; }
+/* Thông báo: hết margin 16px cộng dồn gap của .form (trước đây ~28px khoảng trống trước nút) */
 html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-msg { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-/* Cụm nút: luôn cuối hộp, thẳng hàng, không xuống dòng, không bị bóp */
+/* Cụm nút: căn phải trên Desktop/Tablet, cùng hàng không xuống dòng, không bị bóp */
 html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
-html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts .btn { white-space: nowrap; flex-shrink: 0; }
+html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts .btn { white-space: nowrap; flex-shrink: 0; min-height: 40px; }
+/* Mobile: chia đều 2 cột nút Hủy / Xác nhận — vùng bấm rộng, đủ 40px cao */
+@media (max-width: 767px) {
+  html .modal-back > .modal.modal.tms-confirm-modal .tms-confirm-acts .btn { flex: 1 1 0; min-width: 0; }
+}
 /* Ô nhập lý do (kind=prompt) chiếm hết bề ngang thân hộp */
 html .modal-back > .modal.modal.tms-confirm-modal textarea { width: 100%; max-width: 100%; }
 
@@ -4180,8 +4248,11 @@ img.sc-ava { display: block; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .safety-primary-actions, .safety-report-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .safety-report-actions { margin: 12px 0; }
-.safety-row-actions, .rep-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
-.safety-row-actions .btn, .rep-row-actions .btn { flex: 0 0 auto; }
+.safety-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.safety-row-actions .btn { flex: 0 0 auto; }
+/* Cụm nút In / Biên bản / Sửa / Xóa của bảng phiếu sửa chữa: đồng bộ chuẩn cụm nút danh mục (.row-acts) — gap 8px, xuống dòng khi hẹp */
+.rep-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rep-row-actions .btn { flex: 0 0 auto; }
 .safety-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 @media (min-width: 1024px) {
@@ -4199,7 +4270,8 @@ img.sc-ava { display: block; }
   .safety-report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .safety-report-actions .inline { grid-column: 1 / -1; }
   .safety-report-actions .btn { min-height: 40px; width: 100%; padding-inline: 6px; font-size: .82rem; }
-  .safety-row-actions, .rep-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
+  .safety-row-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
+  .rep-row-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 190px; }
   .safety-row-actions .btn, .rep-row-actions .btn { min-height: 40px; padding: 6px 9px; }
   .safety-table { min-width: 920px; }
   /* (.rep-table KHÔNG đặt min-width ở đây: từ ≤1024px danh sách sửa chữa đã hiện
@@ -5445,4 +5517,79 @@ body.has-music-big .cam-dock { bottom: calc(270px + env(safe-area-inset-bottom))
 @media (min-width: 641px) and (max-width: 899px) {
   .cam-dmss-grid { grid-template-columns: minmax(150px, .7fr) minmax(0, 1.3fr); }
   .cam-dock { width: min(440px, calc(100vw - 24px)); }
+}
+
+/* ===== Chuẩn hóa nút bấm toàn ứng dụng (Desktop / Tablet / Mobile) =====
+   Một bộ duy nhất: .btn (thường) · .btn.primary (chính, tối đa 1 mỗi khu vực) · .btn.secondary/.btn.small (phụ)
+   · .btn.link (nhẹ) · .btn.danger-text/.btn.danger (nguy hiểm — luôn cuối cụm). Bo góc 8px thống nhất,
+   nút không co (flex-shrink: 0), không rớt chữ 2 dòng (white-space: nowrap), inline-flex canh giữa gap 6px.
+   Chiều cao chuẩn: thường 40px · compact trong bảng 32px · mobile mọi nút ≥ 40px (vùng chạm). */
+.btn, .btn.small, .btn.link, .btn.small.link, .btn.link.small { border-radius: 8px; }
+.btn { flex-shrink: 0; min-height: 40px; }
+.btn.link { min-height: 40px; }
+.btn.small { min-height: 32px; }
+/* Khoảng cách giữa các nút cạnh nhau chuẩn 8px (cụm hành động đã dùng .actions/.row-acts gap 8px) */
+.modal-body > .form > .actions, .form > .actions { flex-direction: row-reverse; justify-content: flex-start; }
+/* row-reverse: DOM đặt nút chính (Lưu/Xác nhận) trước, Hủy/Thôi/Đóng sau → hiển thị Hủy bên TRÁI, nút chính cùng PHÁI */
+.modal-body > .form > .actions { justify-content: flex-start; }
+/* Tablet (768–1023px): giữ hàng ngang, wrap có kiểm soát khi bảng hẹp */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .item-head > .actions, .row-acts, .rep-row-actions { flex-wrap: wrap; gap: 8px; }
+  .rep-table .c-act .btn { padding-inline: 8px; }
+}
+/* Mobile (<768px): vùng chạm ≥ 40px; nút hành động của header/thẻ xuống dưới tiêu đề và chia đều bề ngang */
+@media (max-width: 767px) {
+  .btn, .btn.small, .btn.link, .btn.small.link, .btn.link.small { min-height: 40px; }
+  .item-head { align-items: stretch; }
+  .item-head > .actions { width: 100%; justify-content: flex-start; }
+  .item-head > .actions .btn { flex: 1 1 auto; }
+  .item-head > .actions .btn.primary { flex: 2 1 auto; }
+  /* Hành động trong thẻ/bảng trên mobile: hàng ngang đều nhau ở đáy thẻ, gap 8px, đủ 40px cao */
+  .rep-table .c-act { justify-content: stretch; }
+  .rep-table .c-act .btn { flex: 1 1 auto; min-height: 40px; justify-content: center; }
+  .row-acts .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Desktop ≥1024px: cụm In / Biên bản / Sửa / Xóa nằm MỘT hàng ngang trong cột thao tác —
+   nút compact 32px, chữ .85rem, gap 6px, không rớt dòng (trước đây Xóa bị đẩy xuống dòng 2,
+   các hàng cao thấp không đều). Tablet / Mobile giữ wrap + nút lớn đủ chạm. */
+@media (min-width: 1024px) {
+  .rep-row-actions { flex-wrap: nowrap; gap: 6px; }
+  .rep-table .c-act .btn { min-height: 32px; padding: 4px 9px; font-size: .85rem; }
+  .rep-table td.c-act { vertical-align: middle; }
+}
+
+/* ===== PREMIUM ENTERPRISE (giao diện mặc định — Classic giữ nguyên làm dự phòng) =====
+   Polish đồng bộ theo chuẩn SaaS enterprise, dùng token sẵn có nên Light/Dark và màu nhấn theo preset tự thích ứng.
+   Chỉ tác động khi html[data-experience='premium']; Classic không bị ảnh hưởng. Đặt cuối file để thắng cùng specificity. */
+html[data-experience='premium'] {
+  --radius: 14px;
+  --radius-s: 10px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px -14px rgba(16, 24, 40, .16);
+  --shadow-pop: 0 4px 10px rgba(16, 24, 40, .08), 0 24px 64px -20px rgba(16, 24, 40, .28);
+}
+html[data-experience='premium'][data-mode='dark'] {
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px -14px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, .45), 0 24px 64px -20px rgba(0, 0, 0, .6);
+}
+/* Thẻ: bo góc lớn hơn, viền mềm, bóng nhẹ có chiều sâu */
+html[data-experience='premium'] .card { border-radius: 16px; box-shadow: var(--shadow-card); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+html[data-experience='premium'] .card > .item-head h2 { letter-spacing: -.01em; font-weight: 700; }
+/* Bảng: header tách bạt rõ, dòng lưới nhẹ nhàng, hàng hover dễ đọc */
+html[data-experience='premium'] .plist th { border-bottom: 2px solid var(--line); padding-top: 10px; padding-bottom: 10px; }
+html[data-experience='premium'] .plist td { border-bottom-color: color-mix(in srgb, var(--line) 65%, transparent); }
+/* Modal: bo góc lớn, bóng sâu, head/body phân tách rõ */
+html[data-experience='premium'] .modal-back > .modal.modal { border-radius: 16px; box-shadow: var(--shadow-pop); }
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head { border-bottom: 1px solid var(--line); }
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-foot { border-top: 1px solid var(--line); }
+html[data-experience='premium'] .modal-x { border-radius: 10px; }
+/* Ô nhập/nút đồng bộ bo góc với thẻ */
+html[data-experience='premium'] .btn, html[data-experience='premium'] .btn.small, html[data-experience='premium'] .btn.link, html[data-experience='premium'] .btn.small.link { border-radius: 9px; }
+/* Badge đậm hơn một nấc cho dễ quét trạng thái */
+html[data-experience='premium'] .badge { font-weight: 600; }
+/* Thanh cuộn mảnh, rounded (màn hình; bản in không đụng) */
+@media screen {
+  html[data-experience='premium'] * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+  html[data-experience='premium'] ::-webkit-scrollbar { width: 10px; height: 10px; }
+  html[data-experience='premium'] ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
 }

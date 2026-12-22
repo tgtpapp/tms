@@ -20,7 +20,7 @@ const TZ = 'Asia/Ho_Chi_Minh';
 const KEY = 'tms.khoVe';
 const DOW = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const fmt = (iso: string, opt: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString('vi-VN', { timeZone: TZ, ...opt });
-const m = (n: number) => n.toLocaleString('vi-VN');
+const m = (n: number) => Math.round(n).toLocaleString('vi-VN');
 // Số điện thoại 10 số hiển thị dạng 0931.641.641; số khác giữ nguyên
 const telFmt = (t: string) => { const x = t.replace(/\D/g, ''); return x.length === 10 ? `${x.slice(0, 4)}.${x.slice(4, 7)}.${x.slice(7)}` : t; };
 const dow = (iso: string) => DOW[new Date(new Date(iso).toLocaleString('en-US', { timeZone: TZ })).getDay()];

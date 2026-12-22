@@ -18,6 +18,14 @@ const STEPS: Record<number, { title: string; hint: string }> = {
   8: { title: 'Rollback', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
 };
 
+const MIGRATION_CHECKS = [
+  'Runtime (Node.js / Deno / Python)', 'Dependencies (thư viện, phiên bản)',
+  'Environment variables', 'Phiên bản Database', 'Extensions cơ sở dữ liệu',
+  'Schema và RLS / policies', 'Xác thực (Supabase Auth, …)', 'Storage và tệp',
+  'Edge Functions', 'Worker và cron jobs', 'Webhook và tích hợp', 'Domain và TLS',
+  'Dịch vụ AI', 'Phụ thuộc bên ngoài',
+] as const;
+
 const SCOPES: Record<string, string> = {
   frontend: 'Chỉ Frontend',
   frontend_backend: 'Frontend và Backend',
@@ -39,6 +47,8 @@ export function SuperAdminMigration() {
 
   const [form1, setForm1] = useState({ scope: 'platform', source_ref: '', dest_ref: '' });
   const [planNotes, setPlanNotes] = useState('');
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const allChecksComplete = MIGRATION_CHECKS.every((check) => checks[check] === true);
   const [tenantRef, setTenantRef] = useState('');
 
   const loadJob = useCallback(async (jobId?: string) => {
@@ -67,6 +77,7 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
+      await invokeMigration({ action: 'update_step', job_id: res.job_id, step_number: 1, status: 'ok', detail: { source_ref: form1.source_ref.trim(), dest_ref: form1.dest_ref.trim() } });
       await loadJob(res.job_id);
       if (form1.scope === 'tenants' && tenantRef.trim()) {
         await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
@@ -91,15 +102,17 @@ export function SuperAdminMigration() {
     }
   }, [form1, loadJob, tenantRef]);
 
-  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped', detail: any = {}, errorMessage: string | null = null) => {
-    if (!job) return;
+  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped' | 'pending', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
+    if (!job) return false;
     setBusy(true);
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'ok' ? 'ok' : 'error', 'Bước ' + stepNumber + ': ' + status);
+      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + status);
+      return true;
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -114,7 +127,7 @@ export function SuperAdminMigration() {
     <section className="card">
       <div className="item-head">
         <h2>Trung tâm di dời server</h2>
-        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); }}>
+        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); }}>
           Bắt đầu lại
         </button>
       </div>
@@ -163,7 +176,7 @@ export function SuperAdminMigration() {
             )}
             <div className="migration-actions">
               {job ? (
-                <button className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
+                <button type="button" className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
               ) : (
                 <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo job…' : 'Tạo job di dời'}</button>
               )}
@@ -188,33 +201,21 @@ export function SuperAdminMigration() {
           <h3>{STEPS[2].title}</h3>
           <p className="muted small">{STEPS[2].hint}</p>
           <div className="migration-checks">
-            {[
-              'Runtime (Node.js / Deno / Python)',
-              'Dependencies (thư viện, phiên bản)',
-              'Environment variables',
-              'Phiên bản Database',
-              'Extensions cơ sở dữ liệu',
-              'Schema và RLS / policies',
-              'Xác thực (Supabase Auth, …)',
-              'Storage và tệp',
-              'Edge Functions',
-              'Worker và cron jobs',
-              'Webhook và tích hợp',
-              'Domain và TLS',
-              'Dịch vụ AI',
-              'Phụ thuộc bên ngoài',
-            ].map((check) => (
+            {MIGRATION_CHECKS.map((check) => (
               <div key={check} className="migration-check">
-                <input type="checkbox" id={'check-' + check} />
+                <input type="checkbox" id={'check-' + check} checked={checks[check] === true}
+                  onChange={(e) => setChecks((current) => ({ ...current, [check]: e.target.checked }))} />
                 <label htmlFor={'check-' + check}>{check}</label>
               </div>
             ))}
           </div>
           <div className="migration-actions" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setCurrentStep(1)}>Trở lại</button>
-            <button className="btn primary" onClick={() => void updateStep(2, 'ok', { checks: 'completed' })}>
+            <button className="btn primary" disabled={busy || !allChecksComplete}
+              onClick={() => void updateStep(2, 'ok', { checks: MIGRATION_CHECKS }).then((ok) => { if (ok) setCurrentStep(3); })}>
               Kiểm tra xong → Kế hoạch
             </button>
+            {!allChecksComplete && <p className="muted small">Hãy xác nhận đủ {MIGRATION_CHECKS.length} hạng mục trước khi chuyển bước.</p>}
           </div>
         </div>
       )}
@@ -224,13 +225,13 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[3].title}</h3>
           <p className="muted small">{STEPS[3].hint}</p>
-          <form className="form" onSubmit={(e) => { e.preventDefault(); void updateStep(3, 'ok', { notes: planNotes }); }}>
+          <form className="form" onSubmit={(e) => { e.preventDefault(); void updateStep(3, 'ok', { notes: planNotes }).then((ok) => { if (ok) setCurrentStep(4); }); }}>
             <label>
               Ghi chú kế hoạch (thành phần chuyển, cần cấu hình lại, không tương thích, secrets, bước phê duyệt)
               <textarea value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} rows={6} required />
             </label>
             <div className="migration-actions" style={{ marginTop: 12 }}>
-              <button className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
+              <button type="button" className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
               <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Backup & Dry Run'}</button>
             </div>
           </form>
@@ -243,7 +244,7 @@ export function SuperAdminMigration() {
           <h3>{STEPS[4].title}</h3>
           <p className="muted small">{STEPS[4].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' })}>
+            <button className="btn primary" disabled={busy} onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' }).then((ok) => { if (ok) setCurrentStep(5); })}>
               Ghi nhận đã backup + dry-run
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
@@ -258,7 +259,7 @@ export function SuperAdminMigration() {
           <h3>{STEPS[5].title}</h3>
           <p className="muted small">{STEPS[5].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" onClick={() => void updateStep(5, 'ok', { migrated: 'completed' })}>
+            <button className="btn primary" disabled={busy} onClick={() => void updateStep(5, 'ok', { migrated: 'completed' }).then((ok) => { if (ok) setCurrentStep(6); })}>
               Ghi nhận đã di dời thực tế
             </button>
             <button className="btn" onClick={() => setCurrentStep(4)}>Trở lại</button>
@@ -272,7 +273,7 @@ export function SuperAdminMigration() {
           <h3>{STEPS[6].title}</h3>
           <p className="muted small">{STEPS[6].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" onClick={() => void updateStep(6, 'ok', { tested: 'passed' })}>
+            <button className="btn primary" disabled={busy} onClick={() => void updateStep(6, 'ok', { tested: 'passed' }).then((ok) => { if (ok) setCurrentStep(7); })}>
               Ghi nhận kiểm thử đã đạt
             </button>
             <button className="btn" onClick={() => setCurrentStep(5)}>Trở lại</button>
@@ -287,7 +288,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[7].hint}</p>
           <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (split-brain).</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' })}>
+            <button className="btn primary" disabled={busy} onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' }).then((ok) => { if (ok) setCurrentStep(8); })}>
               Ghi nhận cutover đã được phê duyệt và thực hiện
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
@@ -329,13 +330,16 @@ export function SuperAdminMigration() {
                     <span className={`migration-step-badge ${s.status}`}>{s.status}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
-                    <button
-                      className="btn small link"
-                      onClick={() => void updateStep(s.step_number, s.status === 'ok' ? 'skipped' : 'ok')}
-                      title={s.status === 'ok' ? 'Đánh dấu chưa làm' : 'Đánh dấu đã làm'}
-                    >
-                      {s.status === 'ok' ? 'Chưa làm' : 'Đã làm'}
-                    </button>
+                    {s.status === 'ok' && (
+                      <button
+                        className="btn small link"
+                        disabled={busy}
+                        onClick={() => void updateStep(s.step_number, 'pending')}
+                        title="Đặt lại bước về trạng thái chờ thực hiện"
+                      >
+                        Chưa làm
+                      </button>
+                    )}
                   </div>
                 </div>
                 {s.error_message && <div className="muted small error-text">{s.error_message}</div>}

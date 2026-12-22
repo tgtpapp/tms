@@ -52,9 +52,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Classic là mặc định trên thiết bị chưa từng chọn phong cách; Premium chỉ bật khi người dùng chủ động chọn.
+  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic là phương án dự phòng.
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'");
   await page.goto('/');
 
@@ -65,12 +65,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // Chờ ứng dụng gốc hoàn tất sign-up, lưu phiên Auth và bootstrap quyền platform.
-  // Nếu điều hướng ngay sau click, request Auth đang chạy sẽ bị hủy (ERR_ABORTED).
+  // Chờ bootstrap_platform_admin hoàn tất và ứng dụng xác nhận quyền nền tảng.
+  // Chỉ sau khi nút quản trị xuất hiện mới chuyển sang cổng độc lập; tránh hủy RPC bootstrap đang chạy.
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
-
-  // Super Admin là cổng độc lập; chỉ chuyển entry sau khi phiên và quyền đã sẵn sàng.
   await page.goto('/admin.html');
+  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
@@ -553,10 +552,8 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await photoLibraryDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('button', { name: 'AI tạo phông nền' })).toBeVisible();
   await expect(page.getByText(/Ảnh xe được đặt nguyên bản/)).toBeVisible();
-  // e) AI Studio: tab xuất hiện; nhà xe chưa kết nối khóa Gemini riêng → lịch sử trống, không có ảnh giả.
-  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
-  await expect(page.getByText('Chưa có lần tạo nào.')).toBeVisible();
+  // e) AI Studio thuộc Trung tâm AI, không còn nằm trong mục Giới thiệu nhà xe.
+  await expect(page.getByRole('tab', { name: 'AI Studio', exact: true })).toHaveCount(0);
   await mo(page, 'Người dùng');
   // Mở app vào thẳng Bán vé; chuyển sang Người dùng
   await mo(page, 'Người dùng');
@@ -1262,10 +1259,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(page.locator('.trip-assign-panel')).toBeVisible(); // không mở thêm popup xếp xe chồng lên
   await expect(page.locator('.sss-back')).toHaveCount(0); // bộ chọn xe/lái nằm ngay trong popup, không có lớp bottom-sheet thứ hai
   await expect(page.locator('.trip-current-status')).toContainText('Đang mở');
-  await page.getByRole('button', { name: 'Xe', exact: true }).click();
+  await page.getByLabel('Xe', { exact: true }).click();
   await page.getByLabel('Tìm xe theo biển số').fill('123.45'); // tìm được bằng số đuôi
   await page.getByRole('listbox', { name: 'Chọn xe' }).getByRole('option', { name: '51B-123.45', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Xe', exact: true })).toContainText('51B-123.45');
+  await expect(page.getByLabel('Xe', { exact: true })).toContainText('51B-123.45');
   // Popup bung giữ lề và chiều cao trong khung ở Mobile / Tablet / Desktop; desktop đủ rộng thì chia 2 cột.
   const viewportBeforeResize = page.viewportSize();
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 390, height: 500 }, { width: 820, height: 1180 }, { width: 1366, height: 900 }]) {
@@ -1520,17 +1517,43 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 1 mới, 0 đã có · 2 giấy tờ/)).toBeVisible();
   await page.getByLabel('Loại xe cho Hyundai 6 chỗ').selectOption({ label: 'Giường nằm 6 chỗ' });
-  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click();
+  // Nút cuối form dài: cuộn vào giữa viewport trước khi bấm — nếu nằm sát đáy viewport mobile
+  // thì bị nút nổi Hỏi AI (.ai-fab) / thanh tab đáy (.mtab-bar) che, Playwright không bấm được
+  // (bằng chứng CI run 966a521: hit-target fail vô hạn tới timeout test).
+  const nutNhapDuLieu = page.getByRole('button', { name: 'Nhập dữ liệu' });
+  await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  // Chẩn đoán hình học thật trên CI (in vào console → báo cáo JSON → annotation) để xác định
+  // vì sao nút vẫn bị che sau khi cuộn: vị trí nút/băng đáy, phạm vi cuộn, zoom, khóa cuộn.
+  await nutNhapDuLieu.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const bar = document.querySelector('.mtab-bar')?.getBoundingClientRect();
+    const fab = document.querySelector('.ai-fab')?.getBoundingClientRect();
+    const doc = document.documentElement;
+    console.log('[e2e-geo]', JSON.stringify({
+      nut: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), cao: Math.round(r.height) },
+      mtab: bar ? { top: Math.round(bar.top), bottom: Math.round(bar.bottom) } : null,
+      fab: fab ? { top: Math.round(fab.top), bottom: Math.round(fab.bottom), left: Math.round(fab.left), right: Math.round(fab.right) } : null,
+      vh: window.innerHeight, scrollY: Math.round(window.scrollY),
+      scrollHeight: doc.scrollHeight, clientHeight: doc.clientHeight,
+      zoom: getComputedStyle(document.documentElement).getPropertyValue('--ux-zoom') || '(1)',
+      bodyOverflow: document.body.style.overflow || '(thuong)',
+    }));
+  });
+  await nutNhapDuLieu.click();
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 0 mới, 1 đã có/)).toBeVisible();
-  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click();
+  await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await nutNhapDuLieu.click();
   await expect(page.getByText('Đã nhập 0 nhân viên, 0 xe, 0 giấy tờ').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Bán vé', exact: true }).click();
   await page.getByRole('combobox', { name: /^Ngân hàng/ }).selectOption({ label: 'Vietcombank' });
   await page.getByLabel('Số tài khoản').fill('0123456789');
   await page.getByLabel('Tên chủ tài khoản').fill('CONG TY TNHH TUONG GIA THINH PHAT');
-  await page.getByRole('button', { name: 'Lưu tài khoản nhận' }).click();
+  // Card cuối của tab Bán vé: cùng lý do nút "Nhập dữ liệu" — cuộn vào giữa rồi mới bấm.
+  const nutLuuTk = page.getByRole('button', { name: 'Lưu tài khoản nhận' });
+  await nutLuuTk.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await nutLuuTk.click();
   await expect(page.getByText('Đã lưu tài khoản nhận chuyển khoản')).toBeVisible();
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));
@@ -1787,9 +1810,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
   await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
   await pickerB.getByRole('button', { name: 'Đóng' }).click();
-  // 8c. AI Studio cách ly theo nhà xe: nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống,
-  // và tuyệt đối không thấy (hay tự dựng) ảnh nào của nhà xe A.
-  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
+  // AI Command Center dùng chung cho cả Classic/Premium (cùng menu, khác phong cách) — mở trực tiếp.
+  // 8c. AI Studio đã chuyển vào Trung tâm AI; mở đúng phân hệ mới để kiểm tra cách ly tenant.
+  // Nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống, không thấy ảnh của nhà xe A.
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'AI Studio (Nano Banana)', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
   await expect(page.locator('.ai-studio .as-pill')).toContainText('Chưa kết nối Gemini', { timeout: 15000 });
   await page.getByLabel(/Mô tả bằng tiếng Việt/).fill('nền quảng cáo tông xanh');
@@ -2231,8 +2256,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
-  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
+  // Menu đồng bộ: Tổng quan + AI Command Center có mặt ở Classic như Premium (cùng tính năng, khác phong cách).
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
@@ -2249,8 +2275,8 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
-  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
   const classicAfter = await settledMeasure();
@@ -2277,7 +2303,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 // =====================================================================
 test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/1600/1920', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  // Premium Enterprise là mặc định; test tự nhấn nút Premium để kiểm chuyển đổi từ Classic (nếu máy đã chọn Classic).
   await login(page, '0901000001', 'chu123');
 
   const sizes = [

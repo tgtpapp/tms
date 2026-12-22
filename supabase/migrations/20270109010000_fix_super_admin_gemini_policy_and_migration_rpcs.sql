@@ -1,3 +1,8 @@
+-- Add provider configuration after the historical provider table migration.
+-- This migration is still pending in Production; keep the already-applied migration immutable.
+alter table app.infrastructure_providers
+  add column if not exists config jsonb not null default '{}'::jsonb;
+
 -- Keep every tenant's Gemini model policy initialized and enforce it for platform-managed keys.
 -- Existing tenants receive the approved free default only when no policy exists.
 insert into public.tenant_gemini_model_policies (tenant_id, allowed_models)

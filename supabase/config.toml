@@ -79,3 +79,11 @@ enable_confirmations = true
 
 [functions.platform-auth]
 verify_jwt = false
+
+# Cảnh báo Web Push độc lập cho Super Admin; webhook tự xác thực secret, thao tác người dùng tự kiểm tra phiên.
+[functions.platform-agent-notify]
+verify_jwt = false
+
+# AI Code Agent: tự xác thực JWT và quyền Super Admin bên trong Edge Function.
+[functions.platform-code-agent]
+verify_jwt = false

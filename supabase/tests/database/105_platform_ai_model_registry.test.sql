@@ -7,6 +7,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000d001', 'platform-ai-admin@test.local'),
   ('00000000-0000-0000-0000-00000000d002', 'ordinary-user@test.local');
 
+insert into public.platform_bootstrap_allowlist(user_id) values ('00000000-0000-0000-0000-00000000d001') on conflict do nothing;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000d001","role":"authenticated"}';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'bootstrap platform admin for registry test');

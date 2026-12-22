@@ -6,7 +6,6 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.4
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -34,7 +33,7 @@ async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return json(204, {});
   if (req.method !== 'POST') return json(405, { error: 'Chỉ cho phép POST' });
 
-  if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) return json(500, { error: 'Thiếu cấu hình máy chủ' });
+  if (!SUPABASE_URL || !ANON_KEY) return json(500, { error: 'Thiếu cấu hình máy chủ' });
 
   const authHeader = req.headers.get('Authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Chưa đăng nhập' });
@@ -43,10 +42,6 @@ async function handle(req: Request): Promise<Response> {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   await callerContext(userClient);
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -57,20 +52,18 @@ async function handle(req: Request): Promise<Response> {
       const scope = body.scope as string | undefined;
       const sourceRef = body.source_ref as string | undefined | null;
       const destRef = body.dest_ref as string | undefined | null;
-      const config = body.config as Record<string, unknown> | undefined | null;
       if (!scope) return json(400, { error: 'Thiếu scope' });
-      const { data, error } = await admin.rpc('migration_create_job', {
+      const { data, error } = await userClient.rpc('platform_migration_create_job', {
         p_scope: scope,
         p_source_ref: sourceRef,
         p_dest_ref: destRef,
-        p_config: config ?? {},
       });
       if (error) return json(500, { error: error.message });
       return json(200, { job_id: data });
     }
 
     case 'list_jobs': {
-      const { data, error } = await userClient.rpc('migration_list_jobs');
+      const { data, error } = await userClient.rpc('platform_migration_list_jobs');
       if (error) return json(500, { error: error.message });
       return json(200, data);
     }
@@ -78,11 +71,7 @@ async function handle(req: Request): Promise<Response> {
     case 'get_steps': {
       const jobId = body.job_id as string | undefined;
       if (!jobId) return json(400, { error: 'Thiếu job_id' });
-      const { data, error } = await admin
-        .from('migration_steps')
-        .select('id, job_id, step_number, step_name, status, started_at, completed_at, detail, error_message')
-        .eq('job_id', jobId)
-        .order('step_number', { ascending: true });
+      const { data, error } = await userClient.rpc('platform_migration_get_steps', { p_job_id: jobId });
       if (error) return json(500, { error: error.message });
       return json(200, data);
     }
@@ -90,10 +79,7 @@ async function handle(req: Request): Promise<Response> {
     case 'get_tenants': {
       const jobId = body.job_id as string | undefined;
       if (!jobId) return json(400, { error: 'Thiếu job_id' });
-      const { data, error } = await admin
-        .from('migration_job_tenants')
-        .select('id, tenant_id, status')
-        .eq('job_id', jobId);
+      const { data, error } = await userClient.rpc('platform_migration_get_tenants', { p_job_id: jobId });
       if (error) return json(500, { error: error.message });
       return json(200, data);
     }
@@ -101,10 +87,7 @@ async function handle(req: Request): Promise<Response> {
     case 'get_assets': {
       const jobId = body.job_id as string | undefined;
       if (!jobId) return json(400, { error: 'Thiếu job_id' });
-      const { data, error } = await admin
-        .from('migration_job_assets')
-        .select('id, asset_type, asset_name, status, detail')
-        .eq('job_id', jobId);
+      const { data, error } = await userClient.rpc('platform_migration_get_assets', { p_job_id: jobId });
       if (error) return json(500, { error: error.message });
       return json(200, data);
     }
@@ -118,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
       if (!jobId || stepNumber === undefined || !status) {
         return json(400, { error: 'Thiếu job_id, step_number, status' });
       }
-      const { error } = await admin.rpc('migration_update_step', {
+      const { error } = await userClient.rpc('platform_migration_update_step', {
         p_job_id: jobId,
         p_step_number: stepNumber,
         p_status: status,
@@ -133,9 +116,10 @@ async function handle(req: Request): Promise<Response> {
       const jobId = body.job_id as string | undefined;
       const tenantId = body.tenant_id as string | undefined;
       if (!jobId || !tenantId) return json(400, { error: 'Thiếu job_id, tenant_id' });
-      const { error } = await admin
-        .from('migration_job_tenants')
-        .insert({ job_id: jobId, tenant_id: tenantId, status: 'pending' });
+      const { error } = await userClient.rpc('platform_migration_add_tenant', {
+        p_job_id: jobId,
+        p_tenant_ref: tenantId,
+      });
       if (error) return json(500, { error: error.message });
       return json(200, { ok: true });
     }
@@ -145,9 +129,11 @@ async function handle(req: Request): Promise<Response> {
       const assetType = body.asset_type as string | undefined;
       const assetName = body.asset_name as string | undefined;
       if (!jobId || !assetType || !assetName) return json(400, { error: 'Thiếu job_id, asset_type, asset_name' });
-      const { error } = await admin
-        .from('migration_job_assets')
-        .insert({ job_id: jobId, asset_type: assetType, asset_name: assetName, status: 'pending' });
+      const { error } = await userClient.rpc('platform_migration_add_asset', {
+        p_job_id: jobId,
+        p_asset_type: assetType,
+        p_asset_name: assetName,
+      });
       if (error) return json(500, { error: error.message });
       return json(200, { ok: true });
     }

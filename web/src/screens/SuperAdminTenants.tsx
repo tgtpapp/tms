@@ -37,7 +37,7 @@ export function SuperAdminTenants() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14' });
   const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
-  const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', reason: '' });
+  const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', openrouterFallbackEnabled: false, reason: '' });
   const [aiTarget, setAiTarget] = useState<TenantRow | null>(null);
   const [aiForm, setAiForm] = useState({ apiKey: '', model: 'gemini-3.5-flash-lite' });
   const [disconnectTarget, setDisconnectTarget] = useState<TenantRow | null>(null);
@@ -105,7 +105,7 @@ export function SuperAdminTenants() {
 
   function openPlanEditor(t: TenantRow) {
     setPlanTarget(t);
-    setPlanForm({ plan: t.subscription_plan ?? 'basic', trialDays: '14', expiresAt: t.subscription_expires_at ? new Date(t.subscription_expires_at).toISOString().slice(0, 16) : '', reason: '' });
+    setPlanForm({ plan: t.subscription_plan ?? 'basic', trialDays: '14', expiresAt: t.subscription_expires_at ? new Date(t.subscription_expires_at).toISOString().slice(0, 16) : '', openrouterFallbackEnabled: t.openrouter_fallback_enabled, reason: '' });
   }
 
   async function savePlan(e: FormEvent) {
@@ -115,7 +115,7 @@ export function SuperAdminTenants() {
     if (planForm.plan === 'trial' && (!Number.isInteger(Number(planForm.trialDays)) || Number(planForm.trialDays) < 1 || Number(planForm.trialDays) > 365)) return toast('error', 'Thời hạn Trial phải từ 1 đến 365 ngày');
     setBusy(true);
     try {
-      await setTenantSubscription({ tenantId: planTarget.id, plan: planForm.plan, trialDays: Number(planForm.trialDays), expiresAt: planForm.expiresAt ? new Date(planForm.expiresAt).toISOString() : null, openrouterFallbackEnabled: planTarget.openrouter_fallback_enabled, reason: planForm.reason.trim() });
+      await setTenantSubscription({ tenantId: planTarget.id, plan: planForm.plan, trialDays: Number(planForm.trialDays), expiresAt: planForm.expiresAt ? new Date(planForm.expiresAt).toISOString() : null, openrouterFallbackEnabled: planForm.openrouterFallbackEnabled, reason: planForm.reason.trim() });
       toast('ok', 'Đã cập nhật gói dịch vụ cho ' + planTarget.name);
       setPlanTarget(null);
       await load();
@@ -269,7 +269,7 @@ export function SuperAdminTenants() {
                   Gói: <b>{t.subscription_plan === 'trial' ? 'Trial' : t.subscription_plan === 'premium' ? 'Premium' : 'Basic'}</b>
                   {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
                   {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
-                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã kết nối' : 'Chưa kết nối'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
+                  {' · '}Gemini: <b>{t.gemini_connected ? 'Đã lưu API key · chưa xác minh' : 'Chưa cấu hình'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
                 </div>
               </div>
               <div className="actions" style={{ gap: 6 }}>
@@ -379,8 +379,12 @@ export function SuperAdminTenants() {
           <form className="form" onSubmit={savePlan}>
             <label>Gói dịch vụ<select value={planForm.plan} onChange={(e) => setPlanForm(v => ({ ...v, plan: e.target.value as typeof v.plan }))}><option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option></select></label>
             {planForm.plan === 'trial' ? <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={planForm.trialDays} onChange={(e) => setPlanForm(v => ({ ...v, trialDays: e.target.value }))} required /></label> : <label>Ngày hết hạn (để trống nếu không hết hạn)<input type="datetime-local" value={planForm.expiresAt} onChange={(e) => setPlanForm(v => ({ ...v, expiresAt: e.target.value }))} /></label>}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input type="checkbox" checked={planForm.openrouterFallbackEnabled} onChange={(e) => setPlanForm(v => ({ ...v, openrouterFallbackEnabled: e.target.checked }))} />
+              Cho phép OpenRouter dự phòng khi Gemini lỗi
+            </label>
+            <p className="muted small">OpenRouter chỉ được gọi khi Gemini không xử lý được yêu cầu. Cờ bật/tắt được lưu theo từng nhà xe và ghi vào nhật ký kiểm toán.</p>
             <label>Lý do thay đổi (bắt buộc)<textarea rows={3} value={planForm.reason} onChange={(e) => setPlanForm(v => ({ ...v, reason: e.target.value }))} required /></label>
-            <p className="muted small">Mọi thay đổi gói dịch vụ và thời hạn được ghi vào nhật ký kiểm toán nền tảng. OpenRouter fallback hiện giữ nguyên trạng thái hiện có; chưa bật công tắc khi runtime chưa hỗ trợ.</p>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu gói dịch vụ'}</button>
           </form>
         </Modal>
@@ -388,7 +392,7 @@ export function SuperAdminTenants() {
       {aiTarget && (
         <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
           <form className="form" onSubmit={saveGemini}>
-            <p className="muted small">{aiTarget.gemini_connected ? `Đang dùng model ${aiTarget.gemini_model || 'chưa rõ'}. Nhập API Key mới để thay thế.` : 'Nhà xe chưa kết nối Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
+            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu API Key cho model ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập API Key mới để thay thế.` : 'Nhà xe chưa cấu hình API Key Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
             <label>Gemini API Key<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
             <label>Model Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>

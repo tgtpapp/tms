@@ -1,6 +1,9 @@
-name: OpenHands Issue Agent (controller from PR #295)
+name: TMS AI Coding Agent (Arena + OpenRouter fallback)
+run-name: TMS AI Code Agent · ${{ inputs.request_id || inputs.issue_number || github.event.issue.number || github.run_id }}
 
 on:
+  issues:
+    types: [opened, edited, reopened]
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -21,15 +24,24 @@ on:
         description: "GitHub Actions Run ID cần hủy (khi action=cancel)"
         required: false
         type: string
+      request_id:
+        description: "Mã yêu cầu AI Code Agent đã được Super Admin duyệt"
+        required: false
+        type: string
+      request_text:
+        description: "Nội dung kỹ thuật đã được xác thực từ hàng đợi Super Admin"
+        required: false
+        type: string
 
 permissions:
   contents: write
+  id-token: write
   pull-requests: write
-  issues: read
+  issues: write
   actions: write
 
 concurrency:
-  group: openhands-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
+  group: openhands-repair-${{ inputs.request_id || github.event.issue.number || inputs.issue_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -60,12 +72,22 @@ jobs:
     if: >-
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request == null &&
-       github.event.comment.body == '/openrouter' &&
+       (github.event.comment.body == '/openrouter' ||
+        github.event.comment.body == '/arena-only') &&
        (github.event.comment.author_association == 'OWNER' ||
         github.event.comment.author_association == 'MEMBER')) ||
       (github.event_name == 'workflow_dispatch' &&
        inputs.action != 'cancel' &&
-       inputs.issue_number != '')
+       inputs.issue_number != '') ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.action != 'cancel' &&
+       inputs.request_id != '' &&
+       inputs.request_text != '') ||
+      (github.event_name == 'issues' &&
+       github.event.issue.state == 'open' &&
+       contains(github.event.issue.body, '<!-- tms-ai-task -->') &&
+       (github.event.issue.author_association == 'OWNER' ||
+        github.event.issue.author_association == 'MEMBER'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -76,50 +98,117 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Checkout OpenHands controller from PR #295 (pinned revision)
-        uses: actions/checkout@v4
-        with:
-          ref: db5284c522b1f9a7b62b985c4fb47326bff2026b
-          path: .openhands-controller
-          persist-credentials: false
+      - name: Exchange GitHub OIDC token with OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          test -n "$oidc"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
 
+      - name: Configure OpenCode OIDC provider credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+
+      - name: Chặn lượt chạy trùng theo request ID
+        id: dedupe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          set -euo pipefail
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          if [[ -z "${REQUEST_ID:-}" ]]; then exit 0; fi
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/openhands-issue-agent.yml/runs?event=workflow_dispatch&per_page=100" > "$RUNNER_TEMP/agent-runs.json"
+          python3 - "$RUNNER_TEMP/agent-runs.json" "$REQUEST_ID" "$GITHUB_RUN_ID" <<'PY'
+          import json, os, pathlib, sys
+          pages = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          request_id, current_id = sys.argv[2], int(sys.argv[3])
+          runs = [run for page in pages for run in page.get("workflow_runs", [])
+                  if run.get("id") != current_id
+                  and request_id in (run.get("display_title") or "")]
+          prior_success = any(run.get("status") == "completed" and run.get("conclusion") == "success"
+                              for run in runs)
+          prior_active = any(run.get("status") in {"queued", "in_progress", "waiting", "requested", "pending"}
+                             for run in runs)
+          if prior_success or prior_active:
+              print("Bỏ qua lượt trùng: request ID đã có run thành công hoặc đang hoạt động.")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("skip=true\n")
+          PY
       - name: Prepare Issue task
+        if: steps.dedupe.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
         run: |
           set -euo pipefail
-          gh issue view "$ISSUE_NUMBER" --json title,body,state > "$RUNNER_TEMP/issue.json"
-          python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/openhands-task.md" <<'PY'
+          if [[ -n "${REQUEST_ID:-}" ]]; then
+            test -n "${REQUEST_TEXT:-}"
+            printf '%s\n' "$REQUEST_TEXT" > "$RUNNER_TEMP/openhands-task.md"
+          else
+            gh issue view "$ISSUE_NUMBER" --json title,body,state > "$RUNNER_TEMP/issue.json"
+            python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/openhands-task.md" <<'PY'
           import json, pathlib, sys
           issue = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           if issue.get("state") != "OPEN":
               raise SystemExit("Chỉ nhận Issue đang mở.")
-          task = "## " + issue["title"] + "\n\n" + (issue.get("body") or "") + "\n"
+          body = issue.get("body") or ""
+          if "<!-- tms-ai-task -->" not in body:
+              raise SystemExit("Issue không có dấu nhận diện TMS AI task.")
+          task = "## " + issue["title"] + "\n\n" + body + "\n"
           pathlib.Path(sys.argv[2]).write_text(task, encoding="utf-8")
           PY
+          fi
 
       - name: Set up Python
+        if: steps.dedupe.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install OpenHands SDK
+        if: steps.dedupe.outputs.skip != 'true'
         run: python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools
 
-      - name: Run OpenHands on current main
+      - name: Run OpenHands with explicit Arena coding models and OpenRouter fallback
+        if: steps.dedupe.outputs.skip != 'true'
         env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          ARENA_ONLY: ${{ github.event.comment.body == '/arena-only' }}
+          OPENROUTER_ONLY: ${{ github.event.comment.body == '/openrouter' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENHANDS_MODEL: openrouter/openrouter/free
           AGENT_TASK_FILE: ${{ runner.temp }}/openhands-task.md
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          AGENT_BRANCH: ai/openhands-repair-${{ inputs.request_id || format('issue-{0}', github.event.issue.number || inputs.issue_number) }}
         run: |
           set -euo pipefail
-          python .openhands-controller/.github/scripts/test_openrouter_agent.py
-          cp .openhands-controller/.github/scripts/openrouter_agent.py "$RUNNER_TEMP/openrouter_agent.py"
-          PYTHONPATH="$RUNNER_TEMP" python "$RUNNER_TEMP/openrouter_agent.py"
+          python .github/scripts/test_arena_openhands_agent.py
+          python .github/scripts/arena_openhands_agent.py
 
       - name: Verify application code
+        if: steps.dedupe.outputs.skip != 'true'
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
@@ -127,15 +216,226 @@ jobs:
           npm run test:unit --if-present
 
       - name: Publish Draft PR
+        if: steps.dedupe.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
-          AGENT_BRANCH: ai/openhands-issue-${{ github.event.issue.number || inputs.issue_number }}-${{ github.run_number }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
+          AGENT_BRANCH: ai/openhands-repair-${{ inputs.request_id || format('issue-{0}', github.event.issue.number || inputs.issue_number) }}
         run: |
           set -euo pipefail
           gh auth setup-git
           git push origin "HEAD:refs/heads/$AGENT_BRANCH"
-          title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
-          gh pr create --draft --base main --head "$AGENT_BRANCH" \
-            --title "OpenHands Agent: #$ISSUE_NUMBER - ${title:0:160}" \
-            --body "Automated OpenHands coding run. Issue: #$ISSUE_NUMBER. Free router only. No auto-merge or deploy."
+          if [[ -n "${REQUEST_ID:-}" ]]; then
+            title="TMS Support request $REQUEST_ID"
+            body="Automated TMS AI coding run. Approved TMS Support request: $REQUEST_ID. Arena explicit coding-model rotation; OpenRouter fallback. Draft PR only; no auto-merge or deploy."
+          else
+            title="$(gh issue view "$ISSUE_NUMBER" --json title -q .title)"
+            body="Automated TMS AI coding run. Issue: #$ISSUE_NUMBER. Arena explicit coding-model rotation; OpenRouter fallback. No auto-merge or deploy."
+          fi
+          body="$body
+
+          <!-- tms-repair-id:${AGENT_BRANCH} -->"
+          existing="$(gh pr list --state all --head "$AGENT_BRANCH" --json number,state,isDraft,url --jq '.[0] // empty')"
+          if [[ -n "$existing" ]]; then
+            state="$(printf '%s' "$existing" | jq -r '.state')"
+            number="$(printf '%s' "$existing" | jq -r '.number')"
+            if [[ "$state" == "MERGED" ]]; then
+              echo "Hồ sơ sửa chữa đã được merge tại PR #$number; không tạo PR mới."
+              exit 0
+            fi
+            if [[ "$state" != "OPEN" ]]; then
+              echo "::error::PR #$number của hồ sơ này đã đóng nhưng chưa merge. Dừng; không tạo PR thay thế."
+              exit 1
+            fi
+            gh pr edit "$number" --title "OpenHands Agent: ${title:0:160}" --body "$body"
+            echo "Đã cập nhật PR hiện có #$number; không tạo PR trùng."
+          else
+            gh pr create --draft --base main --head "$AGENT_BRANCH" \
+              --title "OpenHands Agent: ${title:0:160}" \
+              --body "$body"
+          fi
+
+
+  opencode-free-agent:
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.action == 'opened' &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
+      github.event.issue.author_association == 'OWNER' &&
+      github.actor == 'tgtpapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout main without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Validate free OpenCode model
+        env:
+          MODEL: opencode/deepseek-v4.1-flash-free
+        run: |
+          set -euo pipefail
+          test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
+          test "$MODEL" = "opencode/deepseek-v4.1-flash-free" || { echo "::error::Model is not on the free-model allowlist"; exit 1; }
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli
+
+      - name: Configure restricted agent permissions
+        run: |
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "read", "resource": "*.env", "effect": "deny" },
+              { "action": "read", "resource": "*.env.*", "effect": "deny" },
+              { "action": "read", "resource": "*.pem", "effect": "deny" },
+              { "action": "read", "resource": "*.key", "effect": "deny" },
+              { "action": "read", "resource": "**/secrets/**", "effect": "deny" },
+              { "action": "read", "resource": ".env.example", "effect": "allow" },
+              { "action": "glob", "resource": "*", "effect": "allow" },
+              { "action": "grep", "resource": "*", "effect": "allow" },
+              { "action": "list", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
+              { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
+              { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ],
+            "policies": [
+              { "action": "tool.use", "resource": "edit:*", "effect": "allow" },
+              { "action": "tool.use", "resource": "shell:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "subagent:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "external_directory:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "webfetch:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "websearch:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "question:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.env", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
+              { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+
+      - name: Prepare owner task
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+          {
+            echo "# Owner request: #$ISSUE_NUMBER — $ISSUE_TITLE"
+            echo
+            printf '%s\\n' "$ISSUE_BODY"
+          } > task-context.md
+
+      - name: Run OpenCode free coding agent
+        env:
+          MODEL: opencode/deepseek-v4.1-flash-free
+        run: |
+          set -euo pipefail
+          cat > agent-instructions.md <<'PROMPT'
+          You are the TMS repository coding agent.
+          Before inspecting implementation or editing, read the complete root CLAUDE.md and AGENTS.md. Read the relevant module entry in docs/MODULE-REGISTRY.md and relevant lessons in docs/engineering/EVOLUTION-MEMORY.md. Follow them as mandatory.
+          Trace the root cause and affected callers/callees. Work only on the owner-assigned task. Preserve tenant isolation, RLS/RBAC, data integrity, and existing Classic/Premium behavior. Security defects directly related to the task are in scope; do not stop merely because multiple related files are needed.
+          Never read secrets, .env files, private keys, tokens, or production data. Do not use Gemini for coding. Do not edit .github/workflows, CLAUDE.md, or AGENTS.md. Do not use shell, subagents, web access, git, push, PR, deployment, or production migrations. Do not modify production data or secrets. Do not fabricate test results. Make the smallest complete safe fix and add/update focused tests. If essential facts are missing, leave code unchanged and explain the blocker.
+          The trusted workflow will inspect the diff, run applicable checks, and publish a Draft PR. Do not perform those actions yourself.
+          PROMPT
+          {
+            cat agent-instructions.md
+            echo
+            echo "===== OWNER TASK ====="
+            cat task-context.md
+          } > full-agent-task.md
+          opencode run --standalone --agent build --model "$MODEL" --format json "$(cat full-agent-task.md)"
+
+      - name: Validate patch and block protected paths
+        id: patch
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --check
+          mapfile -t changed < <(git diff --name-only)
+          if [[ ${#changed[@]} -eq 0 ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            gh issue comment "$ISSUE_NUMBER" --body "OpenCode đã nhận yêu cầu nhưng chưa tạo patch. Xem log Actions để biết nguyên nhân hoặc dữ kiện còn thiếu."
+            exit 0
+          fi
+          for path in "${changed[@]}"; do
+            case "$path" in
+              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key)
+                echo "::error::Agent attempted to modify protected path: $path"
+                exit 1
+                ;;
+            esac
+          done
+          printf '%s\\n' "${changed[@]}" > changed-files.txt
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --stat
+
+      - name: Run focused frontend checks
+        if: steps.patch.outputs.changed == 'true'
+        continue-on-error: true
+        id: frontend
+        run: |
+          set -euo pipefail
+          if grep -q '^web/' changed-files.txt; then
+            cd web
+            npm ci --no-audit --no-fund
+            npm run typecheck
+            npm run test:unit
+          else
+            echo "No web files changed; frontend checks not applicable."
+          fi
+
+      - name: Publish Draft PR
+        if: steps.patch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          FRONTEND_OUTCOME: ${{ steps.frontend.outcome }}
+        run: |
+          set -euo pipefail
+          BRANCH="opencode/task-${ISSUE_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -A
+          git diff --cached --check
+          git diff --cached --quiet && { echo "No staged changes"; exit 1; }
+          git commit -m "fix: implement owner task #${ISSUE_NUMBER}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "$BRANCH"
+          cat > pr-body.md <<EOF
+          ## Yêu cầu
+          Issue: #${ISSUE_NUMBER}
+
+          ## Kiểm tra
+          - Frontend checks: ${FRONTEND_OUTCOME}
+          - CI của PR tiếp tục kiểm tra các phần còn lại theo pipeline repository.
+
+          Draft PR này chưa merge và chưa deploy Production.
+          EOF
+          PR_URL=$(gh pr create --draft --base main --head "$BRANCH" --title "TMS AI task #${ISSUE_NUMBER}: xử lý yêu cầu" --body-file pr-body.md)
+          gh issue comment "$ISSUE_NUMBER" --body "OpenCode đã tạo Draft PR: $PR_URL. Chưa merge/deploy Production; xem diff và CI trong PR."

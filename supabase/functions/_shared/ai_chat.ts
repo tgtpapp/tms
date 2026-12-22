@@ -1,4 +1,4 @@
-// Lõi trợ lý "Hỏi AI" cho TMS: chỉ dùng Gemini (tab ChatGPT/GPT đã gỡ bỏ).
+// Lõi trợ lý "Hỏi AI" cho TMS: Gemini là model chính; OpenRouter chỉ là fallback được Super Admin bật theo tenant.
 // - Đọc khóa từ biến môi trường máy chủ (GEMINI_API_KEY) và/hoặc cấu hình AI_PROVIDERS có sẵn (mục type "gemini").
 // - Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời tin Messenger Fanpage
 //   từ dữ liệu thật của nhà xe do máy chủ nạp vào `facts`; người dùng sửa trước khi gửi).
@@ -52,6 +52,10 @@ export interface ChatEnv {
   tenantKeyOnly?: boolean;
   /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
   allowedGeminiModels?: readonly string[];
+  /** OpenRouter chỉ được thêm như fallback khi Super Admin bật cho tenant. */
+  openRouterApiKey?: string | null;
+  openRouterModel?: string | null;
+  openRouterEnabled?: boolean;
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -116,20 +120,21 @@ function dedupeProviders(list: Provider[]): Provider[] {
  *  - Còn lại: ghép khóa cấu hình chung của máy chủ (GEMINI_API_KEY + AI_PROVIDERS) như trước. */
 export function resolveChatProviders(env: ChatEnv): Provider[] {
   const tenantKeys = splitKeys(env.geminiApiKey);
+  const out: Provider[] = [];
   if (env.tenantKeyOnly) {
     // Tenant mode is fail-closed: missing/empty tenant key must never fall through
     // to GEMINI_API_KEY or AI_PROVIDERS shared by the server.
     if (!tenantKeys.length) return [];
     const model = (env.geminiModel ?? '').trim() || 'auto';
-    return dedupeProviders([{
+    out.push({
       type: 'gemini',
       name: `gemini:${model}`,
       model,
       base_url: (env.geminiBaseUrl ?? '').trim() || undefined,
       keys: tenantKeys,
-    }]);
+    });
   }
-  const fromJson = (() => {
+  const fromJson = env.tenantKeyOnly ? [] : (() => {
     try {
       return parseProviders(env.aiProviders);
     } catch {
@@ -137,8 +142,7 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
     }
   })();
 
-  const out: Provider[] = [];
-  const keys = splitKeys(env.geminiApiKey);
+  const keys = env.tenantKeyOnly ? [] : splitKeys(env.geminiApiKey);
   if (keys.length) {
     const model = (env.geminiModel ?? '').trim() || 'auto';
     out.push({
@@ -151,6 +155,16 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
   }
   for (const p of fromJson) {
     if (p.type === 'gemini') out.push(p);
+  }
+  const openRouterKey = String(env.openRouterApiKey ?? '').trim();
+  if (env.openRouterEnabled === true && openRouterKey) {
+    out.push({
+      type: 'openai',
+      name: 'openrouter',
+      model: String(env.openRouterModel ?? '').trim() || 'openrouter/free',
+      base_url: 'https://openrouter.ai/api/v1',
+      keys: [openRouterKey],
+    });
   }
   return dedupeProviders(out);
 }
@@ -324,36 +338,66 @@ async function callProvider(
   const model = p.type === 'gemini' && p.model === 'auto' ? 'gemini-flash-latest' : p.model;
   try {
     const base = (p.base_url ?? GEMINI_URL).replace(/\/$/, '');
-    const contents = [
-      ...history.map((t) => ({
-        role: t.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: t.text }],
-      })),
-      { role: 'user', parts: [{ text: message }] },
-    ];
-    const res = await fetchFn(
-      `${base}/models/${encodeURIComponent(model)}:generateContent`,
-      {
+    let res: Response;
+    if (p.type === 'gemini') {
+      const contents = [
+        ...history.map((t) => ({
+          role: t.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: t.text }],
+        })),
+        { role: 'user', parts: [{ text: message }] },
+      ];
+      res = await fetchFn(
+        `${base}/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents,
+            generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+          }),
+        },
+      );
+    } else {
+      const messages = [
+        { role: 'system', content: system },
+        ...history.map((turn) => ({
+          role: turn.role,
+          content: turn.text,
+        })),
+        { role: 'user', content: message },
+      ];
+      res = await fetchFn(`${base}/chat/completions`, {
         method: 'POST',
         signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+          'HTTP-Referer': 'https://thinhphat.pages.dev',
+          'X-Title': 'TMS AI',
+        },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+          model,
+          messages,
+          temperature: 0.4,
+          max_tokens: 1600,
         }),
-      },
-    );
+      });
+    }
     const body = await res.text();
     if (!res.ok) {
       if (res.status === 404 && p.type === 'gemini') markDeadModel(model);
       throw new Error(statusReason(res.status, body));
     }
     const j = JSON.parse(body);
-    const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
-      .filter((x: { thought?: boolean }) => !x.thought)
-      .map((x: { text?: string }) => x.text ?? '')
-      .join('');
+    const text: string = p.type === 'gemini'
+      ? (j?.candidates?.[0]?.content?.parts ?? [])
+        .filter((x: { thought?: boolean }) => !x.thought)
+        .map((x: { text?: string }) => x.text ?? '')
+        .join('')
+      : String(j?.choices?.[0]?.message?.content ?? '');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
     return reply;
@@ -406,7 +450,8 @@ export async function runAiChat(
   const attemptedModels: string[] = [];
   const t0 = Date.now();
 
-  for (const p0 of providers) {
+  for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
+    const p0 = providers[providerIndex]!;
     // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
     const candidates = p0.type === 'gemini'
       ? (env.tenantKeyOnly && env.allowModelFallback === true
@@ -442,7 +487,7 @@ export async function runAiChat(
         try {
           const remainingMs = 55_000 - (Date.now() - t0);
           if (remainingMs < 50) break;
-          if (candidateIndex > 0) fallbackAttempts++;
+          if (providerIndex > 0 || candidateIndex > 0) fallbackAttempts++;
           attemptedModels.push(
             p.model === 'auto' ? 'gemini-flash-latest' : p.model,
           );
@@ -460,7 +505,7 @@ export async function runAiChat(
           return {
             reply,
             model: actualModel,
-            provider: p.type,
+            provider: p.name === 'openrouter' ? 'openrouter' : p.type,
             configuredModel: p0.model,
             fallbackAttempts,
             fallbackReason,
@@ -489,9 +534,11 @@ export async function runAiChat(
           const nonRetryableTenantStatus = upstreamStatus !== null &&
             !retryableTenantStatuses.has(upstreamStatus);
           if (
-            env.tenantKeyOnly && env.allowModelFallback === true &&
+            p0.type === 'gemini' && env.tenantKeyOnly &&
             upstreamStatus !== null && nonRetryableTenantStatus
           ) {
+            // Lỗi xác thực, request sai hoặc billing không tự chuyển provider:
+            // cần sửa cấu hình Gemini, tránh âm thầm phát sinh lượt gọi ngoài dự kiến.
             const status = upstreamStatus;
             throw new AiProviderExecutionError(
               status,
@@ -509,6 +556,7 @@ export async function runAiChat(
           if (env.allowModelFallback === false) break candidateLoop;
           // Model Gemini cũ trong AI_PROVIDERS bị khai tử (404) → tự thử các model Flash còn hoạt động
           if (
+            !env.tenantKeyOnly &&
             p0.type === 'gemini' && p0.model !== 'auto' &&
             reason.includes('(404)') && Date.now() - t0 < 40_000
           ) {
@@ -553,7 +601,7 @@ export async function runAiChat(
   const attempted = [...new Set(attemptedModels)].slice(0, 8);
   throw new AiProviderExecutionError(
     502,
-    `Gemini chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
+    `AI chưa trả lời được; model đã thử: ${attempted.length ? attempted.join(', ') : 'không có'}; lý do: ${finalReason}`,
     {
       provider: 'gemini',
       configuredModel: providers[0]?.model ?? 'unknown',

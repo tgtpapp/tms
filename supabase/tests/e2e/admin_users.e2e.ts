@@ -46,8 +46,14 @@ const { data: initBefore } = await anon.rpc('platform_initialized');
 check(initBefore === false, 'Hệ thống mới: chưa có Super Admin');
 
 const superEmail = 'superadmin.e2e@gmail.com';
-const { error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
-check(!suErr, 'Tạo tài khoản Super Admin', suErr);
+const { data: superUser, error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
+check(!suErr && !!superUser.user, 'Tạo tài khoản Super Admin', suErr);
+if (superUser.user) {
+  // CI mô phỏng thao tác cấp phép một lần của người vận hành qua service_role.
+  const { error: allowlistError } = await admin.from('platform_bootstrap_allowlist')
+    .insert({ user_id: superUser.user.id });
+  check(!allowlistError, 'Cấp quyền khởi tạo Super Admin qua allowlist vận hành', allowlistError);
+}
 const sup = await signIn(superEmail, 'Super@123');
 const { error: bootErr } = await sup.client.rpc('bootstrap_platform_admin');
 check(!bootErr, 'Super Admin khởi tạo hệ thống', bootErr);
@@ -163,6 +169,18 @@ check(r.status === 400, 'Chặn số điện thoại sai định dạng', r);
 r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000009', full_name: 'Vượt quyền',
   password: 'abc123', role_code: 'owner' });
 check(r.status === 200, 'Tạo được tài khoản kèm vai trò Chủ nhà xe (do Chủ nhà xe tạo)', r);
+
+r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000008', full_name: 'Vai trò không tồn tại',
+  password: 'abc123', role_code: 'role-khong-ton-tai' });
+const { data: orphanRoleUser } = await admin.from('app_users').select('id').eq('phone', '0902000008').maybeSingle();
+check(r.status === 400 && !orphanRoleUser,
+  'Vai trò không tồn tại phải báo lỗi và rollback tài khoản vừa tạo', { response: r, orphan: orphanRoleUser });
+
+r = await callFn(ownerA.token, { action: 'create_user', phone: '0902000007', full_name: 'Phạm vi không hợp lệ',
+  password: 'abc123', role_code: 'seller', scope_type: 'invalid' });
+const { data: orphanScopeUser } = await admin.from('app_users').select('id').eq('phone', '0902000007').maybeSingle();
+check(r.status === 403 && !orphanScopeUser,
+  'Gán vai trò thất bại phải rollback tài khoản vừa tạo', { response: r, orphan: orphanScopeUser });
 
 // 5. Nhân viên đăng nhập, chỉ thấy chính mình, không quản lý được người dùng
 const staff = await signIn(loginEmail('0902000002', 'thinh-phat', DOMAIN), 'nv1234');

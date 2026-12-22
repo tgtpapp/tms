@@ -1,0 +1,111 @@
+name: TMS CI Auto Repair Intake
+run-name: TMS auto-repair intake · ${{ github.event.workflow_run.id }}
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: tms-ci-repair-intake-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch-self-heal:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Thu thập log và tạo fingerprint lỗi
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failed.log"
+          python3 - "$RUNNER_TEMP/ci-failed.log" "$RUNNER_TEMP/repair-id" <<'PY'
+          import hashlib, pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          for pattern, replacement in [
+              (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
+              (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
+              (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
+              (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
+          ]:
+              raw = re.sub(pattern, replacement, raw)
+          raw = re.sub(r'(?i)(?:run[_ -]?id|job[_ -]?id)\s*[:=]\s*\d+', '', raw)
+          raw = re.sub(r'\b[0-9a-f]{40}\b', '<COMMIT>', raw)
+          raw = re.sub(r'\b20\d{2}-\d{2}-\d{2}[T ][0-9:.+Z-]+\b', '<TIME>', raw)
+          pathlib.Path(sys.argv[2]).write_text('ci-' + hashlib.sha256(raw.encode()).hexdigest()[:20])
+          PY
+          echo "repair_id=$(cat "$RUNNER_TEMP/repair-id")" >> "$GITHUB_OUTPUT"
+
+      - name: Chặn vòng lặp lặp lại cùng lỗi, không chặn lỗi mới
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_ID: ${{ steps.evidence.outputs.repair_id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current" != "$HEAD_SHA" ]]; then
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            echo "Main đã có commit mới; bỏ qua log cũ."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&per_page=100" > "$RUNNER_TEMP/commits.json"
+          count="$(python3 - "$RUNNER_TEMP/commits.json" "$REPAIR_ID" <<'PY'
+          import json, pathlib, sys
+          marker = f"[tms-self-heal:{sys.argv[2]}]"
+          commits = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          print(sum(marker in (item.get("commit", {}).get("message") or "") for item in commits))
+          PY
+          )"
+          if (( count >= 8 )); then
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Cùng một lỗi đã tự sửa 8 lượt nhưng vẫn tái diễn. Dừng để tránh vòng lặp vô hạn; cần điều tra blocker mới."
+          else
+            echo "dispatch=true" >> "$GITHUB_OUTPUT"
+            echo "repair_count=$count" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Kích hoạt OpenCode Self-Healing trên main
+        if: steps.budget.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPAIR_ID: ${{ steps.evidence.outputs.repair_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          payload = {
+              "ref": "main",
+              "inputs": {
+                  "run_id": os.environ["RUN_ID"],
+                  "head_sha": os.environ["HEAD_SHA"],
+                  "repair_id": os.environ["REPAIR_ID"],
+              },
+          }
+          subprocess.run(
+              ["gh", "api", "--method", "POST",
+               f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/tms-main-self-heal.yml/dispatches",
+               "--input", "-"],
+              input=json.dumps(payload), text=True, check=True,
+          )
+          print("Đã giao OpenCode Free Self-Healing xử lý log CI trên main.")
+          PY

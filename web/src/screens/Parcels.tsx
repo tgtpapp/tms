@@ -29,7 +29,7 @@ const TZ = 'Asia/Ho_Chi_Minh';
 const upper = (x: string) => x.toLocaleUpperCase('vi-VN');
 const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
-export const money = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+export const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 /** Nhập tiền VND: hiển thị phân tách hàng nghìn bằng dấu chấm, lưu số nguyên. */
 const parseVnd = (value: string) => Number(value.replace(/\D/g, '')) || 0;
 const formatVndInput = (value: string) => { const digits = value.replace(/\D/g, ''); return digits ? Number(digits).toLocaleString('vi-VN') : ''; };

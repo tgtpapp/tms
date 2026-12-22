@@ -1,6 +1,6 @@
 // Edge Function: proxy "Hỏi AI" an toàn cho giao diện TMS (trình duyệt & PWA).
 // - Xác thực phiên đăng nhập người dùng TMS qua JWT (không mở công khai).
-// - Chỉ dùng Gemini. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
+// - Gemini là model chính; OpenRouter chỉ được gọi khi Gemini lỗi và Super Admin bật cho tenant. Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời
 //   tin Messenger Fanpage từ giá vé / giờ chạy / hotline thật của nhà xe; nhân viên sửa trước khi gửi).
 // - Chỉ dùng Gemini API Key riêng của đúng nhà xe, đọc từ Supabase Vault qua RPC service_role; KHÔNG gửi khóa về client.
 // - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
@@ -10,7 +10,7 @@ import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, val
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, intersectTenantApprovedModels, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -56,6 +56,8 @@ function readEnv(): ChatEnv {
     geminiApiKey: Deno.env.get('GEMINI_API_KEY'),
     geminiModel: Deno.env.get('GEMINI_MODEL'),
     geminiBaseUrl: Deno.env.get('GEMINI_BASE_URL'),
+    openRouterApiKey: Deno.env.get('OPENROUTER_API_KEY'),
+    openRouterModel: Deno.env.get('OPENROUTER_MODEL') || 'openrouter/free',
     timeoutMs: Math.max(15_000, Math.min(45_000, rawTimeout)),
   };
 }
@@ -73,7 +75,7 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     },
   );
   if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
-  const approvedFreeGeminiModels = await loadApprovedFreeModels(
+  const platformApprovedFreeGeminiModels = await loadApprovedFreeModels(
     SERVICE_KEY,
     'gemini',
     'text',
@@ -87,11 +89,29 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
       });
     },
   );
-  // Registry chỉ trả model Free Tier đã được Super Admin xác minh.
-  // Model cấu hình riêng của tenant được giữ làm phương án cuối (có thể trả phí).
+  // Fallback phải đồng thời được Super Admin xác nhận ở cấp nền tảng
+  // và nằm trong allowlist riêng của tenant. Không mở rộng chính sách tenant
+  // chỉ vì một model khác đã được đánh dấu miễn phí toàn nền tảng.
+  const tenantApprovedFreeGeminiModels = intersectTenantApprovedModels(
+    platformApprovedFreeGeminiModels,
+    secret.allowedModels,
+  );
+  const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  // Cờ fallback chỉ đọc theo tenantId vừa xác minh từ JWT; không nhận tenant_id từ payload.
+  // Nếu DB lỗi, mặc định tắt fallback (fail closed).
+  const { data: tenantConfig, error: tenantConfigError } = await svc
+    .from('tenants')
+    .select('openrouter_fallback_enabled')
+    .eq('id', tenantId)
+    .maybeSingle();
+  const openRouterEnabled = !tenantConfigError &&
+    tenantConfig?.openrouter_fallback_enabled === true;
   return {
     ...readEnv(),
-    allowedGeminiModels: approvedFreeGeminiModels,
+    openRouterEnabled,
+    allowedGeminiModels: tenantApprovedFreeGeminiModels,
     aiProviders: null,
     geminiApiKey: secret.apiKey,
     geminiModel: secret.model,
@@ -226,6 +246,11 @@ Deno.serve(async (req) => {
         available: availableModels(env),
         enabled: permissionCodes.includes('ai.use'),
         tenantKey: !!tenantEnv,
+        openrouterFallback: {
+          enabled: env.openRouterEnabled === true,
+          configured: !!String(env.openRouterApiKey ?? '').trim(),
+          model: env.openRouterModel ?? 'openrouter/free',
+        },
         runtime,
         runtimeUpdatedAt,
       });

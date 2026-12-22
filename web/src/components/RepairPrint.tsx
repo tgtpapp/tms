@@ -11,6 +11,8 @@ import { sanitizeHtml } from '../lib/sanitize';
 import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
 import { moneyWords } from '../lib/vnWords';
+import { receiptHtml, type ReceiptData } from '../lib/receipt';
+import { PAGE_A4, PAGE_K80, setPrintPage, clearPrintPage } from '../lib/print';
 
 export interface RepairPrintOrder {
   id: string; code: string; vehicle_id: string; driver_id?: string | null; plate: string; repaired_on: string; odo_km: number | null; workshop: string | null; note: string | null; created_by: string | null;
@@ -18,7 +20,8 @@ export interface RepairPrintOrder {
 }
 interface Info { co: { name: string; address: string; phone: string; tax: string }; logo: string | null; driver: string; driverSign: Sign | null; maker: string; sign: Sign | null }
 
-const money = (n: number) => n.toLocaleString('vi-VN');
+// Tiền trên phiếu in: làm tròn nguyên (đồng bộ hiển thị với bảng danh sách phiếu — cùng làm tròn VND)
+const money = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
@@ -90,7 +93,7 @@ export function repairSheetPages(o: RepairPrintOrder, info: Info, brand: Brand, 
     <div style="text-align:center;margin-bottom:6px">Số phiếu: <b>${esc(o.code)}</b> · Số xe: <b>${esc(o.plate)}</b> · Ngày: <b>${dmy(o.repaired_on)}</b></div>`;
     const table = `<table style="width:100%;border-collapse:collapse;font-size:12pt"><tr>${head}</tr>${rows}${last ? totalRow : ''}</table>`;
     const tail = last
-      ? `<div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(total)) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
+      ? `<div style="margin-top:6px">Bằng chữ: <b>${total > 0 ? esc(moneyWords(Math.round(total))) : 'Không đồng'}</b>.${o.note ? ` Ghi chú: ${esc(o.note)}` : ''}</div>
     <div style="text-align:right;margin-top:8px;font-style:italic">Ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}</div>
     <table style="width:100%;margin-top:4px;border-collapse:collapse"><tr>${sg.map(([t, n, s]) =>
       `<td style="width:33%;text-align:center;vertical-align:top"><b>${t.toUpperCase()}</b><br><i style="font-size:11pt">(Ký, ghi rõ họ tên)</i>`
@@ -108,20 +111,47 @@ export async function repairPaperPages(o: RepairPrintOrder, tenantId: string, me
 
 export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPrintOrder; tenantId: string; me: { id: string | null; name: string }; onClose: () => void }) {
   const [info, setInfo] = useState<Info | null>(null);
+  const [size, setSize] = useState<'a4' | 'k80'>('a4');
   const got = useBrand();
   useEffect(() => { let on = true; void loadInfo(order, tenantId, me).then((x) => { if (on) setInfo(x); }); return () => { on = false; }; }, [order, tenantId, me.id, me.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Đóng khung in thì trả lại bộ @page mặc định cho các luồng in khác (lib/print.ts)
+  useEffect(() => clearPrintPage, []);
+  const total = order.items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
+  // Bản K80: bill dọc dùng chung lib/receipt.ts — cùng dữ liệu bản A4, số tiền làm tròn nguyên như bảng
+  const receipt: ReceiptData | null = info ? {
+    company: { name: info.co.name, address: info.co.address, phone: info.co.phone },
+    title: 'Phiếu sửa chữa',
+    meta: [['Số phiếu:', order.code], ['Ngày:', dmy(order.repaired_on)], ['Xe:', order.plate],
+      ...(info.driver ? [['Lái xe:', info.driver]] as [string, string][] : []),
+      ...(order.odo_km ? [['Số km:', money(order.odo_km)]] as [string, string][] : []),
+      ...(order.workshop ? [['Cơ sở sửa chữa:', order.workshop]] as [string, string][] : [])],
+    items: order.items.map((i) => ({ label: i.content, qty: `${Number(i.qty).toLocaleString('vi-VN')} ${i.unit ?? ''} × ${money(Number(i.unit_price))}`, amount: `${money(Number(i.qty) * Number(i.unit_price))} đ` })),
+    totals: [['TỔNG CỘNG:', `${money(total)} đ`], ['Bằng chữ:', total > 0 ? moneyWords(Math.round(total)) : 'Không đồng']],
+    note: order.note ?? undefined,
+    footer: ['Người lập phiếu', ...(info.maker ? [info.maker] : []), '(Ký, ghi rõ họ tên)'],
+  } : null;
+  const printNow = () => { setPrintPage(size === 'k80' ? PAGE_K80 : PAGE_A4); window.print(); };
   return (
     <Overlay>
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Phiếu sửa chữa {order.code}</b>
-        <button className="btn small primary" disabled={!info} onClick={() => window.print()}>In</button>
+        <div className="pv-sizes" role="group" aria-label="Chọn khổ giấy in">
+          <button type="button" className={size === 'a4' ? 'on' : ''} onClick={() => setSize('a4')}>A4 (Dọc)</button>
+          <button type="button" className={size === 'k80' ? 'on' : ''} onClick={() => setSize('k80')}>K80 (80mm)</button>
+        </div>
+        <button className="btn small primary" disabled={!info} onClick={printNow}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
-      {!info ? <p className="muted">Đang chuẩn bị phiếu…</p> : repairSheetPages(order, info,
-        got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date()).map((h, k) => (
-        <div key={k} className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(h) }} />
-      ))}
+      <div className="pv-stage">
+      {!info ? <p className="muted">Đang chuẩn bị phiếu…</p>
+        : size === 'k80' && receipt
+          ? <div className="k80-doc" dangerouslySetInnerHTML={{ __html: sanitizeHtml(receiptHtml(receipt)) }} />
+          : repairSheetPages(order, info,
+            got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date()).map((h, k) => (
+            <div key={k} className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(h) }} />
+          ))}
+      </div>
     </div>
     </Overlay>
   );

@@ -1,0 +1,288 @@
+name: TMS Main Self-Healing Agent
+run-name: TMS tự sửa CI · ${{ inputs.run_id || github.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "CI run thất bại cần phân tích"
+        required: true
+        type: string
+      head_sha:
+        description: "Commit main đã gây CI thất bại"
+        required: true
+        type: string
+      repair_id:
+        description: "Fingerprint ổn định của lỗi"
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+  id-token: write
+
+concurrency:
+  group: tms-main-self-heal-${{ inputs.repair_id }}
+  cancel-in-progress: false
+
+jobs:
+  repair-main:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout đúng commit main bị lỗi
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Exchange GitHub OIDC token with OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          test -n "$oidc"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+
+      - name: Configure OpenCode OIDC provider credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+
+      - name: Xác minh main chưa thay đổi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$actual" != "$EXPECTED_SHA" ]]; then
+            echo "::notice::Main đã có commit mới; không sửa trên nền code cũ."
+            exit 0
+          fi
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Thu thập log và artifacts của CI thất bại
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tms-ci-artifacts"
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-raw.log"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/tms-ci-artifacts" || true
+          python3 - "$RUNNER_TEMP/ci-raw.log" "$RUNNER_TEMP/ci-failure.log" "$RUNNER_TEMP/tms-ci-artifacts" <<'PY'
+          import pathlib, re, sys, zipfile
+          source, target, artifact_dir = map(pathlib.Path, sys.argv[1:])
+          raw = source.read_text(encoding="utf-8", errors="replace")
+          patterns = [
+              (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
+              (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
+              (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
+              (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
+          ]
+          for pattern, replacement in patterns:
+              raw = re.sub(pattern, replacement, raw)
+          target.write_text(raw[-140000:], encoding="utf-8")
+          index = []
+          for item in artifact_dir.rglob("*"):
+              if not item.is_file():
+                  continue
+              index.append(str(item.relative_to(artifact_dir)))
+              if item.suffix.lower() in {".txt", ".json", ".log"} and item.stat().st_size < 500000:
+                  try:
+                      content = item.read_text(encoding="utf-8", errors="replace")
+                      if any(word in content.lower() for word in ("error", "failed", "exception", "console")):
+                          index.append("\n--- EXTRACT " + str(item.relative_to(artifact_dir)) + " ---\n" + content[-12000:])
+                  except OSError:
+                      pass
+              if item.suffix.lower() == ".zip":
+                  try:
+                      with zipfile.ZipFile(item) as archive:
+                          for name in archive.namelist():
+                              if name.endswith((".trace", ".network", ".json")) and not name.endswith("trace.zip"):
+                                  data = archive.read(name)
+                                  if len(data) < 500000:
+                                      index.append("\n--- TRACE " + name + " ---\n" + data.decode("utf-8", "replace")[-12000:])
+                  except (OSError, zipfile.BadZipFile):
+                      pass
+          pathlib.Path(str(target) + ".artifacts.txt").write_text("\n".join(index[:300]), encoding="utf-8")
+          PY
+
+      - name: Cài OpenCode CLI
+        run: |
+          set -euo pipefail
+          npm install --global @opencode/cli
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "read", "resource": "*.env", "effect": "deny" },
+              { "action": "read", "resource": "*.env.*", "effect": "deny" },
+              { "action": "read", "resource": "*.pem", "effect": "deny" },
+              { "action": "read", "resource": "*.key", "effect": "deny" },
+              { "action": "read", "resource": "**/secrets/**", "effect": "deny" },
+              { "action": "edit", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
+              { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
+              { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+              { "action": "edit", "resource": "*.env*", "effect": "deny" },
+              { "action": "edit", "resource": "*.pem", "effect": "deny" },
+              { "action": "edit", "resource": "*.key", "effect": "deny" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+
+      - name: AI phân tích và tự sửa theo vòng lặp
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          REPAIR_ID: ${{ inputs.repair_id }}
+        run: |
+          set -euo pipefail
+          test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
+          for attempt in 1 2 3; do
+            cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
+          Bạn là TMS autonomous self-healing coding agent.
+          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và bài học liên quan trong docs/engineering/EVOLUTION-MEMORY.md trước khi sửa.
+          Đọc log CI, artifact/trace trích xuất, sau đó lần theo source, callers/callees và luồng dữ liệu để tìm nguyên nhân gốc. Không chỉ sửa dòng báo lỗi đầu tiên.
+          Tự chủ sửa tất cả lỗi code, giao diện, logic, test, API, Edge Function, RLS/RBAC và cách ly tenant có bằng chứng liên quan. Không xin duyệt vì số file nhiều, vì lỗi bảo mật, hay vì cần thêm kiểm thử. Có thể sửa nhiều file và bổ sung test cần thiết.
+          Không được xóa/bỏ qua/skip/nới lỏng test, vô hiệu hóa CI, che lỗi, thay dữ liệu thật bằng mock để làm xanh. Không sửa workflow GitHub, CLAUDE.md, AGENTS.md, secrets, .env, private key hoặc dữ liệu Production. Không dùng Gemini, Arena, OpenRouter, OpenHands hay model trả phí. Không chạy shell, subagent hoặc web.
+          Không tự ý thực hiện thao tác phá hủy dữ liệu Production, thay secret thật, hoặc thay đổi quyền/hạ tầng Production. Sửa code và migration an toàn trong repository; mọi thao tác Production có nguy cơ mất dữ liệu phải có xác minh/backup và chấp thuận riêng.
+          Tập trung sửa dứt điểm root cause, rà các tình huống biên và hồi quy liên quan. Nếu lần sửa trước chưa hết lỗi, phải đọc bằng chứng mới và thử hướng nguyên nhân khác; không lặp lại bản vá không hiệu quả.
+          PROMPT
+            {
+              cat "$RUNNER_TEMP/repair-task.md"
+              echo
+              echo "CI run: $RUN_ID | failed commit: $HEAD_SHA | repair fingerprint: $REPAIR_ID | attempt: $attempt"
+              echo "===== SANITIZED CI LOG ====="
+              cat "$RUNNER_TEMP/ci-failure.log"
+              echo
+              echo "===== SCREENSHOTS / TRACE / ARTIFACT EVIDENCE ====="
+              cat "$RUNNER_TEMP/ci-failure.log.artifacts.txt"
+              if [[ -f "$RUNNER_TEMP/previous-attempt.log" ]]; then
+                echo
+                echo "===== PREVIOUS VALIDATION FAILURE ====="
+                cat "$RUNNER_TEMP/previous-attempt.log"
+              fi
+            } > "$RUNNER_TEMP/full-repair-task.md"
+            python .github/tests/test_opencode_free_model_rotation.py
+            # One full 11-model rotation is one repair attempt. Do not restart the
+            # same rotation three times when credentials/provider availability fail.
+            set +e
+            python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150 > "$RUNNER_TEMP/opencode-rotation.log" 2>&1
+            rotation_status=$?
+            set -e
+            cat "$RUNNER_TEMP/opencode-rotation.log"
+            if [[ "$rotation_status" -ne 0 ]]; then
+              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 11 models."
+              exit "$rotation_status"
+            fi
+            git diff --check
+            if git diff --quiet && [[ -z "$(git ls-files --others --exclude-standard)" ]]; then
+              echo "AI không tạo thay đổi mới trong lượt $attempt."
+              exit 1
+            fi
+            if { git diff --name-only; git ls-files --others --exclude-standard; } | grep -q '^web/'; then
+              set +e
+              (cd web && npm ci --no-audit --no-fund && npm run check) > "$RUNNER_TEMP/previous-attempt.log" 2>&1
+              check_status=$?
+              set -e
+              if [[ "$check_status" -eq 0 ]]; then
+                break
+              fi
+              if [[ "$attempt" -eq 3 ]]; then
+                cat "$RUNNER_TEMP/previous-attempt.log"
+                exit "$check_status"
+              fi
+            else
+              break
+            fi
+          done
+
+      - name: Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          REPAIR_ID: ${{ inputs.repair_id }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          git add -u
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              opencode.json|*.log|*.txt|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*|node_modules/*|.env*|*.pem|*.key)
+                continue ;;
+            esac
+            git add -- "$path"
+          done < <(git ls-files --others --exclude-standard -z)
+          mapfile -t changed < <(git diff --cached --name-only)
+          if [[ ${#changed[@]} -eq 0 ]]; then
+            echo "::error::Không có patch hợp lệ để đẩy."
+            exit 1
+          fi
+          for path in "${changed[@]}"; do
+            case "$path" in
+              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key)
+                echo "::error::Đường dẫn cần bảo vệ: $path"
+                exit 1 ;;
+            esac
+          done
+          # Allow additive RLS/schema fixes, but never auto-apply destructive SQL to Production.
+          if git diff --cached --name-only | grep -q '^supabase/migrations/'; then
+            if git diff --cached -- '*.sql' | grep -Eiq '^\+[^+].*\b(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|FUNCTION)|TRUNCATE([[:space:]]|$)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE.*DROP)\b'; then
+              echo "::error::Migration chứa thao tác phá hủy dữ liệu/schema; không tự đẩy lên Production."
+              exit 1
+            fi
+          fi
+          remote_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
+            echo "::error::Main đã thay đổi trong lúc AI sửa; từ chối push patch trên nền cũ."
+            exit 1
+          fi
+          git diff --cached --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] attempt"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+          # Push made with GITHUB_TOKEN does not start another push-triggered workflow.
+          # Explicitly dispatch the same full CI pipeline against the repaired main commit.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
+          echo "Đã đẩy bản tự sửa từ CI run $RUN_ID và kích hoạt lại full CI/deploy trên main."

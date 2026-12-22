@@ -311,3 +311,69 @@ Mỗi phát hiện phải được phân loại: (1) code/logic, (2) test/fixtur
 Mỗi lỗi phải có định danh run/request, giai đoạn, commit, triệu chứng, bằng chứng, root cause đã xác nhận, mức ảnh hưởng, bản sửa, bước xác minh, trạng thái cuối và biện pháp ngăn tái diễn. Gộp lỗi cùng root cause nhưng không làm mất dấu từng biểu hiện. Bổ sung regression test/monitor/alert phù hợp khi lỗi có khả năng tái xuất hiện. Không lưu secret, token, dữ liệu cá nhân hoặc nội dung nhạy cảm vào issue/comment/log.
 
 **Nguyên tắc cuối:** rà từ yêu cầu đến vận hành sau phát hành; không bỏ qua tầng nào chỉ vì tầng trước đã PASS. Kiểm tra theo rủi ro và bằng chứng, sửa đúng nguyên nhân trong quyền hạn, tiếp tục từ điểm lỗi, và công khai phần bị chặn/chưa thể xác minh.
+
+## 21. TỰ HEAL LỖI NGHIỆP VỤ VẬN TẢI, DỮ LIỆU ÂM THẦM VÀ LUỒNG ĐIỀU PHỐI (bắt buộc)
+
+Không được giới hạn self-healing ở lỗi kỹ thuật có exception/CI đỏ. Phải chủ động phát hiện sai lệch nghiệp vụ, dữ liệu hợp lệ về cú pháp nhưng sai ý nghĩa, tác vụ chạy thành công nhưng kết quả không đúng, và lỗi chỉ xuất hiện khi vận hành thực tế.
+
+### 21.1. Nghiệp vụ vận tải và điều hành chuyến
+- Chuyến xe: sai tuyến/chiều, giờ/ngày, điểm đón/trả, khoảng cách, trạng thái, chuyến trùng/thiếu, chuyến bị ẩn/hủy nhầm, chuyến quá hạn hoặc sai thứ tự.
+- Phân công: tài xế/phụ xe/xe sai, một người hoặc một xe bị gán trùng ca/chuyến, nhân sự không đủ điều kiện/hết hạn giấy tờ, xe đang bảo dưỡng/hỏng vẫn được gán, xung đột thời gian/địa điểm, bỏ sót chuyến chưa phân công.
+- Ghế/vé/đặt chỗ: bán vượt ghế, giữ ghế không hết hạn, hai người mua cùng ghế, ghế hiển thị sai, vé/booking trùng, sai giá/loại vé/điểm lên xuống, trạng thái vé không khớp chuyến và giao dịch.
+- Thu/chi/công nợ: tính sai tổng tiền, phụ thu/chiết khấu/hoàn tiền, làm tròn, đối soát lệch, ghi nhận hai lần, giao dịch thiếu hoặc không liên kết với vé/chuyến/khách hàng.
+- Nhân sự/đội xe: trạng thái làm việc, ca/kíp, năng lực ghế, sức chứa, bảo trì, đăng kiểm, bảo hiểm và lịch sử sử dụng không nhất quán.
+- Báo cáo: số liệu tổng hợp khác dữ liệu nguồn, lọc ngày/tenant sai, timezone sai, bỏ sót phân trang, tổng tiền/tổng chuyến không đối soát được.
+
+### 21.2. Đồng bộ Vé Xe Rẻ và hệ thống ngoài
+- Xác minh ngày được chọn, timezone, tài khoản/tenant, nguồn dữ liệu, số trang, số chuyến và thời điểm đồng bộ; phát hiện dữ liệu cũ, thiếu trang, duplicate, thay đổi giữa lúc đọc và ghi.
+- Đối chiếu hai chiều theo khóa nghiệp vụ ổn định: chuyến nguồn ↔ chuyến TMS, tài xế, xe, trạng thái, giờ chạy và vé/giao dịch liên quan. Phân biệt “không có phân công” với “không tìm thấy dữ liệu nguồn”.
+- Đồng bộ phải idempotent: chạy lại không tạo chuyến/vé/giao dịch trùng; chỉ cập nhật trường thuộc nguồn có thẩm quyền; không ghi đè dữ liệu người dùng hoặc dữ liệu đã xác nhận ngoài chính sách.
+- Khi nguồn timeout, DOM thay đổi, đăng nhập hết hạn, tab sai ngày, extension/agent mất kết nối, queue treo hoặc dữ liệu đọc thiếu: lưu checkpoint, báo rõ phần đã đọc/đã áp dụng/chưa áp dụng; không đánh dấu hoàn tất một phần là hoàn tất toàn bộ.
+- Sau đồng bộ, đối soát số lượng và trường trọng yếu; liệt kê từng chênh lệch và tự sửa sai lệch xác định an toàn. Không tự xóa vé/giao dịch hoặc hủy dữ liệu Production để ép số liệu khớp.
+
+### 21.3. Tính nhất quán và lỗi thành công giả
+- Phát hiện HTTP 200 nhưng payload lỗi, RPC trả success nhưng không ghi đúng dữ liệu, transaction thành công một phần, queue acknowledge trước khi hoàn tất, webhook xử lý trùng, cache trả dữ liệu cũ, optimistic UI không được backend xác nhận.
+- Với thao tác ghi quan trọng, xác minh hậu điều kiện bằng cách đọc lại nguồn dữ liệu có thẩm quyền; đối chiếu số bản ghi/trạng thái/quan hệ trước và sau. Không suy luận thành công chỉ từ toast, HTTP status hoặc exit code 0.
+- Theo dõi eventual consistency, thứ tự sự kiện, event đến muộn, duplicate delivery, retry sau timeout nhưng server đã commit, race giữa nhiều người dùng và xung đột cập nhật. Dùng idempotency key, unique constraint, transaction hoặc optimistic concurrency phù hợp.
+- Có cơ chế reconcile định kỳ cho chuyến, phân công, vé, công nợ, đồng bộ, thông báo và tác vụ nền. Chỉ tự sửa khi nguồn dữ liệu có thẩm quyền đã rõ; xung đột không thể phân định phải cách ly và báo.
+
+### 21.4. Đa tenant, nhiều người dùng và quyền thực tế
+- Kiểm tra tenant context bị mất trong tác vụ nền, webhook, cron, queue, Edge Function, realtime, export/import, báo cáo và notification.
+- Phát hiện truy vấn thiếu tenant filter, cache key thiếu tenant/user, storage path dùng chung, broadcast/realtime lẫn tenant, dữ liệu Super Admin và tenant trộn lẫn.
+- Kiểm thử đồng thời nhiều tài khoản/role/tenant; đổi tenant trong cùng session; token hết hạn/refresh; user bị khóa trong lúc thao tác; quyền thay đổi khi màn hình còn mở.
+- Kiểm tra quyền server-side cho từng hành động, không chỉ ẩn nút UI; phát hiện privilege escalation, quyền cũ còn hiệu lực, session chưa bị thu hồi và audit log thiếu actor/reason.
+
+### 21.5. Tác vụ nền, lịch chạy và hàng đợi
+- Cron/pg_cron chạy lệch giờ, chạy hai lần, không chạy, bỏ kỳ, backlog tăng; queue dead-letter, retry vô hạn, job bị mất hoặc acknowledge sớm.
+- Worker chết giữa tác vụ, deploy khi job đang chạy, lease/lock hết hạn, job chạy đồng thời trên nhiều runner, checkpoint không lưu, resume gây lặp side effect.
+- Notification/email/push gửi thiếu, gửi trùng, gửi nhầm tenant/người nhận, subscription hết hạn, provider từ chối hoặc người dùng tắt quyền.
+- Tác vụ dài phải có heartbeat, tiến độ, checkpoint, timeout, cancel có kiểm soát và khả năng tiếp tục an toàn; phân biệt cancel do người dùng với crash/timeout.
+
+### 21.6. Mô hình AI, prompt và chất lượng đầu ra
+- Model/provider không tồn tại hoặc đổi tên, model không còn free, quota/rate limit, context quá dài, prompt bị cắt, JSON/schema output sai, tool call lỗi, model trả rỗng, vòng lặp tool, hallucination, patch rỗng hoặc patch không liên quan.
+- Xác minh model thực sự được gọi và model thực tế chạy; không chỉ dựa vào tên model cấu hình. Ghi nhận model, provider, latency, quota nếu được cung cấp, lỗi và lý do fallback; không log prompt có dữ liệu nhạy cảm.
+- Kiểm tra agent có đọc đúng quy tắc, đúng branch/SHA, đúng task, đúng diff; phát hiện agent báo hoàn thành nhưng không có commit/patch, sửa nhầm repo/branch, tạo PR trùng, bỏ sót việc hoặc tự sửa sai phạm vi.
+- Khi đổi model, giữ workspace, checkpoint, patch và ngữ cảnh đã khử nhạy cảm; model tiếp theo phải kiểm tra diff hiện tại trước khi sửa. Không luân phiên model để che lỗi môi trường, quyền hoặc prompt sai.
+- Đánh giá đầu ra bằng test/contract/diff và hậu điều kiện; không coi model trả exit 0 hoặc tự tuyên bố PASS là bằng chứng.
+
+### 21.7. Trình duyệt, extension, PWA và thiết bị
+- Browser console/network, quyền extension, service worker, manifest/permission, native messaging, localhost agent, port conflict, browser profile, tab inactive, session/cookie, selector DOM thay đổi, popup bị chặn và browser update.
+- PWA cache/version skew, update manifest, asset cache, offline queue, storage quota, IndexedDB corruption, mất kết nối, app resume sau sleep, thiết bị thiếu RAM/bộ nhớ và trình duyệt không tương thích.
+- Kiểm tra thao tác thực tế trên desktop/tablet/mobile, màn hình, bàn phím, touch, quyền thông báo/camera/microphone khi cần; không kết luận chỉ từ browser desktop giả lập.
+
+### 21.8. Tài chính vận hành và kiểm soát tác động
+- Phát hiện side effect: gửi vé, thu tiền, hoàn tiền, hủy chuyến, nhả ghế, thay phân công, gửi thông báo, xóa dữ liệu hoặc chạy migration. Xác định tính đảo ngược, idempotency và hậu điều kiện trước retry.
+- Với thao tác có thể đã commit nhưng client timeout/mất kết nối, truy vấn trạng thái trước khi gửi lại; tuyệt đối không retry mù tạo giao dịch kép.
+- Tự heal chỉ được sửa trong phạm vi quyền và mức rủi ro được phép. Thao tác phá hủy/không thể hoàn tác trên Production, dữ liệu tài chính/vé/giao dịch, secrets, quyền chủ sở hữu và thay đổi hạ tầng nhạy cảm phải tuân thủ cổng phê duyệt hiện hành.
+
+### 21.9. Tiêu chí hoàn tất nghiệp vụ
+Một luồng chỉ được đánh dấu PASS khi đồng thời:
+1. Tác vụ kỹ thuật hoàn tất và không có lỗi chưa giải thích.
+2. Dữ liệu sau thao tác được đọc lại từ nguồn có thẩm quyền và khớp hậu điều kiện.
+3. Không phát sinh bản ghi/giao dịch/chuyến/phân công trùng hoặc mất liên kết.
+4. Quyền người dùng và tenant được giữ đúng.
+5. Các luồng phụ thuộc trực tiếp không bị hồi quy.
+6. Có bằng chứng thực tế: request/run ID, commit, dữ liệu đối soát đã khử nhạy cảm, log hoặc ảnh chụp kiểm thử phù hợp.
+7. Phần chưa thể xác minh được ghi NOT VERIFIED/BLOCKED, tuyệt đối không gộp vào PASS.
+
+**Nguyên tắc:** một thao tác chạy xong không có nghĩa nghiệp vụ đúng. Self-healing phải phát hiện và xử lý cả lỗi dữ liệu, lỗi đồng bộ, sai phân công, sai vé/tiền, chạy trùng, mất tác vụ và kết quả thành công giả; luôn xác minh hậu điều kiện trước khi kết luận.

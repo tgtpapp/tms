@@ -551,4 +551,4 @@ Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, k
 - Chỉ sử dụng 11 model OpenCode miễn phí theo thứ tự ưu tiên hiện hành; chuyển model khi lỗi/quota/timeout hoặc không tạo được patch. Không sử dụng Gemini, Arena, OpenRouter hoặc model trả phí để viết code.
 - Không có quyền production deployment, production data access, auto-merge hoặc áp dụng migration production. Mọi thay đổi được đẩy lên nhánh triển khai riêng và PR để review.
 - Khi toàn bộ yêu cầu đã có bằng chứng kiểm thử và được xác minh, ghi marker ALL_SCOPE_COMPLETE: VERIFIED, dừng các phiên sau và báo cáo kết quả, phạm vi còn giới hạn và PR cuối cùng.
-- Nếu thiếu OPENCODE_API_KEY hoặc dịch vụ/model không khả dụng, ghi nhận BLOCKED; không giả vờ đã chạy và không fallback sang nhà cung cấp ngoài chính sách.
+- Nếu thiếu TMS_OPENCODE_TOKEN hoặc dịch vụ/model không khả dụng, ghi nhận BLOCKED; không giả vờ đã chạy và không fallback sang nhà cung cấp ngoài chính sách.

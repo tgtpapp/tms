@@ -1,0 +1,84 @@
+name: OpenCode Free Model Read-only Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model ID từ lệnh opencode models (chỉ chấp nhận provider opencode/ hoặc opencode-go/)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-readonly-smoke
+  cancel-in-progress: false
+
+jobs:
+  readonly-smoke:
+    name: Kiểm tra OpenCode Console free model (chỉ đọc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout main chỉ đọc
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Kiểm tra credential và model miễn phí
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${OPENCODE_API_KEY:-}" ]]; then
+            echo "::error::Thiếu GitHub Actions Secret OPENCODE_API_KEY. Không gọi provider trả phí và không chạy fallback."
+            exit 1
+          fi
+          if [[ ! "$MODEL" =~ ^opencode(-go)?/[A-Za-z0-9._:-]+$ ]]; then
+            echo "::error::Chỉ cho phép model thuộc provider opencode/ hoặc opencode-go/ để tránh gọi nhầm model tính phí."
+            exit 1
+          fi
+          echo "Credential đã được cung cấp; model thuộc provider free được cho phép."
+
+      - name: Cài OpenCode CLI
+        run: npm install --global @opencode/cli
+
+      - name: Tạo chính sách chỉ đọc
+        run: |
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "read", "resource": "*.env", "effect": "deny" },
+              { "action": "read", "resource": "*.env.*", "effect": "deny" },
+              { "action": "read", "resource": "*.pem", "effect": "deny" },
+              { "action": "read", "resource": "*.key", "effect": "deny" },
+              { "action": "read", "resource": "**/secrets/**", "effect": "deny" },
+              { "action": "read", "resource": ".env.example", "effect": "allow" },
+              { "action": "glob", "resource": "*", "effect": "allow" },
+              { "action": "grep", "resource": "*", "effect": "allow" },
+              { "action": "list", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": "*", "effect": "deny" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ]
+          }
+          JSON
+
+      - name: Chạy smoke test chỉ đọc
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          opencode run --standalone --agent plan --model "$MODEL" --format json \
+            "Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ."

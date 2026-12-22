@@ -137,11 +137,11 @@ Khi có hợp đồng API chính thức, xây `ArenaNativeAdapter` phía server,
 - Chỉ chạy khi quản trị viên chủ động chọn **Run workflow**; không tự chạy theo push, issue hoặc request Super Admin.
 - Chỉ có `contents: read`; checkout không lưu credential GitHub.
 - Bắt buộc secret `OPENCODE_API_KEY`; nếu thiếu thì dừng ngay, không chuyển sang Arena/OpenRouter.
-- Bắt buộc model ID thuộc provider `opencode/` hoặc `opencode-go/`, tránh gọi nhầm provider có tính phí.
+- Cố định model `opencode/deepseek-v4.1-flash-free`; không nhận model ID tùy ý, tránh gọi nhầm provider/model tính phí. Tài liệu Console hiện ghi model này miễn phí trong thời gian giới hạn và nhà cung cấp áp dụng zero-retention, không dùng dữ liệu huấn luyện.
 - Chạy agent `plan` với policy chỉ đọc; chặn sửa file, shell, subagent, truy cập thư mục ngoài repo và web.
 - Không tạo commit/branch/PR, không chạy test có ghi dữ liệu, migration hay deploy.
 - Giới hạn phiên 12 phút.
 
-GitHub đã nhận diện workflow ở trạng thái `active`. Chưa có lượt chạy thực tế: chưa thể kết luận secret đã được cấu hình, model free còn quota, hoặc CLI gọi model thành công. Cần một lần dispatch có model ID free hiện hành để xác minh. Đây chỉ là smoke test kết nối/đọc repo, chưa phải nghiệm thu agent tự sửa code. Workflow OpenHands hiện tại vẫn được giữ nguyên.
+GitHub đã nhận diện workflow ở trạng thái `active`. Chưa có lượt chạy thực tế: chưa thể kết luận secret đã được cấu hình, model còn được cung cấp miễn phí/quota, hoặc CLI gọi model thành công. Model miễn phí có thể bị ngừng bất cứ lúc nào; workflow sẽ fail closed, không tự chuyển sang model tính phí. Cần một lần dispatch có model ID free hiện hành để xác minh. Đây chỉ là smoke test kết nối/đọc repo, chưa phải nghiệm thu agent tự sửa code. Workflow OpenHands hiện tại vẫn được giữ nguyên.
 
-Cấu hình quyền dựa trên tài liệu OpenCode V2: https://opencode.ai/docs/permissions (V2 dùng `permissions`, `shell`, `subagent`; không dùng nhầm cấu hình V1 `permission`, `bash`, `task`).
+Cấu hình quyền dựa trên tài liệu OpenCode V2: https://opencode.ai/docs/permissions (V2 dùng `permissions`, `shell`, `subagent`; không dùng nhầm cấu hình V1 `permission`, `bash`, `task`). Danh sách free và điều kiện lưu trữ dữ liệu được đối chiếu tại https://opencode.ai/docs/console/models; không dùng Big Pickle/Tidepool/Iceman trong thử nghiệm vì điều khoản free hiện cho phép giữ hoặc dùng dữ liệu để cải thiện model.

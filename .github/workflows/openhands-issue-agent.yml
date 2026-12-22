@@ -234,7 +234,7 @@ jobs:
       github.event.issue.author_association == 'OWNER' &&
       github.actor == 'tgtpapp'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - name: Checkout main without persisted credentials
         uses: actions/checkout@v4
@@ -243,14 +243,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Validate free OpenCode model
+      - name: Validate OpenCode free rotation policy
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
           test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Missing OPENCODE_API_KEY"; exit 1; }
-          test "$MODEL" = "opencode/deepseek-v4.1-flash-free" || { echo "::error::Model is not on the free-model allowlist"; exit 1; }
+          python .github/scripts/test_opencode_free_model_rotation.py
+
 
       - name: Install OpenCode CLI
         run: npm install --global @opencode/cli
@@ -314,7 +314,6 @@ jobs:
       - name: Run OpenCode free coding agent
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
           cat > agent-instructions.md <<'PROMPT'
@@ -330,7 +329,7 @@ jobs:
             echo "===== OWNER TASK ====="
             cat task-context.md
           } > full-agent-task.md
-          opencode run --standalone --agent build --model "$MODEL" --format json "$(cat full-agent-task.md)"
+          python .github/scripts/opencode_free_model_rotation.py --task-file full-agent-task.md --agent build --model-timeout 300
 
       - name: Validate patch and block protected paths
         id: patch

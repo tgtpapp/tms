@@ -74,6 +74,10 @@ jobs:
           PY
           )"
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "head_branch=$HEAD_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           if (( attempts >= 2 )); then
             echo "repair=false" >> "$GITHUB_OUTPUT"
             echo "Đã hết ngân sách tự sửa (2 lượt); không lặp vô hạn."
@@ -87,7 +91,7 @@ jobs:
         if: steps.target.outputs.repair == 'true'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_branch || github.event.check_run.pull_requests[0].head.ref }}
+          ref: ${{ steps.target.outputs.head_branch }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -110,7 +114,7 @@ jobs:
       - name: Verify checkout is the exact failed SHA
         if: steps.target.outputs.repair == 'true'
         env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+          HEAD_SHA: ${{ steps.target.outputs.head_sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -123,7 +127,7 @@ jobs:
         if: steps.target.outputs.repair == 'true' && github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
         run: |
           set -euo pipefail
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failure-raw.log" || true
@@ -170,7 +174,7 @@ jobs:
         if: steps.target.outputs.repair == 'true' && github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ci-artifacts"
@@ -272,8 +276,8 @@ jobs:
       - name: Ask OpenCode to repair from actual CI evidence
         if: steps.target.outputs.repair == 'true'
         env:
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
@@ -307,7 +311,7 @@ jobs:
         id: validate
         if: steps.target.outputs.repair == 'true'
         env:
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
         run: |
           set -euo pipefail
           rm -f opencode.json
@@ -364,8 +368,8 @@ jobs:
         if: steps.validate.outputs.has_patch == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
         run: |
           set -euo pipefail
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã đọc log CI #$RUN_ID nhưng không tạo được patch mới. Xem log run để biết nguyên nhân/điểm nghẽn."
@@ -376,10 +380,10 @@ jobs:
         if: steps.validate.outputs.has_patch == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          HEAD_BRANCH: ${{ steps.target.outputs.head_branch }}
+          HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+          RUN_ID: ${{ steps.target.outputs.run_id }}
           FOCUSED_CHECK_OUTCOME: ${{ steps.validate.outputs.focused_check }}
         run: |
           set -euo pipefail

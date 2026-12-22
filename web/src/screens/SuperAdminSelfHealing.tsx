@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc } from '../lib/supabase';
 
 type Settings = {
@@ -10,7 +10,7 @@ type Settings = {
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
-const field: React.CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
+const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
 export function SuperAdminSelfHealing() {
   const [settings,setSettings] = useState<Settings>(DEFAULT);

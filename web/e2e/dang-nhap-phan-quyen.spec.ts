@@ -67,10 +67,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // Chờ ứng dụng gốc hoàn tất sign-up, lưu phiên Auth và bootstrap quyền platform.
   // Nếu điều hướng ngay sau click, request Auth đang chạy sẽ bị hủy (ERR_ABORTED).
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
-
-  // Super Admin là cổng độc lập; chỉ chuyển entry sau khi phiên và quyền đã sẵn sàng.
+  // Super Admin dùng cổng độc lập; không chờ nút quản trị trong ứng dụng tenant.
+  // Điều hướng thẳng tới admin entry rồi xác nhận phiên/quyền đã được bootstrap.
   await page.goto('/admin.html');
+  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.

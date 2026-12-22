@@ -124,7 +124,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             task = self.task_file(directory)
             calls, processes = [], [Mock(), Mock()]
             for process in processes:
-                process.wait.return_value = 0
+                process.returncode = 0
+                process.communicate.return_value = ("", None)
 
             def fake_popen(command, **kwargs):
                 calls.append(command)

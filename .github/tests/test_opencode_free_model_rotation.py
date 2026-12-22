@@ -51,7 +51,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
                 ):
-                    self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 2)
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
@@ -72,7 +73,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                     MODULE, "_workspace_fingerprint",
                     side_effect=["base", "base", "base", "new"],
                 ):
-                    self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 2)
 
     def test_exit_zero_that_removes_all_changes_is_not_a_patch(self):
@@ -116,7 +118,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=fingerprints
                 ):
-                    self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 3)
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[2], calls[2])
 

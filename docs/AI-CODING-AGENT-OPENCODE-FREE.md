@@ -18,6 +18,7 @@ Super Admin gửi yêu cầu kỹ thuật đã duyệt. Edge Function xác minh 
 - Chỉ dùng model coding miễn phí thuộc OpenCode Console.
 - Chỉ ghi nhận model thắng khi chính lượt gọi đó tạo thay đổi mới so với fingerprint workspace ngay trước lượt gọi.
 - Exit code 0 nhưng không có thay đổi mới không được coi là thành công.
+- Quota/rate-limit/timeout được phép chuyển model; lỗi xác thực, thiếu quyền hoặc cấu hình sai phải dừng ngay và báo nguyên nhân, không xoay để che lỗi.
 - Patch dở được giữ để model kế tiếp tiếp tục; patch cũ không được gán nhầm thành kết quả của model sau.
 - Timeout từng model 150 giây; tổng thời gian workflow có giới hạn.
 - Không fallback sang model trả phí hoặc nhà cung cấp khác.

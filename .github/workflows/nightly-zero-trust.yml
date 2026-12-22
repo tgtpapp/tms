@@ -90,6 +90,8 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run autonomous implementation until 05:00 Vietnam time
+        id: autonomous
+        continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           TZ: Asia/Ho_Chi_Minh
@@ -100,13 +102,14 @@ jobs:
           python .github/scripts/nightly_zero_trust_loop.py
 
       - name: Remove agent configuration and validate patch
+        id: validate
         if: always()
         run: |
           rm -f opencode.json
           git diff --check
 
       - name: Push checkpoint branch
-        if: always()
+        if: always() && steps.autonomous.outcome == 'success' && steps.validate.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -125,7 +128,7 @@ jobs:
           git push origin HEAD:refs/heads/ai/zero-trust-nightly
 
       - name: Create or update implementation PR
-        if: always()
+        if: always() && steps.autonomous.outcome == 'success' && steps.validate.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

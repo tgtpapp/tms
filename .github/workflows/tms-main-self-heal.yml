@@ -138,6 +138,7 @@ jobs:
           REPAIR_ID: ${{ inputs.repair_id }}
         run: |
           set -euo pipefail
+          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY"; exit 1; }
           for attempt in 1 2 3; do
             cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           Bạn là TMS autonomous self-healing coding agent.

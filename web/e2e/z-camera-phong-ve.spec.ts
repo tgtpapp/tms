@@ -89,6 +89,16 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
       now(), now()
     );
 
+    -- GoTrue password sign-in resolves email accounts through auth.identities;
+    -- inserting auth.users alone leaves this fixture unable to authenticate (400 invalid_credentials).
+    insert into auth.identities (
+      provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+    ) values (
+      ${sqlLiteral(userId)} , ${sqlLiteral(userId)}::uuid,
+      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}, 'email_verified', true),
+      'email', now(), now(), now()
+    );
+
     insert into public.app_users (id, tenant_id, phone, full_name)
     values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(phone)}, ${sqlLiteral(`Camera E2E ${suffix}`)});
 

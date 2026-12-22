@@ -1,11 +1,11 @@
 // Shared, dependency-free helpers for the Super Admin AI Code Agent.
 // The Edge Function creates an owner-owned GitHub Issue with the OpenCode free marker;
-// .github/workflows/openhands-issue-agent.yml then runs only its opencode-free-agent job.
+// .github/workflows/opencode-issue-agent.yml runs the OpenCode free coding job.
 export const CODE_AGENT_REPO = "tgtpapp/tms";
 export const CODE_AGENT_ISSUE_MARKER = "<!-- tms-opencode-free-task -->";
 export const CODE_AGENT_REQUEST_MARKER_PREFIX = "<!-- tms-code-request-id:";
 export const CODE_AGENT_OWNER_LOGIN = "tgtpapp";
-export const CODE_AGENT_WORKFLOW = "openhands-issue-agent.yml";
+export const CODE_AGENT_WORKFLOW = "opencode-issue-agent.yml";
 export const CODE_AGENT_FREE_MODEL = "opencode/deepseek-v4.1-flash-free";
 
 export const CODE_AGENT_WAIT_RUN_MS = 5 * 60 * 1000;
@@ -110,7 +110,7 @@ export function findIssueForRequest(issues: GitHubIssue[], requestId: string): G
 
 /**
  * User-supplied text must not be able to spoof workflow markers. In particular,
- * `<!-- tms-ai-task -->` would also trigger the manual OpenHands/Arena job.
+ * obsolete legacy markers are neutralized and never activate a coding route.
  */
 function neutralizeWorkflowMarkers(text: string): string {
   // GitHub Actions `contains()` is case-insensitive, so match markers case-insensitively.
@@ -185,15 +185,6 @@ export function findRunForIssue(runs: GitHubRun[], issue: Pick<GitHubIssue, "num
     })
     .sort(olderRunFirst);
   return matching[0] ?? null;
-}
-
-/** Legacy OpenHands dispatch used workflow_dispatch and encoded the request ID in display_title. */
-export function findLegacyRunForRequest(runs: GitHubRun[], requestId: string): GitHubRun | null {
-  return runs
-    .filter((run) => run.event === "workflow_dispatch"
-      && typeof run.display_title === "string"
-      && run.display_title.includes(requestId))
-    .sort(newerRunFirst)[0] ?? null;
 }
 
 export function isActiveRunStatus(status: unknown): boolean {

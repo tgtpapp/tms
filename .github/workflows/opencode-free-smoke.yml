@@ -33,8 +33,8 @@ jobs:
             echo "::error::Thiếu GitHub Actions Secret OPENCODE_API_KEY. Không gọi provider trả phí và không chạy fallback."
             exit 1
           fi
-          if [[ ! "$MODEL" =~ ^opencode(-go)?/[A-Za-z0-9._:-]+$ ]]; then
-            echo "::error::Chỉ cho phép model thuộc provider opencode/ hoặc opencode-go/ để tránh gọi nhầm model tính phí."
+          if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
+            echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
             exit 1
           fi
           echo "Credential đã được cung cấp; chỉ dùng model DeepSeek V4.1 Flash Free trong allowlist."

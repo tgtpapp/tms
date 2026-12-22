@@ -19,6 +19,16 @@ Không xóa workflow OpenHands hiện tại cho đến khi Arena Native hoàn t�
 - Đây là gateway gọi model; không phải phiên Arena Agent Mode có GitHub Connector.
 - Script `.github/scripts/arena_openhands_agent.py` hiện tại dùng OpenHands SDK và Arena API. Vì vậy, gọi Arena API từ script không đồng nghĩa đã dùng Arena Native Agent.
 
+### Công cụ coding được Arena API hỗ trợ
+Theo tài liệu Arena API cập nhật ngày 16/12/2026, Arena công bố hỗ trợ chính thức Claude Code, Codex và OpenCode thông qua cấu hình API tương thích; tài liệu cung cấp lệnh cài đặt `curl -fsSL https://platform.arena.ai/setup.sh | bash`.
+
+- Đây là các coding tool chạy bằng Arena API, **không phải Arena Agent Mode** và không cung cấp tự động GitHub Connector/Diff panel của Agent Mode.
+- Có thể đánh giá OpenCode như một runner thay thế OpenHands trong tương lai, nhưng phải kiểm chứng khả năng đọc hướng dẫn, giới hạn quyền repo, thực thi test, thu thập diff và fallback.
+- Không coi đây là giải pháp miễn phí mặc định: Arena API có thể yêu cầu hạn mức/credits; các lỗi 402/429 trước đây của TMS vẫn phải được tính đến.
+- Chưa thay đổi workflow hiện tại hoặc ưu tiên provider khi chưa có bài kiểm thử end-to-end và phương án rollback.
+
+Tài liệu: https://help.arena.ai/articles/8105824691-arena-api-api-compatibility-and-integrations
+
 ### Arena Agent Mode
 Theo tài liệu công khai của Arena, Agent Mode có GitHub Connector, sandbox repository, Diff panel, Checks và Git workflow (commit/push/PR). Connector được bật trong phiên Agent Mode theo quyền OAuth mà người dùng đã cấp.
 

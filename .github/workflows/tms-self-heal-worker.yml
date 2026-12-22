@@ -176,6 +176,7 @@ jobs:
           [[ "$minutes" =~ ^([5-9]|[12][0-9]|3[0-5])$ ]] || { echo "::error::Thời gian phải từ 5 đến 35 phút."; exit 1; }
           started="$(date +%s)"
           deadline=$((started + minutes * 60))
+          echo "SELF_HEAL_DEADLINE=$deadline" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/self-heal-task.md" <<'PROMPT'
           Bạn là TMS autonomous branch maintenance agent.
           Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và docs/engineering/EVOLUTION-MEMORY.md nếu tồn tại.

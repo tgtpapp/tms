@@ -89,13 +89,13 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
       now(), now()
     );
 
-    -- Supabase Auth requires the email identity row as well as auth.users for password sign-in.
+    -- Supabase Auth requires the email identity row; provider_id is the Auth user UUID (sub), not the email address.
     insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
     values (
       ${sqlLiteral(userId)}::uuid,
       ${sqlLiteral(userId)}::uuid,
       jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}),
-      'email', ${sqlLiteral(email)}, now(), now(), now()
+      'email', ${sqlLiteral(userId)}, now(), now(), now()
     );
 
     insert into public.app_users (id, tenant_id, phone, full_name)

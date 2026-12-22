@@ -203,8 +203,7 @@ jobs:
           if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
             npm ci --no-audit --no-fund
-            npm run typecheck
-            npm run test:unit --if-present
+            npm run check
             cd ..
           fi
           git diff --cached --check

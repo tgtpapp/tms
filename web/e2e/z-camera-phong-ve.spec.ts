@@ -84,12 +84,12 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
       email_change_token_current, reauthentication_token,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
     ) values (
-      '00000000-0000-0000-0000-000000000000'::uuid, \${sqlLiteral(userId)}::uuid,
-      'authenticated', 'authenticated', \${sqlLiteral(email)},
-      extensions.crypt(\${sqlLiteral(password)}, extensions.gen_salt('bf')), now(),
+      '00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(userId)}::uuid,
+      'authenticated', 'authenticated', ${sqlLiteral(email)},
+      extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf')), now(),
       '', '', '', '', '', '',
       '{"provider":"email","providers":["email"]}'::jsonb,
-      \${sqlLiteral(JSON.stringify({ full_name: \`Camera E2E \${suffix}\` }))}::jsonb,
+      ${sqlLiteral(JSON.stringify({ full_name: 'Camera E2E ' + suffix }))}::jsonb,
       now(), now()
     );
 

@@ -40,6 +40,15 @@ Tài liệu công khai được kiểm tra:
 
 **Giới hạn đã xác minh:** tài liệu API công khai hiện mô tả các endpoint gọi model (OpenAI/Anthropic-compatible); chưa tìm thấy API/SDK/webhook công khai để TMS tạo phiên Arena Agent Mode, gắn GitHub Connector của người dùng, gửi task, theo dõi phiên và lấy diff. Không tự suy đoán endpoint hoặc điều khiển giao diện bằng automation không được hỗ trợ.
 
+## 2A. Bằng chứng chạy Arena Agent Mode qua giao diện (22/12/2026)
+
+Đã quan sát được một phiên làm việc có dấu hiệu rõ ràng của Arena Coding Agent ghi kết quả trực tiếp lên GitHub:
+- PR [#455](https://github.com/tgtpapp/tms/pull/455), branch `arena/60e34a58-tms`.
+- Commit trên branch có co-author `arena-ai-coding-agent[bot]`.
+- PR ở trạng thái Draft khi kiểm tra; CI run [#50972894991](https://github.com/tgtpapp/tms/actions/runs/50972894991) còn đang chạy, chưa có kết luận PASS tại thời điểm ghi nhận.
+
+**Ý nghĩa:** đây là bằng chứng thực tế phù hợp với luồng Arena Agent Mode qua giao diện + GitHub Connector có thể làm việc trên repo và đẩy branch/PR. Nó không chứng minh TMS có thể khởi chạy hoặc điều khiển phiên đó bằng API; cũng chưa phải nghiệm thu chất lượng của thay đổi trong PR #455. Không tự động merge PR này chỉ vì nó được tạo bởi Arena.
+
 ## 3. Quy tắc triển khai
 
 - Giữ nguyên hàng đợi Super Admin, kiểm tra quyền Super Admin, chống gửi trùng request ID và lịch sử trạng thái.

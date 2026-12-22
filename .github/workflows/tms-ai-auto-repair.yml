@@ -4,6 +4,8 @@ on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
+  check_run:
+    types: [completed]
 
 permissions:
   actions: read
@@ -13,16 +15,24 @@ permissions:
   id-token: write
 
 concurrency:
-  group: tms-ai-auto-repair-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_branch }}
+  group: tms-ai-auto-repair-${{ github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || github.event.workflow_run.head_branch || github.event.check_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   repair-failed-pr:
     if: >-
-      contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) &&
-      github.event.workflow_run.event == 'pull_request' &&
-      startsWith(github.event.workflow_run.head_branch, 'opencode/task-') &&
-      github.event.workflow_run.pull_requests[0].number != ''
+      (
+        contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) &&
+        github.event.workflow_run.event == 'pull_request' &&
+        startsWith(github.event.workflow_run.head_branch, 'opencode/task-') &&
+        github.event.workflow_run.pull_requests[0].number != ''
+      ) ||
+      (
+        github.event_name == 'check_run' &&
+        github.event.check_run.conclusion == 'failure' &&
+        startsWith(github.event.check_run.name, 'Cloudflare Pages:') &&
+        github.event.check_run.pull_requests[0].number != ''
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -30,10 +40,11 @@ jobs:
         id: target
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || github.event.check_run.pull_requests[0].head.ref }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id || github.event.check_run.id }}
+          EVENT_KIND: ${{ github.event_name }}
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
@@ -113,6 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+        if: github.event_name == 'workflow_run'
         run: |
           set -euo pipefail
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failure-raw.log" || true
@@ -131,8 +143,32 @@ jobs:
           PY
           test -s "$RUNNER_TEMP/ci-failure.log" || echo "GitHub did not return job logs; inspect failed checks and PR diff." > "$RUNNER_TEMP/ci-failure.log"
 
+      - name: Capture failed Cloudflare Preview check
+        if: steps.target.outputs.repair == 'true' && github.event_name == 'check_run'
+        env:
+          CHECK_NAME: ${{ github.event.check_run.name }}
+          CHECK_URL: ${{ github.event.check_run.html_url }}
+          CHECK_SUMMARY: ${{ github.event.check_run.output.summary }}
+          CHECK_TEXT: ${{ github.event.check_run.output.text }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/ci-failure.log" "$RUNNER_TEMP/ci-artifact-index.txt" <<'PY'
+          import os, pathlib, re, sys
+          def clean(value):
+              value = re.sub(r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+', r'\\1[REDACTED]', value)
+              value = re.sub(r'(?i)([?&](?:access_token|refresh_token|token|api_key|apikey|password|secret)=)[^&#\\s]+', r'\\1[REDACTED]', value)
+              value = re.sub(r'\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b', '[REDACTED_JWT]', value)
+              return value[:30000]
+          pathlib.Path(sys.argv[1]).write_text(
+              "Failed external check: " + os.getenv("CHECK_NAME","") + "\\nURL: " +
+              os.getenv("CHECK_URL","") + "\\n\\n" +
+              clean(os.getenv("CHECK_SUMMARY","")) + "\\n" +
+              clean(os.getenv("CHECK_TEXT","")), encoding="utf-8")
+          pathlib.Path(sys.argv[2]).write_text("Cloudflare Pages check; no GitHub Actions artifact attached.", encoding="utf-8")
+          PY
+
       - name: Download screenshots and Playwright traces from failed CI
-        if: steps.target.outputs.repair == 'true'
+        if: steps.target.outputs.repair == 'true' && github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}

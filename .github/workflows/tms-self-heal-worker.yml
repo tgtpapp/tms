@@ -303,23 +303,23 @@ jobs:
 
       - name: Theo dõi CI và đọc log để tự sửa tiếp
         env:
-          GH_TOKEN: \${{ github.token }}
-          REPAIR_BRANCH: \${{ env.REPAIR_BRANCH }}
-          MAX_ROUNDS: \${{ inputs.max_rounds }}
-          SELF_HEAL_DEADLINE: \${{ env.SELF_HEAL_DEADLINE }}
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_BRANCH: ${{ env.REPAIR_BRANCH }}
+          MAX_ROUNDS: ${{ inputs.max_rounds }}
+          SELF_HEAL_DEADLINE: ${{ env.SELF_HEAL_DEADLINE }}
         shell: bash
         run: |
           set -euo pipefail
-          rounds="\${MAX_ROUNDS:-3}"
-          used="\${SELF_HEAL_ROUNDS:-0}"
-          deadline="\${SELF_HEAL_DEADLINE:-0}"
+          rounds="${MAX_ROUNDS:-3}"
+          used="${SELF_HEAL_ROUNDS:-0}"
+          deadline="${SELF_HEAL_DEADLINE:-0}"
           [[ "$deadline" =~ ^[0-9]+$ ]]
           while (( $(date +%s) < deadline )); do
             encoded_branch="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["REPAIR_BRANCH"],safe=""))')"
             sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded_branch" --jq '.commit.sha')"
             run_json=""
             for poll in {1..40}; do
-              run_json="$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$REPAIR_BRANCH" --limit 30 --json databaseId,workflowName,headSha,event,status,conclusion --jq "[.[] | select(.workflowName == \\"CI\\" and .headSha == \\"$sha\\" and .event == \\"pull_request\\")] | first // empty")"
+              run_json="$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$REPAIR_BRANCH" --limit 30 --json databaseId,workflowName,headSha,event,status,conclusion --jq "[.[] | select(.workflowName == \"CI\" and .headSha == \"$sha\" and .event == \"pull_request\")] | first // empty")"
               if [[ -n "$run_json" ]] && [[ "$(jq -r '.status' <<< "$run_json")" == "completed" ]]; then break; fi
               if (( $(date +%s) >= deadline )); then break; fi
               sleep 15
@@ -347,8 +347,8 @@ jobs:
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
           rules=[
-            (r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+',r'\\1[REDACTED]'),
-            (r'(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s,;]+',r'\\1[REDACTED]'),
+            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
+            (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
           ]
@@ -373,7 +373,7 @@ jobs:
             while IFS= read -r file; do
               [[ -n "$file" ]] || continue
               deno check "$file"
-            done < <(grep -E '^supabase/functions/[^/]+/index\\.ts$' <<< "$changed" || true)
+            done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
             git add -u
             git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
             while IFS= read -r path; do

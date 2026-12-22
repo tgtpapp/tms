@@ -2596,7 +2596,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
     };
   });
   expect(radio.count).toBe(2);
-  expect(radio.tops[0], 'Hai Radio Card phải nằm cùng hàng trên desktop').toBe(radio.tops[1]);
+  expect(Math.abs(radio.tops[0] - radio.tops[1]), 'Hai Radio Card phải nằm cùng hàng trên desktop (sai lệch tối đa 1px do làm tròn tọa độ)').toBeLessThanOrEqual(1);
   for (const w of radio.widths) expect(w, `Radio Card rộng ${w}px > 320`).toBeLessThanOrEqual(320);
   // State đồng bộ: Premium đang chọn ⇒ aria-pressed [false, true]
   expect(radio.pressed).toEqual(['false', 'true']);

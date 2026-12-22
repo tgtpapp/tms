@@ -136,7 +136,7 @@ Khi có hợp đồng API chính thức, xây `ArenaNativeAdapter` phía server,
 
 - Chỉ chạy khi quản trị viên chủ động chọn **Run workflow**; không tự chạy theo push, issue hoặc request Super Admin.
 - Chỉ có `contents: read`; checkout không lưu credential GitHub.
-- Bắt buộc secret `OPENCODE_API_KEY`; nếu thiếu thì dừng ngay, không chuyển sang Arena/OpenRouter.
+- Xác thực bằng GitHub Actions OIDC; không lưu API key tĩnh trong GitHub Secrets. Nếu token exchange thất bại, workflow dừng ngay và không chuyển sang provider trả phí.
 - Cố định model `opencode/deepseek-v4.1-flash-free`; không nhận model ID tùy ý, tránh gọi nhầm provider/model tính phí. Tài liệu Console hiện ghi model này miễn phí trong thời gian giới hạn và nhà cung cấp áp dụng zero-retention, không dùng dữ liệu huấn luyện.
 - Chạy agent `plan`; ngoài permission rules còn có hard-deny `tool.use` policy cho edit, shell, subagent, thư mục ngoài repo, web và đọc các loại file secret. Nhờ vậy agent không thể tự ghi đè lệnh cấm bằng quyền riêng của agent.
 - Không tạo commit/branch/PR, không chạy test có ghi dữ liệu, migration hay deploy.

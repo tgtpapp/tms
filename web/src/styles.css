@@ -5337,3 +5337,34 @@ table td.actions { display: table-cell; vertical-align: middle; }
     overflow-y: auto;
   }
 }
+
+/* ===== Chuẩn hóa nút bấm toàn ứng dụng (Desktop / Tablet / Mobile) =====
+   Một bộ duy nhất: .btn (thường) · .btn.primary (chính, tối đa 1 mỗi khu vực) · .btn.secondary/.btn.small (phụ)
+   · .btn.link (nhẹ) · .btn.danger-text/.btn.danger (nguy hiểm — luôn cuối cụm). Bo góc 8px thống nhất,
+   nút không co (flex-shrink: 0), không rớt chữ 2 dòng (white-space: nowrap), inline-flex canh giữa gap 6px.
+   Chiều cao chuẩn: thường 40px · compact trong bảng 32px · mobile mọi nút ≥ 40px (vùng chạm). */
+.btn, .btn.small, .btn.link, .btn.small.link, .btn.link.small { border-radius: 8px; }
+.btn { flex-shrink: 0; min-height: 40px; }
+.btn.link { min-height: 40px; }
+.btn.small { min-height: 32px; }
+/* Khoảng cách giữa các nút cạnh nhau chuẩn 8px (cụm hành động đã dùng .actions/.row-acts gap 8px) */
+.modal-body > .form > .actions, .form > .actions { flex-direction: row-reverse; justify-content: flex-start; }
+/* row-reverse: DOM đặt nút chính (Lưu/Xác nhận) trước, Hủy/Thôi/Đóng sau → hiển thị Hủy bên TRÁI, nút chính cùng PHÁI */
+.modal-body > .form > .actions { justify-content: flex-start; }
+/* Tablet (768–1023px): giữ hàng ngang, wrap có kiểm soát khi bảng hẹp */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .item-head > .actions, .row-acts, .rep-row-actions { flex-wrap: wrap; gap: 8px; }
+  .rep-table .c-act .btn { padding-inline: 8px; }
+}
+/* Mobile (<768px): vùng chạm ≥ 40px; nút hành động của header/thẻ xuống dưới tiêu đề và chia đều bề ngang */
+@media (max-width: 767px) {
+  .btn, .btn.small, .btn.link, .btn.small.link, .btn.link.small { min-height: 40px; }
+  .item-head { align-items: stretch; }
+  .item-head > .actions { width: 100%; justify-content: flex-start; }
+  .item-head > .actions .btn { flex: 1 1 auto; }
+  .item-head > .actions .btn.primary { flex: 2 1 auto; }
+  /* Hành động trong thẻ/bảng trên mobile: hàng ngang đều nhau ở đáy thẻ, gap 8px, đủ 40px cao */
+  .rep-table .c-act { justify-content: stretch; }
+  .rep-table .c-act .btn { flex: 1 1 auto; min-height: 40px; justify-content: center; }
+  .row-acts .btn { flex: 1 1 auto; justify-content: center; }
+}

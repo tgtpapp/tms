@@ -199,5 +199,17 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                     MODULE.run_rotation(task, model_timeout_seconds=1)
 
 
+    def test_redacts_jwt_and_url_credentials(self):
+        jwt = "eyJ" + "a" * 20 + "." + "b" * 20 + "." + "c" * 20
+        output = MODULE._safe_cli_output(
+            f"https://example.test/path?access_token=secret-value&next=ok "
+            f"Authorization: Bearer abcdefghijklmnop {jwt}"
+        )
+        self.assertNotIn("secret-value", output)
+        self.assertNotIn(jwt, output)
+        self.assertNotIn("Bearer abcdefghijklmnop", output)
+        self.assertIn("[REDACTED_JWT]", output)
+
+
 if __name__ == "__main__":
     unittest.main()

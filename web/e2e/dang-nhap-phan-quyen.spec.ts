@@ -52,12 +52,6 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Nút nổi Hỏi AI (.ai-fab) và thanh tab đáy (.mtab-bar) là lớp fixed: khi nút đích nằm sát
-  // đáy viewport mobile, Playwright không bấm được (hit-target fail vô hạn → treo tới timeout
-  // test, đã chứng minh ở nút "Nhập dữ liệu" của tab Dữ liệu). Cuộn nhẹ lên rồi thử lại —
-  // đúng hành vi người dùng vẫn làm, không thay đổi ứng dụng.
-  await page.addLocatorHandler(page.locator('.ai-fab'), () => page.evaluate(() => window.scrollBy(0, -180)));
-  await page.addLocatorHandler(page.locator('.mtab-bar button.mtab'), () => page.evaluate(() => window.scrollBy(0, -180)));
   // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic là phương án dự phòng.
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
@@ -1523,17 +1517,26 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 1 mới, 0 đã có · 2 giấy tờ/)).toBeVisible();
   await page.getByLabel('Loại xe cho Hyundai 6 chỗ').selectOption({ label: 'Giường nằm 6 chỗ' });
-  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click();
+  // Nút cuối form dài: cuộn vào giữa viewport trước khi bấm — nếu nằm sát đáy viewport mobile
+  // thì bị nút nổi Hỏi AI (.ai-fab) / thanh tab đáy (.mtab-bar) che, Playwright không bấm được
+  // (bằng chứng CI run 966a521: hit-target fail vô hạn tới timeout test).
+  const nutNhapDuLieu = page.getByRole('button', { name: 'Nhập dữ liệu' });
+  await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await nutNhapDuLieu.click();
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 0 mới, 1 đã có/)).toBeVisible();
-  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click();
+  await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await nutNhapDuLieu.click();
   await expect(page.getByText('Đã nhập 0 nhân viên, 0 xe, 0 giấy tờ').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Bán vé', exact: true }).click();
   await page.getByRole('combobox', { name: /^Ngân hàng/ }).selectOption({ label: 'Vietcombank' });
   await page.getByLabel('Số tài khoản').fill('0123456789');
   await page.getByLabel('Tên chủ tài khoản').fill('CONG TY TNHH TUONG GIA THINH PHAT');
-  await page.getByRole('button', { name: 'Lưu tài khoản nhận' }).click();
+  // Card cuối của tab Bán vé: cùng lý do nút "Nhập dữ liệu" — cuộn vào giữa rồi mới bấm.
+  const nutLuuTk = page.getByRole('button', { name: 'Lưu tài khoản nhận' });
+  await nutLuuTk.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await nutLuuTk.click();
   await expect(page.getByText('Đã lưu tài khoản nhận chuyển khoản')).toBeVisible();
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));

@@ -51,6 +51,7 @@ def main() -> int:
         )
 
     iteration = 0
+    last_feedback = ""
     while dt.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")) < deadline:
         current = STATUS.read_text(encoding="utf-8")
         if "ALL_SCOPE_COMPLETE: VERIFIED" in current:
@@ -88,24 +89,38 @@ def main() -> int:
             print("Agent báo hoàn tất; workflow sẽ giữ lại bằng chứng và PR để review.")
             return 0
 
-        diff = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT,
-                              capture_output=True, text=True, check=True).stdout.strip()
-        if not diff:
+        diff_lines = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=ROOT,
+                                    capture_output=True, text=True, check=True).stdout.splitlines()
+        diff_lines = [line for line in diff_lines if line[3:] != "opencode.json"]
+        if not diff_lines:
             print("Không có thay đổi mới; dừng thay vì tiêu tốn vòng lặp vô ích.", file=sys.stderr)
             return 3
 
         # Commit a checkpoint before starting the next bounded model iteration.
         protected_prefixes = (".github/workflows/",)
         protected_names = {"CLAUDE.md", "AGENTS.md", "opencode.json"}
-        changed = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT,
-                                 capture_output=True, text=True, check=True).stdout.splitlines()
-        paths = [line[3:] for line in changed if len(line) > 3]
+        paths = [line[3:] for line in diff_lines if len(line) > 3]
         for path in paths:
             if path in protected_names or path.startswith(protected_prefixes) or path.endswith((".env", ".pem", ".key")) or ".env." in path:
                 print(f"Agent touched protected path: {path}", file=sys.stderr)
                 return 4
-        subprocess.run(["git", "diff", "--check"], cwd=ROOT, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=ROOT, check=True)
+        check = subprocess.run(["git", "diff", "--check"], cwd=ROOT,
+                               capture_output=True, text=True, check=False)
+        if check.returncode != 0:
+            last_feedback = "git diff --check thất bại:\\n" + check.stdout + check.stderr
+            continue
+        if any(path.startswith("web/") for path in paths):
+            checks = []
+            for command in (["npm", "run", "check"], ["npm", "run", "test:unit", "--if-present"]):
+                result = subprocess.run(command, cwd=ROOT / "web", capture_output=True,
+                                        text=True, check=False)
+                checks.append("$ " + " ".join(command) + "\\n" + result.stdout[-8000:] + result.stderr[-8000:])
+                if result.returncode != 0:
+                    last_feedback = "Kiểm thử ứng dụng thất bại; hãy sửa nguyên nhân, không hạ chuẩn test:\\n" + "\\n".join(checks)
+                    break
+            if last_feedback:
+                continue
+        subprocess.run(["git", "add", "-A", "--", ".", ":!opencode.json"], cwd=ROOT, check=True)
         subprocess.run(["git", "diff", "--cached", "--check"], cwd=ROOT, check=True)
         subprocess.run(["git", "-c", "user.name=github-actions[bot]",
                         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",

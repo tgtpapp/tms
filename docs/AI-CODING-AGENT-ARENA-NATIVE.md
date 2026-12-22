@@ -128,3 +128,20 @@ Khi có hợp đồng API chính thức, xây `ArenaNativeAdapter` phía server,
 - Chưa có Arena Native adapter runtime. Không hiển thị trạng thái “đã kết nối” hoặc “đang chạy” nếu chưa có phiên Arena thực tế.
 
 **Quyết định:** giữ nguyên cơ chế đang chạy; kiểm chứng Arena Agent Mode trước. Không thay thế OpenHands bằng một endpoint phỏng đoán.
+
+
+### Kiểm thử OpenCode cô lập (22/12/2026)
+
+Đã thêm workflow thủ công `.github/workflows/opencode-free-smoke.yml` để kiểm tra quyền truy cập model free mà không ảnh hưởng runner OpenHands hiện tại.
+
+- Chỉ chạy khi quản trị viên chủ động chọn **Run workflow**; không tự chạy theo push, issue hoặc request Super Admin.
+- Chỉ có `contents: read`; checkout không lưu credential GitHub.
+- Bắt buộc secret `OPENCODE_API_KEY`; nếu thiếu thì dừng ngay, không chuyển sang Arena/OpenRouter.
+- Bắt buộc model ID thuộc provider `opencode/` hoặc `opencode-go/`, tránh gọi nhầm provider có tính phí.
+- Chạy agent `plan` với policy chỉ đọc; chặn sửa file, shell, subagent, truy cập thư mục ngoài repo và web.
+- Không tạo commit/branch/PR, không chạy test có ghi dữ liệu, migration hay deploy.
+- Giới hạn phiên 12 phút.
+
+GitHub đã nhận diện workflow ở trạng thái `active`. Chưa có lượt chạy thực tế: chưa thể kết luận secret đã được cấu hình, model free còn quota, hoặc CLI gọi model thành công. Cần một lần dispatch có model ID free hiện hành để xác minh. Đây chỉ là smoke test kết nối/đọc repo, chưa phải nghiệm thu agent tự sửa code. Workflow OpenHands hiện tại vẫn được giữ nguyên.
+
+Cấu hình quyền dựa trên tài liệu OpenCode V2: https://opencode.ai/docs/permissions (V2 dùng `permissions`, `shell`, `subagent`; không dùng nhầm cấu hình V1 `permission`, `bash`, `task`).

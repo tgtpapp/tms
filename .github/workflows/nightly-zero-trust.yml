@@ -28,10 +28,13 @@ jobs:
           persist-credentials: false
 
       - name: Resume nightly security implementation branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git ls-remote --exit-code --heads https://github.com/$GITHUB_REPOSITORY.git ai/zero-trust-nightly >/dev/null 2>&1; then
-            git fetch origin ai/zero-trust-nightly
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if git -c http.extraheader="AUTHORIZATION: basic $auth" ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/ai/zero-trust-nightly >/dev/null 2>&1; then
+            git -c http.extraheader="AUTHORIZATION: basic $auth" fetch "https://github.com/$GITHUB_REPOSITORY.git" ai/zero-trust-nightly
             git checkout -B ai/zero-trust-nightly FETCH_HEAD
           else
             git checkout -b ai/zero-trust-nightly
@@ -73,7 +76,7 @@ jobs:
               { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
               { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
               { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
-              { "action": "shell", "resource": "*", "effect": "allow" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
               { "action": "external_directory", "resource": "*", "effect": "deny" },
               { "action": "webfetch", "resource": "*", "effect": "deny" },
               { "action": "websearch", "resource": "*", "effect": "deny" },
@@ -81,6 +84,10 @@ jobs:
             ]
           }
           JSON
+
+      - name: Install application dependencies for trusted verification
+        working-directory: web
+        run: npm ci --no-audit --no-fund
 
       - name: Run autonomous implementation until 05:00 Vietnam time
         env:

@@ -18,7 +18,7 @@ on:
         type: string
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 concurrency:
@@ -234,4 +234,7 @@ jobs:
           git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] attempt"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
-          echo "Đã đẩy bản tự sửa từ CI run $RUN_ID; CI mới sẽ tự chạy lại trên main."
+          # Push made with GITHUB_TOKEN does not start another push-triggered workflow.
+          # Explicitly dispatch the same full CI pipeline against the repaired main commit.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
+          echo "Đã đẩy bản tự sửa từ CI run $RUN_ID và kích hoạt lại full CI/deploy trên main."

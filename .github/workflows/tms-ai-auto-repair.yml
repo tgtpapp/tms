@@ -23,7 +23,7 @@ jobs:
       startsWith(github.event.workflow_run.head_branch, 'opencode/task-') &&
       github.event.workflow_run.pull_requests[0].number != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 65
     steps:
       - name: Validate PR, branch and bounded retry budget
         id: target
@@ -139,7 +139,6 @@ jobs:
         if: steps.target.outputs.repair == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: opencode/deepseek-v4.1-flash-free
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
@@ -162,7 +161,8 @@ jobs:
             echo "===== SANITIZED CI FAILURE LOG ====="
             cat "$RUNNER_TEMP/ci-failure.log"
           } > "$RUNNER_TEMP/full-repair-task.md"
-          opencode run --standalone --agent build --model "$MODEL" --format json "$(cat "$RUNNER_TEMP/full-repair-task.md")"
+          python .github/scripts/test_opencode_free_model_rotation.py
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 300
 
       - name: Validate, run focused checks and push repair
         if: steps.target.outputs.repair == 'true'

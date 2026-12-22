@@ -53,12 +53,15 @@ class NonRetryableProviderError(RuntimeError):
 
 def _is_non_retryable_provider_error(output: str) -> bool:
     lowered = output.casefold()
+    retryable = ("429", "rate limit", "quota exceeded", "resource exhausted", "too many requests")
+    if any(marker in lowered for marker in retryable):
+        return False
     hard_failures = (
-        "401 unauthorized", "unauthorized", "authentication failed",
+        "401", "403", "unauthorized", "forbidden", "authentication failed",
         "invalid api key", "api key not valid", "missing api key",
-        "403 forbidden", "permission denied", "access denied",
-        "invalid configuration", "configuration error", "invalid base url",
-        "invalid endpoint", "provider credentials",
+        "permission denied", "access denied", "invalid configuration",
+        "configuration error", "invalid base url", "invalid endpoint",
+        "provider credentials",
     )
     return any(marker in lowered for marker in hard_failures)
 

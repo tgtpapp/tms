@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   if (action === "stop") {
     const { data: activeRequests, error: activeError } = await service
-      .from("platform_self_heal_runs").select("id,details").eq("status", "running");
+      .from("platform_self_heal_runs").select("id,details").in("status", ["running", "cancelled"]).order("requested_at", { ascending: false }).limit(100);
     if (activeError) return json(500, { error: "Không đọc được danh sách worker đang chạy." });
     const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
     if (!runsResponse.ok) return json(502, { error: `Không đọc được worker để dừng (HTTP ${runsResponse.status}).` });

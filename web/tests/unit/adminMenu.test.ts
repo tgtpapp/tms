@@ -33,6 +33,14 @@ test('groupMenu: không hiện nhóm rỗng', () => {
   assert.deepEqual(groupMenu([]), []);
 });
 
+test('dash (Tổng quan) được khai báo phân nhóm: không rơi vào "Khác" sinh nhóm thừa trên menu', () => {
+  const g = groupMenu([item('dash'), item('trips'), item('parcels')]);
+  assert.equal(g[0].title, 'Điều hành & bán vé');
+  assert.ok(g[0].items.some((x) => x.key === 'dash'), 'Tổng quan phải nằm nhóm Điều hành & bán vé');
+  // ngoài 'dash' đã khai báo thì vẫn còn đúng 1 nhóm "Khác" cho mục lạ (parcels)
+  assert.deepEqual(g.filter((x) => x.title === 'Khác').map((x) => x.items.map((i) => i.key)), [['parcels']]);
+});
+
 test('groupMenu: mục không thuộc nhóm nào vào "Khác", không mất mục', () => {
   const g = groupMenu([item('trips'), item('mucla')]);
   assert.equal(g[g.length - 1].title, 'Khác');

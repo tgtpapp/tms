@@ -6,7 +6,7 @@ export type MenuGroup = { title: string; items: MenuItemIn[] };
 
 /** Nhóm cố định của Menu Admin, thứ tự mục theo bảng phân nhóm. Mục không nằm trong bảng (labor, timesheet, parcels...) vào "Khác" ở cuối (không mất mục). */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'Điều hành & bán vé', keys: ['trips', 'vitri', 'driver', 'sell', 'charters', 'safety'] },
+  { title: 'Điều hành & bán vé', keys: ['dash', 'trips', 'vitri', 'driver', 'sell', 'charters', 'safety'] },
   { title: 'Xe, nhiên liệu & chi phí', keys: ['fuel', 'km', 'repairs', 'reports', 'vehicles', 'routes'] },
   { title: 'Quản lý & hợp đồng', keys: ['staff', 'labor', 'timesheet', 'branches', 'gioithieu'] },
   { title: 'Văn bản & hồ sơ', keys: ['docs', 'archive', 'scan'] },

@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY"; exit 1; }
-          python .github/scripts/test_opencode_free_model_rotation.py
+          python .github/tests/test_opencode_free_model_rotation.py
 
 
       - name: Cài OpenCode CLI

@@ -62,9 +62,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${TMS_OPENCODE_TOKEN:-}" ]]; then
-    echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN."
-    exit 1
-  fi
+            echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN."
+            exit 1
+          fi
           if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
             echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
             exit 1
@@ -110,7 +110,13 @@ jobs:
               { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
-            ]
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
           }
           JSON
 

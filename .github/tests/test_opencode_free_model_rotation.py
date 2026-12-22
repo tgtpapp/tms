@@ -89,7 +89,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
 
             # Model 1 leaves a partial patch. Model 2 exits 0 but changes nothing.
             # Only model 3 changes the workspace and may be reported as winner.
-            fingerprints = ["base", "base", "partial", "partial", "partial", "completed"]
+            fingerprints = ["base", "partial", "partial", "partial", "completed"]
             with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=fingerprints

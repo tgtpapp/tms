@@ -104,7 +104,13 @@ jobs:
               { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
-            ]
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
           }
           JSON
 

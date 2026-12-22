@@ -1785,6 +1785,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
   await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
   await pickerB.getByRole('button', { name: 'Đóng' }).click();
+  // AI Command Center chỉ có trong trải nghiệm Premium; bật rõ ràng cho tenant B trong fixture E2E.
+  await page.evaluate(() => {
+    localStorage.setItem('tms.experience-mode', 'premium');
+    document.documentElement.dataset.experience = 'premium';
+    window.dispatchEvent(new Event('tms-experience'));
+  });
   // 8c. AI Studio đã chuyển vào Trung tâm AI; mở đúng phân hệ mới để kiểm tra cách ly tenant.
   // Nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống, không thấy ảnh của nhà xe A.
   await mo(page, 'AI Command Center');

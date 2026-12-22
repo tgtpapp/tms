@@ -130,6 +130,9 @@ def main() -> int:
                         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
                         "commit", "-m", f"security: nightly zero-trust implementation checkpoint {iteration}"],
                        cwd=ROOT, check=True)
+    if last_feedback:
+        print("Đã hết khung giờ nhưng còn kiểm thử chưa đạt; không xuất bản checkpoint chưa xác minh.", file=sys.stderr)
+        return 5
     print("Đã hết khung giờ 00:00–05:00; checkpoint được giữ để tiếp tục đêm sau.")
     return 0
 

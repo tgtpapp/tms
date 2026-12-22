@@ -69,6 +69,30 @@ Deno.serve(async (req) => {
       .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
     const run = matching[0];
     if (!run) return json(200, { found: false, request_id: requestId });
+    const branch = `ai/openhands-repair-${requestId}`;
+    const prsResponse = await fetch(
+      `https://api.github.com/repos/${REPO}/pulls?state=all&head=${encodeURIComponent("tgtpapp:" + branch)}&per_page=10`,
+      { headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "TMS-Super-Admin-Code-Agent",
+      } },
+    );
+    let pullRequest: Record<string, unknown> | null = null;
+    if (prsResponse.ok) {
+      const prs = await prsResponse.json() as Array<Record<string, unknown>>;
+      const pr = prs.find((item) => (item.head as { ref?: string } | undefined)?.ref === branch);
+      if (pr) {
+        pullRequest = {
+          number: pr.number,
+          title: pr.title,
+          html_url: pr.html_url,
+          state: pr.state,
+          draft: pr.draft,
+        };
+      }
+    }
     return json(200, {
       found: true,
       request_id: requestId,
@@ -80,6 +104,7 @@ Deno.serve(async (req) => {
         created_at: run.created_at,
         updated_at: run.updated_at,
       },
+      pull_request: pullRequest,
     });
   }
 

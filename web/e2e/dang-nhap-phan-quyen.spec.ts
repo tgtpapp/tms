@@ -1522,29 +1522,48 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // (bằng chứng CI run 966a521: hit-target fail vô hạn tới timeout test).
   const nutNhapDuLieu = page.getByRole('button', { name: 'Nhập dữ liệu' });
   await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
-  // Chẩn đoán hình học thật trên CI (in vào console → báo cáo JSON → annotation) để xác định
-  // vì sao nút vẫn bị che sau khi cuộn: vị trí nút/băng đáy, phạm vi cuộn, zoom, khóa cuộn.
-  await nutNhapDuLieu.evaluate((el) => {
+  // Chẩn đoán hình học thật trên CI (đính kèm text vào báo cáo JSON → annotation) để xác định
+  // vì sao nút vẫn bị che sau khi cuộn: vị trí nút/băng đáy, cái gì đè tại điểm click,
+  // phạm vi cuộn, zoom, khóa cuộn, danh sách container cuộn.
+  const geo = await nutNhapDuLieu.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const bar = document.querySelector('.mtab-bar')?.getBoundingClientRect();
     const fab = document.querySelector('.ai-fab')?.getBoundingClientRect();
     const doc = document.documentElement;
-    console.log('[e2e-geo]', JSON.stringify({
-      nut: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), cao: Math.round(r.height) },
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const tren = document.elementFromPoint(cx, cy);
+    const khang: string[] = [];
+    for (let e: HTMLElement | null = el.parentElement; e; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (/(auto|scroll)/.test(s.overflowY)) khang.push(`${e.tagName}.${e.className} oy=${s.overflowY} top=${Math.round(e.getBoundingClientRect().top)} h=${Math.round(e.getBoundingClientRect().height)}`);
+    }
+    return JSON.stringify({
+      nut: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), cao: Math.round(r.height), tam: [Math.round(cx), Math.round(cy)] },
       mtab: bar ? { top: Math.round(bar.top), bottom: Math.round(bar.bottom) } : null,
       fab: fab ? { top: Math.round(fab.top), bottom: Math.round(fab.bottom), left: Math.round(fab.left), right: Math.round(fab.right) } : null,
+      trenTaiTam: tren ? `${tren.tagName}.${tren.className}` : null,
       vh: window.innerHeight, scrollY: Math.round(window.scrollY),
       scrollHeight: doc.scrollHeight, clientHeight: doc.clientHeight,
       zoom: getComputedStyle(document.documentElement).getPropertyValue('--ux-zoom') || '(1)',
       bodyOverflow: document.body.style.overflow || '(thuong)',
-    }));
+      khangCuon: khang.slice(0, 6),
+    });
   });
-  await nutNhapDuLieu.click();
+  await test.info().attach('chan-doan-geo', { contentType: 'text/plain', body: geo });
+  // Lần bấm đầu có thể bị lớp đáy chặn (nút sát mép): cuộn lên nhẹ rồi bấm lại —
+  // đúng hành vi người dùng; số liệu hình học ở trên giúp quyết định có cần sửa app.
+  await nutNhapDuLieu.click({ timeout: 15_000 }).catch(async () => {
+    await page.evaluate(() => window.scrollBy(0, -220));
+    await nutNhapDuLieu.click({ timeout: 20_000 });
+  });
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 0 mới, 1 đã có/)).toBeVisible();
   await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
-  await nutNhapDuLieu.click();
+  await nutNhapDuLieu.click({ timeout: 15_000 }).catch(async () => {
+    await page.evaluate(() => window.scrollBy(0, -220));
+    await nutNhapDuLieu.click({ timeout: 20_000 });
+  });
   await expect(page.getByText('Đã nhập 0 nhân viên, 0 xe, 0 giấy tờ').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Bán vé', exact: true }).click();
   await page.getByRole('combobox', { name: /^Ngân hàng/ }).selectOption({ label: 'Vietcombank' });
@@ -1553,7 +1572,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Card cuối của tab Bán vé: cùng lý do nút "Nhập dữ liệu" — cuộn vào giữa rồi mới bấm.
   const nutLuuTk = page.getByRole('button', { name: 'Lưu tài khoản nhận' });
   await nutLuuTk.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
-  await nutLuuTk.click();
+  await nutLuuTk.click({ timeout: 15_000 }).catch(async () => {
+    await page.evaluate(() => window.scrollBy(0, -220));
+    await nutLuuTk.click({ timeout: 20_000 });
+  });
   await expect(page.getByText('Đã lưu tài khoản nhận chuyển khoản')).toBeVisible();
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));

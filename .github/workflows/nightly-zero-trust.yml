@@ -1,0 +1,132 @@
+name: TMS Nightly Zero Trust Implementation
+
+on:
+  schedule:
+    # 00:00 Asia/Ho_Chi_Minh (UTC+7); GitHub Actions cron is UTC.
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: tms-nightly-zero-trust
+  cancel-in-progress: false
+
+jobs:
+  implement-zero-trust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Checkout persistent implementation branch or main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resume nightly security implementation branch
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/$GITHUB_REPOSITORY.git ai/zero-trust-nightly >/dev/null 2>&1; then
+            git fetch origin ai/zero-trust-nightly
+            git checkout -B ai/zero-trust-nightly FETCH_HEAD
+          else
+            git checkout -b ai/zero-trust-nightly
+          fi
+
+      - name: Set up Python and Node
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli
+
+      - name: Configure isolated coding-agent permissions
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Missing OPENCODE_API_KEY"; exit 1; }
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "read", "resource": "*.env", "effect": "deny" },
+              { "action": "read", "resource": "*.env.*", "effect": "deny" },
+              { "action": "read", "resource": "*.pem", "effect": "deny" },
+              { "action": "read", "resource": "*.key", "effect": "deny" },
+              { "action": "read", "resource": "**/secrets/**", "effect": "deny" },
+              { "action": "glob", "resource": "*", "effect": "allow" },
+              { "action": "grep", "resource": "*", "effect": "allow" },
+              { "action": "list", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
+              { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
+              { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+              { "action": "shell", "resource": "*", "effect": "allow" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ]
+          }
+          JSON
+
+      - name: Run autonomous implementation until 05:00 Vietnam time
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          TZ: Asia/Ho_Chi_Minh
+        run: |
+          set -euo pipefail
+          python .github/tests/test_opencode_free_model_rotation.py
+          python .github/scripts/nightly_zero_trust_loop.py
+
+      - name: Remove agent configuration and validate patch
+        if: always()
+        run: |
+          rm -f opencode.json
+          git diff --check
+
+      - name: Push checkpoint branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain)" ]] && [[ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]]; then
+            echo "Không có thay đổi để đẩy."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: checkpoint nightly zero-trust implementation"
+          fi
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin HEAD:refs/heads/ai/zero-trust-nightly
+
+      - name: Create or update implementation PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head ai/zero-trust-nightly --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            echo "Đã có PR #$existing; commit checkpoint đã được cập nhật."
+          elif git ls-remote --exit-code --heads origin ai/zero-trust-nightly >/dev/null 2>&1; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head ai/zero-trust-nightly --draft \
+              --title "TMS Zero Trust: triển khai bảo mật tự động" \
+              --body "AI triển khai backlog Mục 25 theo từng lát nhỏ, có kiểm thử và bằng chứng. Không tự merge hoặc deploy Production."
+          fi

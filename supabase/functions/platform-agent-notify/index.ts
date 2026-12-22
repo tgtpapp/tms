@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
+import { requestIdFromIssueBody, runIssueNumber } from "../_shared/platform_code_agent.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -42,10 +43,12 @@ Deno.serve(async (req) => {
       if (!Number.isSafeInteger(runId) || runId <= 0 || !githubToken.startsWith("ghs_")) {
         return json(401, { error: "Thiếu GitHub Actions token hợp lệ." });
       }
+      const githubHeaders = { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "TMS-Platform-Agent-Alerts" };
       // Xác minh run trực tiếp với GitHub; token ngắn hạn do workflow cấp, không cần lưu shared secret.
       const gh = await fetch(`https://api.github.com/repos/tgtpapp/tms/actions/runs/${runId}`, {
-        headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "TMS-Platform-Agent-Alerts" },
+        headers: githubHeaders,
+        signal: AbortSignal.timeout(15_000),
       });
       if (!gh.ok) return json(403, { error: "GitHub không xác minh được workflow run." });
       const run = await gh.json() as Record<string, unknown>;
@@ -53,21 +56,46 @@ Deno.serve(async (req) => {
           (run.repository as { full_name?: string } | undefined)?.full_name !== "tgtpapp/tms") {
         return json(403, { error: "Workflow run không thuộc TMS AI Coding Agent." });
       }
+      const runStatus = typeof run.status === "string" ? run.status : "";
       const conclusion = typeof run.conclusion === "string" ? run.conclusion : "unknown";
       const titleText = typeof run.display_title === "string" ? run.display_title : "Nhiệm vụ AI Coding Agent";
       const match = titleText.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
-      const requestId = match?.[0] ?? null;
-      const failed = conclusion !== "success";
-      const title = failed ? "AI Coding Agent đã dừng do lỗi" : "AI Coding Agent đã hoàn thành";
-      let reason = conclusion === "failure" ? "Workflow thất bại" :
+      let requestId: string | null = match?.[0] ?? null;
+      if (!requestId) {
+        // Với run do Issue kích hoạt, run-name chỉ chứa số Issue; đọc marker request trong Issue body nếu token cho phép.
+        const issueNumber = runIssueNumber({
+          event: typeof run.event === "string" ? run.event : undefined,
+          display_title: titleText,
+        });
+        if (issueNumber) {
+          try {
+            const issueResponse = await fetch(`https://api.github.com/repos/tgtpapp/tms/issues/${issueNumber}`, {
+              headers: githubHeaders,
+              signal: AbortSignal.timeout(15_000),
+            });
+            if (issueResponse.ok) {
+              const issue = await issueResponse.json() as { body?: unknown };
+              requestId = requestIdFromIssueBody(issue.body);
+            }
+          } catch { /* cảnh báo vẫn gửi được dù không đọc được Issue để gắn request_id */ }
+        }
+      }
+      const approvalRequired = conclusion === "action_required" || runStatus === "action_required";
+      const alertConclusion = approvalRequired ? "action_required" : conclusion;
+      const failed = conclusion !== "success" && !approvalRequired;
+      const title = approvalRequired ? "AI Coding Agent đang chờ Owner phê duyệt"
+        : failed ? "AI Coding Agent đã dừng do lỗi" : "AI Coding Agent đã hoàn thành";
+      let reason = approvalRequired
+        ? "Workflow đang chờ Owner phê duyệt trên GitHub Actions; chưa chạy job nên không phải lỗi code/build"
+        : conclusion === "failure" ? "Workflow thất bại" :
         conclusion === "cancelled" ? "Workflow đã bị hủy" :
         conclusion === "timed_out" ? "Workflow hết thời gian" :
         conclusion === "success" ? "Đã hoàn thành các bước chạy" : `Kết quả: ${conclusion}`;
       if (failed) {
         try {
           const jobsResponse = await fetch(`https://api.github.com/repos/tgtpapp/tms/actions/runs/${runId}/jobs?per_page=100`, {
-            headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "TMS-Platform-Agent-Alerts" },
+            headers: githubHeaders,
+            signal: AbortSignal.timeout(15_000),
           });
           if (jobsResponse.ok) {
             const jobsData = await jobsResponse.json() as { jobs?: Array<{ name?: string; conclusion?: string; steps?: Array<{ name?: string; conclusion?: string }> }> };
@@ -81,7 +109,7 @@ Deno.serve(async (req) => {
       const url = typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/") ? run.html_url : "https://github.com/tgtpapp/tms/actions";
       const { data: inserted, error: insertError } = await db.from("platform_agent_alerts").insert({
         github_run_id: runId, request_id: requestId, title, body: `${reason}. ${titleText.slice(0, 180)}`,
-        conclusion, run_url: url,
+        conclusion: alertConclusion, run_url: url,
       }).select("id").maybeSingle();
       if (insertError) throw insertError;
       if (!inserted) return json(200, { ok: true, duplicate: true });

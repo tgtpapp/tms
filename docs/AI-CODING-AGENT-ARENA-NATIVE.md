@@ -121,13 +121,14 @@ Khi có hợp đồng API chính thức, xây `ArenaNativeAdapter` phía server,
 
 ## 6. Trạng thái hiện tại của TMS
 
-- Super Admin đang gửi yêu cầu đã duyệt tới Supabase Edge Function `platform-code-agent`.
-- Edge Function dispatch GitHub Actions workflow `.github/workflows/openhands-issue-agent.yml`.
-- Workflow chạy OpenHands SDK; OpenHands gọi Arena API theo danh sách model rồi fallback OpenRouter.
-- Vì vậy trạng thái hiện tại phải được gọi đúng là **OpenHands + Arena API**, không phải Arena Native Agent.
+- Super Admin gửi yêu cầu đã duyệt tới Supabase Edge Function `platform-code-agent`.
+- Edge Function tạo GitHub Issue có marker `<!-- tms-opencode-free-task -->` và mã yêu cầu; `.github/workflows/openhands-issue-agent.yml` nhận Issue đó ở job `opencode-free-agent` (chỉ actor Owner `tgtpapp`, model `opencode/deepseek-v4.1-flash-free`).
+- Nhánh OpenHands + Arena API/OpenRouter vẫn tồn tại trong workflow cho mục đích thủ công/rollback, nhưng không được Super Admin dùng để coding tự động.
+- Edge Function kiểm tra token thuộc Owner `tgtpapp` trước khi tạo Issue; trung hòa marker workflow/marker request trong nội dung người dùng và ngữ cảnh để không kích hoạt nhầm job OpenHands/Arena; chống trùng theo mã yêu cầu, khóa workspace theo run đang hoạt động/Issue mới chờ chạy, giới hạn tần suất, timeout GitHub và theo dõi Issue/run/Draft PR cho UI.
+- Trạng thái `action_required` (chờ Owner phê duyệt workflow) được hiển thị/báo riêng, không coi là lỗi code và không tự gửi lại.
 - Chưa có Arena Native adapter runtime. Không hiển thị trạng thái “đã kết nối” hoặc “đang chạy” nếu chưa có phiên Arena thực tế.
 
-**Quyết định:** giữ nguyên cơ chế đang chạy; kiểm chứng Arena Agent Mode trước. Không thay thế OpenHands bằng một endpoint phỏng đoán.
+**Quyết định:** dùng OpenCode free qua GitHub Issue cho luồng Super Admin; không gọi Arena/OpenRouter/Gemini để coding. Cần xác minh end-to-end sau khi deploy Edge Function, cấu hình token Owner và secret `OPENCODE_API_KEY`.
 
 
 ### Kiểm thử OpenCode cô lập (22/12/2026)

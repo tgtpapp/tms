@@ -78,7 +78,7 @@ def workspace_has_changes() -> bool:
         "full-agent-task.md", "changed-files.txt", "pr-body.md",
     }
     paths = [path.decode("utf-8", "surrogateescape")
-             for path in untracked.stdout.split(b"\\0") if path]
+             for path in untracked.stdout.split(b"\0") if path]
     return any(path not in generated for path in paths)
 
 

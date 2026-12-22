@@ -362,8 +362,8 @@ function SuperAdminCodeAgent() {
         <b>Kết nối tác nhân lập trình</b>
         <p className="small">
           Khi duyệt, hệ thống gửi lệnh tới GitHub Actions. OpenHands làm việc trên nhánh riêng,
-          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy. GitHub Actions cần có secret
-          OPENROUTER_API_KEY để chạy mô hình lập trình.
+          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy. GitHub Actions cần ARENA_API_KEY
+          (chính) và OPENROUTER_API_KEY (dự phòng); Supabase cần GITHUB_AGENT_TOKEN để gửi lệnh tới GitHub.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}

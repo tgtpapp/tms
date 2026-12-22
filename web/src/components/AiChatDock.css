@@ -534,3 +534,15 @@ html[data-ui='premium'][data-experience='premium'] body:not(.has-music):not(.has
     padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+
+/* Keep the floating AI launcher out of the lower-right action area on phones.
+   Import/confirm buttons commonly live there; desktop positioning stays unchanged. */
+@media (max-width: 719px) {
+  html body .ai-dock,
+  html[data-ui='premium'][data-experience='premium'] body .ai-dock {
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: auto;
+    align-items: flex-start;
+  }
+}

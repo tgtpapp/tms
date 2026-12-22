@@ -125,7 +125,7 @@ jobs:
             mkdir -p "$target"
             unzip -oq "$trace" -d "$target" || true
           done < <(find "$RUNNER_TEMP/ci-artifacts" -type f -name 'trace.zip' -print0)
-          find "$RUNNER_TEMP/ci-artifacts" -type f -printf '%p\\n' | head -n 250 > "$RUNNER_TEMP/ci-artifact-index.txt" || true
+          find "$RUNNER_TEMP/ci-artifacts" -type f -printf '%p\n' | head -n 250 > "$RUNNER_TEMP/ci-artifact-index.txt" || true
 
       - name: Install OpenCode free CLI
         if: steps.target.outputs.repair == 'true'

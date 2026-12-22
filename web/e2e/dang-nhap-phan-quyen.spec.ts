@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
 async function pickDay(page: Page, iso: string) {
@@ -46,6 +46,18 @@ async function login(page: Page, phone: string, password: string) {
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+}
+
+/** Bấm nút cuối form dài trên mobile. Chẩn đoán run 84f9841: khi trang đã cuộn tới đáy
+ * (scrollY = scrollHeight − viewport), tâm nút vẫn bị nút nổi AI (.ai-fab, fixed góc phải)
+ * đè — không thể cuộn thêm. Người dùng thật bấm phần bên trái còn lộ → thử bấm tâm trước,
+ * fail thì bấm lệch trái giữa chiều cao (x=12 nằm ngoài băng của ai-fab). */
+async function bamNutCuoiForm(nut: Locator) {
+  try {
+    await nut.click({ timeout: 15_000 });
+  } catch {
+    await nut.click({ position: { x: 12, y: 20 }, timeout: 20_000 });
+  }
 }
 
 test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên → nhân viên đăng nhập đúng quyền', async ({ page }) => {
@@ -1550,20 +1562,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     });
   });
   await test.info().attach('chan-doan-geo', { contentType: 'text/plain', body: geo });
-  // Lần bấm đầu có thể bị lớp đáy chặn (nút sát mép): cuộn lên nhẹ rồi bấm lại —
-  // đúng hành vi người dùng; số liệu hình học ở trên giúp quyết định có cần sửa app.
-  await nutNhapDuLieu.click({ timeout: 15_000 }).catch(async () => {
-    await page.evaluate(() => window.scrollBy(0, -220));
-    await nutNhapDuLieu.click({ timeout: 20_000 });
-  });
+  await bamNutCuoiForm(nutNhapDuLieu);
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 0 mới, 1 đã có/)).toBeVisible();
   await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
-  await nutNhapDuLieu.click({ timeout: 15_000 }).catch(async () => {
-    await page.evaluate(() => window.scrollBy(0, -220));
-    await nutNhapDuLieu.click({ timeout: 20_000 });
-  });
+  await bamNutCuoiForm(nutNhapDuLieu);
   await expect(page.getByText('Đã nhập 0 nhân viên, 0 xe, 0 giấy tờ').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Bán vé', exact: true }).click();
   await page.getByRole('combobox', { name: /^Ngân hàng/ }).selectOption({ label: 'Vietcombank' });
@@ -1572,10 +1576,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Card cuối của tab Bán vé: cùng lý do nút "Nhập dữ liệu" — cuộn vào giữa rồi mới bấm.
   const nutLuuTk = page.getByRole('button', { name: 'Lưu tài khoản nhận' });
   await nutLuuTk.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
-  await nutLuuTk.click({ timeout: 15_000 }).catch(async () => {
-    await page.evaluate(() => window.scrollBy(0, -220));
-    await nutLuuTk.click({ timeout: 20_000 });
-  });
+  await bamNutCuoiForm(nutLuuTk);
   await expect(page.getByText('Đã lưu tài khoản nhận chuyển khoản')).toBeVisible();
   await mo(page, 'Bán vé');
   await pickDay(page, ngay(1));

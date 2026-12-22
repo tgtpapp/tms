@@ -1522,6 +1522,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // (bằng chứng CI run 966a521: hit-target fail vô hạn tới timeout test).
   const nutNhapDuLieu = page.getByRole('button', { name: 'Nhập dữ liệu' });
   await nutNhapDuLieu.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  // Chẩn đoán hình học thật trên CI (in vào console → báo cáo JSON → annotation) để xác định
+  // vì sao nút vẫn bị che sau khi cuộn: vị trí nút/băng đáy, phạm vi cuộn, zoom, khóa cuộn.
+  await nutNhapDuLieu.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const bar = document.querySelector('.mtab-bar')?.getBoundingClientRect();
+    const fab = document.querySelector('.ai-fab')?.getBoundingClientRect();
+    const doc = document.documentElement;
+    console.log('[e2e-geo]', JSON.stringify({
+      nut: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), cao: Math.round(r.height) },
+      mtab: bar ? { top: Math.round(bar.top), bottom: Math.round(bar.bottom) } : null,
+      fab: fab ? { top: Math.round(fab.top), bottom: Math.round(fab.bottom), left: Math.round(fab.left), right: Math.round(fab.right) } : null,
+      vh: window.innerHeight, scrollY: Math.round(window.scrollY),
+      scrollHeight: doc.scrollHeight, clientHeight: doc.clientHeight,
+      zoom: getComputedStyle(document.documentElement).getPropertyValue('--ux-zoom') || '(1)',
+      bodyOverflow: document.body.style.overflow || '(thuong)',
+    }));
+  });
   await nutNhapDuLieu.click();
   await expect(page.getByText('Đã nhập 1 nhân viên, 1 xe, 3 giấy tờ').first()).toBeVisible();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);

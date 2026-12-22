@@ -9,6 +9,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  id-token: write
 
 concurrency:
   group: opencode-issue-${{ github.event.issue.number || github.run_id }}
@@ -33,12 +34,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Validate OpenCode free rotation policy
+      - name: Sign in to OpenCode with GitHub Actions OIDC
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AUDIENCE: https://opencode.ai/console
         run: |
           set -euo pipefail
-          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Missing OPENCODE_API_KEY"; exit 1; }
+          oidc="$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)"
+          token="$(curl -sSf https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er .access_token)"
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: Validate OpenCode free rotation policy
+        run: |
+          set -euo pipefail
           python .github/tests/test_opencode_free_model_rotation.py
 
 
@@ -103,8 +112,6 @@ jobs:
           } > task-context.md
 
       - name: Run OpenCode free coding agent
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           set -euo pipefail
           cat > agent-instructions.md <<'PROMPT'

@@ -63,6 +63,7 @@ jobs:
               { "action": "list", "resource": "*", "effect": "allow" },
               { "action": "edit", "resource": "*", "effect": "allow" },
               { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
+              { "action": "edit", "resource": "opencode.json", "effect": "deny" },
               { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
               { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
               { "action": "shell", "resource": "*", "effect": "deny" },
@@ -147,7 +148,7 @@ jobs:
           fi
           for path in "${changed[@]}"; do
             case "$path" in
-              .github/workflows/*|CLAUDE.md|AGENTS.md|package.json|package-lock.json|pnpm-lock.yaml|yarn.lock|bun.lock*|*lock*|*.env|*.env.*|*.pem|*.key|*lock*)
+              .github/workflows/*|CLAUDE.md|AGENTS.md|opencode.json|package.json|package-lock.json|pnpm-lock.yaml|yarn.lock|bun.lock*|*lock*|*.env|*.env.*|*.pem|*.key|*lock*)
                 echo "::error::Agent attempted to modify protected path: $path"
                 exit 1
                 ;;

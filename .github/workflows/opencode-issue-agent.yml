@@ -147,7 +147,7 @@ jobs:
           fi
           for path in "${changed[@]}"; do
             case "$path" in
-              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key|*lock*)
+              .github/workflows/*|CLAUDE.md|AGENTS.md|package.json|package-lock.json|pnpm-lock.yaml|yarn.lock|bun.lock*|*lock*|*.env|*.env.*|*.pem|*.key|*lock*)
                 echo "::error::Agent attempted to modify protected path: $path"
                 exit 1
                 ;;

@@ -5248,6 +5248,105 @@ table td.actions { display: table-cell; vertical-align: middle; }
 }
 @media(max-width:380px) { .super-admin .super-admin-tab { flex-basis:60px; min-width:60px; font-size:.61rem; } .super-admin .super-admin-content { padding-left:9px; padding-right:9px; } }
 
+/* Super Admin: TMS AI Coding Agent trực tiếp (OpenCode free) */
+.coding-agent-page { display: grid; gap: 14px; min-width: 0; }
+.coding-agent-panel { min-width: 0; }
+.coding-agent-callout {
+  margin-bottom: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-2, #f8fafc); overflow-wrap: anywhere;
+}
+.coding-agent-callout p { margin: 6px 0 0; }
+.coding-agent-callout code {
+  padding: 1px 5px; border-radius: 6px; background: var(--surface, #fff);
+  border: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.coding-agent-form { display: grid; gap: 8px; margin-bottom: 12px; }
+.coding-agent-form textarea {
+  width: 100%; min-height: 120px; resize: vertical; padding: 10px 12px;
+  border: 1px solid var(--input-line, var(--line)); background: var(--surface);
+  color: var(--text); font: inherit; line-height: 1.45;
+}
+.coding-agent-form-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.coding-agent-form-foot .btn { min-height: 40px; min-width: 130px; }
+.coding-agent-notice {
+  margin: 8px 0; padding: 8px 10px; border-radius: 10px;
+  background: #dcfce7; color: #166534; overflow-wrap: anywhere;
+}
+html[data-mode='dark'] .super-admin .coding-agent-notice { background: rgba(22, 163, 74, .18); color: #bbf7d0; }
+.coding-agent-list-head { margin-top: 16px; }
+.coding-agent-list-head h3 { margin: 0; font-size: 1rem; }
+.coding-task-list { display: grid; gap: 12px; }
+.coding-task {
+  min-width: 0; padding: 12px; border: 1px solid var(--line);
+  border-left: 3px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.coding-task-queued { border-left-color: #d97706; }
+.coding-task-running { border-left-color: #2563eb; }
+.coding-task-completed { border-left-color: #16a34a; }
+.coding-task-failed, .coding-task-timed_out, .coding-task-cancelled { border-left-color: #dc2626; }
+.coding-task-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.coding-task-status-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.coding-status {
+  padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700;
+  background: #e2e8f0; color: #475569;
+}
+.coding-status.queued { background: #fef3c7; color: #92400e; }
+.coding-status.running { background: #dbeafe; color: #1d4ed8; }
+.coding-status.completed { background: #dcfce7; color: #166534; }
+.coding-status.failed, .coding-status.timed_out { background: #fee2e2; color: #991b1b; }
+.coding-status.cancelled { background: #e2e8f0; color: #475569; }
+.coding-source-tag {
+  padding: 2px 8px; border-radius: 999px; font-size: .72rem;
+  background: var(--primary-soft, #e0e7ff); color: var(--primary-d, #1e3a8a);
+}
+.coding-task-request {
+  margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45;
+}
+.coding-task-times {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px;
+  padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.coding-task-times span {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  font-size: .82rem; overflow-wrap: anywhere;
+}
+.coding-task-times small {
+  font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .02em;
+}
+.coding-task-block {
+  margin-top: 10px; padding: 10px; border-radius: 10px;
+  background: var(--surface-2, #f8fafc); min-width: 0;
+}
+.coding-task-block b { display: block; margin-bottom: 4px; font-size: .8rem; }
+.coding-task-block p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; line-height: 1.45; }
+.coding-task-error { background: #fef2f2; color: #991b1b; }
+html[data-mode='dark'] .super-admin .coding-task-error { background: rgba(220, 38, 38, .16); color: #fecaca; }
+.coding-task-links {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px;
+  font-size: .84rem; overflow-wrap: anywhere;
+}
+.coding-task-links code { overflow-wrap: anywhere; word-break: break-word; }
+.coding-checks {
+  margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: #f8fafc; font-size: .84rem; overflow-wrap: anywhere;
+}
+.coding-checks-failure { border-color: #fca5a5; background: #fef2f2; }
+.coding-checks-success { border-color: #86efac; background: #f0fdf4; }
+.coding-checks-pending { border-color: #fcd34d; background: #fffbeb; }
+html[data-mode='dark'] .super-admin .coding-checks { background: var(--surface-2, #111a2e); }
+.coding-checks ul { margin: 6px 0 0; padding-left: 18px; }
+.coding-checks li { margin: 2px 0; }
+@media (max-width: 640px) {
+  .coding-agent-panel { padding: 12px; }
+  .coding-agent-form-foot { align-items: stretch; }
+  .coding-agent-form-foot .btn, .coding-task-head > .btn { width: 100%; }
+  .coding-task-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Bố cục desktop cho modal xếp xe/lái xe: ưu tiên vùng thao tác, giữ cột thông tin gọn.
    Chỉ áp dụng trong modal chuyến; không đổi hành vi lưu, hủy hoặc lọc danh sách. */
 @media (min-width: 1024px) {

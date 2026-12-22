@@ -2,7 +2,8 @@
  *  Tách biệt hoàn toàn khỏi giao diện nghiệp vụ của từng nhà xe (tenant).
  *  Chỉ hiển thị khi `is_platform_admin` = true (xem App.tsx).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { config } from '../config';
 import { rpc, supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
@@ -23,7 +24,7 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   migration: { label: 'Trung tâm di dời server', hint: 'Chuyển nhà giữa các nhà cung cấp hạ tầng' },
   accounts: { label: 'Tài khoản Super Admin', hint: 'Quản lý quyền truy cập cấp nền tảng' },
   audit: { label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lý do thay đổi' },
-  code_agent: { label: 'AI Code Agent', hint: 'Yêu cầu sửa code từ TMS Support và kiểm soát phê duyệt' },
+  code_agent: { label: 'AI Code Agent', hint: 'Gửi yêu cầu và theo dõi OpenCode free agent trực tiếp trong Super Admin' },
 };
 
 interface PlatformAgentAlert {
@@ -245,16 +246,6 @@ export function SuperAdminControlCenter() {
 }
 
 
-interface PlatformCodeAgentRun {
-  id: number;
-  status: string;
-  conclusion: string | null;
-  html_url: string;
-  created_at: string;
-  updated_at: string;
-  pull_request?: { number: number; title: string; html_url: string; state: string; draft: boolean } | null;
-}
-
 interface PlatformCodeRequest {
   id: string;
   source_ticket_id: string;
@@ -266,204 +257,458 @@ interface PlatformCodeRequest {
   review_note: string | null;
 }
 
-/** Hàng đợi yêu cầu sửa code. Chỉ nhận dữ liệu người gửi chủ động chuyển lên nền tảng; không đọc phiếu hỗ trợ hay dữ liệu vận hành tenant. */
-function SuperAdminCodeAgent() {
-  const [rows, setRows] = useState<PlatformCodeRequest[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(() => new Set());
-  const [agentRuns, setAgentRuns] = useState<Record<string, PlatformCodeAgentRun | null>>({});
-  const [checkingIds, setCheckingIds] = useState<Set<string>>(() => new Set());
+interface PlatformCodingCheckItem {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string | null;
+}
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const data = await rpc<PlatformCodeRequest[]>('platform_code_requests_list');
-      setRows(data ?? []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+interface PlatformCodingChecks {
+  state?: string;
+  total?: number;
+  passed?: number;
+  failed?: number;
+  pending?: number;
+  items?: PlatformCodingCheckItem[];
+}
+
+interface PlatformCodingTask {
+  id: string;
+  source_request_id: string | null;
+  request_text: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'timed_out' | 'cancelled';
+  summary: string | null;
+  error: string | null;
+  branch: string | null;
+  github_issue_number: number | null;
+  github_issue_url: string | null;
+  github_run_id: number | null;
+  run_url: string | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  pr_draft: boolean | null;
+  checks: PlatformCodingChecks | null;
+  created_at: string;
+  updated_at: string;
+  dispatched_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+const CODING_STATUS_LABEL: Record<PlatformCodingTask['status'], string> = {
+  queued: 'Chờ khởi chạy',
+  running: 'Đang chạy',
+  completed: 'Hoàn tất',
+  failed: 'Thất bại',
+  timed_out: 'Quá thời gian',
+  cancelled: 'Đã hủy',
+};
+
+const CHECK_STATE_LABEL: Record<string, string> = {
+  none: 'Chưa có kiểm tra',
+  pending: 'Đang kiểm tra',
+  success: 'Đạt',
+  failure: 'Có kiểm tra thất bại',
+  unknown: 'Không đọc được kết quả kiểm tra',
+};
+
+function codingErrorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function codingTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('vi-VN');
+}
+
+function safeGithubUrl(value: string | null | undefined): string | undefined {
+  return typeof value === 'string' && value.startsWith('https://github.com/') ? value : undefined;
+}
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `task-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function invokeCodeAgent<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-code-agent', { body });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const status = error.context.status;
+      const payload = await error.context.json().catch(() => null) as { error?: string } | null;
+      const wrapped = new Error(payload?.error ?? 'Máy chủ AI Code Agent trả về lỗi.') as Error & { httpStatus?: number };
+      wrapped.httpStatus = status;
+      throw wrapped;
     }
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+  return data as T;
+}
+
+/** Tác vụ AI Coding Agent trực tiếp + hàng đợi yêu cầu hỗ trợ đã duyệt. */
+function SuperAdminCodeAgent() {
+  const [tasks, setTasks] = useState<PlatformCodingTask[]>([]);
+  const [requests, setRequests] = useState<PlatformCodeRequest[]>([]);
+  const [requestText, setRequestText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionBusy, setActionBusy] = useState('');
+  const [checkingIds, setCheckingIds] = useState<Set<string>>(() => new Set());
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const idempotencyKeyRef = useRef('');
+  const syncingRef = useRef(false);
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    const [tasksResult, requestsResult] = await Promise.allSettled([
+      rpc<PlatformCodingTask[]>('platform_coding_task_list'),
+      rpc<PlatformCodeRequest[]>('platform_code_requests_list'),
+    ]);
+    const errors: string[] = [];
+    if (tasksResult.status === 'fulfilled') setTasks(tasksResult.value ?? []);
+    else errors.push(`Không tải được danh sách tác vụ: ${codingErrorMessage(tasksResult.reason)}`);
+    if (requestsResult.status === 'fulfilled') setRequests(requestsResult.value ?? []);
+    else errors.push(`Không tải được hàng đợi nhà xe: ${codingErrorMessage(requestsResult.reason)}`);
+    setError(errors.join(' · '));
+    if (!silent) setLoading(false);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
 
-  const checkAgentStatus = useCallback(async (id: string) => {
-    setCheckingIds((current) => new Set(current).add(id));
+  const hasActiveTask = tasks.some((task) =>
+    task.status === 'queued'
+    || task.status === 'running'
+    || (task.status === 'completed' && task.checks?.state === 'pending'));
+  useEffect(() => {
+    if (!hasActiveTask) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      if (syncingRef.current) return;
+      syncingRef.current = true;
+      try {
+        await invokeCodeAgent<{ ok?: boolean }>({ action: 'sync' });
+        if (!cancelled) await load(true);
+      } catch (e) {
+        if (!cancelled) setError(codingErrorMessage(e));
+      } finally {
+        syncingRef.current = false;
+      }
+    }, 15000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [hasActiveTask, load]);
+
+  async function submitTask(event: FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+    const text = requestText.trim();
+    if (text.length < 3) {
+      setError('Nội dung yêu cầu phải từ 3 ký tự.');
+      return;
+    }
+    if (!idempotencyKeyRef.current) idempotencyKeyRef.current = newIdempotencyKey();
+    setSubmitting(true);
     setError('');
+    setNotice('');
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-        body: { action: 'status', request_id: id },
+      const data = await invokeCodeAgent<{ accepted?: boolean; deduplicated?: boolean; message?: string }>({
+        action: 'create',
+        request_text: text,
+        idempotency_key: idempotencyKeyRef.current,
       });
-      if (invokeError) throw invokeError;
-      setAgentRuns((current) => ({
-        ...current,
-        [id]: data?.found
-          ? ({ ...data.run, pull_request: data.pull_request ?? null } as PlatformCodeAgentRun)
-          : null,
-      }));
+      if (!data?.accepted) throw new Error(data?.message ?? 'Máy chủ chưa xác nhận tạo tác vụ.');
+      setRequestText('');
+      idempotencyKeyRef.current = '';
+      setNotice(data.message ?? (data.deduplicated ? 'Yêu cầu trùng đã được ghi nhận trước đó.' : 'Đã tạo tác vụ và gửi tới OpenCode free agent.'));
+      await load(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const httpStatus = (e as { httpStatus?: number } | null)?.httpStatus;
+      if (httpStatus !== undefined) idempotencyKeyRef.current = '';
+      const message = codingErrorMessage(e);
+      await load(true);
+      setError(message);
     } finally {
-      setCheckingIds((current) => { const next = new Set(current); next.delete(id); return next; });
+      setSubmitting(false);
     }
-  }, []);
+  }
 
-  // Tự khôi phục trạng thái Agent khi Super Admin mở lại trang hoặc tải lại hàng đợi.
-  useEffect(() => {
-    for (const row of rows) {
-      if (row.status === 'approved' && !Object.prototype.hasOwnProperty.call(agentRuns, row.id)) {
-        void checkAgentStatus(row.id);
-      }
-    }
-  }, [rows, agentRuns, checkAgentStatus]);
-
-  // Tự cập nhật tiến trình kể cả khi GitHub chưa kịp tạo run ngay sau HTTP 204.
-  // Các yêu cầu approved chưa tìm thấy run vẫn được dò lại; run đã kết thúc thì dừng.
-  useEffect(() => {
-    const monitorIds = rows
-      .filter((row) => row.status === 'approved'
-        && (!Object.prototype.hasOwnProperty.call(agentRuns, row.id)
-          || agentRuns[row.id] === null
-          || agentRuns[row.id]?.status !== 'completed'))
-      .map((row) => row.id);
-    if (monitorIds.length === 0) return;
-    const timer = window.setInterval(() => {
-      for (const id of monitorIds) {
-        if (!checkingIds.has(id)) void checkAgentStatus(id);
-      }
-    }, 12000);
-    return () => window.clearInterval(timer);
-  }, [rows, agentRuns, checkingIds, checkAgentStatus]);
-
-  async function dispatchAgent(id: string) {
-    setBusy(true);
+  async function syncTask(taskId: string) {
+    setCheckingIds((current) => new Set(current).add(taskId));
     setError('');
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-        body: { request_id: id },
-      });
-      if (invokeError) throw invokeError;
-      if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
-      setDispatchedIds((current) => new Set(current).add(id));
-      setAgentRuns((current) => ({ ...current, [id]: null }));
-      await load();
+      await invokeCodeAgent({ action: 'status', task_id: taskId });
+      await load(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
+      setError(codingErrorMessage(e));
+    } finally {
+      setCheckingIds((current) => { const next = new Set(current); next.delete(taskId); return next; });
+    }
+  }
+
+  async function dispatchLegacy(requestId: string) {
+    if (actionBusy) return;
+    setActionBusy(`dispatch:${requestId}`);
+    setError('');
+    setNotice('');
+    try {
+      const data = await invokeCodeAgent<{ accepted?: boolean; already_started?: boolean; message?: string }>({
+        action: 'dispatch',
+        request_id: requestId,
+      });
+      if (!data?.accepted) throw new Error(data?.message ?? 'Máy chủ chưa xác nhận gửi yêu cầu.');
+      setNotice(data.message ?? (data.already_started ? 'Yêu cầu đã được gửi trước đó.' : 'Đã gửi yêu cầu tới OpenCode free agent.'));
+    } catch (e) {
+      setError(codingErrorMessage(e));
+    } finally {
+      setActionBusy('');
+      await load(true);
     }
   }
 
   async function review(id: string, status: 'approved' | 'rejected') {
-    setBusy(true);
+    if (actionBusy) return;
+    setActionBusy(`review:${id}`);
     setError('');
+    setNotice('');
     try {
       const note = status === 'approved'
-        ? 'Đã được Super Admin duyệt; sẵn sàng kích hoạt coding agent.'
+        ? 'Đã được Super Admin duyệt; gửi tới OpenCode free agent.'
         : 'Super Admin từ chối yêu cầu.';
       await rpc('platform_code_request_set_status', { p_request_id: id, p_status: status, p_note: note });
       if (status === 'approved') {
-        const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-          body: { request_id: id },
+        const data = await invokeCodeAgent<{ accepted?: boolean; message?: string }>({
+          action: 'dispatch',
+          request_id: id,
         });
-        if (invokeError) throw invokeError;
-        if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
-        setDispatchedIds((current) => new Set(current).add(id));
-        setAgentRuns((current) => ({ ...current, [id]: null }));
+        if (!data?.accepted) throw new Error(data?.message ?? 'Máy chủ chưa xác nhận gửi yêu cầu.');
+        setNotice(data.message ?? 'Đã duyệt và gửi yêu cầu tới OpenCode free agent.');
+      } else {
+        setNotice('Đã từ chối yêu cầu.');
       }
-      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
+      setError(codingErrorMessage(e));
+    } finally {
+      setActionBusy('');
+      await load(true);
     }
   }
 
-  const label = (s: PlatformCodeRequest['status']) =>
+  const requestLabel = (s: PlatformCodeRequest['status']) =>
     s === 'pending' ? 'Chờ duyệt' : s === 'approved' ? 'Đã duyệt' : 'Đã từ chối';
 
   return (
-    <section className="card">
-      <div className="item-head">
-        <h2>AI Code Agent – Yêu cầu sửa mã nguồn</h2>
-        <button type="button" className="btn small" disabled={busy} onClick={() => void load()}>Tải lại</button>
-      </div>
-      <p className="small muted">
-        Chỉ hiển thị nội dung kỹ thuật mà người có quyền trong TMS chủ động gửi để yêu cầu sửa code.
-        Không truy cập dữ liệu vận hành, vé, tiền hoặc hồ sơ của nhà xe.
-      </p>
-      <div className="card" style={{ background: 'var(--surface-2, var(--surface))', marginBottom: 14 }}>
-        <b>Kết nối tác nhân lập trình</b>
-        <p className="small">
-          <b>Bộ máy đang hoạt động:</b> OpenHands + Arena API; OpenRouter là phương án dự phòng.
-          Khi duyệt, hệ thống gửi lệnh tới GitHub Actions để Agent làm việc trên nhánh riêng,
-          chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy.
-        </p>
-        <p className="small muted">
-          <b>Arena Native Agent:</b> Chưa tích hợp tự động với Super Admin. Arena Agent Mode hiện
-          được khởi chạy qua giao diện Arena và GitHub Connector; chỉ bật tự động sau khi có API
-          tích hợp chính thức và hoàn tất kiểm thử. Xem docs/AI-CODING-AGENT-ARENA-NATIVE.md.
-        </p>
-        <p className="small muted">
-          Cấu hình hiện tại: GitHub Actions cần ARENA_API_KEY và OPENROUTER_API_KEY (dự phòng);
-          Supabase cần GITHUB_AGENT_TOKEN để gửi lệnh tới GitHub.
-        </p>
-      </div>
-      {error && <p className="error-text">{error}</p>}
-      {busy && <p className="muted small">Đang tải / cập nhật…</p>}
-      {rows.length === 0 ? <p className="muted">Chưa có yêu cầu sửa mã nguồn.</p> : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Thời điểm</th><th>Yêu cầu</th><th>Màn hình</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{new Date(r.created_at).toLocaleString('vi-VN')}</td>
-                  <td style={{ minWidth: 240, whiteSpace: 'pre-wrap' }}>{r.request_text}</td>
-                  <td>{r.context?.screen ?? r.context?.path ?? '—'}</td>
-                  <td>{label(r.status)}</td>
-                  <td>
-                    {r.status === 'pending' ? (
-                      <div className="actions">
-                        <button type="button" className="btn small primary" disabled={busy} onClick={() => void review(r.id, 'approved')}>Duyệt</button>
-                        <button type="button" className="btn small" disabled={busy} onClick={() => void review(r.id, 'rejected')}>Từ chối</button>
-                      </div>
-                    ) : r.status === 'approved' ? (
-                      <div className="actions">
-                        {dispatchedIds.has(r.id)
-                          && !(agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success')
-                          ? <span className="small" role="status">Đã gửi GitHub Actions</span>
-                          : <button type="button" className="btn small primary" disabled={busy || (agentRuns[r.id]?.status !== undefined && agentRuns[r.id]?.status !== 'completed')} onClick={() => void dispatchAgent(r.id)}>
-                              {agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success' ? 'Gửi lại Agent' : 'Gửi Agent'}
-                            </button>}
-                        <button type="button" className="btn small" disabled={checkingIds.has(r.id)} onClick={() => void checkAgentStatus(r.id)}>
-                          {checkingIds.has(r.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
-                        </button>
-                        {agentRuns[r.id] ? (
-                          <span className="small" role="status">
-                            {agentRuns[r.id]?.status === 'completed'
-                              ? `Đã kết thúc: ${agentRuns[r.id]?.conclusion ?? 'không rõ kết quả'}`
-                              : `Đang chạy: ${agentRuns[r.id]?.status ?? 'chưa rõ'}`}
-                            {' · '}<a href={agentRuns[r.id]?.html_url} target="_blank" rel="noreferrer">Mở GitHub Actions</a>
-                            {agentRuns[r.id]?.pull_request?.html_url ? (
-                              <> · <a href={agentRuns[r.id]?.pull_request?.html_url} target="_blank" rel="noreferrer">
-                                {agentRuns[r.id]?.pull_request?.draft ? 'Mở Draft PR' : 'Mở Pull Request'} #{agentRuns[r.id]?.pull_request?.number}
-                              </a></>
-                            ) : null}
-                          </span>
-                        ) : null}
-                        <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
-                      </div>
-                    ) : <span className="small muted">{r.review_note ?? '—'}</span>}
-                    {r.context?.errors?.length ? <details className="small"><summary>{r.context.errors.length} lỗi gần nhất</summary><ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="coding-agent-page">
+      <section className="card coding-agent-panel">
+        <div className="item-head">
+          <div>
+            <h2>TMS AI Coding Agent</h2>
+            <p className="small muted">Gửi yêu cầu sửa mã nguồn trực tiếp và theo dõi OpenCode free agent trong TMS.</p>
+          </div>
+          <button type="button" className="btn small" disabled={loading} onClick={() => void load()}>
+            {loading ? 'Đang tải…' : 'Tải lại'}
+          </button>
         </div>
-      )}
-    </section>
+
+        <div className="coding-agent-callout">
+          <b>OpenCode free agent</b>
+          <p className="small">
+            Hệ thống tự tạo GitHub Issue và khởi chạy workflow OpenCode với model cố định
+            <code> opencode/deepseek-v4.1-flash-free</code>. Không dùng Gemini, Arena, OpenRouter hoặc model trả phí cho coding.
+          </p>
+          <p className="small muted">
+            Agent chỉ làm trên nhánh riêng và Draft PR; không tự merge, không deploy Production, không chạy migration Production.
+            Mỗi workspace chỉ chạy tuần tự một tác vụ để tránh hai agent sửa cùng lúc.
+          </p>
+        </div>
+
+        <form className="coding-agent-form" onSubmit={(event) => void submitTask(event)}>
+          <label htmlFor="coding-agent-request"><b>Yêu cầu sửa mã nguồn</b></label>
+          <textarea
+            id="coding-agent-request"
+            rows={5}
+            maxLength={6000}
+            value={requestText}
+            disabled={submitting}
+            placeholder="Mô tả lỗi hoặc thay đổi cần thực hiện, phạm vi module và kết quả mong muốn…"
+            onChange={(event) => {
+              setRequestText(event.target.value);
+              idempotencyKeyRef.current = '';
+            }}
+          />
+          <div className="coding-agent-form-foot">
+            <span className="small muted">
+              {requestText.trim().length}/6000 ký tự · Tự động chống gửi trùng và giới hạn tần suất
+            </span>
+            <button type="submit" className="btn primary" disabled={submitting || requestText.trim().length < 3}>
+              {submitting ? 'Đang gửi…' : 'Gửi yêu cầu'}
+            </button>
+          </div>
+        </form>
+
+        {notice ? <p className="small coding-agent-notice" role="status">{notice}</p> : null}
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
+
+        <div className="item-head coding-agent-list-head">
+          <h3>Danh sách tác vụ</h3>
+          <span className="small muted">{tasks.length} tác vụ</span>
+        </div>
+
+        {loading && tasks.length === 0 ? <p className="muted small">Đang tải danh sách tác vụ…</p> : null}
+        {!loading && tasks.length === 0 ? <p className="muted">Chưa có tác vụ AI Code Agent.</p> : null}
+        {tasks.length > 0 ? (
+          <div className="coding-task-list">
+            {tasks.map((task) => {
+              const checkItems = Array.isArray(task.checks?.items) ? task.checks.items : [];
+              const checkedTotal = task.checks?.total ?? checkItems.length;
+              const checkState = task.checks?.state ?? 'unknown';
+              const showChecks = checkedTotal > 0 || checkState === 'pending' || checkState === 'failure';
+              const issueUrl = safeGithubUrl(task.github_issue_url);
+              const runUrl = safeGithubUrl(task.run_url);
+              const prUrl = safeGithubUrl(task.pr_url);
+              return (
+                <article key={task.id} id={`coding-task-${task.id}`} className={`coding-task coding-task-${task.status}`}>
+                  <div className="coding-task-head">
+                    <div className="coding-task-status-row">
+                      <span className={`coding-status ${task.status}`}>{CODING_STATUS_LABEL[task.status]}</span>
+                      {task.source_request_id ? <span className="coding-source-tag">Từ yêu cầu hỗ trợ</span> : null}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={checkingIds.has(task.id)}
+                      onClick={() => void syncTask(task.id)}
+                    >
+                      {checkingIds.has(task.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
+                    </button>
+                  </div>
+
+                  <p className="coding-task-request">{task.request_text}</p>
+
+                  <div className="coding-task-times">
+                    <span><small>Gửi lúc</small>{codingTime(task.created_at)}</span>
+                    <span><small>Cập nhật</small>{codingTime(task.updated_at)}</span>
+                    {task.dispatched_at ? <span><small>Gửi GitHub</small>{codingTime(task.dispatched_at)}</span> : null}
+                    {task.started_at ? <span><small>Bắt đầu chạy</small>{codingTime(task.started_at)}</span> : null}
+                    {task.finished_at ? <span><small>Kết thúc</small>{codingTime(task.finished_at)}</span> : null}
+                  </div>
+
+                  {task.summary ? (
+                    <div className="coding-task-block">
+                      <b>Tóm tắt / log</b>
+                      <p>{task.summary}</p>
+                    </div>
+                  ) : null}
+                  {task.error ? (
+                    <div className="coding-task-block coding-task-error">
+                      <b>Lỗi</b>
+                      <p>{task.error}</p>
+                    </div>
+                  ) : null}
+
+                  <div className="coding-task-links">
+                    {task.branch ? <span><b>Nhánh:</b> <code>{task.branch}</code></span> : null}
+                    {issueUrl ? (
+                      <a href={issueUrl} target="_blank" rel="noreferrer">Issue #{task.github_issue_number ?? '—'}</a>
+                    ) : null}
+                    {runUrl ? <a href={runUrl} target="_blank" rel="noreferrer">GitHub Actions</a> : null}
+                    {prUrl ? (
+                      <a href={prUrl} target="_blank" rel="noreferrer">
+                        {task.pr_draft ? 'Mở Draft PR' : 'Mở Pull Request'} #{task.pr_number ?? '—'}
+                      </a>
+                    ) : null}
+                  </div>
+
+                  {showChecks ? (
+                    <div className={`coding-checks coding-checks-${checkState}`}>
+                      <b>Kiểm tra:</b> {CHECK_STATE_LABEL[checkState] ?? checkState}
+                      {' · '}Đạt {task.checks?.passed ?? 0}/{checkedTotal}
+                      {task.checks?.failed ? ` · Lỗi ${task.checks.failed}` : ''}
+                      {task.checks?.pending ? ` · Đang chờ ${task.checks.pending}` : ''}
+                      {checkItems.length ? (
+                        <ul>
+                          {checkItems.map((item, index) => (
+                            <li key={`${item.name}-${index}`}>
+                              {item.url && safeGithubUrl(item.url)
+                                ? <a href={item.url} target="_blank" rel="noreferrer">{item.name}</a>
+                                : item.name}
+                              {' — '}{item.conclusion ?? item.status}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="card coding-agent-panel">
+        <div className="item-head">
+          <div>
+            <h2>Yêu cầu từ nhà xe</h2>
+            <p className="small muted">Hàng đợi nội dung kỹ thuật do người có quyền trong TMS chủ động gửi; duyệt xong sẽ gửi tới OpenCode free agent.</p>
+          </div>
+          <span className="small muted">{requests.length} yêu cầu</span>
+        </div>
+        {requests.length === 0 ? <p className="muted">Chưa có yêu cầu sửa mã nguồn.</p> : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Thời điểm</th><th>Yêu cầu</th><th>Màn hình</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                {requests.map((r) => {
+                  const linkedTask = tasks.find((task) => task.source_request_id === r.id);
+                  const reviewBusy = actionBusy === `review:${r.id}`;
+                  const dispatchBusy = actionBusy === `dispatch:${r.id}`;
+                  return (
+                    <tr key={r.id}>
+                      <td>{codingTime(r.created_at)}</td>
+                      <td style={{ minWidth: 220, whiteSpace: 'pre-wrap' }}>{r.request_text}</td>
+                      <td>{r.context?.screen ?? r.context?.path ?? '—'}</td>
+                      <td>{requestLabel(r.status)}</td>
+                      <td>
+                        {r.status === 'pending' ? (
+                          <div className="actions">
+                            <button type="button" className="btn small primary" disabled={!!actionBusy} onClick={() => void review(r.id, 'approved')}>
+                              {reviewBusy ? 'Đang duyệt…' : 'Duyệt & gửi'}
+                            </button>
+                            <button type="button" className="btn small" disabled={!!actionBusy} onClick={() => void review(r.id, 'rejected')}>
+                              Từ chối
+                            </button>
+                          </div>
+                        ) : r.status === 'approved' ? (
+                          <div className="actions">
+                            {linkedTask ? (
+                              <a className="small" href={`#coding-task-${linkedTask.id}`}>
+                                Tác vụ: {CODING_STATUS_LABEL[linkedTask.status]}
+                              </a>
+                            ) : (
+                              <button type="button" className="btn small primary" disabled={!!actionBusy} onClick={() => void dispatchLegacy(r.id)}>
+                                {dispatchBusy ? 'Đang gửi…' : 'Gửi OpenCode'}
+                              </button>
+                            )}
+                            <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
+                          </div>
+                        ) : <span className="small muted">{r.review_note ?? '—'}</span>}
+                        {r.context?.errors?.length ? (
+                          <details className="small">
+                            <summary>{r.context.errors.length} lỗi gần nhất</summary>
+                            <ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                          </details>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

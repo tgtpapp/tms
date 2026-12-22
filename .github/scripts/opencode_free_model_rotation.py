@@ -1,12 +1,15 @@
-#!/usr/bin/env python3
 """Bounded OpenCode Console free-model rotation for TMS coding tasks."""
-from __future__ import annotations
-import os, signal, subprocess, sys, time
+
+import hashlib
+import os
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Callable
 
-# Official OpenCode Console free catalog; Jev 1.13 is a decision model, not a coding chat model.
-# Priority is a provisional coding-first order, not a measured benchmark ranking.
+# OpenCode Console free catalog. Keep this list coding-chat models only.
 FREE_MODEL_PRIORITY = (
     "opencode/deepseek-v4.1-flash-free",
     "opencode/mimo-v2.6-flash-free",
@@ -20,7 +23,12 @@ FREE_MODEL_PRIORITY = (
     "opencode/subq-savant-1.4-free",
     "opencode/nemotron-3.5-super-vl-free",
 )
-DEFAULT_MODEL_TIMEOUT_SECONDS = 300
+DEFAULT_MODEL_TIMEOUT_SECONDS = 150
+IGNORED_UNTRACKED = {
+    "opencode.json", "agent-instructions.md", "task-context.md",
+    "full-agent-task.md", "changed-files.txt", "pr-body.md",
+}
+
 
 def _terminate_process_group(process: subprocess.Popen) -> None:
     try:
@@ -36,13 +44,14 @@ def _terminate_process_group(process: subprocess.Popen) -> None:
             pass
         process.wait(timeout=5)
 
+
 def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> None:
     target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if not target:
         return
     lines = [
         "## OpenCode Free Model Rotation", "",
-        f"**Model được chọn:** {winner or 'Không có model hoàn tất'}", "",
+        f"**Model tạo thay đổi mới:** {winner or 'Không có model được xác minh tạo patch mới'}", "",
         "| Ưu tiên | Model | Kết quả | Thời gian (giây) |",
         "|---:|---|---|---:|",
     ]
@@ -54,32 +63,52 @@ def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> Non
     with open(target, "a", encoding="utf-8") as summary:
         summary.write("\n".join(lines) + "\n")
 
+
 def workspace_has_changes() -> bool:
     tracked = subprocess.run(
-        ["git", "diff", "--quiet"], check=False,
+        ["git", "diff", "HEAD", "--quiet"], check=False,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
-    staged = subprocess.run(
-        ["git", "diff", "--cached", "--quiet"], check=False,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-    for result in (tracked, staged):
-        if result.returncode not in (0, 1):
-            raise RuntimeError("Không kiểm tra được git diff để xác định patch.")
-        if result.returncode == 1:
-            return True
-
+    if tracked.returncode not in (0, 1):
+        raise RuntimeError("Không kiểm tra được git diff để xác định patch.")
     untracked = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard", "-z"],
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
-    generated = {
-        "opencode.json", "agent-instructions.md", "task-context.md",
-        "full-agent-task.md", "changed-files.txt", "pr-body.md",
-    }
-    paths = [path.decode("utf-8", "surrogateescape")
-             for path in untracked.stdout.split(b"\0") if path]
-    return any(path not in generated for path in paths)
+    paths = [
+        path.decode("utf-8", "surrogateescape")
+        for path in untracked.stdout.split(b"\0") if path
+    ]
+    return tracked.returncode == 1 or any(path not in IGNORED_UNTRACKED for path in paths)
+
+
+def _workspace_fingerprint() -> str:
+    """Hash all proposed changes, including staged, unstaged and untracked file contents."""
+    digest = hashlib.sha256()
+    diff = subprocess.run(
+        ["git", "diff", "HEAD", "--binary"],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    digest.update(diff.stdout)
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    paths = sorted(
+        path.decode("utf-8", "surrogateescape")
+        for path in untracked.stdout.split(b"\0")
+        if path and path.decode("utf-8", "surrogateescape") not in IGNORED_UNTRACKED
+    )
+    for name in paths:
+        path = Path(name)
+        digest.update(name.encode("utf-8", "surrogateescape"))
+        if path.is_file() and not path.is_symlink():
+            digest.update(path.read_bytes())
+        elif path.is_symlink():
+            digest.update(os.readlink(path).encode("utf-8", "surrogateescape"))
+        else:
+            digest.update(b"<non-regular-file>")
+    return digest.hexdigest()
 
 
 def run_rotation(task_file: Path, agent: str = "build",
@@ -99,9 +128,16 @@ def run_rotation(task_file: Path, agent: str = "build",
     attempts: list[dict[str, object]] = []
     for index, model in enumerate(FREE_MODEL_PRIORITY, start=1):
         started = time.monotonic()
-        print(f"[OpenCode rotation {index}/{len(FREE_MODEL_PRIORITY)}] Đang thử {model}; timeout {model_timeout_seconds}s.", flush=True)
+        print(
+            f"[OpenCode rotation {index}/{len(FREE_MODEL_PRIORITY)}] "
+            f"Đang thử {model}; timeout {model_timeout_seconds}s.",
+            flush=True,
+        )
         process = None
         try:
+            # Snapshot immediately before this model. A stale patch from a previous
+            # attempt must never be attributed to the current model.
+            before = _workspace_fingerprint() if require_changes else None
             process = popen(
                 ["opencode", "run", "--standalone", "--agent", agent,
                  "--model", model, "--format", "json", task],
@@ -109,31 +145,53 @@ def run_rotation(task_file: Path, agent: str = "build",
             )
             return_code = process.wait(timeout=model_timeout_seconds)
             elapsed = time.monotonic() - started
-            result = "Thành công" if return_code == 0 else f"Thất bại (exit {return_code})"
-            attempts.append({"priority": index, "model": model, "result": result, "elapsed": elapsed})
-            if return_code == 0 and (not require_changes or workspace_has_changes()):
-                print(f"[OpenCode rotation] {model} hoàn tất sau {elapsed:.1f}s.", flush=True)
-                _write_summary(attempts, model)
-                return 0
+            result = "Lỗi tiến trình" if return_code else "Đã chạy; đang xác minh patch"
+            attempt = {"priority": index, "model": model, "result": result, "elapsed": elapsed}
+            attempts.append(attempt)
             if return_code == 0:
-                attempts[-1]["result"] = "Không tạo patch"
-            print(f"[OpenCode rotation] {model} không hoàn tất patch; giữ nguyên phần code đã làm và chuyển model tiếp theo.", flush=True)
+                after = _workspace_fingerprint() if require_changes else before
+                created_new_patch = not require_changes or after != before
+                if created_new_patch:
+                    attempt["result"] = "Tạo thay đổi mới"
+                    print(
+                        f"[OpenCode rotation] {model} tạo thay đổi mới sau {elapsed:.1f}s.",
+                        flush=True,
+                    )
+                    _write_summary(attempts, model)
+                    return 0
+                attempt["result"] = "Không tạo thay đổi mới"
+            else:
+                attempt["result"] = f"Thất bại (exit {return_code})"
+            print(
+                f"[OpenCode rotation] {model}: {attempt['result']}; "
+                "giữ patch trước đó và chuyển model tiếp theo.",
+                flush=True,
+            )
         except subprocess.TimeoutExpired:
             if process is not None:
                 _terminate_process_group(process)
             elapsed = time.monotonic() - started
             attempts.append({"priority": index, "model": model, "result": "Timeout", "elapsed": elapsed})
-            print(f"[OpenCode rotation] {model} timeout; đã dừng tiến trình và chuyển model tiếp theo.", flush=True)
+            print(f"[OpenCode rotation] {model} timeout; đã dừng tiến trình.", flush=True)
         except Exception as error:
             elapsed = time.monotonic() - started
-            attempts.append({"priority": index, "model": model, "result": f"Lỗi {type(error).__name__}", "elapsed": elapsed})
-            print(f"[OpenCode rotation] {model} lỗi {type(error).__name__}; chuyển model tiếp theo.", flush=True)
+            attempts.append({
+                "priority": index, "model": model,
+                "result": f"Lỗi {type(error).__name__}", "elapsed": elapsed,
+            })
+            print(
+                f"[OpenCode rotation] {model} lỗi {type(error).__name__}; "
+                "chuyển model tiếp theo.",
+                flush=True,
+            )
 
     _write_summary(attempts, None)
     raise RuntimeError(
-        f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không hoàn tất. "
-        "Không tự chuyển sang Gemini, Arena, OpenRouter hoặc model trả phí."
+        f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không tạo được "
+        "patch mới có thể xác minh. Patch dở vẫn được giữ trong workspace để điều tra; "
+        "không tự chuyển sang Gemini, Arena, OpenRouter hoặc model trả phí."
     )
+
 
 def main() -> int:
     import argparse
@@ -142,11 +200,16 @@ def main() -> int:
     parser.add_argument("--agent", default="build")
     parser.add_argument("--model-timeout", type=int, default=int(os.environ.get(
         "OPENCODE_MODEL_TIMEOUT_SECONDS", DEFAULT_MODEL_TIMEOUT_SECONDS)))
-    parser.add_argument("--allow-no-changes", action="store_true",
-                        help="Allow read-only smoke tasks to succeed without a git diff.")
+    parser.add_argument(
+        "--allow-no-changes", action="store_true",
+        help="Allow read-only smoke tasks to succeed without a workspace change.",
+    )
     args = parser.parse_args()
-    return run_rotation(args.task_file, args.agent, args.model_timeout,
-                        require_changes=not args.allow_no_changes)
+    return run_rotation(
+        args.task_file, args.agent, args.model_timeout,
+        require_changes=not args.allow_no_changes,
+    )
+
 
 if __name__ == "__main__":
     try:

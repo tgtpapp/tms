@@ -1785,9 +1785,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
   await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
   await pickerB.getByRole('button', { name: 'Đóng' }).click();
-  // 8c. AI Studio cách ly theo nhà xe: nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống,
-  // và tuyệt đối không thấy (hay tự dựng) ảnh nào của nhà xe A.
-  await page.getByRole('tab', { name: 'AI Studio', exact: true }).click();
+  // 8c. AI Studio đã chuyển vào Trung tâm AI; mở đúng phân hệ mới để kiểm tra cách ly tenant.
+  // Nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống, không thấy ảnh của nhà xe A.
+  await mo(page, 'AI Command Center');
+  await page.getByRole('tab', { name: 'AI Studio (Nano Banana)', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'AI Studio · Nano Banana' })).toBeVisible();
   await expect(page.locator('.ai-studio .as-pill')).toContainText('Chưa kết nối Gemini', { timeout: 15000 });
   await page.getByLabel(/Mô tả bằng tiếng Việt/).fill('nền quảng cáo tông xanh');

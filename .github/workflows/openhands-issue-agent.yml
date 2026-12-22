@@ -278,7 +278,6 @@ jobs:
 
       - name: Validate free OpenCode model
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
@@ -346,7 +345,6 @@ jobs:
 
       - name: Run OpenCode free coding agent
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail

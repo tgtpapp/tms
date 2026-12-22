@@ -45,13 +45,29 @@ Deno.serve(async (req) => {
   if (accountError || (account as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
     return json(403, { error: "Chỉ Super Admin được chạy bảo trì." });
   }
-  const body = await req.json().catch(() => null) as { run_id?: unknown } | null;
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown } | null;
   const runId = typeof body?.run_id === "string" ? body.run_id : "";
+  const action = body?.action === "status" ? "status" : "dispatch";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runId)) {
     return json(400, { error: "Mã yêu cầu không hợp lệ." });
   }
 
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (action === "status") {
+    const { data: existing, error: existingError } = await service
+      .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
+    if (existingError || !existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
+    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
+    if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
+    const payload = await runsResponse.json() as { workflow_runs?: Array<{ display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
+    const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
+    if (!matching.length) return json(200, { status: existing.status, found: false });
+    const active = matching.some((item) => item.status !== "completed");
+    const finalStatus = active ? "running" : matching.every((item) => item.conclusion === "success") ? "success" : "failure";
+    const details = { ...((existing.details ?? {}) as Record<string, unknown>), worker_runs: matching.map((item) => ({ title: item.display_title, status: item.status, conclusion: item.conclusion, url: item.html_url })) };
+    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
+    return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
+  }
   const [{ data: settings, error: settingsError }, { data: run, error: runError }] = await Promise.all([
     service.from("platform_self_heal_settings").select("enabled,stop_requested").eq("id", true).maybeSingle(),
     service.from("platform_self_heal_runs").select("id,status,mode,details").eq("id", runId).maybeSingle(),

@@ -275,7 +275,7 @@ export function AIKnowledgeBase({ perms, tenantId }: { perms?: Permissions | nul
           <header className="tms-ai-modal-head"><h2>{editor.id ? (editorEditable ? 'Cập nhật tài liệu' : 'Xem tài liệu') : 'Thêm tài liệu tri thức'}</h2>
             <button className="tms-ai-modal-x" type="button" aria-label="Đóng" disabled={busy || uploading || !draft.ready} onClick={closeEditor}>×</button></header>
           {!editor.id && <label className="tms-ai-field"><span>Mã tài liệu (không dấu, duy nhất theo phiên bản)</span>
-            <input required minLength={2} maxLength={60} pattern="[a-z0-9][a-z0-9_-]{1,59}" disabled={!draft.ready} value={editor.code} onChange={(e) => changeEditor({ code: e.target.value })} placeholder="quy-trinh-xep-xe" /></label>}
+            <input required minLength={2} maxLength={60} pattern="[a-z0-9][a-z0-9_\-]{1,59}" disabled={!draft.ready} value={editor.code} onChange={(e) => changeEditor({ code: e.target.value })} placeholder="quy-trinh-xep-xe" /></label>}
           <label className="tms-ai-field"><span>Tiêu đề</span><input required minLength={3} maxLength={240} readOnly={!editorEditable} disabled={!draft.ready} value={editor.title} onChange={(e) => changeEditor({ title: e.target.value })} /></label>
           {!editor.id && <label className="tms-ai-field"><span>Phân loại</span><select aria-label="Phân loại" required disabled={!draft.ready} value={editor.category} onChange={(e) => changeEditor({ category: e.target.value })}>
             {categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}

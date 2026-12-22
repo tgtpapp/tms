@@ -171,9 +171,13 @@ jobs:
                           except json.JSONDecodeError:
                               continue
                           kind = item.get("type", "")
-                          if kind not in {"action", "event", "console", "error", "log", "network", "resource-snapshot"}:
+                          if kind not in {"action", "event", "console", "error", "log", "network"}:
                               continue
-                          compact = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+                          # Never forward full trace payloads, request/response bodies or snapshots.
+                          fields = ("type", "callId", "method", "url", "status", "error", "message",
+                                    "title", "stack", "apiName", "class", "name", "selector")
+                          summary = {key: item[key] for key in fields if key in item}
+                          compact = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
                           evidence.append(f"[{number}] {kind}: {scrub(compact)}")
               except OSError as error:
                   evidence.append(f"Không đọc được trace: {type(error).__name__}")

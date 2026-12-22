@@ -217,6 +217,14 @@ Deno.serve(async (req) => {
     const payload = await runsResponse.json() as { workflow_runs?: Array<{ display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
     const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
     if (!matching.length) return json(200, { status: existing.status, found: false });
+    const existingDetails = (existing.details ?? {}) as Record<string, unknown>;
+    if (existing.status === "cancelled" || existingDetails.emergency_stop === true) {
+      const activeWorkers = matching.filter((item) => item.status !== "completed");
+      for (const worker of activeWorkers) {
+        await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${(worker as { id?: number }).id}/cancel`, { method: "POST", headers: ghHeaders });
+      }
+      return json(200, { status: "cancelled", found: true, emergency_stop: true });
+    }
     const active = matching.some((item) => item.status !== "completed");
     const finalStatus = active ? "running" : matching.every((item) => item.conclusion === "success") ? "success" : "failure";
     const details = { ...((existing.details ?? {}) as Record<string, unknown>), worker_runs: matching.map((item) => ({ title: item.display_title, status: item.status, conclusion: item.conclusion, url: item.html_url })) };

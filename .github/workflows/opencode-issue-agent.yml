@@ -68,7 +68,6 @@ jobs:
 
       - name: Validate OpenCode free rotation policy
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
         run: |
           set -euo pipefail
           test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
@@ -137,7 +136,6 @@ jobs:
 
       - name: Run OpenCode free coding agent
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
         run: |
           set -euo pipefail
           cat > agent-instructions.md <<'PROMPT'

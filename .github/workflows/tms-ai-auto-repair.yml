@@ -67,7 +67,7 @@ jobs:
             echo "Đã hết ngân sách tự sửa (2 lượt); không lặp vô hạn."
           else
             # Record before doing work so cancelled runners still consume retry budget.
-            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\\n%s' "$RUN_ID" "Đã bắt đầu lượt tự sửa CI #$RUN_ID; tối đa 2 lượt cho PR này.")"
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "Đã bắt đầu lượt tự sửa CI #$RUN_ID; tối đa 2 lượt cho PR này.")"
             echo "repair=true" >> "$GITHUB_OUTPUT"
           fi
 

@@ -153,9 +153,10 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 /* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa */
 /* Cửa sổ xem trước / in: lớp CUỘN toàn màn (padding 16px 16px 28px theo chuẩn chung — đáy 28px để viền dưới
    giấy không dính mép); khung giấy nằm bên trong, nội dung dài cuộn ở lớp này chứ không cắt ở tờ giấy */
-/* KHÔNG lớp phủ màu phía sau bản in: nền trong suốt — tờ giấy đặt trực tiếp trên nền app; lớp vẫn chặn
-   bấm vào app phía sau và chịu trách nhiệm cuộn. Ranh giới tờ giấy = viền #cbd5e1 + bóng nổi. */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: none; overflow: auto; padding: 16px 16px 28px; }
+/* KHÔNG lớp phủ trong suốt: nền ĐẶC trùng màu thanh tiêu đề phía trên (.lenh-bar) — dùng token --surface-solid
+   (không dùng --surface vì theme Glassy làm mờ thành rgba .72 sẽ lộ lại app phía sau): sáng = trắng, Glassy = #fbfbfe,
+   chế độ tối = #111a2e. Lớp vẫn chặn bấm vào app phía sau và chịu trách nhiệm cuộn; ranh giới tờ giấy = viền #cbd5e1 + bóng nổi. */
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: var(--surface-solid, #fff); overflow: auto; padding: 16px 16px 28px; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 /* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */

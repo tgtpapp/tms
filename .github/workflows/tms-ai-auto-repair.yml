@@ -231,7 +231,7 @@ jobs:
           done
           git diff --cached --check
           echo "has_patch=true" >> "$GITHUB_OUTPUT"
-          if printf '%s\\n' "${changed[@]}" | grep -q '^web/'; then
+          if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
             set +e
             npm ci --no-audit --no-fund

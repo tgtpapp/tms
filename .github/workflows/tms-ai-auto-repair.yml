@@ -159,7 +159,8 @@ jobs:
               text = re.sub(r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]', text)
               text = re.sub(r'sk-[A-Za-z0-9_-]{20,}', '[REDACTED_API_KEY]', text)
               return text[:1800]
-          for trace in root.rglob("trace.trace"):
+          trace_files = sorted(root.rglob("*.trace")) + sorted(root.rglob("*.network"))
+          for trace in trace_files:
               evidence.append(f"TRACE {trace.relative_to(root)}")
               try:
                   with trace.open(encoding="utf-8", errors="replace") as stream:

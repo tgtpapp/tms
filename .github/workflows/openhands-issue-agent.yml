@@ -121,7 +121,7 @@ jobs:
           if prior_success or prior_active:
               print("Bỏ qua lượt trùng: request ID đã có run thành công hoặc đang hoạt động.")
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("skip=true\\n")
+                  output.write("skip=true\n")
           PY
       - name: Prepare Issue task
         if: steps.dedupe.outputs.skip != 'true'

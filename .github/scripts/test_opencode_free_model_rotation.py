@@ -60,6 +60,26 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                     self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(len(calls), 2)
 
+    def test_ignores_workflow_scratch_files_when_detecting_patch(self):
+        from types import SimpleNamespace
+        results = [
+            SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"opencode.json\\0task-context.md\\0", stderr=b""),
+        ]
+        with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=results):
+            self.assertFalse(MODULE.workspace_has_changes())
+
+    def test_detects_real_untracked_source_file(self):
+        from types import SimpleNamespace
+        results = [
+            SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"web/src/new-feature.ts\\0", stderr=b""),
+        ]
+        with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=results):
+            self.assertTrue(MODULE.workspace_has_changes())
+
     def test_does_not_reset_partial_workspace(self):
         import inspect
         source = inspect.getsource(MODULE.run_rotation)

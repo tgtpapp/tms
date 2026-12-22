@@ -223,7 +223,7 @@ jobs:
           fi
           for path in "${changed[@]}"; do
             case "$path" in
-              .github/workflows/*|CLAUDE.md|AGENTS.md|supabase/migrations/*|*.env|*.env.*|*.pem|*.key|*lock*)
+              .github/workflows/*|CLAUDE.md|AGENTS.md|supabase/migrations/*|supabase/config.toml|wrangler.toml|package.json|package-lock.json|pnpm-lock.yaml|yarn.lock|bun.lock*|*.env|*.env.*|*.pem|*.key|*lock*)
                 echo "::error::Auto-repair attempted a protected or generated path: $path"
                 exit 1
                 ;;

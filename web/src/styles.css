@@ -5377,3 +5377,38 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .rep-table .c-act .btn { min-height: 32px; padding: 4px 9px; font-size: .85rem; }
   .rep-table td.c-act { vertical-align: middle; }
 }
+
+/* ===== PREMIUM ENTERPRISE (giao diện mặc định — Classic giữ nguyên làm dự phòng) =====
+   Polish đồng bộ theo chuẩn SaaS enterprise, dùng token sẵn có nên Light/Dark và màu nhấn theo preset tự thích ứng.
+   Chỉ tác động khi html[data-experience='premium']; Classic không bị ảnh hưởng. Đặt cuối file để thắng cùng specificity. */
+html[data-experience='premium'] {
+  --radius: 14px;
+  --radius-s: 10px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px -14px rgba(16, 24, 40, .16);
+  --shadow-pop: 0 4px 10px rgba(16, 24, 40, .08), 0 24px 64px -20px rgba(16, 24, 40, .28);
+}
+html[data-experience='premium'][data-mode='dark'] {
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px -14px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, .45), 0 24px 64px -20px rgba(0, 0, 0, .6);
+}
+/* Thẻ: bo góc lớn hơn, viền mềm, bóng nhẹ có chiều sâu */
+html[data-experience='premium'] .card { border-radius: 16px; box-shadow: var(--shadow-card); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+html[data-experience='premium'] .card > .item-head h2 { letter-spacing: -.01em; font-weight: 700; }
+/* Bảng: header tách bạt rõ, dòng lưới nhẹ nhàng, hàng hover dễ đọc */
+html[data-experience='premium'] .plist th { border-bottom: 2px solid var(--line); padding-top: 10px; padding-bottom: 10px; }
+html[data-experience='premium'] .plist td { border-bottom-color: color-mix(in srgb, var(--line) 65%, transparent); }
+/* Modal: bo góc lớn, bóng sâu, head/body phân tách rõ */
+html[data-experience='premium'] .modal-back > .modal.modal { border-radius: 16px; box-shadow: var(--shadow-pop); }
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-head { border-bottom: 1px solid var(--line); }
+html[data-experience='premium'] .modal-back > .modal.modal > .modal-foot { border-top: 1px solid var(--line); }
+html[data-experience='premium'] .modal-x { border-radius: 10px; }
+/* Ô nhập/nút đồng bộ bo góc với thẻ */
+html[data-experience='premium'] .btn, html[data-experience='premium'] .btn.small, html[data-experience='premium'] .btn.link, html[data-experience='premium'] .btn.small.link { border-radius: 9px; }
+/* Badge đậm hơn một nấc cho dễ quét trạng thái */
+html[data-experience='premium'] .badge { font-weight: 600; }
+/* Thanh cuộn mảnh, rounded (màn hình; bản in không đụng) */
+@media screen {
+  html[data-experience='premium'] * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+  html[data-experience='premium'] ::-webkit-scrollbar { width: 10px; height: 10px; }
+  html[data-experience='premium'] ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+}

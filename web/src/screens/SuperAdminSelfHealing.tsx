@@ -112,7 +112,7 @@ export function SuperAdminSelfHealing() {
     <div style={panel}>
       <b>Phạm vi an toàn</b>
       <ul className="small"><li>Không quét, sửa, commit hoặc merge vào main.</li><li>Mỗi nhánh được xử lý riêng; không trộn mã giữa các nhánh.</li><li>Không tự merge và không triển khai Production.</li><li>Dừng nhận tác vụ mới khi OFF hoặc có lệnh dừng khẩn cấp.</li><li>Chỉ thao tác mã nguồn và kiểm thử; không đọc dữ liệu vận hành nhà xe.</li></ul>
-      <p className="small muted">Chạy ngay sẽ quét tối đa 3 nhánh không được bảo vệ có CI thất bại ở commit mới nhất. Lịch đã lưu hiện chưa tự kích hoạt; chỉ bật lịch sau khi hoàn thiện bộ lập lịch nền.</p>
+      <p className="small muted">Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt quét tối đa 3 nhánh không được bảo vệ có CI thất bại ở commit mới nhất.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}

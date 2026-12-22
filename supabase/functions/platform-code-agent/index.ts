@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const GITHUB_TOKEN = Deno.env.get("GITHUB_TOKEN") ?? "";
+const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
 const REPO = "tgtpapp/tms";
 const WORKFLOW = "openhands-issue-agent.yml";
 
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json(405, { error: "Chỉ cho phép POST." });
   if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY || !GITHUB_TOKEN) {
-    return json(503, { error: "Thiếu cấu hình cầu nối GitHub hoặc Supabase." });
+    return json(503, { error: "Thiếu GITHUB_AGENT_TOKEN trong Supabase Edge Function Secrets hoặc thiếu cấu hình Supabase." });
   }
 
   const authHeader = req.headers.get("Authorization") ?? "";

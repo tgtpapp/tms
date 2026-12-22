@@ -62,6 +62,8 @@ def main() -> int:
         if remaining < 60:
             break
         iteration += 1
+        feedback_for_task = last_feedback
+        last_feedback = ""
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as task_file:
             task_path = Path(task_file.name)
             task_file.write(TASK + f"\n\nIteration: {iteration}\nRemaining window seconds: {remaining}\n")

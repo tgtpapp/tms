@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
   }
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown } | null;
   const runId = typeof body?.run_id === "string" ? body.run_id : "";
-  const action = body?.action === "status" ? "status" : "dispatch";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runId)) {
+  const action = body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : "dispatch";
+  if (action !== "stop" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runId)) {
     return json(400, { error: "Mã yêu cầu không hợp lệ." });
   }
 

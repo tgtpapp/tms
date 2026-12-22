@@ -75,17 +75,16 @@ function takeReloadTab(): ActiveTabSnapshot | null {
 
 function buildTabs(input: {
   perms: Permissions;
-  isPremiumExperience: boolean;
   isDriver: boolean;
   isAdmin: boolean;
   isCrew: boolean;
 }): TabItem[] {
-  const { perms, isPremiumExperience, isDriver, isAdmin, isCrew } = input;
+  const { perms, isDriver, isAdmin, isCrew } = input;
   const mySelf = !perms.has('staff.view_all') && (perms.has('staff.view') || isCrew);   // có mục Thông tin của tôi
   return [
     // Dashboard: trung tâm điều hành tổng quan. Ai đăng nhập cũng mở được; bên trong chỉ hiện
     // nhóm số liệu mà tài khoản có quyền (server + RLS vẫn quyết định phạm vi dữ liệu thật).
-    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: isPremiumExperience },
+    { key: 'dash', label: 'Tổng quan', icon: 'chart-histogram', group: 'Bán vé & điều hành', show: true },
     { key: 'driver', label: 'Việc của tôi', icon: 'steering-wheel', group: 'Bán vé & điều hành', show: isDriver || isAdmin },
     { key: 'sell', label: 'Bán vé', icon: 'ticket', group: 'Bán vé & điều hành', show: perms.has('sell.view') || perms.has('parcel.view') },
     { key: 'charters', label: 'Hợp đồng', icon: 'file-signature', group: 'Bán vé & điều hành', show: perms.has('charter.view') },
@@ -113,7 +112,7 @@ function buildTabs(input: {
     { key: 'roles', label: 'Vai trò', icon: 'shield-check', group: 'Quản trị', show: perms.has('role.view') },
     { key: 'settings', label: 'Cấu hình', icon: 'settings', group: 'Quản trị', show: perms.has('settings.view') || perms.hasAnywhere('ai.use') },
     { key: 'audit', label: 'Nhật ký', icon: 'time-past', group: 'Quản trị', show: perms.has('audit.view') },
-    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isPremiumExperience && (isAdmin || perms.hasAnywhere('ai.use') || perms.hasAnywhere('ai.kb.read') || perms.hasAnywhere('ai.kb.edit') || perms.hasAnywhere('ai.ops.run') || perms.hasAnywhere('ai.ops.edit') || perms.hasAnywhere('ai.ops.approve') || perms.hasAnywhere('ai.intel.view')) },
+    { key: 'ai-center', label: 'AI Command Center', icon: 'settings', group: 'Quản trị', show: isAdmin || perms.hasAnywhere('ai.use') || perms.hasAnywhere('ai.kb.read') || perms.hasAnywhere('ai.kb.edit') || perms.hasAnywhere('ai.ops.run') || perms.hasAnywhere('ai.ops.edit') || perms.hasAnywhere('ai.ops.approve') || perms.hasAnywhere('ai.intel.view') },
     { key: 'giaitri', label: 'Giải trí', icon: 'play', group: 'Cá nhân', show: true },
     { key: 'account', label: 'Tài khoản của tôi', icon: 'user', group: 'Cá nhân', show: true },
     { key: 'support', label: 'Báo sự cố', icon: 'headset', group: 'Cá nhân', show: true },
@@ -138,15 +137,12 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Menu trái máy tính: ghim (luôn mở) hoặc tự thu gọn thành cột biểu tượng, rê chuột vào thì mở
   const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem('menu.ghim') !== '0'; } catch { return true; } });
   const setPinned = (v: boolean) => { setPinnedState(v); try { localStorage.setItem('menu.ghim', v ? '1' : '0'); } catch { /* bỏ qua */ } };
-  // Trải nghiệm Premium là lớp tùy chọn; Classic giữ nguyên menu gốc.
-  const [isPremiumExperience, setIsPremiumExperience] = useState(() => document.documentElement.dataset.experience === 'premium');
   // Giao diện của tôi đổi kiểu menu trái → cập nhật ngay.
+  // Menu/điều hướng DÙNG CHUNG cho cả Classic lẫn Premium (cùng tính năng, chỉ khác phong cách hiển thị).
   useEffect(() => {
     const onUi = () => { try { setPinnedState(localStorage.getItem('menu.ghim') !== '0'); } catch { /* bỏ qua */ } };
-    const onExperience = () => setIsPremiumExperience(document.documentElement.dataset.experience === 'premium');
     window.addEventListener('tms-ui', onUi);
-    window.addEventListener('tms-experience', onExperience);
-    return () => { window.removeEventListener('tms-ui', onUi); window.removeEventListener('tms-experience', onExperience); };
+    return () => { window.removeEventListener('tms-ui', onUi); };
   }, []);
   const [tab, setTab] = useState<Tab | null>(null);
   const restoreTabRef = useRef<ActiveTabSnapshot | null | undefined>(undefined);
@@ -221,9 +217,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       if (p.has('settings.edit')) void moveOldFiles();
       if (restoreTabRef.current === undefined) restoreTabRef.current = takeReloadTab();
       const pending = restoreTabRef.current;
-      const premium = document.documentElement.dataset.experience === 'premium';
       const restored = pending && pending.uid === ctx.user_id && pending.tid === ctx.tenant_id
-        && buildTabs({ perms: p, isPremiumExperience: premium, isDriver: drv, isAdmin: adm, isCrew: crew }).some((t) => t.show && t.key === pending.key)
+        && buildTabs({ perms: p, isDriver: drv, isAdmin: adm, isCrew: crew }).some((t) => t.show && t.key === pending.key)
         ? pending.key
         : null;
       // Mở app vào thẳng Bán vé (ai có quyền bán vé); nếu vừa tự tải lại để khôi phục tệp /assets/ cũ thì giữ đúng màn đã bấm
@@ -300,7 +295,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   if (error) return <Centered><p className="error-text">{error}</p></Centered>;
   if (!perms || !tab) return <Centered><p className="muted">Đang tải…</p></Centered>;
 
-  const tabs = buildTabs({ perms, isPremiumExperience, isDriver, isAdmin, isCrew });
+  const tabs = buildTabs({ perms, isDriver, isAdmin, isCrew });
   const shown = tabs.filter((t) => t.show);
   const groups = [...new Set(shown.map((t) => t.group))];
   const shownKeys = new Set(shown.map((t) => t.key));

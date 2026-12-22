@@ -52,7 +52,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; người dùng vẫn chuyển về Classic được.
+  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic là phương án dự phòng.
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'");
@@ -1784,12 +1784,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(pickerB.locator('.bc-photo-picker-card')).toHaveCount(0);
   await expect(pickerB.getByText('xe-thu-vien.png')).toHaveCount(0);
   await pickerB.getByRole('button', { name: 'Đóng' }).click();
-  // AI Command Center chỉ có trong trải nghiệm Premium; bật rõ ràng cho tenant B trong fixture E2E.
-  await page.evaluate(() => {
-    localStorage.setItem('tms.experience-mode', 'premium');
-    document.documentElement.dataset.experience = 'premium';
-    window.dispatchEvent(new Event('tms-experience'));
-  });
+  // AI Command Center dùng chung cho cả Classic/Premium (cùng menu, khác phong cách) — mở trực tiếp.
   // 8c. AI Studio đã chuyển vào Trung tâm AI; mở đúng phân hệ mới để kiểm tra cách ly tenant.
   // Nhà xe B chưa kết nối khóa riêng → báo lỗi thật, lịch sử trống, không thấy ảnh của nhà xe A.
   await mo(page, 'AI Command Center');
@@ -2235,8 +2230,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
-  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
+  // Menu đồng bộ: Tổng quan + AI Command Center có mặt ở Classic như Premium (cùng tính năng, khác phong cách).
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.content'], 'Không tìm thấy .content để đo baseline Classic').not.toBeNull();
@@ -2253,8 +2249,8 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(0);
-  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(0);
+  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
   const classicAfter = await settledMeasure();
@@ -2281,7 +2277,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 // =====================================================================
 test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/1600/1920', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  // Premium Enterprise là mặc định; test tự nhấn nút Premium để kiểm chuyển đổi từ Classic (nếu máy đã chọn Classic).
   await login(page, '0901000001', 'chu123');
 
   const sizes = [

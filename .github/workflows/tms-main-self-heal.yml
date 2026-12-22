@@ -99,12 +99,9 @@ jobs:
           pathlib.Path(str(target) + ".artifacts.txt").write_text("\n".join(index[:300]), encoding="utf-8")
           PY
 
-      - name: Cài OpenCode và cấu hình quyền sửa mã
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      - name: Cài OpenCode CLI
         run: |
           set -euo pipefail
-          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY"; exit 1; }
           npm install --global @opencode/cli
           cat > opencode.json <<'JSON'
           {

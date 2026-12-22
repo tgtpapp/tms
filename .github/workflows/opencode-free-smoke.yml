@@ -23,21 +23,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Kiểm tra credential và model miễn phí
+      - name: Kiểm tra credential và danh sách 11 model miễn phí
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
-          if [[ -z "${OPENCODE_API_KEY:-}" ]]; then
-            echo "::error::Thiếu GitHub Actions Secret OPENCODE_API_KEY. Không gọi provider trả phí và không chạy fallback."
-            exit 1
-          fi
-          if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
-            echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
-            exit 1
-          fi
-          echo "Credential đã được cung cấp; chỉ dùng model DeepSeek V4.1 Flash Free trong allowlist."
+          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY. Không gọi provider trả phí."; exit 1; }
+          python .github/scripts/test_opencode_free_model_rotation.py
+          echo "Đã xác nhận 11 model OpenCode free trong allowlist."
 
       - name: Cài OpenCode CLI
         run: npm install --global @opencode/cli

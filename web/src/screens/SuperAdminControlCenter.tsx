@@ -298,7 +298,7 @@ function SuperAdminCodeAgent() {
         body: { action: 'status', request_id: id },
       });
       if (invokeError) throw invokeError;
-      setAgentRuns((current) => ({ ...current, [id]: data?.found ? data.run as PlatformCodeAgentRun : null }));
+      setAgentRuns((current) => ({ ...current, [id]: data?.found ? ({ ...data.run, pull_request: data.pull_request ?? null } as PlatformCodeAgentRun) : null }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

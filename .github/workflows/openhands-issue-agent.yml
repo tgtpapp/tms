@@ -97,7 +97,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Chặn lượt chạy trùng theo request ID
+        id: dedupe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          set -euo pipefail
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          if [[ -z "${REQUEST_ID:-}" ]]; then exit 0; fi
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/openhands-issue-agent.yml/runs?event=workflow_dispatch&per_page=100" > "$RUNNER_TEMP/agent-runs.json"
+          python3 - "$RUNNER_TEMP/agent-runs.json" "$REQUEST_ID" "$GITHUB_RUN_ID" <<'PY'
+          import json, pathlib, sys
+          pages = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          request_id, current_id = sys.argv[2], int(sys.argv[3])
+          runs = [run for page in pages for run in page.get("workflow_runs", [])
+                  if run.get("id") != current_id
+                  and request_id in (run.get("display_title") or "")]
+          prior_success = any(run.get("status") == "completed" and run.get("conclusion") == "success"
+                              for run in runs)
+          prior_active = any(run.get("status") in {"queued", "in_progress", "waiting", "requested", "pending"}
+                             for run in runs)
+          if prior_success or prior_active:
+              pathlib.Path("/dev/stdout").write_text(
+                  "Bỏ qua lượt trùng: request ID đã có run thành công hoặc đang hoạt động.\\n")
+              with open(pathlib.Path().joinpath("/dev/null"), "w", encoding="utf-8"):
+                  pass
+              pathlib.Path(__import__("os").environ["GITHUB_OUTPUT"]).write_text("skip=true\\n", encoding="utf-8")
+          PY
       - name: Prepare Issue task
+        if: steps.dedupe.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
@@ -124,14 +153,17 @@ jobs:
           fi
 
       - name: Set up Python
+        if: steps.dedupe.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install OpenHands SDK
+        if: steps.dedupe.outputs.skip != 'true'
         run: python -m pip install --disable-pip-version-check --no-cache-dir openhands-sdk openhands-tools
 
       - name: Run OpenHands with explicit Arena coding models and OpenRouter fallback
+        if: steps.dedupe.outputs.skip != 'true'
         env:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
           ARENA_ONLY: ${{ github.event.comment.body == '/arena-only' }}
@@ -145,6 +177,7 @@ jobs:
           python .github/scripts/arena_openhands_agent.py
 
       - name: Verify application code
+        if: steps.dedupe.outputs.skip != 'true'
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
@@ -152,6 +185,7 @@ jobs:
           npm run test:unit --if-present
 
       - name: Publish Draft PR
+        if: steps.dedupe.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}

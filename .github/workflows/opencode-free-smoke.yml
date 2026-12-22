@@ -58,7 +58,6 @@ jobs:
 
       - name: Kiểm tra credential và model miễn phí
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
@@ -117,7 +116,6 @@ jobs:
 
       - name: Chạy smoke test chỉ đọc
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail

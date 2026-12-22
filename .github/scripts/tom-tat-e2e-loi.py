@@ -113,7 +113,27 @@ def main():
 
     tong_tat = []
     for loi in cac_loi:
-        # GitHub giới hạn ~10 annotation lỗi mỗi job → gộp mỗi test thành tối đa 4 dòng ::error::.
+        # GitHub giữ tối đa ~10 annotation lỗi mỗi job → in NGUYÊN 4 dòng sau, theo thứ tự
+        # ưu tiên: chuỗi bước (định vị lệnh đang treo) → header → thông báo lỗi → ảnh.
+        buoc_cuoi_cung = loi["buoc_cuoi"][-1] if loi["buoc_cuoi"] else None
+        if loi["buoc_cuoi"]:
+            cac_dong = []
+            for b in loi["buoc_cuoi"][-6:]:
+                tieu_de = b["title"]
+                if len(tieu_de) > 200:
+                    tieu_de = tieu_de[:200] + "…"
+                if b["duration"] is not None and b["duration"] < 0:
+                    thoi_gian = "đang chạy — BỊ TREO"
+                elif b["duration"] is None:
+                    thoi_gian = "không ghi"
+                else:
+                    thoi_gian = f"{b['duration']}ms"
+                dong = f"- {tieu_de} — {b['loc']} ({thoi_gian})"
+                if b["loi_loc"] not in ("(không ghi nguồn)", "?", ""):
+                    dong += f" lỗi tại {b['loi_loc']}"
+                cac_dong.append(dong)
+            dong_error("Chuỗi bước cuối (BƯỚC ĐANG CHẠY = vị trí treo):\n" + "\n".join(cac_dong))
+
         dau = (
             f"E2E thất bại [{loi['project']}] {loi['file']} « {loi['title']} »"
             f" (status={loi['status']}, timeout={loi['timeout']}ms)"
@@ -122,24 +142,19 @@ def main():
             dau += f" — LỆNH ĐANG CHỜ khi hết giờ: {loi['vi_tri_loi']}"
         dong_error(dau)
 
-        if loi["buoc_cuoi"]:
-            cac_dong = []
-            for b in loi["buoc_cuoi"]:
-                tieu_de = b["title"]
-                if len(tieu_de) > 200:
-                    tieu_de = tieu_de[:200] + "…"
-                dong = f"- {tieu_de} — {b['loc']} ({b['duration']}ms)"
-                if b["loi_loc"] != "(không ghi nguồn)" and b["loi_loc"] != "?":
-                    dong += f" lỗi tại {b['loi_loc']}"
-                cac_dong.append(dong)
-            dong_error("Chuỗi bước cuối (càng xuống càng gần vị trí treo):\n" + "\n".join(cac_dong))
-        if loi["anh_cuoi"]:
-            dong_error("Ảnh milestone cuối (thứ tự trong test): " + ", ".join(loi["anh_cuoi"]))
         if loi["thong_bao"]:
             # Bỏ phần "Browser logs" (chiếm trọn 4KB annotation của reporter github).
             phan_chinh = loi["thong_bao"].split("Browser logs:")[0].strip()
-            dong_error(f"Thông báo lỗi + call log: {phan_chinh}")
-        tong_tat.append(f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})")
+            dong_error(f"Thông báo lỗi: {phan_chinh}")
+        if loi["anh_cuoi"]:
+            dong_error("Ảnh milestone cuối (thứ tự trong test): " + ", ".join(loi["anh_cuoi"]))
+        if buoc_cuoi_cung is not None:
+            tong_tat.append(
+                f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})"
+                f" — bước đang chạy: {buoc_cuoi_cung['title']}"
+            )
+        else:
+            tong_tat.append(f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})")
 
     duong_dan_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if duong_dan_summary:

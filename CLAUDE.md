@@ -480,3 +480,64 @@ Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, k
 - Không tuyên bố chống cào dữ liệu hoàn tất chỉ vì đã thêm robots.txt, CAPTCHA, CORS hoặc chặn một vài User-Agent. Phải có kiểm soát server-side, giám sát, cảnh báo và kiểm thử bằng chứng thực tế.
 
 **Tiêu chí:** Mặc định không cho phép thu thập dữ liệu tự động trái phép; mọi truy cập dữ liệu phải xác thực, phân quyền đúng tenant, giới hạn khối lượng, có giám sát và có thể thu hồi. Không được hứa hẹn ngăn chặn tuyệt đối việc sao chép dữ liệu mà người dùng hợp lệ đã được phép xem; phải giảm thiểu, phát hiện và ứng phó rò rỉ bằng kiểm soát nhiều lớp.
+
+
+## 25. KIẾN TRÚC BẢO MẬT TỐI CAO ZERO TRUST – LỘ TRÌNH TRIỂN KHAI BẮT BUỘC (ghi nhớ, chưa tự ý triển khai)
+
+**Trạng thái:** Đây là yêu cầu kiến trúc và backlog bảo mật đã được chủ dự án chốt. Hiện tại chỉ ghi nhận trong tài liệu để triển khai ở giai đoạn sau. Không được hiểu rằng các cơ chế dưới đây đã tồn tại hoặc đang hoạt động trong Production. Không tự ý bắt đầu thay đổi code, cấu hình hạ tầng, secrets hoặc dữ liệu Production chỉ dựa trên việc ghi mục này.
+
+**Nguyên tắc tối cao:** Không mặc định tin cậy bất kỳ người dùng, nhân viên, quản trị viên, tenant, thiết bị, AI agent, nhà cung cấp, API, dịch vụ hay kết nối nào. Mọi truy cập phải được xác minh liên tục theo danh tính, quyền, tenant, ngữ cảnh và rủi ro. Không một chủ thể nào có quyền vô hạn hoặc được phép vượt ranh giới dữ liệu đã quy định.
+
+### 25.1. Zero Trust và quyền tối thiểu
+- Xác minh danh tính và quyền ở phía server cho từng request và từng hành động nhạy cảm; áp dụng least privilege, phân quyền theo vai trò và thuộc tính, thời hạn quyền và thu hồi tức thời.
+- Quyền đặc biệt phải có phạm vi, lý do, thời hạn, người/tiến trình thực hiện và audit trail; không tạo tài khoản hoặc token dùng chung có quyền rộng.
+- Không tin cậy chỉ dựa vào IP, mạng nội bộ, User-Agent, thiết bị đã đăng nhập trước đó hoặc vai trò Super Admin.
+
+### 25.2. Bảo vệ dữ liệu tận gốc
+- Phân loại dữ liệu theo độ nhạy; mặc định từ chối truy cập và chỉ trả đúng trường, bản ghi, tenant cần thiết.
+- Thực thi tenant isolation ở database, API, storage, cache, realtime, logs, background jobs, AI context và exports.
+- Ngăn IDOR/BOLA, truy vấn chéo tenant, enumeration, bulk extraction và đường truy cập vòng qua frontend.
+- Mã hóa dữ liệu khi truyền và khi lưu; quản lý, luân chuyển, giới hạn quyền sử dụng và thu hồi khóa an toàn. Không ghi secret, token hoặc dữ liệu cá nhân không cần thiết vào log.
+
+### 25.3. Chống nội gián và lạm dụng quyền hợp lệ
+- Phát hiện hành vi đọc, tìm kiếm, tải xuống, xuất dữ liệu hoặc thay đổi quyền bất thường từ tài khoản hợp lệ, kể cả nhân viên, quản trị viên, AI agent và bên tích hợp.
+- Tách biệt nhiệm vụ nhạy cảm; yêu cầu xác minh tăng cường cho thao tác rủi ro cao; lưu vết truy cập và thay đổi quyền.
+- Không cho phép Super Admin nền tảng vượt ranh giới để đọc hoặc sửa dữ liệu nghiệp vụ tenant.
+
+### 25.4. Cách ly và giảm thiểu lây lan
+- Phân vùng dịch vụ, tenant, tài khoản, API credential và môi trường theo nguyên tắc blast-radius tối thiểu.
+- Credential của một tích hợp hoặc tenant bị xâm nhập không được mở đường sang tenant/dịch vụ khác.
+- Có cơ chế thu hồi token/session, cô lập credential, giới hạn endpoint và cách ly thành phần bị xâm nhập mà không làm gián đoạn toàn hệ thống khi chưa cần thiết.
+
+### 25.5. Giám sát và phát hiện liên tục
+- Giám sát đăng nhập, API, database, storage, quyền, cấu hình, mã nguồn, dependency, CI/CD, hạ tầng và hành vi AI agent.
+- Phát hiện dấu hiệu scraping, bot, brute force, credential stuffing, malware, persistence, privilege escalation, exfiltration và thay đổi trái phép.
+- Kết hợp nhiều tín hiệu; không dựa duy nhất vào IP, User-Agent hoặc một chữ ký phát hiện.
+- Phân cấp cảnh báo, lưu bằng chứng và xác định tenant, tài khoản, dịch vụ cùng dữ liệu có thể bị ảnh hưởng.
+
+### 25.6. Nhật ký kiểm toán có khả năng chống can thiệp
+- Ghi nhận actor, tenant, hành động, tài nguyên, thời điểm, nguồn truy cập, kết quả và correlation ID ở mức cần thiết.
+- Bảo vệ log bằng quyền ghi tách biệt, lưu trữ append-only/immutable phù hợp, kiểm soát truy cập và cảnh báo khi log bị gián đoạn hoặc có dấu hiệu bị sửa/xóa.
+- Không để một tài khoản hoặc dịch vụ vừa thực hiện hành vi bị điều tra vừa có thể xóa bằng chứng độc lập về hành vi đó.
+
+### 25.7. Phòng thủ và ứng phó tự động có kiểm soát
+- Tự động áp dụng biện pháp có thể đảo ngược như rate limit, step-up authentication, thu hồi session/token bị nghi lộ, cô lập credential hoặc endpoint cụ thể khi có tín hiệu đủ tin cậy.
+- Lưu bằng chứng, thông báo đúng người chịu trách nhiệm, đánh giá phạm vi ảnh hưởng và xác minh sau khắc phục.
+- Không tự động xóa dữ liệu, phá hủy bằng chứng, khóa toàn bộ tenant hoặc làm ngừng hoạt động vận tải trên diện rộng khi chưa đánh giá tác động.
+- Các hành động phá hủy, thay đổi dữ liệu Production không thể đảo ngược hoặc thay đổi hạ tầng/secret nhạy cảm phải tuân thủ ranh giới phê duyệt hiện hành.
+
+### 25.8. Backup sạch và khả năng phục hồi
+- Có backup định kỳ, mã hóa, quyền truy cập tách biệt và bản sao bất biến/offline phù hợp với mức độ quan trọng.
+- Kiểm tra khả năng khôi phục định kỳ; xác minh tính toàn vẹn và quét mã độc trước khi đưa bản sao lưu trở lại môi trường hoạt động.
+- Xác định RPO/RTO theo nghiệp vụ; bảo đảm khôi phục không tái đưa credential, mã độc hoặc cấu hình đã bị xâm nhập vào hệ thống.
+
+### 25.9. Kiểm chứng bảo mật liên tục
+- Bổ sung kiểm thử tự động cho authentication, authorization, tenant isolation, IDOR/BOLA, secrets, dependency, API abuse, export, storage, logging và recovery.
+- Kiểm tra ở cả cấp code, database, API, CI/CD và môi trường triển khai; kiểm thử hồi quy sau mỗi thay đổi bảo mật.
+- Không đánh dấu hoàn thành chỉ dựa trên tài liệu, cấu hình mẫu hoặc test giả lập. Phải có bằng chứng triển khai và kiểm chứng trong môi trường mục tiêu.
+- Ghi rõ trạng thái từng hạng mục: NOT STARTED, IN PROGRESS, VERIFIED hoặc BLOCKED; nêu phạm vi, bằng chứng, giới hạn và rủi ro còn lại.
+
+### 25.10. Quy tắc quản lý backlog
+- Giữ toàn bộ nội dung mục 25 làm backlog/tiêu chuẩn kiến trúc để triển khai ở giai đoạn sau theo chỉ đạo của chủ dự án.
+- Khi được giao triển khai, agent phải khảo sát kiến trúc và hiện trạng trước, chia thành các thay đổi nhỏ, ưu tiên bảo vệ dữ liệu và duy trì hoạt động vận tải, rồi triển khai và kiểm chứng từng lớp.
+- Trước thời điểm được giao, không tự ý tạo migration, đổi policy, thay secrets, bật chế độ chặn Production hoặc thay đổi hạ tầng chỉ vì mục này đã được ghi vào tài liệu.

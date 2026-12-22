@@ -5380,6 +5380,17 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .rep-table .c-act .btn { flex: 1 1 auto; min-height: 40px; justify-content: center; }
   .row-acts .btn { flex: 1 1 auto; justify-content: center; }
 }
+/* Điện thoại (≤719px): chừa khoảng cuộn đáy cho thanh tab + nút nổi "Hỏi AI" ở cả Classic lẫn Premium,
+   và nới rộng nút trong .content .form > .actions (giữ thứ tự Hủy trái – nút chính phải) để tâm nút
+   chính không nằm ngay dưới nút nổi "Hỏi AI" ở góc dưới phải (vd. "Nhập dữ liệu" ở LegacyImport). */
+@media (max-width: 719px) {
+  html { scroll-padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  body.has-ai-fab:not(.has-music):not(.has-music-big) .content {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .content .form > .actions > .btn { flex: 1 1 auto; }
+  .content .form > .actions > .btn.primary { flex: 2 1 auto; }
+}
 
 /* Desktop ≥1024px: cụm In / Biên bản / Sửa / Xóa nằm MỘT hàng ngang trong cột thao tác —
    nút compact 32px, chữ .85rem, gap 6px, không rớt dòng (trước đây Xóa bị đẩy xuống dòng 2,

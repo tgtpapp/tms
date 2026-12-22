@@ -99,6 +99,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
         <button className="btn small primary" disabled={!co || !ex} onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
+      <div className="pv-stage">
       <div ref={ref} className="print-stack">
         {(!co || !ex) && <p className="no-print">Đang chuẩn bị bản in…</p>}
         {co && ex && docs.map((c) => {
@@ -243,6 +244,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
             </div>,
           ];
         })}
+      </div>
       </div>
     </div>
     </Overlay>

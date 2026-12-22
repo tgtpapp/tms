@@ -143,6 +143,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
         <button className="btn small primary" disabled={!info} onClick={printNow}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
+      <div className="pv-stage">
       {!info ? <p className="muted">Đang chuẩn bị phiếu…</p>
         : size === 'k80' && receipt
           ? <div className="k80-doc" dangerouslySetInnerHTML={{ __html: sanitizeHtml(receiptHtml(receipt)) }} />
@@ -150,6 +151,7 @@ export function RepairPrint({ order, tenantId, me, onClose }: { order: RepairPri
             got ?? { name: info.co.name, address: info.co.address, phone: info.co.phone, hotline: '', email: '', website: '', logo: info.logo }, new Date()).map((h, k) => (
             <div key={k} className="lenh dp doc-sheet rp-print" dangerouslySetInnerHTML={{ __html: sanitizeHtml(h) }} />
           ))}
+      </div>
     </div>
     </Overlay>
   );

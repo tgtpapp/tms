@@ -73,9 +73,9 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit
         <button className="btn small primary" onClick={() => { onPrint?.(); setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
-      <div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (
+      <div className="pv-stage"><div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (
         <div key={i} className={`lenh dp${p.land ? ' land' : ''}${sheet ? ' doc-sheet' : ''}`}><div className="dp-fit" dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.html) }} /></div>
-      ))}</div>
+      ))}</div></div>
     </div>
     </Overlay>
   );

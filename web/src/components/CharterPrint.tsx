@@ -8,6 +8,7 @@ import { loadSigns, showName, type Sign } from '../lib/signatures';
 import { supabase } from '../lib/supabase';
 import { useBrand } from '../lib/brand';
 import { moneyWords } from '../lib/vnWords';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 
 export interface CharterDoc {
   logo_chim?: boolean;
@@ -43,6 +44,8 @@ const orderNo = (c: CharterDoc) => {
 };
 
 export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; tenantId: string; onClose: () => void }) {
+  // Đóng khung in: trả lại bộ @page mặc định cho các luồng in khác
+  useEffect(clearPrintPage, []);
   const [co, setCo] = useState<Company | null>(null);
   const [ex, setEx] = useState<Extra | null>(null);
   // Chữ ký giám đốc / lái xe luôn có sẵn; con dấu mặc định không chèn, tích chọn mới chèn
@@ -93,7 +96,7 @@ export function CharterPrint({ docs, tenantId, onClose }: { docs: CharterDoc[]; 
       <div className="lenh-bar no-print">
         <b>{docs.length === 1 ? `Hợp đồng ${docs[0].contract_no}` : `${docs.length} hợp đồng`}</b>
         <label className="check"><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} /> Chèn con dấu</label>
-        <button className="btn small primary" disabled={!co || !ex} onClick={() => window.print()}>In / lưu PDF</button>
+        <button className="btn small primary" disabled={!co || !ex} onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       <div ref={ref} className="print-stack">

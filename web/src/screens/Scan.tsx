@@ -5,6 +5,7 @@
 // Ảnh xử lý trên máy; các trang đang scan lưu tạm trong máy (tải lại trang không mất), xóa khi bấm "Xóa hết".
 import { Fragment, useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { confirmInApp } from '../lib/confirm';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 import { createPortal } from 'react-dom';
 import { Modal } from '../components/Modal';
 import { fmtDate, today } from '../components/Documents';
@@ -398,8 +399,8 @@ export function ScanScreen({ canSave, canAI, canLenh = false, forTrip, onDone }:
       {printing && createPortal(
         <div className="lenh-overlay">
           <div className="lenh-bar no-print"><b>{name || defaultName()} · {printing.length} trang A4</b>
-            <button className="btn small primary" onClick={() => window.print()}>In</button>
-            <button className="btn small" onClick={() => setPrinting(null)}>Đóng</button></div>
+            <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
+            <button className="btn small" onClick={() => { setPrinting(null); clearPrintPage(); }}>Đóng</button></div>
           <div className="print-stack">{printing.map((src, i) => <div key={i} className="lenh scn-print"><img src={src} alt={`Trang ${i + 1}`} /></div>)}</div>
         </div>, document.body)}
     </div>

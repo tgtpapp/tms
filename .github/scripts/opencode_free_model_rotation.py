@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -44,6 +45,31 @@ def _terminate_process_group(process: subprocess.Popen) -> None:
             pass
         process.wait(timeout=5)
 
+
+
+class NonRetryableProviderError(RuntimeError):
+    """Authentication or configuration errors must not be hidden by model rotation."""
+
+
+def _is_non_retryable_provider_error(output: str) -> bool:
+    lowered = output.casefold()
+    hard_failures = (
+        "401 unauthorized", "unauthorized", "authentication failed",
+        "invalid api key", "api key not valid", "missing api key",
+        "403 forbidden", "permission denied", "access denied",
+        "invalid configuration", "configuration error", "invalid base url",
+        "invalid endpoint", "provider credentials",
+    )
+    return any(marker in lowered for marker in hard_failures)
+
+
+def _safe_cli_output(output: str) -> str:
+    output = re.sub(r"(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+", r"\\1[REDACTED]", output)
+    output = re.sub(r"(?i)((?:token|password|secret|api[_-]?key)\\s*[=:]\\s*)[^\\s,;]+", r"\\1[REDACTED]", output)
+    output = re.sub(r"gh[pousr]_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", output)
+    output = re.sub(r"sk-[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", output)
+    output = re.sub(r"AIza[0-9A-Za-z_-]{30,}", "[REDACTED_GEMINI_KEY]", output)
+    return output[-12000:]
 
 def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> None:
     target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
@@ -142,9 +168,23 @@ def run_rotation(task_file: Path, agent: str = "build",
                 ["opencode", "run", "--standalone", "--agent", agent,
                  "--model", model, "--format", "json", task],
                 env=os.environ.copy(), start_new_session=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
-            return_code = process.wait(timeout=model_timeout_seconds)
+            output, _ = process.communicate(timeout=model_timeout_seconds)
+            output = output or ""
+            if output:
+                print(_safe_cli_output(output), end="\\n", flush=True)
+            return_code = process.returncode
             elapsed = time.monotonic() - started
+            if return_code != 0 and _is_non_retryable_provider_error(output):
+                attempts.append({
+                    "priority": index, "model": model,
+                    "result": "Dừng: lỗi xác thực/cấu hình", "elapsed": elapsed,
+                })
+                _write_summary(attempts, None)
+                raise NonRetryableProviderError(
+                    "OpenCode gặp lỗi xác thực/quyền/cấu hình; dừng xoay model để không che lỗi gốc."
+                )
             result = "Lỗi tiến trình" if return_code else "Đã chạy; đang xác minh patch"
             attempt = {"priority": index, "model": model, "result": result, "elapsed": elapsed}
             attempts.append(attempt)
@@ -172,10 +212,28 @@ def run_rotation(task_file: Path, agent: str = "build",
             )
         except subprocess.TimeoutExpired:
             if process is not None:
-                _terminate_process_group(process)
+                try:
+                    _terminate_process_group(process)
+                except Exception as termination_error:
+                    print(
+                        f"[OpenCode rotation] Không dừng được process group: {type(termination_error).__name__}.",
+                        flush=True,
+                    )
             elapsed = time.monotonic() - started
             attempts.append({"priority": index, "model": model, "result": "Timeout", "elapsed": elapsed})
             print(f"[OpenCode rotation] {model} timeout; đã dừng tiến trình.", flush=True)
+        except NonRetryableProviderError:
+            raise
+        except (FileNotFoundError, PermissionError) as error:
+            elapsed = time.monotonic() - started
+            attempts.append({
+                "priority": index, "model": model,
+                "result": f"Dừng: {type(error).__name__}", "elapsed": elapsed,
+            })
+            _write_summary(attempts, None)
+            raise RuntimeError(
+                f"Không khởi chạy được OpenCode CLI ({type(error).__name__}); không xoay model."
+            ) from error
         except Exception as error:
             elapsed = time.monotonic() - started
             attempts.append({

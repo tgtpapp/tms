@@ -84,7 +84,7 @@ jobs:
           cat > "$RUNNER_TEMP/rpc-repair-task.md" <<'PROMPT'
           Đọc toàn bộ CLAUDE.md và AGENTS.md trước. Sửa thử nghiệm lỗi an toàn kiểu dữ liệu RPC đã phát hiện trong web/src/lib/supabase.ts: kiểm tra Database type hiện có, kiểu RPC của Supabase JS, các call-site và hợp đồng thực tế; không mặc định rằng chỉ thêm generic là đủ. Mục tiêu: loại bỏ ép kiểu không an toàn ở wrapper RPC nếu có thể làm mà không phá tương thích các call-site. Chỉ được sửa web/src/lib/supabase.ts và tối đa một test unit mới trực tiếp cho wrapper tại web/tests/unit/supabaseRpc.test.ts. Không sửa migration/schema, không thay đổi nghiệp vụ, không đổi API runtime, không sửa file khác. Không dùng any, không nuốt lỗi, không giả dữ liệu. Nếu không thể làm an toàn trong phạm vi này, hãy giải thích và không tạo patch. Agent chỉ có quyền đọc/sửa file: tuyệt đối không chạy shell, git, push, PR, deploy, migration hoặc đọc secrets. Khi xong, báo root cause, file đã sửa và các điểm cần kiểm chứng.
           PROMPT
-          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/rpc-repair-task.md" --agent build --model-timeout 300
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/rpc-repair-task.md" --agent build --model-timeout 150
 
 
       - name: Kiểm tra phạm vi thay đổi
@@ -92,7 +92,14 @@ jobs:
         run: |
           set -euo pipefail
           git diff --check
-          mapfile -t changed < <(git diff --name-only)
+          git add -u
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              web/src/lib/supabase.ts|web/tests/unit/supabaseRpc.test.ts) git add -- "$path" ;;
+              *) ;;
+            esac
+          done < <(git ls-files --others --exclude-standard -z)
+          mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Agent không tạo patch."

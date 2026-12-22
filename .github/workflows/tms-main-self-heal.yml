@@ -20,6 +20,7 @@ on:
 permissions:
   actions: write
   contents: write
+  id-token: write
 
 concurrency:
   group: tms-main-self-heal-${{ inputs.repair_id }}
@@ -37,6 +38,38 @@ jobs:
           ref: ${{ inputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Exchange GitHub OIDC token with OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          test -n "$oidc"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+
+      - name: Configure OpenCode OIDC provider credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
 
       - name: Xác minh main chưa thay đổi
         env:
@@ -132,13 +165,13 @@ jobs:
 
       - name: AI phân tích và tự sửa theo vòng lặp
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           RUN_ID: ${{ inputs.run_id }}
           HEAD_SHA: ${{ inputs.head_sha }}
           REPAIR_ID: ${{ inputs.repair_id }}
         run: |
           set -euo pipefail
-          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY"; exit 1; }
+          test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
           for attempt in 1 2 3; do
             cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           Bạn là TMS autonomous self-healing coding agent.

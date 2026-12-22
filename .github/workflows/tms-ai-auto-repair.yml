@@ -161,7 +161,7 @@ jobs:
             echo "===== SANITIZED CI FAILURE LOG ====="
             cat "$RUNNER_TEMP/ci-failure.log"
           } > "$RUNNER_TEMP/full-repair-task.md"
-          python .github/scripts/test_opencode_free_model_rotation.py
+          python .github/tests/test_opencode_free_model_rotation.py
           python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 300
 
       - name: Validate, run focused checks and push repair

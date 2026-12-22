@@ -314,6 +314,7 @@ jobs:
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
             echo "Đã tự sửa main; đã kích hoạt lại CI."
           else
-            # Push to a PR head branch emits pull_request:synchronize and starts its normal CI.
-            echo "Đã đẩy bản tự sửa lên đúng nhánh PR #$TARGET_PR; GitHub sẽ tự chạy lại CI."
+            # GITHUB_TOKEN pushes do not trigger another workflow; explicitly rerun CI on this PR branch.
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$TARGET_BRANCH"
+            echo "Đã đẩy bản tự sửa lên đúng nhánh PR #$TARGET_PR và kích hoạt lại toàn bộ CI."
           fi

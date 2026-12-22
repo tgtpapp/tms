@@ -102,7 +102,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         from types import SimpleNamespace
         results = [
             SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
-            SimpleNamespace(returncode=0, stdout=b"opencode.json\\0task-context.md\\0", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"opencode.json\0task-context.md\0", stderr=b""),
         ]
         with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=results):
             self.assertFalse(MODULE.workspace_has_changes())
@@ -111,7 +111,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         from types import SimpleNamespace
         results = [
             SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
-            SimpleNamespace(returncode=0, stdout=b"web/src/new-feature.ts\\0", stderr=b""),
+            SimpleNamespace(returncode=0, stdout=b"web/src/new-feature.ts\0", stderr=b""),
         ]
         with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=results):
             self.assertTrue(MODULE.workspace_has_changes())

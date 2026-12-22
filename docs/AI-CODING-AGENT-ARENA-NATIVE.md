@@ -29,6 +29,19 @@ Theo tài liệu Arena API cập nhật ngày 16/12/2026, Arena công bố hỗ 
 
 Tài liệu: https://help.arena.ai/articles/8105824691-arena-api-api-compatibility-and-integrations
 
+### OpenCode và khả năng chạy miễn phí trong GitHub Actions
+
+OpenCode có CLI headless `opencode run`, hỗ trợ `--standalone`, `--format json` và được tài liệu chính thức hướng dẫn dùng trong CI. Có thể cấu hình Arena API làm provider, nhưng Arena tính phí theo model/token nên **không đáp ứng mục tiêu miễn phí nếu dùng Arena API**.
+
+Một hướng khác cần thử riêng: OpenCode Console có một số model free. Tài liệu OpenCode nêu free-tier chat models chỉ dùng được qua OpenCode (CLI/TUI), còn gọi từ client API bên ngoài sẽ bị từ chối. Vì vậy, OpenCode CLI chạy ngay trong GitHub Actions có thể là ứng viên cho coding runner miễn phí; tuy nhiên vẫn cần xác minh tài khoản/credential Console, model free đang khả dụng, giới hạn sử dụng, điều khoản dữ liệu và khả năng chạy non-interactive trên runner. Không giả định model free được bảo đảm lâu dài hoặc không giới hạn.
+
+Nguồn chính thức:
+- https://opencode.ai/docs/cli/commands/
+- https://opencode.ai/docs/console/models/
+- https://opencode.ai/docs/models/
+
+**Quyết định thử nghiệm:** ưu tiên kiểm tra OpenCode CLI + model free của OpenCode Console trước khi dùng Arena API tính phí. Giữ OpenHands hiện tại làm fallback; không thay workflow cho tới khi có credential hợp lệ và một lần chạy CI end-to-end thành công. Không yêu cầu người dùng cung cấp hoặc dán API key trong hội thoại; nếu cần, cấu hình qua GitHub Actions Secrets.
+
 ### Arena Agent Mode
 Theo tài liệu công khai của Arena, Agent Mode có GitHub Connector, sandbox repository, Diff panel, Checks và Git workflow (commit/push/PR). Connector được bật trong phiên Agent Mode theo quyền OAuth mà người dùng đã cấp.
 

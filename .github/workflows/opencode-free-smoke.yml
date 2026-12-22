@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: opencode-readonly-smoke
@@ -23,16 +24,48 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      - name: Exchange GitHub OIDC token with OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          test -n "$oidc"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+
+      - name: Configure OpenCode OIDC provider credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+
       - name: Kiểm tra credential và model miễn phí
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
-          if [[ -z "${OPENCODE_API_KEY:-}" ]]; then
-            echo "::error::Thiếu GitHub Actions Secret OPENCODE_API_KEY. Không gọi provider trả phí và không chạy fallback."
-            exit 1
-          fi
+          if [[ -z "${TMS_OPENCODE_TOKEN:-}" ]]; then
+    echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN."
+    exit 1
+  fi
           if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
             echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
             exit 1
@@ -84,7 +117,7 @@ jobs:
 
       - name: Chạy smoke test chỉ đọc
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail

@@ -78,10 +78,6 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        inputs.action != 'cancel' &&
        inputs.issue_number != '') ||
-      (github.event_name == 'workflow_dispatch' &&
-       inputs.action != 'cancel' &&
-       inputs.request_id != '' &&
-       inputs.request_text != '') ||
       (github.event_name == 'issues' &&
        github.event.issue.state == 'open' &&
        contains(github.event.issue.body, '<!-- tms-ai-task -->') &&
@@ -227,12 +223,16 @@ jobs:
 
   opencode-free-agent:
     if: >-
-      github.event_name == 'issues' &&
-      github.event.action == 'opened' &&
-      github.event.issue.state == 'open' &&
-      contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
-      github.event.issue.author_association == 'OWNER' &&
-      github.actor == 'tgtpapp'
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.state == 'open' &&
+       contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
+       github.event.issue.author_association == 'OWNER' &&
+       github.actor == 'tgtpapp') ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.action != 'cancel' &&
+       inputs.request_id != '' &&
+       inputs.request_text != '')
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
@@ -303,13 +303,19 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
         run: |
           set -euo pipefail
-          {
-            echo "# Owner request: #$ISSUE_NUMBER — $ISSUE_TITLE"
-            echo
-            printf '%s\\n' "$ISSUE_BODY"
-          } > task-context.md
+          if [[ -n "${REQUEST_ID:-}" ]]; then
+            printf '%s\\n' "$REQUEST_TEXT" > task-context.md
+          else
+            {
+              echo "# Owner request: #$ISSUE_NUMBER — $ISSUE_TITLE"
+              echo
+              printf '%s\\n' "$ISSUE_BODY"
+            } > task-context.md
+          fi
 
       - name: Run OpenCode free coding agent
         env:
@@ -377,21 +383,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REQUEST_ID: ${{ inputs.request_id }}
           FRONTEND_OUTCOME: ${{ steps.frontend.outcome }}
         run: |
           set -euo pipefail
-          BRANCH="opencode/task-${ISSUE_NUMBER}"
+          if [[ -n "${ISSUE_NUMBER:-}" ]]; then
+            BRANCH="opencode/task-${ISSUE_NUMBER}"
+            TITLE="TMS AI task #${ISSUE_NUMBER}: xử lý yêu cầu"
+            REQUEST_LABEL="Issue: #${ISSUE_NUMBER}"
+          else
+            [[ -n "${REQUEST_ID:-}" ]]
+            BRANCH="opencode/request-${REQUEST_ID}"
+            TITLE="TMS AI support request ${REQUEST_ID}"
+            REQUEST_LABEL="Super Admin request: ${REQUEST_ID}"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git add -A
           git diff --cached --check
           git diff --cached --quiet && { echo "No staged changes"; exit 1; }
-          git commit -m "fix: implement owner task #${ISSUE_NUMBER}"
+          git commit -m "fix: implement approved TMS coding task"
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "$BRANCH"
           cat > pr-body.md <<EOF
           ## Yêu cầu
-          Issue: #${ISSUE_NUMBER}
+          $REQUEST_LABEL
+
+          ## Coding Agent
+          OpenCode Console Free model rotation (11 models); chỉ tiếp tục sang model khác khi model trước lỗi, timeout hoặc không tạo patch.
 
           ## Kiểm tra
           - Frontend checks: ${FRONTEND_OUTCOME}
@@ -399,5 +418,9 @@ jobs:
 
           Draft PR này chưa merge và chưa deploy Production.
           EOF
-          PR_URL=$(gh pr create --draft --base main --head "$BRANCH" --title "TMS AI task #${ISSUE_NUMBER}: xử lý yêu cầu" --body-file pr-body.md)
-          gh issue comment "$ISSUE_NUMBER" --body "OpenCode đã tạo Draft PR: $PR_URL. Chưa merge/deploy Production; xem diff và CI trong PR."
+          PR_URL=$(gh pr create --draft --base main --head "$BRANCH" --title "$TITLE" --body-file pr-body.md)
+          if [[ -n "${ISSUE_NUMBER:-}" ]]; then
+            gh issue comment "$ISSUE_NUMBER" --body "OpenCode đã tạo Draft PR: $PR_URL. Chưa merge/deploy Production; xem diff và CI trong PR."
+          else
+            echo "OpenCode đã tạo Draft PR cho request $REQUEST_ID: $PR_URL"
+          fi

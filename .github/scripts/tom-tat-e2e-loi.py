@@ -2,24 +2,33 @@
 """Tóm tắt lỗi Playwright từ báo cáo JSON thành annotation ngắn, đọc được qua API.
 
 Mục đích: annotation của reporter 'github' bị GitHub cắt ở ~4KB (mất call-site khi
-browser logs dài). Script này đọc test-results/ket-qua.json (reporter 'json') và in:
-  - vị trí test (file:line) + project
-  - chuỗi bước cuối cùng (API step) kèm vị trí source và thời lượng — chính là call-site bị treo
-  - 3 attachment cuối (ảnh chụp milestone) để biết test đã đi tới đoạn nào
-  - đoạn đầu thông báo lỗi (trước phần "Browser logs" dài)
+browser logs dài). Script đọc test-results/ket-qua.json (reporter 'json') và in:
+  - vị trí test + vị trí lỗi (error.location = dòng spec của lệnh đang chờ khi timeout)
+  - chuỗi bước (API step) kèm thời lượng; bước cuối là call-site nghi treo
+  - 3 attachment cuối (ảnh chụp) để biết test đã đi tới đoạn nào
+  - thông báo lỗi (đã bỏ ANSI và phần "Browser logs" dài)
 Mỗi phần là một dòng ::error:: ngắn (dưới 4000 ký tự) nên không bị cắt.
+Cấu trúc xác minh trên @playwright/test 1.65.1: specs[].tests[].results[] có
+error{message, stack, location, snippet} + steps[{title, duration, steps, error}].
 """
 import json
 import os
+import re
 import sys
 from urllib.parse import quote
 
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
-def ten_file_duong_dan(loc):
-    if not loc:
-        return "?"
-    path = loc.get("file") or "?"
-    return f"{path}:{loc.get('line', '?')}"
+
+def vi_tri(loc, fallback=""):
+    if loc and (loc.get("file") or loc.get("line")):
+        duong = (loc.get("file") or fallback or "?").replace("/home/runner/work/tms/tms/", "")
+        return f"{duong}:{loc.get('line', '?')}:{loc.get('column', '?')}"
+    return fallback or "?"
+
+
+def lam_gon(text):
+    return ANSI.sub("", (text or "").strip())
 
 
 def thu_thap_buoc(steps, duong_dan):
@@ -27,11 +36,12 @@ def thu_thap_buoc(steps, duong_dan):
     ket_qua = []
     for s in steps or []:
         duong_dan_con = duong_dan + [s.get("title") or "?"]
+        loi = s.get("error") or {}
         ket_qua.append({
             "title": " > ".join(duong_dan_con),
-            "loc": ten_file_duong_dan(s.get("location")),
-            "duration": s.get("duration", 0),
-            "error": (s.get("error") or {}).get("message"),
+            "loc": vi_tri(s.get("location"), "(không ghi nguồn)"),
+            "duration": s.get("duration"),
+            "loi_loc": vi_tri(loi.get("location")),
             "steps": s.get("steps") or [],
         })
         ket_qua.extend(thu_thap_buoc(s.get("steps"), duong_dan_con))
@@ -61,32 +71,38 @@ def main():
 
     cac_loi = []
 
-    def duyet(suite):
+    def duyet(suite, tep_suite=""):
+        tep_hien_tai = suite.get("file") or suite.get("title") or tep_suite
         for spec in suite.get("specs") or []:
             for t in spec.get("tests") or []:
                 for r in t.get("results") or []:
                     if r.get("status") not in ("failed", "timedOut"):
                         continue
                     buoc = thu_thap_buoc(r.get("steps"), [])
-                    buoc_chay = [b for b in buoc if b["duration"] is not None]
                     anh_cuoi = [
-                        a.get("path") or a.get("name") or "?"
+                        (a.get("path") or a.get("name") or "?").replace(
+                            "/home/runner/work/tms/tms/", "")
                         for a in (r.get("attachments") or [])
                         if (a.get("contentType") or "").startswith("image/")
                     ]
                     cac_loi.append({
-                        "file": ten_file_duong_dan(spec.get("location")),
+                        "file": vi_tri(spec.get("location"), tep_hien_tai),
                         "title": spec.get("title") or "?",
                         "project": t.get("projectId") or "?",
                         "timeout": t.get("timeout"),
                         "status": r.get("status"),
-                        "error": (r.get("error") or {}).get("message")
-                            or "; ".join((e.get("message") or "") for e in (r.get("errors") or [])),
-                        "buoc_cuoi": buoc_chay[-8:],
+                        "vi_tri_loi": vi_tri((r.get("error") or {}).get("location"), ""),
+                        "tuyentinh": (r.get("error") or {}).get("stack") or "",
+                        "thong_bao": "; ".join(
+                            m for m in [lam_gon((r.get("error") or {}).get("message"))]
+                            + [lam_gon(e.get("message")) for e in (r.get("errors") or []) if lam_gon(e.get("message"))]
+                            if m
+                        ),
+                        "buoc_cuoi": buoc[-8:],
                         "anh_cuoi": anh_cuoi[-3:],
                     })
         for con in suite.get("suites") or []:
-            duyet(con)
+            duyet(con, tep_hien_tai)
 
     for s in bao_cao.get("suites") or []:
         duyet(s)
@@ -98,29 +114,31 @@ def main():
     tong_tat = []
     for loi in cac_loi:
         # GitHub giới hạn ~10 annotation lỗi mỗi job → gộp mỗi test thành tối đa 4 dòng ::error::.
-        cuoi = loi["buoc_cuoi"][-1] if loi["buoc_cuoi"] else None
         dau = (
             f"E2E thất bại [{loi['project']}] {loi['file']} « {loi['title']} »"
             f" (status={loi['status']}, timeout={loi['timeout']}ms)"
         )
-        if cuoi:
-            dau += f" — BƯỚC CUỐI: {cuoi['title']} tại {cuoi['loc']}"
+        if loi["vi_tri_loi"] and loi["vi_tri_loi"] != "?":
+            dau += f" — LỆNH ĐANG CHỜ khi hết giờ: {loi['vi_tri_loi']}"
         dong_error(dau)
 
         if loi["buoc_cuoi"]:
             cac_dong = []
             for b in loi["buoc_cuoi"]:
                 tieu_de = b["title"]
-                if len(tieu_de) > 220:
-                    tieu_de = tieu_de[:220] + "…"
-                cac_dong.append(f"- {tieu_de} — {b['loc']} ({b['duration']}ms)")
+                if len(tieu_de) > 200:
+                    tieu_de = tieu_de[:200] + "…"
+                dong = f"- {tieu_de} — {b['loc']} ({b['duration']}ms)"
+                if b["loi_loc"] != "(không ghi nguồn)" and b["loi_loc"] != "?":
+                    dong += f" lỗi tại {b['loi_loc']}"
+                cac_dong.append(dong)
             dong_error("Chuỗi bước cuối (càng xuống càng gần vị trí treo):\n" + "\n".join(cac_dong))
         if loi["anh_cuoi"]:
             dong_error("Ảnh milestone cuối (thứ tự trong test): " + ", ".join(loi["anh_cuoi"]))
-        if loi["error"]:
+        if loi["thong_bao"]:
             # Bỏ phần "Browser logs" (chiếm trọn 4KB annotation của reporter github).
-            phan_chinh = loi["error"].split("Browser logs:")[0]
-            dong_error(f"Thông báo lỗi: {phan_chinh}")
+            phan_chinh = loi["thong_bao"].split("Browser logs:")[0].strip()
+            dong_error(f"Thông báo lỗi + call log: {phan_chinh}")
         tong_tat.append(f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})")
 
     duong_dan_summary = os.environ.get("GITHUB_STEP_SUMMARY")

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { rpc } from '../lib/supabase';
+import { rpc, supabase } from '../lib/supabase';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -26,7 +26,12 @@ export function SuperAdminSelfHealing() {
     ]);
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
-    setRuns(r ?? []);
+    const currentRuns = r ?? [];
+    await Promise.all(currentRuns.filter(x=>x.status==='running').map(async x=>{
+      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
+    }));
+    const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(e instanceof Error?e.message:String(e))).finally(()=>setLoading(false)); },[load]);
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
@@ -48,7 +53,14 @@ export function SuperAdminSelfHealing() {
   }
   async function runNow() {
     setBusy(true);setMessage('');
-    try { const id=await rpc<string>('platform_self_heal_run_now'); setMessage('Đã xếp yêu cầu bảo trì '+id+'.'); await load(); }
+    try {
+      const id=await rpc<string>('platform_self_heal_run_now');
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{run_id:id}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      setMessage(data?.dispatched ? 'Đã giao worker xử lý '+data.dispatched+' nhánh có CI thất bại.' : (data?.message ?? 'Đã quét nhánh; không có nhánh đủ điều kiện.'));
+      await load();
+    }
     catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
   }
   async function stop() {
@@ -93,7 +105,7 @@ export function SuperAdminSelfHealing() {
     <div style={panel}>
       <b>Phạm vi an toàn</b>
       <ul className="small"><li>Không quét, sửa, commit hoặc merge vào main.</li><li>Mỗi nhánh được xử lý riêng; không trộn mã giữa các nhánh.</li><li>Không tự merge và không triển khai Production.</li><li>Dừng nhận tác vụ mới khi OFF hoặc có lệnh dừng khẩn cấp.</li><li>Chỉ thao tác mã nguồn và kiểm thử; không đọc dữ liệu vận hành nhà xe.</li></ul>
-      <p className="small muted">Lưu ý: giao diện và hàng đợi cấu hình đã được tạo; bộ lập lịch/worker thực thi cần được kết nối và kiểm chứng riêng trước khi bật chạy tự động.</p>
+      <p className="small muted">Chạy ngay sẽ quét tối đa 3 nhánh không được bảo vệ có CI thất bại ở commit mới nhất. Lịch đã lưu hiện chưa tự kích hoạt; chỉ bật lịch sau khi hoàn thiện bộ lập lịch nền.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}

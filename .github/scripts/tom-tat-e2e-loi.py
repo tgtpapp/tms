@@ -85,11 +85,16 @@ def main():
                         for a in (r.get("attachments") or [])
                         if (a.get("contentType") or "").startswith("image/")
                     ]
-                    stdout_cuoi = [
-                        lam_gon((m.get("text") or m.get("message") or ""))
-                        for m in (r.get("stdout") or [])
-                        if (m.get("text") or m.get("message"))
-                    ]
+                    # Console của trang đi vào attachments tên 'stdout'/'stderr' (body base64).
+                    import base64
+                    log_trang = []
+                    for a in (r.get("attachments") or []):
+                        if a.get("name") in ("stdout", "stderr") and a.get("body"):
+                            try:
+                                log_trang.extend(lam_gon(base64.b64decode(a["body"]).decode("utf-8", "replace")).split("\n"))
+                            except Exception:
+                                pass
+                    log_trang = [d for d in log_trang if d.strip()]
                     cac_loi.append({
                         "file": vi_tri(spec.get("location"), tep_hien_tai),
                         "title": spec.get("title") or "?",
@@ -105,7 +110,7 @@ def main():
                         ),
                         "buoc_cuoi": buoc[-8:],
                         "anh_cuoi": anh_cuoi[-3:],
-                        "stdout_cuoi": stdout_cuoi[-4:],
+                        "log_trang": [d for d in log_trang if "e2e-geo" in d or "Error" in d or "error" in d][-4:],
                     })
         for con in suite.get("suites") or []:
             duyet(con, tep_hien_tai)
@@ -154,10 +159,10 @@ def main():
             dong_error(f"Thông báo lỗi: {phan_chinh}")
         if loi["anh_cuoi"]:
             dong_error("Ảnh milestone cuối (thứ tự trong test): " + ", ".join(loi["anh_cuoi"]))
-        for dong in loi.get("stdout_cuoi") or []:
+        for dong in loi.get("log_trang") or []:
             if len(dong) > 900:
                 dong = dong[:900] + "…"
-            dong_error("Log trang (console): " + dong)
+            dong_error("Log trang: " + dong)
         if buoc_cuoi_cung is not None:
             tong_tat.append(
                 f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})"

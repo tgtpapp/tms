@@ -144,7 +144,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add web/src/lib/supabase.ts web/tests/unit/supabaseRpc.test.ts
+          git add web/src/lib/supabase.ts
+          if [[ -f web/tests/unit/supabaseRpc.test.ts ]]; then git add web/tests/unit/supabaseRpc.test.ts; fi
           git diff --cached --quiet && { echo "Không có thay đổi để commit."; exit 1; }
           git commit -m "fix: strengthen Supabase RPC typing"
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "$BRANCH"

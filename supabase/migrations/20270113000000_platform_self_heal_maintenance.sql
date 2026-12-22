@@ -28,6 +28,11 @@ create table if not exists public.platform_self_heal_runs (
 alter table public.platform_self_heal_runs enable row level security;
 revoke all on public.platform_self_heal_runs from public, anon, authenticated;
 
+-- A scheduled slot is globally unique: concurrent cron invocations cannot enqueue duplicate scans.
+create unique index if not exists platform_self_heal_runs_scheduled_slot_uidx
+  on public.platform_self_heal_runs ((details ->> 'scheduled_slot'))
+  where mode = 'scheduled' and details ? 'scheduled_slot';
+
 create or replace function public.platform_self_heal_settings_get()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v jsonb;

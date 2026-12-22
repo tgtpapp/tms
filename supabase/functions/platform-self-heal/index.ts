@@ -53,6 +53,27 @@ Deno.serve(async (req) => {
   }
 
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (action === "stop") {
+    const { data: activeRequests, error: activeError } = await service
+      .from("platform_self_heal_runs").select("id,details").eq("status", "running");
+    if (activeError) return json(500, { error: "Không đọc được danh sách worker đang chạy." });
+    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
+    if (!runsResponse.ok) return json(502, { error: `Không đọc được worker để dừng (HTTP ${runsResponse.status}).` });
+    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string }> };
+    const cancelled: number[] = [];
+    for (const request of activeRequests ?? []) {
+      const matches = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(request.id) && item.status !== "completed");
+      for (const worker of matches) {
+        const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
+        if (response.status === 202 || response.status === 409) cancelled.push(worker.id);
+      }
+      await service.from("platform_self_heal_runs").update({
+        status: "cancelled",
+        details: { ...((request.details ?? {}) as Record<string, unknown>), emergency_stop: true, cancelled_worker_ids: cancelled },
+      }).eq("id", request.id);
+    }
+    return json(200, { stopped: true, cancelled_workers: cancelled.length });
+  }
   if (action === "status") {
     const { data: existing, error: existingError } = await service
       .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();

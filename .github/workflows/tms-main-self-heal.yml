@@ -16,6 +16,14 @@ on:
         description: "Fingerprint ổn định của lỗi"
         required: true
         type: string
+      target_branch:
+        description: "Nhánh cần tự sửa (main hoặc nhánh PR cùng repository)"
+        required: true
+        type: string
+      target_pr:
+        description: "Số PR cần tự sửa; để trống nếu là main"
+        required: false
+        type: string
 
 permissions:
   actions: write
@@ -23,7 +31,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: tms-main-self-heal-${{ inputs.repair_id }}
+  group: tms-self-heal-${{ inputs.target_branch }}-${{ inputs.repair_id }}
   cancel-in-progress: false
 
 jobs:
@@ -71,15 +79,32 @@ jobs:
           }
           JSON
 
-      - name: Xác minh main chưa thay đổi
+      - name: Xác minh nhánh mục tiêu chưa thay đổi
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.head_sha }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          TARGET_PR: ${{ inputs.target_pr }}
         run: |
           set -euo pipefail
-          actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$TARGET_BRANCH" == "main" ]]; then
+            actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          else
+            [[ "$TARGET_BRANCH" != *".."* && "$TARGET_BRANCH" != -* ]] || { echo "::error::Tên nhánh không hợp lệ"; exit 1; }
+            [[ "$TARGET_PR" =~ ^[0-9]+$ ]] || { echo "::error::Thiếu số PR hợp lệ"; exit 1; }
+            pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$TARGET_PR")"
+            state="$(jq -r '.state' <<<"$pr")"
+            head_ref="$(jq -r '.head.ref' <<<"$pr")"
+            head_sha="$(jq -r '.head.sha' <<<"$pr")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pr")"
+            [[ "$state" == "open" && "$head_ref" == "$TARGET_BRANCH" && "$head_sha" == "$EXPECTED_SHA" && "$head_repo" == "$GITHUB_REPOSITORY" ]] || {
+              echo "::notice::PR đã đóng, đổi nhánh hoặc có commit mới; bỏ qua bản sửa cũ."
+              exit 0
+            }
+            actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$TARGET_BRANCH" --jq '.object.sha')"
+          fi
           if [[ "$actual" != "$EXPECTED_SHA" ]]; then
-            echo "::notice::Main đã có commit mới; không sửa trên nền code cũ."
+            echo "::notice::Nhánh mục tiêu đã có commit mới; không sửa trên nền code cũ."
             exit 0
           fi
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -242,6 +267,8 @@ jobs:
           HEAD_SHA: ${{ inputs.head_sha }}
           REPAIR_ID: ${{ inputs.repair_id }}
           RUN_ID: ${{ inputs.run_id }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          TARGET_PR: ${{ inputs.target_pr }}
         run: |
           set -euo pipefail
           git add -u
@@ -271,9 +298,9 @@ jobs:
               exit 1
             fi
           fi
-          remote_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          remote_sha="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" | cut -f1)"
           if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
-            echo "::error::Main đã thay đổi trong lúc AI sửa; từ chối push patch trên nền cũ."
+            echo "::error::Nhánh mục tiêu đã thay đổi trong lúc AI sửa; từ chối push patch trên nền cũ."
             exit 1
           fi
           git diff --cached --check
@@ -281,8 +308,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] attempt"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
-          # Push made with GITHUB_TOKEN does not start another push-triggered workflow.
-          # Explicitly dispatch the same full CI pipeline against the repaired main commit.
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
-          echo "Đã đẩy bản tự sửa từ CI run $RUN_ID và kích hoạt lại full CI/deploy trên main."
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          if [[ "$TARGET_BRANCH" == "main" ]]; then
+            # GITHUB_TOKEN push does not start another push-triggered workflow.
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
+            echo "Đã tự sửa main; đã kích hoạt lại CI."
+          else
+            # Push to a PR head branch emits pull_request:synchronize and starts its normal CI.
+            echo "Đã đẩy bản tự sửa lên đúng nhánh PR #$TARGET_PR; GitHub sẽ tự chạy lại CI."
+          fi

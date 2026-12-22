@@ -108,7 +108,7 @@ jobs:
           if [[ -z "${REQUEST_ID:-}" ]]; then exit 0; fi
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/openhands-issue-agent.yml/runs?event=workflow_dispatch&per_page=100" > "$RUNNER_TEMP/agent-runs.json"
           python3 - "$RUNNER_TEMP/agent-runs.json" "$REQUEST_ID" "$GITHUB_RUN_ID" <<'PY'
-          import json, pathlib, sys
+          import json, os, pathlib, sys
           pages = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           request_id, current_id = sys.argv[2], int(sys.argv[3])
           runs = [run for page in pages for run in page.get("workflow_runs", [])
@@ -119,11 +119,9 @@ jobs:
           prior_active = any(run.get("status") in {"queued", "in_progress", "waiting", "requested", "pending"}
                              for run in runs)
           if prior_success or prior_active:
-              pathlib.Path("/dev/stdout").write_text(
-                  "Bỏ qua lượt trùng: request ID đã có run thành công hoặc đang hoạt động.\\n")
-              with open(pathlib.Path().joinpath("/dev/null"), "w", encoding="utf-8"):
-                  pass
-              pathlib.Path(__import__("os").environ["GITHUB_OUTPUT"]).write_text("skip=true\\n", encoding="utf-8")
+              print("Bỏ qua lượt trùng: request ID đã có run thành công hoặc đang hoạt động.")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("skip=true\\n")
           PY
       - name: Prepare Issue task
         if: steps.dedupe.outputs.skip != 'true'

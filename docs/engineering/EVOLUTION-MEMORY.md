@@ -149,3 +149,16 @@
 - **Giải pháp:** migration bổ sung `20270111020000_fix_platform_admins_list_email_type.sql` thay thân hàm bằng `au.email::text`; giữ nguyên `SECURITY DEFINER`, kiểm tra `app.is_platform_admin()`, signature, `search_path` và GRANT/REVOKE hiện hành. Không đọc dữ liệu nghiệp vụ tenant.
 - **Kiểm chứng cần có:** CI chạy migration từ database sạch, sau đó E2E xác nhận email `superadmin.ui@gmail.com` xuất hiện trong danh sách tài khoản Super Admin. Chưa coi là PASS trước khi run mới hoàn tất.
 - **Bài học:** khi RPC `RETURNS TABLE` dùng `RETURN QUERY`, phải đối chiếu kiểu thực tế từng cột với kiểu khai báo; lỗi RPC bị UI bắt cần có trạng thái lỗi rõ ràng, không được nhầm với danh sách rỗng.
+
+---
+
+## EM-009 — OpenCode coding agent fallback model miễn phí cần checkpoint ngoài Git worktree
+
+- **ID / Ngày:** EM-009 / 2026-12-22.
+- **Nhiệm vụ / phạm vi:** #462 — `.github/scripts/opencode_free_agent.py`, `.github/scripts/opencode_free_models.json`, `.github/tests/test_opencode_free_agent.py`, tài liệu `docs/AI-CODING-AGENT-ARENA-NATIVE.md`.
+- **Triệu chứng / nhu cầu:** coding-agent OpenCode đang chạy một model miễn phí cố định; khi model hết quota/rate-limit, workflow dừng và người dùng phải chạy lại thủ công.
+- **Nguyên nhân gốc (đã xác nhận từ workflow hiện tại):** workflow gọi trực tiếp `opencode run --model opencode/deepseek-v4.1-flash-free`; không có allowlist nhiều model, phân loại lỗi, checkpoint hay khóa workspace.
+- **Giải pháp:** bộ điều phối chỉ nhận allowlist OpenCode miễn phí đã xác minh (provider `opencode`, hậu tố `-free`, `verified`, `coding`, `zero-retention`, nguồn `opencode.ai`), phân loại lỗi quota/tạm thời để fallback còn auth/config/lỗi code thì dừng, lưu checkpoint ngoài repo (mục tiêu, file đã đọc/sửa, patch/stat/sha256, lỗi, bước tiếp theo, cooldown), khóa `flock` theo workspace, giới hạn số lần và timeout nhóm tiến trình. Không dùng Arena/OpenRouter/Gemini/model trả phí.
+- **Kết quả trong repo:** đã thêm mã, cấu hình và kiểm thử mô phỏng. Chưa chạy kiểm thử trong phiên soạn mã do agent bị cấm dùng shell; CI sẽ chạy `python3 -m unittest discover -s .github/tests -p 'test_*.py' -v`. Workflow hiện tại chưa được sửa để gọi bộ điều phối vì nhiệm vụ cấm chỉnh `.github/workflows`; cần một thay đổi workflow riêng để kích hoạt.
+- **Bài học tái sử dụng:** checkpoint của coding-agent phải nằm ngoài Git working tree, nếu không bước `git add -A`/kiểm tra protected-path sẽ coi checkpoint là thay đổi nghiệp vụ. Fallback chỉ nên kích hoạt theo lỗi đã phân loại, không quét toàn bộ stdout vì stdout chứa cả kết quả test có thể nhắc tới HTTP 503/429.
+- **Phòng ngừa:** khi thêm model miễn phí mới phải điền đủ metadata xác minh và nguồn chính thức; không suy đoán model ID hoặc nới allowlist để chạy nhanh.

@@ -2,7 +2,7 @@
 
 - **Thiết kế Giai đoạn 1** (đã phê duyệt 14/11/2026): tài liệu "TMS – Hệ sinh thái vận tải: Giai đoạn 1 – Phân tích & Thiết kế" trên claude.ai. Gồm 20 mục: mô hình kinh doanh, kiến trúc, multi-tenant, database, phân quyền, bán vé đa kênh, sổ cái, pháp lý, lộ trình, các quyết định đã chốt.
 - Quy tắc bắt buộc khi phát triển: `../CLAUDE.md`.
-- Thiết kế và lộ trình tích hợp Arena Native Coding Agent: `AI-CODING-AGENT-ARENA-NATIVE.md` (đã duyệt; chờ xác minh giao diện tích hợp chính thức trước khi bật tự động).
+- Quy trình AI Code Agent dùng OpenCode Console Free: `AI-CODING-AGENT-OPENCODE-FREE.md`.
 
 ## Lộ trình
 
@@ -26,7 +26,7 @@
 - Chuẩn bị sẵn hai dự án Supabase tương thích schema: **Dự án 1** và **Dự án 2**.
 - TMS luân phiên nơi tiếp nhận dữ liệu theo chu kỳ: 1 → 2 → 1 → 2.
 - Ngưỡng kích hoạt chuyển đổi mặc định: **95% dung lượng** dự án đang hoạt động. Ngưỡng phải cấu hình được trong Super Admin, không hard-code.
-- Khi chuyển sang dự án còn lại, dự án vừa ngừng nhận ghi mới được sao lưu đầy đủ ra kho bên ngoài Supabase: **Google Drive hoặc ổ cứng máy tính do chủ đầu tư cấu hình** (có thể cấu hình cả hai). Chỉ sau khi bản sao lưu ở đích đã chọn được xác minh mới được phép dọn/thu hồi dữ liệu đã lưu trữ an toàn để chuẩn bị cho vòng tiếp theo.
+- Khi chuyển sang dự án còn lại, dự án vừa ngừng nhận ghi mới được sao lưu đầy đủ về **Google Drive**; chỉ sau khi bản sao lưu được xác minh mới được phép dọn/thu hồi dữ liệu đã lưu trữ an toàn để chuẩn bị cho vòng tiếp theo.
 - Lặp lại quy trình tương tự khi dự án thứ hai đạt ngưỡng 95%.
 - Super Admin có màn hình theo dõi dung lượng, trạng thái Primary/Standby, lần chuyển đổi, tiến độ sao lưu, kiểm tra toàn vẹn, dọn dẹp, lỗi và khôi phục.
 - Người dùng TMS không phải đổi tài khoản, URL hoặc thao tác thủ công khi luân phiên.
@@ -38,7 +38,7 @@
 3. Giữ một control plane ổn định cho định danh, tenant, phân quyền và cấu hình định tuyến. Không tự ý chia cắt các bảng có quan hệ giao dịch chặt chẽ (đặc biệt vé, ghế, chuyến, phân công và sổ cái tài chính) giữa hai PostgreSQL nếu chưa có thiết kế nhất quán/đối soát rõ ràng.
 4. Mọi bản ghi phải có định danh toàn cục, tenant isolation, idempotency và metadata xác định dự án/vùng lưu trữ. Đọc phải tìm được dữ liệu ở cả hai dự án; cập nhật/xóa phải đi đúng nơi sở hữu bản ghi.
 5. Chuyển đổi phải có trạng thái điều phối bền vững, khóa chuyển đổi, drain/đóng luồng ghi cũ, xử lý giao dịch đang chạy, kiểm tra dự án đích, kiểm tra ghi/đọc và cơ chế rollback. Không được có khoảng thời gian ghi thành công giả hoặc mất/nhân đôi giao dịch.
-6. Sao lưu **cả hai dự án** ra kho độc lập với hai Supabase: Google Drive và/hoặc ổ cứng máy tính theo cấu hình. Nếu chọn ổ cứng máy tính, cần Desktop Agent/ứng dụng cục bộ có xác thực để nhận và ghi backup; Supabase cloud không thể tự ghi trực tiếp vào ổ cứng người dùng. Sao lưu phải mã hóa trước khi truyền/lưu, có manifest/checksum, phiên bản, retention, nhật ký và kiểm tra khôi phục định kỳ. Credential Google và Supabase chỉ lưu trong secret vault/server-side; tuyệt đối không đưa vào Git hoặc frontend.
+6. Sao lưu **cả hai dự án** về Google Drive độc lập với hai dự án. Sao lưu phải mã hóa trước khi upload, có manifest/checksum, phiên bản, retention, nhật ký và kiểm tra khôi phục định kỳ. Credential Google và Supabase chỉ lưu trong secret vault/server-side; tuyệt đối không đưa vào Git hoặc frontend.
 7. Chỉ dọn dữ liệu sau khi xác minh bản sao lưu hoàn chỉnh, đối soát số lượng/quan hệ và xác nhận dữ liệu có thể khôi phục. Không bao giờ xóa giao dịch tài chính hoặc dữ liệu vận hành còn cần truy cập; ưu tiên archive có thể truy vấn/khôi phục.
 8. Có cảnh báo sớm và chế độ bảo vệ trước ngưỡng đầy thực tế; không đợi database chuyển read-only mới bắt đầu di chuyển. Nếu dự án đích, Google Drive hoặc quy trình xác minh không sẵn sàng, phải dừng dọn dữ liệu và báo Super Admin; không chuyển đổi mù.
 9. Phải đánh giá hạn mức Supabase theo từng project và theo Organization/plan. Hai dự án Free không mặc nhiên nhân đôi quota; không cam kết luân phiên sẽ giải quyết giới hạn tổng theo tổ chức.
@@ -48,9 +48,10 @@
 
 1. Kiểm kê hạ tầng/schema và xác nhận vị trí hai dự án, quota, vùng lưu trữ.
 2. Chọn mô hình phân vùng/luân phiên phù hợp với quan hệ dữ liệu thật; lập bản đồ dữ liệu và phương án cutover/rollback.
-3. Chuẩn bị dự án thứ hai tương thích, thiết lập kho backup độc lập và cấu hình đích Google Drive và/hoặc ổ cứng máy tính (bao gồm Desktop Agent nếu chọn ổ cứng).
+3. Chuẩn bị dự án thứ hai tương thích, thiết lập kết nối Google Drive và kho backup độc lập.
 4. Xây dựng Backup Manager, Capacity Monitor và Data Router; hiển thị cấu hình ngưỡng 95% trong Super Admin.
 5. Chạy thử backup/restore và chuyển đổi trên môi trường thử nghiệm; đối soát toàn bộ dữ liệu và quyền tenant.
 6. Chỉ bật luân phiên Production sau khi có bằng chứng kiểm thử phục hồi và chuyển đổi không mất dữ liệu.
 
 **Không tự ý:** tạo/sửa/xóa project production, thay secret, chạy migration production có rủi ro, dọn/xóa dữ liệu hoặc bật luân phiên thật trước khi có kế hoạch an toàn và xác nhận cần thiết của chủ đầu tư.
+

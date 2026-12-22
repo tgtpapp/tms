@@ -1,67 +1,16 @@
-name: OpenRouter AI Pull Request
+name: OpenRouter AI Pull Request (Retired)
 
 on:
   workflow_dispatch:
-    inputs:
-      target_file:
-        description: "Đường dẫn file cần sửa (ví dụ: web/src/example.ts)"
-        required: false
-        default: "web/src/screens/SuperAdminControlCenter.tsx"
-        type: string
-      instruction:
-        description: "Mô tả lỗi hoặc yêu cầu sửa code"
-        required: false
-        default: "Kiểm tra Super Admin Control Center, tìm một lỗi nhỏ có thật trong file này và sửa tối thiểu. Không thay đổi giao diện hoặc nghiệp vụ không liên quan. Không sửa file khác."
-        type: string
-      model:
-        description: "Model OpenRouter (để trống sẽ tự chọn model miễn phí)"
-        required: false
-        default: "openrouter/free"
-        type: string
 
 permissions:
-  contents: write
-  pull-requests: write
-
-concurrency:
-  group: openrouter-ai-pr-${{ github.run_id }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  create-ai-pr:
+  retired:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install OpenAI SDK
-        run: pip install --disable-pip-version-check --no-cache-dir openai
-
-      - name: Run OpenRouter code edit
-        timeout-minutes: 2
-        env:
-          PYTHONUNBUFFERED: "1"
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TARGET_FILE: ${{ inputs.target_file || 'web/src/screens/SuperAdminControlCenter.tsx' }}
-          INSTRUCTION: ${{ inputs.instruction || 'Kiểm tra Super Admin Control Center, tìm một lỗi nhỏ có thật trong file này và sửa tối thiểu. Không thay đổi giao diện hoặc nghiệp vụ không liên quan. Không sửa file khác.' }}
-          MODEL_NAME: ${{ inputs.model || 'openrouter/free' }}
-        run: python -u .github/scripts/openrouter_fix.py
-
-      - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v7
-        with:
-          commit-message: "fix(ai): update requested file"
-          branch: "ai-fix/${{ github.run_number }}"
-          title: "AI Fix: ${{ inputs.target_file || 'SuperAdminControlCenter.tsx' }}"
-          body: |
-            Pull Request được tạo tự động qua OpenRouter.
-            - **File đã sửa:** `${{ inputs.target_file || 'web/src/screens/SuperAdminControlCenter.tsx' }}`
-            - **Model:** `${{ inputs.model || 'openrouter/free' }}`
+      - name: Explain retirement
+        run: |
+          echo "::notice::Đã ngừng workflow OpenRouter để thống nhất coding agent TMS bằng OpenCode Console Free."
+          echo "Gửi yêu cầu qua TMS AI Issue Agent; không chạy workflow sửa code độc lập.";

@@ -149,3 +149,18 @@
 - **Giải pháp:** migration bổ sung `20270111020000_fix_platform_admins_list_email_type.sql` thay thân hàm bằng `au.email::text`; giữ nguyên `SECURITY DEFINER`, kiểm tra `app.is_platform_admin()`, signature, `search_path` và GRANT/REVOKE hiện hành. Không đọc dữ liệu nghiệp vụ tenant.
 - **Kiểm chứng cần có:** CI chạy migration từ database sạch, sau đó E2E xác nhận email `superadmin.ui@gmail.com` xuất hiện trong danh sách tài khoản Super Admin. Chưa coi là PASS trước khi run mới hoàn tất.
 - **Bài học:** khi RPC `RETURNS TABLE` dùng `RETURN QUERY`, phải đối chiếu kiểu thực tế từng cột với kiểu khai báo; lỗi RPC bị UI bắt cần có trạng thái lỗi rõ ràng, không được nhầm với danh sách rỗng.
+
+---
+
+## EM-009 — Super Admin AI Code Agent: tách workflow và xác minh Owner
+
+- **ID / Ngày:** EM-009 / 2026-12-22.
+- **Nhiệm vụ / phạm vi:** Super Admin AI Code Agent, Edge Functions, workflow GitHub Actions, vòng xoay model và CI auto-repair.
+- **Triệu chứng và bằng chứng:** Luồng cũ dùng chung workflow có nhiều nhánh coding provider; Edge Function còn nhánh theo dõi run legacy. Workflow tự sửa CI chưa chạy được trước khi có trên nhánh mặc định. Vòng xoay model có thể nhận nhầm patch dở của model trước; exit code 0 không chứng minh còn patch mới. Watchdog chỉ chạy theo PR/schedule nên chưa đánh giá ngay khi CI kết thúc.
+- **Nguyên nhân gốc:** Không tách workflow coding khỏi đường cũ; thiếu fingerprint trước/sau từng model và kiểm tra patch còn tồn tại; retry marker được ghi quá muộn; auto-repair không thu thập screenshot/trace; watchdog không nhận kết luận CI workflow như một tín hiệu riêng.
+- **Giải pháp đã cập nhật trong PR #469:** Workflow coding riêng `.github/workflows/opencode-issue-agent.yml`; Edge Function chỉ theo dõi Issue/OpenCode run và xác minh Owner; bỏ workflow coding cũ cùng nhánh legacy; chỉ dùng 11 model OpenCode Free. Mỗi lượt model so fingerprint workspace trước/sau và kiểm tra còn patch thật; timeout từng model được giới hạn. Auto-repair ghi nhận lượt trước khi chạy, xác minh đúng PR/head SHA, lọc credential, tải screenshot/Playwright trace, stage có chọn lọc và giữ patch ứng viên cho CI kế tiếp khi check tập trung chưa đạt. Watchdog nhận sự kiện CI hoàn tất và chỉ áp dụng kết luận cho đúng SHA.
+- **Giới hạn:** GitHub chỉ kích hoạt workflow `workflow_run` từ nhánh mặc định; auto-repair/watchdog mới chỉ hoạt động tự động sau khi workflow tương ứng được merge vào `main`. PR #469 chưa merge/deploy Production. CI hiện là nguồn nghiệm thu cuối; tạo patch/commit không được coi là đã sửa xong.
+- **Tách phạm vi:** Mục 25 Zero Trust được đưa ra khỏi PR #469 và theo dõi riêng tại Issue #477.
+- **Bài học tái sử dụng:** Không dùng exit code hoặc patch tồn tại từ lượt trước để kết luận model hiện tại thành công. Ghi retry marker trước khi bắt đầu, xác minh đúng SHA, thu thập trace/ảnh, chạy lại CI và chỉ chấp nhận khi CI mới PASS. Không tự động merge/deploy.
+- **Liên kết bằng chứng:** `.github/workflows/opencode-issue-agent.yml`, `.github/workflows/tms-ai-auto-repair.yml`, `.github/workflows/ai-agent-supervisor-watchdog.yml`, `.github/scripts/opencode_free_model_rotation.py`, `.github/scripts/ai_agent_supervisor_watchdog.py`, Edge Functions và các unit tests liên quan.
+

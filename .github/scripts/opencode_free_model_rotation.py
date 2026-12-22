@@ -68,7 +68,9 @@ def _is_non_retryable_provider_error(output: str) -> bool:
 
 def _safe_cli_output(output: str) -> str:
     output = re.sub(r"(?i)(authorization:\s*(?:bearer|basic)\s+)\S+", r"\1[REDACTED]", output)
-    output = re.sub(r"(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+", r"\1[REDACTED]", output)
+    output = re.sub(r"(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;&]+", r"\1[REDACTED]", output)
+    output = re.sub(r"(?i)([?&](?:access_token|refresh_token|token|api_key|apikey|password|secret)=)[^&#\s]+", r"\1[REDACTED]", output)
+    output = re.sub(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", "[REDACTED_JWT]", output)
     output = re.sub(r"gh[pousr]_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", output)
     output = re.sub(r"sk-[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", output)
     output = re.sub(r"AIza[0-9A-Za-z_-]{30,}", "[REDACTED_GEMINI_KEY]", output)

@@ -2,9 +2,10 @@
  *  Tách biệt hoàn toàn khỏi giao diện nghiệp vụ của từng nhà xe (tenant).
  *  Chỉ hiển thị khi `is_platform_admin` = true (xem App.tsx).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { config } from '../config';
 import { rpc, supabase } from '../lib/supabase';
+import { canRetryRun, edgeFunctionErrorMessage, isApprovalRequiredRun } from '../lib/platformCodeAgent';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
@@ -86,7 +87,7 @@ function PlatformAgentBell() {
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       const ready = await navigator.serviceWorker.ready;
       const { data: keyData, error: keyError } = await supabase.functions.invoke("platform-agent-notify", { body: { action: "key" } });
-      if (keyError) throw keyError;
+      if (keyError) throw new Error(await edgeFunctionErrorMessage(keyError, "Không lấy được khóa nhận thông báo."));
       if (!keyData?.public_key) throw new Error("Máy chủ chưa cấp khóa nhận thông báo.");
       let subscription = await ready.pushManager.getSubscription();
       if (!subscription) {
@@ -98,7 +99,7 @@ function PlatformAgentBell() {
       const { error } = await supabase.functions.invoke("platform-agent-notify", {
         body: { action: "subscribe", subscription: subscription.toJSON(), device: navigator.userAgent.slice(0, 120) },
       });
-      if (error) throw error;
+      if (error) throw new Error(await edgeFunctionErrorMessage(error, "Không đăng ký được thông báo đẩy."));
       setPushState("on");
       setMessage("Đã bật thông báo đẩy cho thiết bị này.");
       void registration;
@@ -117,9 +118,10 @@ function PlatformAgentBell() {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
-        await supabase.functions.invoke("platform-agent-notify", {
+        const { error } = await supabase.functions.invoke("platform-agent-notify", {
           body: { action: "unsubscribe", endpoint: subscription.endpoint },
         });
+        if (error) throw new Error(await edgeFunctionErrorMessage(error, "Không hủy được đăng ký nhận thông báo đẩy."));
         await subscription.unsubscribe();
       }
       setPushState("off");
@@ -245,6 +247,21 @@ export function SuperAdminControlCenter() {
 }
 
 
+interface PlatformCodeAgentIssue {
+  number: number;
+  html_url: string;
+  state: string;
+  created_at: string;
+}
+
+interface PlatformCodeAgentPullRequest {
+  number: number;
+  title: string;
+  html_url: string;
+  state: string;
+  draft: boolean;
+}
+
 interface PlatformCodeAgentRun {
   id: number;
   status: string;
@@ -252,7 +269,33 @@ interface PlatformCodeAgentRun {
   html_url: string;
   created_at: string;
   updated_at: string;
-  pull_request?: { number: number; title: string; html_url: string; state: string; draft: boolean } | null;
+  pull_request?: PlatformCodeAgentPullRequest | null;
+}
+
+interface PlatformCodeAgentState {
+  issue: PlatformCodeAgentIssue | null;
+  run: PlatformCodeAgentRun | null;
+  stalled: boolean;
+  message: string | null;
+  legacy: boolean;
+}
+
+interface PlatformCodeAgentStatusResponse {
+  found?: boolean;
+  issue?: PlatformCodeAgentIssue | null;
+  run?: Omit<PlatformCodeAgentRun, 'pull_request'> | null;
+  pull_request?: PlatformCodeAgentPullRequest | null;
+  stalled?: boolean;
+  message?: string | null;
+  legacy?: boolean;
+}
+
+interface PlatformCodeAgentDispatchResponse {
+  accepted?: boolean;
+  error?: string;
+  issue?: PlatformCodeAgentIssue | null;
+  run?: Omit<PlatformCodeAgentRun, 'pull_request'> | null;
+  message?: string | null;
 }
 
 interface PlatformCodeRequest {
@@ -266,47 +309,96 @@ interface PlatformCodeRequest {
   review_note: string | null;
 }
 
+async function invokeCodeAgent<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('platform-code-agent', { body });
+  if (error) throw new Error(await edgeFunctionErrorMessage(error, 'Không gọi được AI Code Agent.'));
+  return data as T;
+}
+
+function codeAgentConclusionText(conclusion: string | null | undefined): string {
+  if (conclusion === 'action_required') return 'Cần Owner phê duyệt workflow trên GitHub';
+  if (conclusion === 'timed_out') return 'Hết thời gian';
+  if (conclusion === 'cancelled') return 'Đã hủy';
+  if (conclusion === 'failure') return 'Thất bại';
+  if (conclusion === 'success') return 'Thành công';
+  return conclusion ?? 'không rõ kết quả';
+}
+
+function codeAgentRunResultText(run: PlatformCodeAgentRun): string {
+  if (isApprovalRequiredRun(run.status, run.conclusion)) return 'Cần Owner phê duyệt workflow trên GitHub';
+  return codeAgentConclusionText(run.conclusion);
+}
+
+function codeAgentRunStatusText(status: string | undefined): string {
+  if (status === 'action_required') return 'chờ Owner phê duyệt workflow trên GitHub';
+  if (status === 'queued' || status === 'pending' || status === 'requested') return 'đang xếp hàng';
+  if (status === 'in_progress' || status === 'waiting') return 'đang chạy';
+  return status ?? 'chưa rõ';
+}
+
+function stateFromDispatch(data: PlatformCodeAgentDispatchResponse): PlatformCodeAgentState {
+  return {
+    issue: data.issue ?? null,
+    run: data.run ? { ...data.run, pull_request: null } : null,
+    stalled: false,
+    message: typeof data.message === 'string' ? data.message : null,
+    legacy: false,
+  };
+}
+
 /** Hàng đợi yêu cầu sửa code. Chỉ nhận dữ liệu người gửi chủ động chuyển lên nền tảng; không đọc phiếu hỗ trợ hay dữ liệu vận hành tenant. */
 function SuperAdminCodeAgent() {
   const [rows, setRows] = useState<PlatformCodeRequest[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(() => new Set());
-  const [agentRuns, setAgentRuns] = useState<Record<string, PlatformCodeAgentRun | null>>({});
+  const [agentStates, setAgentStates] = useState<Record<string, PlatformCodeAgentState | null>>({});
   const [checkingIds, setCheckingIds] = useState<Set<string>>(() => new Set());
+  const checkingRef = useRef<Set<string>>(new Set());
+
+  const reload = useCallback(async () => {
+    const data = await rpc<PlatformCodeRequest[]>('platform_code_requests_list');
+    setRows(data ?? []);
+  }, []);
 
   const load = useCallback(async () => {
     setBusy(true);
     setError('');
     try {
-      const data = await rpc<PlatformCodeRequest[]>('platform_code_requests_list');
-      setRows(data ?? []);
+      await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [reload]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const checkAgentStatus = useCallback(async (id: string) => {
+  const checkAgentStatus = useCallback(async (id: string, options?: { clearError?: boolean }) => {
+    if (checkingRef.current.has(id)) return;
+    checkingRef.current.add(id);
     setCheckingIds((current) => new Set(current).add(id));
-    setError('');
+    if (options?.clearError) setError('');
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-        body: { action: 'status', request_id: id },
+      const data = await invokeCodeAgent<PlatformCodeAgentStatusResponse>({
+        action: 'status',
+        request_id: id,
       });
-      if (invokeError) throw invokeError;
-      setAgentRuns((current) => ({
-        ...current,
-        [id]: data?.found
-          ? ({ ...data.run, pull_request: data.pull_request ?? null } as PlatformCodeAgentRun)
-          : null,
-      }));
+      const nextState: PlatformCodeAgentState | null = data?.found
+        ? {
+            issue: data.issue ?? null,
+            run: data.run ? { ...data.run, pull_request: data.pull_request ?? null } : null,
+            stalled: Boolean(data.stalled),
+            message: typeof data.message === 'string' ? data.message : null,
+            legacy: Boolean(data.legacy),
+          }
+        : null;
+      setAgentStates((current) => ({ ...current, [id]: nextState }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      checkingRef.current.delete(id);
       setCheckingIds((current) => { const next = new Set(current); next.delete(id); return next; });
     }
   }, []);
@@ -314,20 +406,27 @@ function SuperAdminCodeAgent() {
   // Tự khôi phục trạng thái Agent khi Super Admin mở lại trang hoặc tải lại hàng đợi.
   useEffect(() => {
     for (const row of rows) {
-      if (row.status === 'approved' && !Object.prototype.hasOwnProperty.call(agentRuns, row.id)) {
+      if (row.status === 'approved' && !Object.prototype.hasOwnProperty.call(agentStates, row.id)) {
         void checkAgentStatus(row.id);
       }
     }
-  }, [rows, agentRuns, checkAgentStatus]);
+  }, [rows, agentStates, checkAgentStatus]);
 
-  // Tự cập nhật tiến trình kể cả khi GitHub chưa kịp tạo run ngay sau HTTP 204.
-  // Các yêu cầu approved chưa tìm thấy run vẫn được dò lại; run đã kết thúc thì dừng.
+  // Tự cập nhật tiến trình khi Issue đã tạo hoặc run đang chạy; dừng khi hoàn tất
+  // hoặc Issue chờ quá hạn để tránh treo vòng quét vô ích.
   useEffect(() => {
     const monitorIds = rows
-      .filter((row) => row.status === 'approved'
-        && (!Object.prototype.hasOwnProperty.call(agentRuns, row.id)
-          || agentRuns[row.id] === null
-          || agentRuns[row.id]?.status !== 'completed'))
+      .filter((row) => {
+        if (row.status !== 'approved') return false;
+        if (!Object.prototype.hasOwnProperty.call(agentStates, row.id)) {
+          return dispatchedIds.has(row.id);
+        }
+        const state = agentStates[row.id];
+        if (!state || state.stalled) return false;
+        if (!state.run) return true;
+        if (isApprovalRequiredRun(state.run.status, state.run.conclusion)) return false;
+        return state.run.status !== 'completed';
+      })
       .map((row) => row.id);
     if (monitorIds.length === 0) return;
     const timer = window.setInterval(() => {
@@ -336,22 +435,29 @@ function SuperAdminCodeAgent() {
       }
     }, 12000);
     return () => window.clearInterval(timer);
-  }, [rows, agentRuns, checkingIds, checkAgentStatus]);
+  }, [rows, agentStates, dispatchedIds, checkingIds, checkAgentStatus]);
 
   async function dispatchAgent(id: string) {
     setBusy(true);
     setError('');
+    let failure = '';
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-        body: { request_id: id },
-      });
-      if (invokeError) throw invokeError;
-      if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
-      setDispatchedIds((current) => new Set(current).add(id));
-      setAgentRuns((current) => ({ ...current, [id]: null }));
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      try {
+        const data = await invokeCodeAgent<PlatformCodeAgentDispatchResponse>({ request_id: id });
+        if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận tạo Issue.');
+        setDispatchedIds((current) => new Set(current).add(id));
+        const nextState = stateFromDispatch(data);
+        setAgentStates((current) => ({ ...current, [id]: nextState }));
+      } catch (e) {
+        failure = e instanceof Error ? e.message : String(e);
+      }
+      try {
+        await reload();
+      } catch (e) {
+        if (!failure) failure = e instanceof Error ? e.message : String(e);
+      }
+      if (failure) setError(failure);
+    } finally {
       setBusy(false);
     }
   }
@@ -359,23 +465,35 @@ function SuperAdminCodeAgent() {
   async function review(id: string, status: 'approved' | 'rejected') {
     setBusy(true);
     setError('');
+    let failure = '';
     try {
-      const note = status === 'approved'
-        ? 'Đã được Super Admin duyệt; sẵn sàng kích hoạt coding agent.'
-        : 'Super Admin từ chối yêu cầu.';
-      await rpc('platform_code_request_set_status', { p_request_id: id, p_status: status, p_note: note });
-      if (status === 'approved') {
-        const { data, error: invokeError } = await supabase.functions.invoke('platform-code-agent', {
-          body: { request_id: id },
-        });
-        if (invokeError) throw invokeError;
-        if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận nhận lệnh.');
-        setDispatchedIds((current) => new Set(current).add(id));
-        setAgentRuns((current) => ({ ...current, [id]: null }));
+      try {
+        const note = status === 'approved'
+          ? 'Đã được Super Admin duyệt; sẵn sàng kích hoạt OpenCode free.'
+          : 'Super Admin từ chối yêu cầu.';
+        await rpc('platform_code_request_set_status', { p_request_id: id, p_status: status, p_note: note });
+      } catch (e) {
+        failure = e instanceof Error ? e.message : String(e);
       }
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!failure && status === 'approved') {
+        try {
+          const data = await invokeCodeAgent<PlatformCodeAgentDispatchResponse>({ request_id: id });
+          if (!data?.accepted) throw new Error(data?.error ?? 'GitHub chưa xác nhận tạo Issue.');
+          setDispatchedIds((current) => new Set(current).add(id));
+          const nextState = stateFromDispatch(data);
+          setAgentStates((current) => ({ ...current, [id]: nextState }));
+        } catch (e) {
+          failure = e instanceof Error ? e.message : String(e);
+        }
+      }
+      // Dù bước kích hoạt Agent lỗi, vẫn tải lại hàng đợi để trạng thái duyệt thật không bị kẹt.
+      try {
+        await reload();
+      } catch (e) {
+        if (!failure) failure = e instanceof Error ? e.message : String(e);
+      }
+      if (failure) setError(failure);
+    } finally {
       setBusy(false);
     }
   }
@@ -396,18 +514,17 @@ function SuperAdminCodeAgent() {
       <div className="card" style={{ background: 'var(--surface-2, var(--surface))', marginBottom: 14 }}>
         <b>Kết nối tác nhân lập trình</b>
         <p className="small">
-          <b>Bộ máy đang hoạt động:</b> OpenHands + Arena API; OpenRouter là phương án dự phòng.
-          Khi duyệt, hệ thống gửi lệnh tới GitHub Actions để Agent làm việc trên nhánh riêng,
+          <b>Bộ máy đang hoạt động:</b> OpenCode free (<code>opencode/deepseek-v4.1-flash-free</code>) qua GitHub Actions.
+          Khi duyệt, hệ thống tạo GitHub Issue có dấu nhận diện để workflow OpenCode free làm việc trên nhánh riêng,
           chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy.
         </p>
         <p className="small muted">
-          <b>Arena Native Agent:</b> Chưa tích hợp tự động với Super Admin. Arena Agent Mode hiện
-          được khởi chạy qua giao diện Arena và GitHub Connector; chỉ bật tự động sau khi có API
-          tích hợp chính thức và hoàn tất kiểm thử. Xem docs/AI-CODING-AGENT-ARENA-NATIVE.md.
+          Không gọi Arena, OpenRouter hay Gemini để coding. Mỗi thời điểm chỉ cho phép một tác vụ workspace hoạt động;
+          có chống trùng theo mã yêu cầu, giới hạn tần suất, timeout và báo rõ khi trạng thái chờ quá hạn.
         </p>
         <p className="small muted">
-          Cấu hình hiện tại: GitHub Actions cần ARENA_API_KEY và OPENROUTER_API_KEY (dự phòng);
-          Supabase cần GITHUB_AGENT_TOKEN để gửi lệnh tới GitHub.
+          Cấu hình: GitHub Actions đổi GitHub OIDC token lấy TMS_OPENCODE_TOKEN ngắn hạn; không dùng OPENCODE_API_KEY dạng secret tĩnh. Supabase dùng GITHUB_AGENT_TOKEN của chính tài khoản Owner
+          <code>tgtpapp</code> (Issues: write, Actions: read, Pull requests: read); token chỉ nằm server-side.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}
@@ -417,49 +534,79 @@ function SuperAdminCodeAgent() {
           <table className="table">
             <thead><tr><th>Thời điểm</th><th>Yêu cầu</th><th>Màn hình</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{new Date(r.created_at).toLocaleString('vi-VN')}</td>
-                  <td style={{ minWidth: 240, whiteSpace: 'pre-wrap' }}>{r.request_text}</td>
-                  <td>{r.context?.screen ?? r.context?.path ?? '—'}</td>
-                  <td>{label(r.status)}</td>
-                  <td>
-                    {r.status === 'pending' ? (
-                      <div className="actions">
-                        <button type="button" className="btn small primary" disabled={busy} onClick={() => void review(r.id, 'approved')}>Duyệt</button>
-                        <button type="button" className="btn small" disabled={busy} onClick={() => void review(r.id, 'rejected')}>Từ chối</button>
-                      </div>
-                    ) : r.status === 'approved' ? (
-                      <div className="actions">
-                        {dispatchedIds.has(r.id)
-                          && !(agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success')
-                          ? <span className="small" role="status">Đã gửi GitHub Actions</span>
-                          : <button type="button" className="btn small primary" disabled={busy || (agentRuns[r.id]?.status !== undefined && agentRuns[r.id]?.status !== 'completed')} onClick={() => void dispatchAgent(r.id)}>
-                              {agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success' ? 'Gửi lại Agent' : 'Gửi Agent'}
-                            </button>}
-                        <button type="button" className="btn small" disabled={checkingIds.has(r.id)} onClick={() => void checkAgentStatus(r.id)}>
-                          {checkingIds.has(r.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
-                        </button>
-                        {agentRuns[r.id] ? (
-                          <span className="small" role="status">
-                            {agentRuns[r.id]?.status === 'completed'
-                              ? `Đã kết thúc: ${agentRuns[r.id]?.conclusion ?? 'không rõ kết quả'}`
-                              : `Đang chạy: ${agentRuns[r.id]?.status ?? 'chưa rõ'}`}
-                            {' · '}<a href={agentRuns[r.id]?.html_url} target="_blank" rel="noreferrer">Mở GitHub Actions</a>
-                            {agentRuns[r.id]?.pull_request?.html_url ? (
-                              <> · <a href={agentRuns[r.id]?.pull_request?.html_url} target="_blank" rel="noreferrer">
-                                {agentRuns[r.id]?.pull_request?.draft ? 'Mở Draft PR' : 'Mở Pull Request'} #{agentRuns[r.id]?.pull_request?.number}
-                              </a></>
-                            ) : null}
-                          </span>
-                        ) : null}
-                        <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
-                      </div>
-                    ) : <span className="small muted">{r.review_note ?? '—'}</span>}
-                    {r.context?.errors?.length ? <details className="small"><summary>{r.context.errors.length} lỗi gần nhất</summary><ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details> : null}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const state = agentStates[r.id];
+                const hasState = Object.prototype.hasOwnProperty.call(agentStates, r.id);
+                const issue = state?.issue ?? null;
+                const run = state?.run ?? null;
+                const staleWaiting = Boolean(issue && !run && state?.stalled);
+                const approvalRequired = run ? isApprovalRequiredRun(run.status, run.conclusion) : false;
+                const retryable = run ? canRetryRun(run.status, run.conclusion) : false;
+                const showRetry = retryable || staleWaiting;
+                const waitingDispatch = dispatchedIds.has(r.id) && !hasState;
+                const submitted = Boolean(issue || run || waitingDispatch);
+                return (
+                  <tr key={r.id}>
+                    <td>{new Date(r.created_at).toLocaleString('vi-VN')}</td>
+                    <td style={{ minWidth: 240, whiteSpace: 'pre-wrap' }}>{r.request_text}</td>
+                    <td>{r.context?.screen ?? r.context?.path ?? '—'}</td>
+                    <td>{label(r.status)}</td>
+                    <td>
+                      {r.status === 'pending' ? (
+                        <div className="actions">
+                          <button type="button" className="btn small primary" disabled={busy} onClick={() => void review(r.id, 'approved')}>Duyệt</button>
+                          <button type="button" className="btn small" disabled={busy} onClick={() => void review(r.id, 'rejected')}>Từ chối</button>
+                        </div>
+                      ) : r.status === 'approved' ? (
+                        <div className="actions">
+                          {showRetry ? (
+                            <>
+                              <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>
+                                Gửi lại Agent
+                              </button>
+                              {run ? <span className="small muted">Lần trước: {codeAgentRunResultText(run)}</span> : null}
+                            </>
+                          ) : !submitted ? (
+                            <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>
+                              Gửi Agent
+                            </button>
+                          ) : (
+                            <span className="small" role="status">
+                              {approvalRequired
+                                ? 'Chờ Owner phê duyệt workflow trên GitHub'
+                                : run?.status === 'completed'
+                                  ? `Đã kết thúc: ${codeAgentConclusionText(run.conclusion)}`
+                                  : run
+                                    ? `Đang chạy: ${codeAgentRunStatusText(run.status)}`
+                                    : issue
+                                      ? `Đã tạo Issue #${issue.number} · đang chờ GitHub Actions`
+                                      : 'Đã gửi GitHub Actions'}
+                            </span>
+                          )}
+                          <button type="button" className="btn small" disabled={checkingIds.has(r.id)} onClick={() => void checkAgentStatus(r.id, { clearError: true })}>
+                            {checkingIds.has(r.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
+                          </button>
+                          {issue ? <a className="small" href={issue.html_url} target="_blank" rel="noreferrer">Mở Issue #{issue.number}</a> : null}
+                          {run ? (
+                            <span className="small" role="status">
+                              <a href={run.html_url} target="_blank" rel="noreferrer">Mở GitHub Actions</a>
+                              {run.pull_request?.html_url ? (
+                                <> · <a href={run.pull_request.html_url} target="_blank" rel="noreferrer">
+                                  {run.pull_request.draft ? 'Mở Draft PR' : 'Mở Pull Request'} #{run.pull_request.number}
+                                </a></>
+                              ) : null}
+                            </span>
+                          ) : null}
+                          {state?.stalled ? <span className="small muted" role="status">Có thể bị treo hoặc chưa nhận lượt chạy.</span> : null}
+                          {state?.message ? <span className="small muted" role="status">{state.message}</span> : null}
+                          <span className="small muted">{r.review_note ?? 'Đã duyệt'}</span>
+                        </div>
+                      ) : <span className="small muted">{r.review_note ?? '—'}</span>}
+                      {r.context?.errors?.length ? <details className="small"><summary>{r.context.errors.length} lỗi gần nhất</summary><ul>{r.context.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details> : null}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

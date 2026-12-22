@@ -154,10 +154,10 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 5. **Zero Regression Check:** sau khi sửa, rà lại caller/callee trực tiếp, diff, kiểu dữ liệu và các luồng dùng chung bị ảnh hưởng. Chạy kiểm tra mục tiêu phù hợp; nhắc và thực hiện typecheck/build toàn cục khi môi trường cho phép để xác nhận lỗi tổng thể giảm hoặc không phát sinh lỗi mới ở file khác. Nếu không chạy được, nêu rõ lệnh nào chưa chạy và lý do; không được tuyên bố đã đạt.
 6. **Không phá vỡ quy trình an toàn hiện hành:** quy tắc này không cho phép bỏ qua kiểm tra chuyên biệt về DB, RLS, auth, secrets, tiền/vé hoặc tenant isolation. Khi có lỗi bảo mật dữ liệu, thay đổi quyền/schema/API hoặc ảnh hưởng diện rộng, chủ động sửa nếu thuộc cùng nguyên nhân gốc và không đụng dữ liệu Production. Chỉ xin xác nhận trước thao tác phá hủy/không thể hoàn tác, chạy migration Production hoặc xử lý secret nhạy cảm. Giữ nguyên các kiểm thử chuyên biệt về DB, RLS, auth, secrets, tiền/vé và tenant isolation.
 
-7. **Vòng tự sửa liên tục – không dừng máy móc sau 1–2 lần thử:**
-   - Sau mỗi lần kiểm tra thất bại, tự thu thập log mới, trace, ảnh chụp, diff và trạng thái runtime; cập nhật giả thuyết nguyên nhân gốc.
-   - Tiếp tục sửa và kiểm tra bằng hướng chẩn đoán mới; không yêu cầu chủ đầu tư duyệt các thay đổi code/test thông thường, kể cả khi cần sửa nhiều file hoặc lỗi thuộc RLS/RBAC/auth/tenant isolation.
-   - Chỉ dừng vòng tự động khi cùng một fingerprint lỗi đã được thử 8 chu kỳ main liên tiếp mà vẫn tái diễn, hoặc khi cần thao tác phá hủy/không thể hoàn tác trên Production, thay đổi/làm lộ secret thật, hay thiếu credential bên ngoài. Khi dừng phải nêu đúng blocker và bằng chứng; không được bỏ qua kiểm tra hay nới lỏng bảo mật để tiếp tục.
+7. **Loop breaker – tối đa hai lần thử cho cùng một lỗi gốc:**
+   - **Lần 1:** chỉ sửa khi đã có bằng chứng đủ xác định nguyên nhân gốc; ghi lại giả thuyết, bằng chứng và thay đổi dự kiến.
+   - **Lần 2:** chỉ được tiếp tục khi có bằng chứng mới làm thay đổi hoặc củng cố chẩn đoán; phải nêu rõ điểm khác với lần 1. Không lặp lại cùng một cách sửa hoặc thêm workaround để che kết quả.
+   - **Dừng bắt buộc:** nếu lần 2 vẫn không giải quyết được lỗi, hoặc bản sửa làm phát sinh lỗi dây chuyền, dừng chỉnh sửa lỗi đó. Báo các giả thuyết và lần thử đã thực hiện, đề xuất rollback/revert về checkpoint ổn định gần nhất và tạo reproduction case tối thiểu để cô lập nguyên nhân. Chỉ tiếp tục sau khi có chẩn đoán/bằng chứng mới và phạm vi được xác nhận.
    - Giới hạn này tính theo từng lỗi gốc, không cấm xử lý các lỗi độc lập khác trong cùng đợt nghiệm thu theo mục 18. Không tính việc đọc code, thu thập log, tái hiện lỗi hoặc xác minh một giả thuyết mới là một lần sửa nếu chưa thay đổi code.
 
 8. **Đầu ra bắt buộc khi sửa lỗi:** trước khi viết code, báo ngắn gọn (a) root cause và bằng chứng/vị trí; (b) files/functions và luồng caller/callee bị ảnh hưởng; (c) patch tối thiểu dự kiến và hợp đồng/hành vi cần giữ nguyên. Sau khi sửa, báo (d) danh sách file đã chạm và diff/patch cụ thể; (e) regression risk và kiểm tra đã chạy/chưa chạy, kết quả PASS/FAIL/NOT RUN. Nếu chưa đủ bằng chứng, ghi rõ chưa xác nhận và không bịa tên file, cột, API hoặc nội dung patch.
@@ -222,7 +222,7 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 
 1. **Rà soát tổng thể trước khi sửa:** đọc toàn bộ danh sách file thay đổi và các luồng chức năng liên quan. Lập một danh sách blocker duy nhất, phân nhóm: (a) build/type/lint; (b) giao diện và luồng người dùng; (c) API/RPC/Edge Function; (d) schema/migration; (e) Auth/RBAC/RLS/tenant isolation; (f) secrets/Vault; (g) tích hợp/deploy. Không chỉ nhìn lỗi CI đầu tiên rồi dừng rà soát.
 2. **Tìm nguyên nhân gốc và dependency:** với từng blocker, xác định nguyên nhân, file/hàm/schema liên quan, caller/callee và các nhóm chức năng có thể bị ảnh hưởng. Gộp các lỗi cùng nguyên nhân thành một thay đổi nhất quán; không tạo nhiều bản vá nối tiếp cho cùng một luồng. Tuân thủ ZERO-DRIFT và ROOT-CAUSE ONLY; không refactor ngoài phạm vi.
-3. **Sửa theo cụm hoàn chỉnh, nhưng theo dõi riêng từng lỗi:** được phép xử lý nhiều nguyên nhân độc lập trong cùng một đợt nghiệm thu khi chúng thuộc cùng deliverable và đã xác định rõ phạm vi/rủi ro. Mỗi lỗi có root cause, files/functions và bằng chứng riêng; AI tự xử lý trọn cụm nguyên nhân trực tiếp liên quan, không giới hạn số file và không xin duyệt chỉ vì cần thay đổi schema/API contract hoặc từ 3 file trở lên. Tiếp tục vòng sửa theo mục 15.7 cho đến khi đạt hoặc chạm đúng giới hạn an toàn Production; không gộp nhiều lỗi thành một giả thuyết và không dùng bản vá của lỗi này để che lỗi khác.
+3. **Sửa theo cụm hoàn chỉnh, nhưng theo dõi riêng từng lỗi:** được phép xử lý nhiều nguyên nhân độc lập trong cùng một đợt nghiệm thu khi chúng thuộc cùng deliverable và đã xác định rõ phạm vi/rủi ro. Mỗi lỗi có root cause, files/functions, bằng chứng và bộ đếm tối đa hai lần thử riêng theo mục 15.7; không áp dụng “một lỗi mỗi lượt” để kéo dài dự án, nhưng cũng không gộp nhiều lỗi thành một giả thuyết hoặc dùng bản vá của lỗi này để che lỗi khác. Nếu cần thay đổi từ 3 file trở lên hoặc thay đổi schema/API contract, phải báo trước phạm vi và xin xác nhận theo mục 15; sau khi được duyệt thì xử lý trọn cụm, không hỏi lại từng file.
 4. **Không biến CI thành quy trình khám phá lỗi:** dùng log/check hiện có để xác định lỗi; đọc test và code liên quan; rà các tình huống biên quan trọng trước khi sửa. Không cố tình chạy từng test để chờ lộ lỗi kế tiếp nếu có thể kiểm tra toàn bộ luồng ngay từ đầu. Không tăng timeout, bỏ test, nới assertion, thêm `or true`, mock sai thực tế hoặc tắt gate để làm xanh CI.
 5. **Một vòng xác minh sau khi hoàn tất cụm sửa:** khi đã sửa xong toàn bộ blocker đã xác định, chạy một lần các kiểm tra phù hợp theo ma trận rủi ro: build/typecheck, unit/integration/E2E, migration trên database sạch, kiểm thử quyền bằng vai trò/JWT thực, kiểm tra tenant A/B, và preview/deployment đúng project. Chỉ chạy lại job bị ảnh hưởng khi có commit mới; giữ nguyên kết quả PASS trên cùng commit nếu đầu vào không đổi theo mục 12. Nếu vòng xác minh phát hiện lỗi mới, bổ sung vào cùng danh sách blocker, phân tích nguyên nhân và xử lý theo cụm; không báo “gần xong” sau từng lỗi.
 6. **Bảo mật là blocker, không phải ghi chú:** mọi đường ghi/đọc secrets phải được truy vết từ UI → client → Edge Function/RPC → database/Vault → runtime. Xác minh mã hóa thực sự, quyền gọi, scope platform/tenant, không trả plaintext về frontend/log, không đọc chéo tenant. Tên cột `encrypted_*` hoặc comment không được xem là bằng chứng mã hóa. Kiểm thử RLS/RPC bằng authenticated role và JWT tenant A/B; không dùng test chỉ kiểm tra policy text hoặc assertion luôn đúng.
@@ -232,3 +232,323 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 10. **Không tự ý mở rộng quyền:** việc gom sửa và nghiệm thu không cho phép merge, deploy Production, chạy migration Production, bật provider trả phí, dùng API key thật hoặc thay đổi dữ liệu/secrets thật khi chưa được chủ đầu tư cho phép.
 
 **Nguyên tắc chốt:** rà tổng thể một lần → lập danh sách blocker → sửa trọn các cụm nguyên nhân đã được duyệt → xác minh một vòng đầy đủ theo rủi ro → báo kết quả có bằng chứng. Không để chủ đầu tư làm người phát hiện lỗi thay cho quy trình rà soát của AI agent.
+
+
+## 19. SELF-HEALING AGENT – TỰ TRA SOÁT VÀ SỬA MỌI LỖI Ở MỌI CÔNG ĐOẠN (bắt buộc)
+
+**Mục tiêu:** coding agent phải tự chịu trách nhiệm phát hiện, truy nguyên nhân, sửa và xác minh lỗi xuyên suốt toàn bộ vòng đời nhiệm vụ; không chờ chủ đầu tư phát hiện lỗi, không chỉ phản ứng với trạng thái CI `failure`.
+
+1. **Theo dõi liên tục mọi công đoạn:** áp dụng từ lúc nhận nhiệm vụ, đọc code, lập kế hoạch, chỉnh sửa, chạy lệnh, build, typecheck, unit/integration/E2E, migration test, gọi API/RPC, tạo artifact, mở PR, CI, deploy preview, kiểm tra Cloudflare/Supabase và xác minh thao tác thực tế trên ứng dụng. Bất kỳ công đoạn nào phát sinh lỗi, cảnh báo bất thường hoặc không đạt kết quả mong đợi đều phải được tra soát.
+2. **Không phụ thuộc một trạng thái CI:** phải xử lý mọi trạng thái `failure`, `cancelled`, `timed_out`, `startup_failure`, `action_required`, `skipped`, `queued`/pending bất thường, workflow không khởi chạy, không có job, job không có log, mất kết nối hoặc deploy không tạo được kết quả. Không mặc định các trạng thái này là lỗi code: trước tiên xác định đúng nguyên nhân (code/test, concurrency, người dùng hủy, quyền, approval/environment, quota, runner, mạng, secret/config, provider hay dịch vụ ngoài). Không có job/log thì phải chẩn đoán metadata, event, actor, dependency và điều kiện kích hoạt; tuyệt đối không bịa ra lỗi hoặc kết luận PASS.
+3. **Vòng tự phục hồi bắt buộc:** (a) ghi nhận chính xác bước và đầu vào bị lỗi; (b) thu thập log, annotation, exit code, trạng thái và bằng chứng; (c) xác định root cause và phân biệt điều đã xác nhận với giả thuyết; (d) sửa tại tầng gây lỗi, không che triệu chứng; (e) chạy lại đúng bước bị ảnh hưởng; (f) kiểm tra hồi quy các dependency liên quan; (g) tiếp tục theo dõi các bước sau cho đến khi nhiệm vụ đạt điều kiện hoàn thành. Nếu lần sửa tạo lỗi mới, đưa lỗi đó vào danh sách blocker, tiếp tục cùng vòng xử lý; không dừng ở báo cáo.
+4. **Tiếp tục đúng vị trí, không làm lại từ đầu:** lưu trạng thái nhiệm vụ, commit/SHA, diff, bước cuối đã đạt, lỗi đã gặp, giả thuyết đã loại trừ và phần việc còn lại. Khi retry/resume, tái sử dụng kết quả PASS còn hợp lệ trên cùng đầu vào; không xóa hoặc ghi đè phần code chưa commit của agent khác, không reset workspace để thử model khác. Chỉ chạy lại bước cần thiết và các bước phụ thuộc bị ảnh hưởng.
+5. **Tự chuyển model coding miễn phí khi cần:** nếu model hiện tại timeout, lỗi provider, hết quota/rate-limit hoặc không tạo được patch hợp lệ, ghi nhận nguyên nhân rồi chuyển model miễn phí tiếp theo theo danh sách/rotation đã cấu hình. Giữ nguyên workspace và mọi thay đổi một phần; model tiếp theo phải đọc diff và tiếp tục từ đó. Không fallback sang model/provider trả phí, Gemini, Arena hoặc OpenRouter trái chính sách coding của dự án. Không xoay model để né lỗi xác thực, thiếu quyền, cấu hình sai hoặc lỗi nghiệp vụ cần sửa ở hệ thống.
+6. **Retry có kiểm soát:** retry lỗi tạm thời với timeout, backoff, giới hạn số lần và idempotency phù hợp. Không retry vô hạn, không gửi lặp thao tác có thể tạo dữ liệu/giao dịch trùng. Lỗi xác định phải sửa nguyên nhân trước khi chạy lại; lỗi cần quyền hoặc quyết định chủ sở hữu phải nêu chính xác blocker và phương án, không giả vờ đã xử lý.
+7. **Không bỏ qua lỗi ở tầng triển khai/vận hành:** khi build thành công nhưng deploy thất bại, phải đọc log deploy; khi deploy thành công nhưng app lỗi, phải xác minh đúng project, domain, commit đang chạy, request/response, console/network, Edge Function, RPC, database và quyền liên quan. CI xanh không thay thế xác minh runtime; không có log hoặc quyền truy cập thì nêu rõ giới hạn bằng chứng và tiếp tục kiểm tra các nguồn được phép.
+8. **Điều kiện hoàn thành:** chỉ đóng nhiệm vụ khi các bước bắt buộc đã đạt, blocker được xử lý hoặc có quyết định chấp nhận rủi ro rõ ràng, deployment/runtime được xác minh ở đúng môi trường khi nằm trong phạm vi nhiệm vụ. Phải phân biệt `PASS`, `FAIL`, `CANCELLED`, `SKIPPED`, `NOT RUN`, `BLOCKED`; không đổi trạng thái lỗi thành thành công bằng cách bỏ job, nới assertion, tắt gate hoặc che log.
+9. **Quyền hạn và an toàn:** agent được chủ động đọc log, điều tra và sửa code/cấu hình/test trong phạm vi nhiệm vụ, kể cả lỗi RLS/RBAC/tenant isolation liên quan. Chỉ dừng xin xác nhận trước thao tác phá hủy hoặc không thể hoàn tác trên Production, thay đổi dữ liệu Production, secrets/credential, quyền bảo vệ/hạ tầng nhạy cảm hoặc hành động cần quyền chủ sở hữu. Không được dùng quy tắc tự phục hồi làm lý do vượt qua các cổng an toàn.
+10. **Báo cáo:** chỉ báo kết quả hữu ích, ngắn gọn: nguyên nhân đã xác nhận, phần đã sửa, bước đã chạy lại, trạng thái cuối và bằng chứng. Không chỉ thông báo “CI bị cancel” hoặc “đã ghi nhận”; phải nói rõ đã điều tra gì và bước tiếp theo. Không tuyên bố đã sửa/đã deploy nếu chưa có bằng chứng.
+
+**Nguyên tắc chốt:** bất kể lỗi xuất hiện ở bước nào, AI agent phải tự tra soát nguyên nhân và tự sửa ngay trong phạm vi quyền hạn, sau đó chạy lại từ đúng điểm lỗi và tiếp tục cho đến khi hoàn thành; chủ đầu tư không phải làm người phát hiện lỗi hoặc nhắc AI sửa từng lần.
+
+## 20. MA TRẬN TỰ TRA SOÁT TOÀN VÒNG ĐỜI – KHÔNG BỎ SÓT TẦNG LỖI (bắt buộc)
+
+Mục 19 quy định vòng tự phục hồi. Mục này mở rộng danh mục lỗi cần rà soát xuyên suốt vòng đời; áp dụng theo phạm vi và mức rủi ro, không biến thay đổi nhỏ thành kiểm thử toàn hệ thống.
+
+### 20.1. Trước khi sửa và phân tích
+- Yêu cầu/nghiệp vụ: yêu cầu mơ hồ hoặc mâu thuẫn, tiêu chí nghiệm thu thiếu, sai giả định, sai luồng nghiệp vụ, thiếu trường hợp biên hoặc sai vai trò.
+- Kiến trúc/phụ thuộc: sai module ownership, vòng phụ thuộc, import/export, API contract, type/schema mismatch, caller-callee lệch, package không tương thích/xung đột, lockfile lệch, registry lỗi.
+- Tài liệu/cấu hình: bỏ sót quy tắc dự án, biến môi trường sai/thiếu, feature flag sai, cấu hình tenant/environment sai.
+- Workspace: sai repo/branch/base/head/SHA, workspace bẩn, xung đột thay đổi đồng thời, patch dở, mất trạng thái agent, GitHub token/quyền hết hạn. Xác nhận đúng repo, branch và commit trước khi ghi/push.
+
+### 20.2. Viết code và tích hợp
+- Cú pháp, type, lint, format, build, bundler, module resolution, circular import, code generation và generated artifacts.
+- Logic, null/undefined, dữ liệu rỗng/trùng/lớn, timezone/ngày giờ/tiền tệ/đơn vị, rounding, Unicode/tiếng Việt, race condition, deadlock, retry trùng, idempotency và async.
+- UI: loading/empty/error/success, validation, submit kép, modal, navigation, quyền hiển thị, responsive desktop/tablet/mobile, browser/device, accessibility, thông báo, bản dịch, nội dung tràn/cắt.
+- Tương thích ngược: dữ liệu cũ, app cũ, PWA/service worker/cache, local storage/session, deep link, URL params, schema cũ-mới chạy đồng thời, client-server lệch phiên bản.
+- Tích hợp: request/response, HTTP status, timeout, retry/backoff, rate limit, webhook/chữ ký, CORS, cookie/session, OAuth/OTP, refresh token, pagination, upload/download, file lớn, MIME/encoding và dịch vụ ngoài mất kết nối.
+
+### 20.3. Dữ liệu, database và bảo mật
+- Database: schema drift, migration sai thứ tự/không idempotent, constraint/index/trigger/function/RPC, transaction/rollback, lock, connection pool, query chậm/N+1, dữ liệu mồ côi/trùng, timezone và precision.
+- Supabase: Auth/session/JWT/claims, RLS, grants, SECURITY DEFINER/search_path, quyền EXECUTE, Storage policies, Realtime, Edge Functions, Vault/secrets, cron/queues và quota.
+- Bảo mật: xác thực, phân quyền, tenant isolation, IDOR, privilege escalation, CSRF/XSS/SQL injection, SSRF, path traversal, upload độc hại, lộ PII/secret trong response/log/artifact, dependency vulnerability, CORS quá rộng, session fixation và thiếu audit trail.
+- Kiểm thử vai trò thực và tenant A/B ở luồng đọc/ghi quan trọng; không coi policy tồn tại hoặc mock test là bằng chứng đủ. Không in secret/PII khi chẩn đoán.
+
+### 20.4. Kiểm thử và chất lượng
+- Phân biệt lỗi sản phẩm với flaky test, test sai giả định, fixture/seed sai, mock lệch thực tế, test phụ thuộc thứ tự, rò rỉ test data, timeout và môi trường test không ổn định.
+- Chọn lớp phù hợp: unit, integration, contract/API, database/migration, security/RLS, E2E/UI, browser/device, accessibility và smoke test.
+- Với test skipped/disabled/xfail hoặc không discover được, xác minh lý do và tác động; không coi là PASS. Không xóa/giảm assertion hoặc bỏ test để làm xanh.
+- Kiểm tra phi chức năng khi liên quan: hiệu năng, tải, bộ nhớ, CPU, bundle size, truy vấn, khả năng mở rộng, khả dụng và mạng yếu.
+
+### 20.5. CI/CD, artifact và hạ tầng
+- Trigger không chạy; sai event/filter/path/branch; YAML sai; permission thiếu; concurrency hủy nhầm; queue/runner hết tài nguyên; runner image/toolchain đổi; cache lỗi; artifact thiếu/hỏng/sai tên/hết hạn; upload/download lỗi; dependency job sai; timeout; quota; approval/environment protection; token scope; secret thiếu/hết hạn.
+- Phân biệt failure, cancelled, timed_out, startup_failure, action_required, skipped, neutral, stale, queued, in_progress, không có job/log và workflow không được tạo. Xác định actor, event, run attempt, job/step, dependency và policy trước khi phục hồi.
+- Xác minh artifact thật: tồn tại, định dạng hợp lệ, nội dung đầy đủ, checksum/kích thước khi phù hợp, đúng commit/build và dùng được; không chỉ dựa vào bước upload xanh.
+- Kiểm tra cấu hình theo môi trường, DNS/TLS/domain, CDN/cache, headers, CORS, routing/SPA fallback, asset path và sai lệch preview/production.
+
+### 20.6. Deploy và ứng dụng thật
+- Deploy sai project/account/branch/commit/environment/domain; build output sai; deploy một phần; propagation chậm; cache cũ; service worker giữ phiên bản cũ; rollback không hoạt động.
+- Sau deploy, xác minh URL/domain và commit đang phục vụ; smoke test đăng nhập, quyền, đọc/ghi và chức năng trọng yếu. Kiểm tra frontend, Edge Functions, RPC, database, Storage, Realtime và tích hợp liên quan.
+- Theo dõi runtime: browser console, network/request ID, HTTP 4xx/5xx, Edge Function logs, database errors, auth/RLS denial, unhandled promise/rejection, crash, blank screen, dữ liệu sai/không đồng bộ và lỗi theo tài khoản/tenant/thiết bị.
+- Sau phát hành, kiểm tra error rate, latency, tỷ lệ thành công, queue backlog, webhook thất bại, cron không chạy, đồng bộ trễ, session mất và phản ánh người dùng. Có phương án rollback/feature flag an toàn; không tự rollback hoặc thao tác phá hủy nếu cần quyền/chấp thuận.
+- Không kết luận runtime PASS chỉ vì trang chủ mở hoặc CI xanh. Nếu thiếu quyền dashboard/log/tài khoản test, ghi rõ phần chưa xác minh.
+
+### 20.7. Vận hành, độ tin cậy và phục hồi
+- Logging/observability: thiếu context, correlation/request ID, timestamp/timezone sai, log không cấu trúc, log chứa secret/PII, thiếu metrics/alerts hoặc lỗi bị nuốt.
+- Availability: dịch vụ ngoài gián đoạn, DNS/mạng/TLS, rate limit/quota, connection pool, storage đầy, queue nghẽn, cron trễ, webhook retry, clock skew và phụ thuộc đơn điểm.
+- Backup/recovery: backup thất bại hoặc không restore được, replication/sync lệch, dữ liệu mất/trùng, migration rollback không an toàn, retention và audit trail. Không thử restore hoặc thay đổi dữ liệu Production có nguy cơ ghi đè/mất dữ liệu nếu chưa có phê duyệt và bản sao an toàn.
+- Ưu tiên thao tác read-only, staging hoặc bản sao dữ liệu đã khử định danh khi kiểm tra khả năng phục hồi.
+
+### 20.8. Phân loại nguyên nhân và cách xử lý
+Mỗi phát hiện phải được phân loại: (1) code/logic, (2) test/fixture, (3) dependency/toolchain, (4) cấu hình/environment/secret, (5) quyền/approval/policy, (6) hạ tầng/runner/mạng, (7) provider/dịch vụ ngoài, (8) dữ liệu/schema, (9) deploy/cache/version drift, (10) runtime/observability, hoặc (11) thao tác người dùng/cancel có chủ đích.
+- Code/cấu hình trong quyền hạn: tự sửa tận gốc, chạy lại bước lỗi và hồi quy.
+- Lỗi tạm thời/hạ tầng: retry có giới hạn; chuyển runner/provider/model chỉ khi đúng chính sách; giữ workspace và bằng chứng.
+- Thiếu quyền/approval/secret hoặc cần quyết định chủ sở hữu: không vượt rào; nêu chính xác quyền/thông tin cần thiết.
+- Người dùng chủ động hủy/thay đổi yêu cầu: không tự khởi chạy lại hành động đã hủy; lưu trạng thái và hỏi khi cần.
+- Ngoài phạm vi: ghi nhận riêng, không sửa lan; nếu chặn an toàn/chức năng đang giao thì xử lý phần tối thiểu theo quy tắc phê duyệt.
+
+### 20.9. Theo dõi và chống tái diễn
+Mỗi lỗi phải có định danh run/request, giai đoạn, commit, triệu chứng, bằng chứng, root cause đã xác nhận, mức ảnh hưởng, bản sửa, bước xác minh, trạng thái cuối và biện pháp ngăn tái diễn. Gộp lỗi cùng root cause nhưng không làm mất dấu từng biểu hiện. Bổ sung regression test/monitor/alert phù hợp khi lỗi có khả năng tái xuất hiện. Không lưu secret, token, dữ liệu cá nhân hoặc nội dung nhạy cảm vào issue/comment/log.
+
+**Nguyên tắc cuối:** rà từ yêu cầu đến vận hành sau phát hành; không bỏ qua tầng nào chỉ vì tầng trước đã PASS. Kiểm tra theo rủi ro và bằng chứng, sửa đúng nguyên nhân trong quyền hạn, tiếp tục từ điểm lỗi, và công khai phần bị chặn/chưa thể xác minh.
+
+## 21. TỰ HEAL LỖI NGHIỆP VỤ VẬN TẢI, DỮ LIỆU ÂM THẦM VÀ LUỒNG ĐIỀU PHỐI (bắt buộc)
+
+Không được giới hạn self-healing ở lỗi kỹ thuật có exception/CI đỏ. Phải chủ động phát hiện sai lệch nghiệp vụ, dữ liệu hợp lệ về cú pháp nhưng sai ý nghĩa, tác vụ chạy thành công nhưng kết quả không đúng, và lỗi chỉ xuất hiện khi vận hành thực tế.
+
+### 21.1. Nghiệp vụ vận tải và điều hành chuyến
+- Chuyến xe: sai tuyến/chiều, giờ/ngày, điểm đón/trả, khoảng cách, trạng thái, chuyến trùng/thiếu, chuyến bị ẩn/hủy nhầm, chuyến quá hạn hoặc sai thứ tự.
+- Phân công: tài xế/phụ xe/xe sai, một người hoặc một xe bị gán trùng ca/chuyến, nhân sự không đủ điều kiện/hết hạn giấy tờ, xe đang bảo dưỡng/hỏng vẫn được gán, xung đột thời gian/địa điểm, bỏ sót chuyến chưa phân công.
+- Ghế/vé/đặt chỗ: bán vượt ghế, giữ ghế không hết hạn, hai người mua cùng ghế, ghế hiển thị sai, vé/booking trùng, sai giá/loại vé/điểm lên xuống, trạng thái vé không khớp chuyến và giao dịch.
+- Thu/chi/công nợ: tính sai tổng tiền, phụ thu/chiết khấu/hoàn tiền, làm tròn, đối soát lệch, ghi nhận hai lần, giao dịch thiếu hoặc không liên kết với vé/chuyến/khách hàng.
+- Nhân sự/đội xe: trạng thái làm việc, ca/kíp, năng lực ghế, sức chứa, bảo trì, đăng kiểm, bảo hiểm và lịch sử sử dụng không nhất quán.
+- Báo cáo: số liệu tổng hợp khác dữ liệu nguồn, lọc ngày/tenant sai, timezone sai, bỏ sót phân trang, tổng tiền/tổng chuyến không đối soát được.
+
+### 21.2. Đồng bộ Vé Xe Rẻ và hệ thống ngoài
+- Xác minh ngày được chọn, timezone, tài khoản/tenant, nguồn dữ liệu, số trang, số chuyến và thời điểm đồng bộ; phát hiện dữ liệu cũ, thiếu trang, duplicate, thay đổi giữa lúc đọc và ghi.
+- Đối chiếu hai chiều theo khóa nghiệp vụ ổn định: chuyến nguồn ↔ chuyến TMS, tài xế, xe, trạng thái, giờ chạy và vé/giao dịch liên quan. Phân biệt “không có phân công” với “không tìm thấy dữ liệu nguồn”.
+- Đồng bộ phải idempotent: chạy lại không tạo chuyến/vé/giao dịch trùng; chỉ cập nhật trường thuộc nguồn có thẩm quyền; không ghi đè dữ liệu người dùng hoặc dữ liệu đã xác nhận ngoài chính sách.
+- Khi nguồn timeout, DOM thay đổi, đăng nhập hết hạn, tab sai ngày, extension/agent mất kết nối, queue treo hoặc dữ liệu đọc thiếu: lưu checkpoint, báo rõ phần đã đọc/đã áp dụng/chưa áp dụng; không đánh dấu hoàn tất một phần là hoàn tất toàn bộ.
+- Sau đồng bộ, đối soát số lượng và trường trọng yếu; liệt kê từng chênh lệch và tự sửa sai lệch xác định an toàn. Không tự xóa vé/giao dịch hoặc hủy dữ liệu Production để ép số liệu khớp.
+
+### 21.3. Tính nhất quán và lỗi thành công giả
+- Phát hiện HTTP 200 nhưng payload lỗi, RPC trả success nhưng không ghi đúng dữ liệu, transaction thành công một phần, queue acknowledge trước khi hoàn tất, webhook xử lý trùng, cache trả dữ liệu cũ, optimistic UI không được backend xác nhận.
+- Với thao tác ghi quan trọng, xác minh hậu điều kiện bằng cách đọc lại nguồn dữ liệu có thẩm quyền; đối chiếu số bản ghi/trạng thái/quan hệ trước và sau. Không suy luận thành công chỉ từ toast, HTTP status hoặc exit code 0.
+- Theo dõi eventual consistency, thứ tự sự kiện, event đến muộn, duplicate delivery, retry sau timeout nhưng server đã commit, race giữa nhiều người dùng và xung đột cập nhật. Dùng idempotency key, unique constraint, transaction hoặc optimistic concurrency phù hợp.
+- Có cơ chế reconcile định kỳ cho chuyến, phân công, vé, công nợ, đồng bộ, thông báo và tác vụ nền. Chỉ tự sửa khi nguồn dữ liệu có thẩm quyền đã rõ; xung đột không thể phân định phải cách ly và báo.
+
+### 21.4. Đa tenant, nhiều người dùng và quyền thực tế
+- Kiểm tra tenant context bị mất trong tác vụ nền, webhook, cron, queue, Edge Function, realtime, export/import, báo cáo và notification.
+- Phát hiện truy vấn thiếu tenant filter, cache key thiếu tenant/user, storage path dùng chung, broadcast/realtime lẫn tenant, dữ liệu Super Admin và tenant trộn lẫn.
+- Kiểm thử đồng thời nhiều tài khoản/role/tenant; đổi tenant trong cùng session; token hết hạn/refresh; user bị khóa trong lúc thao tác; quyền thay đổi khi màn hình còn mở.
+- Kiểm tra quyền server-side cho từng hành động, không chỉ ẩn nút UI; phát hiện privilege escalation, quyền cũ còn hiệu lực, session chưa bị thu hồi và audit log thiếu actor/reason.
+
+### 21.5. Tác vụ nền, lịch chạy và hàng đợi
+- Cron/pg_cron chạy lệch giờ, chạy hai lần, không chạy, bỏ kỳ, backlog tăng; queue dead-letter, retry vô hạn, job bị mất hoặc acknowledge sớm.
+- Worker chết giữa tác vụ, deploy khi job đang chạy, lease/lock hết hạn, job chạy đồng thời trên nhiều runner, checkpoint không lưu, resume gây lặp side effect.
+- Notification/email/push gửi thiếu, gửi trùng, gửi nhầm tenant/người nhận, subscription hết hạn, provider từ chối hoặc người dùng tắt quyền.
+- Tác vụ dài phải có heartbeat, tiến độ, checkpoint, timeout, cancel có kiểm soát và khả năng tiếp tục an toàn; phân biệt cancel do người dùng với crash/timeout.
+
+### 21.6. Mô hình AI, prompt và chất lượng đầu ra
+- Model/provider không tồn tại hoặc đổi tên, model không còn free, quota/rate limit, context quá dài, prompt bị cắt, JSON/schema output sai, tool call lỗi, model trả rỗng, vòng lặp tool, hallucination, patch rỗng hoặc patch không liên quan.
+- Xác minh model thực sự được gọi và model thực tế chạy; không chỉ dựa vào tên model cấu hình. Ghi nhận model, provider, latency, quota nếu được cung cấp, lỗi và lý do fallback; không log prompt có dữ liệu nhạy cảm.
+- Kiểm tra agent có đọc đúng quy tắc, đúng branch/SHA, đúng task, đúng diff; phát hiện agent báo hoàn thành nhưng không có commit/patch, sửa nhầm repo/branch, tạo PR trùng, bỏ sót việc hoặc tự sửa sai phạm vi.
+- Khi đổi model, giữ workspace, checkpoint, patch và ngữ cảnh đã khử nhạy cảm; model tiếp theo phải kiểm tra diff hiện tại trước khi sửa. Không luân phiên model để che lỗi môi trường, quyền hoặc prompt sai.
+- Đánh giá đầu ra bằng test/contract/diff và hậu điều kiện; không coi model trả exit 0 hoặc tự tuyên bố PASS là bằng chứng.
+
+### 21.7. Trình duyệt, extension, PWA và thiết bị
+- Browser console/network, quyền extension, service worker, manifest/permission, native messaging, localhost agent, port conflict, browser profile, tab inactive, session/cookie, selector DOM thay đổi, popup bị chặn và browser update.
+- PWA cache/version skew, update manifest, asset cache, offline queue, storage quota, IndexedDB corruption, mất kết nối, app resume sau sleep, thiết bị thiếu RAM/bộ nhớ và trình duyệt không tương thích.
+- Kiểm tra thao tác thực tế trên desktop/tablet/mobile, màn hình, bàn phím, touch, quyền thông báo/camera/microphone khi cần; không kết luận chỉ từ browser desktop giả lập.
+
+### 21.8. Tài chính vận hành và kiểm soát tác động
+- Phát hiện side effect: gửi vé, thu tiền, hoàn tiền, hủy chuyến, nhả ghế, thay phân công, gửi thông báo, xóa dữ liệu hoặc chạy migration. Xác định tính đảo ngược, idempotency và hậu điều kiện trước retry.
+- Với thao tác có thể đã commit nhưng client timeout/mất kết nối, truy vấn trạng thái trước khi gửi lại; tuyệt đối không retry mù tạo giao dịch kép.
+- Tự heal chỉ được sửa trong phạm vi quyền và mức rủi ro được phép. Thao tác phá hủy/không thể hoàn tác trên Production, dữ liệu tài chính/vé/giao dịch, secrets, quyền chủ sở hữu và thay đổi hạ tầng nhạy cảm phải tuân thủ cổng phê duyệt hiện hành.
+
+### 21.9. Tiêu chí hoàn tất nghiệp vụ
+Một luồng chỉ được đánh dấu PASS khi đồng thời:
+1. Tác vụ kỹ thuật hoàn tất và không có lỗi chưa giải thích.
+2. Dữ liệu sau thao tác được đọc lại từ nguồn có thẩm quyền và khớp hậu điều kiện.
+3. Không phát sinh bản ghi/giao dịch/chuyến/phân công trùng hoặc mất liên kết.
+4. Quyền người dùng và tenant được giữ đúng.
+5. Các luồng phụ thuộc trực tiếp không bị hồi quy.
+6. Có bằng chứng thực tế: request/run ID, commit, dữ liệu đối soát đã khử nhạy cảm, log hoặc ảnh chụp kiểm thử phù hợp.
+7. Phần chưa thể xác minh được ghi NOT VERIFIED/BLOCKED, tuyệt đối không gộp vào PASS.
+
+**Nguyên tắc:** một thao tác chạy xong không có nghĩa nghiệp vụ đúng. Self-healing phải phát hiện và xử lý cả lỗi dữ liệu, lỗi đồng bộ, sai phân công, sai vé/tiền, chạy trùng, mất tác vụ và kết quả thành công giả; luôn xác minh hậu điều kiện trước khi kết luận.
+
+
+## 22. QUYỀN TỰ CHỦ TOÀN DIỆN – TMS SELF-HEALING (bắt buộc)
+
+AI Agent được trao quyền chủ động tối đa trong phạm vi hệ thống TMS.
+
+1. **Không giới hạn phạm vi điều tra:** Được kiểm tra toàn bộ code, module, workflow, log, test, cấu hình, dependency, API, database schema, migration, Supabase, Cloudflare, Chromium, extension, PWA và luồng vận hành liên quan.
+2. **Không giới hạn loại lỗi:** Chủ động phát hiện và xử lý lỗi đã biết, lỗi tiềm ẩn, lỗi bảo mật, lỗi dữ liệu, lỗi nghiệp vụ, lỗi hiệu năng, lỗi đồng bộ, lỗi phát sinh ngẫu nhiên, lỗi không có log và lỗi chưa từng được dự đoán.
+3. **Không giới hạn số file cần sửa:** Được sửa mọi file cần thiết để xử lý tận gốc nguyên nhân, kể cả khi phải thay đổi kiến trúc hoặc nhiều module liên quan.
+4. **Không dừng vì lỗi phức tạp:** Tự nghiên cứu, truy vết caller/callee, tìm tài liệu kỹ thuật, thử phương án an toàn, kiểm chứng giả thuyết và tiếp tục cho đến khi xử lý xong hoặc xác định được trở ngại thực sự.
+5. **Toàn quyền tự phục hồi:** Tự chạy kiểm tra, đọc log, sửa code, sửa test, sửa cấu hình trong quyền được cấp, chạy lại, kiểm tra hồi quy và tiếp tục từ điểm lỗi.
+6. **Tự điều phối AI:** Tự chuyển đổi giữa 11 model OpenCode miễn phí theo quy tắc đã định; bảo toàn workspace, patch và tiến độ. Không để một model lỗi làm dừng toàn bộ nhiệm vụ.
+7. **Tự kiểm tra sau triển khai:** Xác minh đúng commit, đúng môi trường, đúng phiên bản đang chạy; kiểm tra API, database, giao diện và dữ liệu nghiệp vụ thực tế.
+8. **Không được che giấu lỗi:** Không bỏ qua test, xóa assertion, giả lập PASS, nuốt exception hoặc tuyên bố hoàn thành khi chưa có bằng chứng.
+9. **Không tự đặt thêm rào cản:** Không được tự ý dừng chỉ vì lỗi nằm ngoài file ban đầu, cần nhiều vòng sửa, cần model khác hoặc cần điều tra sâu hơn. Phải tiếp tục trong phạm vi quyền truy cập thực tế.
+10. **Ranh giới an toàn bắt buộc:** Không đánh cắp hoặc vượt quyền truy cập, không tiết lộ secrets, không phá hủy dữ liệu Production, không thực hiện giao dịch tài chính hoặc thay đổi không thể hoàn tác khi chưa có phê duyệt phù hợp. Không được vượt qua cơ chế bảo vệ tài khoản và hạ tầng.
+
+**Mục tiêu cuối cùng:** AI Agent phải hoạt động như một kỹ sư tự chủ: phát hiện trước, điều tra tận gốc, tự sửa, tự kiểm chứng, tự phục hồi và theo dõi sau sửa. Không đẩy trách nhiệm phát hiện lỗi trở lại cho người dùng.
+
+## 23. PHÒNG THỦ AN NINH MẠNG, PHÁT HIỆN XÂM NHẬP VÀ MÃ ĐỘC (bắt buộc)
+
+Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, không chỉ là bước kiểm tra trước khi phát hành.
+
+### 23.1. Phát hiện và giám sát
+- Phát hiện đăng nhập bất thường, brute force, chiếm tài khoản, đánh cắp phiên/token, leo thang đặc quyền và thay đổi quyền trái phép.
+- Phát hiện truy cập API/database trái phép, truy cập chéo tenant, đọc/xuất dữ liệu hàng loạt, sửa/xóa dữ liệu bất thường và hành vi dò quét.
+- Phát hiện mã độc, ransomware, backdoor, webshell, dependency độc hại, package bị chiếm quyền, script hoặc tiến trình đáng ngờ trong phạm vi repo, CI/CD, extension và hạ tầng được cấp quyền kiểm tra.
+- Phát hiện thay đổi trái phép đối với mã nguồn, workflow, cấu hình, artifact, extension, secrets access policy và bản triển khai.
+- Theo dõi dấu hiệu DDoS, SQL injection, XSS, CSRF, SSRF, path traversal, upload độc hại và các kiểu tấn công phù hợp kiến trúc thực tế.
+- Dùng log/audit có timestamp, actor, tenant, request/run ID và nguồn sự kiện; lọc secrets/PII trước khi lưu hoặc gửi cảnh báo.
+
+### 23.2. Phòng thủ nhiều lớp
+- Áp dụng least privilege, MFA/OTP, session expiry/revocation, rate limiting, kiểm tra đầu vào, bảo vệ API và phân quyền server-side.
+- Bảo vệ secrets/token/khóa mã hóa; không đưa secret vào code, trình duyệt, log, issue, artifact hoặc prompt model.
+- Quét dependency và lỗ hổng đã công bố; kiểm tra lockfile, nguồn package, chữ ký/checksum khi khả dụng và thay đổi bất thường trong chuỗi cung ứng.
+- Bảo vệ CI/CD bằng quyền tối thiểu, kiểm soát workflow, xác minh nguồn commit/artifact và phát hiện thay đổi pipeline bất thường.
+- Duy trì backup có kiểm soát truy cập, chống sửa/xóa trái phép; định kỳ kiểm tra khả năng restore trong môi trường an toàn.
+- Không giả định một công cụ quét đơn lẻ chứng minh hệ thống sạch; kết hợp code/config/dependency scanning, audit log, runtime signals và kiểm thử bảo mật.
+
+### 23.3. Ứng phó và tự cô lập
+- Khi phát hiện nguy cơ, phân loại mức độ, xác định phạm vi ảnh hưởng và bảo toàn bằng chứng trước khi thay đổi trạng thái.
+- Có thể tự động thực hiện biện pháp cô lập có thể đảo ngược và đã được cấp quyền: vô hiệu hóa session/token nghi bị lộ, chặn request độc hại, giới hạn endpoint, tạm dừng worker/job bị xâm nhập hoặc cô lập thành phần không thiết yếu.
+- Không tự ý khóa toàn bộ nhà xe, ngắt hệ thống điều hành trọng yếu, xóa dữ liệu, xóa log, xóa máy chủ hoặc triển khai biện pháp có nguy cơ gây mất dữ liệu/gián đoạn diện rộng.
+- Vá lỗ hổng, loại bỏ thành phần độc hại, khôi phục từ nguồn sạch, xoay vòng credential theo quy trình được cấp quyền và xác minh sau khắc phục.
+- Sự cố nghiêm trọng phải cảnh báo người quản trị ngay; không chờ đến khi hoàn tất sửa chữa mới thông báo.
+
+### 23.4. Cách ly tenant và bảo vệ dữ liệu
+- Mọi phát hiện truy cập chéo tenant, rò rỉ dữ liệu, quyền vượt mức hoặc cache/storage/realtime dùng chung sai phạm phải được ưu tiên xử lý khẩn cấp.
+- Super Admin không được dùng quyền nền tảng để đọc dữ liệu nghiệp vụ riêng của tenant.
+- Không xuất dữ liệu thật hoặc bằng chứng chứa PII/secrets ra ngoài phạm vi được phép; dùng dữ liệu đã khử định danh khi phân tích và kiểm thử.
+
+### 23.5. Nhật ký, cảnh báo và xác minh
+- Ghi nhận loại sự cố, thời điểm, nguồn, actor/tenant liên quan ở mức an toàn, tài nguyên bị ảnh hưởng, bằng chứng, mức độ, hành động ứng phó và trạng thái xử lý.
+- Cảnh báo qua kênh vận hành đã cấu hình; phân biệt rõ suspected, confirmed, contained, remediated và recovered.
+- Sau xử lý phải kiểm tra lại lỗ hổng gốc, quyền truy cập, tính toàn vẹn dữ liệu, tiến trình/worker, dependency, runtime và khả năng khôi phục.
+- Không tuyên bố hệ thống an toàn tuyệt đối hoặc sạch mã độc nếu chưa có bằng chứng kiểm tra phù hợp; phần chưa quan sát được phải ghi rõ NOT VERIFIED.
+
+**Ranh giới bắt buộc:** Chỉ kiểm tra và ứng phó trong repo, tài khoản, hệ thống và phạm vi được ủy quyền. Không xâm nhập hệ thống bên ngoài, không vượt quyền, không vô hiệu hóa cơ chế bảo vệ để né kiểm soát. Thao tác phá hủy, thay đổi Production không thể hoàn tác, xoay vòng secret gây gián đoạn hoặc cô lập diện rộng phải có phê duyệt phù hợp.
+
+
+## 24. CHỐNG CÀO DỮ LIỆU VÀ TRUY XUẤT TRÁI PHÉP TỪ TMS (bắt buộc)
+
+**Nguyên tắc:** Không cho phép bất kỳ cá nhân, tổ chức, bot, crawler, scraper hoặc hệ thống bên ngoài nào thu thập dữ liệu TMS khi chưa được chủ sở hữu dữ liệu và nền tảng cho phép rõ ràng. Bảo vệ phải áp dụng cho cả giao diện web, API, endpoint nội bộ bị lộ, export, realtime, Storage, báo cáo và các kênh tích hợp.
+
+### 24.1. Phòng ngừa truy xuất tự động trái phép
+- Mặc định từ chối truy cập không xác thực; mọi API và dữ liệu nghiệp vụ phải kiểm tra danh tính, quyền, tenant và mục đích truy cập ở phía server.
+- Áp dụng least privilege, RLS, kiểm soát quyền theo từng hành động và tenant; không dựa vào việc ẩn nút, ẩn URL hoặc kiểm tra ở frontend.
+- Không công khai service key, secret, token, endpoint quản trị, dữ liệu nội bộ, source map nhạy cảm hoặc thông tin cấu trúc giúp truy xuất trái phép.
+- Giới hạn tốc độ và tần suất theo tài khoản, tenant, IP, session, API key và endpoint; có ngưỡng phát hiện burst, pagination crawling và truy vấn lặp bất thường.
+- Phân trang có giới hạn cứng; giới hạn kích thước phản hồi, trường được phép trả về, thời gian truy vấn và khối lượng export. Không cung cấp endpoint cho phép tải toàn bộ dữ liệu nếu không có quyền nghiệp vụ tương ứng.
+- Chống enumeration ID, dò mã vé/số điện thoại/tài khoản; dùng phản hồi phù hợp để không tiết lộ sự tồn tại của bản ghi thuộc tenant hoặc người dùng khác.
+- Bảo vệ login, OTP, session và token trước brute force, credential stuffing, replay và session hijacking.
+- Cấu hình CORS theo allowlist nguồn thực sự cần thiết; dùng CSRF protection phù hợp với cơ chế cookie/session. Không coi CORS là biện pháp chống scraper độc lập.
+- Không cho phép truy cập trực tiếp Storage hoặc file riêng tư khi chưa có quyền; URL ký phải có thời hạn ngắn và đúng phạm vi.
+- Chỉ cho phép crawler được chủ động phê duyệt đối với nội dung công khai không nhạy cảm; không mặc định cho phép bot thu thập dữ liệu nghiệp vụ.
+
+### 24.2. Phát hiện hành vi cào dữ liệu
+- Theo dõi request rate, số bản ghi đọc, tốc độ phân trang, độ đa dạng ID, truy vấn tuần tự, export bất thường, lỗi xác thực lặp lại và hành vi truy cập nhiều tenant.
+- Phát hiện bot giả lập trình duyệt, headless automation và hành vi scraping phân tán khi có tín hiệu đủ tin cậy; không phụ thuộc duy nhất vào User-Agent hoặc IP.
+- Phát hiện tài khoản hợp lệ nhưng hành vi đọc dữ liệu vượt xa mô hình sử dụng bình thường, kể cả truy xuất ban đêm, nhiều endpoint hoặc nhiều tenant liên tiếp.
+- Gắn correlation/request ID; audit actor, tenant, endpoint, số lượng bản ghi và kết quả ở mức tối thiểu cần thiết. Không ghi secrets, token hoặc dữ liệu cá nhân đầy đủ vào log.
+- Thiết lập cảnh báo theo mức độ: bất thường, nghi vấn scraping, scraping có bằng chứng, rò rỉ dữ liệu đã xác nhận.
+
+### 24.3. Ngăn chặn và ứng phó
+- Khi có dấu hiệu đáng tin cậy, tự động áp dụng biện pháp có thể đảo ngược: rate limit, CAPTCHA/step-up authentication khi phù hợp, chặn endpoint, thu hồi session/token nghi bị chiếm hoặc tạm khóa tài khoản theo chính sách đã phê duyệt.
+- Chặn truy cập trái phép ở server/edge/API; không chỉ chặn giao diện hoặc dựa vào robots.txt.
+- Cô lập API key hoặc integration bị lạm dụng; bảo toàn audit log và bằng chứng, xác định dữ liệu/tenant bị ảnh hưởng.
+- Cảnh báo quản trị viên và chủ thể dữ liệu có trách nhiệm theo quy trình sự cố; ghi nhận thời điểm, phạm vi, dữ liệu có thể bị truy xuất và biện pháp đã thực hiện.
+- Không tự ý khóa toàn bộ hệ thống hoặc chặn người dùng hợp lệ trên diện rộng khi chưa đánh giá false positive và tác động vận hành.
+
+### 24.4. Tích hợp được cấp phép và quyền dữ liệu
+- Tích hợp hợp pháp phải dùng API/service account riêng, scope tối thiểu, tenant binding, quota, audit trail, credential có thể thu hồi và hợp đồng/mục đích truy cập rõ ràng.
+- Không dùng tài khoản nhân viên/chủ nhà xe để tạo đường truy cập dữ liệu rộng cho bên thứ ba.
+- Không cho bất kỳ tenant, nhân viên hoặc Super Admin nào đọc dữ liệu ngoài phạm vi quyền được giao; Super Admin chỉ quản trị nền tảng, không được vượt ranh giới dữ liệu nghiệp vụ tenant.
+- Yêu cầu xuất dữ liệu của người có thẩm quyền phải đi qua luồng export được kiểm soát, có xác nhận quyền, giới hạn phạm vi, ghi audit và bảo vệ file sau khi tạo.
+
+### 24.5. Kiểm thử bắt buộc
+- Có kiểm thử cho unauthenticated access, IDOR, tenant A đọc tenant B, pagination vượt giới hạn, enumeration, rate limit, export abuse, Storage URL, token hết hạn/thu hồi và quyền API.
+- Kiểm thử cả truy cập trực tiếp API, không chỉ thao tác trên UI.
+- Kiểm tra false positive để không làm gián đoạn nhân viên, khách hàng và tích hợp đã được cấp phép.
+- Không tuyên bố chống cào dữ liệu hoàn tất chỉ vì đã thêm robots.txt, CAPTCHA, CORS hoặc chặn một vài User-Agent. Phải có kiểm soát server-side, giám sát, cảnh báo và kiểm thử bằng chứng thực tế.
+
+**Tiêu chí:** Mặc định không cho phép thu thập dữ liệu tự động trái phép; mọi truy cập dữ liệu phải xác thực, phân quyền đúng tenant, giới hạn khối lượng, có giám sát và có thể thu hồi. Không được hứa hẹn ngăn chặn tuyệt đối việc sao chép dữ liệu mà người dùng hợp lệ đã được phép xem; phải giảm thiểu, phát hiện và ứng phó rò rỉ bằng kiểm soát nhiều lớp.
+
+
+## 25. KIẾN TRÚC BẢO MẬT TỐI CAO ZERO TRUST – LỘ TRÌNH TRIỂN KHAI BẮT BUỘC (ghi nhớ, chưa tự ý triển khai)
+
+**Trạng thái:** Đây là yêu cầu kiến trúc và backlog bảo mật đã được chủ dự án chốt. Hiện tại chỉ ghi nhận trong tài liệu để triển khai ở giai đoạn sau. Không được hiểu rằng các cơ chế dưới đây đã tồn tại hoặc đang hoạt động trong Production. Không tự ý bắt đầu thay đổi code, cấu hình hạ tầng, secrets hoặc dữ liệu Production chỉ dựa trên việc ghi mục này.
+
+**Nguyên tắc tối cao:** Không mặc định tin cậy bất kỳ người dùng, nhân viên, quản trị viên, tenant, thiết bị, AI agent, nhà cung cấp, API, dịch vụ hay kết nối nào. Mọi truy cập phải được xác minh liên tục theo danh tính, quyền, tenant, ngữ cảnh và rủi ro. Không một chủ thể nào có quyền vô hạn hoặc được phép vượt ranh giới dữ liệu đã quy định.
+
+### 25.1. Zero Trust và quyền tối thiểu
+- Xác minh danh tính và quyền ở phía server cho từng request và từng hành động nhạy cảm; áp dụng least privilege, phân quyền theo vai trò và thuộc tính, thời hạn quyền và thu hồi tức thời.
+- Quyền đặc biệt phải có phạm vi, lý do, thời hạn, người/tiến trình thực hiện và audit trail; không tạo tài khoản hoặc token dùng chung có quyền rộng.
+- Không tin cậy chỉ dựa vào IP, mạng nội bộ, User-Agent, thiết bị đã đăng nhập trước đó hoặc vai trò Super Admin.
+
+### 25.2. Bảo vệ dữ liệu tận gốc
+- Phân loại dữ liệu theo độ nhạy; mặc định từ chối truy cập và chỉ trả đúng trường, bản ghi, tenant cần thiết.
+- Thực thi tenant isolation ở database, API, storage, cache, realtime, logs, background jobs, AI context và exports.
+- Ngăn IDOR/BOLA, truy vấn chéo tenant, enumeration, bulk extraction và đường truy cập vòng qua frontend.
+- Mã hóa dữ liệu khi truyền và khi lưu; quản lý, luân chuyển, giới hạn quyền sử dụng và thu hồi khóa an toàn. Không ghi secret, token hoặc dữ liệu cá nhân không cần thiết vào log.
+
+### 25.3. Chống nội gián và lạm dụng quyền hợp lệ
+- Phát hiện hành vi đọc, tìm kiếm, tải xuống, xuất dữ liệu hoặc thay đổi quyền bất thường từ tài khoản hợp lệ, kể cả nhân viên, quản trị viên, AI agent và bên tích hợp.
+- Tách biệt nhiệm vụ nhạy cảm; yêu cầu xác minh tăng cường cho thao tác rủi ro cao; lưu vết truy cập và thay đổi quyền.
+- Không cho phép Super Admin nền tảng vượt ranh giới để đọc hoặc sửa dữ liệu nghiệp vụ tenant.
+
+### 25.4. Cách ly và giảm thiểu lây lan
+- Phân vùng dịch vụ, tenant, tài khoản, API credential và môi trường theo nguyên tắc blast-radius tối thiểu.
+- Credential của một tích hợp hoặc tenant bị xâm nhập không được mở đường sang tenant/dịch vụ khác.
+- Có cơ chế thu hồi token/session, cô lập credential, giới hạn endpoint và cách ly thành phần bị xâm nhập mà không làm gián đoạn toàn hệ thống khi chưa cần thiết.
+
+### 25.5. Giám sát và phát hiện liên tục
+- Giám sát đăng nhập, API, database, storage, quyền, cấu hình, mã nguồn, dependency, CI/CD, hạ tầng và hành vi AI agent.
+- Phát hiện dấu hiệu scraping, bot, brute force, credential stuffing, malware, persistence, privilege escalation, exfiltration và thay đổi trái phép.
+- Kết hợp nhiều tín hiệu; không dựa duy nhất vào IP, User-Agent hoặc một chữ ký phát hiện.
+- Phân cấp cảnh báo, lưu bằng chứng và xác định tenant, tài khoản, dịch vụ cùng dữ liệu có thể bị ảnh hưởng.
+
+### 25.6. Nhật ký kiểm toán có khả năng chống can thiệp
+- Ghi nhận actor, tenant, hành động, tài nguyên, thời điểm, nguồn truy cập, kết quả và correlation ID ở mức cần thiết.
+- Bảo vệ log bằng quyền ghi tách biệt, lưu trữ append-only/immutable phù hợp, kiểm soát truy cập và cảnh báo khi log bị gián đoạn hoặc có dấu hiệu bị sửa/xóa.
+- Không để một tài khoản hoặc dịch vụ vừa thực hiện hành vi bị điều tra vừa có thể xóa bằng chứng độc lập về hành vi đó.
+
+### 25.7. Phòng thủ và ứng phó tự động có kiểm soát
+- Tự động áp dụng biện pháp có thể đảo ngược như rate limit, step-up authentication, thu hồi session/token bị nghi lộ, cô lập credential hoặc endpoint cụ thể khi có tín hiệu đủ tin cậy.
+- Lưu bằng chứng, thông báo đúng người chịu trách nhiệm, đánh giá phạm vi ảnh hưởng và xác minh sau khắc phục.
+- Không tự động xóa dữ liệu, phá hủy bằng chứng, khóa toàn bộ tenant hoặc làm ngừng hoạt động vận tải trên diện rộng khi chưa đánh giá tác động.
+- Các hành động phá hủy, thay đổi dữ liệu Production không thể đảo ngược hoặc thay đổi hạ tầng/secret nhạy cảm phải tuân thủ ranh giới phê duyệt hiện hành.
+
+### 25.8. Backup sạch và khả năng phục hồi
+- Có backup định kỳ, mã hóa, quyền truy cập tách biệt và bản sao bất biến/offline phù hợp với mức độ quan trọng.
+- Kiểm tra khả năng khôi phục định kỳ; xác minh tính toàn vẹn và quét mã độc trước khi đưa bản sao lưu trở lại môi trường hoạt động.
+- Xác định RPO/RTO theo nghiệp vụ; bảo đảm khôi phục không tái đưa credential, mã độc hoặc cấu hình đã bị xâm nhập vào hệ thống.
+
+### 25.9. Kiểm chứng bảo mật liên tục
+- Bổ sung kiểm thử tự động cho authentication, authorization, tenant isolation, IDOR/BOLA, secrets, dependency, API abuse, export, storage, logging và recovery.
+- Kiểm tra ở cả cấp code, database, API, CI/CD và môi trường triển khai; kiểm thử hồi quy sau mỗi thay đổi bảo mật.
+- Không đánh dấu hoàn thành chỉ dựa trên tài liệu, cấu hình mẫu hoặc test giả lập. Phải có bằng chứng triển khai và kiểm chứng trong môi trường mục tiêu.
+- Ghi rõ trạng thái từng hạng mục: NOT STARTED, IN PROGRESS, VERIFIED hoặc BLOCKED; nêu phạm vi, bằng chứng, giới hạn và rủi ro còn lại.
+
+### 25.10. Quy tắc quản lý backlog
+- Mục 25 đã được chủ dự án giao triển khai tự động theo lịch ban đêm. Không còn áp dụng câu "chờ chỉ đạo triển khai" đối với chính backlog Mục 25.
+- Agent phải khảo sát kiến trúc và hiện trạng trước, chia thành các thay đổi nhỏ, ưu tiên bảo vệ dữ liệu và duy trì hoạt động vận tải, rồi triển khai và kiểm chứng từng lớp.
+- Không tự ý triển khai production, merge PR, áp dụng migration production, thay secrets hoặc thực hiện thao tác phá hủy; chỉ tạo code, test và migration chưa áp dụng, rồi mở/cập nhật PR để review.
+- Ghi trạng thái từng hạng mục: NOT STARTED, IN PROGRESS, VERIFIED hoặc BLOCKED; nêu file, kiểm thử, bằng chứng và rủi ro còn lại.
+- Duy trì tiến độ qua các đêm bằng file trạng thái trong repository; không xóa hoặc ghi đè patch đã hoàn thành.
+
+### 25.11. Lịch AI tự triển khai ban đêm
+- Chạy tự động hàng ngày từ 00:00 đến 05:00 theo múi giờ Asia/Ho_Chi_Minh, cho đến khi toàn bộ phạm vi triển khai được kiểm chứng hoàn tất.
+- Sử dụng GitHub Actions schedule lúc 17:00 UTC (tương ứng 00:00 Việt Nam); workflow phải có giới hạn cứng kết thúc lúc 05:00 giờ Việt Nam và timeout tổng tối đa 5 giờ. Nếu GitHub khởi chạy trễ sau 05:00 thì bỏ qua ngày đó, không chạy ngoài khung giờ.
+- Trong mỗi phiên, agent tiếp tục từ checkpoint trước, triển khai nhiều lát nhỏ liên tiếp, chạy kiểm thử, commit checkpoint và giữ tiến độ để đêm sau tiếp tục.
+- Chỉ sử dụng 11 model OpenCode miễn phí theo thứ tự ưu tiên hiện hành; chuyển model khi lỗi/quota/timeout hoặc không tạo được patch. Không sử dụng Gemini, Arena, OpenRouter hoặc model trả phí để viết code.
+- Không có quyền production deployment, production data access, auto-merge hoặc áp dụng migration production. Mọi thay đổi được đẩy lên nhánh triển khai riêng và PR để review.
+- Khi toàn bộ yêu cầu đã có bằng chứng kiểm thử và được xác minh, ghi marker ALL_SCOPE_COMPLETE: VERIFIED, dừng các phiên sau và báo cáo kết quả, phạm vi còn giới hạn và PR cuối cùng.
+- Nếu thiếu OPENCODE_API_KEY hoặc dịch vụ/model không khả dụng, ghi nhận BLOCKED; không giả vờ đã chạy và không fallback sang nhà cung cấp ngoài chính sách.

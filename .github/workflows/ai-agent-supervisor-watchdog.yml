@@ -5,6 +5,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, closed]
   schedule:
     - cron: '*/15 * * * *'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -19,7 +22,7 @@ permissions:
   statuses: read
 
 concurrency:
-  group: watchdog-${{ github.event.pull_request.number || inputs.pr_number || 'global' }}
+  group: watchdog-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number || 'global' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
       - name: Test watchdog classification and PR scoping
         run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v
@@ -37,5 +40,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          TARGET_PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          TARGET_PR_NUMBER: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          CI_WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_WORKFLOW_RUN_NAME: ${{ github.event.workflow_run.name }}
+          CI_WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          CI_WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
         run: python3 .github/scripts/ai_agent_supervisor_watchdog.py

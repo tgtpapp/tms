@@ -15,61 +15,35 @@ jobs:
   readonly-smoke:
     name: Kiểm tra OpenCode Console free model (chỉ đọc)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - name: Checkout main chỉ đọc
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Exchange GitHub OIDC token with OpenCode
-        shell: bash
+      - name: Sign in to OpenCode with GitHub Actions OIDC
         env:
           AUDIENCE: https://opencode.ai/console
         run: |
           set -euo pipefail
-          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
-          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
-          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?GitHub OIDC token request is unavailable; check id-token: write permission}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?GitHub OIDC request URL is unavailable}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)"
           test -n "$oidc"
-          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er .access_token)"
           test -n "$token"
           echo "::add-mask::$token"
           echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
-          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+          echo "OpenCode OIDC sign-in succeeded; access token is masked."
 
-      - name: Configure OpenCode OIDC provider credential
-        shell: bash
+      - name: Kiểm tra danh sách 11 model miễn phí
         run: |
           set -euo pipefail
-          cat > opencode.json <<'JSON'
-          {
-            "$schema": "https://opencode.ai/config.json",
-            "providers": {
-              "opencode": {
-                "env": ["TMS_OPENCODE_TOKEN"],
-                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
-              }
-            }
-          }
-          JSON
-
-      - name: Kiểm tra credential và model miễn phí
-        env:
-          MODEL: opencode/deepseek-v4.1-flash-free
-        run: |
-          set -euo pipefail
-          if [[ -z "${TMS_OPENCODE_TOKEN:-}" ]]; then
-            echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN."
-            exit 1
-          fi
-          if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
-            echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
-            exit 1
-          fi
-          echo "Credential đã được cung cấp; chỉ dùng model DeepSeek V4.1 Flash Free trong allowlist."
+          python .github/tests/test_opencode_free_model_rotation.py
+          echo "Đã xác nhận 11 model OpenCode free trong allowlist."
 
       - name: Cài OpenCode CLI
         run: npm install --global @opencode/cli
@@ -79,6 +53,12 @@ jobs:
           cat > opencode.json <<'JSON'
           {
             "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            },
             "permissions": [
               { "action": "read", "resource": "*", "effect": "allow" },
               { "action": "read", "resource": "*.env", "effect": "deny" },
@@ -110,20 +90,14 @@ jobs:
               { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
-            ],
-            "providers": {
-              "opencode": {
-                "env": ["TMS_OPENCODE_TOKEN"],
-                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
-              }
-            }
+            ]
           }
           JSON
 
-      - name: Chạy smoke test chỉ đọc
-        env:
-          MODEL: opencode/deepseek-v4.1-flash-free
+      - name: Chạy smoke test chỉ đọc qua vòng xoay model
         run: |
           set -euo pipefail
-          opencode run --standalone --agent plan --model "$MODEL" --format json \
-            "Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ."
+          cat > "$RUNNER_TEMP/opencode-smoke-task.md" <<'PROMPT'
+          Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ.
+          PROMPT
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/opencode-smoke-task.md" --agent plan --model-timeout 90 --allow-no-changes

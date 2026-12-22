@@ -145,6 +145,39 @@ class WatchdogTests(unittest.TestCase):
             report = json.loads(output.call_args.args[0])
             self.assertEqual(report['target_pr']['state'], 'MERGED')
 
+    def test_completed_ci_workflow_failure_is_counted_immediately(self):
+        pull = pr(469, head={"ref": "opencode/task-469", "sha": "head-469"})
+        checks = {"check_runs": [check("CI", None, "in_progress", identifier=1)]}
+        run = {
+            "id": 9001, "name": "CI", "event": "pull_request",
+            "conclusion": "failure", "head_sha": "head-469",
+            "created_at": "2026-12-22T09:00:00Z",
+        }
+        assessed = watchdog.assess_pr(
+            pull,
+            watchdog.apply_ci_workflow_run(checks, pull, run),
+            {"state": "pending", "statuses": [], "total_count": 0},
+            self.now,
+        )
+        self.assertEqual(assessed["health"], "FAILED")
+        self.assertEqual(assessed["checks"]["CI workflow conclusion"], "failure")
+
+    def test_stale_ci_workflow_run_does_not_poison_new_pr_head(self):
+        pull = pr(469, head={"ref": "opencode/task-469", "sha": "new-head"})
+        checks = {"check_runs": [check("CI", "success")]}
+        run = {
+            "id": 9002, "name": "CI", "event": "pull_request",
+            "conclusion": "failure", "head_sha": "old-head",
+        }
+        assessed = watchdog.assess_pr(
+            pull,
+            watchdog.apply_ci_workflow_run(checks, pull, run),
+            {"state": "success", "statuses": [], "total_count": 0},
+            self.now,
+        )
+        self.assertEqual(assessed["health"], "CHECKS_GREEN")
+        self.assertNotIn("CI workflow conclusion", assessed["checks"])
+
 
 if __name__ == '__main__':
     unittest.main()

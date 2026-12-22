@@ -131,6 +131,30 @@ def readiness(pr, health):
     return "IN_PROGRESS"
 
 
+def apply_ci_workflow_run(checks, pr, workflow_run):
+    """Include the completed CI workflow conclusion when it belongs to this exact PR head."""
+    if not workflow_run or workflow_run.get("event") != "pull_request":
+        return checks
+    if str(workflow_run.get("name") or "").casefold() != "ci":
+        return checks
+    head = pr.get("head") or {}
+    run_sha = str(workflow_run.get("head_sha") or "")
+    if run_sha and run_sha != str(head.get("sha") or ""):
+        return checks  # A stale run must not mark a newer PR commit as failed.
+    conclusion = str(workflow_run.get("conclusion") or "").casefold()
+    if conclusion not in FAILURES | SUCCESSES:
+        return checks
+    result = dict(checks)
+    result["check_runs"] = list(checks.get("check_runs", [])) + [{
+        "name": "CI workflow conclusion",
+        "conclusion": conclusion,
+        "status": "completed",
+        "id": int(workflow_run.get("id") or 0),
+        "started_at": workflow_run.get("run_started_at") or workflow_run.get("created_at") or "",
+    }]
+    return result
+
+
 def assess_pr(pr, checks, status, now=None):
     now = now or datetime.now(timezone.utc)
     check_runs = checks.get("check_runs", [])
@@ -222,13 +246,23 @@ def main():
     if target is not None and not any(pr["number"] == target for pr in prs):
         prs.append(api(f"/repos/{REPO}/pulls/{target}"))
     now = datetime.now(timezone.utc)
+    workflow_run = {
+        "id": os.environ.get("CI_WORKFLOW_RUN_ID", ""),
+        "name": os.environ.get("CI_WORKFLOW_RUN_NAME", ""),
+        "conclusion": os.environ.get("CI_WORKFLOW_RUN_CONCLUSION", ""),
+        "head_sha": os.environ.get("CI_WORKFLOW_RUN_HEAD_SHA", ""),
+        "event": os.environ.get("CI_WORKFLOW_RUN_EVENT", ""),
+    }
     rows = []
     for pr in prs:
         try:
             sha = pr["head"]["sha"]
             status = commit_status(sha)
             checks = _pages(f"/repos/{REPO}/commits/{sha}/check-runs", "check_runs")
-            rows.append(assess_pr(pr, {"check_runs": checks}, status, now))
+            check_data = {"check_runs": checks}
+            if target is not None and target == pr["number"]:
+                check_data = apply_ci_workflow_run(check_data, pr, workflow_run)
+            rows.append(assess_pr(pr, check_data, status, now))
         except RuntimeError as exc:
             if target is None or target == pr["number"]:
                 raise

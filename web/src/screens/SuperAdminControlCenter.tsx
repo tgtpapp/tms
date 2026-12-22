@@ -320,6 +320,22 @@ function SuperAdminCodeAgent() {
     }
   }, [rows, agentRuns, checkAgentStatus]);
 
+  // Tự cập nhật tiến trình khi Agent đang chạy, kể cả sau khi Super Admin tải lại trang.
+  useEffect(() => {
+    const activeIds = rows
+      .filter((row) => row.status === 'approved'
+        && agentRuns[row.id]?.status !== undefined
+        && agentRuns[row.id]?.status !== 'completed')
+      .map((row) => row.id);
+    if (activeIds.length === 0) return;
+    const timer = window.setInterval(() => {
+      for (const id of activeIds) {
+        if (!checkingIds.has(id)) void checkAgentStatus(id);
+      }
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [rows, agentRuns, checkingIds, checkAgentStatus]);
+
   async function dispatchAgent(id: string) {
     setBusy(true);
     setError('');

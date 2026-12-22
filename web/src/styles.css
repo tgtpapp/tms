@@ -150,17 +150,24 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .clear-bg { background-color: #fff !important; background-image: conic-gradient(#dfe3ea 25%, #fff 0 50%, #dfe3ea 0 75%, #fff 0) !important; background-size: 16px 16px !important; }
 
 /* Lệnh vận chuyển (A4) */
-/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…): hiện dạng cửa sổ bật lên giống cửa sổ sửa */
-/* Cửa sổ xem trước / in: lớp CUỘN toàn màn (padding 16px 16px 28px theo chuẩn chung — đáy 28px để viền dưới
-   giấy không dính mép); khung giấy nằm bên trong, nội dung dài cuộn ở lớp này chứ không cắt ở tờ giấy */
-/* KHÔNG lớp phủ trong suốt: nền ĐẶC trùng màu thanh tiêu đề phía trên (.lenh-bar) — dùng token --surface-solid
-   (không dùng --surface vì theme Glassy làm mờ thành rgba .72 sẽ lộ lại app phía sau): sáng = trắng, Glassy = #fbfbfe,
-   chế độ tối = #111a2e. Lớp vẫn chặn bấm vào app phía sau và chịu trách nhiệm cuộn; ranh giới tờ giấy = viền #cbd5e1 + bóng nổi. */
-.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: var(--surface-solid, #fff); overflow: auto; padding: 16px 16px 28px; }
+/* Xem / in giấy tờ (lệnh, hợp đồng, phiếu, vé…) = MODAL xem trước bản in dùng chung toàn hệ thống:
+   nền mờ phía sau (không tràn toàn màn hình), tờ giấy là thẻ trắng nổi CĂN GIỮA giữa màn hình;
+   nội dung dài cuộn trong khung; In ngay chỉ in tờ giấy (@page động theo khổ trong lib/print.ts).
+   Khổ giấy mô phỏng đúng kích thước thật: A4 dọc 210mm, A4 ngang 297mm (.land), K80 80mm (.k80-doc);
+   thiết bị hẹp thì tờ giấy thu vừa bề ngang (zoom trong từng khung xem), không vỡ bố cục. */
+.lenh-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, .55); overflow: auto; padding: 16px 16px 28px; }
 .lenh-overlay > * { max-width: min(1100px, 96vw); margin-left: auto; margin-right: auto; }
 .lenh-overlay > .lenh, .lenh-overlay > .print-area, .lenh-overlay > .ve-list { box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 /* Viền xám nhạt quanh tờ giấy ở MÀN HÌNH (chuẩn khung phiếu): thấy rõ mép giấy cả khi nền giấy trắng; @media print tắt viền */
 @media screen { .lenh-overlay > .lenh { border: 1px solid #cbd5e1; } }
+/* Bộ chọn khổ giấy trên thanh công cụ khung xem trước: A4 (Dọc) | K80 (80mm) — chip lớn đủ chạm trên mobile */
+.pv-sizes { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pv-sizes button { font: inherit; border: 0; background: var(--surface); color: var(--text); padding: 6px 10px; min-height: 40px; cursor: pointer; }
+.pv-sizes button + button { border-left: 1px solid var(--line); }
+.pv-sizes button.on { background: var(--primary); color: #fff; font-weight: 600; }
+/* Phiếu K80 (in nhiệt 80mm): bill dọc căn giữa như cuộn giấy nhiệt, lề trong 2–3mm, chữ 12px; nội dung tự dựng lib/receipt.ts */
+.lenh-overlay > .k80-doc { width: 80mm; background: #fff; color: #000; padding: 2mm 3mm; margin: 0 auto; font-size: 12px; line-height: 1.4; }
+@media screen { .lenh-overlay > .k80-doc { border: 1px solid #cbd5e1; } }
 .lenh-bar { position: sticky; top: -16px; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
             background: var(--surface, #fff); border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
 @media (max-width: 600px) { .lenh-overlay { padding: 0; } .lenh-bar { top: 0; border-radius: 0; } }
@@ -196,11 +203,13 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 /* In giấy A4 / vé: chỉ in phần cần in. Phần còn lại của màn hình phải BỎ HẲN (display: none), không chỉ ẩn (visibility):
    ẩn thì vẫn chiếm chỗ → máy in đẩy ra thêm trang trắng (danh sách dài phía sau = nhiều tờ). */
 @media print {
-  body *:not(:has(.lenh, .ve-list, .print-area)):not(.lenh, .lenh *, .ve-list, .ve-list *, .print-area, .print-area *) { display: none !important; }
-  body, body *:has(.lenh, .ve-list, .print-area) { display: block !important; position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important;
+  body *:not(:has(.lenh, .ve-list, .print-area, .k80-doc)):not(.lenh, .lenh *, .ve-list, .ve-list *, .print-area, .print-area *, .k80-doc, .k80-doc *) { display: none !important; }
+  body, body *:has(.lenh, .ve-list, .print-area, .k80-doc) { display: block !important; position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important;
     border: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important;
     background: #fff !important; box-shadow: none !important; transform: none !important; }
   .lenh, .ve-list, .print-area { position: static; width: 100%; padding: 0; border: 0; box-shadow: none !important; }
+  /* Bill K80: giữ đúng bề rộng 80mm + đệm an toàn đầu in (lề trang = 0 theo @page K80), tắt viền/bóng màn hình */
+  .lenh-overlay > .k80-doc { width: 80mm !important; padding: 2mm 3mm !important; border: 0; margin: 0 auto; }
   .ve-list { background: none !important; }
   .ve-list { page: ve; }
   .ve { page-break-after: always; break-after: page; border: 0 !important; margin: 0 !important; }

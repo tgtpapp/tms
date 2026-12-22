@@ -1,6 +1,7 @@
 // Lệnh vận chuyển – in giấy A4 theo mẫu của nhà xe (không có tùy chọn in: bấm là in).
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Overlay } from '../lib/overlay';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 
 export interface OrderPrintData {
   orderNo: string;
@@ -42,11 +43,12 @@ const Blank = ({ w = 90, children }: { w?: number; children?: ReactNode }) => (
 function fitA4(el: HTMLElement | null) {
   if (!el) return;
   const c = el.cloneNode(true) as HTMLElement;
-  c.style.cssText = 'position:absolute;left:-10000px;top:0;width:194mm;max-width:none;visibility:hidden';
+  // đo ở đúng bề rộng in: @page A4 lề 10mm (lib/print.ts) → vùng chữ 190mm; cao hơn 277mm thì thu nhỏ khi in
+  c.style.cssText = 'position:absolute;left:-10000px;top:0;width:190mm;max-width:none;visibility:hidden';
   document.body.appendChild(c);
-  const mm = c.offsetWidth / 194, h = c.offsetHeight / mm;
+  const mm = c.offsetWidth / 190, h = c.offsetHeight / mm;
   c.remove();
-  el.style.setProperty('--fit', String(h > 279 ? Math.max(0.6, 279 / h) : 1));
+  el.style.setProperty('--fit', String(h > 277 ? Math.max(0.6, 277 / h) : 1));
 }
 
 export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; onClose: () => void }) {
@@ -61,6 +63,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
       if (done) return;
       done = true;
       fitA4(ref.current);
+      setPrintPage(PAGE_A4);
       window.print();
     };
     const before = () => fitA4(ref.current);
@@ -68,7 +71,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
     Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.onload = r; i.onerror = r; }))))
       .then(() => setTimeout(go, 100));
     const t = setTimeout(go, 4000);
-    return () => { clearTimeout(t); window.removeEventListener('beforeprint', before); };
+    return () => { clearTimeout(t); window.removeEventListener('beforeprint', before); clearPrintPage(); };
   }, []);
 
   const leg = (key: number, title: string, from: string, to: string, time: string | null, date: string | null) => (
@@ -94,7 +97,7 @@ export function TransportOrderPrint({ data, onClose }: { data: OrderPrintData; o
     <div className="lenh-overlay">
       <div className="lenh-bar no-print">
         <b>Lệnh {data.orderNo}</b>
-        <button className="btn small primary" onClick={() => window.print()}>In lại</button>
+        <button className="btn small primary" onClick={() => { setPrintPage(PAGE_A4); window.print(); }}>In lại</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       <div className="lenh lenh4" ref={ref}>

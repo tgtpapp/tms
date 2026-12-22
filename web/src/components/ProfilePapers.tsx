@@ -1,7 +1,8 @@
 // Nút xem / in / lưu vào hồ sơ cho Lý lịch hành nghề người lái xe và Lý lịch phương tiện; lưu cả đội / cả đoàn xe một lượt.
 import { sanitizeHtml } from '../lib/sanitize';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { Overlay } from '../lib/overlay';
+import { PAGE_A4, setPrintPage, clearPrintPage } from '../lib/print';
 import { Modal } from './Modal';
 import { LogoPrefCheck } from './LogoPrefCheck';
 import { useBrand, watermarkPage } from '../lib/brand';
@@ -21,15 +22,17 @@ type Kind = 'driver' | 'vehicle';
 function fitOnePage(x: HTMLElement): void {
   const page = x.parentElement as HTMLElement;
   const prev = page.style.width;
-  page.style.width = '194mm';
+  page.style.width = '190mm';   // @page A4 lề 10mm (lib/print.ts) → vùng chữ 190mm
   const h = x.getBoundingClientRect().height;
   page.style.width = prev;
-  const k = Math.min(1, (281 * 96 / 25.4) / Math.max(h, 1));
+  const k = Math.min(1, (277 * 96 / 25.4) / Math.max(h, 1));
   if (k < 1) x.style.zoom = String(k);
 }
 
 export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit1 }: { title: string; pages: Page[]; onClose: () => void; onPrint?: () => void; logoPref?: boolean; sheet?: boolean; fit1?: boolean }) {
   const stack = useRef<HTMLDivElement>(null);
+  // Đóng khung in: trả lại bộ @page mặc định cho các luồng in khác
+  useEffect(clearPrintPage, []);
   // logoPref: bản in không có bản ghi (chấm công, bảng lương, lý lịch) theo tùy chọn chung trên máy; đổi ngay trên thanh xem
   const logoOn = useLogoPref(), logo = useBrand()?.logo;
   const showPages = logoPref && logoOn && logo ? pages.map((p) => ({ ...p, html: watermarkPage(p.html, logo, !!p.land) })) : pages;
@@ -67,7 +70,7 @@ export function PaperView({ title, pages, onClose, onPrint, logoPref, sheet, fit
       <div className="lenh-bar no-print">
         <b>{title}</b>
         {logoPref && <LogoPrefCheck />}
-        <button className="btn small primary" onClick={() => { onPrint?.(); window.print(); }}>In</button>
+        <button className="btn small primary" onClick={() => { onPrint?.(); setPrintPage(PAGE_A4); window.print(); }}>In ngay</button>
         <button className="btn small" onClick={onClose}>Đóng</button>
       </div>
       <div className="print-stack pv-fit" ref={stack}>{showPages.map((p, i) => (

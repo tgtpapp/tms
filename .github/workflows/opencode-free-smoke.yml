@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OPENCODE_API_KEY. Không gọi provider trả phí."; exit 1; }
-          python .github/scripts/test_opencode_free_model_rotation.py
+          python .github/tests/test_opencode_free_model_rotation.py
           echo "Đã xác nhận 11 model OpenCode free trong allowlist."
 
       - name: Cài OpenCode CLI

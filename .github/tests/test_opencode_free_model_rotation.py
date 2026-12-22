@@ -59,6 +59,30 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
+    def test_classifies_quota_and_rate_limit_errors(self):
+        for message in ("429 Too Many Requests", "quota exceeded", "resource exhausted",
+                        "insufficient quota", "usage limit exceeded"):
+            self.assertTrue(MODULE._is_quota_error(message), message)
+        self.assertFalse(MODULE._is_quota_error("temporary DNS lookup failure"))
+
+    def test_all_free_models_quota_returns_blocked_quota(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls = []
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                process = Mock()
+                process.returncode = 1
+                process.communicate.return_value = ("429 quota exceeded", None)
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
+                    with self.assertRaisesRegex(MODULE.QuotaExhaustedError, "BLOCKED_QUOTA"):
+                        MODULE.run_rotation(task, popen=fake_popen)
+            self.assertEqual(len(calls), len(MODULE.FREE_MODEL_PRIORITY))
+
     def test_authentication_error_stops_without_trying_other_models(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

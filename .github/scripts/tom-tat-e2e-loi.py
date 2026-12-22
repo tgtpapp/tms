@@ -85,16 +85,15 @@ def main():
                         for a in (r.get("attachments") or [])
                         if (a.get("contentType") or "").startswith("image/")
                     ]
-                    # Console của trang đi vào attachments tên 'stdout'/'stderr' (body base64).
+                    # Đính kèm text (chan-doan-geo…) nằm trong attachments với body base64.
                     import base64
                     log_trang = []
                     for a in (r.get("attachments") or []):
-                        if a.get("name") in ("stdout", "stderr") and a.get("body"):
+                        if a.get("body") and (a.get("contentType") or "").startswith("text/"):
                             try:
-                                log_trang.extend(lam_gon(base64.b64decode(a["body"]).decode("utf-8", "replace")).split("\n"))
+                                log_trang.append(f"[{a.get('name')}] " + lam_gon(base64.b64decode(a["body"]).decode("utf-8", "replace")))
                             except Exception:
                                 pass
-                    log_trang = [d for d in log_trang if d.strip()]
                     cac_loi.append({
                         "file": vi_tri(spec.get("location"), tep_hien_tai),
                         "title": spec.get("title") or "?",
@@ -110,7 +109,7 @@ def main():
                         ),
                         "buoc_cuoi": buoc[-8:],
                         "anh_cuoi": anh_cuoi[-3:],
-                        "log_trang": [d for d in log_trang if "e2e-geo" in d or "Error" in d or "error" in d][-4:],
+                        "log_trang": log_trang[-4:],
                     })
         for con in suite.get("suites") or []:
             duyet(con, tep_hien_tai)
@@ -162,7 +161,7 @@ def main():
         for dong in loi.get("log_trang") or []:
             if len(dong) > 900:
                 dong = dong[:900] + "…"
-            dong_error("Log trang: " + dong)
+            dong_error("Đính kèm chẩn đoán: " + dong)
         if buoc_cuoi_cung is not None:
             tong_tat.append(
                 f"- [{loi['project']}] `{loi['file']}` — {loi['title']} ({loi['status']})"

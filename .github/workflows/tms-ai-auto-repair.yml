@@ -88,8 +88,8 @@ jobs:
           import pathlib, re, sys
           raw = pathlib.Path(sys.argv[1]).read_text(errors="replace")
           # Remove common credential formats before the log is sent to the model.
-          raw = re.sub(r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+', r'\\1[REDACTED]', raw)
-          raw = re.sub(r'(?i)((?:token|password|secret|api[_-]?key)\\s*[=:]\\s*)[^\\s,;]+', r'\\1[REDACTED]', raw)
+          raw = re.sub(r'(?i)(authorization:\s*(?:bearer|basic)\s+)\\S+', r'\1[REDACTED]', raw)
+          raw = re.sub(r'(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]', raw)
           raw = re.sub(r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]', raw)
           raw = re.sub(r'sk-[A-Za-z0-9_-]{20,}', '[REDACTED_API_KEY]', raw)
           pathlib.Path(sys.argv[2]).write_text(raw[-120000:], encoding="utf-8")
@@ -177,7 +177,7 @@ jobs:
           git add -A
           mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
-            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "<!-- tms-auto-repair-attempt:$RUN_ID -->\nAI đã đọc log CI nhưng không tìm thấy bản sửa code an toàn. Xem log run #$RUN_ID để biết nguyên nhân/điểm nghẽn."
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "AI đã đọc log CI nhưng không tìm thấy bản sửa code an toàn. Xem log run #$RUN_ID để biết nguyên nhân/điểm nghẽn.")"
             exit 0
           fi
           for path in "${changed[@]}"; do
@@ -188,7 +188,7 @@ jobs:
                 ;;
             esac
           done
-          if printf '%s\\n' "${changed[@]}" | grep -q '^web/'; then
+          if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
             npm ci --no-audit --no-fund
             npm run typecheck
@@ -198,4 +198,4 @@ jobs:
           git diff --cached --check
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fix: auto-repair CI failure from run #$RUN_ID"
           git push origin "HEAD:refs/heads/$HEAD_BRANCH"
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "<!-- tms-auto-repair-attempt:$RUN_ID -->\nAI đã đọc log CI, tạo commit sửa lỗi và đẩy lên cùng nhánh PR. CI sẽ tự chạy lại; tối đa 2 lượt tự sửa."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "AI đã đọc log CI, tạo commit sửa lỗi và đẩy lên cùng nhánh PR. CI sẽ tự chạy lại; tối đa 2 lượt tự sửa.")"

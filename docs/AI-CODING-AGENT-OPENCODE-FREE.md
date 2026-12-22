@@ -30,6 +30,7 @@ Super Admin gửi yêu cầu kỹ thuật đã duyệt. Edge Function xác minh 
 - Mỗi PR tối đa 2 lượt tự sửa; không lặp vô hạn.
 - Log phải được lọc token/credential trước khi đưa vào model.
 - Agent chỉ sửa code; workflow kiểm tra diff, đường dẫn được bảo vệ, typecheck/unit/build/extension checks trước khi commit.
+- Checkout auto-repair không lưu credential; tuyệt đối không cấp GitHub write token cho `npm ci`, build scripts hoặc test scripts. Token chỉ xuất hiện ở bước commit/push sau khi code không tin cậy đã chạy xong.
 - Commit chỉ được coi là bản sửa thành công khi CI mới chạy lại và PASS. Tạo patch hoặc đẩy commit không đồng nghĩa đã chữa xong lỗi.
 - Workflow `workflow_run` chỉ được GitHub kích hoạt sau khi workflow tương ứng tồn tại trên nhánh mặc định. Vì vậy lần đầu đưa cơ chế này vào sử dụng cần merge có kiểm soát; không tuyên bố auto-repair đã hoạt động trước thời điểm đó.
 

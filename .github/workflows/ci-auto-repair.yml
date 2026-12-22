@@ -1,20 +1,138 @@
-name: TMS CI Auto Repair Intake (Retired)
+name: TMS CI Auto Repair Intake
+run-name: TMS auto-repair intake · ${{ github.event.workflow_run.id }}
 
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
-    branches: [main]
 
 permissions:
+  actions: write
   contents: read
 
+concurrency:
+  group: tms-ci-repair-intake-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
 jobs:
-  retired:
-    if: github.event.workflow_run.conclusion == 'failure'
+  dispatch-self-heal:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      (
+        (
+          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository
+        ) ||
+        (
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.pull_requests[0].number != null &&
+          github.event.workflow_run.pull_requests[0].head.sha != null
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Explain routing change
+      - name: Thu thập log và xác định đúng nhánh PR hoặc main
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          PR_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
         run: |
-          echo "::notice::Luồng CI auto-repair cũ gọi OpenHands đã ngừng."
-          echo "Không dispatch workflow đã bị xóa. Lỗi CI trên main cần tạo yêu cầu TMS AI qua luồng OpenCode đã được owner kiểm soát.";
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failed.log"
+          if [[ "$EVENT" == "pull_request" ]]; then
+            target_branch="$HEAD_BRANCH"
+            target_sha="$PR_HEAD_SHA"
+            target_pr="$PR_NUMBER"
+          else
+            target_branch="main"
+            target_sha="$HEAD_SHA"
+            target_pr=""
+          fi
+          python3 - "$RUNNER_TEMP/ci-failed.log" "$RUNNER_TEMP/repair-id" <<'PY'
+          import hashlib, pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          for pattern, replacement in [
+              (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
+              (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
+              (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
+              (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
+          ]:
+              raw = re.sub(pattern, replacement, raw)
+          raw = re.sub(r'\b[0-9a-f]{40}\b', '<COMMIT>', raw)
+          pathlib.Path(sys.argv[2]).write_text('ci-' + hashlib.sha256(raw.encode()).hexdigest()[:20])
+          PY
+          echo "target_branch=$target_branch" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "target_pr=$target_pr" >> "$GITHUB_OUTPUT"
+          echo "repair_id=$(cat "$RUNNER_TEMP/repair-id")" >> "$GITHUB_OUTPUT"
+
+      - name: Chặn vòng lặp cùng lỗi trên chính nhánh đó
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_ID: ${{ steps.evidence.outputs.repair_id }}
+          TARGET_BRANCH: ${{ steps.evidence.outputs.target_branch }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$TARGET_BRANCH" --jq '.object.sha')"
+          if [[ "$current" != "${{ steps.evidence.outputs.target_sha }}" ]]; then
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            echo "Nhánh đã có commit mới; bỏ qua log cũ."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits" -f "sha=$TARGET_BRANCH" -f per_page=100 > "$RUNNER_TEMP/commits.json"
+          count="$(python3 - "$RUNNER_TEMP/commits.json" "$REPAIR_ID" <<'PY'
+          import json, pathlib, sys
+          marker = f"[tms-self-heal:{sys.argv[2]}]"
+          commits = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          print(sum(marker in (item.get("commit", {}).get("message") or "") for item in commits))
+          PY
+          )"
+          if (( count >= 8 )); then
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Cùng một lỗi đã tự sửa 8 lượt trên nhánh này nhưng vẫn tái diễn."
+          else
+            echo "dispatch=true" >> "$GITHUB_OUTPUT"
+            echo "repair_count=$count" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Kích hoạt OpenCode cho đúng nhánh mục tiêu
+        if: steps.budget.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ steps.evidence.outputs.target_sha }}
+          REPAIR_ID: ${{ steps.evidence.outputs.repair_id }}
+          TARGET_BRANCH: ${{ steps.evidence.outputs.target_branch }}
+          TARGET_PR: ${{ steps.evidence.outputs.target_pr }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          payload = {
+              "ref": "main",
+              "inputs": {
+                  "run_id": os.environ["RUN_ID"],
+                  "head_sha": os.environ["HEAD_SHA"],
+                  "repair_id": os.environ["REPAIR_ID"],
+                  "target_branch": os.environ["TARGET_BRANCH"],
+                  "target_pr": os.environ["TARGET_PR"],
+              },
+          }
+          subprocess.run(
+              ["gh", "api", "--method", "POST",
+               f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/tms-main-self-heal.yml/dispatches",
+               "--input", "-"],
+              input=json.dumps(payload), text=True, check=True,
+          )
+          print("Đã giao OpenCode tự sửa đúng nhánh gây lỗi CI.")
+          PY

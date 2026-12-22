@@ -250,3 +250,64 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 10. **Báo cáo:** chỉ báo kết quả hữu ích, ngắn gọn: nguyên nhân đã xác nhận, phần đã sửa, bước đã chạy lại, trạng thái cuối và bằng chứng. Không chỉ thông báo “CI bị cancel” hoặc “đã ghi nhận”; phải nói rõ đã điều tra gì và bước tiếp theo. Không tuyên bố đã sửa/đã deploy nếu chưa có bằng chứng.
 
 **Nguyên tắc chốt:** bất kể lỗi xuất hiện ở bước nào, AI agent phải tự tra soát nguyên nhân và tự sửa ngay trong phạm vi quyền hạn, sau đó chạy lại từ đúng điểm lỗi và tiếp tục cho đến khi hoàn thành; chủ đầu tư không phải làm người phát hiện lỗi hoặc nhắc AI sửa từng lần.
+
+## 20. MA TRẬN TỰ TRA SOÁT TOÀN VÒNG ĐỜI – KHÔNG BỎ SÓT TẦNG LỖI (bắt buộc)
+
+Mục 19 quy định vòng tự phục hồi. Mục này mở rộng danh mục lỗi cần rà soát xuyên suốt vòng đời; áp dụng theo phạm vi và mức rủi ro, không biến thay đổi nhỏ thành kiểm thử toàn hệ thống.
+
+### 20.1. Trước khi sửa và phân tích
+- Yêu cầu/nghiệp vụ: yêu cầu mơ hồ hoặc mâu thuẫn, tiêu chí nghiệm thu thiếu, sai giả định, sai luồng nghiệp vụ, thiếu trường hợp biên hoặc sai vai trò.
+- Kiến trúc/phụ thuộc: sai module ownership, vòng phụ thuộc, import/export, API contract, type/schema mismatch, caller-callee lệch, package không tương thích/xung đột, lockfile lệch, registry lỗi.
+- Tài liệu/cấu hình: bỏ sót quy tắc dự án, biến môi trường sai/thiếu, feature flag sai, cấu hình tenant/environment sai.
+- Workspace: sai repo/branch/base/head/SHA, workspace bẩn, xung đột thay đổi đồng thời, patch dở, mất trạng thái agent, GitHub token/quyền hết hạn. Xác nhận đúng repo, branch và commit trước khi ghi/push.
+
+### 20.2. Viết code và tích hợp
+- Cú pháp, type, lint, format, build, bundler, module resolution, circular import, code generation và generated artifacts.
+- Logic, null/undefined, dữ liệu rỗng/trùng/lớn, timezone/ngày giờ/tiền tệ/đơn vị, rounding, Unicode/tiếng Việt, race condition, deadlock, retry trùng, idempotency và async.
+- UI: loading/empty/error/success, validation, submit kép, modal, navigation, quyền hiển thị, responsive desktop/tablet/mobile, browser/device, accessibility, thông báo, bản dịch, nội dung tràn/cắt.
+- Tương thích ngược: dữ liệu cũ, app cũ, PWA/service worker/cache, local storage/session, deep link, URL params, schema cũ-mới chạy đồng thời, client-server lệch phiên bản.
+- Tích hợp: request/response, HTTP status, timeout, retry/backoff, rate limit, webhook/chữ ký, CORS, cookie/session, OAuth/OTP, refresh token, pagination, upload/download, file lớn, MIME/encoding và dịch vụ ngoài mất kết nối.
+
+### 20.3. Dữ liệu, database và bảo mật
+- Database: schema drift, migration sai thứ tự/không idempotent, constraint/index/trigger/function/RPC, transaction/rollback, lock, connection pool, query chậm/N+1, dữ liệu mồ côi/trùng, timezone và precision.
+- Supabase: Auth/session/JWT/claims, RLS, grants, SECURITY DEFINER/search_path, quyền EXECUTE, Storage policies, Realtime, Edge Functions, Vault/secrets, cron/queues và quota.
+- Bảo mật: xác thực, phân quyền, tenant isolation, IDOR, privilege escalation, CSRF/XSS/SQL injection, SSRF, path traversal, upload độc hại, lộ PII/secret trong response/log/artifact, dependency vulnerability, CORS quá rộng, session fixation và thiếu audit trail.
+- Kiểm thử vai trò thực và tenant A/B ở luồng đọc/ghi quan trọng; không coi policy tồn tại hoặc mock test là bằng chứng đủ. Không in secret/PII khi chẩn đoán.
+
+### 20.4. Kiểm thử và chất lượng
+- Phân biệt lỗi sản phẩm với flaky test, test sai giả định, fixture/seed sai, mock lệch thực tế, test phụ thuộc thứ tự, rò rỉ test data, timeout và môi trường test không ổn định.
+- Chọn lớp phù hợp: unit, integration, contract/API, database/migration, security/RLS, E2E/UI, browser/device, accessibility và smoke test.
+- Với test skipped/disabled/xfail hoặc không discover được, xác minh lý do và tác động; không coi là PASS. Không xóa/giảm assertion hoặc bỏ test để làm xanh.
+- Kiểm tra phi chức năng khi liên quan: hiệu năng, tải, bộ nhớ, CPU, bundle size, truy vấn, khả năng mở rộng, khả dụng và mạng yếu.
+
+### 20.5. CI/CD, artifact và hạ tầng
+- Trigger không chạy; sai event/filter/path/branch; YAML sai; permission thiếu; concurrency hủy nhầm; queue/runner hết tài nguyên; runner image/toolchain đổi; cache lỗi; artifact thiếu/hỏng/sai tên/hết hạn; upload/download lỗi; dependency job sai; timeout; quota; approval/environment protection; token scope; secret thiếu/hết hạn.
+- Phân biệt failure, cancelled, timed_out, startup_failure, action_required, skipped, neutral, stale, queued, in_progress, không có job/log và workflow không được tạo. Xác định actor, event, run attempt, job/step, dependency và policy trước khi phục hồi.
+- Xác minh artifact thật: tồn tại, định dạng hợp lệ, nội dung đầy đủ, checksum/kích thước khi phù hợp, đúng commit/build và dùng được; không chỉ dựa vào bước upload xanh.
+- Kiểm tra cấu hình theo môi trường, DNS/TLS/domain, CDN/cache, headers, CORS, routing/SPA fallback, asset path và sai lệch preview/production.
+
+### 20.6. Deploy và ứng dụng thật
+- Deploy sai project/account/branch/commit/environment/domain; build output sai; deploy một phần; propagation chậm; cache cũ; service worker giữ phiên bản cũ; rollback không hoạt động.
+- Sau deploy, xác minh URL/domain và commit đang phục vụ; smoke test đăng nhập, quyền, đọc/ghi và chức năng trọng yếu. Kiểm tra frontend, Edge Functions, RPC, database, Storage, Realtime và tích hợp liên quan.
+- Theo dõi runtime: browser console, network/request ID, HTTP 4xx/5xx, Edge Function logs, database errors, auth/RLS denial, unhandled promise/rejection, crash, blank screen, dữ liệu sai/không đồng bộ và lỗi theo tài khoản/tenant/thiết bị.
+- Sau phát hành, kiểm tra error rate, latency, tỷ lệ thành công, queue backlog, webhook thất bại, cron không chạy, đồng bộ trễ, session mất và phản ánh người dùng. Có phương án rollback/feature flag an toàn; không tự rollback hoặc thao tác phá hủy nếu cần quyền/chấp thuận.
+- Không kết luận runtime PASS chỉ vì trang chủ mở hoặc CI xanh. Nếu thiếu quyền dashboard/log/tài khoản test, ghi rõ phần chưa xác minh.
+
+### 20.7. Vận hành, độ tin cậy và phục hồi
+- Logging/observability: thiếu context, correlation/request ID, timestamp/timezone sai, log không cấu trúc, log chứa secret/PII, thiếu metrics/alerts hoặc lỗi bị nuốt.
+- Availability: dịch vụ ngoài gián đoạn, DNS/mạng/TLS, rate limit/quota, connection pool, storage đầy, queue nghẽn, cron trễ, webhook retry, clock skew và phụ thuộc đơn điểm.
+- Backup/recovery: backup thất bại hoặc không restore được, replication/sync lệch, dữ liệu mất/trùng, migration rollback không an toàn, retention và audit trail. Không thử restore hoặc thay đổi dữ liệu Production có nguy cơ ghi đè/mất dữ liệu nếu chưa có phê duyệt và bản sao an toàn.
+- Ưu tiên thao tác read-only, staging hoặc bản sao dữ liệu đã khử định danh khi kiểm tra khả năng phục hồi.
+
+### 20.8. Phân loại nguyên nhân và cách xử lý
+Mỗi phát hiện phải được phân loại: (1) code/logic, (2) test/fixture, (3) dependency/toolchain, (4) cấu hình/environment/secret, (5) quyền/approval/policy, (6) hạ tầng/runner/mạng, (7) provider/dịch vụ ngoài, (8) dữ liệu/schema, (9) deploy/cache/version drift, (10) runtime/observability, hoặc (11) thao tác người dùng/cancel có chủ đích.
+- Code/cấu hình trong quyền hạn: tự sửa tận gốc, chạy lại bước lỗi và hồi quy.
+- Lỗi tạm thời/hạ tầng: retry có giới hạn; chuyển runner/provider/model chỉ khi đúng chính sách; giữ workspace và bằng chứng.
+- Thiếu quyền/approval/secret hoặc cần quyết định chủ sở hữu: không vượt rào; nêu chính xác quyền/thông tin cần thiết.
+- Người dùng chủ động hủy/thay đổi yêu cầu: không tự khởi chạy lại hành động đã hủy; lưu trạng thái và hỏi khi cần.
+- Ngoài phạm vi: ghi nhận riêng, không sửa lan; nếu chặn an toàn/chức năng đang giao thì xử lý phần tối thiểu theo quy tắc phê duyệt.
+
+### 20.9. Theo dõi và chống tái diễn
+Mỗi lỗi phải có định danh run/request, giai đoạn, commit, triệu chứng, bằng chứng, root cause đã xác nhận, mức ảnh hưởng, bản sửa, bước xác minh, trạng thái cuối và biện pháp ngăn tái diễn. Gộp lỗi cùng root cause nhưng không làm mất dấu từng biểu hiện. Bổ sung regression test/monitor/alert phù hợp khi lỗi có khả năng tái xuất hiện. Không lưu secret, token, dữ liệu cá nhân hoặc nội dung nhạy cảm vào issue/comment/log.
+
+**Nguyên tắc cuối:** rà từ yêu cầu đến vận hành sau phát hành; không bỏ qua tầng nào chỉ vì tầng trước đã PASS. Kiểm tra theo rủi ro và bằng chứng, sửa đúng nguyên nhân trong quyền hạn, tiếp tục từ điểm lỗi, và công khai phần bị chặn/chưa thể xác minh.

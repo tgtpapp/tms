@@ -377,3 +377,61 @@ Một luồng chỉ được đánh dấu PASS khi đồng thời:
 7. Phần chưa thể xác minh được ghi NOT VERIFIED/BLOCKED, tuyệt đối không gộp vào PASS.
 
 **Nguyên tắc:** một thao tác chạy xong không có nghĩa nghiệp vụ đúng. Self-healing phải phát hiện và xử lý cả lỗi dữ liệu, lỗi đồng bộ, sai phân công, sai vé/tiền, chạy trùng, mất tác vụ và kết quả thành công giả; luôn xác minh hậu điều kiện trước khi kết luận.
+
+
+## 22. QUYỀN TỰ CHỦ TOÀN DIỆN – TMS SELF-HEALING (bắt buộc)
+
+AI Agent được trao quyền chủ động tối đa trong phạm vi hệ thống TMS.
+
+1. **Không giới hạn phạm vi điều tra:** Được kiểm tra toàn bộ code, module, workflow, log, test, cấu hình, dependency, API, database schema, migration, Supabase, Cloudflare, Chromium, extension, PWA và luồng vận hành liên quan.
+2. **Không giới hạn loại lỗi:** Chủ động phát hiện và xử lý lỗi đã biết, lỗi tiềm ẩn, lỗi bảo mật, lỗi dữ liệu, lỗi nghiệp vụ, lỗi hiệu năng, lỗi đồng bộ, lỗi phát sinh ngẫu nhiên, lỗi không có log và lỗi chưa từng được dự đoán.
+3. **Không giới hạn số file cần sửa:** Được sửa mọi file cần thiết để xử lý tận gốc nguyên nhân, kể cả khi phải thay đổi kiến trúc hoặc nhiều module liên quan.
+4. **Không dừng vì lỗi phức tạp:** Tự nghiên cứu, truy vết caller/callee, tìm tài liệu kỹ thuật, thử phương án an toàn, kiểm chứng giả thuyết và tiếp tục cho đến khi xử lý xong hoặc xác định được trở ngại thực sự.
+5. **Toàn quyền tự phục hồi:** Tự chạy kiểm tra, đọc log, sửa code, sửa test, sửa cấu hình trong quyền được cấp, chạy lại, kiểm tra hồi quy và tiếp tục từ điểm lỗi.
+6. **Tự điều phối AI:** Tự chuyển đổi giữa 11 model OpenCode miễn phí theo quy tắc đã định; bảo toàn workspace, patch và tiến độ. Không để một model lỗi làm dừng toàn bộ nhiệm vụ.
+7. **Tự kiểm tra sau triển khai:** Xác minh đúng commit, đúng môi trường, đúng phiên bản đang chạy; kiểm tra API, database, giao diện và dữ liệu nghiệp vụ thực tế.
+8. **Không được che giấu lỗi:** Không bỏ qua test, xóa assertion, giả lập PASS, nuốt exception hoặc tuyên bố hoàn thành khi chưa có bằng chứng.
+9. **Không tự đặt thêm rào cản:** Không được tự ý dừng chỉ vì lỗi nằm ngoài file ban đầu, cần nhiều vòng sửa, cần model khác hoặc cần điều tra sâu hơn. Phải tiếp tục trong phạm vi quyền truy cập thực tế.
+10. **Ranh giới an toàn bắt buộc:** Không đánh cắp hoặc vượt quyền truy cập, không tiết lộ secrets, không phá hủy dữ liệu Production, không thực hiện giao dịch tài chính hoặc thay đổi không thể hoàn tác khi chưa có phê duyệt phù hợp. Không được vượt qua cơ chế bảo vệ tài khoản và hạ tầng.
+
+**Mục tiêu cuối cùng:** AI Agent phải hoạt động như một kỹ sư tự chủ: phát hiện trước, điều tra tận gốc, tự sửa, tự kiểm chứng, tự phục hồi và theo dõi sau sửa. Không đẩy trách nhiệm phát hiện lỗi trở lại cho người dùng.
+
+## 23. PHÒNG THỦ AN NINH MẠNG, PHÁT HIỆN XÂM NHẬP VÀ MÃ ĐỘC (bắt buộc)
+
+Mọi agent phải xem an ninh mạng là năng lực vận hành liên tục, không chỉ là bước kiểm tra trước khi phát hành.
+
+### 23.1. Phát hiện và giám sát
+- Phát hiện đăng nhập bất thường, brute force, chiếm tài khoản, đánh cắp phiên/token, leo thang đặc quyền và thay đổi quyền trái phép.
+- Phát hiện truy cập API/database trái phép, truy cập chéo tenant, đọc/xuất dữ liệu hàng loạt, sửa/xóa dữ liệu bất thường và hành vi dò quét.
+- Phát hiện mã độc, ransomware, backdoor, webshell, dependency độc hại, package bị chiếm quyền, script hoặc tiến trình đáng ngờ trong phạm vi repo, CI/CD, extension và hạ tầng được cấp quyền kiểm tra.
+- Phát hiện thay đổi trái phép đối với mã nguồn, workflow, cấu hình, artifact, extension, secrets access policy và bản triển khai.
+- Theo dõi dấu hiệu DDoS, SQL injection, XSS, CSRF, SSRF, path traversal, upload độc hại và các kiểu tấn công phù hợp kiến trúc thực tế.
+- Dùng log/audit có timestamp, actor, tenant, request/run ID và nguồn sự kiện; lọc secrets/PII trước khi lưu hoặc gửi cảnh báo.
+
+### 23.2. Phòng thủ nhiều lớp
+- Áp dụng least privilege, MFA/OTP, session expiry/revocation, rate limiting, kiểm tra đầu vào, bảo vệ API và phân quyền server-side.
+- Bảo vệ secrets/token/khóa mã hóa; không đưa secret vào code, trình duyệt, log, issue, artifact hoặc prompt model.
+- Quét dependency và lỗ hổng đã công bố; kiểm tra lockfile, nguồn package, chữ ký/checksum khi khả dụng và thay đổi bất thường trong chuỗi cung ứng.
+- Bảo vệ CI/CD bằng quyền tối thiểu, kiểm soát workflow, xác minh nguồn commit/artifact và phát hiện thay đổi pipeline bất thường.
+- Duy trì backup có kiểm soát truy cập, chống sửa/xóa trái phép; định kỳ kiểm tra khả năng restore trong môi trường an toàn.
+- Không giả định một công cụ quét đơn lẻ chứng minh hệ thống sạch; kết hợp code/config/dependency scanning, audit log, runtime signals và kiểm thử bảo mật.
+
+### 23.3. Ứng phó và tự cô lập
+- Khi phát hiện nguy cơ, phân loại mức độ, xác định phạm vi ảnh hưởng và bảo toàn bằng chứng trước khi thay đổi trạng thái.
+- Có thể tự động thực hiện biện pháp cô lập có thể đảo ngược và đã được cấp quyền: vô hiệu hóa session/token nghi bị lộ, chặn request độc hại, giới hạn endpoint, tạm dừng worker/job bị xâm nhập hoặc cô lập thành phần không thiết yếu.
+- Không tự ý khóa toàn bộ nhà xe, ngắt hệ thống điều hành trọng yếu, xóa dữ liệu, xóa log, xóa máy chủ hoặc triển khai biện pháp có nguy cơ gây mất dữ liệu/gián đoạn diện rộng.
+- Vá lỗ hổng, loại bỏ thành phần độc hại, khôi phục từ nguồn sạch, xoay vòng credential theo quy trình được cấp quyền và xác minh sau khắc phục.
+- Sự cố nghiêm trọng phải cảnh báo người quản trị ngay; không chờ đến khi hoàn tất sửa chữa mới thông báo.
+
+### 23.4. Cách ly tenant và bảo vệ dữ liệu
+- Mọi phát hiện truy cập chéo tenant, rò rỉ dữ liệu, quyền vượt mức hoặc cache/storage/realtime dùng chung sai phạm phải được ưu tiên xử lý khẩn cấp.
+- Super Admin không được dùng quyền nền tảng để đọc dữ liệu nghiệp vụ riêng của tenant.
+- Không xuất dữ liệu thật hoặc bằng chứng chứa PII/secrets ra ngoài phạm vi được phép; dùng dữ liệu đã khử định danh khi phân tích và kiểm thử.
+
+### 23.5. Nhật ký, cảnh báo và xác minh
+- Ghi nhận loại sự cố, thời điểm, nguồn, actor/tenant liên quan ở mức an toàn, tài nguyên bị ảnh hưởng, bằng chứng, mức độ, hành động ứng phó và trạng thái xử lý.
+- Cảnh báo qua kênh vận hành đã cấu hình; phân biệt rõ suspected, confirmed, contained, remediated và recovered.
+- Sau xử lý phải kiểm tra lại lỗ hổng gốc, quyền truy cập, tính toàn vẹn dữ liệu, tiến trình/worker, dependency, runtime và khả năng khôi phục.
+- Không tuyên bố hệ thống an toàn tuyệt đối hoặc sạch mã độc nếu chưa có bằng chứng kiểm tra phù hợp; phần chưa quan sát được phải ghi rõ NOT VERIFIED.
+
+**Ranh giới bắt buộc:** Chỉ kiểm tra và ứng phó trong repo, tài khoản, hệ thống và phạm vi được ủy quyền. Không xâm nhập hệ thống bên ngoài, không vượt quyền, không vô hiệu hóa cơ chế bảo vệ để né kiểm soát. Thao tác phá hủy, thay đổi Production không thể hoàn tác, xoay vòng secret gây gián đoạn hoặc cô lập diện rộng phải có phê duyệt phù hợp.

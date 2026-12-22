@@ -147,8 +147,23 @@ jobs:
       - name: Chọn cổng database riêng cho CI
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+      - name: Miền migration không được trùng mốc thời gian
+        run: |
+          trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
+          if [ -n "$trung" ]; then
+            for v in $trung; do
+              echo "::error::Trùng mốc migration $v — supabase_migrations.version là khóa chính, không ghi được hai file cùng mốc: $(ls supabase/migrations | grep "^${v}_")"
+            done
+            exit 1
+          fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        run: .github/scripts/supabase-start.sh full
+        run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: In lỗi khởi động Supabase ra chú thích
+        if: failure()
+        run: |
+          if [ -f /tmp/sb-start.log ]; then
+            grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
+          fi
       - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
         if: steps.chg.outputs.sb == 'true'
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên

@@ -77,7 +77,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Verify checkout is the exact failed SHA
         if: steps.target.outputs.repair == 'true'
@@ -197,18 +197,16 @@ jobs:
           python .github/tests/test_opencode_free_model_rotation.py
           python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
 
-      - name: Validate, run focused checks and push repair
+      - name: Validate patch and run focused checks without GitHub write credentials
+        id: validate
         if: steps.target.outputs.repair == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           rm -f opencode.json
           git diff --check
-          # Stage tracked edits plus source files, not runner scratch or generated output.
+          # Stage tracked edits plus real source files, not runner scratch or generated output.
           git add -u
           while IFS= read -r -d '' path; do
             case "$path" in
@@ -220,8 +218,8 @@ jobs:
           done < <(git ls-files --others --exclude-standard -z)
           mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
-            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã đọc log CI #$RUN_ID nhưng không tạo được patch mới. Xem log run để biết nguyên nhân/điểm nghẽn."
-            exit 1
+            echo "has_patch=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           for path in "${changed[@]}"; do
             case "$path" in
@@ -231,7 +229,9 @@ jobs:
                 ;;
             esac
           done
-          if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
+          git diff --cached --check
+          echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          if printf '%s\\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
             set +e
             npm ci --no-audit --no-fund
@@ -243,17 +243,49 @@ jobs:
               focused_status="$install_status"
             fi
             set -e
-            if [[ "$focused_status" -eq 0 ]]; then
-              echo "FOCUSED_CHECK_OUTCOME=PASS" >> "$GITHUB_ENV"
-            else
-              echo "FOCUSED_CHECK_OUTCOME=FAIL (exit $focused_status)" >> "$GITHUB_ENV"
-              echo "::warning::Focused checks failed after the candidate patch. Preserve the patch for the next bounded CI repair cycle; full CI remains authoritative."
-            fi
             cd ..
+            if [[ "$focused_status" -eq 0 ]]; then
+              echo "focused_check=PASS" >> "$GITHUB_OUTPUT"
+            else
+              echo "focused_check=FAIL (exit $focused_status)" >> "$GITHUB_OUTPUT"
+              echo "::warning::Focused checks failed. Preserve the candidate for the next bounded CI repair cycle; full CI remains authoritative."
+            fi
           else
-            echo "FOCUSED_CHECK_OUTCOME=NOT_APPLICABLE" >> "$GITHUB_ENV"
+            echo "focused_check=NOT_APPLICABLE" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Report when OpenCode created no patch
+        if: steps.validate.outputs.has_patch == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã đọc log CI #$RUN_ID nhưng không tạo được patch mới. Xem log run để biết nguyên nhân/điểm nghẽn."
+          echo "::error::OpenCode did not create a repair patch."
+          exit 1
+
+      - name: Commit and push candidate after checks
+        if: steps.validate.outputs.has_patch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          FOCUSED_CHECK_OUTCOME: ${{ steps.validate.outputs.focused_check }}
+        run: |
+          set -euo pipefail
+          remote_sha="$(git ls-remote origin "refs/heads/$HEAD_BRANCH" | cut -f1)"
+          if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
+            echo "::error::PR branch moved during repair; refusing to push a stale candidate."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git diff --cached --check
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fix: auto-repair CI failure from run #$RUN_ID"
-          git push origin "HEAD:refs/heads/$HEAD_BRANCH"
+          git commit -m "fix: auto-repair CI failure from run #$RUN_ID"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$HEAD_BRANCH"
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit ứng viên từ CI #$RUN_ID và đẩy lên cùng nhánh PR. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. CI đầy đủ sẽ tự chạy lại; chỉ coi là hoàn tất khi CI mới PASS. Tối đa 2 lượt tự sửa cho PR."

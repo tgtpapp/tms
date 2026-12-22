@@ -16,7 +16,6 @@ import {
   findActiveWorkspaceRun,
   findFreshPendingWorkspaceIssue,
   findIssueForRequest,
-  findLegacyRunForRequest,
   findRunForIssue,
   type GitHubIssue,
   type GitHubPullRequest,
@@ -227,20 +226,12 @@ function publicPullRequest(pr: GitHubPullRequest | null) {
 async function handleStatus(requestId: string): Promise<Response> {
   const [issues, runs] = await Promise.all([listOwnerIssues(), listWorkflowRuns()]);
   const issue = findIssueForRequest(issues, requestId);
-  let run: GitHubRun | null = null;
-  let legacy = false;
-  if (issue) {
-    run = findRunForIssue(runs, issue);
-  } else {
-    run = findLegacyRunForRequest(runs, requestId);
-    legacy = Boolean(run);
-  }
-  if (!issue && !run) return json(200, { found: false, request_id: requestId });
+  const run: GitHubRun | null = issue ? findRunForIssue(runs, issue) : null;
+  if (!issue) return json(200, { found: false, request_id: requestId });
 
   let pullRequest: GitHubPullRequest | null = null;
   if (run?.status === "completed") {
-    const branch = legacy ? `ai/openhands-repair-${requestId}` : issue ? `opencode/task-${issue.number}` : null;
-    if (branch) pullRequest = await fetchPullRequest(branch);
+    pullRequest = await fetchPullRequest(`opencode/task-${issue.number}`);
   }
 
   const now = Date.now();
@@ -270,7 +261,6 @@ async function handleStatus(requestId: string): Promise<Response> {
     issue: publicIssue(issue),
     run: publicRun(run),
     pull_request: publicPullRequest(pullRequest),
-    legacy,
     stalled,
     message,
   });
@@ -284,8 +274,7 @@ async function handleDispatch(
   const [issues, runs] = await Promise.all([listOwnerIssues(), listWorkflowRuns()]);
   const now = Date.now();
   const existingIssue = findIssueForRequest(issues, requestId);
-  const legacyRun = existingIssue ? null : findLegacyRunForRequest(runs, requestId);
-  const existingRun = existingIssue ? findRunForIssue(runs, existingIssue) : legacyRun;
+  const existingRun = existingIssue ? findRunForIssue(runs, existingIssue) : null;
 
   if (existingRun) {
     if (isActiveRunStatus(existingRun.status)) {

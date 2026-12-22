@@ -20,8 +20,11 @@ jobs:
       github.event.workflow_run.conclusion == 'failure' &&
       (
         (
-          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
-          github.event.workflow_run.head_branch == 'main' &&
+          (
+            (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+            (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main') ||
+            (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch != 'main')
+          ) &&
           github.event.workflow_run.head_repository.full_name == github.repository
         ) ||
         (
@@ -51,6 +54,12 @@ jobs:
             target_branch="$HEAD_BRANCH"
             target_sha="$PR_HEAD_SHA"
             target_pr="$PR_NUMBER"
+          elif [[ "$EVENT" == "workflow_dispatch" && "$HEAD_BRANCH" != "main" ]]; then
+            target_branch="$HEAD_BRANCH"
+            target_sha="$HEAD_SHA"
+            pr_json="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$target_branch" --state open --json number,headRefName,headRefOid,headRepository)"
+            target_pr="$(python3 -c 'import json,sys; xs=json.load(sys.stdin); repo=sys.argv[1]; sha=sys.argv[2]; branch=sys.argv[3]; matches=[x for x in xs if x.get("headRepository",{}).get("nameWithOwner")==repo and x.get("headRefName")==branch and x.get("headRefOid")==sha]; print(matches[0]["number"] if len(matches)==1 else "")' "$GITHUB_REPOSITORY" "$target_sha" "$target_branch" <<<"$pr_json")"
+            [[ -n "$target_pr" ]] || { echo "Không tìm thấy PR mở khớp chính xác nhánh và SHA; bỏ qua."; exit 0; }
           else
             target_branch="main"
             target_sha="$HEAD_SHA"

@@ -243,7 +243,7 @@ jobs:
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
           rules=[
-            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\\S+',r'\1[REDACTED]'),
+            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
             (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
@@ -297,4 +297,4 @@ jobs:
           fi
           git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
           git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base "$SOURCE_BRANCH" --head "$REPAIR_BRANCH" --draft --title "fix(self-heal): CI repair for $SOURCE_BRANCH" --body "## TMS AI Self-Healing\n- Source: `$SOURCE_BRANCH@$SOURCE_SHA`\n- Failed CI run: $CI_RUN_ID\n- Request: $RUN_ID\n- Isolated repair branch; no auto-merge or Production deploy.\n\nReview and run CI before merging."
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$SOURCE_BRANCH" --head "$REPAIR_BRANCH" --draft --title "fix(self-heal): CI repair for $SOURCE_BRANCH" --body "## TMS AI Self-Healing\n- Source: \`$SOURCE_BRANCH@$SOURCE_SHA\`\n- Failed CI run: $CI_RUN_ID\n- Request: $RUN_ID\n- Repair rounds: $SELF_HEAL_ROUNDS\n- Elapsed seconds: $SELF_HEAL_ELAPSED\n- Targeted tests: $SELF_HEAL_TESTS\n- Isolated repair branch; no auto-merge or Production deploy.\n\nReview and run CI before merging."

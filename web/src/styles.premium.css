@@ -2070,6 +2070,10 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .ux-experience > .bt
   background: color-mix(in srgb, var(--ux-accent) 3%, var(--surface));
   transform: none; /* Không nhấc thẻ khi hover ⇒ hai Radio Card luôn cùng hàng, không lệch 1px */
 }
+/* Radio Card không được dịch chuyển khi nhấn: giữ hai thẻ cùng trục dọc trong lúc click/E2E. */
+html[data-ui='premium'][data-experience='premium'] .ux-page .ux-experience > .btn:active:not(:disabled) {
+  transform: none;
+}
 html[data-ui='premium'][data-experience='premium'] .ux-page .ux-experience > .btn:focus-visible {
   outline: 2px solid var(--ux-accent);
   outline-offset: 2px;

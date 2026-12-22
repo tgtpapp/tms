@@ -38,7 +38,7 @@ async function measure(page: Page) {
 
 test.describe('Giao diện Premium Enterprise', () => {
   test('nạp lớp giao diện, không tràn ngang ở 4 cỡ màn hình', async ({ page }) => {
-    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.classic-default-rollout-v1', '1'); });
+    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.premium-default-v1', '1'); });
     await page.goto('/');
     // Lớp hoàn thiện giao diện tự bật (mặc định), tắt được bằng VITE_UI_PREMIUM=0
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
@@ -58,7 +58,7 @@ test.describe('Giao diện Premium Enterprise', () => {
   });
 
   test('chế độ tối giữ nguyên cơ chế theme hiện có và vẫn đọc được', async ({ page }) => {
-    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.classic-default-rollout-v1', '1'); });
+    await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.premium-default-v1', '1'); });
     await page.goto('/');
     // Đặt chế độ tối bằng đúng cơ chế của ứng dụng (localStorage 'tms-giao-dien-2' + data-mode).
     await page.evaluate(() => {
@@ -82,15 +82,17 @@ test.describe('Giao diện Premium Enterprise', () => {
     }
   });
   
-  test('thiết bị đã lưu Premium từ phiên bản cũ được chuyển về Classic một lần', async ({ page }) => {
+  test('thiết bị đã lưu Premium từ phiên bản cũ giữ nguyên Premium khi lần đầu chạy bản Premium mặc định', async ({ page }) => {
+    // Premium Enterprise là mặc định: lựa chọn Premium đã lưu được tôn trọng, không reset về Classic;
+    // lần đầu mở bản mới thì đánh dấu premium-default-v1 để các lựa chọn sau của người dùng luôn thắng.
     await page.addInitScript(() => {
       localStorage.setItem('tms.experience-mode', 'premium');
-      localStorage.removeItem('tms.classic-default-rollout-v1');
+      localStorage.removeItem('tms.premium-default-v1');
     });
     await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.experience-mode'))).toBe('classic');
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.classic-default-rollout-v1'))).toBe('1');
+    await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.experience-mode'))).toBe('premium');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.premium-default-v1'))).toBe('1');
   });
 
   test('Classic desktop không nhận Premium CSS; chuyển mode và tải lại vẫn đúng', async ({ page }) => {

@@ -52,10 +52,11 @@ jobs:
           if pr.get("head", {}).get("repo", {}).get("full_name") != sys.argv[4]:
               raise SystemExit("Fork PRs are not eligible for automated write access.")
           PY
-          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
           attempts="$(python3 - "$RUNNER_TEMP/comments.json" <<'PY'
           import json, pathlib, sys
-          comments = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          pages = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          comments = [item for page in pages for item in page]
           marker = "<!-- tms-auto-repair-attempt:"
           print(sum(marker in (item.get("body") or "") for item in comments))
           PY
@@ -88,7 +89,7 @@ jobs:
           import pathlib, re, sys
           raw = pathlib.Path(sys.argv[1]).read_text(errors="replace")
           # Remove common credential formats before the log is sent to the model.
-          raw = re.sub(r'(?i)(authorization:\s*(?:bearer|basic)\s+)\\S+', r'\1[REDACTED]', raw)
+          raw = re.sub(r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]', raw)
           raw = re.sub(r'(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]', raw)
           raw = re.sub(r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]', raw)
           raw = re.sub(r'sk-[A-Za-z0-9_-]{20,}', '[REDACTED_API_KEY]', raw)

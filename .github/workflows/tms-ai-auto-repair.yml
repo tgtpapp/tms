@@ -143,6 +143,47 @@ jobs:
             unzip -oq "$trace" -d "$target" || true
           done < <(find "$RUNNER_TEMP/ci-artifacts" -type f -name 'trace.zip' -print0)
           find "$RUNNER_TEMP/ci-artifacts" -type f -printf '%p\n' | head -n 250 > "$RUNNER_TEMP/ci-artifact-index.txt" || true
+          # Convert Playwright JSONL traces into bounded, sanitized text the agent can actually read.
+          python3 - "$RUNNER_TEMP/ci-artifacts" "$RUNNER_TEMP/ci-trace-evidence.txt" <<'PY'
+          import json, pathlib, re, sys
+          root, output = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          evidence = []
+          def scrub(value):
+              text = str(value)
+              text = re.sub(r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]', text)
+              text = re.sub(r'(?i)([?&](?:access_token|refresh_token|token|api_key|apikey|password|secret)=)[^&#\s]+', r'\1[REDACTED]', text)
+              text = re.sub(r'\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b', '[REDACTED_JWT]', text)
+              text = re.sub(r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]', text)
+              text = re.sub(r'sk-[A-Za-z0-9_-]{20,}', '[REDACTED_API_KEY]', text)
+              return text[:1800]
+          for trace in root.rglob("trace.trace"):
+              evidence.append(f"TRACE {trace.relative_to(root)}")
+              try:
+                  with trace.open(encoding="utf-8", errors="replace") as stream:
+                      for number, raw in enumerate(stream, 1):
+                          if number > 5000 or sum(map(len, evidence)) > 45000:
+                              break
+                          try:
+                              item = json.loads(raw)
+                          except json.JSONDecodeError:
+                              continue
+                          kind = item.get("type", "")
+                          if kind not in {"action", "event", "console", "error", "log", "network", "resource-snapshot"}:
+                              continue
+                          compact = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+                          evidence.append(f"[{number}] {kind}: {scrub(compact)}")
+              except OSError as error:
+                  evidence.append(f"Không đọc được trace: {type(error).__name__}")
+          for file in root.rglob("*"):
+              if file.is_file() and file.name.lower() in {"error-context.md", "error.txt", "failure.txt"}:
+                  try:
+                      evidence.append(f"===== {file.relative_to(root)} =====")
+                      evidence.append(scrub(file.read_text(encoding="utf-8", errors="replace")))
+                  except OSError:
+                      pass
+          text = "\n".join(evidence)[:50000]
+          output.write_text(text or "Không có trace.trace hoặc error-context dạng văn bản trong artifact.", encoding="utf-8")
+          PY
 
       - name: Install OpenCode free CLI
         if: steps.target.outputs.repair == 'true'
@@ -212,6 +253,9 @@ jobs:
             echo
             echo "===== CI SCREENSHOT / TRACE FILES ====="
             cat "$RUNNER_TEMP/ci-artifact-index.txt" 2>/dev/null || true
+            echo
+            echo "===== PARSED PLAYWRIGHT TRACE / ERROR EVIDENCE ====="
+            cat "$RUNNER_TEMP/ci-trace-evidence.txt" 2>/dev/null || true
           } > "$RUNNER_TEMP/full-repair-task.md"
           python .github/tests/test_opencode_free_model_rotation.py
           python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150

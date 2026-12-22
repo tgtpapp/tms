@@ -82,15 +82,15 @@ test.describe('Giao diện Premium Enterprise', () => {
     }
   });
   
-  test('thiết bị đã lưu Premium từ phiên bản cũ được chuyển về Classic một lần', async ({ page }) => {
+  test('thiết bị chưa từng chuyển mặc định được đưa sang Premium một lần', async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('tms.experience-mode', 'premium');
-      localStorage.removeItem('tms.classic-default-rollout-v1');
+      localStorage.setItem('tms.experience-mode', 'classic');
+      localStorage.removeItem('tms.premium-default-v1');
     });
     await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.experience-mode'))).toBe('classic');
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.classic-default-rollout-v1'))).toBe('1');
+    await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.experience-mode'))).toBe('premium');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tms.premium-default-v1'))).toBe('1');
   });
 
   test('Classic desktop không nhận Premium CSS; chuyển mode và tải lại vẫn đúng', async ({ page }) => {

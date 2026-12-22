@@ -52,9 +52,9 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Classic là mặc định trên thiết bị chưa từng chọn phong cách; Premium chỉ bật khi người dùng chủ động chọn.
+  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; người dùng vẫn chuyển về Classic được.
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'");
   await page.goto('/');
 

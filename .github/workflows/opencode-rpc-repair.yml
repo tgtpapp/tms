@@ -59,7 +59,6 @@ jobs:
 
       - name: Kiểm tra model miễn phí
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail
@@ -111,7 +110,6 @@ jobs:
 
       - name: Agent phân tích và sửa đúng lỗi RPC
         env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
         run: |
           set -euo pipefail

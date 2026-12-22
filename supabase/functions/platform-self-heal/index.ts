@@ -54,7 +54,7 @@ function isWithinWindow(startValue: string, endValue: string, minutes: number) {
   return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
 }
 
-async function scanAndDispatch(service: ReturnType<typeof createClient>, runId: string, run: Record<string, unknown>) {
+async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, runId: string, run: Record<string, unknown>) {
   const { data: settings, error: settingsError } = await service
     .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
   if (settingsError || settings?.stop_requested) {

@@ -211,9 +211,7 @@ select ok(not exists (select 1 from public.audit_logs where entity = 'place_came
           and exists (select 1 from public.audit_logs where entity = 'place_cameras'
                       and entity_id = current_setting('ct.c1') and detail::text like '%media-a.example.invalid/[redacted]%'),
           'Audit camera chỉ lưu origin, không lưu token/path của URL luồng');
--- Đối chiếu trực tiếp place_cameras cần quyền service_role (trình duyệt/ authenticated
--- không có quyền bảng theo thiết kế — xem chính sách ở phần phân quyền phía trên).
-set local role service_role;
+reset role;
 select ok(not exists (select 1 from public.audit_logs where entity = 'place_cameras'
                       and entity_id = current_setting('ct.c1')
                       and (detail::text like '%proxy_cam_user%' or detail::text like '%192.0.2.20%'))

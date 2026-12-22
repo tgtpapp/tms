@@ -63,8 +63,8 @@ export function SuperAdminAiModels() {
       {notice && <div className="notice notice-success" role="status">{notice}</div>}
 
       <form onSubmit={(event) => void submit(event)} className="super-admin-form" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', padding: 16, border: '1px solid var(--line)', borderRadius: 12 }}>
-        <label>Provider<input required maxLength={40} pattern="[a-z][a-z0-9_-]{1,39}" value={form.provider} onChange={(e) => setForm((v) => ({ ...v, provider: e.target.value }))} /></label>
-        <label>Model ID<input required maxLength={100} pattern="[a-z0-9][a-z0-9._-]{0,99}" value={form.model_id} onChange={(e) => setForm((v) => ({ ...v, model_id: e.target.value }))} placeholder="gemini-3.5-flash-lite" /></label>
+        <label>Provider<input required maxLength={40} pattern="[a-z][a-z0-9_\-]{1,39}" value={form.provider} onChange={(e) => setForm((v) => ({ ...v, provider: e.target.value }))} /></label>
+        <label>Model ID<input required maxLength={100} pattern="[a-z0-9][a-z0-9._\-]{0,99}" value={form.model_id} onChange={(e) => setForm((v) => ({ ...v, model_id: e.target.value }))} placeholder="gemini-3.5-flash-lite" /></label>
         <label>Năng lực<select value={form.capability} onChange={(e) => setForm((v) => ({ ...v, capability: e.target.value as PlatformAiModel['capability'] }))}><option value="text">Văn bản</option><option value="image">Hình ảnh</option><option value="audio">Âm thanh</option><option value="embedding">Embedding</option></select></label>
         <label>Ưu tiên fallback<input type="number" min={0} max={10000} value={form.fallback_priority} onChange={(e) => setForm((v) => ({ ...v, fallback_priority: Number(e.target.value) }))} /></label>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm((v) => ({ ...v, enabled: e.target.checked }))} />Đang bật</label>

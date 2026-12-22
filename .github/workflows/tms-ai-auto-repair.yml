@@ -88,10 +88,46 @@ jobs:
           set -euo pipefail
           : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
           : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
-          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
-          test -n "$oidc"
-          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
-          test -n "$token"
+          request_with_retry() {
+            local response_file="$1"
+            shift
+            local attempt status curl_status
+            for attempt in 1 2 3; do
+              set +e
+              status="$(curl --silent --show-error --connect-timeout 15 --max-time 60 -o "$response_file" -w '%{http_code}' "$@")"
+              curl_status=$?
+              set -e
+              if [[ "$curl_status" -eq 0 && "$status" =~ ^2[0-9][0-9]$ ]]; then
+                return 0
+              fi
+              if [[ "$status" == "401" || "$status" == "403" ]]; then
+                echo "::error::BLOCKED_AUTH: OpenCode/GitHub OIDC rejected authentication (HTTP $status). Check OIDC trust and permissions; no model fallback attempted."
+                return 1
+              fi
+              if [[ "$status" == "429" || "$status" =~ ^5[0-9][0-9]$ || "$status" == "000" || "$curl_status" -ne 0 ]]; then
+                echo "Token exchange transient failure (HTTP ${status:-000}), attempt $attempt/3."
+                if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 5)); continue; fi
+                echo "::error::BLOCKED_TOKEN_SERVICE: token endpoint unavailable after 3 bounded attempts."
+                return 1
+              fi
+              echo "::error::BLOCKED_AUTH: token endpoint returned non-retryable HTTP $status."
+              return 1
+            done
+          }
+
+          oidc_response="$RUNNER_TEMP/github-oidc.json"
+          request_with_retry "$oidc_response" --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE"
+          oidc="$(jq -er '.value' "$oidc_response")"
+          test -n "$oidc" || { echo "::error::BLOCKED_AUTH: GitHub OIDC response did not contain a token."; exit 1; }
+
+          exchange_response="$RUNNER_TEMP/opencode-token-exchange.json"
+          request_with_retry "$exchange_response" https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a \
+            --data-urlencode "subject_token=$oidc"
+          token="$(jq -er '.access_token' "$exchange_response")"
+          test -n "$token" || { echo "::error::BLOCKED_AUTH: OpenCode token exchange response did not contain an access token."; exit 1; }
           echo "::add-mask::$token"
           echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
           echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."

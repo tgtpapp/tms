@@ -290,7 +290,7 @@ function SuperAdminCodeAgent() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function checkAgentStatus(id: string) {
+  const checkAgentStatus = useCallback(async (id: string) => {
     setCheckingIds((current) => new Set(current).add(id));
     setError('');
     try {
@@ -298,13 +298,27 @@ function SuperAdminCodeAgent() {
         body: { action: 'status', request_id: id },
       });
       if (invokeError) throw invokeError;
-      setAgentRuns((current) => ({ ...current, [id]: data?.found ? ({ ...data.run, pull_request: data.pull_request ?? null } as PlatformCodeAgentRun) : null }));
+      setAgentRuns((current) => ({
+        ...current,
+        [id]: data?.found
+          ? ({ ...data.run, pull_request: data.pull_request ?? null } as PlatformCodeAgentRun)
+          : null,
+      }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setCheckingIds((current) => { const next = new Set(current); next.delete(id); return next; });
     }
-  }
+  }, []);
+
+  // Tự khôi phục trạng thái Agent khi Super Admin mở lại trang hoặc tải lại hàng đợi.
+  useEffect(() => {
+    for (const row of rows) {
+      if (row.status === 'approved' && !Object.prototype.hasOwnProperty.call(agentRuns, row.id)) {
+        void checkAgentStatus(row.id);
+      }
+    }
+  }, [rows, agentRuns, checkAgentStatus]);
 
   async function dispatchAgent(id: string) {
     setBusy(true);

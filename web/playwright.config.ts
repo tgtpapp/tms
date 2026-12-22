@@ -8,6 +8,7 @@ export default defineConfig({
   reporter: [['list'], ['./e2e/bao-cao-buoc.mjs'], ['json', { outputFile: 'test-results/ket-qua.json' }], ['html', { open: 'never' }]],   // bao-cao-buoc: in lệnh đang treo thành annotation; json: nguồn cho .github/scripts/tom-tat-e2e-loi.py; bỏ 'github' (bị cắt 4KB + chiếm mốc 10 annotation/job)
   use: {
     baseURL: 'http://127.0.0.1:4173',
+    actionTimeout: 30_000,   // action (click/fill…) fail sau 30s kèm LÝ DO đầy đủ (che/ngập/không ổn định) thay vì treo tới timeout 600s của test
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

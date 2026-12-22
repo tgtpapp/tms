@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
       - name: Test watchdog classification and PR scoping
         run: python3 -m unittest discover -s .github/tests -p 'test_ai_agent_supervisor_watchdog.py' -v

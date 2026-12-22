@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 600_000,   // kịch bản đầu-cuối dài (có lúc tới ~5,5 phút trên CI chậm); 180s rồi 300s đều đã bị vượt (run 46602959074, 49565594107)
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { open: 'never' }], ['github']],   // github: ghi lỗi thành annotation trên trang CI
+  reporter: [['list'], ['json', { outputFile: 'test-results/ket-qua.json' }], ['html', { open: 'never' }], ['github']],   // github: ghi lỗi thành annotation trên trang CI; json: nguồn cho .github/scripts/tom-tat-e2e-loi.py
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',

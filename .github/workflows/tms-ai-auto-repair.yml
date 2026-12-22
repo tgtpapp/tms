@@ -234,10 +234,21 @@ jobs:
           if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web
             npm ci --no-audit --no-fund
+            set +e
             npm run check
+            focused_status=$?
+            set -e
+            if [[ "$focused_status" -eq 0 ]]; then
+              echo "FOCUSED_CHECK_OUTCOME=PASS" >> "$GITHUB_ENV"
+            else
+              echo "FOCUSED_CHECK_OUTCOME=FAIL (exit $focused_status)" >> "$GITHUB_ENV"
+              echo "::warning::Focused checks failed after the candidate patch. Preserve the patch for the next bounded CI repair cycle; full CI remains authoritative."
+            fi
             cd ..
+          else
+            echo "FOCUSED_CHECK_OUTCOME=NOT_APPLICABLE" >> "$GITHUB_ENV"
           fi
           git diff --cached --check
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fix: auto-repair CI failure from run #$RUN_ID"
           git push origin "HEAD:refs/heads/$HEAD_BRANCH"
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit sửa lỗi từ CI #$RUN_ID và đẩy lên cùng nhánh PR. CI đầy đủ sẽ tự chạy lại; chỉ coi là hoàn tất khi CI mới PASS."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit ứng viên từ CI #$RUN_ID và đẩy lên cùng nhánh PR. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. CI đầy đủ sẽ tự chạy lại; chỉ coi là hoàn tất khi CI mới PASS. Tối đa 2 lượt tự sửa cho PR."

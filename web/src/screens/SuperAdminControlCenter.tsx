@@ -419,8 +419,11 @@ function SuperAdminCodeAgent() {
                     ) : r.status === 'approved' ? (
                       <div className="actions">
                         {dispatchedIds.has(r.id)
+                          && !(agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success')
                           ? <span className="small" role="status">Đã gửi GitHub Actions</span>
-                          : <button type="button" className="btn small primary" disabled={busy} onClick={() => void dispatchAgent(r.id)}>Gửi Agent</button>}
+                          : <button type="button" className="btn small primary" disabled={busy || (agentRuns[r.id]?.status !== undefined && agentRuns[r.id]?.status !== 'completed')} onClick={() => void dispatchAgent(r.id)}>
+                              {agentRuns[r.id]?.status === 'completed' && agentRuns[r.id]?.conclusion !== 'success' ? 'Gửi lại Agent' : 'Gửi Agent'}
+                            </button>}
                         <button type="button" className="btn small" disabled={checkingIds.has(r.id)} onClick={() => void checkAgentStatus(r.id)}>
                           {checkingIds.has(r.id) ? 'Đang kiểm tra…' : 'Kiểm tra tiến trình'}
                         </button>

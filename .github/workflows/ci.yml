@@ -223,7 +223,8 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
-        if: steps.chg.outputs.sb == 'true'
+        # Bước này luôn chạy: Supabase local luôn được khởi động cho Playwright,
+        # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
         # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
         run: |

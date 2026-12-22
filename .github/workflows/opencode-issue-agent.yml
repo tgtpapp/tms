@@ -98,7 +98,7 @@ jobs:
           {
             echo "# Owner request: #$ISSUE_NUMBER — $ISSUE_TITLE"
             echo
-            printf '%s\\n' "$ISSUE_BODY"
+            printf '%s\n' "$ISSUE_BODY"
           } > task-context.md
 
       - name: Run OpenCode free coding agent
@@ -153,7 +153,7 @@ jobs:
                 ;;
             esac
           done
-          printf '%s\\n' "${changed[@]}" > changed-files.txt
+          printf '%s\n' "${changed[@]}" > changed-files.txt
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --cached --stat
 

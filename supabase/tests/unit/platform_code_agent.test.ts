@@ -10,7 +10,6 @@ import {
   findActiveWorkspaceRun,
   findFreshPendingWorkspaceIssue,
   findIssueForRequest,
-  findLegacyRunForRequest,
   findRunForIssue,
   type GitHubIssue,
   type GitHubRun,
@@ -130,20 +129,6 @@ Deno.test("findRunForIssue: chọn lượt chạy đầu tiên do mở Issue, kh
   const editedRun = makeRun(102, { created_at: at(600_000), display_title: "TMS AI Code Agent · 7" });
   const otherIssueRun = makeRun(103, { created_at: at(2_000), display_title: "TMS AI Code Agent · 8" });
   assertEquals(findRunForIssue([editedRun, openedRun, otherIssueRun], issue)?.id, 101);
-});
-
-Deno.test("findLegacyRunForRequest: vẫn theo dõi được yêu cầu workflow_dispatch cũ", () => {
-  const legacy = makeRun(201, {
-    event: "workflow_dispatch",
-    display_title: `TMS AI Code Agent · ${REQUEST_A}`,
-    created_at: at(-10_000),
-  });
-  const newer = makeRun(202, {
-    event: "workflow_dispatch",
-    display_title: `TMS AI Code Agent · ${REQUEST_A}`,
-    created_at: at(0),
-  });
-  assertEquals(findLegacyRunForRequest([legacy, newer], REQUEST_A)?.id, 202);
 });
 
 Deno.test("workspace lock: phát hiện run đang hoạt động và Issue mới chờ chạy", () => {

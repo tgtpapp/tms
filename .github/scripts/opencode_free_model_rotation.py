@@ -54,9 +54,18 @@ def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> Non
     with open(target, "a", encoding="utf-8") as summary:
         summary.write("\n".join(lines) + "\n")
 
+def workspace_has_changes() -> bool:
+    result = subprocess.run(
+        ["git", "status", "--porcelain=v1", "-z"],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    return bool(result.stdout.strip())
+
+
 def run_rotation(task_file: Path, agent: str = "build",
                  model_timeout_seconds: int = DEFAULT_MODEL_TIMEOUT_SECONDS,
-                 popen: Callable = subprocess.Popen) -> int:
+                 popen: Callable = subprocess.Popen,
+                 require_changes: bool = True) -> int:
     if not os.environ.get("OPENCODE_API_KEY", "").strip():
         raise RuntimeError("Thiếu OPENCODE_API_KEY; không chuyển sang provider trả phí.")
     if not task_file.is_file():
@@ -82,11 +91,13 @@ def run_rotation(task_file: Path, agent: str = "build",
             elapsed = time.monotonic() - started
             result = "Thành công" if return_code == 0 else f"Thất bại (exit {return_code})"
             attempts.append({"priority": index, "model": model, "result": result, "elapsed": elapsed})
-            if return_code == 0:
+            if return_code == 0 and (not require_changes or workspace_has_changes()):
                 print(f"[OpenCode rotation] {model} hoàn tất sau {elapsed:.1f}s.", flush=True)
                 _write_summary(attempts, model)
                 return 0
-            print(f"[OpenCode rotation] {model} lỗi; giữ nguyên phần code đã làm và chuyển model tiếp theo.", flush=True)
+            if return_code == 0:
+                attempts[-1]["result"] = "Không tạo patch"
+            print(f"[OpenCode rotation] {model} không hoàn tất patch; giữ nguyên phần code đã làm và chuyển model tiếp theo.", flush=True)
         except subprocess.TimeoutExpired:
             if process is not None:
                 _terminate_process_group(process)
@@ -111,8 +122,11 @@ def main() -> int:
     parser.add_argument("--agent", default="build")
     parser.add_argument("--model-timeout", type=int, default=int(os.environ.get(
         "OPENCODE_MODEL_TIMEOUT_SECONDS", DEFAULT_MODEL_TIMEOUT_SECONDS)))
+    parser.add_argument("--allow-no-changes", action="store_true",
+                        help="Allow read-only smoke tasks to succeed without a git diff.")
     args = parser.parse_args()
-    return run_rotation(args.task_file, args.agent, args.model_timeout)
+    return run_rotation(args.task_file, args.agent, args.model_timeout,
+                        require_changes=not args.allow_no_changes)
 
 if __name__ == "__main__":
     try:

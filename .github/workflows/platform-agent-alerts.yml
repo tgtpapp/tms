@@ -1,7 +1,7 @@
 name: TMS Super Admin - Agent completion alerts
 on:
   workflow_run:
-    workflows: ["TMS AI Coding Agent (Arena + OpenRouter fallback)"]
+    workflows: ["TMS OpenCode Free Coding Agent"]
     types: [completed]
 permissions:
   actions: read

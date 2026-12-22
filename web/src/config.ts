@@ -27,6 +27,8 @@ export interface AppConfig {
   aiLive: boolean;
   /** Lớp hoàn thiện giao diện Premium Enterprise (chỉ CSS, bật mặc định; đặt VITE_UI_PREMIUM=0 để tắt ngay nếu cần) */
   uiPremium: boolean;
+  /** URL máy chủ STUN cho WebRTC khi xem ngoài LAN (không bắt buộc; ví dụ stun:stun.example.com:3478) */
+  cameraStunUrl: string;
 }
 
 export interface ConfigResult {
@@ -55,6 +57,7 @@ const RAW = {
   VITE_AI_CHAT: ENV.VITE_AI_CHAT,
   VITE_AI_LIVE: ENV.VITE_AI_LIVE,
   VITE_UI_PREMIUM: ENV.VITE_UI_PREMIUM,
+  VITE_CAMERA_STUN_URL: ENV.VITE_CAMERA_STUN_URL,
 };
 
 type RawKey = keyof typeof RAW;
@@ -79,6 +82,7 @@ export function loadConfig(): ConfigResult {
     aiChat: read('VITE_AI_CHAT', null) !== '0',
     aiLive: read('VITE_AI_LIVE', null) !== '0',
     uiPremium: read('VITE_UI_PREMIUM', null) !== '0',
+    cameraStunUrl: read('VITE_CAMERA_STUN_URL', null),
     appEnv,
     // 'same-origin': máy chủ dự phòng trên máy tính (giao diện + hệ thống cùng 1 địa chỉ, địa chỉ đổi theo tên miền / đường hầm)
     supabaseUrl: read('VITE_SUPABASE_URL', missing) === 'same-origin' ? window.location.origin : read('VITE_SUPABASE_URL', missing),

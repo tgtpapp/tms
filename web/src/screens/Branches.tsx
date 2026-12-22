@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
+import { openPlaceCameraModal } from '../lib/cameraLive';
 
 interface Place {
   id: string;
@@ -19,6 +20,15 @@ interface Office extends Place { branch_id: string }
 const COLS = 'id, code, name, address, phone, is_active';
 const EMPTY_FORM = { code: '', name: '', address: '', phone: '' };
 type PlaceForm = typeof EMPTY_FORM;
+
+function canViewPlaceInfo(perms: Permissions, branchId: string, officeId: string | null): boolean {
+  // Show the info affordance only where the user has an effective place grant: branch grants
+  // carry through to that branch's offices, and camera view/config grants are honored by scope.
+  return perms.has('branch.view', branchId, null)
+    || perms.has('branch.edit', branchId, null)
+    || perms.has('office.view', branchId, officeId)
+    || perms.has('office.edit', branchId, officeId);
+}
 
 function clean(f: PlaceForm) {
   return { code: f.code.trim(), name: f.name.trim(), address: f.address.trim() || null, phone: f.phone.trim() || null };
@@ -84,6 +94,12 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
           {branches.filter(visible).map((b) => (
             <li key={b.id} className="item">
               <PlaceRow place={b} canEdit={perms.has('branch.edit', b.id)}
+                        canViewInfo={canViewPlaceInfo(perms, b.id, null)}
+                        canViewCamera={perms.has('office.view', b.id, null)}
+                        canEditCamera={perms.has('office.edit', b.id, null)}
+                        onOpenCamera={(initialTab) => openPlaceCameraModal(
+                          { id: b.id, code: b.code, name: b.name, address: b.address, phone: b.phone, is_active: b.is_active, kind: 'branch', branchId: b.id, officeId: null },
+                          initialTab, perms.has('office.view', b.id, null))}
                         onSave={(f) => save('branches', b.id, clean(f), 'Đã lưu chi nhánh')}
                         onToggle={() => save('branches', b.id, { is_active: !b.is_active },
                                              b.is_active ? 'Đã ngừng hoạt động chi nhánh' : 'Đã mở lại chi nhánh')}
@@ -94,6 +110,12 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
                   {offices.filter((o) => o.branch_id === b.id && visible(o)).map((o) => (
                     <li key={o.id} className="item sub-item">
                       <PlaceRow place={o} canEdit={perms.has('office.manage', b.id, o.id)}
+                                canViewInfo={canViewPlaceInfo(perms, o.branch_id, o.id)}
+                                canViewCamera={perms.has('office.view', o.branch_id, o.id)}
+                                canEditCamera={perms.has('office.edit', o.branch_id, o.id)}
+                                onOpenCamera={(initialTab) => openPlaceCameraModal(
+                                  { id: o.id, code: o.code, name: o.name, address: o.address, phone: o.phone, is_active: o.is_active, kind: 'office', branchId: o.branch_id, officeId: o.id, branchName: b.name },
+                                  initialTab, perms.has('office.view', o.branch_id, o.id))}
                                 onSave={(f) => save('ticket_offices', o.id, clean(f), 'Đã lưu phòng vé')}
                                 onToggle={() => save('ticket_offices', o.id, { is_active: !o.is_active },
                                                      o.is_active ? 'Đã ngừng hoạt động phòng vé' : 'Đã mở lại phòng vé')}
@@ -152,9 +174,11 @@ function PlaceFormCard(props: { title: string; submitLabel: string; compact?: bo
   );
 }
 
-function PlaceRow(props: { place: Place; canEdit: boolean; onSave: (f: PlaceForm) => Promise<boolean>; onToggle: () => Promise<boolean>;
+function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean; canViewCamera: boolean; canEditCamera: boolean;
+  onOpenCamera: (initialTab: 'camera' | 'info') => void;
+  onSave: (f: PlaceForm) => Promise<boolean>; onToggle: () => Promise<boolean>;
   kind: 'branch' | 'office'; onDeleted: () => Promise<void> }) {
-  const { place, canEdit } = props;
+  const { place, canEdit, canViewInfo, canViewCamera, canEditCamera, onOpenCamera } = props;
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState<PlaceForm>(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
@@ -185,20 +209,32 @@ function PlaceRow(props: { place: Place; canEdit: boolean; onSave: (f: PlaceForm
         {!place.is_active && <span className="badge locked">Ngừng hoạt động</span>}
         <div className="muted small">{[place.address, place.phone].filter(Boolean).join(' · ')}</div>
       </div>
-      {canEdit && (
-        <div className="actions branch-place-actions">
-          <button className="btn small secondary" onClick={() => {
-            setF({ code: place.code, name: place.name, address: place.address ?? '', phone: place.phone ?? '' });
-            setEditing(true);
-          }}>Sửa</button>
-          <button className="btn small" disabled={busy} onClick={async () => {
-            setBusy(true);
-            await props.onToggle();
-            setBusy(false);
-          }}>{place.is_active ? 'Ngừng hoạt động' : 'Mở lại'}</button>
-          <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />
-        </div>
-      )}
+      <div className="actions branch-place-actions">
+        {(canViewCamera || canEditCamera) && (
+          <button className="btn small primary" data-testid="open-camera" onClick={() => onOpenCamera(canViewCamera ? 'camera' : 'info')}>
+            <i className="fi fi-rr-camera" aria-hidden="true" /> Camera
+          </button>
+        )}
+        {canViewInfo && (
+          <button className="btn small" data-testid="open-place-info" onClick={() => onOpenCamera('info')}>
+            <i className="fi fi-rr-info" aria-hidden="true" /> Thông tin
+          </button>
+        )}
+        {canEdit && (
+          <>
+            <button className="btn small secondary" onClick={() => {
+              setF({ code: place.code, name: place.name, address: place.address ?? '', phone: place.phone ?? '' });
+              setEditing(true);
+            }}>Sửa</button>
+            <button className="btn small" disabled={busy} onClick={async () => {
+              setBusy(true);
+              await props.onToggle();
+              setBusy(false);
+            }}>{place.is_active ? 'Ngừng hoạt động' : 'Mở lại'}</button>
+            <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

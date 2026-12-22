@@ -54,4 +54,3 @@
 6. Chỉ bật luân phiên Production sau khi có bằng chứng kiểm thử phục hồi và chuyển đổi không mất dữ liệu.
 
 **Không tự ý:** tạo/sửa/xóa project production, thay secret, chạy migration production có rủi ro, dọn/xóa dữ liệu hoặc bật luân phiên thật trước khi có kế hoạch an toàn và xác nhận cần thiết của chủ đầu tư.
-

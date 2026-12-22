@@ -69,6 +69,8 @@ def main() -> int:
             task_file.write(TASK + f"\n\nIteration: {iteration}\nRemaining window seconds: {remaining}\n")
             task_file.write(f"Repository root: {ROOT}\nProgress file: {STATUS}\n")
             task_file.write("\nCurrent progress:\n" + current)
+            if feedback_for_task:
+                task_file.write("\nPrevious verification feedback (fix this before moving on):\n" + feedback_for_task + "\n")
         timeout = min(300, remaining)
         print(f"Nightly Zero Trust iteration {iteration}; còn {remaining // 60} phút.", flush=True)
         try:

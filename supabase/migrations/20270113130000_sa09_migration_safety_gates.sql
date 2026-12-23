@@ -77,7 +77,7 @@ begin
   if auth.uid() is null or not app.is_platform_admin() then
     raise exception 'Chỉ Super Admin' using errcode = '42501';
   end if;
-  if p_step_number not between 1 and 8 or p_status not in ('pending','running','ok','failed') then
+  if p_step_number is null or p_step_number not between 1 and 8 or p_status is null or p_status not in ('pending','running','ok','failed') then
     raise exception 'Trạng thái bước không hợp lệ; không được bỏ qua bước di dời' using errcode = '22023';
   end if;
   if p_status='failed' and nullif(trim(coalesce(p_error_message,'')),'') is null then
@@ -103,9 +103,13 @@ begin
     raise exception 'Phải chọn ít nhất một nhà xe trước khi xác nhận phạm vi di dời' using errcode = '55000';
   end if;
 
-  if p_step_number=2 and p_status='ok'
-     and (coalesce(jsonb_typeof(v_detail->'checks'),'') <> 'array' or jsonb_array_length(v_detail->'checks') < 14) then
-    raise exception 'Phải lưu đủ 14 hạng mục kiểm tra trước khi xác nhận bước 2' using errcode = '55000';
+  if p_step_number=2 and p_status='ok' then
+    if coalesce(jsonb_typeof(v_detail->'checks'),'') <> 'array' then
+      raise exception 'Phải lưu đủ 14 hạng mục kiểm tra trước khi xác nhận bước 2' using errcode = '55000';
+    end if;
+    if jsonb_array_length(v_detail->'checks') < 14 then
+      raise exception 'Phải lưu đủ 14 hạng mục kiểm tra trước khi xác nhận bước 2' using errcode = '55000';
+    end if;
   end if;
   if p_step_number=3 and p_status='ok'
      and nullif(trim(coalesce(v_detail->>'notes','')),'') is null then

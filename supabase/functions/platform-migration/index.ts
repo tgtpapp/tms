@@ -3,6 +3,7 @@
 // Các bước thực tế (backup, dry run, cutover, rollback…) được ghi trạng thái qua hàm này;
 // logic kết nối provider cụ thể được triển khai sâu hơn theo từng adapter.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { platformJson } from '../_shared/platform_http.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -13,12 +14,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
+const json = (status: number, body: unknown): Response => platformJson(status, body, CORS);
 
 async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
   const { data, error } = await userClient.rpc('my_account_context').single();

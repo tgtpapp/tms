@@ -304,7 +304,7 @@ jobs:
           test -d dist-admin/admin-assets
           cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
-          grep -q 'Super Admin Control Center' dist-admin/admin.html
+          grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:
@@ -558,7 +558,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build:admin
           test -s dist-admin/admin.html
-          grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/admin.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/admin.html
       - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
@@ -567,7 +567,7 @@ jobs:
           url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
           for attempt in $(seq 1 12); do
             status="$(curl -sS -L -o /tmp/admin-preview.html -w '%{http_code}' "$url" || true)"
-            if [ "$status" = "200" ] && grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/admin-preview.html; then
+            if [ "$status" = "200" ] && grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/admin-preview.html; then
               echo "Super Admin Preview root OK: $url"
               exit 0
             fi
@@ -678,7 +678,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build:admin
           test -s dist-admin/index.html
-          grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/index.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/index.html
       - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
@@ -689,7 +689,7 @@ jobs:
           url="https://tmsadmin.pages.dev/"
           for attempt in $(seq 1 12); do
             if curl -fsS "$url" -o /tmp/tmsadmin-production.html; then
-              if grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/tmsadmin-production.html; then
+              if grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/tmsadmin-production.html; then
                 echo "Super Admin Production root OK: $url"
                 exit 0
               fi

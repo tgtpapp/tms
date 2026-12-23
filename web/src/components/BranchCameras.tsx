@@ -674,6 +674,9 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
 }
 
 // ---------------------------------------------------------------------------
+type QrDetector = { detect: (source: ImageBitmap | HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> };
+type QrDetectorWindow = Window & { BarcodeDetector?: new (options?: { formats: string[] }) => QrDetector };
+
 interface CfgProps {
   group: CamGroupPlace;
   cams: PlaceCamera[];

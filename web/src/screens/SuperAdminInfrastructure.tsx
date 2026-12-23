@@ -104,7 +104,7 @@ export function SuperAdminInfrastructure() {
     setBusy(true);
     try {
       const res = await invokeInfra<InfraHealthResult>({ action: 'check_health', component_id: componentId });
-      toast(res.status === 'ok' ? 'ok' : 'error', 'Kiểm tra: ' + res.status.toUpperCase() + ' · ' + res.message);
+      toast(res.status === 'ok' ? 'ok' : 'error', 'Kết quả kiểm tra: ' + (res.status === 'ok' ? 'Bình thường' : res.status === 'degraded' ? 'Suy giảm' : res.status === 'down' ? 'Ngừng hoạt động' : 'Chưa xác định') + ' · ' + res.message);
       await load();
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -124,7 +124,7 @@ export function SuperAdminInfrastructure() {
         <h2>Quản lý hạ tầng</h2>
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
-      <p className="muted small">Provider-independent: Cloudflare, Supabase, Neon, AWS S3, … mỗi nhà cung cấp kết nối qua adapter tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
+      <p className="muted small">Không phụ thuộc nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (
@@ -211,15 +211,15 @@ export function SuperAdminInfrastructure() {
           </label>
           <label>
             Loại adapter
-            <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3…" required />
+            <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3… (mã bộ tích hợp)" required />
           </label>
           <label>
             Tên thành phần cần giám sát
-            <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: Production API / Database" required />
+            <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: API môi trường thật / Cơ sở dữ liệu" required />
           </label>
           <label>
             Loại thành phần (code)
-            <input value={addForm.component_type} onChange={setField('component_type')} pattern="[a-z0-9_]{2,60}" placeholder="api, database, hosting, storage…" required />
+            <input value={addForm.component_type} onChange={setField('component_type')} pattern="[a-z0-9_]{2,60}" placeholder="api, database, hosting, storage… (loại thành phần)" required />
           </label>
           <label>
             Endpoint mặc định
@@ -233,7 +233,7 @@ export function SuperAdminInfrastructure() {
             Lý do thay đổi (bắt buộc)
             <textarea value={addForm.reason} onChange={setField('reason')} rows={2} required />
           </label>
-          <p className="muted small">Bí mật (API token, service role key…) được nhập và lưu qua máy chủ; frontend không đọc trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
+          <p className="muted small">Bí mật (mã truy cập API, khóa quyền dịch vụ…) được nhập và lưu qua máy chủ; frontend không đọc trực tiếp. Lý do sẽ được ghi vào nhật ký kiểm toán.</p>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang thêm…' : 'Thêm nhà cung cấp'}</button>
           <button className="btn" type="button" onClick={() => setOpenAdd(false)}>Hủy</button>
         </form>

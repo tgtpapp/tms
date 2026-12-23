@@ -24,7 +24,7 @@ FREE_MODEL_PRIORITY = (
     "opencode/subq-savant-1.4-free",
     "opencode/nemotron-3.5-super-vl-free",
 )
-DEFAULT_MODEL_TIMEOUT_SECONDS = 150
+DEFAULT_MODEL_TIMEOUT_SECONDS = 60
 IGNORED_UNTRACKED = {
     "opencode.json", "agent-instructions.md", "task-context.md",
     "full-agent-task.md", "changed-files.txt", "pr-body.md",
@@ -187,7 +187,26 @@ def run_rotation(task_file: Path, agent: str = "build",
                 env={key: os.environ[key] for key in ("PATH", "HOME", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
-            output, _ = process.communicate(timeout=model_timeout_seconds)
+            # Poll in short intervals so GitHub Actions shows a heartbeat while
+            # the model is working. The overall per-model deadline is unchanged.
+            deadline = started + model_timeout_seconds
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(
+                        cmd=process.args, timeout=model_timeout_seconds
+                    )
+                try:
+                    output, _ = process.communicate(timeout=min(15, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    elapsed_wait = time.monotonic() - started
+                    print(
+                        f"[OpenCode rotation] {model} vẫn đang xử lý "
+                        f"({elapsed_wait:.0f}/{model_timeout_seconds}s); "
+                        "chưa có kết luận, tiếp tục chờ.",
+                        flush=True,
+                    )
             output = output or ""
             if output:
                 print(_safe_cli_output(output), end="\n", flush=True)

@@ -20,7 +20,7 @@ const STEPS: Record<number, { title: string; hint: string }> = {
 
 const MIGRATION_CHECKS = [
   'Môi trường chạy (Node.js / Deno / Python)', 'Thư viện phụ thuộc (tên và phiên bản)',
-  'Biến môi trường', 'Phiên bản Database', 'Tiện ích mở rộng cơ sở dữ liệu',
+  'Biến môi trường', 'Phiên bản cơ sở dữ liệu', 'Tiện ích mở rộng cơ sở dữ liệu',
   'Cấu trúc dữ liệu và chính sách phân quyền', 'Xác thực (Supabase Auth, …)', 'Kho lưu trữ và tệp',
   'Hàm xử lý phía máy chủ', 'Tác vụ nền và lịch chạy định kỳ', 'Webhook và kết nối tích hợp', 'Tên miền và TLS',
   'Dịch vụ AI', 'Dịch vụ phụ thuộc bên ngoài',
@@ -133,7 +133,7 @@ export function SuperAdminMigration() {
       </div>
       <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý tác vụ, phạm vi và danh sách kiểm tra. Trung tâm chưa tự sao chép cơ sở dữ liệu, kho lưu trữ, xác thực, giao diện hoặc chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Việc chuyển sang máy chủ mới vẫn cần phê duyệt riêng.</div>
 
-      {/* Progress bar */}
+      {/* Thanh tiến trình */}
       <div className="migration-progress">
         {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
           <div key={n} className={`migration-step ${n <= currentStep ? 'active' : ''} ${stepDone(n) ? 'done' : ''} ${n === currentStep ? 'current' : ''}`}>
@@ -159,11 +159,11 @@ export function SuperAdminMigration() {
                 </select>
               </label>
               <label>
-                Nguồn (server/provider hiện tại)
+                Máy chủ nguồn hiện tại
                 <input value={form1.source_ref} onChange={setField('source_ref')} placeholder="Ví dụ: Supabase project A" required />
               </label>
               <label>
-                Đích (server/provider mới)
+                Máy chủ đích mới
                 <input value={form1.dest_ref} onChange={setField('dest_ref')} placeholder="Ví dụ: Neon project B" required />
               </label>
             </div>
@@ -227,7 +227,7 @@ export function SuperAdminMigration() {
           <p className="muted small">{STEPS[3].hint}</p>
           <form className="form" onSubmit={(e) => { e.preventDefault(); void updateStep(3, 'ok', { notes: planNotes }).then((ok) => { if (ok) setCurrentStep(4); }); }}>
             <label>
-              Ghi chú kế hoạch (thành phần chuyển, cần cấu hình lại, không tương thích, secrets, bước phê duyệt)
+              Ghi chú kế hoạch (thành phần cần chuyển, cấu hình lại, không tương thích, khóa bí mật và bước cần phê duyệt)
               <textarea value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} rows={6} required />
             </label>
             <div className="migration-actions" style={{ marginTop: 12 }}>
@@ -238,14 +238,14 @@ export function SuperAdminMigration() {
         </div>
       )}
 
-      {/* Bước 4: Backup và Dry Run */}
+      {/* Bước 4: Sao lưu và chạy thử */}
       {currentStep === 4 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[4].title}</h3>
           <p className="muted small">{STEPS[4].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" disabled={busy} onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' }).then((ok) => { if (ok) setCurrentStep(5); })}>
-              Ghi nhận đã backup + dry-run
+              Ghi nhận đã sao lưu và chạy thử
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
@@ -281,15 +281,15 @@ export function SuperAdminMigration() {
         </div>
       )}
 
-      {/* Bước 7: Cutover */}
+      {/* Bước 7: Chuyển sang máy chủ mới */}
       {currentStep === 7 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[7].title}</h3>
           <p className="muted small">{STEPS[7].hint}</p>
-          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai server cùng ghi dữ liệu (split-brain).</p>
+          <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai máy chủ cùng ghi dữ liệu đồng thời.</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" disabled={busy} onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' }).then((ok) => { if (ok) setCurrentStep(8); })}>
-              Ghi nhận cutover đã được phê duyệt và thực hiện
+              Ghi nhận đã được phê duyệt và chuyển sang máy chủ mới
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
             <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang khôi phục máy chủ cũ</button>
@@ -297,14 +297,14 @@ export function SuperAdminMigration() {
         </div>
       )}
 
-      {/* Bước 8: Rollback */}
+      {/* Bước 8: Khôi phục máy chủ cũ */}
       {currentStep === 8 && job && (
         <div className="migration-step-panel">
           <h3>{STEPS[8].title}</h3>
           <p className="muted small">{STEPS[8].hint}</p>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
-              Ghi nhận đã rollback thực tế
+              Ghi nhận đã khôi phục về máy chủ cũ
             </button>
             <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại bước chuyển máy chủ</button>
           </div>

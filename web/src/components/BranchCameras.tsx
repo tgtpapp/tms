@@ -622,6 +622,9 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
     streamurl: 'stream_url', stream_url: 'stream_url', url: 'stream_url',
     protocol: 'protocol', proxymode: 'proxy_mode', proxy_mode: 'proxy_mode',
   };
+  const decodeCredential = (value: string) => {
+    try { return decodeURIComponent(value); } catch { return value; }
+  };
   const put = (key: string, value: unknown) => {
     if (typeof value !== 'string' && typeof value !== 'number') return;
     const field = aliases[key.toLowerCase().replace(/[\\s.-]/g, '')] ?? aliases[key.toLowerCase()];
@@ -656,8 +659,8 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       url.searchParams.forEach((value, key) => put(key, value));
     } else if (url.protocol === 'rtsp:' || url.protocol === 'rtsps:') {
-      if (url.username) put('username', decodeURIComponent(url.username));
-      if (url.password) put('password', decodeURIComponent(url.password));
+      if (url.username) put('username', decodeCredential(url.username));
+      if (url.password) put('password', decodeCredential(url.password));
       url.username = '';
       url.password = '';
       // Snapshot trước khi xóa: xóa phần tử ngay trong URLSearchParams.forEach có thể làm bỏ qua cặp kế tiếp.
@@ -677,8 +680,8 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
     try {
       const source = new URL(out.source_ref);
       if ((source.protocol === 'rtsp:' || source.protocol === 'rtsps:') && (source.username || source.password)) {
-        if (!out.username && source.username) out.username = decodeURIComponent(source.username);
-        if (!out.password && source.password) out.password = decodeURIComponent(source.password);
+        if (!out.username && source.username) out.username = decodeCredential(source.username);
+        if (!out.password && source.password) out.password = decodeCredential(source.password);
         source.username = '';
         source.password = '';
         out.source_ref = source.toString();

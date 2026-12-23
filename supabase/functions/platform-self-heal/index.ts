@@ -10,7 +10,7 @@ const WORKFLOW = "tms-self-heal-worker.yml";
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const CORS = {
   "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-self-heal-worker",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
   "Vary": "Origin",
@@ -61,7 +61,7 @@ async function stopReason(service: ReturnType<typeof createClient<any>>, runId: 
   ]);
   if (settingsError || runError || !currentRun) return "Không xác minh được trạng thái dừng; từ chối dispatch an toàn.";
   if (settings?.stop_requested || currentRun.status === "cancelled") return "Dừng khẩn cấp đã được yêu cầu.";
-  if (currentRun.status !== "queued") return "Yêu cầu không còn ở trạng thái chờ.";
+  if (!["queued", "dispatching", "running"].includes(currentRun.status)) return "Yêu cầu không còn ở trạng thái hoạt động.";
   return null;
 }
 
@@ -113,6 +113,12 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     return json(200, { accepted: true, dispatched: 0, message: "Không tìm thấy nhánh độc lập nào có CI thất bại ở commit mới nhất." });
   }
 
+  const { data: dispatchClaimed, error: dispatchClaimError } = await service
+    .rpc("platform_self_heal_dispatch_claim", { p_run_id: runId });
+  if (dispatchClaimError || dispatchClaimed !== true) {
+    return json(409, { error: "Không giành được quyền dispatch nguyên tử; yêu cầu đã dừng hoặc không còn ở trạng thái chờ." });
+  }
+
   const dispatched: Array<{ branch: string; ci_run_id: string }> = [];
   for (const candidate of candidates) {
     // Re-read the durable emergency-stop flag and run state immediately before EVERY dispatch.
@@ -159,7 +165,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },
-  }).eq("id", runId).eq("status", "queued");
+  }).eq("id", runId).in("status", ["dispatching", "running"]);
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 
@@ -171,8 +177,23 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  if (action === "worker_claim") {
+    const runId = typeof body?.run_id === "string" ? body.run_id : "";
+    if (!isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
+    const suppliedSecret = req.headers.get("x-self-heal-worker") ?? "";
+    const { data: secretRow, error: secretError } = await service
+      .from("platform_self_heal_secret").select("cron_secret").eq("id", true).maybeSingle();
+    if (secretError || !secretRow?.cron_secret || suppliedSecret.length < 32 || suppliedSecret !== secretRow.cron_secret) {
+      return json(401, { error: "Worker secret không hợp lệ." });
+    }
+    const { data: claimed, error: claimError } = await service.rpc("platform_self_heal_worker_claim", { p_run_id: runId });
+    if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });
+    if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy worker." });
+    return json(200, { claimed: true, run_id: runId });
+  }
 
   if (action === "cron") {
     const suppliedSecret = req.headers.get("x-self-heal-cron") ?? "";

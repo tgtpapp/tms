@@ -203,7 +203,7 @@ Deno.serve(async (req) => {
     const runId = typeof body?.run_id === "string" ? body.run_id : "";
     if (!isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối worker." });
     }

@@ -267,4 +267,5 @@ test('Đọc QR thiết bị và QR cấu hình đã lưu mà không tự bịa 
   assert.equal(params.username, 'viewer');
   assert.equal(params.stream_url, 'https://media.example.com/cam.m3u8');
   assert.throws(() => parseCameraQrPayload(''), /QR không có dữ liệu/);
+  assert.throws(() => parseCameraQrPayload('https://device.example/setup'), /QR chứa URL nhưng không có trường cấu hình/);
 });

@@ -1,6 +1,8 @@
 name: TMS Self-Heal Loop Gate Test
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:

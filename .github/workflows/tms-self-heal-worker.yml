@@ -231,10 +231,20 @@ jobs:
           for ((round=1; round<=rounds; round++)); do
             now="$(date +%s)"
             remaining=$((deadline - now))
-            if (( remaining < 90 )); then
-              echo "::warning::Đã chạm giới hạn thời gian; dừng an toàn."
+            # Budget the whole 11-model rotation plus process overhead inside the
+            # configured deadline; a fixed 660s timeout could overrun max_minutes.
+            if (( remaining < 390 )); then
+              echo "::warning::Thời gian còn lại không đủ cho một vòng xoay model tối thiểu; dừng an toàn."
               break
             fi
+            model_timeout=$(((remaining - 60) / 11))
+            if (( model_timeout > 60 )); then model_timeout=60; fi
+            if (( model_timeout < 30 )); then
+              echo "::warning::Ngân sách mỗi model thấp hơn 30 giây; dừng an toàn."
+              break
+            fi
+            rotation_timeout=$((model_timeout * 11 + 45))
+            echo "Vòng $round: ngân sách xoay model ${rotation_timeout}s, mỗi model tối đa ${model_timeout}s; còn ${remaining}s."
             echo "===== SELF-HEAL ROUND $round/$rounds =====" | tee -a "$RUNNER_TEMP/repair-history.log"
             {
               cat "$RUNNER_TEMP/self-heal-task.md"
@@ -245,7 +255,7 @@ jobs:
               echo "===== LOG THẤT BẠI GẦN NHẤT ====="
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
-            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            if ! timeout "${rotation_timeout}s" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout "$model_timeout"; then
               echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
               break
             fi

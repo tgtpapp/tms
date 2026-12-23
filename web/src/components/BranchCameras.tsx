@@ -674,6 +674,64 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
 }
 
 // ---------------------------------------------------------------------------
+type CameraQrPayload = { serial_no?: string; name?: string; channel_no?: string; username?: string; password?: string; source_ref?: string; stream_url?: string; protocol?: string; note?: string };
+type QrDetector = { detect: (source: ImageBitmap | HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> };
+type QrDetectorWindow = Window & { BarcodeDetector?: new (options?: { formats: string[] }) => QrDetector };
+
+function parseCameraQr(raw: string): CameraQrPayload {
+  const text = raw.trim();
+  if (!text) throw new Error('Mã QR không có dữ liệu.');
+  let data: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+  } catch {
+    try {
+      const url = new URL(text);
+      url.searchParams.forEach((value, key) => { data[key] = value; });
+      if (!Object.keys(data).length) data = { serial_no: text };
+    } catch {
+      const pairs = text.split(/[;\\n&]/).map((part) => part.split(/[:=]/, 2)).filter((pair) => pair.length === 2);
+      if (pairs.length) for (const [key, value] of pairs) data[key.trim()] = value.trim();
+      else data = { serial_no: text };
+    }
+  }
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = Object.entries(data).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
+      if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+    }
+    return '';
+  };
+  const result: CameraQrPayload = {
+    serial_no: pick('serial_no', 'serial', 'sn', 'deviceid', 'device_id', '序列号'),
+    name: pick('name', 'device_name', 'camera_name'),
+    channel_no: pick('channel_no', 'channel', 'channelid'),
+    username: pick('username', 'user', 'account'),
+    password: pick('password', 'passwd', 'pwd'),
+    source_ref: pick('source_ref', 'rtsp', 'rtsp_url'),
+    stream_url: pick('stream_url', 'hls', 'mjpeg', 'webrtc'),
+    protocol: pick('protocol'),
+    note: pick('note', 'remark'),
+  };
+  const genericUrl = pick('url');
+  if (genericUrl) {
+    if (/^rtsps?:\\/\\//i.test(genericUrl)) result.source_ref = result.source_ref || genericUrl;
+    else result.stream_url = result.stream_url || genericUrl;
+  }
+  if (result.source_ref && /^rtsps?:\\/\\//i.test(result.source_ref)) {
+    try {
+      const source = new URL(result.source_ref);
+      if (source.username && !result.username) result.username = decodeURIComponent(source.username);
+      if (source.password && !result.password) result.password = decodeURIComponent(source.password);
+      source.username = ''; source.password = '';
+      result.source_ref = source.toString();
+    } catch { /* form validation will show the malformed source URL */ }
+  }
+  if (!Object.values(result).some(Boolean)) throw new Error('Không nhận diện được thông tin camera trong mã QR.');
+  return result;
+}
+
 interface CfgProps {
   group: CamGroupPlace;
   cams: PlaceCamera[];
@@ -694,6 +752,12 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [confirmDelId, setConfirmDelId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const qrFileRef = useRef<HTMLInputElement>(null);
+  const qrVideoRef = useRef<HTMLVideoElement>(null);
+  const qrFrameRef = useRef<number>(0);
+  const [qrScanning, setQrScanning] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
+  const [qrMessage, setQrMessage] = useState('');
   const canViewRef = useRef(canView);
 
   // Dùng ref để cả RPC đang bay cũng thấy quyền mới nhất, không đưa URL cũ vào form sau khi mất office.view.
@@ -706,6 +770,76 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
   const [gwMode, setGwMode] = useState<CameraProxyMode>('hls');
   const [gwMsg, setGwMsg] = useState('');
 
+  function applyQrPayload(raw: string) {
+    const data = parseCameraQr(raw);
+    setForm((current) => ({
+      ...current,
+      ...(data.name ? { name: data.name } : {}),
+      ...(data.channel_no && /^[0-9]{1,4}$/.test(data.channel_no) ? { channel_no: data.channel_no } : {}),
+      ...(data.serial_no ? { serial_no: data.serial_no } : {}),
+      ...(data.username ? { username: data.username } : {}),
+      ...(data.password ? { password: data.password, clear_password: false } : {}),
+      ...(data.source_ref ? { source_ref: data.source_ref } : {}),
+      ...(data.stream_url ? { stream_url: data.stream_url, stream_url_hidden: false } : {}),
+      ...(data.protocol && ['hls', 'webrtc', 'mjpeg', 'rtsp_proxy'].includes(data.protocol) ? { protocol: data.protocol as CameraProtocol } : {}),
+      ...(data.note ? { note: data.note } : {}),
+    }));
+    setQrMessage('Đã đọc QR. Hãy kiểm tra thông tin, bổ sung URL luồng nếu thiếu rồi bấm Lưu camera.');
+    setFormErr('');
+  }
+
+  async function readQrFile(file?: File) {
+    if (!file) return;
+    setQrBusy(true); setQrMessage('');
+    try {
+      const Detector = (window as QrDetectorWindow).BarcodeDetector;
+      if (!Detector) throw new Error('Trình duyệt chưa hỗ trợ đọc QR từ ảnh. Hãy dùng Chrome hoặc Edge phiên bản mới.');
+      const bitmap = await createImageBitmap(file);
+      try {
+        const codes = await new Detector({ formats: ['qr_code'] }).detect(bitmap);
+        if (!codes[0]?.rawValue) throw new Error('Không tìm thấy mã QR trong ảnh đã chọn.');
+        applyQrPayload(codes[0].rawValue);
+      } finally { bitmap.close(); }
+    } catch (error) { setQrMessage(error instanceof Error ? error.message : String(error)); }
+    finally { setQrBusy(false); if (qrFileRef.current) qrFileRef.current.value = ''; }
+  }
+
+  useEffect(() => {
+    if (!qrScanning) return;
+    let active = true;
+    let stream: MediaStream | null = null;
+    const stop = () => {
+      active = false;
+      if (qrFrameRef.current) cancelAnimationFrame(qrFrameRef.current);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+    const start = async () => {
+      try {
+        const Detector = (window as QrDetectorWindow).BarcodeDetector;
+        if (!Detector) throw new Error('Trình duyệt chưa hỗ trợ quét QR trực tiếp. Hãy dùng chức năng tải ảnh QR.');
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Thiết bị không hỗ trợ mở camera từ trình duyệt.');
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (!active || !qrVideoRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+        qrVideoRef.current.srcObject = stream;
+        await qrVideoRef.current.play();
+        const detector = new Detector({ formats: ['qr_code'] });
+        const scan = async () => {
+          if (!active || !qrVideoRef.current) return;
+          try {
+            const codes = await detector.detect(qrVideoRef.current);
+            if (codes[0]?.rawValue) { applyQrPayload(codes[0].rawValue); setQrScanning(false); return; }
+          } catch { /* tiếp tục quét ở khung hình kế tiếp */ }
+          if (active) qrFrameRef.current = requestAnimationFrame(() => { void scan(); });
+        };
+        void scan();
+      } catch (error) {
+        setQrMessage(error instanceof Error ? error.message : 'Không mở được camera để quét QR.');
+        setQrScanning(false);
+      }
+    };
+    void start();
+    return stop;
+  }, [qrScanning]);
   function openNewForm() {
     const used = new Set(cams.map((c) => c.channel_no));
     let ch = 1;
@@ -897,6 +1031,16 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
       {formOpen && (
         <form ref={formRef} className="cam-form" onSubmit={(e) => void saveForm(e)}>
           <h4>{editingId ? 'Sửa cấu hình camera' : 'Thêm camera mới'}</h4>
+          <div className="cam-qr-import" data-testid="cam-qr-import">
+            <div className="cam-cfg-acts">
+              <button type="button" className="btn small" onClick={() => { setQrMessage(''); setQrScanning((value) => !value); }}>{qrScanning ? 'Dừng quét QR' : 'Quét QR bằng camera thiết bị'}</button>
+              <button type="button" className="btn small" disabled={qrBusy} onClick={() => qrFileRef.current?.click()}>{qrBusy ? 'Đang đọc ảnh…' : 'Tải ảnh QR từ máy'}</button>
+              <input ref={qrFileRef} type="file" accept="image/*" hidden onChange={(e) => void readQrFile(e.target.files?.[0])} />
+            </div>
+            {qrScanning && <video ref={qrVideoRef} className="cam-qr-preview" muted playsInline autoPlay aria-label="Camera đang quét mã QR" />}
+            {qrMessage && <p className="small muted" role="status">{qrMessage}</p>}
+            <p className="small muted">TMS đọc các trường Serial/SN và cấu hình phổ biến trong QR. QR chỉ chứa mã thiết bị thì hệ thống chỉ điền Serial; không tự tạo mật khẩu hoặc URL luồng.</p>
+          </div>
           {formErr && <div className="cam-error-box" role="alert">{formErr}</div>}
 
           <div className="cam-form-grid">

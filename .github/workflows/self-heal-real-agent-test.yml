@@ -96,8 +96,6 @@ jobs:
       - name: Let OpenCode diagnose and repair only the disposable source
         id: real_repair
         shell: bash
-        env:
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
         run: |
           set -euo pipefail
           test -n "$TMS_OPENCODE_TOKEN" || { echo "::error::BLOCKED_AUTH: OpenCode token unavailable."; exit 1; }
@@ -147,7 +145,6 @@ jobs:
             echo "===== ACTUAL FAILURE LOG ====="
             cat "$RUNNER_TEMP/initial-failure.log"
           } > "$RUNNER_TEMP/full-real-repair-task.md"
-          cp "$RUNNER_TEMP/full-real-repair-task.md" repair-task.md
           python "$GITHUB_WORKSPACE/.github/tests/test_opencode_free_model_rotation.py"
           set +e
           python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" --task-file "$RUNNER_TEMP/full-real-repair-task.md" --agent build --model-timeout 90 > "$RUNNER_TEMP/opencode-real-repair.log" 2>&1
@@ -162,6 +159,7 @@ jobs:
             fi
             exit "$agent_status"
           fi
+          rm -f opencode.json
           changed="$(git status --porcelain | awk '{print $2}' | sort)"
           expected="$(printf 'diagnosis.md\nfixture.py\n' | sort)"
           if [[ "$changed" != "$expected" ]]; then

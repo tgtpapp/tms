@@ -2,15 +2,11 @@
 // Đọc telemetry qua RPC platform_health_stats có kiểm tra quyền Super Admin ở database.
 // Triển khai: supabase functions deploy platform-health
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { PLATFORM_CORS, platformJson } from '../_shared/platform_http.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const CORS = PLATFORM_CORS;
 
 interface Health {
   backend: 'ok' | 'degraded' | 'down' | 'unknown';
@@ -23,12 +19,7 @@ interface Health {
   updated_at: string | null;
 }
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
+const json = (status: number, body: unknown): Response => platformJson(status, body, CORS);
 
 async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
   const { data, error } = await userClient.rpc('my_account_context').single();

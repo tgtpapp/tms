@@ -283,4 +283,5 @@ test('Quyền legacy branch.manage và office.manage vẫn cấp đúng thao tá
   assert.equal(hasPermissionAtScope(officeGrant, 'office.delete', 'branch-1', 'office-1'), true);
   assert.equal(hasPermissionAtScope(officeGrant, 'office.delete', 'branch-1', 'office-2'), false);
   assert.equal(hasPermissionAnywhere(officeGrant, 'office.edit'), true);
+  assert.equal(hasPermissionAnywhere(officeGrant, 'office.manage'), true);
 });

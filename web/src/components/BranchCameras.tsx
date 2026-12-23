@@ -717,6 +717,10 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
 
   function applyQrPayload(raw: string) {
     const data = parseCameraQrPayload(raw);
+    const qrProtocol = (data.protocol ?? '').toLowerCase();
+    const protocol = ['hls', 'webrtc', 'mjpeg', 'rtsp_proxy'].includes(qrProtocol)
+      ? qrProtocol as CameraProtocol
+      : (qrProtocol === 'rtsp' || qrProtocol === 'rtsps' || data.source_ref ? 'rtsp_proxy' : null);
     setForm((current) => ({
       ...current,
       ...(data.name ? { name: data.name } : {}),
@@ -724,9 +728,9 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
       ...(data.serial_no ? { serial_no: data.serial_no } : {}),
       ...(data.username ? { username: data.username } : {}),
       ...(data.password ? { password: data.password, clear_password: false } : {}),
-      ...(data.source_ref ? { source_ref: data.source_ref, ...(!data.protocol ? { protocol: 'rtsp_proxy' as const } : {}) } : {}),
+      ...(data.source_ref ? { source_ref: data.source_ref } : {}),
       ...(data.stream_url ? { stream_url: data.stream_url, stream_url_hidden: false } : {}),
-      ...(data.protocol && ['hls', 'webrtc', 'mjpeg', 'rtsp_proxy'].includes(data.protocol) ? { protocol: data.protocol as CameraProtocol } : {}),
+      ...(protocol ? { protocol } : {}),
       ...(data.note ? { note: data.note } : {}),
     }));
     setQrMessage('Đã đọc QR. Hãy kiểm tra thông tin, bổ sung URL luồng nếu thiếu rồi bấm Lưu camera.');

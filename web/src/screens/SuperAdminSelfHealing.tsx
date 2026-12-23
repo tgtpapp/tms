@@ -39,14 +39,14 @@ export function SuperAdminSelfHealing() {
     setBusy(true);setMessage('');
     try {
       const dates=datesText.split(',').map(x=>x.trim()).filter(Boolean);
-      if(dates.some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x))) throw new Error('Ngày riêng phải theo dạng YYYY-MM-DD, cách nhau bằng dấu phẩy.');
+      if(dates.some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x))) throw new Error('Ngày riêng phải nhập theo định dạng Năm-Tháng-Ngày (YYYY-MM-DD), các ngày cách nhau bằng dấu phẩy.');
       await rpc('platform_self_heal_settings_save',{
         p_enabled:settings.enabled,p_schedule_mode:settings.schedule_mode,
         p_start_time:settings.start_time,p_end_time:settings.end_time,
         p_weekdays:settings.weekdays,p_date_from:settings.date_from||null,
         p_date_to:settings.date_to||null,p_selected_dates:dates,
       });
-      setMessage('Đã lưu cấu hình. Bộ lập lịch chỉ được phép xử lý nhánh đủ điều kiện; main và Production bị loại trừ.');
+      setMessage('Đã lưu cấu hình. Bộ lập lịch chỉ được phép xử lý nhánh đủ điều kiện; nhánh main và môi trường vận hành thật luôn bị loại trừ.');
       await load();
     } catch(e) { setMessage(e instanceof Error?e.message:String(e)); }
     finally { setBusy(false); }
@@ -58,7 +58,7 @@ export function SuperAdminSelfHealing() {
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{run_id:id}});
       if(error) throw new Error(error.message);
       if(data?.error) throw new Error(String(data.error));
-      setMessage(data?.dispatched ? 'Đã giao worker xử lý '+data.dispatched+' nhánh có CI thất bại.' : (data?.message ?? 'Đã quét nhánh; không có nhánh đủ điều kiện.'));
+      setMessage(data?.dispatched ? 'Đã giao tác tử tự động xử lý '+data.dispatched+' nhánh có CI thất bại.' : (data?.message ?? 'Đã quét các nhánh; không có nhánh nào đủ điều kiện.'));
       await load();
     }
     catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
@@ -70,15 +70,15 @@ export function SuperAdminSelfHealing() {
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop'}});
       if(error) throw new Error(error.message);
       update({enabled:false,stop_requested:true});
-      setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' worker đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
+      setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' tác tử đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
       await load();
     }
     catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
   }
-  if(loading) return <section><h2>AI Self-Healing – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
+  if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
-      <div><h2 style={{margin:'0 0 4px'}}>AI Self-Healing – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi theo từng nhánh độc lập, chỉ chạy trong thời gian cho phép.</p></div>
+      <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
     </div>
     <div style={panel}>
@@ -89,8 +89,8 @@ export function SuperAdminSelfHealing() {
       <p className="small muted">Múi giờ cố định: Việt Nam (UTC+7). Lịch chỉ điều khiển thời điểm bắt đầu quét.</p>
       {settings.stop_requested?<p role="alert" className="small">Đang khóa khẩn cấp. Muốn tiếp tục, hãy chủ động bật lại và lưu cấu hình.</p>:null}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>
-        <label>Chế độ lịch<select style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.schedule_mode} onChange={e=>update({schedule_mode:e.target.value as Settings['schedule_mode']})}>
-          <option value="manual">Chỉnh tay / ngày riêng</option><option value="recurring">Lặp theo thứ trong tuần</option><option value="date_range">Khoảng ngày tùy chọn</option>
+        <label>Kiểu lịch<select style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.schedule_mode} onChange={e=>update({schedule_mode:e.target.value as Settings['schedule_mode']})}>
+          <option value="manual">Thủ công / ngày được chọn</option><option value="recurring">Lặp lại theo ngày trong tuần</option><option value="date_range">Khoảng thời gian tùy chọn</option>
         </select></label>
         <label>Bắt đầu<input style={{...field,width:'100%',display:'block',marginTop:5}} type="time" value={settings.start_time.slice(0,5)} onChange={e=>update({start_time:e.target.value})}/></label>
         <label>Kết thúc<input style={{...field,width:'100%',display:'block',marginTop:5}} type="time" value={settings.end_time.slice(0,5)} onChange={e=>update({end_time:e.target.value})}/></label>
@@ -112,17 +112,17 @@ export function SuperAdminSelfHealing() {
     <div style={panel}>
       <b>Ranh giới bảo mật dữ liệu nhà xe</b>
       <ul className="small">
-        <li><b>Super Admin chỉ hỗ trợ nền tảng:</b> quét mã nguồn, CI, cấu hình và lỗi kỹ thuật; không truy vấn hoặc đọc dữ liệu nghiệp vụ của bất kỳ nhà xe nào.</li>
-        <li>Không xem vé, giao dịch, hành khách, số điện thoại, chuyến, nhân sự, xe, lịch sử nghiệp vụ, tệp hoặc bản sao lưu của tenant.</li>
+        <li><b>Quản trị nền tảng chỉ hỗ trợ phần kỹ thuật:</b> quét mã nguồn, CI, cấu hình và lỗi kỹ thuật; không truy vấn hoặc đọc dữ liệu nghiệp vụ của bất kỳ nhà xe nào.</li>
+        <li>Không xem vé, giao dịch, hành khách, số điện thoại, chuyến, nhân sự, xe, lịch sử nghiệp vụ, tệp hoặc bản sao lưu của nhà xe.</li>
         <li>Không tự sửa, xóa, khôi phục, xuất hoặc đồng bộ dữ liệu nghiệp vụ tenant; không dùng service role để vượt RLS/RBAC.</li>
-        <li>AI Business Trace và AI Data Recovery (nếu được triển khai) chỉ hoạt động trong phiên/quyền của chính nhà xe. Chủ nhà xe hoặc người được ủy quyền kiểm soát việc xem và phê duyệt.</li>
+        <li>Truy vết nghiệp vụ bằng AI và khôi phục dữ liệu bằng AI (nếu được triển khai) chỉ hoạt động trong phiên và quyền của chính nhà xe. Chủ nhà xe hoặc người được ủy quyền kiểm soát việc xem và phê duyệt.</li>
         <li>Super Admin chỉ nhận trạng thái kỹ thuật và báo cáo đã ẩn danh/tối thiểu hóa; không nhận payload, nội dung bản ghi hoặc thông tin nhận dạng khách hàng.</li>
-        <li>Không tự merge hoặc triển khai Production; không thực hiện thay đổi dữ liệu Production.</li>
+        <li>Không tự động hợp nhất mã nguồn hoặc triển khai lên môi trường vận hành thật; không thay đổi dữ liệu trên môi trường vận hành thật.</li>
       </ul>
-      <p className="small muted">Phạm vi của bộ tự sửa hiện tại là GitHub branch/CI và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt tối đa 3 nhánh đủ điều kiện.</p>
+      <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
-    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
+    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
+      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status==='running'?'Đang chạy':r.status==='completed'?'Hoàn tất':r.status==='failed'?'Thất bại':r.status==='cancelled'?'Đã hủy':r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
   </section>;

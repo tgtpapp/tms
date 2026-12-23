@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Mã bản build: mã commit (CI có GITHUB_SHA) hoặc thời điểm build. Mỗi bản đăng khác mã → tệp và sw.js đổi, trình duyệt không dùng bản cũ. */
@@ -23,21 +23,6 @@ function cacheVersion(build: string): Plugin {
       const src = readFileSync(file, 'utf-8');
       if (!src.includes('__BUILD_ID__')) throw new Error('sw.js thiếu chỗ đóng dấu __BUILD_ID__');
       writeFileSync(file, src.replaceAll('__BUILD_ID__', build));
-    },
-  };
-}
-
-/** Cloudflare Pages chỉ phục vụ index.html ở đường dẫn gốc. Admin dùng admin.html làm source riêng,
- *  nên sau khi build phải xuất thêm index.html cùng nội dung để / mở đúng cổng Super Admin. */
-function adminRootIndex(): Plugin {
-  return {
-    name: 'tms-admin-root-index',
-    apply: 'build',
-    closeBundle() {
-      const dir = join(process.cwd(), 'dist-admin');
-      const source = join(dir, 'admin.html');
-      if (!existsSync(source)) throw new Error('Build Super Admin không tạo admin.html');
-      copyFileSync(source, join(dir, 'index.html'));
     },
   };
 }
@@ -127,6 +112,21 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, cam
     name: 'tms-security', apply: 'build',
     transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' }],
     generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: headers }); },
+  };
+}
+
+/** Cloudflare Pages phục vụ index.html tại root; Vite vẫn giữ tên admin.html cho entry /admin.html (E2E).
+ *  Vì vậy bản build Super Admin xuất thêm bản sao index.html cùng nội dung. */
+function adminRootIndex(): Plugin {
+  return {
+    name: 'tms-admin-root-index',
+    apply: 'build',
+    writeBundle(opts) {
+      const dir = opts.dir ?? 'dist-admin';
+      const admin = join(dir, 'admin.html');
+      if (!existsSync(admin)) throw new Error('Thiếu admin.html trong bản build Super Admin');
+      writeFileSync(join(dir, 'index.html'), readFileSync(admin));
+    },
   };
 }
 

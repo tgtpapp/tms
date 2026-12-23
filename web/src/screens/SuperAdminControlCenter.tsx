@@ -12,8 +12,9 @@ import { SuperAdminMigration } from './SuperAdminMigration';
 import { SuperAdminAiModels } from './SuperAdminAiModels';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
+import { SuperAdminSelfHealing } from './SuperAdminSelfHealing';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'code_agent';
+type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'code_agent' | 'self_healing';
 
 const TABS: Record<Tab, { label: string; hint: string }> = {
   overview: { label: 'Tổng quan nền tảng', hint: 'Số nhà xe, sức khỏe hệ thống, dịch vụ' },
@@ -24,6 +25,7 @@ const TABS: Record<Tab, { label: string; hint: string }> = {
   accounts: { label: 'Tài khoản Super Admin', hint: 'Quản lý quyền truy cập cấp nền tảng' },
   audit: { label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lý do thay đổi' },
   code_agent: { label: 'AI Code Agent', hint: 'Yêu cầu sửa code từ TMS Support và kiểm soát phê duyệt' },
+  self_healing: { label: 'AI Self-Healing', hint: 'Lịch bảo trì nhánh riêng, bật/tắt và dừng khẩn cấp' },
 };
 
 interface PlatformAgentAlert {
@@ -238,6 +240,7 @@ export function SuperAdminControlCenter() {
           {tab === 'accounts' && <SuperAdminAccounts />}
           {tab === 'audit' && <SuperAdminAudit />}
           {tab === 'code_agent' && <SuperAdminCodeAgent />}
+          {tab === 'self_healing' && <SuperAdminSelfHealing />}
         </main>
       </div>
     </div>

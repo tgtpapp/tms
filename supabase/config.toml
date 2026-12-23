@@ -87,3 +87,7 @@ verify_jwt = false
 # AI Code Agent: tự xác thực JWT và quyền Super Admin bên trong Edge Function.
 [functions.platform-code-agent]
 verify_jwt = false
+
+# AI Self-Healing dispatcher: tự xác thực JWT và quyền Super Admin bên trong Edge Function.
+[functions.platform-self-heal]
+verify_jwt = false

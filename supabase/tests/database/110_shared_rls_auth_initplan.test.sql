@@ -26,7 +26,7 @@ select is((select count(*)::int from actual), 7,
   'Có đủ 7 policy RLS mục tiêu, không bị thiếu hoặc đổi tên');
 
 select is((select count(*)::int from actual
-           where expression ~* 'select[[:space:]]+auth\\.uid\\(\\)'
+           where expression ~* 'select[[:space:]]+auth\.uid\(\)'
              and expression ilike '%current_tenant_id%'), 7,
   'Cả 7 policy đánh giá auth.uid() qua InitPlan và vẫn giữ điều kiện tenant');
 

@@ -6,7 +6,7 @@ insert into public.routes (id, tenant_id, code, name)
 values ('99999999-9999-9999-9999-999999999902', '99999999-9999-9999-9999-999999999901', 'RG-TEST', 'Tuyến kiểm thử role guard');
 insert into public.staff_members (id, tenant_id, full_name, position, joined_on, job_title)
 values
- ('99999999-9999-9999-9999-999999999903', '99999999-9999-9999-9999-999999999901', 'Nhân viên phụ xe', 'nhan_vien', current_date, 'Phụ xe'),
+ ('99999999-9999-9999-9999-999999999903', '99999999-9999-9999-9999-999999999901', 'Nhân viên phụ xe', 'nhan_vien', current_date, 'Phú xe'),
  ('99999999-9999-9999-9999-999999999904', '99999999-9999-9999-9999-999999999901', 'Nhân viên kế toán', 'nhan_vien', current_date, 'Kế toán'),
  ('99999999-9999-9999-9999-999999999905', '99999999-9999-9999-9999-999999999901', 'Lái xe thử nghiệm', 'lai_xe', current_date, null);
 insert into public.trips (id, tenant_id, route_id, direction, service_date, depart_at, arrive_at, status)

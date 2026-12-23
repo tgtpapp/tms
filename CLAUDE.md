@@ -317,3 +317,62 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 10. **Không tự ý mở rộng quyền:** việc gom sửa và nghiệm thu không cho phép merge, deploy Production, chạy migration Production, bật provider trả phí, dùng API key thật hoặc thay đổi dữ liệu/secrets thật khi chưa được chủ đầu tư cho phép.
 
 **Nguyên tắc chốt:** rà tổng thể một lần → lập danh sách blocker → sửa trọn các cụm nguyên nhân đã được duyệt → xác minh một vòng đầy đủ theo rủi ro → báo kết quả có bằng chứng. Không để chủ đầu tư làm người phát hiện lỗi thay cho quy trình rà soát của AI agent.
+
+## 19. PHÂN RÃ MODULE VÀ QUẢN LÝ PR RIÊNG THEO MODULE (BẮT BUỘC)
+
+**Mục tiêu:** mọi thay đổi, lỗi, kiểm thử và nghiệm thu phải được gắn đúng module sở hữu. Không trộn nhiều module vào một PR chỉ để tiện sửa hoặc làm CI xanh.
+
+### 19.1. Danh mục 9 module nghiệp vụ cấp cao
+
+1. **M01 – Nhân sự:** nhân viên, lái xe, phụ xe, chấm công và hồ sơ nhân sự.
+2. **M02 – Phương tiện:** xe, hồ sơ phương tiện, km và quản lý đội xe.
+3. **M03 – Điều hành vận tải:** lịch/chuyến, tuyến, phân công xe/lái xe và an toàn vận hành.
+4. **M04 – Kinh doanh:** vé, hàng hóa, hợp đồng, giá vé và giao dịch kinh doanh.
+5. **M05 – Quản lý vận hành:** sửa chữa, bảo dưỡng, nhiên liệu, định mức và báo cáo vận hành.
+6. **M06 – Văn bản và hồ sơ:** văn bản, tài liệu, lưu trữ, quét và quản lý hồ sơ.
+7. **M07 – Quản trị hệ thống:** người dùng, vai trò, phân quyền, cấu hình và chi nhánh.
+8. **M08 – Giới thiệu nhà xe:** thông tin doanh nghiệp, banner, nội dung giới thiệu và infographic.
+9. **M09 – AI Center:** AI Command Center, AI Workforce, tác vụ AI, quyền AI, tri thức và giám sát hoạt động AI.
+
+### 19.2. Mã định danh kỹ thuật
+
+Các mã kỹ thuật dùng để phân loại đường dẫn/code và phạm vi kiểm thử. Có 10 mã kỹ thuật vì tích hợp ngoài được tách riêng, nhưng vẫn giữ 9 module nghiệp vụ cấp cao:
+
+- M01 `module/hr`
+- M02 `module/vehicles`
+- M03 `module/operations`
+- M04 `module/business`
+- M05 `module/maintenance`
+- M06 `module/documents`
+- M07 `module/admin`
+- M08 `module/company-profile`
+- M09 `module/ai-center`
+- M10 `module/integrations` – tích hợp VeXeRe và các hệ thống bên ngoài.
+
+M10 là nhóm kỹ thuật/tích hợp độc lập, **không làm thay đổi cách đếm 9 module nghiệp vụ**.
+
+### 19.3. Một module – một PR theo dõi chính
+
+- Mỗi module phải có PR theo dõi chính (tracking PR) riêng. Khi xử lý module nào, phải xác định và cập nhật đúng PR/branch của module đó; không đưa thay đổi module khác vào PR hiện tại.
+- Trước khi sửa, kiểm tra danh mục PR/branch hiện có và xác định module sở hữu theo chức năng, code path và nguyên nhân gốc. Không tự tạo PR trùng nếu module đã có PR theo dõi.
+- Không chuyển commit hoặc sửa trực tiếp PR của module khác chỉ vì chúng cùng nằm trong một workflow, cùng dùng database hoặc cùng xuất hiện trong một báo cáo CI.
+- Nếu một thay đổi thực sự tác động nhiều module, tách thành các thay đổi/PR theo module khi có thể. Chỉ dùng một PR tích hợp chung khi nguyên nhân gốc nằm ở hợp đồng dùng chung (database, API contract, CI infrastructure hoặc integration layer); PR đó phải được phân loại rõ là **Shared Database/Integration/CI**, nêu các module bị ảnh hưởng và có bằng chứng riêng cho từng module.
+- PR dùng để theo dõi module không tự động cho phép merge, deploy Production, chạy migration Production hoặc bật tính năng Production. Các hành động đó vẫn tuân theo quyền và xác nhận an toàn hiện hành.
+
+### 19.4. CI, kiểm thử và nghiệm thu đúng module
+
+- Mỗi kết quả phải gắn với module/app thực sự được kiểm tra: PASS, FAIL, NOT RUN hoặc TEST INVALID. Không dùng job của module khác làm điều kiện đánh trượt module đang nghiệm thu.
+- Chỉ chạy test thuộc module đang sửa và các dependency/shared contract thực sự bị ảnh hưởng. Không chạy lại kiểm tra đã PASS trên cùng commit/đầu vào nếu không có thay đổi hoặc lý do kỹ thuật.
+- Một workflow tổng hợp có thể chứa job của nhiều module, nhưng phải phân loại kết quả theo module. Job xuất hiện trong cùng workflow không đồng nghĩa cùng phạm vi nghiệm thu.
+- Không bỏ, skip, nới assertion hoặc sửa test của module khác để làm xanh PR hiện tại. Nếu phát hiện lỗi ngoài module, ghi nhận và chuyển đúng tracking PR; chỉ xử lý ngay khi đó là dependency trực tiếp chặn an toàn/chức năng đang sửa.
+- Khi một cổng trong chuỗi phụ thuộc FAIL, dừng tại cổng đó, sửa nguyên nhân gốc và chạy lại đến PASS rồi mới tiếp tục; không làm dở dang nhiều module phụ thuộc cùng lúc.
+
+### 19.5. Ví dụ phân loại bắt buộc
+
+- Lỗi lịch/chuyến VeXeRe thuộc **M10 – Integrations** (và chỉ đánh giá tác động M03 nếu có bằng chứng); không tự động trở thành lỗi M09 AI Center.
+- PR #489 về TMS AI Self-Healing thuộc phạm vi **M09 – AI Center** và ứng dụng Super Admin ở phần giao diện/điều khiển do Super Admin sở hữu. Không đưa kiểm thử hồi quy VeXeRe/M10 vào tiêu chí nghiệm thu chức năng của PR #489 chỉ vì CI dùng chung workflow.
+- Nếu cần thay đổi workflow CI dùng chung để phân luồng job, phân loại đó là **Shared CI**, phải giới hạn thay đổi và đánh giá tác động từng module; không mô tả nó như một sửa lỗi nghiệp vụ của M09 hoặc M10.
+- Super Admin và TMS tenant vẫn là hai ứng dụng độc lập theo mục 7A. Việc một PR thuộc M09 không cho phép gộp trạng thái build, E2E, runtime hoặc nghiệm thu của hai ứng dụng.
+
+**Quy tắc ưu tiên:** danh mục 9 module nghiệp vụ và 10 mã kỹ thuật là chuẩn phân loại. Quyết định tracking PR riêng theo module được ưu tiên khi đang làm trong PR/module đã được chỉ định; không diễn giải quy tắc sửa trực tiếp `main` ở mục 1/10 thành quyền đưa thay đổi vào sai PR hoặc trộn module.
+

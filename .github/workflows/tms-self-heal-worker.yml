@@ -50,7 +50,6 @@ jobs:
       - name: Verify emergency stop before worker activity
         env:
           RUN_ID: ${{ inputs.run_id }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -181,7 +180,6 @@ jobs:
       - name: Recheck emergency stop before AI repair
         env:
           RUN_ID: ${{ inputs.run_id }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -307,7 +305,6 @@ jobs:
       - name: Recheck emergency stop before publishing repair PR
         env:
           RUN_ID: ${{ inputs.run_id }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail

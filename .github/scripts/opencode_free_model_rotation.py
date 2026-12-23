@@ -273,7 +273,7 @@ def run_rotation(task_file: Path, agent: str = "build",
             elapsed = time.monotonic() - started
             attempts.append({"priority": index, "model": model, "result": "Timeout", "elapsed": elapsed})
             print(f"[OpenCode rotation] {model} timeout; đã dừng tiến trình.", flush=True)
-        except NonRetryableProviderError:
+        except (NonRetryableProviderError, QuotaExhaustedError):
             raise
         except (FileNotFoundError, PermissionError) as error:
             elapsed = time.monotonic() - started

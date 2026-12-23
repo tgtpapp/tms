@@ -135,7 +135,7 @@ export default defineConfig(({ mode }) => {
   const isAdmin = mode === 'admin';
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || (isAdmin ? 'TMS AI – Super Admin' : 'TMS')), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {
       outDir: isAdmin ? 'dist-admin' : 'dist',
       sourcemap: true,

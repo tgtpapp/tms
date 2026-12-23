@@ -219,17 +219,21 @@ function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean;
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState<PlaceForm>(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState('');
 
   if (editing) {
     return (
       <Modal wide title={`Sửa ${place.name}`} onClose={() => setEditing(false)}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
+        const validation = validatePlaceForm(f);
+        if (validation) { setFormError(validation); return; }
         setBusy(true);
-        if (await props.onSave(f)) setEditing(false);
-        setBusy(false);
+        try { if (await props.onSave(f)) setEditing(false); }
+        finally { setBusy(false); }
       }}>
-        <PlaceFields f={f} setF={setF} />
+        {formError && <p className="error-text small" role="alert">{formError}</p>}
+        <PlaceFields f={f} setF={(next) => { setF(next); setFormError(''); }} />
         <div className="actions">
           <button className="btn small primary" disabled={busy}>Lưu</button>
           <button type="button" className="btn small link" onClick={() => setEditing(false)}>Hủy</button>
@@ -261,16 +265,16 @@ function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean;
           <>
             <button className="btn small secondary" onClick={() => {
               setF({ code: place.code, name: place.name, address: place.address ?? '', phone: place.phone ?? '' });
+              setFormError('');
               setEditing(true);
             }}>Sửa</button>
             <button className="btn small" disabled={busy} onClick={async () => {
               setBusy(true);
-              await props.onToggle();
-              setBusy(false);
+              try { await props.onToggle(); } finally { setBusy(false); }
             }}>{place.is_active ? 'Ngừng hoạt động' : 'Mở lại'}</button>
-            {canDelete && <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />}
           </>
         )}
+        {canDelete && <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />}
       </div>
     </div>
   );

@@ -12,17 +12,22 @@ async function loginTenant(page: Page, phone: string, code: string, password: st
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
-  // Chờ trạng thái đăng nhập thực tế; không để lỗi Auth bị ngụy trang thành lỗi thiếu thanh tab.
+  // Xác nhận Auth độc lập với điều hướng responsive: mtab-bar bị ẩn có chủ đích trên desktop.
   await page.waitForFunction(() => {
-    const nav = document.querySelector('.mtab-bar');
-    const body = document.body.innerText;
-    return (!!nav && getComputedStyle(nav).display !== 'none') || /Sai mã nhà xe, số điện thoại hoặc mật khẩu/.test(body);
+    const shell = document.querySelector('.shell');
+    const authError = document.body.innerText.includes('Sai mã nhà xe, số điện thoại hoặc mật khẩu');
+    return !!shell || authError;
   }, null, { timeout: 30_000 });
   const authError = page.getByText('Sai mã nhà xe, số điện thoại hoặc mật khẩu', { exact: true });
   if (await authError.isVisible().catch(() => false)) {
-    throw new Error('Đăng nhập E2E bị GoTrue từ chối; kiểm tra fixture auth.users (aud, role, bcrypt, email_confirmed_at).');
+    throw new Error('Đăng nhập E2E bị GoTrue từ chối; kiểm tra fixture auth.users (instance_id, aud, role, bcrypt, email_confirmed_at).');
   }
-  await expect(page.locator('.mtab-bar')).toBeVisible();
+  await expect(page.locator('.shell'), 'Đăng nhập thành công phải mở shell TMS').toBeVisible();
+  if (await page.evaluate(() => window.innerWidth < 720)) {
+    await expect(page.locator('.mtab-bar'), 'Thiết bị mobile phải có thanh tab đáy').toBeVisible();
+  } else {
+    await expect(page.locator('.side-nav'), 'Desktop phải dùng sidebar, không chờ thanh tab mobile').toBeVisible();
+  }
 }
 
 async function openBranches(page: Page) {

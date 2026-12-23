@@ -197,4 +197,19 @@
 - **Known-good baseline / rollback:** revert file test về bản cũ (đang lỗi no plan).
 - **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
 - **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
+
+---
+
+## EM-013 — Module quyết định phục hồi CI mồ côi: có logic nhưng không caller, không test
+
+- **ID / Ngày:** EM-013 / 2026-12-23.
+- **Nhiệm vụ / phạm vi:** #515 tự động phục hồi CI — `.github/scripts/ci_recovery.py`, `ci-auto-repair.yml`, `tms-ai-auto-repair.yml`.
+- **Triệu chứng và bằng chứng:** người dùng vẫn phải bấm Rerun CI tay. `ci_recovery.py` đã có hàm phân loại/retry/fingerprint nhưng không workflow nào gọi và không file test nào import (rà soát bằng tìm kiếm toàn repo). Trigger sống chỉ bắt `conclusion == failure` trên `main` (hoặc PR 385/489/`opencode/task-*`), nên `action_required`, cancelled, timeout và lỗi hạ tầng không được phân loại.
+- **Nguyên nhân gốc:** **Đã xác nhận từ code:** (1) logic quyết định tách rời điểm kích hoạt; (2) phân loại chỉ đọc tên job/step nên bằng chứng trong annotation/log (runner mất liên lạc, thiếu secret, 403) không tới được bộ phân loại; (3) các hint quá rộng (`oidc`, `forbidden` trần) dễ biến lỗi code thành "blocked", còn `startup_failure` rơi xuống nhánh code-failure.
+- **Giải pháp đã thử:** sửa engine giữ nguyên chữ ký cũ: đọc thêm annotation/log excerpt, thu hẹp permission hint, tách `startup_failure` → config-blocked, bổ sung heartbeat PASS/FAIL/BLOCKED, concurrency group ổn định theo PR, chống loop do bot comment, idempotency theo (SHA+fingerprint), phạm vi app Super Admin/TMS riêng; thêm test trong `.github/tests/` (CI có sẵn bước unittest discover). Tài liệu nối workflow ở `docs/CI-AUTO-RECOVERY.md` vì agent bị cấm sửa `.github/workflows/**`.
+- **Kết quả:** chưa chạy được test trong môi trường agent (không có shell theo ràng buộc nhiệm vụ) và chưa có bằng chứng sống trên GitHub; cần CI của Draft PR chạy `test_ci_recovery.py` và workflow nối được áp dụng rồi xử lý một failure mô phỏng. Không coi là nghiệm thu.
+- **Known-good baseline / rollback:** revert `ci_recovery.py` về bản cũ vẫn giữ nguyên hai workflow trigger hiện hành (không caller nào phụ thuộc).
+- **Bài học tái sử dụng:** một script "đã viết xong" không có nghĩa hệ thống tự động tồn tại — phải truy vết caller thật và test thật; bộ phân loại lỗi CI phải được nuôi bằng annotation/log, không chỉ tên job.
+- **Phòng ngừa cho lần sau:** khi thêm script tự động, đồng thời thêm (a) caller trong workflow, (b) test đăng ký trong discover sẵn có, (c) bằng chứng một lần kích hoạt thật.
+- **Liên kết bằng chứng:** nhiệm vụ #515; workflow `ci-auto-repair.yml`, `tms-ai-auto-repair.yml` tại thời điểm rà soát.
 - **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.

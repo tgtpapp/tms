@@ -190,7 +190,7 @@ export function SuperAdminMigration() {
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
+              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + platformTypeLabel(a.asset_type) + ')').join(', ')}
             </div>
           )}
         </div>

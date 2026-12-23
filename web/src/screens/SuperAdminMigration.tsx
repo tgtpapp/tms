@@ -89,7 +89,6 @@ export function SuperAdminMigration() {
         config: {},
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
-      setJob(newJob);
       if (form1.scope === 'tenants') {
         await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
       }
@@ -115,7 +114,7 @@ export function SuperAdminMigration() {
     }
   }, [form1, loadJob, tenantRef, toast]);
 
-  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped' | 'pending', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
+  const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'running' | 'pending', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
     if (!job) return false;
     setBusy(true);
     try {
@@ -390,7 +389,7 @@ export function SuperAdminMigration() {
                 <div className="item-head">
                   <div>
                     <b>Bước {s.step_number} - {s.step_name}</b>
-                    <span className={`migration-step-badge ${s.status}`}>{({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string>)[s.status] ?? s.status}</span>
+                    <span className={`migration-step-badge ${s.status}`}>{({ok:'Đạt',failed:'Thất bại',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string>)[s.status] ?? s.status}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
                     {s.status === 'ok' && (

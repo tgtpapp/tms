@@ -4,6 +4,8 @@ import { applyFilter, byPair, driverKeyOf, GridView, HlBar, RouteFilterBar, useB
 import { Modal } from '../components/Modal';
 import { revealEdit } from '../lib/editFocus';
 import { ScheduleImport } from '../components/ScheduleImport';
+import { TmsBrowserPanel } from '../components/TmsBrowserPanel';
+import { config } from '../config';
 import { DispatchPapers } from '../components/DispatchPapers';
 import { MiniCal } from '../components/MiniCal';
 import { lunarShort } from '../lib/lunar';
@@ -496,6 +498,7 @@ const tripTimeLabel = (trip: Trip) => hhmm(trip.depart_at);
 function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
   const { routes, trips, crew, vehicles, staff, canEdit, canDispatch, canImport, reload, refreshTrips, day, setDay, tenantId, canArchive, me } = props;
   const [imp, setImp] = useState(false);
+  const [tbOpen, setTbOpen] = useState(false);
   const [papers, setPapers] = useState(false);
   const [calOpen, setCalOpen] = useState(false);   // Lịch tháng mở / đóng từ cụm ngày
   const [menu, setMenu] = useState(false);          // menu Thao tác ▾
@@ -690,6 +693,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
       </div>
       {calOpen && <div id="dh-cal" className="cal-box"><MiniCal day={day} onPick={(d) => { setDay(d); setCalOpen(false); }} /></div>}
       {imp && <ScheduleImport day={day} onClose={() => setImp(false)} onDone={reload} />}
+      {tbOpen && <TmsBrowserPanel tenantId={tenantId} onClose={() => setTbOpen(false)} />}
       {papers && <DispatchPapers day={day} tenantId={tenantId} me={me} canSave={canArchive} onClose={() => setPapers(false)} />}
 
       {/* Tầng 2: nút chính và menu Thao tác ▾ (một hàng, không rớt dòng) */}
@@ -705,6 +709,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
             {menu && (
               <div className="dh-pop" role="menu">
                 {canImport && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setImp(true); }}>⇪ Nhập lịch Vexere / Excel</button>}
+                {canImport && config.tmsBrowserEnabled && <button type="button" role="menuitem" className="dh-pop-item" title="Kết nối ứng dụng TMS Browser trên máy văn phòng để đọc lịch VeXeRe (chỉ đọc)" onClick={() => { setMenu(false); setTbOpen(true); }}>🖥 TMS Browser (VeXeRe)</button>}
                 {canEdit && <button type="button" role="menuitem" className="dh-pop-item" title="Tạo chuyến theo các giờ trong lịch chạy (đến hết năm; từ 01/12 tạo cả năm sau). Không tạo trùng." onClick={() => { setMenu(false); void generate(); }}>Tạo chuyến theo lịch</button>}
                 {canEdit && <button type="button" role="menuitem" className="dh-pop-item" onClick={() => { setMenu(false); setPapers(true); }}>Phân công &amp; nghiệm thu</button>}
               </div>

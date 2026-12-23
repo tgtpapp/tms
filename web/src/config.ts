@@ -1,6 +1,8 @@
 // Nơi DUY NHẤT đọc cấu hình môi trường của giao diện.
 // Mọi phần khác của app lấy cấu hình qua `config`, không đọc import.meta.env trực tiếp.
 
+import { normalizeAgentUrl } from './lib/tmsBrowserAgent.ts';
+
 export type AppEnv = 'production' | 'staging' | 'local';
 
 export interface AppConfig {
@@ -27,6 +29,10 @@ export interface AppConfig {
   aiLive: boolean;
   /** Lớp hoàn thiện giao diện Premium Enterprise (chỉ CSS, bật mặc định; đặt VITE_UI_PREMIUM=0 để tắt ngay nếu cần) */
   uiPremium: boolean;
+  /** Bật màn TMS Browser (ứng dụng Windows đọc lịch VeXeRe). Đặt VITE_TMS_BROWSER=0 để tắt. */
+  tmsBrowserEnabled: boolean;
+  /** Địa chỉ TMS Browser Local Agent. Luôn là http://127.0.0.1:<cổng>; giá trị khác bị thay bằng mặc định. */
+  tmsBrowserAgentUrl: string;
   /** URL máy chủ STUN cho WebRTC khi xem ngoài LAN (không bắt buộc; ví dụ stun:stun.example.com:3478) */
   cameraStunUrl: string;
 }
@@ -57,6 +63,8 @@ const RAW = {
   VITE_AI_CHAT: ENV.VITE_AI_CHAT,
   VITE_AI_LIVE: ENV.VITE_AI_LIVE,
   VITE_UI_PREMIUM: ENV.VITE_UI_PREMIUM,
+  VITE_TMS_BROWSER: ENV.VITE_TMS_BROWSER,
+  VITE_TMS_BROWSER_AGENT_URL: ENV.VITE_TMS_BROWSER_AGENT_URL,
   VITE_CAMERA_STUN_URL: ENV.VITE_CAMERA_STUN_URL,
 };
 
@@ -82,6 +90,8 @@ export function loadConfig(): ConfigResult {
     aiChat: read('VITE_AI_CHAT', null) !== '0',
     aiLive: read('VITE_AI_LIVE', null) !== '0',
     uiPremium: read('VITE_UI_PREMIUM', null) !== '0',
+    tmsBrowserEnabled: read('VITE_TMS_BROWSER', null) !== '0',
+    tmsBrowserAgentUrl: normalizeAgentUrl(read('VITE_TMS_BROWSER_AGENT_URL', null)),
     cameraStunUrl: read('VITE_CAMERA_STUN_URL', null),
     appEnv,
     // 'same-origin': máy chủ dự phòng trên máy tính (giao diện + hệ thống cùng 1 địa chỉ, địa chỉ đổi theo tên miền / đường hầm)

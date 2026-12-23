@@ -1,0 +1,75 @@
+{
+  "name": "tms-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TMS Browser / Local Agent: điều khiển trình duyệt Chromium đã đăng nhập VeXeRe để đọc lịch điều hành (chỉ đọc).",
+  "main": "dist/desktop/main.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-renderer.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
+    "start": "electron .",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.50.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.0"
+  },
+  "build": {
+    "appId": "vn.thinhphat.tmsbrowser",
+    "productName": "TMS Browser",
+    "copyright": "Thịnh Phát",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "build/icon.png",
+      "!dist/tests/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "vi"
+    ],
+    "extraResources": [
+      {
+        "from": "build/browsers",
+        "to": "browsers",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TMS Browser",
+      "uninstallDisplayName": "TMS Browser"
+    },
+    "publish": null
+  }
+}

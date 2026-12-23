@@ -1,0 +1,116 @@
+# Build bộ cài Windows cho TMS Browser. Chỉ tạo artifact để kiểm thử nội bộ.
+# KHÔNG publish release, KHÔNG dùng secret Production, KHÔNG deploy.
+name: TMS Browser – Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/tms-browser-restore'
+      - 'arena/0b77fd62-tms'
+    paths:
+      - 'tms-browser/**'
+      - 'web/**'
+      - '.github/workflows/tms-browser-windows.yml'
+  pull_request:
+    paths:
+      - 'tms-browser/**'
+      - 'web/**'
+      - '.github/workflows/tms-browser-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tms-browser
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/tms-browser/build/browsers
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tms-browser/package-lock.json
+      - name: Cài dependency (Electron tải binary từ GitHub)
+        run: npm ci
+      - name: Kiểm tra kiểu
+        run: npm run typecheck
+      - name: Tải Chromium đi kèm (Playwright)
+        run: npx playwright-core install chromium
+      - name: Test DOM với Chromium đi kèm
+        shell: bash
+        run: |
+          set -o pipefail
+          find build/browsers -name chrome.exe || echo "KHÔNG THẤY chrome.exe"
+          export TMS_CHROMIUM_PATH="$(find build/browsers -name chrome.exe | head -1)"
+          echo "TMS_CHROMIUM_PATH=$TMS_CHROMIUM_PATH"
+          set +e
+          npm test > ../test-output.txt 2>&1
+          code=$?
+          echo "::notice::npm test exit=$code"
+          grep -E "^not ok|^# (pass|fail)|rror|Expected|ENOENT|EPERM" ../test-output.txt | head -40 | sed 's/^/::error::/'
+          tail -40 ../test-output.txt | sed 's/^/::warning::/'
+          exit $code
+      - name: Lưu log test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TMS-Browser-test-log
+          path: test-output.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Loại bỏ browser phụ không dùng khi chạy ứng dụng
+        run: node scripts/prune-browsers.mjs
+      - name: Đóng gói bộ cài NSIS
+        run: npm run icons && npm run build && npx electron-builder --win nsis --x64 --publish never
+      - name: Tính SHA-256 bộ cài và ghi rõ trạng thái chưa ký số
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter '*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Không tìm thấy bộ cài .exe để tính SHA-256.' }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Out-File -FilePath release/SHA256SUMS.txt -Encoding ascii
+          @(
+            '### TMS Browser installer integrity',
+            "- File: $($installer.Name)",
+            ('- SHA-256: ' + [char]96 + $hash + [char]96),
+            '- Chữ ký số: chưa ký; chỉ dùng thử nghiệm nội bộ, Windows SmartScreen có thể cảnh báo.'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TMS-Browser-Setup
+          path: |
+            tms-browser/release/*.exe
+            tms-browser/release/SHA256SUMS.txt
+          retention-days: 14
+
+  web-integration-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cài dependency TMS Web
+        run: npm ci
+      - name: Kiểm tra TypeScript TMS Web
+        run: npm run typecheck
+      - name: Test unit TMS Web và TMS Browser client
+        run: npm run test:unit
+      - name: Build TMS Web và xác minh CSP Local Agent với cổng tùy chỉnh
+        run: |
+          VITE_TMS_BROWSER_AGENT_URL=http://127.0.0.1:47822 npx vite build
+          grep -q "http://127.0.0.1:47822" dist/_headers

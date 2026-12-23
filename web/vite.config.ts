@@ -66,6 +66,24 @@ function manifest(name: string): Plugin {
  *  không cho trang khác nhúng app (chống lừa bấm), không đoán kiểu tệp. Địa chỉ máy chủ lấy từ VITE_SUPABASE_URL (không viết cứng). */
 // Worker tạo ảnh nền AI cho infographic (gọi thẳng từ trình duyệt nên phải cho phép kết nối)
 const AI_WORKER = 'https://ai-banner.tgtp-app.workers.dev';
+// TMS Browser Local Agent: chỉ cho phép loopback IPv4 và cổng cấu hình rõ ràng.
+// Cổng trong CSP phải khớp VITE_TMS_BROWSER_AGENT_URL và cổng đã lưu trên TMS Browser.
+const DEFAULT_TMS_AGENT_ORIGIN = 'http://127.0.0.1:47821';
+function tmsAgentOrigin(raw: string): string {
+  try {
+    const u = new URL(raw || DEFAULT_TMS_AGENT_ORIGIN);
+    const port = Number(u.port);
+    if (
+      u.protocol !== 'http:' || u.hostname !== '127.0.0.1' ||
+      u.username || u.password || (u.pathname !== '/' && u.pathname !== '') ||
+      u.search || u.hash || !Number.isInteger(port) || port < 1024 || port > 65535
+    ) return DEFAULT_TMS_AGENT_ORIGIN;
+    return u.origin;
+  } catch {
+    return DEFAULT_TMS_AGENT_ORIGIN;
+  }
+}
+
 
 /** Origin máy chủ trung chuyển camera (MediaMTX / Go2RTC) khai tùy chọn qua VITE_CAMERA_GATEWAY_ORIGINS
  *  (cách nhau bởi khoảng trắng hoặc dấu phẩy). Chỉ nhận origin http/https hợp lệ; không mở script-src. */
@@ -81,7 +99,7 @@ function cameraGatewayOrigins(raw: string): string {
   return out.size ? [...out].join(' ') : '';
 }
 
-function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, camOriginsRaw = ''): Plugin {
+function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, camOriginsRaw = '', tmsBrowserAgentUrl = ''): Plugin {
   let sb = '', geo = '', tiles = '';
   const cam = cameraGatewayOrigins(camOriginsRaw);
   try { const u = new URL(supabaseUrl); sb = `${u.origin} ${u.origin.replace(/^http/, 'ws')}`; } catch { /* thiếu cấu hình: chỉ 'self' */ }
@@ -95,9 +113,10 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, cam
   // generativelanguage.googleapis.com (+ wss): WebSocket phiên Gemini Live của Trợ lý AI Đa phương thức
   // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
+  const TMS_AGENT_ORIGIN = tmsAgentOrigin(tmsBrowserAgentUrl);
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles} ${cam}`.trimEnd(),
-    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${cam}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
+    "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${cam} ${TMS_AGENT_ORIGIN}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
     `media-src 'self' blob: ${sb} ${cam}`.trimEnd(), "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join('; ');
   const headers = `/*
@@ -135,7 +154,7 @@ export default defineConfig(({ mode }) => {
   const isAdmin = mode === 'admin';
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? '', env.VITE_TMS_BROWSER_AGENT_URL ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {
       outDir: isAdmin ? 'dist-admin' : 'dist',
       sourcemap: true,

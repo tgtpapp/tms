@@ -30,6 +30,7 @@
 
 | Phạm vi | PR | Trạng thái ghi nhận | Ghi chú |
 |---|---:|---|---|
+| TMS Browser / Local Agent đọc lịch VeXeRe (giai đoạn 1, chỉ đọc) | #418 Draft | Đang kiểm thử | Khôi phục mã nguồn từ #418 lên main mới nhất (2026-12-23); CI Windows + unit test Local Agent/web cần chạy lại trên commit khôi phục. Chưa nghiệm thu Windows/VeXeRe thật, chưa merge/deploy. Tiện ích Chrome và luồng `doc_lich_tab` giữ nguyên. |
 | Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Draft cũ | PR chưa merge; phần Production deploy guard không phải điều kiện triển khai ứng dụng và không được dùng để chặn quy trình trực tiếp `main` tại `CLAUDE.md` mục 10. Chỉ xem xét các phần OpenHands/OpenRouter còn giá trị riêng biệt. |
 | Hiệu suất điều hành và modal xếp xe | #403 | Đang mở | Nhánh cũ; chỉ lấy thay đổi còn thiếu sau khi so với main. |
 | Tách cổng đăng nhập Super Admin | #414 | Đã merge; nghiệm thu follow-up | PR đã merge vào main; tiếp tục xác minh CI, đăng nhập độc lập, RPC Super Admin, RLS và triển khai Production theo bằng chứng mới nhất. |

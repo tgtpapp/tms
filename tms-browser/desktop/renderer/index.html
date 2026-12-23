@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TMS Browser</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>TMS Browser</h1>
+      <p class="sub">Đọc lịch Điều hành xe VeXeRe cho TMS · chỉ đọc, không ghi vào TMS</p>
+    </div>
+    <span id="agentPill" class="pill">Đang khởi động</span>
+  </header>
+
+
+  <section class="welcome" aria-label="Hướng dẫn bắt đầu">
+    <div class="welcome-copy">
+      <div class="eyebrow">TRỢ LÝ THAO TÁC</div>
+      <h2>Bắt đầu với TMS Browser</h2>
+      <p>Làm theo 3 bước dưới đây để mở VeXeRe và đọc lịch. TMS Browser hiện chỉ đọc dữ liệu, chưa ghi hoặc đồng bộ vào TMS.</p>
+      <div class="welcome-actions">
+        <a class="button-link primary-link" href="#cardConfig">Thiết lập nhà xe</a>
+        <a class="button-link" href="#guideDetails">Xem hướng dẫn chi tiết</a>
+      </div>
+    </div>
+    <div class="guide-steps">
+      <article class="guide-step" id="guideStep1">
+        <span class="step-number">01</span>
+        <div><strong>Cấu hình nhà xe</strong><small>Dán mã UUID nhà xe từ TMS, sau đó lưu cấu hình.</small><span class="step-status" id="step1Status">Chưa thực hiện</span><a class="step-action" href="#tenantId">Đi tới cấu hình →</a></div>
+      </article>
+      <article class="guide-step" id="guideStep2">
+        <span class="step-number">02</span>
+        <div><strong>Mở và đăng nhập VeXeRe</strong><small>Mở cửa sổ VeXeRe riêng, đăng nhập tài khoản nhà xe.</small><span class="step-status" id="step2Status">Chờ Agent</span><button type="button" class="step-action" id="guideOpen" disabled>Mở VeXeRe →</button></div>
+      </article>
+      <article class="guide-step" id="guideStep3">
+        <span class="step-number">03</span>
+        <div><strong>Chọn ngày và đọc lịch</strong><small>Chỉ sử dụng kết quả khi ngày được xác minh chính xác.</small><span class="step-status" id="step3Status">Chưa đọc lịch</span><button type="button" class="step-action" id="guideRead" disabled>Đọc lịch đã chọn →</button></div>
+      </article>
+    </div>
+  </section>
+  <nav class="quick-nav" aria-label="Đi tới chức năng">
+    <a href="#cardStatus">Tổng quan</a><a href="#cardConfig">Cấu hình</a><a href="#cardVexere">VeXeRe & lịch</a><a href="#cardLogs">Nhật ký hỗ trợ</a>
+  </nav>
+
+  <main class="grid">
+
+      <details class="guide-details" id="guideDetails">
+        <summary>Hướng dẫn từng bước và cách xử lý khi gặp lỗi</summary>
+        <ol>
+          <li><b>Cấu hình:</b> lấy mã UUID nhà xe trong TMS, dán vào ô Mã nhà xe rồi bấm “Lưu và khởi động lại Agent”. Chờ trạng thái Local Agent chuyển sang “Đang chạy”.</li>
+          <li><b>Đăng nhập:</b> bấm “Mở VeXeRe”, đăng nhập trực tiếp trong cửa sổ Chromium. Không nhập mật khẩu vào TMS Browser và không gửi mật khẩu cho kỹ thuật.</li>
+          <li><b>Đọc lịch:</b> chọn ngày cần kiểm tra rồi bấm “Đọc lịch”. Đối chiếu dòng xác minh ngày và số chuyến trước khi sử dụng kết quả.</li>
+          <li><b>Kết nối TMS Web:</b> mở TMS bằng Chrome/Edge, vào Điều hành → Thao tác → TMS Browser (VeXeRe), kiểm tra kết nối và chấp thuận yêu cầu trên máy này.</li>
+          <li><b>Nếu lỗi:</b> xem thông báo màu đỏ ở mục Trạng thái, bấm “Kiểm tra kết nối”, sau đó xuất nhật ký chẩn đoán để gửi kỹ thuật. Không tự đồng bộ hoặc sửa dữ liệu lịch.</li>
+        </ol>
+        <p class="guide-warning">Lưu ý: phiên bản hiện tại là giai đoạn kiểm thử chỉ đọc. Nút Đồng bộ chưa được mở và không có thao tác ghi lịch TMS.</p>
+      </details>
+
+    <section class="card" id="cardStatus">
+      <h2>Trạng thái</h2>
+      <dl>
+        <dt>Local Agent</dt><dd id="stAgent">—</dd>
+        <dt>Trình duyệt</dt><dd>Chromium đi kèm TMS Browser</dd>
+        <dt>Phiên TMS</dt><dd id="stSession">—</dd>
+        <dt>Ngày VeXeRe đang đọc</dt><dd id="stDate">Chưa đọc</dd>
+        <dt>Lần đọc gần nhất</dt><dd id="stReadAt">—</dd>
+        <dt>Phiên bản</dt><dd id="stVersion">—</dd>
+      </dl>
+      <div id="errorBox" class="alert" hidden></div>
+    </section>
+
+    <section class="card" id="cardConfig">
+      <h2>Cấu hình nhà xe</h2>
+      <p class="hint">Dán mã nhà xe (UUID) từ TMS. Địa chỉ TMS được phép: <code id="origin">—</code></p>
+      <label>Mã nhà xe <input id="tenantId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"></label>
+      <label>Cổng nội bộ <input id="port" type="number" min="1024" max="65535" value="47821"><small class="hint">Phải khớp với VITE_TMS_BROWSER_AGENT_URL khi cấu hình bản TMS Web; mặc định là 47821.</small></label>
+      <button id="btnSaveConfig" class="primary">Lưu và khởi động lại Agent</button>
+    </section>
+
+    <section class="card wide" id="cardVexere">
+      <h2>VeXeRe – Điều hành xe</h2>
+      <p class="hint">Địa chỉ chính thức: <strong>https://nhaxe.vexere.com/bus-management-ver2</strong>. Đăng nhập trực tiếp trong Chromium riêng của nhà xe; TMS Browser không yêu cầu, không đọc và không lưu mật khẩu.</p><div class="account-state" aria-live="polite"><span class="state-dot" id="loginDot"></span><strong id="loginState">Chưa kiểm tra trạng thái đăng nhập</strong><small id="loginHelp">Bấm “Kiểm tra VeXeRe” để xác nhận phiên. Nếu hết phiên, mở VeXeRe và đăng nhập lại.</small></div>
+      <div class="row">
+        <label>Ngày cần đọc <input id="date" type="date"></label>
+        <button id="btnOpen">Mở VeXeRe</button>
+        <button id="btnDiagnose">Kiểm tra VeXeRe</button>
+        <button id="btnRead" class="primary">Đọc lịch</button>
+        <button id="btnRefresh">Làm mới</button>
+        <button id="btnSync" disabled title="Giai đoạn 1 chỉ đọc. Đồng bộ ghi vào TMS sẽ mở sau khi đã kiểm chứng.">Đồng bộ (chưa mở)</button>
+      </div>
+      <p id="busy" class="busy" hidden>Đang thao tác với VeXeRe, vui lòng đợi…</p>
+      <p id="readResult" class="result"></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Mã chuyến</th><th>Tuyến</th><th>Giờ</th><th>Biển số</th><th>Lái xe</th><th>Trạng thái</th></tr></thead>
+          <tbody id="tripRows"><tr><td colspan="6" class="muted">Chưa có dữ liệu.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="cardSettings">
+      <h2>Cài đặt</h2>
+      <label class="check"><input id="autostart" type="checkbox"> Khởi động cùng Windows (chạy nền)</label>
+      <div class="row">
+        <button id="btnRestart">Khởi động lại Local Agent</button>
+        <button id="btnRevoke" class="danger">Thu hồi phiên TMS</button>
+      </div>
+      <p class="hint">Thu hồi phiên sẽ buộc TMS phải xin chấp thuận lại.</p>
+    </section>
+
+    <section class="card wide" id="cardLogs">
+      <h2>Nhật ký hoạt động</h2>
+      <div class="row">
+        <button id="btnExport">Xuất nhật ký chẩn đoán</button>
+        <button id="btnLogFolder">Mở thư mục nhật ký</button>
+      </div>
+      <pre id="logs" class="logs"></pre>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

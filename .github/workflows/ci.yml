@@ -716,7 +716,7 @@ jobs:
                   continue
               if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
                   raise SystemExit('Biến %s trên Cloudflare phải là plain_text; không đưa secret vào VITE_*.' % k)
-              out.write('%s<<__EOF__\\n%s\\n__EOF__\\n' % (k, v['value']))
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
               names.append(k)
           print('Cấu hình Super Admin: web/.env.admin mặc định; Cloudflare tmsadmin overrides: ' + (', '.join(sorted(names)) or 'không có'))
           PY

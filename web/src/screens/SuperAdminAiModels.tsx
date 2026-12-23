@@ -88,7 +88,7 @@ export function SuperAdminAiModels() {
               <td>{row.updated_at ? new Date(row.updated_at).toLocaleString() : '—'}</td>
               <td><button className="btn" type="button" onClick={() => setForm({ provider: row.provider, model_id: row.model_id, capability: row.capability, free_tier: row.free_tier, enabled: row.enabled, fallback_priority: row.fallback_priority, free_source_url: row.free_source_url })}>Sửa</button></td>
             </tr>)}
-            {!loading && rows.length === 0 && <tr><td colSpan={8}>Chưa có model nào được đăng ký.</td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={8}>Chưa có mô hình nào được đăng ký.</td></tr>}
           </tbody>
         </table>
         {loading && <p role="status">Đang tải danh mục mô hình…</p>}

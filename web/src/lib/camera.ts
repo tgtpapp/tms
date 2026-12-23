@@ -414,8 +414,9 @@ export function parseCameraQrPayload(raw: string): CameraQrPayload {
       result.source_ref = source.toString();
     } catch { /* validateCameraForm sẽ báo URL nguồn sai định dạng */ }
   }
-  if (!Object.values(result).some(Boolean)) throw new Error('Không nhận diện được thông tin camera trong mã QR.');
-  return result;
+  const cleaned = Object.fromEntries(Object.entries(result).filter(([, value]) => value !== '')) as CameraQrPayload;
+  if (!Object.keys(cleaned).length) throw new Error('Không nhận diện được thông tin camera trong mã QR.');
+  return cleaned;
 }
 
 export function stunIceServers(stunUrl: string): RTCIceServer[] {

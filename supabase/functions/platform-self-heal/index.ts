@@ -149,7 +149,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       await service.from("platform_self_heal_runs").update({
         status: "failure",
         details: { error: `GitHub dispatch HTTP ${response.status}`, detail, dispatched },
-      }).eq("id", runId);
+      }).eq("id", runId).in("status", ["dispatching", "running"]);
       return json(502, { error: "GitHub không nhận được lệnh bảo trì.", detail, dispatched });
     }
     dispatched.push({ branch: candidate.name, ci_run_id: candidate.ciRunId });

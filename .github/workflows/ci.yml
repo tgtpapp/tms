@@ -539,34 +539,44 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Lấy cấu hình giao diện công khai từ Cloudflare Production
         run: |
-          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+          curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
-            -o /tmp/cloudflare-pages.json
+            -o /tmp/cloudflare-pages.json || { echo "::error::Không gọi được Cloudflare API để đọc cấu hình $CF_PAGES_PROJECT"; exit 1; }
           python3 - <<'PY'
           import json, os, re, secrets
-          d = json.load(open('/tmp/cloudflare-pages.json'))
+          def die(msg):
+              print('::error::' + msg)
+              raise SystemExit(msg)
+          try:
+              d = json.load(open('/tmp/cloudflare-pages.json'))
+          except Exception as e:
+              die('Không đọc được phản hồi Cloudflare Pages: %s' % e)
           if not d.get('success'):
-              raise SystemExit('Không đọc được cấu hình Cloudflare Pages: ' + str(d.get('errors', [])))
+              die('Không đọc được cấu hình Cloudflare Pages "%s": %s' % (os.environ.get('CF_PAGES_PROJECT', '?'), [e.get('message') for e in d.get('errors', [])]))
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
-          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
-          missing = [key for key in required if not (envs.get(key) or {}).get('value')]
-          if missing:
-              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
-          if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
-              raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
+          # Giống job Production (dòng "Lấy cấu hình project Cloudflare"): cấu hình chính nằm ở
+          # web/.env.production; biến VITE_* đặt trên Cloudflare (nếu có) được ưu tiên khi dựng Preview.
+          # Không bắt buộc biến phải có trên Cloudflare — project prebuild bằng wrangler nên có thể không đặt.
+          names = []
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               for key, item in envs.items():
                   if not (key.startswith('VITE_') or key == 'NODE_VERSION'):
                       continue
                   if (item or {}).get('type') != 'plain_text' or item.get('value') is None:
-                      raise SystemExit('Biến %s không phải plain_text; dừng để không làm lộ secret.' % key)
+                      die('Biến %s không phải plain_text; dừng để không làm lộ secret.' % key)
                   if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', key):
-                      raise SystemExit('Tên biến môi trường không hợp lệ; dừng Preview.')
+                      die('Tên biến môi trường không hợp lệ; dừng Preview.')
                   value = str(item['value'])
                   delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
                   while delimiter in value:
                       delimiter = '__GITHUB_ENV_' + secrets.token_hex(16) + '__'
                   out.write(f'{key}<<{delimiter}\n{value}\n{delimiter}\n')
+                  names.append(key)
+          if 'VITE_SUPABASE_URL' in names and envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
+              die('VITE_SUPABASE_URL trên Cloudflare đang là same-origin; Preview phải trỏ tới URL Supabase thật.')
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              die('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
           PY
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web
@@ -621,18 +631,24 @@ jobs:
       - name: Xác nhận cổng Super Admin mở được tại domain Preview root
         run: |
           url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
-          for attempt in $(seq 1 12); do
+          title=""
+          # Vòng lặp chấp nhận cả "chưa trả HTML" lẫn "trả HTML chưa đúng title": sau lần deploy đầu
+          # của một nhánh, Pages có thể cần thời gian mới phục vụ đúng bản dựng (trước đó trả trang
+          # placeholder). Yêu cầu cuối không đổi: bắt buộc đúng title Super Admin mới pass.
+          for attempt in $(seq 1 24); do
             if curl -fsS "$url" -o /tmp/admin-preview.html; then
               if grep -q '<title>TMS AI – Super Admin Control Center</title>' /tmp/admin-preview.html; then
                 echo "Super Admin Preview root OK: $url"
                 exit 0
               fi
-              echo "::error::Preview trả HTML nhưng không phải trang Super Admin root: $url"
-              exit 1
+              title=$(grep -o '<title>[^<]*</title>' /tmp/admin-preview.html | head -1 || true)
+              echo "Lần $attempt: trang chưa đúng (nhận được: ${title:-không thấy title}) — chờ Pages ổn định..."
+            else
+              echo "Lần $attempt: chưa truy cập được $url — chờ..."
             fi
             sleep 5
           done
-          echo "::error::Không truy cập được Super Admin Preview root sau 60 giây: $url"
+          echo "::error::Preview không trả đúng trang Super Admin root sau 120 giây: $url (title nhận được: ${title:-không thấy title})"
           exit 1
 
   admin-deploy:

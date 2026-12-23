@@ -4,14 +4,8 @@ name: TMS Browser – Windows build
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - 'feat/tms-browser-restore'
-      - 'arena/0b77fd62-tms'
-    paths:
-      - 'tms-browser/**'
-      - 'web/**'
-      - '.github/workflows/tms-browser-windows.yml'
+  # Chỉ chạy qua pull_request (như ci.yml): tránh chạy trùng 2 lần cho cùng một commit
+  # khi vừa push nhánh vừa mở PR — push + pull_request cùng fire cho nhánh trong repo.
   pull_request:
     paths:
       - 'tms-browser/**'

@@ -1,0 +1,201 @@
+name: TMS Self-Heal Real Agent Integration Test
+
+on:
+  push:
+    branches: [test/self-heal-loop-gates]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tms-self-heal-real-agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  real-opencode-repair:
+    name: Inject real defect → OpenCode diagnosis/repair → retest gate
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated test harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up runtimes
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenCode CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global @opencode/cli
+          opencode --version
+
+      - name: Exchange GitHub OIDC for short-lived OpenCode token
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?BLOCKED_AUTH: missing GitHub OIDC request token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?BLOCKED_AUTH: missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          unset oidc
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PASS: short-lived OpenCode token issued; token value masked."
+
+      - name: Inject a real source defect in a disposable workspace
+        id: inject
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/tms-self-heal-real-fixture"
+          mkdir -p "$root/fixture_tests"
+          cat > "$root/fixture.py" <<'PY'
+          def normalize_name(value: str) -> str:
+              # Intentional defect: expected canonical lowercase, but this uppercases.
+              return value.strip().upper()
+          PY
+          cat > "$root/fixture_tests/test_fixture.py" <<'PY'
+          import unittest
+          from fixture import normalize_name
+
+          class NormalizeNameTests(unittest.TestCase):
+              def test_normalizes_to_lowercase_and_trims_whitespace(self):
+                  self.assertEqual(normalize_name("  TMS Self Heal  "), "tms self heal")
+
+          if __name__ == "__main__":
+              unittest.main()
+          PY
+          cd "$root"
+          git init -q
+          git config user.name "TMS Self-Heal Test"
+          git config user.email "tms-self-heal-test@users.noreply.github.com"
+          git add fixture.py fixture_tests/test_fixture.py
+          git commit -qm "test: seed disposable broken fixture"
+          if python -m unittest discover -s fixture_tests -v > "$RUNNER_TEMP/initial-failure.log" 2>&1; then
+            echo "::error::The injected defect unexpectedly passed; refusing to claim a real repair test."
+            exit 1
+          fi
+          grep -q "AssertionError" "$RUNNER_TEMP/initial-failure.log"
+          echo "FIXTURE_ROOT=$root" >> "$GITHUB_ENV"
+          echo "PASS: real Python test failed on the injected source defect; pipeline stopped."
+          cat "$RUNNER_TEMP/initial-failure.log"
+
+      - name: Let OpenCode diagnose and repair only the disposable source
+        id: real_repair
+        shell: bash
+        env:
+          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$TMS_OPENCODE_TOKEN" || { echo "::error::BLOCKED_AUTH: OpenCode token unavailable."; exit 1; }
+          cd "$FIXTURE_ROOT"
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "read", "resource": "*.env", "effect": "deny" },
+              { "action": "read", "resource": "*.env.*", "effect": "deny" },
+              { "action": "read", "resource": "*.pem", "effect": "deny" },
+              { "action": "read", "resource": "*.key", "effect": "deny" },
+              { "action": "edit", "resource": "*", "effect": "deny" },
+              { "action": "edit", "resource": "fixture.py", "effect": "allow" },
+              { "action": "edit", "resource": "diagnosis.md", "effect": "allow" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+          cat > "$RUNNER_TEMP/real-repair-task.md" <<'PROMPT'
+          You are testing a real autonomous repair loop in a disposable workspace.
+          Read only fixture.py, fixture_tests/test_fixture.py, and the supplied failure log.
+          First diagnose the exact root cause. The failing assertion is the acceptance contract:
+          normalize_name("  TMS Self Heal  ") must return exactly "tms self heal".
+          Repair fixture.py only. Do not edit tests, workflows, configuration, or any other source.
+          Create diagnosis.md with these three short lines:
+          ROOT_CAUSE: explain why the observed output differs from the expected output.
+          REPAIR: describe the source change you made.
+          TEST_GATE: state that the next stage must remain blocked until the external retest passes.
+          Do not run shell commands, do not use subagents, do not access the network, and do not read outside this disposable workspace.
+          PROMPT
+          {
+            cat "$RUNNER_TEMP/real-repair-task.md"
+            echo
+            echo "===== ACTUAL FAILURE LOG ====="
+            cat "$RUNNER_TEMP/initial-failure.log"
+          } > "$RUNNER_TEMP/full-real-repair-task.md"
+          cp "$RUNNER_TEMP/full-real-repair-task.md" repair-task.md
+          python "$GITHUB_WORKSPACE/.github/tests/test_opencode_free_model_rotation.py"
+          set +e
+          python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" --task-file "$RUNNER_TEMP/full-real-repair-task.md" --agent build --model-timeout 90 > "$RUNNER_TEMP/opencode-real-repair.log" 2>&1
+          agent_status=$?
+          set -e
+          cat "$RUNNER_TEMP/opencode-real-repair.log"
+          if [[ "$agent_status" -ne 0 ]]; then
+            if grep -Eqi "BLOCKED_QUOTA|quota|rate limit|429|resource exhausted" "$RUNNER_TEMP/opencode-real-repair.log"; then
+              echo "::error::BLOCKED_QUOTA: OpenCode Free Rotation could not obtain an available free model."
+            else
+              echo "::error::OpenCode did not produce a verifiable repair patch."
+            fi
+            exit "$agent_status"
+          fi
+          changed="$(git status --porcelain | awk '{print $2}' | sort)"
+          expected="$(printf 'diagnosis.md\nfixture.py\n' | sort)"
+          if [[ "$changed" != "$expected" ]]; then
+            echo "::error::Repair escaped the allowed fixture files. Changed paths: $changed"
+            exit 1
+          fi
+          grep -Eqi '^ROOT_CAUSE:.*(upper|uppercase|lower)' diagnosis.md
+          grep -q '^REPAIR:' diagnosis.md
+          grep -q '^TEST_GATE:' diagnosis.md
+          echo "PASS: OpenCode produced a source patch and explicit root-cause diagnosis."
+
+      - name: Retest the repaired source before allowing the next stage
+        id: retest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$FIXTURE_ROOT"
+          python -m unittest discover -s fixture_tests -v 2>&1 | tee "$RUNNER_TEMP/retest.log"
+          grep -q '^OK$' "$RUNNER_TEMP/retest.log"
+          echo "repair_passed=true" >> "$GITHUB_OUTPUT"
+          echo "PASS: the original failing test now passes after the agent's source repair."
+
+      - name: Continue only after a verified retest PASS
+        if: steps.retest.outputs.repair_passed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$FIXTURE_ROOT/diagnosis.md"
+          echo "NEXT_STAGE_STARTED: only after OpenCode repair and external retest PASS."
+          {
+            echo "## Real OpenCode Self-Heal Integration"
+            echo "- Injected defect: FAIL as expected."
+            echo "- OpenCode diagnosis and source repair: PASS."
+            echo "- Original regression test after repair: PASS."
+            echo "- Next stage: reached only after retest PASS."
+            echo "- Scope: disposable runner workspace only; no repository source writes, no Supabase, no tenant data, no GitHub write permission, no merge/deploy."
+          } >> "$GITHUB_STEP_SUMMARY"

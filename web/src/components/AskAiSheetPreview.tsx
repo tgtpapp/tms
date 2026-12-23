@@ -32,7 +32,7 @@ export function AskAiSheetPreview() {
     window.setTimeout(() => {
       resolve(
         'Bản xem trước giao diện — nhận được: **' + text + '**\n\n' +
-        'Markdown mẫu: mã nhúng dạng pill như `tenant_id`, `arena/...`; danh sách:\n' +
+        'Markdown mẫu: mã nhúng dạng pill như `tenant_id`, `branch/...`; danh sách:\n' +
         '- Giữ nguyên layout và logic trang cha\n' +
         '- Không sửa CSS toàn cục\n\n' +
         '> AI có thể mắc sai sót — luôn kiểm tra trước khi dùng.\n\n' +

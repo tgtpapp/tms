@@ -44,9 +44,14 @@ select is((select count(*)::int from public.platform_migration_get_assets(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Đọc danh sách tài sản migration không lỗi');
 select is((select count(*)::int from public.platform_migration_get_tenants(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
-select lives_ok($$ select public.platform_migration_update_step(
-  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
-  'Cập nhật trạng thái bước migration');
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
+  '{"source_ref":"server-cu","dest_ref":"server-moi"}'::jsonb,null) $,
+  'Xác nhận phạm vi migration trước khi tiếp tục');
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
+  jsonb_build_object('checks',jsonb_build_array('1','2','3','4','5','6','7','8','9','10','11','12','13','14')),null) $,
+  'Cập nhật trạng thái bước migration sau khi đủ 14 hạng mục kiểm tra');
 select is((select status from public.platform_migration_get_steps(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1)) where step_number=2),'ok',
   'Trạng thái bước được lưu đúng');

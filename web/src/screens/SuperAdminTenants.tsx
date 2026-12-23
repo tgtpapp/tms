@@ -112,7 +112,7 @@ export function SuperAdminTenants() {
     e.preventDefault();
     if (!planTarget) return;
     if (!planForm.reason.trim()) return toast('error', 'Nhập lý do thay đổi gói dịch vụ');
-    if (planForm.plan === 'trial' && (!Number.isInteger(Number(planForm.trialDays)) || Number(planForm.trialDays) < 1 || Number(planForm.trialDays) > 365)) return toast('error', 'Thời hạn Trial phải từ 1 đến 365 ngày');
+    if (planForm.plan === 'trial' && (!Number.isInteger(Number(planForm.trialDays)) || Number(planForm.trialDays) < 1 || Number(planForm.trialDays) > 365)) return toast('error', 'Thời hạn dùng thử phải từ 1 đến 365 ngày');
     setBusy(true);
     try {
       await setTenantSubscription({ tenantId: planTarget.id, plan: planForm.plan, trialDays: Number(planForm.trialDays), expiresAt: planForm.expiresAt ? new Date(planForm.expiresAt).toISOString() : null, reason: planForm.reason.trim() });
@@ -125,7 +125,7 @@ export function SuperAdminTenants() {
   async function saveGemini(e: FormEvent) {
     e.preventDefault();
     if (!aiTarget) return;
-    if (!aiForm.apiKey.trim()) return toast('error', 'Nhập API Key Gemini mới');
+    if (!aiForm.apiKey.trim()) return toast('error', 'Nhập khóa API Gemini mới');
     setBusy(true);
     try {
       const result = await configureTenantGemini({ tenantId: aiTarget.id, apiKey: aiForm.apiKey.trim(), model: aiForm.model.trim() });
@@ -266,7 +266,7 @@ export function SuperAdminTenants() {
                 {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
                 {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
                 <div className="muted small" style={{ marginTop: 5 }}>
-                  Gói: <b>{t.subscription_plan === 'trial' ? 'Trial' : t.subscription_plan === 'premium' ? 'Premium' : 'Basic'}</b>
+                  Gói: <b>{t.subscription_plan === 'trial' ? 'Dùng thử' : t.subscription_plan === 'premium' ? 'Cao cấp' : 'Cơ bản'}</b>
                   {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
                   {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
                   {' · '}Gemini: <b>{t.gemini_connected ? 'Đã lưu API key · chưa xác minh' : 'Chưa cấu hình'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
@@ -296,7 +296,7 @@ export function SuperAdminTenants() {
                     title={`Kiểm tra trạng thái API Key Vault của ${provider.name} cho nhà xe này`}
                     disabled={isChecking(t, provider.id)}
                   >
-                    {isChecking(t, provider.id) ? 'Đang kiểm tra…' : `API Key · ${provider.name}`}
+                    {isChecking(t, provider.id) ? 'Đang kiểm tra…' : `Khóa API · ${provider.name}`}
                   </button>
                 ))}
               </div>
@@ -307,10 +307,10 @@ export function SuperAdminTenants() {
               if (!status && !error) return null;
               return (
                 <div key={provider.id} className="muted small" style={{ paddingLeft: 20, marginTop: 4 }}>
-                  {provider.name}: {error ? <span className="error-text">Lỗi kiểm tra API Key: {error}</span> : (
+                  {provider.name}: {error ? <span className="error-text">Lỗi kiểm tra khóa API: {error}</span> : (
                     <>
                       <b>{status?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
-                      Scope: {status?.scope}{' · '}
+                      Phạm vi: {status?.scope}{' · '}
                       Cập nhật: {status?.updated_at ? new Date(String(status.updated_at)).toLocaleString('vi-VN') : '—'}
                     </>
                   )}
@@ -346,7 +346,7 @@ export function SuperAdminTenants() {
                 <option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option>
               </select>
             </label>
-            {form.plan === 'trial' && <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={form.trialDays} onChange={setField('trialDays')} required /></label>}
+            {form.plan === 'trial' && <label>Thời hạn dùng thử (ngày)<input type="number" min="1" max="365" value={form.trialDays} onChange={setField('trialDays')} required /></label>}
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo nhà xe'}</button>
           <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
@@ -378,7 +378,7 @@ export function SuperAdminTenants() {
         <Modal title={'Gói dịch vụ · ' + planTarget.name} onClose={() => setPlanTarget(null)}>
           <form className="form" onSubmit={savePlan}>
             <label>Gói dịch vụ<select value={planForm.plan} onChange={(e) => setPlanForm(v => ({ ...v, plan: e.target.value as typeof v.plan }))}><option value="trial">Trial</option><option value="basic">Basic</option><option value="premium">Premium</option></select></label>
-            {planForm.plan === 'trial' ? <label>Thời hạn Trial (ngày)<input type="number" min="1" max="365" value={planForm.trialDays} onChange={(e) => setPlanForm(v => ({ ...v, trialDays: e.target.value }))} required /></label> : <label>Ngày hết hạn (để trống nếu không hết hạn)<input type="datetime-local" value={planForm.expiresAt} onChange={(e) => setPlanForm(v => ({ ...v, expiresAt: e.target.value }))} /></label>}
+            {planForm.plan === 'trial' ? <label>Thời hạn dùng thử (ngày)<input type="number" min="1" max="365" value={planForm.trialDays} onChange={(e) => setPlanForm(v => ({ ...v, trialDays: e.target.value }))} required /></label> : <label>Ngày hết hạn (để trống nếu không hết hạn)<input type="datetime-local" value={planForm.expiresAt} onChange={(e) => setPlanForm(v => ({ ...v, expiresAt: e.target.value }))} /></label>}
             <label>Lý do thay đổi (bắt buộc)<textarea rows={3} value={planForm.reason} onChange={(e) => setPlanForm(v => ({ ...v, reason: e.target.value }))} required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu gói dịch vụ'}</button>
           </form>
@@ -387,9 +387,9 @@ export function SuperAdminTenants() {
       {aiTarget && (
         <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
           <form className="form" onSubmit={saveGemini}>
-            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu API Key cho model ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập API Key mới để thay thế.` : 'Nhà xe chưa cấu hình API Key Gemini.'} API Key được lưu trực tiếp vào Supabase Vault; không đọc lại hoặc hiển thị khóa đã lưu.</p>
-            <label>Gemini API Key<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
-            <label>Model Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
+            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu API Key cho model ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập API Key mới để thay thế.` : 'Nhà xe chưa cấu hình API Key Gemini.'} Khóa API được lưu trực tiếp vào kho bí mật Supabase; không đọc lại hoặc hiển thị khóa đã lưu.</p>
+            <label>Khóa API Gemini<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
+            <label>Mô hình Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>
           </form>
         </Modal>

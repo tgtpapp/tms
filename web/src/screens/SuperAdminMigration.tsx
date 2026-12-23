@@ -75,8 +75,7 @@ export function SuperAdminMigration() {
 
   const createJob = useCallback(async (e: FormEvent) => {
     e.preventDefault();
-    const tenantRefs = tenantRef.split(/[,;\s]+/).map((value) => value.trim()).filter(Boolean);
-    if (form1.scope === 'tenants' && tenantRefs.length === 0) {
+    if (form1.scope === 'tenants' && !tenantRef.trim()) {
       toast('error', 'Chọn ít nhất một nhà xe trước khi tạo tác vụ di dời');
       return;
     }
@@ -91,9 +90,7 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       if (form1.scope === 'tenants') {
-        for (const tenant of tenantRefs) {
-          await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenant });
-        }
+        await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
       }
       await invokeMigration({ action: 'update_step', job_id: res.job_id, step_number: 1, status: 'ok', detail: { source_ref: form1.source_ref.trim(), dest_ref: form1.dest_ref.trim() } });
       setJob({ ...newJob, status: 'running' });
@@ -106,7 +103,7 @@ export function SuperAdminMigration() {
           scope: form1.scope,
           source_ref: form1.source_ref.trim() || null,
           dest_ref: form1.dest_ref.trim() || null,
-          tenant_refs: form1.scope === 'tenants' ? tenantRefs : [],
+          tenant_ref: form1.scope === 'tenants' ? tenantRef.trim() : null,
         },
       });
       setCurrentStep(2);
@@ -194,9 +191,9 @@ export function SuperAdminMigration() {
             </div>
             {form1.scope === 'tenants' && (
               <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginBottom: 4 }}>Mã hoặc ID nhà xe cần di dời (mỗi dòng một nhà xe)</label>
-                <textarea value={tenantRef} onChange={(e) => setTenantRef(e.target.value)} placeholder="Ví dụ: tuong-gia-thinh-phat" rows={3} style={{ width: '100%' }} />
-                <p className="muted small">Có thể nhập nhiều mã/ID, phân cách bằng dấu phẩy hoặc xuống dòng. Chỉ lưu phạm vi tenant; không hiển thị dữ liệu nghiệp vụ.</p>
+                <label style={{ display: 'block', marginBottom: 4 }}>Mã hoặc ID nhà xe cần di dời</label>
+                <input value={tenantRef} onChange={(e) => setTenantRef(e.target.value)} placeholder="Ví dụ: tuong-gia-thinh-phat" style={{ width: '100%' }} />
+                <p className="muted small">Mỗi tác vụ chỉ chọn một nhà xe; nếu cần di dời nhiều nhà xe, tạo tác vụ riêng cho từng tenant.</p>
               </div>
             )}
             <div className="migration-actions">

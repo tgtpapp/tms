@@ -1,3 +1,5 @@
+-- SV1 already records migration version 20261223091613.
+-- Keep this timestamp stable; do not rename it back to 20270113000000.
 -- Super Admin-only configuration for isolated branch maintenance.
 create table if not exists public.platform_self_heal_settings (
   id boolean primary key default true check (id),

@@ -19,6 +19,23 @@ import zipfile
 import psycopg
 
 BUCKETS = ("banner-designs", "banner-kho", "giay-to", "gioi-thieu")
+class StorageSnapshotChanged(RuntimeError):
+    """The Storage object manifest changed during download; safe to retry before upload."""
+
+
+def _storage_fingerprint(rows):
+    return sorted(
+        (str(row["bucket"]), str(row["name"]), str(row.get("updated_at")),
+         None if row.get("size") is None else str(row.get("size")))
+        for row in rows
+    )
+
+
+def metadata_snapshot_matches(before, after):
+    """Compare full object identity + version metadata, detecting additions, edits and deletes."""
+    return _storage_fingerprint(before) == _storage_fingerprint(after)
+
+
 CHUNK_BYTES = 2 * 1024 * 1024
 KEEP = 30
 VN = dt.timezone(dt.timedelta(hours=7))
@@ -121,14 +138,15 @@ def main() -> None:
                  None if row.get("size") is None else str(row["size"]))
                 for row in rows
             )
-        after = [{
+        if not metadata_snapshot_matches(before, [{
             "bucket": bucket,
             "name": name,
             "updated_at": updated_at.isoformat() if updated_at else None,
             "size": (metadata or {}).get("size"),
-        } for _tid, bucket, name, metadata, _created_at, updated_at in object_rows]
-        if fingerprint(before) != fingerprint(after):
-            raise RuntimeError("Storage objects changed during download; refusing an inconsistent backup")
+        } for _tid, bucket, name, metadata, _created_at, updated_at in object_rows]):
+            raise StorageSnapshotChanged(
+                "Storage object manifest changed while downloading; retry the full bucket snapshot"
+            )
 
         grouped = {tenant[0]: [] for tenant in tenants}
         for tid, bucket, name, metadata, created_at, updated_at in object_rows:
@@ -266,4 +284,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except StorageSnapshotChanged as error:
+        print(f"STORAGE_SNAPSHOT_CHANGED: {error}", file=sys.stderr)
+        sys.exit(75)

@@ -358,6 +358,66 @@ export function buildSystemQrUrl(origin: string): string {
   return new URL(origin).origin;
 }
 
+export interface CameraQrPayload {
+  serial_no?: string; name?: string; channel_no?: string; username?: string; password?: string;
+  source_ref?: string; stream_url?: string; protocol?: string; note?: string;
+}
+
+/** Đọc QR thiết bị hoặc QR cấu hình do người dùng lưu; không tự tạo thông tin còn thiếu. */
+export function parseCameraQrPayload(raw: string): CameraQrPayload {
+  const text = raw.trim();
+  if (!text) throw new Error('Mã QR không có dữ liệu.');
+  let data: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+  } catch {
+    try {
+      const url = new URL(text);
+      url.searchParams.forEach((value, key) => { data[key] = value; });
+      if (!Object.keys(data).length) data = { serial_no: text };
+    } catch {
+      const pairs = text.split(/[;\\n&]/).map((part) => part.split(/[:=]/, 2)).filter((pair) => pair.length === 2);
+      if (pairs.length) for (const [key, value] of pairs) data[key.trim()] = value.trim();
+      else data = { serial_no: text };
+    }
+  }
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = Object.entries(data).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
+      if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+    }
+    return '';
+  };
+  const result: CameraQrPayload = {
+    serial_no: pick('serial_no', 'serial', 'sn', 'deviceid', 'device_id', 'serialnumber', 'device_serial', '序列号'),
+    name: pick('name', 'device_name', 'camera_name'),
+    channel_no: pick('channel_no', 'channel', 'channelid'),
+    username: pick('username', 'user', 'account'),
+    password: pick('password', 'passwd', 'pwd'),
+    source_ref: pick('source_ref', 'rtsp', 'rtsp_url'),
+    stream_url: pick('stream_url', 'hls', 'mjpeg', 'webrtc'),
+    protocol: pick('protocol'),
+    note: pick('note', 'remark'),
+  };
+  const genericUrl = pick('url');
+  if (genericUrl) {
+    if (/^rtsps?:\\/\\//i.test(genericUrl)) result.source_ref = result.source_ref || genericUrl;
+    else result.stream_url = result.stream_url || genericUrl;
+  }
+  if (result.source_ref && /^rtsps?:\\/\\//i.test(result.source_ref)) {
+    try {
+      const source = new URL(result.source_ref);
+      if (source.username && !result.username) result.username = decodeURIComponent(source.username);
+      if (source.password && !result.password) result.password = decodeURIComponent(source.password);
+      source.username = ''; source.password = '';
+      result.source_ref = source.toString();
+    } catch { /* validateCameraForm sẽ báo URL nguồn sai định dạng */ }
+  }
+  if (!Object.values(result).some(Boolean)) throw new Error('Không nhận diện được thông tin camera trong mã QR.');
+  return result;
+}
+
 export function stunIceServers(stunUrl: string): RTCIceServer[] {
   const s = stunUrl.trim();
   if (!s || !/^stuns?:[^\s/]+(:\d+)?$/i.test(s)) return [];

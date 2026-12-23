@@ -131,7 +131,7 @@ export function SuperAdminMigration() {
           Bắt đầu lại
         </button>
       </div>
-      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý tác vụ, phạm vi và danh sách kiểm tra. Trung tâm chưa tự sao chép cơ sở dữ liệu, kho lưu trữ, xác thực, giao diện hoặc chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Cutover vẫn cần phê duyệt riêng.</div>
+      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý tác vụ, phạm vi và danh sách kiểm tra. Trung tâm chưa tự sao chép cơ sở dữ liệu, kho lưu trữ, xác thực, giao diện hoặc chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Việc chuyển sang máy chủ mới vẫn cần phê duyệt riêng.</div>
 
       {/* Progress bar */}
       <div className="migration-progress">
@@ -171,7 +171,7 @@ export function SuperAdminMigration() {
               <div style={{ marginTop: 8 }}>
                 <label style={{ display: 'block', marginBottom: 4 }}>Mã hoặc ID nhà xe cần di dời</label>
                 <input value={tenantRef} onChange={(e) => setTenantRef(e.target.value)} placeholder="Ví dụ: tuong-gia-thinh-phat" style={{ width: '100%' }} />
-                <p className="muted small">Nhà xe được thêm vào phạm vi job sau khi tạo job; dữ liệu nghiệp vụ của tenant không hiển thị tại đây.</p>
+                <p className="muted small">Nhà xe được thêm vào phạm vi tác vụ sau khi tạo; dữ liệu nghiệp vụ của nhà xe không hiển thị tại đây.</p>
               </div>
             )}
             <div className="migration-actions">
@@ -249,7 +249,7 @@ export function SuperAdminMigration() {
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
-          <p className="muted small" style={{ marginTop: 8 }}>⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra tenant isolation trước khi tiếp tục.</p>
+          <p className="muted small" style={{ marginTop: 8 }}>⚠ Trong bước thử nghiệm, không ghi đè dữ liệu nguồn; kiểm tra cách ly dữ liệu giữa các nhà xe trước khi tiếp tục.</p>
         </div>
       )}
 
@@ -292,7 +292,7 @@ export function SuperAdminMigration() {
               Ghi nhận cutover đã được phê duyệt và thực hiện
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
-            <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang Rollback</button>
+            <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang khôi phục máy chủ cũ</button>
           </div>
         </div>
       )}
@@ -306,7 +306,7 @@ export function SuperAdminMigration() {
             <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
               Ghi nhận đã rollback thực tế
             </button>
-            <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại Cutover</button>
+            <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại bước chuyển máy chủ</button>
           </div>
         </div>
       )}
@@ -318,7 +318,7 @@ export function SuperAdminMigration() {
           <div className="migration-job-meta">
             <span><b>Mã tác vụ:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
-            <span><b>Trạng thái:</b> {job.status}</span>
+            <span><b>Trạng thái:</b> {({draft:'Bản nháp',running:'Đang thực hiện',completed:'Hoàn tất',failed:'Thất bại',cancelled:'Đã hủy',pending:'Chờ thực hiện'} as Record<string,string>)[job.status] ?? job.status}</span>
           </div>
           <h4>Các bước</h4>
           <ul className="list">
@@ -327,7 +327,7 @@ export function SuperAdminMigration() {
                 <div className="item-head">
                   <div>
                     <b>Bước {s.step_number} - {s.step_name}</b>
-                    <span className={`migration-step-badge ${s.status}`}>{s.status}</span>
+                    <span className={`migration-step-badge ${s.status}`}>{({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string>)[s.status] ?? s.status}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
                     {s.status === 'ok' && (

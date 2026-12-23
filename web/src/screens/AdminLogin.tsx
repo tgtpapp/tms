@@ -129,7 +129,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     setOtpBusy(true);
     try {
       const { error: err } = await supabase.auth.signInWithOtp({ phone: p, options: { channel: 'sms', shouldCreateUser: false } });
-      if (err) return setOtpError(err.message.includes('SMS') ? 'SMS provider chưa được cấu hình cho hệ thống. Vui lòng dùng email hoặc QR.' : err.message);
+      if (err) return setOtpError(err.message.includes('SMS') ? 'Nhà cung cấp SMS chưa được cấu hình cho hệ thống. Vui lòng dùng email hoặc mã QR.' : err.message);
       setOtpStage('verify');
       toast('ok', 'Đã gửi mã OTP. Mã có hiệu lực trong thời gian ngắn.');
     } catch (e) {
@@ -203,7 +203,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         )}
         {tab === 'otp' && (
           <>
-            <p className="muted small">Gửi mã xác minh qua SMS (chỉ khi hệ thống đã cấu hình SMS provider).</p>
+            <p className="muted small">Gửi mã xác minh qua SMS (chỉ hoạt động khi hệ thống đã cấu hình nhà cung cấp SMS).</p>
             {otpStage === 'send' && (
               <>
                 <label>

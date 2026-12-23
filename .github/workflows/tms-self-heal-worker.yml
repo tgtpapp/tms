@@ -50,16 +50,21 @@ jobs:
       - name: Verify emergency stop before worker activity
         env:
           RUN_ID: ${{ inputs.run_id }}
-          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing to start worker}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
-            -H "x-self-heal-worker: $WORKER_SECRET" \
+            -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          unset oidc
           jq -e '.claimed == true' <<< "$response" >/dev/null
 
       - name: Checkout repository
@@ -176,16 +181,21 @@ jobs:
       - name: Recheck emergency stop before AI repair
         env:
           RUN_ID: ${{ inputs.run_id }}
-          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing repair}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
-            -H "x-self-heal-worker: $WORKER_SECRET" \
+            -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          unset oidc
           jq -e '.claimed == true' <<< "$response" >/dev/null
 
       - name: Analyze, repair and retest until passing (bounded loop)
@@ -297,16 +307,21 @@ jobs:
       - name: Recheck emergency stop before publishing repair PR
         env:
           RUN_ID: ${{ inputs.run_id }}
-          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing to publish PR}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
-            -H "x-self-heal-worker: $WORKER_SECRET" \
+            -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          unset oidc
           jq -e '.claimed == true' <<< "$response" >/dev/null
 
       - name: Create isolated repair branch and Draft PR to source branch

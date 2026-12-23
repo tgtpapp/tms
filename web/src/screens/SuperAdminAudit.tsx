@@ -94,7 +94,7 @@ export function SuperAdminAudit() {
       </div>
       <p className="muted small">
         Ghi lại thao tác cấp nền tảng: người thực hiện, thời điểm, hành động, đối tượng và lý do.
-        Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị JSON hoặc API key tùy ý.
+        Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị dữ liệu JSON hoặc khóa API tùy ý.
       </p>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input

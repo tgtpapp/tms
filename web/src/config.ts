@@ -74,7 +74,7 @@ export function loadConfig(): ConfigResult {
   const appEnv: AppEnv = ENVS.includes(rawEnv as AppEnv) ? (rawEnv as AppEnv) : 'local';
 
   const config: AppConfig = {
-    appName: read('VITE_APP_NAME', missing) || 'TMS',
+    appName: read('VITE_APP_NAME', null) || (ENV.MODE === 'admin' ? 'TMS AI – Super Admin' : 'TMS'),
     credit: read('VITE_CREDIT', null),
     // tra tọa độ tạm theo tên / địa chỉ điểm dừng (dịch vụ kiểu Nominatim); để trống = không tra, chỉ học từ GPS lái xe
     geocodeUrl: read('VITE_GEOCODE_URL', null).replace(/\/+$/, ''),

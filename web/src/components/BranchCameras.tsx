@@ -597,49 +597,89 @@ type NativeQrWindow = Window & {
   BarcodeDetector?: new (options?: { formats?: string[] }) => NativeQrDetector;
 };
 
-function serialFromQrPayload(raw: string): string {
-  const text = raw.trim();
-  const keys = ['serial', 'serialNo', 'serial_no', 'deviceSn', 'device_sn', 'sn'];
-  const validSerial = (value: unknown): string => {
-    if (typeof value !== 'string') return '';
-    const candidate = value.trim();
-    return /^[A-Za-z0-9_-]{4,120}$/.test(candidate) ? candidate : '';
-  };
-  const fromObject = (obj: Record<string, unknown>): string => {
-    for (const key of keys) {
-      const exact = validSerial(obj[key] ?? obj[key.toUpperCase()]);
-      if (exact) return exact;
-    }
-    // Một số hãng dùng tên trường khác chữ hoa/thường.
-    const entry = Object.entries(obj).find(([key]) =>
-      ['serial', 'serialno', 'serial_no', 'devicesn', 'device_sn', 'sn'].includes(key.toLowerCase()),
-    );
-    return entry ? validSerial(entry[1]) : '';
-  };
+type CameraQrImport = {
+  serial_no?: string;
+  name?: string;
+  channel_no?: number;
+  source_ref?: string;
+  stream_url?: string;
+  username?: string;
+  password?: string;
+  protocol?: CameraProtocol;
+  proxy_mode?: CameraProxyMode;
+};
 
+function cameraConfigFromQrPayload(raw: string): CameraQrImport {
+  const text = raw.trim();
+  const out: CameraQrImport = {};
+  const aliases: Record<string, keyof CameraQrImport> = {
+    serial: 'serial_no', serialno: 'serial_no', serial_no: 'serial_no', devicesn: 'serial_no', device_sn: 'serial_no', sn: 'serial_no',
+    name: 'name', devicename: 'name', camera_name: 'name',
+    channel: 'channel_no', channelno: 'channel_no', channel_no: 'channel_no',
+    username: 'username', user: 'username', account: 'username', login: 'username',
+    password: 'password', passwd: 'password', pwd: 'password',
+    rtsp: 'source_ref', rtspurl: 'source_ref', sourceurl: 'source_ref', source_ref: 'source_ref',
+    streamurl: 'stream_url', stream_url: 'stream_url', url: 'stream_url',
+    protocol: 'protocol', proxymode: 'proxy_mode', proxy_mode: 'proxy_mode',
+  };
+  const put = (key: string, value: unknown) => {
+    if (typeof value !== 'string' && typeof value !== 'number') return;
+    const field = aliases[key.toLowerCase().replace(/[\\s.-]/g, '')] ?? aliases[key.toLowerCase()];
+    if (!field) return;
+    const v = String(value).trim();
+    if (!v || v.length > (field === 'password' ? 512 : 4000)) return;
+    if (field === 'channel_no') {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 1 && n <= 9999) out.channel_no = n;
+    } else if (field === 'serial_no') {
+      if (/^[A-Za-z0-9_-]{4,120}$/.test(v)) out.serial_no = v;
+    } else if (field === 'protocol') {
+      if (['hls', 'webrtc', 'mjpeg', 'rtsp_proxy'].includes(v)) out.protocol = v as CameraProtocol;
+    } else if (field === 'proxy_mode') {
+      if (['hls', 'webrtc', 'mjpeg'].includes(v)) out.proxy_mode = v as CameraProxyMode;
+    } else {
+      (out as Record<string, unknown>)[field] = v;
+    }
+  };
+  const addObject = (obj: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(obj)) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) addObject(value as Record<string, unknown>);
+      else put(key, value);
+    }
+  };
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const serial = fromObject(parsed as Record<string, unknown>);
-      if (serial) return serial;
-    }
-  } catch { /* QR có thể là URL hoặc chuỗi thiết bị thuần */ }
-
-  // Nhiều QR của đầu ghi mã hóa SN trong query string thay vì JSON.
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) addObject(parsed as Record<string, unknown>);
+  } catch { /* QR có thể là URL hoặc chuỗi key=value */ }
   try {
     const url = new URL(text);
     if (url.protocol === 'http:' || url.protocol === 'https:') {
-      for (const [key, value] of url.searchParams.entries()) {
-        if (['serial', 'serialno', 'serial_no', 'devicesn', 'device_sn', 'sn'].includes(key.toLowerCase())) {
-          const serial = validSerial(value);
-          if (serial) return serial;
-        }
-      }
+      url.searchParams.forEach((value, key) => put(key, value));
+    } else if (url.protocol === 'rtsp:' || url.protocol === 'rtsps:') {
+      if (url.username) put('username', decodeURIComponent(url.username));
+      if (url.password) put('password', decodeURIComponent(url.password));
+      url.username = '';
+      url.password = '';
+      put('rtsp', url.toString());
     }
   } catch { /* Không phải URL đầy đủ */ }
-
-  const match = text.match(/(?:serial(?:\s*number)?|device[_ -]?sn|sn)\s*[:=：]\s*([A-Za-z0-9_-]{4,120})/i);
-  return match?.[1] ?? '';
+  for (const match of text.matchAll(/(?:^|[&,;\\n])\\s*([A-Za-z_ .-]+)\\s*[:=：]\s*([^&,;\\n]+)/g)) {
+    put(match[1].trim(), match[2].trim().replace(/^["']|["']$/g, ''));
+  }
+  if (out.source_ref) {
+    try {
+      const source = new URL(out.source_ref);
+      if ((source.protocol === 'rtsp:' || source.protocol === 'rtsps:') && (source.username || source.password)) {
+        if (!out.username && source.username) out.username = decodeURIComponent(source.username);
+        if (!out.password && source.password) out.password = decodeURIComponent(source.password);
+        source.username = '';
+        source.password = '';
+        out.source_ref = source.toString();
+      }
+    } catch { /* URL nguồn không hợp lệ sẽ được người dùng nhập lại */ }
+  }
+  if (out.source_ref && !out.protocol) out.protocol = 'rtsp_proxy';
+  return out;
 }
 
 async function decodeDeviceQrImage(file: File): Promise<string> {
@@ -666,7 +706,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
   const [qr, setQr] = useState('');
   const [qrBusy, setQrBusy] = useState(false);
   const [qrMessage, setQrMessage] = useState('');
-  const [qrSerial, setQrSerial] = useState('');
+  const [qrConfig, setQrConfig] = useState<CameraQrImport | null>(null);
   const [qrFileKey, setQrFileKey] = useState(0);
   const targetUrl = buildSystemQrUrl(window.location.origin);
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -682,21 +722,29 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
 
   const sel = cams.find((c) => c.id === selId) ?? cams[0];
 
-  async function applyQrSerial() {
-    if (!sel || !qrSerial || !canEdit) return;
+  async function applyQrConfig() {
+    if (!sel || !qrConfig || !canEdit) return;
     setQrBusy(true);
     try {
+      const p_data: Record<string, unknown> = {};
+      for (const key of ['serial_no', 'name', 'channel_no', 'source_ref', 'stream_url', 'username', 'protocol', 'proxy_mode'] as const) {
+        const value = qrConfig[key];
+        if (value !== undefined && value !== '') p_data[key] = value;
+      }
+      if (qrConfig.password) p_data.password = qrConfig.password;
       await camRpc<string>('cam_save', {
         p_branch_id: group.branchId,
         p_office_id: group.officeId,
         p_id: sel.id,
-        p_data: { serial_no: qrSerial },
+        p_data,
       });
-      toast('ok', 'Đã cập nhật Serial Number từ QR vào cấu hình camera.');
-      setQrSerial('');
+      toast('ok', qrConfig.password
+        ? 'Đã nhập cấu hình QR; mật khẩu được lưu vào Supabase Vault.'
+        : 'Đã nhập các thông tin có trong QR. Thông tin QR không có, bạn có thể điền tay trong phần Sửa cấu hình.');
+      setQrConfig(null);
       await refreshCameraList(group);
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Không lưu được Serial Number.');
+      toast('error', e instanceof Error ? e.message : 'Không lưu được cấu hình từ QR.');
     } finally {
       setQrBusy(false);
     }
@@ -706,15 +754,16 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
     if (!file) return;
     setQrBusy(true);
     setQrMessage('');
-    setQrSerial('');
+    setQrConfig(null);
     try {
       const payload = await decodeDeviceQrImage(file);
-      const serial = serialFromQrPayload(payload);
-      if (serial) {
-        setQrSerial(serial);
-        setQrMessage('Đã đọc QR thiết bị. Hệ thống chỉ trích xuất Serial Number; không lưu nội dung QR hoặc thông tin đăng nhập.');
+      const parsed = cameraConfigFromQrPayload(payload);
+      const count = Object.keys(parsed).length;
+      if (count) {
+        setQrConfig(parsed);
+        setQrMessage('Đã đọc QR. Các trường nhận diện được sẽ được nhập vào camera đang chọn; mật khẩu (nếu có) chỉ gửi thẳng tới RPC lưu trong Vault, không ghi vào nhật ký.');
       } else {
-        setQrMessage('Đã đọc được QR nhưng không nhận diện được trường Serial Number. Không tự nhập dữ liệu chưa xác minh; vui lòng nhập Serial thủ công trong cấu hình camera.');
+        setQrMessage('Đã đọc được QR nhưng không nhận diện được trường cấu hình. Bạn có thể nhập thủ công trong phần Sửa cấu hình camera.');
       }
     } catch (e) {
       setQrMessage(e instanceof Error ? e.message : 'Không đọc được ảnh QR.');
@@ -743,14 +792,18 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
                    hidden disabled={qrBusy}
                    onChange={(e) => { void handleQrImage(e.target.files?.[0]); }} />
             {qrMessage && <p className="small muted" role="status">{qrMessage}</p>}
-            {qrSerial && (
+            {qrConfig && (
               <div className="cam-sn-row">
-                <span>Serial đọc từ QR:</span><code>{qrSerial}</code>
-                <button type="button" className="btn small" onClick={() => {
-                  void copyTextToClipboard(qrSerial).then((ok) => toast(ok ? 'ok' : 'error', ok ? 'Đã sao chép Serial từ QR.' : 'Không sao chép được Serial.'));
-                }}>Sao chép Serial</button>
+                <span>Thông tin nhận diện:</span>
+                {qrConfig.serial_no && <code>SN: {qrConfig.serial_no}</code>}
+                {qrConfig.name && <code>Tên: {qrConfig.name}</code>}
+                {qrConfig.channel_no && <code>Kênh: {qrConfig.channel_no}</code>}
+                {qrConfig.source_ref && <code>Địa chỉ RTSP: đã nhận</code>}
+                {qrConfig.username && <code>Tài khoản: đã nhận</code>}
+                {qrConfig.password && <code>Mật khẩu: đã nhận (ẩn)</code>}
+                {qrConfig.stream_url && <code>URL luồng: đã nhận</code>}
                 {canEdit && sel && <button type="button" className="btn small primary" disabled={qrBusy}
-                  onClick={() => void applyQrSerial()}>Lưu vào camera đang chọn</button>}
+                  onClick={() => void applyQrConfig()}>Nhập vào camera đang chọn</button>}
               </div>
             )}
           </div>

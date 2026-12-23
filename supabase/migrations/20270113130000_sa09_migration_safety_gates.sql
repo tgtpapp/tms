@@ -104,7 +104,7 @@ begin
   end if;
 
   if p_step_number=2 and p_status='ok'
-     and (jsonb_typeof(v_detail->'checks') <> 'array' or jsonb_array_length(v_detail->'checks') < 14) then
+     and (coalesce(jsonb_typeof(v_detail->'checks'),'') <> 'array' or jsonb_array_length(v_detail->'checks') < 14) then
     raise exception 'Phải lưu đủ 14 hạng mục kiểm tra trước khi xác nhận bước 2' using errcode = '55000';
   end if;
   if p_step_number=3 and p_status='ok'
@@ -138,7 +138,7 @@ begin
   if p_step_number=8 and p_status in ('running','ok','failed') then
     select status into v_step7_status from app.migration_steps
     where job_id=p_job_id and step_number=7;
-    if v_step7_status not in ('running','ok','failed') then
+    if coalesce(v_step7_status,'') not in ('running','ok','failed') then
       raise exception 'Chỉ được rollback sau khi đã bắt đầu hoặc thử cutover' using errcode = '55000';
     end if;
     if p_status='ok' and nullif(trim(coalesce(v_detail->>'rollback_reference','')),'') is null then

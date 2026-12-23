@@ -30,7 +30,7 @@
 
 | Phạm vi | PR | Trạng thái ghi nhận | Ghi chú |
 |---|---:|---|---|
-| Hạ tầng CI, bảo vệ Production, OpenHands/OpenRouter | #320 | Draft cũ | PR chưa merge; phần Production deploy guard không phải điều kiện triển khai ứng dụng và không được dùng để chặn quy trình trực tiếp `main` tại `CLAUDE.md` mục 10. Chỉ xem xét các phần OpenHands/OpenRouter còn giá trị riêng biệt. |
+| Hạ tầng CI, bảo vệ Production | #320 | Lịch sử | Các thành phần coding agent cũ đã được loại khỏi nhánh dọn dẹp; giữ các cơ chế bảo vệ Production còn hiệu lực nếu không cản quy trình `main`. |
 | Hiệu suất điều hành và modal xếp xe | #403 | Đang mở | Nhánh cũ; chỉ lấy thay đổi còn thiếu sau khi so với main. |
 | Tách cổng đăng nhập Super Admin | #414 | Đã merge; nghiệm thu follow-up | PR đã merge vào main; tiếp tục xác minh CI, đăng nhập độc lập, RPC Super Admin, RLS và triển khai Production theo bằng chứng mới nhất. |
 | Chuẩn hóa nút/giao diện | #348 | Đã merge | Chỉ tham khảo lịch sử. |

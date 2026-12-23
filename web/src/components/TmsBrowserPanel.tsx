@@ -47,7 +47,13 @@ export function TmsBrowserPanel({ tenantId, onClose }: { tenantId: string; onClo
     try {
       await fn();
     } catch (e) {
-      const f = (e as AgentFailure).code ? (e as AgentFailure) : explainFailure('INTERNAL');
+      // Giữ nguyên nội dung lỗi của Error thường (ví dụ guard cách ly tenant khi snapshot
+      // không thuộc nhà xe đang đăng nhập) thay vì thay bằng thông điệp "nội bộ" chung chung.
+      const f = (e as AgentFailure).code
+        ? (e as AgentFailure)
+        : (e instanceof Error && e.message)
+          ? { code: 'INTERNAL', message: e.message, action: explainFailure('INTERNAL').action }
+          : explainFailure('INTERNAL');
       setFailure(f);
       if (f.code === 'AGENT_UNREACHABLE') setLink('error');
       else if (f.code === 'AUTH_INVALID' || f.code === 'SESSION_EXPIRED') setLink('not_connected');

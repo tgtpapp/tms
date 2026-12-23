@@ -2582,6 +2582,11 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(tabInfo.underlineOnly, 'Tab phải là underline (chỉ viền dưới)').toBe(true);
 
   // ---- 3. Radio Card: 2 thẻ cạnh nhau, ≤320px, dấu check đúng state ----
+  // Di chuột ra góc trước khi đo: con trỏ còn nằm trên thẻ Premium vừa bấm sẽ giữ
+  // :hover → styles.css (html[data-experience='premium'] .btn:hover) áp
+  // transform: translateY(-1px) làm top thẻ thứ hai lệch 1px (196 vs 197) dù
+  // hai thẻ cùng hàng. Đo vị trí nghỉ của bố cục, assertion giữ nguyên.
+  await page.mouse.move(0, 0);
   const radio = await page.evaluate(() => {
     const wrap = document.querySelector<HTMLElement>('.ux-experience');
     const btns = [...document.querySelectorAll<HTMLElement>('.ux-experience > .btn')];

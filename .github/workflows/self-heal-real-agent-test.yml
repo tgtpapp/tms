@@ -60,6 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
           root="$RUNNER_TEMP/tms-self-heal-real-fixture"
           mkdir -p "$root/fixture_tests"
           cat > "$root/fixture.py" <<'PY'
@@ -176,6 +177,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
           cd "$FIXTURE_ROOT"
           python -m unittest discover -s fixture_tests -v 2>&1 | tee "$RUNNER_TEMP/retest.log"
           grep -q '^OK$' "$RUNNER_TEMP/retest.log"

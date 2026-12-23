@@ -13,12 +13,13 @@ import {
   setTenantSubscription,
   configureTenantGemini,
   disconnectTenantGemini,
-  errMsg,
+  
   getProviderSecretStatus,
   listInfrastructure,
   type ProviderSecretStatus,
   type TenantRow,
 } from '../lib/superAdmin';
+import { formatPlatformError, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
 import { Modal } from '../components/Modal';
 
 function badge(status: string) {
@@ -27,7 +28,7 @@ function badge(status: string) {
     suspended: 'Tạm ngưng',
     pending: 'Chờ kích hoạt',
   };
-  return map[status] ?? status;
+  return map[status] ?? platformStatusLabel(status);
 }
 
 export function SuperAdminTenants() {
@@ -60,7 +61,7 @@ export function SuperAdminTenants() {
     try {
       setTenants(await rpc<TenantRow[]>('platform_tenants_admin_list'));
     } catch (e) {
-      toast('error', errMsg(e));
+      toast('error', formatPlatformError(e));
       return;
     }
 
@@ -77,7 +78,7 @@ export function SuperAdminTenants() {
       setProviders([...providerMap].map(([id, name]) => ({ id, name })));
     } catch (e) {
       setProviders([]);
-      toast('error', 'Không tải được danh sách nhà cung cấp: ' + errMsg(e));
+      toast('error', 'Không tải được danh sách nhà cung cấp: ' + formatPlatformError(e));
     }
   }, [toast]);
 
@@ -97,7 +98,7 @@ export function SuperAdminTenants() {
       setOpenCreate(false);
       await load();
     } catch (e2) {
-      toast('error', errMsg(e2));
+      toast('error', formatPlatformError(e2));
     } finally {
       setBusy(false);
     }
@@ -119,7 +120,7 @@ export function SuperAdminTenants() {
       toast('ok', 'Đã cập nhật gói dịch vụ cho ' + planTarget.name);
       setPlanTarget(null);
       await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { toast('error', formatPlatformError(e)); } finally { setBusy(false); }
   }
 
   async function saveGemini(e: FormEvent) {
@@ -133,7 +134,7 @@ export function SuperAdminTenants() {
       setAiTarget(null);
       setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' });
       await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { toast('error', formatPlatformError(e)); } finally { setBusy(false); }
   }
 
   async function confirmDisconnectGemini() {
@@ -144,7 +145,7 @@ export function SuperAdminTenants() {
       toast('ok', 'Đã ngắt Gemini của ' + disconnectTarget.name);
       setDisconnectTarget(null);
       await load();
-    } catch (e) { toast('error', errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { toast('error', formatPlatformError(e)); } finally { setBusy(false); }
   }
 
   async function toggleStatus(t: TenantRow) {
@@ -169,7 +170,7 @@ export function SuperAdminTenants() {
       setStatusReason('');
       await load();
     } catch (e) {
-      toast('error', errMsg(e));
+      toast('error', formatPlatformError(e));
     } finally {
       setBusy(false);
     }
@@ -189,7 +190,7 @@ export function SuperAdminTenants() {
       setOwnerOpen(null);
       await load();
     } catch (e2) {
-      toast('error', errMsg(e2));
+      toast('error', formatPlatformError(e2));
     } finally {
       setBusy(false);
     }
@@ -310,7 +311,7 @@ export function SuperAdminTenants() {
                   {provider.name}: {error ? <span className="error-text">Lỗi kiểm tra khóa API: {error}</span> : (
                     <>
                       <b>{status?.has_secret ? 'Đã cấu hình' : 'Chưa có'}</b>{' · '}
-                      Phạm vi: {status?.scope}{' · '}
+                      Phạm vi: {platformScopeLabel(status?.scope)}{' · '}
                       Cập nhật: {status?.updated_at ? new Date(String(status.updated_at)).toLocaleString('vi-VN') : '—'}
                     </>
                   )}

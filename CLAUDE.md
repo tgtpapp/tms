@@ -322,7 +322,7 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 
 **Mục tiêu:** mọi thay đổi, lỗi, kiểm thử và nghiệm thu phải được gắn đúng module sở hữu. Không trộn nhiều module vào một PR chỉ để tiện sửa hoặc làm CI xanh.
 
-### 19.1. Danh mục 9 module nghiệp vụ cấp cao
+### 19.1. Danh mục chính thức 10 module
 
 1. **M01 – Nhân sự:** nhân viên, lái xe, phụ xe, chấm công và hồ sơ nhân sự.
 2. **M02 – Phương tiện:** xe, hồ sơ phương tiện, km và quản lý đội xe.
@@ -333,10 +333,11 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 7. **M07 – Quản trị hệ thống:** người dùng, vai trò, phân quyền, cấu hình và chi nhánh.
 8. **M08 – Giới thiệu nhà xe:** thông tin doanh nghiệp, banner, nội dung giới thiệu và infographic.
 9. **M09 – AI Center:** AI Command Center, AI Workforce, tác vụ AI, quyền AI, tri thức và giám sát hoạt động AI.
+10. **M10 – Tích hợp hệ thống:** VeXeRe và các hệ thống/dịch vụ bên ngoài, đồng bộ dữ liệu, cầu nối trình duyệt và các luồng tích hợp.
 
-### 19.2. Mã định danh kỹ thuật
+**M10 là module chính thức thứ 10**, có phạm vi nghiệp vụ, tracking PR, kiểm thử và nghiệm thu riêng như M01–M09. Tổng số module của TMS là **10**, không phân biệt module nghiệp vụ với nhóm kỹ thuật.
 
-Các mã kỹ thuật dùng để phân loại đường dẫn/code và phạm vi kiểm thử. Có 10 mã kỹ thuật vì tích hợp ngoài được tách riêng, nhưng vẫn giữ 9 module nghiệp vụ cấp cao:
+### 19.2. Mã định danh module
 
 - M01 `module/hr`
 - M02 `module/vehicles`
@@ -347,9 +348,9 @@ Các mã kỹ thuật dùng để phân loại đường dẫn/code và phạm v
 - M07 `module/admin`
 - M08 `module/company-profile`
 - M09 `module/ai-center`
-- M10 `module/integrations` – tích hợp VeXeRe và các hệ thống bên ngoài.
+- M10 `module/integrations`
 
-M10 là nhóm kỹ thuật/tích hợp độc lập, **không làm thay đổi cách đếm 9 module nghiệp vụ**.
+Các mã trên là định danh chính thức để phân loại code path, issue, PR, CI, kiểm thử và báo cáo.
 
 ### 19.3. Một module – một PR theo dõi chính
 
@@ -369,10 +370,10 @@ M10 là nhóm kỹ thuật/tích hợp độc lập, **không làm thay đổi c
 
 ### 19.5. Ví dụ phân loại bắt buộc
 
-- Lỗi lịch/chuyến VeXeRe thuộc **M10 – Integrations** (và chỉ đánh giá tác động M03 nếu có bằng chứng); không tự động trở thành lỗi M09 AI Center.
+- Lỗi lịch/chuyến VeXeRe thuộc **M10 – Tích hợp hệ thống**; chỉ đánh giá tác động sang M03 nếu có bằng chứng cho thấy luồng điều hành bị ảnh hưởng. Không tự động quy lỗi tích hợp thành lỗi M09 AI Center.
 - PR #489 về TMS AI Self-Healing thuộc phạm vi **M09 – AI Center** và ứng dụng Super Admin ở phần giao diện/điều khiển do Super Admin sở hữu. Không đưa kiểm thử hồi quy VeXeRe/M10 vào tiêu chí nghiệm thu chức năng của PR #489 chỉ vì CI dùng chung workflow.
 - Nếu cần thay đổi workflow CI dùng chung để phân luồng job, phân loại đó là **Shared CI**, phải giới hạn thay đổi và đánh giá tác động từng module; không mô tả nó như một sửa lỗi nghiệp vụ của M09 hoặc M10.
 - Super Admin và TMS tenant vẫn là hai ứng dụng độc lập theo mục 7A. Việc một PR thuộc M09 không cho phép gộp trạng thái build, E2E, runtime hoặc nghiệm thu của hai ứng dụng.
 
-**Quy tắc ưu tiên:** danh mục 9 module nghiệp vụ và 10 mã kỹ thuật là chuẩn phân loại. Quyết định tracking PR riêng theo module được ưu tiên khi đang làm trong PR/module đã được chỉ định; không diễn giải quy tắc sửa trực tiếp `main` ở mục 1/10 thành quyền đưa thay đổi vào sai PR hoặc trộn module.
+**Quy tắc ưu tiên:** TMS có chính thức **10 module M01–M10**. Cả 10 module đều có tracking PR và kết quả CI/kiểm thử/nghiệm thu riêng. Quyết định tracking PR riêng theo module được ưu tiên khi đang làm trong PR/module đã được chỉ định; không diễn giải quy tắc sửa trực tiếp `main` ở mục 1/10 thành quyền đưa thay đổi vào sai PR hoặc trộn module.
 

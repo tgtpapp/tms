@@ -377,7 +377,7 @@ export function parseCameraQrPayload(raw: string): CameraQrPayload {
       url.searchParams.forEach((value, key) => { data[key] = value; });
       if (!Object.keys(data).length) data = { serial_no: text };
     } catch {
-      const pairs = text.split(/[;\\n&]/).map((part) => part.split(/[:=]/, 2)).filter((pair) => pair.length === 2);
+      const pairs = text.split(/[;\n&]/).map((part) => part.split(/[:=]/, 2)).filter((pair) => pair.length === 2);
       if (pairs.length) for (const [key, value] of pairs) data[key.trim()] = value.trim();
       else data = { serial_no: text };
     }
@@ -402,10 +402,10 @@ export function parseCameraQrPayload(raw: string): CameraQrPayload {
   };
   const genericUrl = pick('url');
   if (genericUrl) {
-    if (/^rtsps?:\\/\\//i.test(genericUrl)) result.source_ref = result.source_ref || genericUrl;
+    if (/^rtsps?:\/\//i.test(genericUrl)) result.source_ref = result.source_ref || genericUrl;
     else result.stream_url = result.stream_url || genericUrl;
   }
-  if (result.source_ref && /^rtsps?:\\/\\//i.test(result.source_ref)) {
+  if (result.source_ref && /^rtsps?:\/\//i.test(result.source_ref)) {
     try {
       const source = new URL(result.source_ref);
       if (source.username && !result.username) result.username = decodeURIComponent(source.username);

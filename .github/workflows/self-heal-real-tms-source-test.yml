@@ -150,7 +150,7 @@ jobs:
             fi
             exit "$agent_status"
           fi
-          rm -f opencode.json
+          rm -f opencode.json task-context.md
           changed="$(git status --porcelain | awk '{print $2}' | sort)"
           expected="$(printf 'diagnosis.md\n.github/scripts/opencode_free_model_rotation.py' | sort)"
           if [[ "$changed" != "$expected" ]]; then

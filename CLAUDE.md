@@ -377,3 +377,61 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 
 **Quy tắc ưu tiên:** TMS có chính thức **10 module M01–M10**. Cả 10 module đều có tracking PR và kết quả CI/kiểm thử/nghiệm thu riêng. Quyết định tracking PR riêng theo module được ưu tiên khi đang làm trong PR/module đã được chỉ định; không diễn giải quy tắc sửa trực tiếp `main` ở mục 1/10 thành quyền đưa thay đổi vào sai PR hoặc trộn module.
 
+## 20. PHÂN RÃ MODULE RIÊNG CỦA ỨNG DỤNG SUPER ADMIN (BẮT BUỘC)
+
+**Phạm vi:** Super Admin là ứng dụng độc lập với TMS tenant theo mục 7A. Super Admin có danh mục module riêng, mã định danh riêng và tracking PR riêng. Không dùng M01–M10 của TMS để phân loại chức năng Super Admin.
+
+### 20.1. Danh mục chính thức 10 module Super Admin
+
+1. **SA01 – Quản lý Tenant:** tạo tenant/nhà xe, thông tin nền tảng, trạng thái hoạt động, kích hoạt/tạm ngưng, hostname/domain và vòng đời tenant. Chỉ quản lý metadata nền tảng; không đọc hoặc sửa dữ liệu nghiệp vụ bên trong tenant.
+2. **SA02 – Gói dịch vụ và thuê bao:** Trial, Basic, Premium, thời hạn, gia hạn, hạn mức, trạng thái thuê bao và chính sách tính năng theo gói.
+3. **SA03 – Tài khoản quản trị nền tảng:** tài khoản Super Admin, xác thực, trạng thái tài khoản, cấp/thu hồi quyền quản trị nền tảng và quy trình truy cập.
+4. **SA04 – AI Platform:** danh mục provider/model, năng lực model, xác minh Free Tier, thứ tự fallback và cấu hình AI cấp nền tảng/riêng cho tenant. API key tenant phải được cô lập và lưu qua cơ chế secrets an toàn; không hiển thị plaintext.
+5. **SA05 – AI Self-Healing và Code Agent:** tiếp nhận yêu cầu sửa mã được cho phép, điều phối agent, phạm vi file/quyền, phê duyệt, giới hạn vòng sửa, dừng khẩn cấp, kết quả và lịch sử thực thi. Không tự merge, deploy Production hoặc kích hoạt sửa Production khi chưa được cho phép.
+6. **SA06 – Giám sát và cảnh báo nền tảng:** sức khỏe dịch vụ, backend, database, storage, auth, AI, backup, telemetry, cảnh báo và thông báo quản trị.
+7. **SA07 – Hạ tầng và Database:** danh mục nhà cung cấp, frontend/backend, database, storage, auth, cấu hình thành phần, kết nối và kiểm tra sức khỏe hạ tầng. Không tự ý thay đổi môi trường Production.
+8. **SA08 – Bảo mật nền tảng:** RBAC, tenant isolation, chính sách truy cập, secrets/Vault, OTP/MFA, chống đăng nhập sai, kiểm soát quyền và các kiểm tra bảo mật cấp nền tảng.
+9. **SA09 – Tích hợp và di dời hệ thống:** tích hợp dịch vụ ngoài, adapter/provider, kết nối nền tảng và trung tâm di dời server; backup, dry-run, kiểm thử, cutover và rollback theo phê duyệt.
+10. **SA10 – Dashboard và báo cáo nền tảng:** tổng quan số liệu metadata tenant, trạng thái dịch vụ, chỉ số vận hành nền tảng và báo cáo quản trị. Không hiển thị dữ liệu nghiệp vụ hoặc nội dung riêng tư của tenant.
+
+**Tổng số module Super Admin là 10 (SA01–SA10).** Đây là danh mục module độc lập, ngang cấp về phân loại với 10 module TMS nhưng không phải phần mở rộng của TMS.
+
+### 20.2. Đối chiếu với cấu trúc mã nguồn hiện tại
+
+Danh mục trên là ranh giới sở hữu chức năng để phân loại công việc; không khẳng định mỗi module đã có thư mục hoặc màn hình độc lập. Cấu trúc hiện tại được đối chiếu như sau:
+
+- Cổng ứng dụng độc lập: `web/admin.html`, `web/src/admin.tsx`.
+- Trung tâm điều khiển và điều hướng: `web/src/screens/SuperAdminControlCenter.tsx`.
+- SA01: `SuperAdminTenants.tsx` và các luồng domain/tenant.
+- SA02: phần quản lý gói dịch vụ/thuê bao hiện nằm trong màn quản lý tenant; khi tách code phải giữ module SA02.
+- SA03: `SuperAdminAccounts.tsx`, `AdminLogin.tsx` và luồng xác thực nền tảng.
+- SA04: `SuperAdminAiModels.tsx`, cấu hình Gemini/provider/model và secrets tenant.
+- SA05: khu vực AI Code Agent, Self-Healing, điều phối và phê duyệt agent.
+- SA06: `SuperAdminOverview.tsx`, `platform-health`, cảnh báo và telemetry.
+- SA07: `SuperAdminInfrastructure.tsx` và các chức năng quản lý hạ tầng/database.
+- SA08: RBAC, audit bảo mật, OTP/MFA, login protection và secrets policy.
+- SA09: `SuperAdminMigration.tsx` cùng các adapter/tích hợp và luồng di dời.
+- SA10: `SuperAdminOverview.tsx` và các báo cáo tổng quan cấp nền tảng.
+
+Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việc cùng nằm trong một component không làm các module trở thành một. Khi sửa/tách, phải xác định đúng chức năng và module sở hữu, không máy móc theo tên file.
+
+### 20.3. Tracking PR, CI và nghiệm thu riêng
+
+- Mỗi module SA01–SA10 có một tracking PR chính riêng, không dùng chung PR tracking với M01–M10 của TMS.
+- Trước khi sửa Super Admin, xác định module SA sở hữu và PR/branch theo dõi tương ứng; cập nhật đúng PR đó. Không đưa thay đổi TMS vào PR Super Admin hoặc ngược lại.
+- Không tạo PR trùng nếu module đã có tracking PR. Nếu chưa xác định được PR chính, rà soát PR/branch hiện có trước khi tạo mới.
+- Build, E2E, runtime, deploy và nghiệm thu Super Admin phải được ghi nhận riêng theo mục 7A. Kết quả TMS không thay thế bằng chứng Super Admin.
+- Lỗi shared database/API contract/CI/integration phải được phân loại ở lớp dùng chung, nêu rõ module SA và ứng dụng thực sự bị ảnh hưởng; không tự động đánh FAIL mọi module hoặc cả hai ứng dụng.
+- Nếu một thay đổi ảnh hưởng nhiều module SA, tách theo module khi có thể. Chỉ dùng PR tích hợp chung cho nguyên nhân gốc thực sự dùng chung và phải ghi rõ các module liên quan.
+- Không tự ý merge PR, deploy Production, chạy migration Production, thay đổi secrets Production hoặc bật Self-Healing Production khi chưa có xác nhận theo quy tắc an toàn.
+
+### 20.4. Ranh giới quyền Super Admin
+
+- Super Admin chỉ quản trị nền tảng và metadata tenant cần thiết để cung cấp dịch vụ.
+- Super Admin không được đọc, tìm kiếm, xuất, sửa hoặc khôi phục dữ liệu nghiệp vụ, dữ liệu nhân sự, vé, giao dịch, tài liệu, camera, QR, lịch sử AI hoặc nội dung vận hành riêng của tenant.
+- Chủ nhà xe có toàn quyền quản trị dữ liệu và hoạt động trong tenant của mình theo RBAC/RLS; quyền đó không mở rộng sang tenant khác hoặc quyền quản trị nền tảng.
+- Dùng chung database không đồng nghĩa dùng chung quyền, session, dữ liệu hoặc lịch sử AI. Mọi truy cập phải được backend/database xác thực và giới hạn theo đúng phạm vi.
+- SA01–SA10 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
+
+**Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
+

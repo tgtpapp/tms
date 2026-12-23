@@ -106,6 +106,44 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 
 **Quy tắc ưu tiên:** mục này áp dụng cho mọi PR, CI workflow, E2E, build, deploy, theo dõi lỗi và nghiệm thu. Không được viện lý do “dùng chung database” để gộp hai ứng dụng hoặc truyền trạng thái lỗi từ ứng dụng này sang ứng dụng kia.
 
+
+## 7B. MÔ HÌNH NỀN TẢNG TMS VÀ QUẢN LÝ TÊN MIỀN TENANT (BẮT BUỘC)
+
+**Mô hình tổng thể:** TMS là một hệ sinh thái/nền tảng đa nhà xe. Super Admin là ứng dụng quản trị trung tâm của nền tảng; mỗi nhà xe là một tenant vận hành ứng dụng TMS trên tên miền riêng. Super Admin không phải là một tenant và không phải ứng dụng nghiệp vụ của nhà xe.
+
+1. **Tên miền và vai trò**
+   - **Super Admin:** tên miền quản trị trung tâm hiện tại là `tmsadmin.pages.dev`. Đây là nơi quản lý vòng đời tenant và danh mục tên miền được gán cho từng nhà xe.
+   - **Ứng dụng nhà xe:** mỗi tenant có tên miền riêng, ví dụ Tường Gia Thịnh Phát dùng `thinhphat.pages.dev`. Tên miền này mở ứng dụng TMS trong phạm vi tenant tương ứng.
+   - Các tên miền `*.pages.dev` là ví dụ triển khai hiện tại; kiến trúc phải cho phép gắn tên miền riêng/custom domain cho từng nhà xe khi được cấu hình.
+   - Không coi `tmsadmin.pages.dev` và `thinhphat.pages.dev` là hai tên miền của cùng một ứng dụng. Chúng là hai ứng dụng/phạm vi sử dụng khác nhau trong cùng hệ sinh thái TMS.
+
+2. **Trách nhiệm của Super Admin**
+   - Tạo, cập nhật trạng thái, khóa/mở tenant; quản lý thông tin nền tảng và gán, thay đổi hoặc thu hồi tên miền của tenant theo quy trình được phân quyền.
+   - Bảo đảm mỗi hostname đang hoạt động được ánh xạ duy nhất tới đúng một tenant; phát hiện và từ chối hostname chưa đăng ký, trùng lặp, bị thu hồi hoặc tenant không hoạt động.
+   - Quản lý cấu hình cấp nền tảng, gói dịch vụ và trạng thái thuê bao theo các quyền đã thiết kế.
+   - Chỉ quản lý metadata và trạng thái kỹ thuật cần thiết để vận hành nền tảng. Không dùng quyền Super Admin để đọc, sửa, xuất hoặc khôi phục dữ liệu nghiệp vụ bên trong tenant.
+
+3. **Trách nhiệm của ứng dụng nhà xe**
+   - Khi người dùng truy cập tên miền của nhà xe, ứng dụng phải xác định tenant từ ánh xạ hostname đã được xác minh ở phía server/backend; không tin tenant_id, tenant code hoặc hostname do client tự gửi như bằng chứng phân quyền.
+   - Chủ nhà xe có quyền quản trị toàn bộ tenant của mình, bao gồm các chi nhánh, phòng vé, nhân sự, cấu hình, nghiệp vụ và báo cáo theo RBAC/RLS. Nhân viên chỉ được truy cập phạm vi được phân quyền.
+   - Dữ liệu nghiệp vụ, tài khoản, quyền, cấu hình riêng và ngữ cảnh AI của các tenant phải được cô lập. Không tenant nào được truy cập tenant khác bằng cách đổi URL, hostname, tham số, token hoặc request.
+   - Tên miền chỉ là điểm định tuyến, không phải ranh giới bảo mật. Mọi truy vấn và thao tác vẫn phải xác thực danh tính, tenant context và quyền ở backend/database.
+
+4. **Hạ tầng dùng chung và tính độc lập**
+   - Các ứng dụng thuộc hệ sinh thái có thể dùng chung nền tảng/mã nguồn TMS và hạ tầng Supabase theo kiến trúc đã triển khai; điều đó không làm chúng trở thành cùng một ứng dụng hoặc cùng một phạm vi quyền.
+   - Super Admin và ứng dụng tenant phải giữ cấu hình, entrypoint, xác thực/phiên, quyền, build, deploy, runtime, kiểm thử và trạng thái nghiệm thu độc lập theo mục 7A.
+   - Supabase/database là lớp hạ tầng dữ liệu dùng chung; dữ liệu tenant phải được phân vùng và bảo vệ bằng tenant context, RLS/RBAC và kiểm thử truy cập chéo tenant. Super Admin chỉ truy cập các bảng/metadata nền tảng được cấp quyền rõ ràng.
+   - Không tạo bản sao/fork mã nguồn riêng cho từng nhà xe chỉ vì mỗi nhà xe có tên miền riêng, trừ khi có quyết định kiến trúc được phê duyệt. Việc định tuyến hostname phải chọn đúng tenant mà không trộn bundle, cấu hình hoặc dữ liệu của tenant khác.
+
+5. **Kiểm thử bắt buộc khi thay đổi quản lý tên miền/tenant**
+   - Hostname hợp lệ của tenant A định tuyến đúng tenant A; hostname tenant B định tuyến đúng tenant B.
+   - Hostname chưa đăng ký, trùng, đã thu hồi hoặc tenant bị khóa phải bị từ chối an toàn.
+   - Giả mạo tenant_id/tenant code/hostname từ client không thể chuyển quyền truy cập sang tenant khác.
+   - Thay đổi hoặc thu hồi domain trong Super Admin không được làm lộ dữ liệu, chiếm phiên hoặc chuyển nhầm người dùng giữa tenant.
+   - Kiểm thử riêng chức năng quản lý domain trong Super Admin và luồng truy cập domain/tenant trong ứng dụng TMS; báo cáo kết quả theo đúng ứng dụng và lớp tích hợp bị ảnh hưởng.
+
+**Quy tắc ưu tiên:** Super Admin quản lý nền tảng và việc gán tên miền cho các nhà xe; mỗi nhà xe vận hành trên tên miền riêng trong cùng hệ sinh thái TMS. Quản lý tên miền không trao cho Super Admin quyền truy cập dữ liệu nghiệp vụ tenant và không thay thế các cơ chế bảo mật ở backend/database.
+
 ## 8. Cấp số văn bản (không trùng số, dùng lại số trống)
 
 Áp dụng cho mọi loại văn bản trong mod Văn bản: mẫu có sẵn, mục "TỰ SOẠN TỪ FILE WORD / AI", và mọi loại thêm sau này.

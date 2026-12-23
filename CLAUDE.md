@@ -68,6 +68,44 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không có nút bấm giả, không dùng dữ liệu demo thay nghiệp vụ thật.
 - Giao diện ưu tiên dễ dùng cho nhân viên, chạy tốt trên điện thoại.
 
+
+## 7A. CÔ LẬP TUYỆT ĐỐI SUPER ADMIN VÀ TMS (BẮT BUỘC)
+
+**Nguyên tắc kiến trúc:** Super Admin và TMS nhà xe là HAI ỨNG DỤNG ĐỘC LẬP. Chỉ lớp Database/Supabase được dùng chung. Không được đồng nhất mã nguồn ứng dụng, giao diện, phiên đăng nhập, chức năng, build, runtime, E2E, CI/CD hoặc trạng thái nghiệm thu của hai ứng dụng.
+
+1. **Phân định phạm vi**
+   - **Super Admin:** ứng dụng quản trị nền tảng, gồm quản lý doanh nghiệp/tenant, tài khoản và cấu hình cấp nền tảng.
+   - **TMS:** ứng dụng nghiệp vụ của từng nhà xe/tenant, gồm điều hành, chi nhánh, phòng vé, camera, QR, nhân sự, phân quyền và các nghiệp vụ vận tải.
+   - Một chức năng chỉ thuộc ứng dụng nào thì test, log lỗi, issue và báo cáo nghiệm thu của chức năng đó phải gắn với đúng ứng dụng ấy. Ví dụ nút “Quản lý doanh nghiệp” là chức năng Super Admin; thiếu nút này không phải lỗi TMS.
+
+2. **Build, test và trạng thái độc lập**
+   - Tạo/duy trì hai nhóm kiểm tra độc lập: `super-admin` và `tms-tenant`; dùng đúng entrypoint, URL/project, cấu hình, tài khoản/role và dữ liệu kiểm thử của từng ứng dụng.
+   - Build Super Admin thất bại chỉ đánh dấu Super Admin thất bại; build TMS thất bại chỉ đánh dấu TMS thất bại.
+   - E2E của Super Admin không được chạy trong ngữ cảnh TMS và ngược lại. Test phải xác nhận đúng app URL, đúng trạng thái đăng nhập và đúng role trước khi kiểm tra chức năng.
+   - Không dùng một test, assertion, selector hoặc điều kiện giao diện chỉ tồn tại ở ứng dụng này làm tiêu chí đánh trượt ứng dụng kia. Test sai app/context phải được phân loại là lỗi cấu hình/kịch bản kiểm thử, không quy kết thành lỗi ứng dụng còn lại.
+   - Báo cáo CI và nghiệm thu phải có kết quả riêng cho từng ứng dụng: PASS / FAIL / NOT RUN, kèm job và bằng chứng. Không gộp thành một trạng thái “toàn hệ thống FAIL” nếu chỉ một ứng dụng thất bại. Nếu có aggregate gate phục vụ branch protection, gate phải giữ được kết quả từng ứng dụng và chỉ phản ánh thất bại chung khi có lỗi thực sự thuộc phạm vi chung hoặc chính sách phát hành đã định nghĩa rõ; tuyệt đối không gán lỗi của app A thành lỗi của app B.
+
+3. **Database là lớp dùng chung duy nhất**
+   - Migration, schema, RPC, Auth, RLS, policy, trigger và dữ liệu nền dùng chung được kiểm thử như một lớp tích hợp riêng, không nhập nhằng với kiểm thử giao diện/runtime của từng app.
+   - Khi phát hiện lỗi database hoặc hợp đồng tích hợp dùng chung, phải xác định bằng bằng chứng ứng dụng nào bị ảnh hưởng. Chỉ đánh dấu app thực sự bị ảnh hưởng; nếu cả hai bị ảnh hưởng thì ghi rõ bằng chứng riêng cho từng app.
+   - Việc một ứng dụng không kết nối được database không tự động chứng minh ứng dụng còn lại cũng lỗi. Ngược lại, database test PASS cũng không chứng minh build/UI/runtime của cả hai app PASS.
+   - Không chia sẻ session, quyền truy cập tenant, dữ liệu vận hành hoặc lịch sử AI giữa hai app ngoài các hợp đồng tích hợp đã được thiết kế và phân quyền rõ ràng.
+
+4. **Quy tắc phân loại lỗi và báo cáo**
+   - Lỗi giao diện, route, đăng nhập, bundle/build, cấu hình deploy, runtime hoặc E2E chỉ được ghi vào ứng dụng sở hữu thành phần đó.
+   - Lỗi database/shared contract được ghi vào nhóm **Shared Database/Integration**; sau đó đánh giá tác động riêng lên Super Admin và TMS, không suy diễn tác động.
+   - Mọi báo cáo PR/CI phải ghi rõ: ứng dụng/phạm vi, commit, URL/project, job, kết quả và bằng chứng. Khi test nhầm app, sửa test hoặc cấu hình test; không sửa ứng dụng không liên quan để làm xanh CI.
+   - Không dùng kết quả Preview/Production của app này làm bằng chứng deploy hoặc nghiệm thu app kia.
+
+5. **Ma trận kết luận bắt buộc**
+   - Super Admin FAIL, TMS PASS/NOT AFFECTED → chỉ Super Admin lỗi; TMS giữ nguyên kết quả độc lập.
+   - TMS FAIL, Super Admin PASS/NOT AFFECTED → chỉ TMS lỗi; Super Admin giữ nguyên kết quả độc lập.
+   - Shared Database/Integration FAIL → ghi lỗi ở lớp dùng chung và xác minh tác động từng app bằng test/bằng chứng riêng; không tự động đánh FAIL cả hai.
+   - Cả hai app FAIL → phải có nguyên nhân/bằng chứng độc lập hoặc bằng chứng shared layer ảnh hưởng thực tế đến từng app.
+   - Test sai app, sai URL, sai tài khoản hoặc sai role → TEST INVALID / MISCONFIGURED, không được tính là lỗi của app bị kiểm tra nhầm.
+
+**Quy tắc ưu tiên:** mục này áp dụng cho mọi PR, CI workflow, E2E, build, deploy, theo dõi lỗi và nghiệm thu. Không được viện lý do “dùng chung database” để gộp hai ứng dụng hoặc truyền trạng thái lỗi từ ứng dụng này sang ứng dụng kia.
+
 ## 8. Cấp số văn bản (không trùng số, dùng lại số trống)
 
 Áp dụng cho mọi loại văn bản trong mod Văn bản: mẫu có sẵn, mục "TỰ SOẠN TỪ FILE WORD / AI", và mọi loại thêm sau này.

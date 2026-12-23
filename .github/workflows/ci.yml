@@ -341,30 +341,6 @@ jobs:
           path: web/playwright-report
           retention-days: 7
 
-  # Edge Function nhận lệnh Super Admin được triển khai độc lập với db push.
-  # Migration drift không được phép chặn việc cập nhật riêng function này; không chạy DDL ở job này.
-  deploy-code-agent:
-    name: Đưa riêng AI Code Agent lên Supabase
-    needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
-    runs-on: ubuntu-latest
-    concurrency: deploy-platform-code-agent
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
-      - name: Kiểm tra quyền triển khai Edge Function
-        run: |
-          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Thiếu SUPABASE_ACCESS_TOKEN"; exit 1; }
-      - name: Kết nối đúng project Supabase Production
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
-      - name: Đưa riêng platform-code-agent lên Supabase
-        run: supabase functions deploy platform-code-agent --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
-
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, changes]

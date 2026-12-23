@@ -75,7 +75,7 @@ export function SuperAdminMigration() {
 
   const createJob = useCallback(async (e: FormEvent) => {
     e.preventDefault();
-    const tenantRefs = tenantRef.split(/[,;\\s]+/).map((value) => value.trim()).filter(Boolean);
+    const tenantRefs = tenantRef.split(/[,;\s]+/).map((value) => value.trim()).filter(Boolean);
     if (form1.scope === 'tenants' && tenantRefs.length === 0) {
       toast('error', 'Chọn ít nhất một nhà xe trước khi tạo tác vụ di dời');
       return;

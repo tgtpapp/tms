@@ -1,4 +1,4 @@
-// Lõi trợ lý "Hỏi AI" cho TMS: Gemini là model chính; OpenRouter chỉ là fallback được Super Admin bật theo tenant.
+// Lõi trợ lý "Hỏi AI" cho TMS: chỉ sử dụng Gemini theo cấu hình tenant.
 // - Đọc khóa từ biến môi trường máy chủ (GEMINI_API_KEY) và/hoặc cấu hình AI_PROVIDERS có sẵn (mục type "gemini").
 // - Hai chế độ: "chat" (hỏi đáp màn hình, chỉ đọc) và "messenger" (soạn nháp trả lời tin Messenger Fanpage
 //   từ dữ liệu thật của nhà xe do máy chủ nạp vào `facts`; người dùng sửa trước khi gửi).
@@ -52,10 +52,6 @@ export interface ChatEnv {
   tenantKeyOnly?: boolean;
   /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
   allowedGeminiModels?: readonly string[];
-  /** OpenRouter chỉ được thêm như fallback khi Super Admin bật cho tenant. */
-  openRouterApiKey?: string | null;
-  openRouterModel?: string | null;
-  openRouterEnabled?: boolean;
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -155,16 +151,6 @@ export function resolveChatProviders(env: ChatEnv): Provider[] {
   }
   for (const p of fromJson) {
     if (p.type === 'gemini') out.push(p);
-  }
-  const openRouterKey = String(env.openRouterApiKey ?? '').trim();
-  if (env.openRouterEnabled === true && openRouterKey) {
-    out.push({
-      type: 'openai',
-      name: 'openrouter',
-      model: String(env.openRouterModel ?? '').trim() || 'openrouter/free',
-      base_url: 'https://openrouter.ai/api/v1',
-      keys: [openRouterKey],
-    });
   }
   return dedupeProviders(out);
 }
@@ -505,7 +491,7 @@ export async function runAiChat(
           return {
             reply,
             model: actualModel,
-            provider: p.name === 'openrouter' ? 'openrouter' : p.type,
+            provider: p.type,
             configuredModel: p0.model,
             fallbackAttempts,
             fallbackReason,

@@ -52,7 +52,7 @@ select is((select status from public.platform_migration_get_steps(
   'Trạng thái bước được lưu đúng');
 
 select lives_ok($$ select public.platform_tenant_subscription_set(
-  (select id from public.tenants where code='tenant-trial-test'),'premium',14,null,false,'Nghiệm thu chuyển gói') $$,
+  (select id from public.tenants where code='tenant-trial-test'),'premium',14,null,'Nghiệm thu chuyển gói') $$,
   'Chuyển gói Trial sang Premium');
 select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'premium',
   'Gói Premium được lưu');

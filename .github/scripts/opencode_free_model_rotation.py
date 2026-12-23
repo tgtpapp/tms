@@ -275,7 +275,7 @@ def run_rotation(task_file: Path, agent: str = "build",
     raise RuntimeError(
         f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không tạo được "
         "patch mới có thể xác minh. Patch dở vẫn được giữ trong workspace để điều tra; "
-        "không tự chuyển sang Gemini, Arena, OpenRouter hoặc model trả phí."
+        "không tự chuyển sang Gemini hoặc model trả phí."
     )
 
 

@@ -18,13 +18,12 @@ interface Msg { id: string; sender: 'nguoi_bao' | 'xu_ly' | 'bot'; user_id: stri
 const COLS = 'id, no, channel, status, created_by, reporter_name, reporter_phone, summary, context, created_at, updated_at';
 const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hour12: false });
 
-export function SupportScreen({ me, canHandle, canRequestCode, lastKey, prefill, onPrefillUsed }: {
-  me: string | null; canHandle: boolean; canRequestCode: boolean; lastKey?: string; prefill?: string; onPrefillUsed?: () => void;
+export function SupportScreen({ me, canHandle, lastKey, prefill, onPrefillUsed }: {
+  me: string | null; canHandle: boolean; lastKey?: string; prefill?: string; onPrefillUsed?: () => void;
 }) {
   const [list, setList] = useState<Ticket[]>([]);
   const [err, setErr] = useState('');
   const [text, setText] = useState(prefill ?? '');
-  const [codeRequest, setCodeRequest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Ticket | null>(null);
   const [only, setOnly] = useState<'mo' | 'all'>('mo');
@@ -50,11 +49,8 @@ export function SupportScreen({ me, canHandle, canRequestCode, lastKey, prefill,
       const g = guessScreen(text, lastKey);
       const cc = await clientChecks();
       const payload = { p_text: text.trim(), p_context: { ...supportContext(g?.label), ...cc, need: g ? [g.perm] : [] } };
-      const id = codeRequest
-        ? await rpc<string>('support_code_request_open', payload)
-        : await rpc<string>('support_open', payload);
+      const id = await rpc<string>('support_open', payload);
       setText('');
-      setCodeRequest(false);
       await load();
       const r = await supabase.from('support_tickets').select(COLS).eq('id', id).maybeSingle();
       if (r.data) setOpen(r.data as Ticket);
@@ -73,15 +69,9 @@ export function SupportScreen({ me, canHandle, canRequestCode, lastKey, prefill,
           <textarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
                     placeholder="vd: Không vào được màn hình đặt vé" />
         </label>
-        {canRequestCode && (
-          <label className="support-code-request" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 8 }}>
-            <input type="checkbox" checked={codeRequest} onChange={(e) => setCodeRequest(e.target.checked)} />
-            <span><b>Yêu cầu AI sửa mã nguồn</b><small style={{ display: 'block', marginTop: 3 }}>Chỉ chọn khi muốn đề nghị thay đổi code. Super Admin sẽ xem xét trước khi thực hiện.</small></span>
-          </label>
-        )}
         {err && <p className="error-text">{err}</p>}
         <button type="button" className="btn primary" disabled={busy || text.trim().length < 3} onClick={() => void send()}>
-          {busy ? 'Đang gửi…' : codeRequest ? 'Gửi yêu cầu sửa code' : 'Gửi'}
+          {busy ? 'Đang gửi…' : 'Gửi'}
         </button>
       </div>
 

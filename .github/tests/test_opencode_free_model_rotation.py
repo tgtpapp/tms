@@ -26,7 +26,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         self.assertFalse(any(
             token in model.lower()
             for model in models
-            for token in ("gemini", "claude", "gpt-", "arena", "openrouter")
+            for token in ("gemini", "claude", "gpt-")
         ))
 
     def test_requires_key(self):

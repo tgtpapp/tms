@@ -1,5 +1,5 @@
 // Kiểm thử lõi trợ lý Hỏi AI (fetch giả, không gọi AI thật):
-// Gemini chính + OpenRouter fallback theo tenant, chế độ messenger soạn nháp từ dữ liệu thật,
+// Gemini theo cấu hình tenant, chế độ messenger soạn nháp từ dữ liệu thật,
 // báo lỗi rõ khi thiếu khóa / 429 / 401 / quá giờ, không lộ khóa.
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import { AiProviderExecutionError, availableModels, buildMessengerSystemPrompt, type ChatEnv, cleanMessengerDraft, isGeminiTextModel, resolveChatProviders, runAiChat, validateChatBody, verifyGeminiKey } from '../../functions/_shared/ai_chat.ts';
@@ -664,86 +664,3 @@ Deno.test('Tenant HTTP 404 không discovery model ngoài allowlist tenant', asyn
   assertEquals(error.status, 502);
 });
 
-Deno.test('OpenRouter chỉ được thêm khi Super Admin bật fallback cho tenant', () => {
-  const disabled = resolveChatProviders({
-    ...ENV,
-    tenantKeyOnly: true,
-    openRouterApiKey: 'sk-or-v1-test-key-1234567890',
-    openRouterEnabled: false,
-  });
-  assertEquals(disabled.length, 1);
-  assertEquals(disabled[0]!.type, 'gemini');
-
-  const enabled = resolveChatProviders({
-    ...ENV,
-    tenantKeyOnly: true,
-    openRouterApiKey: 'sk-or-v1-test-key-1234567890',
-    openRouterEnabled: true,
-  });
-  assertEquals(enabled.length, 2);
-  assertEquals(enabled[1]!.type, 'openai');
-  assertEquals(enabled[1]!.name, 'openrouter');
-  assertEquals(enabled[1]!.model, 'openrouter/free');
-});
-
-Deno.test('Gemini lỗi thì mới fallback sang OpenRouter; không gửi khóa Gemini sang OpenRouter', async () => {
-  const requests: Array<{ url: string; authorization: string | null; geminiKey: string | null }> = [];
-  const result = await runAiChat(
-    { model: 'gemini', message: 'Kiểm tra giúp tôi' },
-    {
-      ...ENV,
-      tenantKeyOnly: true,
-      openRouterEnabled: true,
-      openRouterApiKey: 'sk-or-v1-openrouter-test-key-123456',
-      openRouterModel: 'openrouter/free',
-    },
-    (url, init) => {
-      const headers = new Headers(init.headers);
-      requests.push({
-        url,
-        authorization: headers.get('Authorization'),
-        geminiKey: headers.get('x-goog-api-key'),
-      });
-      if (url.includes('generativelanguage.googleapis.com')) {
-        return Promise.resolve(new Response('{"error":{"message":"quota exceeded"}}', { status: 429 }));
-      }
-      return Promise.resolve(new Response(JSON.stringify({
-        choices: [{ message: { content: 'Đã xử lý bằng OpenRouter.' } }],
-      }), { status: 200 }));
-    },
-  );
-  assertEquals(requests.length, 2);
-  assertStringIncludes(requests[0]!.url, 'generativelanguage.googleapis.com');
-  assertEquals(requests[0]!.geminiKey, ENV.geminiApiKey);
-  assertStringIncludes(requests[1]!.url, 'openrouter.ai/api/v1/chat/completions');
-  assertEquals(requests[1]!.authorization, 'Bearer sk-or-v1-openrouter-test-key-123456');
-  assertEquals(requests[1]!.geminiKey, null);
-  assertEquals(result.provider, 'openrouter');
-  assertEquals(result.model, 'openrouter/free');
-  assertEquals(result.reply, 'Đã xử lý bằng OpenRouter.');
-  assertEquals(result.fallbackAttempts, 1);
-  assertStringIncludes(result.fallbackReason ?? '', '429');
-});
-
-Deno.test('Gemini lỗi xác thực 403 không tự chuyển OpenRouter, tránh che lỗi cấu hình', async () => {
-  const urls: string[] = [];
-  const error = await assertRejects(
-    () => runAiChat(
-      { model: 'gemini', message: 'Xin chào' },
-      {
-        ...ENV,
-        tenantKeyOnly: true,
-        openRouterEnabled: true,
-        openRouterApiKey: 'sk-or-v1-openrouter-test-key-123456',
-      },
-      (url) => {
-        urls.push(url);
-        return Promise.resolve(new Response('{"error":{"message":"invalid key"}}', { status: 403 }));
-      },
-    ),
-    AiProviderExecutionError,
-  );
-  assertEquals(urls.length, 1);
-  assertEquals(error.status, 403);
-  assertEquals(error.telemetry.fallbackAttempts, 0);
-});

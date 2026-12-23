@@ -9,7 +9,7 @@
 import { docTypeOf, PLATE_RE, plateKey, type DocTypeDef } from './doc_types.ts';
 
 export interface Provider {
-  type: 'gemini' | 'openai' | 'claude';   // openai = ChatGPT và mọi dịch vụ chuẩn OpenAI (Groq, OpenRouter, Mistral…)
+  type: 'gemini' | 'openai' | 'claude';   // openai = ChatGPT và các dịch vụ tương thích chuẩn OpenAI.
   name?: string;
   model: string;               // gemini: "auto" = tự hỏi Google các model Flash còn dùng được (model cũ bị khai tử không phải sửa cấu hình)
   base_url?: string;

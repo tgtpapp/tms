@@ -40,8 +40,7 @@ Phase 02.6 (Worker thực thi) và Phase 02.7 (hợp đồng năng lực, thu h�
 ## 3. Quan hệ với Phase 02.8–03.1 (tránh trùng lặp)
 
 - **Phối hợp đa Agent / chuyển giao công việc (handoff), kho tri thức, tự động hoá, phân tích**
-  thuộc Phase 02.8–03.1 — đang triển khai ở PR #366 / #385 (nhánh `arena/b6ff5e67-tms`,
-  `arena/e8d1cb8a-tms`). Phase 02.5 **không** triển khai các phần này.
+  thuộc Phase 02.8–03.1 — đang triển khai ở PR #366 / #385. Phase 02.5 **không** triển khai các phần này.
 - "Trả kết quả" của nhiệm vụ đã có ở Phase 02.5 (ô kết quả trong tab Nhiệm vụ).
 - Khi PR #385 gộp thêm tab "Hiệu suất thực thi" vào tab Nhật ký, cần soi lại xung đột
   `AICommandCenter.tsx` giữa hai PR (đã ghi trong mô tả PR Phase 02.5).

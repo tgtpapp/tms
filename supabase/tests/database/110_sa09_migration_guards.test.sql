@@ -16,6 +16,10 @@ select 'platform', public.platform_migration_create_job('platform','SV1','SV2');
 insert into sa09_jobs(name,id)
 select 'tenants', public.platform_migration_create_job('tenants','SV1','SV2');
 
+select throws_ok($ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-early"}'::jsonb,null) $,
+  '55000',null,'Không cho rollback trước khi cutover được bắt đầu');
+
 select throws_ok($$ select public.platform_migration_update_step(
   (select id from sa09_jobs where name='platform'),4,'ok','{}'::jsonb,null) $$,
   '55000',null,'Không thể đánh dấu backup hoàn tất khi chưa qua các bước trước');

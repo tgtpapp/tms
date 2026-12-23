@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -8,9 +9,27 @@ const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_
 const REPO = "tgtpapp/tms";
 const WORKFLOW = "tms-self-heal-worker.yml";
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
+const GITHUB_OIDC_JWKS = createRemoteJWKSet(
+  new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),
+);
+async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && payload.event_name === "workflow_dispatch"
+      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
 const CORS = {
   "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-self-heal-worker",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
   "Vary": "Origin",
@@ -183,11 +202,10 @@ Deno.serve(async (req) => {
   if (action === "worker_claim") {
     const runId = typeof body?.run_id === "string" ? body.run_id : "";
     if (!isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
-    const suppliedSecret = req.headers.get("x-self-heal-worker") ?? "";
-    const { data: secretRow, error: secretError } = await service
-      .from("platform_self_heal_secret").select("cron_secret").eq("id", true).maybeSingle();
-    if (secretError || !secretRow?.cron_secret || suppliedSecret.length < 32 || suppliedSecret !== secretRow.cron_secret) {
-      return json(401, { error: "Worker secret không hợp lệ." });
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
+      return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối worker." });
     }
     const { data: claimed, error: claimError } = await service.rpc("platform_self_heal_worker_claim", { p_run_id: runId });
     if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });

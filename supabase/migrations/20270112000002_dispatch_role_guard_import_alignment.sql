@@ -31,13 +31,16 @@ begin
       raise exception 'Chỉ nhân viên có chức vụ Lái xe mới được phân công lái xe' using errcode = '22023';
     end if;
   elsif new.role = 'phu_xe' then
-    -- Match web/src/lib/tripAssignment.ts: an explicit job title takes
-    -- precedence; otherwise the staff category is the fallback.
-    v_normalized_job_title :=
-      regexp_replace(lower(normalize(trim(coalesce(v_job_title, '')), NFC)), '\s+', ' ', 'g');
+    -- Match the UI helper: normalize Vietnamese accents and whitespace;
+    -- an explicit job title takes precedence over the staff category.
+    v_normalized_job_title := regexp_replace(
+      translate(lower(normalize(trim(coalesce(v_job_title, '')), NFC)),
+        'áàảãạăắằẳẵặâấầẩẫậđéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵ', 'aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy'),
+      '\s+', ' ', 'g'
+    );
 
     if v_normalized_job_title <> '' then
-      if v_normalized_job_title not in ('phụ xe', 'phu xe') then
+      if v_normalized_job_title <> 'phu xe' then
         raise exception 'Chỉ nhân viên có chức danh Phụ xe mới được phân công phụ xe' using errcode = '22023';
       end if;
     elsif v_position <> 'phu_xe' then

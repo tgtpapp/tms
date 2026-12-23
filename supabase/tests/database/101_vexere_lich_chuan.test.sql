@@ -76,33 +76,41 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
       'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
 
--- Bộ chọn giao diện cho phép nhân viên có chức danh "Phụ xe".
-select lives_ok(format('select public.assign_trip(%L, %L, %L, null, %L, %L)',
-  (select v from t.ids where k = 'TROLE'), (select v from t.ids where k = 'X3'),
-  (select v from t.ids where k = 'D1'), (select v from t.ids where k = 'H1'), 'Kiểm tra vai trò'),
-  'Cho phép nhân viên có chức danh Phụ xe làm phụ xe');
+-- Trigger phải kiểm tra chức vụ kể cả khi import VeXeRe bật cờ app.nhap_lich.
+reset role;
+select set_config('app.nhap_lich', 'on', true);
+
+select lives_ok(format(
+  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
+  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
+  'from public.trips t where t.id = %L',
+  'phu_xe', (select v from t.ids where k = 'H1'), (select v from t.ids where k = 'TROLE')),
+  'Cho phép nhân viên có chức danh Phụ xe làm phụ xe ngay cả khi nhập lịch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'TROLE') and role = 'phu_xe'),
   (select v from t.ids where k = 'H1'), 'Lưu đúng phụ xe có chức danh Phụ xe');
 
-select throws_ok(format('select public.assign_trip(%L, %L, %L, null, %L, %L)',
-  (select v from t.ids where k = 'TROLE'), (select v from t.ids where k = 'X3'),
-  (select v from t.ids where k = 'D1'), (select v from t.ids where k = 'N1'), 'Kiểm tra vai trò'),
+select throws_ok(format(
+  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
+  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
+  'from public.trips t where t.id = %L',
+  'phu_xe', (select v from t.ids where k = 'N1'), (select v from t.ids where k = 'TROLE')),
   '22023', null, 'Từ chối nhân viên không có chức danh Phụ xe');
 
-select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, %L)',
-  (select v from t.ids where k = 'TROLE'), (select v from t.ids where k = 'X3'),
-  (select v from t.ids where k = 'H1'), 'Kiểm tra vai trò'),
+select throws_ok(format(
+  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
+  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
+  'from public.trips t where t.id = %L',
+  'lai_xe_1', (select v from t.ids where k = 'H1'), (select v from t.ids where k = 'TROLE')),
   '22023', null, 'Từ chối người có chức danh Phụ xe làm lái xe');
 
--- Quan trọng: import VeXeRe cũng không được bỏ qua kiểm tra chức vụ.
-reset role;
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is((public.import_schedule(jsonb_build_array(jsonb_build_object(
-    'trip_id', (select v from t.ids where k = 'T16'),
-    'vehicle_id', (select v from t.ids where k = 'X4'),
-    'driver1', (select v from t.ids where k = 'H1'))), 'lịch Vexere')->0->>'ok')::boolean,
-  false, 'VeXeRe từ chối nhân viên/phụ xe được nhập vào vai trò lái xe');
+select lives_ok(format(
+  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
+  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
+  'from public.trips t where t.id = %L',
+  'lai_xe_10', (select v from t.ids where k = 'D2'), (select v from t.ids where k = 'TROLE')),
+  'Nhận diện đúng vai trò lái xe từ số 10 trở lên');
+
+select set_config('app.nhap_lich', 'off', true);
 
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)

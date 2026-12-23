@@ -1,6 +1,6 @@
 import { Modal } from '../components/Modal';
 import { DeleteButton } from '../components/DeleteButton';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Permissions } from '../lib/permissions';
 import { errMsg, supabase } from '../lib/supabase';
 import { useToast } from '../lib/toast';
@@ -40,15 +40,31 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [offices, setOffices] = useState<Office[]>([]);
   const [showInactive, setShowInactive] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
-    const [b, o] = await Promise.all([
-      supabase.from('branches').select(COLS).order('code'),
-      supabase.from('ticket_offices').select(`${COLS}, branch_id`).order('code'),
-    ]);
-    if (b.error || o.error) return toast('error', (b.error ?? o.error)!.message);
-    setBranches((b.data ?? []) as Branch[]);
-    setOffices((o.data ?? []) as Office[]);
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [b, o] = await Promise.all([
+        supabase.from('branches').select(COLS).order('code'),
+        supabase.from('ticket_offices').select(`${COLS}, branch_id`).order('code'),
+      ]);
+      if (seq !== loadSeq.current) return;
+      if (b.error || o.error) throw new Error((b.error ?? o.error)!.message);
+      setBranches((b.data ?? []) as Branch[]);
+      setOffices((o.data ?? []) as Office[]);
+    } catch (error) {
+      if (seq !== loadSeq.current) return;
+      const message = errMsg(error);
+      setLoadError(message);
+      toast('error', message);
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
+    }
   }, [toast]);
 
   useEffect(() => {

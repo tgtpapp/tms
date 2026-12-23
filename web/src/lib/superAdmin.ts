@@ -27,7 +27,6 @@ export interface TenantRow {
   trial_started_at: string | null;
   trial_ends_at: string | null;
   subscription_expires_at: string | null;
-  openrouter_fallback_enabled: boolean;
   gemini_connected: boolean;
   gemini_model: string | null;
 }
@@ -95,10 +94,10 @@ export async function createPlatformTenant(input: { code: string; name: string; 
   });
 }
 
-export async function setTenantSubscription(input: { tenantId: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number; expiresAt: string | null; openrouterFallbackEnabled: boolean; reason: string }): Promise<void> {
+export async function setTenantSubscription(input: { tenantId: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number; expiresAt: string | null; reason: string }): Promise<void> {
   return rpc<void>('platform_tenant_subscription_set', {
     p_tenant_id: input.tenantId, p_plan: input.plan, p_trial_days: input.trialDays,
-    p_subscription_expires_at: input.expiresAt, p_openrouter_fallback_enabled: input.openrouterFallbackEnabled,
+    p_subscription_expires_at: input.expiresAt,
     p_reason: input.reason,
   });
 }

@@ -159,8 +159,8 @@ begin
     raise exception 'Không tìm thấy bước di dời' using errcode = 'P0002';
   end if;
 
-  -- Reopening/failing an earlier step invalidates every later completion.
-  if p_status in ('pending','failed') and p_step_number < 8 then
+  -- Any re-confirmation, restart or failure of an earlier step invalidates later evidence.
+  if p_step_number < 8 then
     update app.migration_steps set status='pending',detail='{}'::jsonb,error_message=null,
       started_at=null,completed_at=null
     where job_id=p_job_id and step_number > p_step_number;

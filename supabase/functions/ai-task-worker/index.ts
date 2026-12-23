@@ -378,19 +378,10 @@ Deno.serve(async (req) => {
       },
     );
     // Tất cả model Free đã xác minh được thử trước; model cấu hình tenant là phương án cuối.
-    // OpenRouter chỉ được bật theo cờ riêng của tenant do Super Admin quản lý.
-    const { data: tenantAiConfig, error: tenantAiConfigError } = await service!
-      .from('tenants')
-      .select('openrouter_fallback_enabled')
-      .eq('id', task.tenant_id)
-      .maybeSingle();
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
       allowedGeminiModels: approvedFreeGeminiModels,
-      openRouterApiKey: Deno.env.get('OPENROUTER_API_KEY'),
-      openRouterModel: Deno.env.get('OPENROUTER_MODEL') || 'openrouter/free',
-      openRouterEnabled: !tenantAiConfigError && tenantAiConfig?.openrouter_fallback_enabled === true,
       tenantKeyOnly: true,
       allowModelFallback: true,
       timeoutMs: 45_000,

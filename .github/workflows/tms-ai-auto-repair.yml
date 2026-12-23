@@ -220,6 +220,7 @@ jobs:
               { "action": "list", "resource": "*", "effect": "allow" },
               { "action": "edit", "resource": "*", "effect": "allow" },
               { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
+              { "action": "edit", "resource": ".github/workflows/ci.yml", "effect": "allow" },
               { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
               { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
               { "action": "shell", "resource": "*", "effect": "deny" },

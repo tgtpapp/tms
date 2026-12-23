@@ -59,6 +59,20 @@ def _is_quota_error(output: str) -> bool:
         "usage limit exceeded",
     ))
 
+def _is_shared_free_limit_error(output: str) -> bool:
+    """Detect an account-wide OpenCode free-tier limit, not a model-specific 429."""
+    lowered = output.casefold()
+    return (
+        "provider.free-limit" in lowered
+        or "free usage limit reached" in lowered
+        or "free usage limit exceeded" in lowered
+    )
+
+
+def _retry_after_ms(output: str) -> int | None:
+    match = re.search(r"""retryAfterMs["']?\\s*[:=]\\s*["']?(\\d+)""", output, re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
 
 class QuotaExhaustedError(RuntimeError):
     """Every allowed free model was blocked by a quota/rate limit."""
@@ -193,6 +207,23 @@ def run_rotation(task_file: Path, agent: str = "build",
                 print(_safe_cli_output(output), end="\n", flush=True)
             return_code = process.returncode
             elapsed = time.monotonic() - started
+            if return_code != 0 and _is_shared_free_limit_error(output):
+                retry_ms = _retry_after_ms(output)
+                wait_hint = (
+                    f" Thời gian chờ nhà cung cấp báo: khoảng {max(1, round(retry_ms / 60000))} phút."
+                    if retry_ms is not None else
+                    " Chờ quota được nhà cung cấp khôi phục rồi mới chạy lại."
+                )
+                attempts.append({
+                    "priority": index, "model": model,
+                    "result": "BLOCKED_QUOTA: giới hạn free-tier dùng chung", "elapsed": elapsed,
+                })
+                _write_summary(attempts, None)
+                raise QuotaExhaustedError(
+                    "BLOCKED_QUOTA: OpenCode Console báo provider.free-limit; "
+                    "đây là giới hạn free-tier dùng chung nên dừng ngay, không thử "
+                    "các model khác và không chuyển sang provider trả phí." + wait_hint
+                )
             if _is_non_retryable_provider_error(output):
                 attempts.append({
                     "priority": index, "model": model,

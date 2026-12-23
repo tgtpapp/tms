@@ -361,22 +361,13 @@ export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnect
   const row = data as { connected?: unknown; model?: unknown; connected_at?: unknown } | null;
   const connected = row?.connected === true;
   let runtime: AiRuntimeStatus | null = null;
-  let openrouterFallback: AiConnectionStatus['openrouterFallback'] = null;
   const runtimeResponse = await supabase.functions.invoke('ai-chat', { body: { action: 'status' } });
   if (!runtimeResponse.error && runtimeResponse.data && typeof runtimeResponse.data === 'object') {
     const payload = runtimeResponse.data as {
       runtime?: unknown;
       runtimeUpdatedAt?: unknown;
-      openrouterFallback?: { enabled?: unknown; configured?: unknown; model?: unknown };
     };
     const value = payload.runtime as Record<string, unknown> | null | undefined;
-    openrouterFallback = payload.openrouterFallback && typeof payload.openrouterFallback === 'object'
-      ? {
-        enabled: payload.openrouterFallback.enabled === true,
-        configured: payload.openrouterFallback.configured === true,
-        model: typeof payload.openrouterFallback.model === 'string' ? payload.openrouterFallback.model : 'openrouter/free',
-      }
-      : null;
     if (value && typeof value.provider === 'string' && typeof value.model === 'string') {
       runtime = {
         provider: value.provider,

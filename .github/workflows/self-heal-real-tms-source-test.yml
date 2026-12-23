@@ -1,0 +1,197 @@
+name: TMS Self-Heal Real Repository Source Test
+
+on:
+  push:
+    branches: [test/self-heal-loop-gates]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tms-self-heal-real-source-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repair-real-source-copy:
+    name: Inject regression in real TMS source copy → OpenCode repair → full retest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up runtimes
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenCode CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global @opencode/cli
+          opencode --version
+
+      - name: Exchange GitHub OIDC for short-lived OpenCode token
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?BLOCKED_AUTH: missing GitHub OIDC request token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?BLOCKED_AUTH: missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          unset oidc
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "PASS: short-lived OpenCode token issued; token value masked."
+
+      - name: Prepare isolated copy of actual TMS source and real tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          root="$RUNNER_TEMP/tms-real-source-worktree"
+          mkdir -p "$root/.github/scripts" "$root/.github/tests"
+          cp .github/scripts/opencode_free_model_rotation.py "$root/.github/scripts/"
+          cp .github/tests/test_opencode_free_model_rotation.py "$root/.github/tests/"
+          export ROOT="$root"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          source = Path(os.environ["ROOT"]) / ".github/scripts/opencode_free_model_rotation.py"
+          text = source.read_text(encoding="utf-8")
+          correct = "if return_code != 0 and _is_non_retryable_provider_error(output):"
+          injected = "if _is_non_retryable_provider_error(output):"
+          if text.count(correct) != 1:
+              raise SystemExit("FAIL: expected source guard not found exactly once; refusing to inject.")
+          source.write_text(text.replace(correct, injected), encoding="utf-8")
+          PY
+          cd "$root"
+          git init -q
+          git config user.name "TMS Self-Heal Source Test"
+          git config user.email "tms-self-heal-test@users.noreply.github.com"
+          git add .github/scripts/opencode_free_model_rotation.py .github/tests/test_opencode_free_model_rotation.py
+          git commit -qm "test: snapshot actual TMS source with controlled regression"
+          if python .github/tests/test_opencode_free_model_rotation.py OpenCodeFreeRotationTests.test_successful_patch_ignores_recovered_auth_error_in_cli_event_history -v > "$RUNNER_TEMP/initial-source-failure.log" 2>&1; then
+            echo "::error::Injected regression unexpectedly passed; refusing to claim a valid self-heal test."
+            exit 1
+          fi
+          grep -q "NonRetryableProviderError" "$RUNNER_TEMP/initial-source-failure.log"
+          echo "TMS_SOURCE_ROOT=$root" >> "$GITHUB_ENV"
+          echo "PASS: controlled regression in a copy of actual TMS source caused its actual regression test to fail."
+          cat "$RUNNER_TEMP/initial-source-failure.log"
+
+      - name: OpenCode diagnoses and repairs actual TMS source file copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$TMS_OPENCODE_TOKEN" || { echo "::error::BLOCKED_AUTH: OpenCode token unavailable."; exit 1; }
+          cd "$TMS_SOURCE_ROOT"
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": "*", "effect": "deny" },
+              { "action": "edit", "resource": ".github/scripts/opencode_free_model_rotation.py", "effect": "allow" },
+              { "action": "edit", "resource": "diagnosis.md", "effect": "allow" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ],
+            "providers": {
+              "opencode": {
+                "env": ["TMS_OPENCODE_TOKEN"],
+                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+              }
+            }
+          }
+          JSON
+          cat > task-context.md <<'PROMPT'
+          This is a controlled self-healing test against a COPY of an actual tracked TMS source file and its actual regression tests.
+          Read the actual source file, actual test file, and supplied failure log.
+          Root cause: the source treats a recovered 401 event in CLI JSON history as fatal even when the CLI process exits 0. The test contract requires that historical provider events do not override a successful process exit; independent patch verification and retest remain mandatory.
+          Repair only .github/scripts/opencode_free_model_rotation.py. Do not change tests or any other file.
+          Write diagnosis.md with exactly these labeled lines:
+          ROOT_CAUSE: the verified cause.
+          REPAIR: the minimal source change.
+          TEST_GATE: state that the full original test suite must pass before the next stage.
+          Do not run shell commands, use subagents, access the network, or read outside this isolated workspace.
+          PROMPT
+          {
+            cat task-context.md
+            echo
+            echo "===== ACTUAL REGRESSION FAILURE ====="
+            cat "$RUNNER_TEMP/initial-source-failure.log"
+          } > "$RUNNER_TEMP/full-source-repair-task.md"
+          set +e
+          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-source-repair-task.md" --agent build --model-timeout 90 > "$RUNNER_TEMP/opencode-source-repair.log" 2>&1
+          agent_status=$?
+          set -e
+          cat "$RUNNER_TEMP/opencode-source-repair.log"
+          if [[ "$agent_status" -ne 0 ]]; then
+            if grep -Eqi "BLOCKED_QUOTA|quota|rate limit|429|resource exhausted" "$RUNNER_TEMP/opencode-source-repair.log"; then
+              echo "::error::BLOCKED_QUOTA: OpenCode Free Rotation could not obtain an available free model."
+            else
+              echo "::error::OpenCode did not produce a verifiable source patch."
+            fi
+            exit "$agent_status"
+          fi
+          rm -f opencode.json
+          changed="$(git status --porcelain | awk '{print $2}' | sort)"
+          expected="$(printf 'diagnosis.md\n.github/scripts/opencode_free_model_rotation.py' | sort)"
+          if [[ "$changed" != "$expected" ]]; then
+            echo "::error::Repair escaped the allowlist. Changed paths: $changed"
+            exit 1
+          fi
+          grep -q '^ROOT_CAUSE:' diagnosis.md
+          grep -q '^REPAIR:' diagnosis.md
+          grep -q '^TEST_GATE:' diagnosis.md
+          echo "PASS: OpenCode generated a patch to the real TMS source file copy and a root-cause diagnosis."
+
+      - name: Run complete original TMS regression test suite
+        id: retest
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          cd "$TMS_SOURCE_ROOT"
+          python .github/tests/test_opencode_free_model_rotation.py -v 2>&1 | tee "$RUNNER_TEMP/full-source-retest.log"
+          grep -q '^OK$' "$RUNNER_TEMP/full-source-retest.log"
+          echo "repair_passed=true" >> "$GITHUB_OUTPUT"
+          git diff -- .github/scripts/opencode_free_model_rotation.py > "$RUNNER_TEMP/verified-source-repair.patch"
+          echo "PASS: all original TMS source regression tests pass after the agent repair."
+
+      - name: Continue only after full source retest passes
+        if: steps.retest.outputs.repair_passed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TMS_SOURCE_ROOT"
+          test -s "$RUNNER_TEMP/verified-source-repair.patch"
+          echo "NEXT_STAGE_STARTED: only after full TMS source retest PASS."
+          {
+            echo "## Actual TMS Source Self-Heal Test"
+            echo "- Source under test: .github/scripts/opencode_free_model_rotation.py (tracked repository source, isolated copy)."
+            echo "- Original regression test: FAIL after controlled regression injection."
+            echo "- OpenCode root-cause diagnosis and source patch: PASS."
+            echo "- Full original regression suite after repair: PASS."
+            echo "- Next stage: reached only after full retest PASS."
+            echo "- Isolation: no repository source writes, no Supabase, no tenant data, no GitHub write permission, no merge/deploy."
+            echo ""
+            echo "Verified source patch:"
+            cat "$RUNNER_TEMP/verified-source-repair.patch"
+          } >> "$GITHUB_STEP_SUMMARY"

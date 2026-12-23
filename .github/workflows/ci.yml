@@ -688,7 +688,7 @@ jobs:
                   if line and not line.startswith('#') and '=' in line:
                       key, value = line.split('=', 1)
                       file_values[key.strip()] = value.strip()
-          required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          required = ('VITE_APP_NAME', 'VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not ((envs.get(key) or {}).get('value') or file_values.get(key))]
           if missing:
               raise SystemExit('Thiếu cấu hình Super Admin trong web/.env.admin hoặc Cloudflare tmsadmin: ' + ', '.join(missing))
@@ -702,6 +702,9 @@ jobs:
                   continue
               if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
                   raise SystemExit('Biến %s trên Cloudflare phải là plain_text; không đưa secret vào VITE_*.' % k)
+              # Bỏ qua override rỗng để không ghi đè giá trị hợp lệ trong web/.env.admin.
+              if not str(v['value']).strip():
+                  continue
               out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
               names.append(k)
           print('Cấu hình Super Admin: web/.env.admin mặc định; Cloudflare tmsadmin overrides: ' + (', '.join(sorted(names)) or 'không có'))

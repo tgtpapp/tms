@@ -41,11 +41,32 @@ async function mo(page: Page, name: string) {
   await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
   await sideLink.click();
 }
-async function login(page: Page, phone: string, password: string) {
+async function choKetQuaDangNhap(page: Page, expected: 'success' | 'invalid' = 'success') {
+  // Không dùng .mtab-bar làm tín hiệu đăng nhập: thanh này chỉ hiện ở breakpoint mobile.
+  // Chờ shell đã xác thực hoặc thông báo Auth; nhờ vậy không biến lỗi đăng nhập thành timeout selector.
+  await page.waitForFunction(() => {
+    const shell = document.querySelector('.shell');
+    const authError = document.body.innerText.includes('Sai mã nhà xe, số điện thoại hoặc mật khẩu');
+    return !!shell || authError;
+  }, null, { timeout: 30_000 });
+
+  const authError = page.getByText('Sai mã nhà xe, số điện thoại hoặc mật khẩu', { exact: true });
+  if (expected === 'invalid') {
+    await expect(authError, 'Đăng nhập sai mật khẩu phải hiển thị lỗi xác thực').toBeVisible();
+    return;
+  }
+  if (await authError.isVisible().catch(() => false)) {
+    throw new Error('GoTrue từ chối đăng nhập tenant; kiểm tra tài khoản fixture, mã nhà xe và mật khẩu trước khi kiểm tra điều hướng.');
+  }
+  await expect(page.locator('.shell'), 'Đăng nhập thành công phải mở shell TMS').toBeVisible();
+}
+
+async function login(page: Page, phone: string, password: string, expected: 'success' | 'invalid' = 'success') {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await choKetQuaDangNhap(page, expected);
 }
 
 /** Bấm nút cuối form dài trên mobile. Chẩn đoán run 84f9841: khi trang đã cuộn tới đáy
@@ -1804,7 +1825,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // 7. Sai mật khẩu
   await mo(page, 'Tài khoản của tôi');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  await login(page, '0902000002', 'sai-mat-khau');
+  await login(page, '0902000002', 'sai-mat-khau', 'invalid');
   await expect(page.getByText('Sai mã nhà xe, số điện thoại hoặc mật khẩu')).toBeVisible();
 
   // 8. Chủ nhà xe B đăng nhập cùng địa chỉ bằng mã nhà xe; chỉ thấy dữ liệu nhà xe B
@@ -1813,6 +1834,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Số điện thoại', { exact: true }).fill('0903000003');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('chub123');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await choKetQuaDangNhap(page);
   await mo(page, 'Người dùng');
   await expect(page.getByRole('heading', { name: 'Người dùng (1)' })).toBeVisible();
   await mo(page, 'Tài khoản của tôi');

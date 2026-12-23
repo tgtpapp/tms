@@ -297,18 +297,20 @@ jobs:
           # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
           npx vite build --mode ci
           npm run build:admin
-          test -s dist-admin/index.html
+          # Vite giữ basename của HTML entry là admin.html (input key "index" không đổi basename).
+          # Kiểm tra đúng artifact thực tế rồi copy sang /admin.html cho E2E cùng origin.
+          test -s dist-admin/admin.html
           test -d dist-admin/admin-assets
-          cp dist-admin/index.html dist/admin.html
+          cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
-          grep -q 'Super Admin Control Center' dist-admin/index.html
+          grep -q 'Super Admin Control Center' dist-admin/admin.html
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: npx playwright test
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
-        if: failure()
+        if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web
         run: python3 ../.github/scripts/tom-tat-e2e-loi.py test-results/ket-qua.json
       - name: Trace test thất bại (tệp nhỏ, tách khỏi báo cáo HTML)

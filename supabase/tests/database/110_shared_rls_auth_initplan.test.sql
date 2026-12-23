@@ -26,21 +26,21 @@ select is((select count(*)::int from actual), 8,
   'Có đủ 8 policy RLS mục tiêu, bao gồm policy tenant restrictive');
 
 select is((select count(*)::int from actual
-           where expression ~* 'select[[:space:]]+auth\\.uid\\(\\)'
+           where expression ~* 'select[[:space:]]+auth\.uid\(\)'
              and expression ilike '%current_tenant_id%'), 7,
   'Cả 7 policy có auth.uid() đánh giá qua InitPlan và vẫn giữ điều kiện tenant');
 
 select is((select count(*)::int from actual
-           where expression ~* 'select[[:space:]]+app\\.current_tenant_id\\(\\)'), 8,
+           where expression ~* 'select[[:space:]]+app\.current_tenant_id\(\)'), 8,
   'Cả 8 policy đánh giá tenant context qua InitPlan');
 
 select ok(
-  (select expression ~* 'select[[:space:]]+app\\.has_permission\\(''fuel\\.view''::text\\)'
-          and expression ~* 'select[[:space:]]+app\\.has_permission\\(''vehicle\\.edit''::text\\)'
-          and expression ~* 'select[[:space:]]+app\\.has_permission\\(''ai\\.kb\\.edit''::text\\)'
-          and expression ~* 'select[[:space:]]+app\\.fuel_self_only\\(\\)'
-          and expression ~* 'select[[:space:]]+app\\.vehicle_self_only\\(\\)'
-          and expression ~* 'select[[:space:]]+app\\.is_tenant_admin\\(\\)'
+  (select expression ~* 'select[[:space:]]+app\.has_permission\(''fuel\.view''::text\)'
+          and expression ~* 'select[[:space:]]+app\.has_permission\(''vehicle\.edit''::text\)'
+          and expression ~* 'select[[:space:]]+app\.has_permission\(''ai\.kb\.edit''::text\)'
+          and expression ~* 'select[[:space:]]+app\.fuel_self_only\(\)'
+          and expression ~* 'select[[:space:]]+app\.vehicle_self_only\(\)'
+          and expression ~* 'select[[:space:]]+app\.is_tenant_admin\(\)'
    from actual where policyname = 'file_store_select'),
   'Các quyền tĩnh trong file_store được tính một lần thay vì lặp theo từng file'
 );

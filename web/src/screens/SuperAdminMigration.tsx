@@ -50,6 +50,15 @@ export function SuperAdminMigration() {
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const allChecksComplete = MIGRATION_CHECKS.every((check) => checks[check] === true);
   const [tenantRef, setTenantRef] = useState('');
+  const [evidence, setEvidence] = useState({
+    backupReference: '', restoreVerificationReference: '', dryRunReference: '',
+    migrationReference: '', testReportReference: '', ownerApprovalReference: '',
+    cutoverReference: '', rollbackReference: '',
+  });
+  const [ownerApproved, setOwnerApproved] = useState(false);
+  const setEvidenceField = (key: keyof typeof evidence) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setEvidence((current) => ({ ...current, [key]: e.target.value }));
+  const cutoverStarted = steps.some((s) => s.step_number === 7 && ['running', 'ok', 'failed'].includes(s.status));
 
   const loadJob = useCallback(async (jobId?: string) => {
     const targetJobId = jobId ?? job?.id;
@@ -66,6 +75,10 @@ export function SuperAdminMigration() {
 
   const createJob = useCallback(async (e: FormEvent) => {
     e.preventDefault();
+    if (form1.scope === 'tenants' && !tenantRef.trim()) {
+      toast('error', 'Chọn ít nhất một nhà xe trước khi tạo tác vụ di dời');
+      return;
+    }
     setBusy(true);
     try {
       const res = await invokeMigration<{ job_id: string }>({
@@ -77,12 +90,12 @@ export function SuperAdminMigration() {
       });
       const newJob = { id: res.job_id, scope: form1.scope, status: 'draft' };
       setJob(newJob);
-      await invokeMigration({ action: 'update_step', job_id: res.job_id, step_number: 1, status: 'ok', detail: { source_ref: form1.source_ref.trim(), dest_ref: form1.dest_ref.trim() } });
-      await loadJob(res.job_id);
-      if (form1.scope === 'tenants' && tenantRef.trim()) {
+      if (form1.scope === 'tenants') {
         await invokeMigration({ action: 'add_tenant', job_id: res.job_id, tenant_id: tenantRef.trim() });
-        await loadJob(res.job_id);
       }
+      await invokeMigration({ action: 'update_step', job_id: res.job_id, step_number: 1, status: 'ok', detail: { source_ref: form1.source_ref.trim(), dest_ref: form1.dest_ref.trim() } });
+      setJob({ ...newJob, status: 'running' });
+      await loadJob(res.job_id);
       await platformWriteAudit({
         action: 'create',
         entity: 'migration_jobs',
@@ -107,8 +120,17 @@ export function SuperAdminMigration() {
     setBusy(true);
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
+      const nextJobStatus = status === 'failed' ? 'failed'
+        : status === 'pending' ? 'draft'
+        : stepNumber === 8 && status === 'ok' ? 'rolled_back'
+        : stepNumber === 7 && status === 'ok' ? 'done'
+        : stepNumber === 7 && status === 'running' ? 'cutover'
+        : stepNumber === 6 && status === 'running' ? 'testing'
+        : stepNumber === 5 && status === 'running' ? 'migrating'
+        : stepNumber === 4 && status === 'running' ? 'backing_up' : 'running';
+      setJob((current) => current ? { ...current, status: nextJobStatus } : current);
       await loadJob();
-      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + ({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện'} as Record<string,string>)[status]);
+      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + ({ok:'Đạt',failed:'Thất bại',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string>)[status]);
       return true;
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -127,7 +149,7 @@ export function SuperAdminMigration() {
     <section className="card">
       <div className="item-head">
         <h2>Trung tâm di dời server</h2>
-        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); }}>
+        <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); setEvidence({ backupReference: '', restoreVerificationReference: '', dryRunReference: '', migrationReference: '', testReportReference: '', ownerApprovalReference: '', cutoverReference: '', rollbackReference: '' }); setOwnerApproved(false); }}>
           Bắt đầu lại
         </button>
       </div>
@@ -243,9 +265,21 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[4].title}</h3>
           <p className="muted small">{STEPS[4].hint}</p>
+          <div className="form">
+            <label>Mã tham chiếu bản sao lưu
+              <input value={evidence.backupReference} onChange={setEvidenceField('backupReference')} placeholder="ID bản backup hoặc đường dẫn nhật ký" required />
+            </label>
+            <label>Mã tham chiếu kiểm tra khôi phục
+              <input value={evidence.restoreVerificationReference} onChange={setEvidenceField('restoreVerificationReference')} placeholder="Biên bản restore test" required />
+            </label>
+            <label>Mã tham chiếu Dry Run
+              <input value={evidence.dryRunReference} onChange={setEvidenceField('dryRunReference')} placeholder="ID lần chạy thử / báo cáo" required />
+            </label>
+          </div>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" disabled={busy} onClick={() => void updateStep(4, 'ok', { backup: 'completed', dry_run: 'completed' }).then((ok) => { if (ok) setCurrentStep(5); })}>
-              Ghi nhận đã sao lưu và chạy thử
+            <button className="btn primary" disabled={busy || !evidence.backupReference.trim() || !evidence.restoreVerificationReference.trim() || !evidence.dryRunReference.trim()}
+              onClick={() => void updateStep(4, 'ok', { backup_reference: evidence.backupReference.trim(), restore_verification_reference: evidence.restoreVerificationReference.trim(), dry_run_reference: evidence.dryRunReference.trim() }).then((ok) => { if (ok) setCurrentStep(5); })}>
+              Ghi nhận backup và Dry Run đã xác minh
             </button>
             <button className="btn" onClick={() => setCurrentStep(3)}>Trở lại</button>
           </div>
@@ -258,8 +292,12 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[5].title}</h3>
           <p className="muted small">{STEPS[5].hint}</p>
+          <label>Mã tham chiếu / biên bản di dời thực tế
+            <input value={evidence.migrationReference} onChange={setEvidenceField('migrationReference')} placeholder="ID tác vụ, commit hoặc biên bản của nhà cung cấp" required />
+          </label>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" disabled={busy} onClick={() => void updateStep(5, 'ok', { migrated: 'completed' }).then((ok) => { if (ok) setCurrentStep(6); })}>
+            <button className="btn primary" disabled={busy || !evidence.migrationReference.trim()}
+              onClick={() => void updateStep(5, 'ok', { migration_reference: evidence.migrationReference.trim() }).then((ok) => { if (ok) setCurrentStep(6); })}>
               Ghi nhận đã di dời thực tế
             </button>
             <button className="btn" onClick={() => setCurrentStep(4)}>Trở lại</button>
@@ -272,8 +310,12 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[6].title}</h3>
           <p className="muted small">{STEPS[6].hint}</p>
+          <label>Mã tham chiếu báo cáo kiểm thử máy chủ mới
+            <input value={evidence.testReportReference} onChange={setEvidenceField('testReportReference')} placeholder="ID báo cáo E2E / phân quyền / toàn vẹn dữ liệu" required />
+          </label>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" disabled={busy} onClick={() => void updateStep(6, 'ok', { tested: 'passed' }).then((ok) => { if (ok) setCurrentStep(7); })}>
+            <button className="btn primary" disabled={busy || !evidence.testReportReference.trim()}
+              onClick={() => void updateStep(6, 'ok', { test_report_reference: evidence.testReportReference.trim() }).then((ok) => { if (ok) setCurrentStep(7); })}>
               Ghi nhận kiểm thử đã đạt
             </button>
             <button className="btn" onClick={() => setCurrentStep(5)}>Trở lại</button>
@@ -287,12 +329,29 @@ export function SuperAdminMigration() {
           <h3>{STEPS[7].title}</h3>
           <p className="muted small">{STEPS[7].hint}</p>
           <p className="muted small" style={{ color: '#b45309' }}>⚠ Chỉ thực hiện khi chủ sở hữu đã phê duyệt. Tránh hai máy chủ cùng ghi dữ liệu đồng thời.</p>
+          <div className="form">
+            <label className="checkbox">
+              <input type="checkbox" checked={ownerApproved} onChange={(e) => setOwnerApproved(e.target.checked)} />
+              Tôi xác nhận đã có phê duyệt cutover của chủ sở hữu nền tảng.
+            </label>
+            <label>Mã tham chiếu phê duyệt của chủ sở hữu
+              <input value={evidence.ownerApprovalReference} onChange={setEvidenceField('ownerApprovalReference')} placeholder="Mã yêu cầu / biên bản phê duyệt" required />
+            </label>
+            <label>Mã tham chiếu biên bản cutover
+              <input value={evidence.cutoverReference} onChange={setEvidenceField('cutoverReference')} placeholder="Nhật ký chuyển lưu lượng / xác nhận DNS" required />
+            </label>
+          </div>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn primary" disabled={busy} onClick={() => void updateStep(7, 'ok', { cutover: 'approved_and_done' }).then((ok) => { if (ok) setCurrentStep(8); })}>
-              Ghi nhận đã được phê duyệt và chuyển sang máy chủ mới
+            <button className="btn" disabled={busy || !ownerApproved || !evidence.ownerApprovalReference.trim()}
+              onClick={() => void updateStep(7, 'running', { owner_approval_reference: evidence.ownerApprovalReference.trim() })}>
+              Bắt đầu cutover đã được phê duyệt
+            </button>
+            <button className="btn primary" disabled={busy || !cutoverStarted || !ownerApproved || !evidence.ownerApprovalReference.trim() || !evidence.cutoverReference.trim()}
+              onClick={() => void updateStep(7, 'ok', { owner_approval_reference: evidence.ownerApprovalReference.trim(), cutover_reference: evidence.cutoverReference.trim() }).then((ok) => { if (ok) setCurrentStep(8); })}>
+              Ghi nhận cutover hoàn tất
             </button>
             <button className="btn" onClick={() => setCurrentStep(6)}>Trở lại</button>
-            <button className="btn danger" onClick={() => setCurrentStep(8)}>Chuyển sang khôi phục máy chủ cũ</button>
+            <button className="btn danger" disabled={!cutoverStarted} onClick={() => setCurrentStep(8)}>Chuyển sang khôi phục máy chủ cũ</button>
           </div>
         </div>
       )}
@@ -302,9 +361,13 @@ export function SuperAdminMigration() {
         <div className="migration-step-panel">
           <h3>{STEPS[8].title}</h3>
           <p className="muted small">{STEPS[8].hint}</p>
+          <label>Mã tham chiếu biên bản khôi phục máy chủ cũ
+            <input value={evidence.rollbackReference} onChange={setEvidenceField('rollbackReference')} placeholder="ID tác vụ / nhật ký rollback và đối chiếu dữ liệu" required />
+          </label>
           <div className="migration-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn danger" onClick={() => void updateStep(8, 'ok', { rollback: 'completed' })}>
-              Ghi nhận đã khôi phục về máy chủ cũ
+            <button className="btn danger" disabled={busy || !cutoverStarted || !evidence.rollbackReference.trim()}
+              onClick={() => void updateStep(8, 'ok', { rollback_reference: evidence.rollbackReference.trim() })}>
+              Ghi nhận rollback đã hoàn tất
             </button>
             <button className="btn" onClick={() => setCurrentStep(7)}>Trở lại bước chuyển máy chủ</button>
           </div>
@@ -318,7 +381,7 @@ export function SuperAdminMigration() {
           <div className="migration-job-meta">
             <span><b>Mã tác vụ:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
-            <span><b>Trạng thái:</b> {({draft:'Bản nháp',running:'Đang thực hiện',completed:'Hoàn tất',failed:'Thất bại',cancelled:'Đã hủy',pending:'Chờ thực hiện'} as Record<string,string>)[job.status] ?? job.status}</span>
+            <span><b>Trạng thái:</b> {({draft:'Bản nháp',running:'Đang thực hiện',checking:'Đang kiểm tra',planned:'Đã lập kế hoạch',backing_up:'Đang sao lưu',dry_run:'Đã chạy thử',migrating:'Đang di dời',testing:'Đang kiểm thử',cutover:'Đang cutover',done:'Hoàn tất',rolled_back:'Đã rollback',failed:'Thất bại',cancelled:'Đã hủy',pending:'Chờ thực hiện'} as Record<string,string>)[job.status] ?? job.status}</span>
           </div>
           <h4>Các bước</h4>
           <ul className="list">
@@ -349,13 +412,11 @@ export function SuperAdminMigration() {
           {tenants.length > 0 && (
             <div className="migration-selected">
               <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + (({active:'Hoạt động',pending:'Chờ xử lý',suspended:'Tạm ngưng'} as Record<string,string>)[t.status] ?? t.status) + ')').join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
               <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + (({pending:'Chờ xử lý',completed:'Hoàn tất',failed:'Thất bại'} as Record<string,string>)[a.status] ?? a.status)).join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}
         </div>

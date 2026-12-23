@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +41,11 @@ class StorageSnapshotConsistencyTests(unittest.TestCase):
         self.assertFalse(STORAGE.metadata_snapshot_matches(
             self.baseline, self.baseline[:1]
         ))
+
+    def test_missing_recursive_download_object_is_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(STORAGE.StorageSnapshotChanged):
+                STORAGE.local_object(Path(directory), "giay-to", "tenant-a/missing.pdf")
 
     def test_retry_is_bounded_and_only_for_snapshot_changed_exit_code(self):
         workflow = (ROOT / ".github/workflows/sao-luu-dem.yml").read_text()

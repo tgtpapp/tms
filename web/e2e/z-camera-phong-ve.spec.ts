@@ -80,8 +80,12 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
 
     -- Mật khẩu phải băm bằng bcrypt ('bf') vì GoTrue kiểm tra bằng bcrypt;
     -- bản băm Argon2id của pgcrypto khiến đăng nhập trả invalid_credentials.
-    insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
-    values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(email)},
+    -- instance_id/aud phải khớp truy vấn FindUserByEmailAndAudience của GoTrue
+    -- (instance_id = nil uuid, aud = 'authenticated'); thiếu aud thì không tìm thấy user
+    -- dù hash đúng, trả 400 invalid_credentials và UI không vào được để hiện .mtab-bar.
+    insert into auth.users (id, instance_id, email, aud, role, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+    values (${sqlLiteral(userId)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(email)},
+            'authenticated', 'authenticated',
             extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf', 12)),
             now(), now(), now(),
             '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb);

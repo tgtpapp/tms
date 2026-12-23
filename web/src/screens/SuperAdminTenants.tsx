@@ -129,7 +129,7 @@ export function SuperAdminTenants() {
     setBusy(true);
     try {
       const result = await configureTenantGemini({ tenantId: aiTarget.id, apiKey: aiForm.apiKey.trim(), model: aiForm.model.trim() });
-      toast('ok', 'Đã lưu Gemini cho ' + aiTarget.name + ' · Model: ' + result.model);
+      toast('ok', 'Đã lưu cấu hình Gemini cho ' + aiTarget.name + ' · Mô hình: ' + result.model);
       setAiTarget(null);
       setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' });
       await load();
@@ -387,7 +387,7 @@ export function SuperAdminTenants() {
       {aiTarget && (
         <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
           <form className="form" onSubmit={saveGemini}>
-            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu khóa API cho mô hình ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập API Key mới để thay thế.` : 'Nhà xe chưa cấu hình API Key Gemini.'} Khóa API được lưu trực tiếp vào kho bí mật Supabase; không đọc lại hoặc hiển thị khóa đã lưu.</p>
+            <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu khóa API cho mô hình ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập khóa API mới để thay thế.` : 'Nhà xe chưa cấu hình khóa API Gemini.'} Khóa API được lưu trực tiếp vào kho bí mật Supabase; không đọc lại hoặc hiển thị khóa đã lưu.</p>
             <label>Khóa API Gemini<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza…" required /></label>
             <label>Mô hình Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>

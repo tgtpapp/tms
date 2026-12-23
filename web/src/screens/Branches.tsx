@@ -72,19 +72,24 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
   }, [load]);
 
   async function save(table: 'branches' | 'ticket_offices', id: string | null, values: Record<string, unknown>, okText: string) {
-    const q = id ? supabase.from(table).update(values).eq('id', id).select('id') : supabase.from(table).insert(values).select('id');
-    const { data, error } = await q;
-    if (error) {
-      toast('error', error.code === '23505' ? 'Mã đã tồn tại' : error.code === '42501' ? 'Không có quyền' : error.message);
+    try {
+      const q = id ? supabase.from(table).update(values).eq('id', id).select('id') : supabase.from(table).insert(values).select('id');
+      const { data, error } = await q;
+      if (error) {
+        toast('error', error.code === '23505' ? 'Mã đã tồn tại' : error.code === '42501' ? 'Không có quyền' : error.message);
+        return false;
+      }
+      if (!data || data.length === 0) {
+        toast('error', 'Không có quyền hoặc không tìm thấy');
+        return false;
+      }
+      toast('ok', okText);
+      await load();
+      return true;
+    } catch (error) {
+      toast('error', errMsg(error));
       return false;
     }
-    if (!data || data.length === 0) {
-      toast('error', 'Không có quyền hoặc không tìm thấy');
-      return false;
-    }
-    toast('ok', okText);
-    await load();
-    return true;
   }
 
   const visible = (p: Place) => showInactive || p.is_active;
@@ -92,12 +97,13 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
 
   return (
     <>
-      {perms.has('branch.manage') && (
+      {perms.has('branch.add') && (
         <PlaceFormCard title="Thêm chi nhánh" submitLabel="Thêm chi nhánh"
                        onSubmit={(f) => save('branches', null, clean(f), `Đã thêm chi nhánh ${f.name}`)} />
       )}
       <section className="card">
         <div className="item-head">
+          {loading && <span className="small muted" role="status">Đang tải danh sách…</span>}
           <h2>Chi nhánh ({branches.filter((b) => b.is_active).length})</h2>
           {inactiveCount > 0 && (
             <button className="btn small" onClick={() => setShowInactive(!showInactive)}>
@@ -105,11 +111,12 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
             </button>
           )}
         </div>
-        {branches.length === 0 && <p className="muted">Chưa có chi nhánh.</p>}
+        {loadError && <div className="cam-error-box" role="alert"><span>{loadError}</span><button type="button" className="btn small" onClick={() => void load()}>Thử tải lại</button></div>}
+        {!loading && !loadError && branches.length === 0 && <p className="muted">Chưa có chi nhánh.</p>}
         <ul className="list">
           {branches.filter(visible).map((b) => (
             <li key={b.id} className="item">
-              <PlaceRow place={b} canEdit={perms.has('branch.edit', b.id)}
+              <PlaceRow place={b} canEdit={perms.has('branch.edit', b.id)} canDelete={perms.has('branch.delete', b.id)}
                         canViewInfo={canViewPlaceInfo(perms, b.id, null)}
                         canViewCamera={perms.has('office.view', b.id, null)}
                         canEditCamera={perms.has('office.edit', b.id, null)}
@@ -125,7 +132,7 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
                 <ul className="list">
                   {offices.filter((o) => o.branch_id === b.id && visible(o)).map((o) => (
                     <li key={o.id} className="item sub-item">
-                      <PlaceRow place={o} canEdit={perms.has('office.manage', b.id, o.id)}
+                      <PlaceRow place={o} canEdit={perms.has('office.edit', b.id, o.id)} canDelete={perms.has('office.delete', b.id, o.id)}
                                 canViewInfo={canViewPlaceInfo(perms, o.branch_id, o.id)}
                                 canViewCamera={perms.has('office.view', o.branch_id, o.id)}
                                 canEditCamera={perms.has('office.edit', o.branch_id, o.id)}
@@ -139,7 +146,7 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
                     </li>
                   ))}
                 </ul>
-                {perms.has('office.manage', b.id) && b.is_active && (
+                {perms.has('office.add', b.id) && b.is_active && (
                   <PlaceFormCard title={`Thêm phòng vé cho ${b.name}`} submitLabel="Thêm phòng vé" compact
                                  onSubmit={(f) => save('ticket_offices', null, { ...clean(f), branch_id: b.id },
                                                        `Đã thêm phòng vé ${f.name}`)} />
@@ -192,9 +199,9 @@ function PlaceFormCard(props: { title: string; submitLabel: string; compact?: bo
 
 function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean; canViewCamera: boolean; canEditCamera: boolean;
   onOpenCamera: (initialTab: 'camera' | 'info') => void;
-  onSave: (f: PlaceForm) => Promise<boolean>; onToggle: () => Promise<boolean>;
+  onSave: (f: PlaceForm) => Promise<boolean>; onToggle: () => Promise<boolean>; canDelete: boolean;
   kind: 'branch' | 'office'; onDeleted: () => Promise<void> }) {
-  const { place, canEdit, canViewInfo, canViewCamera, canEditCamera, onOpenCamera } = props;
+  const { place, canEdit, canDelete, canViewInfo, canViewCamera, canEditCamera, onOpenCamera } = props;
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState<PlaceForm>(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
@@ -247,7 +254,7 @@ function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean;
               await props.onToggle();
               setBusy(false);
             }}>{place.is_active ? 'Ngừng hoạt động' : 'Mở lại'}</button>
-            <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />
+            {canDelete && <DeleteButton kind={props.kind} id={place.id} name={place.name} onDone={props.onDeleted} />}
           </>
         )}
       </div>

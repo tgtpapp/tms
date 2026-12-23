@@ -80,11 +80,19 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
 
     -- Mật khẩu phải băm bằng bcrypt ('bf') vì GoTrue kiểm tra bằng bcrypt;
     -- bản băm Argon2id của pgcrypto khiến đăng nhập trả invalid_credentials.
-    insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
-    values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(email)},
-            extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf', 12)),
-            now(), now(), now(),
-            '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb);
+    -- GoTrue requires the authenticated audience/role for password login lookup and JWT issuance.
+    -- Keep bcrypt + confirmed email; missing aud/role makes valid credentials return invalid_credentials.
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+    )
+    values (
+      '00000000-0000-0000-0000-000000000000'::uuid,
+      ${sqlLiteral(userId)}::uuid, 'authenticated', 'authenticated', ${sqlLiteral(email)},
+      extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf', 12)),
+      now(), now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb
+    );
 
     insert into public.app_users (id, tenant_id, phone, full_name)
     values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(phone)}, ${sqlLiteral(`Camera E2E ${suffix}`)});

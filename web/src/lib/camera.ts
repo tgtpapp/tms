@@ -372,14 +372,15 @@ export function parseCameraQrPayload(raw: string): CameraQrPayload {
     const parsed: unknown = JSON.parse(text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
   } catch {
-    try {
-      const url = new URL(text);
+    let url: URL | null = null;
+    try { url = new URL(text); } catch { /* mã QR không phải URL */ }
+    if (url) {
       if (/^rtsps?:$/i.test(url.protocol)) data = { source_ref: text };
       else {
         url.searchParams.forEach((value, key) => { data[key] = value; });
         if (!Object.keys(data).length) throw new Error('QR chứa URL nhưng không có trường cấu hình được nhận diện.');
       }
-    } catch {
+    } else {
       const pairs = text.split(/[;\n&]/).map((part) => part.split(/[:=]/, 2)).filter((pair) => pair.length === 2);
       if (pairs.length) for (const [key, value] of pairs) data[key.trim()] = value.trim();
       else data = { serial_no: text };

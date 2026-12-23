@@ -297,11 +297,11 @@ jobs:
           # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
           npx vite build --mode ci
           npm run build:admin
-          test -f dist-admin/admin.html
+          test -s dist-admin/index.html
           test -d dist-admin/admin-assets
-          cp dist-admin/admin.html dist/admin.html
+          cp dist-admin/index.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
-          grep -q 'Super Admin Control Center' dist/admin.html
+          grep -q 'Super Admin Control Center' dist-admin/index.html
       - name: Chạy kiểm thử giao diện
         working-directory: web
         env:
@@ -597,8 +597,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build:admin
-          test -s dist-admin/admin.html
-          cp dist-admin/admin.html dist-admin/index.html
+          test -s dist-admin/index.html
           grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/index.html
       - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
         working-directory: web
@@ -707,7 +706,11 @@ jobs:
       - name: Dựng cổng Super Admin
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
-        run: npm ci --no-audit --no-fund && npm run build:admin
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+          test -s dist-admin/index.html
+          grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/index.html
       - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
         if: steps.cf.outputs.ok == 'true'
         working-directory: web

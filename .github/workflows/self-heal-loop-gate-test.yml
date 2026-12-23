@@ -1,0 +1,41 @@
+name: TMS Self-Heal Loop Gate Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tms-self-heal-loop-gate-test
+  cancel-in-progress: false
+
+jobs:
+  isolated-loop-test:
+    name: Inject failure → diagnose → repair → retest → continue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout test harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run isolated self-healing loop gate tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest tests.self_heal_loop_test -v
+
+      - name: Publish explicit gate result
+        if: success()
+        run: |
+          echo "PASS: the simulated pipeline stopped at the injected failure."
+          echo "PASS: diagnosis had to verify the failure evidence before repair."
+          echo "PASS: retest had to pass before the next stage could run."
+          echo "PASS: failed repair or unverified diagnosis blocks all later stages."

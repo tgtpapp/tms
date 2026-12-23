@@ -72,7 +72,9 @@ def local_object(root: Path, bucket: str, name: str) -> Path:
         resolved = candidate.resolve()
         if resolved.is_relative_to(root.resolve()) and resolved.is_file():
             return resolved
-    raise FileNotFoundError(f"Downloaded Storage object missing: {bucket}/{name}")
+    raise StorageSnapshotChanged(
+        f"Downloaded Storage object missing from recursive copy: {bucket}/{name}; refresh snapshot and retry"
+    )
 
 
 def delete_drive_snapshot(cur, tenant_id: str, url: str, key: str, manifest_id: str) -> bool:

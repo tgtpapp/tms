@@ -183,3 +183,18 @@
 - **Bài học tái sử dụng:** mỗi lần có người chạy `supabase db push` trực tiếp vào Production sẽ sinh thêm phiên bản remote-only; CI sẽ tiếp tục đỏ cho tới khi repo bổ sung tệp placeholder khớp đúng từng phiên bản. `OUT_OF_BAND_VERSIONS` trong unit test là danh sách cần đồng bộ mỗi lần gặp.
 - **Phòng ngừa cho lần sau:** chỉ deploy migration qua pipeline CI; nếu lỡ chạy ngoài CI, ghi lại chính xác các version đã áp và bổ sung placeholder trong cùng ngày.
 - **Liên kết bằng chứng:** CI run 51282544043, commit 038f7951bcaad7769d9d9e86cbb9b07e607d8e47.
+
+---
+
+## EM-012 — Test pgTAP dùng DO block và select PASS không có TAP plan
+
+- **ID / Ngày:** EM-012 / 2026-12-23.
+- **Nhiệm vụ / phạm vi:** `supabase/tests/database/102_dispatch_role_guard_import.test.sql` — kiểm thử role guard khi `app.nhap_lich = on`.
+- **Triệu chứng và bằng chứng:** CI run 51305433954 (commit 1ffed47e) job pgTAP đỏ duy nhất tại file 102: `No subtests run`, `Parse errors: No plan found in TAP output`; 96 file còn lại PASS. Không có lỗi SQL/ERROR trong log.
+- **Nguyên nhân gốc:** **Đã xác nhận từ source + log:** file test chỉ chạy một khối `DO` rồi `select 'PASS: ...'`, không gọi `plan()`/`no_plan()`, không dùng assertion pgTAP và không gọi `finish()`. `pg_prove` không nhận được TAP plan nên đánh FAIL dù SQL chạy thành công.
+- **Giải pháp:** viết lại test bằng pgTAP (`plan(6)`, `lives_ok`, `throws_ok`, `is`, `finish`) giữ nguyên dữ liệu và toàn bộ assertion nghiệp vụ; không sửa migration/trigger.
+- **Kết quả:** chưa chạy pgTAP trong môi trường agent (không có shell/DB local); cần CI chạy lại xác nhận file 102 PASS. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Known-good baseline / rollback:** revert file test về bản cũ (đang lỗi no plan).
+- **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
+- **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
+- **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.

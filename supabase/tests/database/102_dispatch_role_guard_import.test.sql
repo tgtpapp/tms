@@ -1,5 +1,8 @@
 -- Regression test: app.nhap_lich must not bypass employee-role validation.
 begin;
+create extension if not exists pgtap with schema extensions;
+select plan(6);
+
 insert into public.tenants (id, code, name)
 values ('99999999-9999-9999-9999-999999999901', 'zz-role-guard-901', 'Kiểm thử role guard');
 insert into public.routes (id, tenant_id, code, name)
@@ -15,42 +18,46 @@ values ('99999999-9999-9999-9999-999999999906', '99999999-9999-9999-9999-9999999
  now() + interval '1 day', now() + interval '1 day 3 hours', 'mo');
 select set_config('app.nhap_lich', 'on', true);
 
-do 'begin
+select lives_ok($test$
   insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-  select t.tenant_id, t.id, ''phu_xe'', s.id, tstzrange(t.depart_at,t.arrive_at,''[)''), true
-  from public.trips t join public.staff_members s on s.id=''99999999-9999-9999-9999-999999999903''
-  where t.id=''99999999-9999-9999-9999-999999999906'';
+  select t.tenant_id, t.id, 'phu_xe', s.id, tstzrange(t.depart_at, t.arrive_at, '[)'), true
+  from public.trips t join public.staff_members s on s.id = '99999999-9999-9999-9999-999999999903'
+  where t.id = '99999999-9999-9999-9999-999999999906'
+$test$, 'Nhập lịch vẫn cho phép phụ xe có chức danh Phú xe');
 
-  begin
-    insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-    select t.tenant_id, t.id, ''phu_xe'', s.id, tstzrange(t.depart_at,t.arrive_at,''[)''), true
-    from public.trips t join public.staff_members s on s.id=''99999999-9999-9999-9999-999999999904''
-    where t.id=''99999999-9999-9999-9999-999999999906'';
-    raise exception ''Expected non-helper rejection'' using errcode = ''P0001'';
-  exception when sqlstate ''22023'' then null;
-  end;
-
-  begin
-    insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-    select t.tenant_id, t.id, ''lai_xe_1'', s.id, tstzrange(t.depart_at,t.arrive_at,''[)''), true
-    from public.trips t join public.staff_members s on s.id=''99999999-9999-9999-9999-999999999903''
-    where t.id=''99999999-9999-9999-9999-999999999906'';
-    raise exception ''Expected driver-role rejection'' using errcode = ''P0001'';
-  exception when sqlstate ''22023'' then null;
-  end;
-
+select throws_ok($test$
   insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-  select t.tenant_id, t.id, ''lai_xe_10'', s.id, tstzrange(t.depart_at,t.arrive_at,''[)''), true
-  from public.trips t join public.staff_members s on s.id=''99999999-9999-9999-9999-999999999905''
-  where t.id=''99999999-9999-9999-9999-999999999906'';
+  select t.tenant_id, t.id, 'phu_xe', s.id, tstzrange(t.depart_at, t.arrive_at, '[)'), true
+  from public.trips t join public.staff_members s on s.id = '99999999-9999-9999-9999-999999999904'
+  where t.id = '99999999-9999-9999-9999-999999999906'
+$test$, '22023', null, 'Nhập lịch không bỏ qua kiểm tra chức danh phụ xe');
 
-  if (select count(*) from public.trip_crew where trip_id=''99999999-9999-9999-9999-999999999906'' and role=''phu_xe'') <> 1 then
-    raise exception ''Valid helper was not inserted'';
-  end if;
-  if (select count(*) from public.trip_crew where trip_id=''99999999-9999-9999-9999-999999999906'' and role=''lai_xe_10'') <> 1 then
-    raise exception ''Valid multi-digit driver role was not inserted'';
-  end if;
-end';
+select throws_ok($test$
+  insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+  select t.tenant_id, t.id, 'lai_xe_1', s.id, tstzrange(t.depart_at, t.arrive_at, '[)'), true
+  from public.trips t join public.staff_members s on s.id = '99999999-9999-9999-9999-999999999903'
+  where t.id = '99999999-9999-9999-9999-999999999906'
+$test$, '22023', null, 'Nhập lịch không bỏ qua kiểm tra chức vụ lái xe');
 
-select 'PASS: import-role guard regression checks' as result;
+select lives_ok($test$
+  insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+  select t.tenant_id, t.id, 'lai_xe_10', s.id, tstzrange(t.depart_at, t.arrive_at, '[)'), true
+  from public.trips t join public.staff_members s on s.id = '99999999-9999-9999-9999-999999999905'
+  where t.id = '99999999-9999-9999-9999-999999999906'
+$test$, 'Nhập lịch cho phép lái xe ở vai trò nhiều chữ số');
+
+select is(
+  (select count(*)::int from public.trip_crew
+   where trip_id = '99999999-9999-9999-9999-999999999906' and role = 'phu_xe'),
+  1,
+  'Chỉ có một phụ xe hợp lệ được ghi'
+);
+select is(
+  (select count(*)::int from public.trip_crew
+   where trip_id = '99999999-9999-9999-9999-999999999906' and role = 'lai_xe_10'),
+  1,
+  'Lái xe hợp lệ ở vai trò nhiều chữ số được ghi'
+);
+
+select * from finish();
 rollback;

@@ -8,31 +8,31 @@ import { useToast } from '../lib/toast';
 import { invokeMigration, platformWriteAudit } from '../lib/superAdmin';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
-  1: { title: 'Chọn nguồn và đích', hint: 'Xác định server hiện tại và server mới, kiểm tra quyền kết nối và tương thích' },
-  2: { title: 'Kiểm tra trước khi di dời', hint: 'Runtime, dependencies, environment variables, database version, extensions, schema, RLS/policies, auth, storage, Edge Functions, Worker, cron, webhook, domain, TLS, AI, phụ thuộc bên ngoài' },
-  3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại, không tương thích, dữ liệu cần sao lưu, secrets cần cung cấp, bước cần phê duyệt' },
-  4: { title: 'Backup và Dry Run', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử nghiệm di dời, kiểm tra toàn vẹn dữ liệu và tenant isolation, không ghi đè nguồn' },
-  5: { title: 'Di dời', hint: 'Chuyển ứng dụng, database, storage và tệp, cấu hình authentication, dịch vụ phụ trợ, AI và integrations, hỗ trợ incremental sync nếu có' },
-  6: { title: 'Kiểm thử server mới', hint: 'Đăng nhập, phân quyền, RLS, dữ liệu tenant, API, AI, upload/download, tác vụ nền, toàn vẹn dữ liệu, hiệu năng, health checks' },
-  7: { title: 'Cutover', hint: 'Chuyển lưu lượng sang server mới (chỉ khi chủ sở hữu phê duyệt), tránh split-brain, đồng bộ dữ liệu cuối cùng, theo dõi sau chuyển đổi' },
-  8: { title: 'Rollback', hint: 'Nếu lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn, đối chiếu dữ liệu phát sinh' },
+  1: { title: 'Chọn máy chủ nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và khả năng tương thích' },
+  2: { title: 'Kiểm tra trước khi di dời', hint: 'Môi trường chạy, thư viện phụ thuộc, biến môi trường, phiên bản cơ sở dữ liệu, tiện ích mở rộng, cấu trúc dữ liệu, chính sách phân quyền, xác thực, lưu trữ, hàm máy chủ, tác vụ định kỳ, webhook, tên miền, TLS, AI và dịch vụ bên ngoài' },
+  3: { title: 'Lập kế hoạch di dời', hint: 'Thành phần có thể chuyển, cần cấu hình lại hoặc không tương thích; dữ liệu cần sao lưu, khóa bí mật cần cung cấp và các bước cần phê duyệt' },
+  4: { title: 'Sao lưu và chạy thử', hint: 'Sao lưu nguồn, kiểm tra khả năng khôi phục, thử di dời, kiểm tra tính toàn vẹn dữ liệu và cách ly nhà xe; không ghi đè dữ liệu nguồn' },
+  5: { title: 'Di dời hệ thống', hint: 'Chuyển ứng dụng, cơ sở dữ liệu, kho lưu trữ và tệp; cấu hình xác thực, dịch vụ phụ trợ, AI và các tích hợp; đồng bộ phần dữ liệu thay đổi nếu được hỗ trợ' },
+  6: { title: 'Kiểm thử máy chủ mới', hint: 'Đăng nhập, phân quyền, dữ liệu từng nhà xe, API, AI, tải lên/tải xuống, tác vụ nền, tính toàn vẹn dữ liệu, hiệu năng và kiểm tra tình trạng hệ thống' },
+  7: { title: 'Chuyển hệ thống sang máy chủ mới', hint: 'Chuyển lưu lượng sang máy chủ mới (chỉ khi chủ sở hữu phê duyệt), tránh hai máy chủ cùng ghi dữ liệu, đồng bộ dữ liệu lần cuối và theo dõi sau chuyển đổi' },
+  8: { title: 'Khôi phục máy chủ cũ', hint: 'Nếu xảy ra lỗi nghiêm trọng: dừng chuyển đổi, khôi phục nguồn đã xác nhận an toàn và đối chiếu dữ liệu phát sinh' },
 };
 
 const MIGRATION_CHECKS = [
-  'Runtime (Node.js / Deno / Python)', 'Dependencies (thư viện, phiên bản)',
-  'Environment variables', 'Phiên bản Database', 'Extensions cơ sở dữ liệu',
-  'Schema và RLS / policies', 'Xác thực (Supabase Auth, …)', 'Storage và tệp',
-  'Edge Functions', 'Worker và cron jobs', 'Webhook và tích hợp', 'Domain và TLS',
-  'Dịch vụ AI', 'Phụ thuộc bên ngoài',
+  'Môi trường chạy (Node.js / Deno / Python)', 'Thư viện phụ thuộc (tên và phiên bản)',
+  'Biến môi trường', 'Phiên bản Database', 'Tiện ích mở rộng cơ sở dữ liệu',
+  'Cấu trúc dữ liệu và chính sách phân quyền', 'Xác thực (Supabase Auth, …)', 'Kho lưu trữ và tệp',
+  'Hàm xử lý phía máy chủ', 'Tác vụ nền và lịch chạy định kỳ', 'Webhook và kết nối tích hợp', 'Tên miền và TLS',
+  'Dịch vụ AI', 'Dịch vụ phụ thuộc bên ngoài',
 ] as const;
 
 const SCOPES: Record<string, string> = {
-  frontend: 'Chỉ Frontend',
-  frontend_backend: 'Frontend và Backend',
-  database: 'Database',
-  storage: 'Storage và tệp',
+  frontend: 'Chỉ giao diện',
+  frontend_backend: 'Giao diện và máy chủ',
+  database: 'Cơ sở dữ liệu',
+  storage: 'Kho lưu trữ và tệp',
   authentication: 'Xác thực và người dùng',
-  tenants: 'Một hoặc nhiều tenant được chọn',
+  tenants: 'Một hoặc nhiều nhà xe được chọn',
   platform: 'Toàn bộ nền tảng TMS',
 };
 
@@ -94,7 +94,7 @@ export function SuperAdminMigration() {
         },
       });
       setCurrentStep(2);
-      toast('ok', 'Đã tạo job di dời (' + SCOPES[form1.scope] + ')');
+      toast('ok', 'Đã tạo tác vụ di dời (' + SCOPES[form1.scope] + ')');
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
     } finally {
@@ -131,7 +131,7 @@ export function SuperAdminMigration() {
           Bắt đầu lại
         </button>
       </div>
-      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý job, phạm vi và nhật ký checklist. Nó chưa tự sao chép database, storage, Auth, frontend hay chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Cutover vẫn cần phê duyệt riêng.</div>
+      <div className="notice notice-warn" role="note"><b>Lưu ý quan trọng:</b> Trung tâm này hiện quản lý tác vụ, phạm vi và danh sách kiểm tra. Trung tâm chưa tự sao chép cơ sở dữ liệu, kho lưu trữ, xác thực, giao diện hoặc chuyển DNS. Chỉ ghi nhận một bước hoàn tất sau khi thao tác thực tế đã được thực hiện và kiểm chứng bằng công cụ của nhà cung cấp. Cutover vẫn cần phê duyệt riêng.</div>
 
       {/* Progress bar */}
       <div className="migration-progress">
@@ -184,7 +184,7 @@ export function SuperAdminMigration() {
           </form>
           {job && tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant đã chọn:</b> {tenants.map((t) => t.tenant_id).join(', ')}
+              <b>Nhà xe đã chọn:</b> {tenants.map((t) => t.tenant_id).join(', ')}
             </div>
           )}
           {assets.length > 0 && (
@@ -232,7 +232,7 @@ export function SuperAdminMigration() {
             </label>
             <div className="migration-actions" style={{ marginTop: 12 }}>
               <button type="button" className="btn" onClick={() => setCurrentStep(2)}>Trở lại</button>
-              <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Backup & Dry Run'}</button>
+              <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu kế hoạch → Sao lưu và chạy thử'}</button>
             </div>
           </form>
         </div>
@@ -316,7 +316,7 @@ export function SuperAdminMigration() {
         <div className="migration-job-detail">
           <h3>Chi tiết job di dời</h3>
           <div className="migration-job-meta">
-            <span><b>Job ID:</b> {job.id}</span>
+            <span><b>Mã tác vụ:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
             <span><b>Trạng thái:</b> {job.status}</span>
           </div>
@@ -348,8 +348,8 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Tenant trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + t.status + ')').join(', ')}
-              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tenant khác</button>
+              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + t.status + ')').join(', ')}
+              <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (

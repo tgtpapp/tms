@@ -21,7 +21,7 @@ create table if not exists public.platform_self_heal_runs (
   id uuid primary key default gen_random_uuid(),
   requested_by uuid references auth.users(id),
   requested_at timestamptz not null default now(),
-  status text not null default 'queued' check (status in ('queued','running','success','failure','cancelled')),
+  status text not null default 'queued' check (status in ('queued','dispatching','running','success','failure','cancelled')),
   mode text not null check (mode in ('scheduled','manual')),
   details jsonb not null default '{}'::jsonb
 );
@@ -81,15 +81,56 @@ end; $$;
 revoke execute on function public.platform_self_heal_run_now() from public, anon;
 grant execute on function public.platform_self_heal_run_now() to authenticated;
 
+-- Atomic dispatch/worker claims serialize with emergency stop on the settings row.
+create or replace function public.platform_self_heal_dispatch_claim(p_run_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare v_stop boolean; v_status text;
+begin
+  select stop_requested into v_stop
+  from public.platform_self_heal_settings where id=true for update;
+  if not found or coalesce(v_stop,true) then return false; end if;
+  select status into v_status from public.platform_self_heal_runs where id=p_run_id for update;
+  if not found or v_status <> 'queued' then return false; end if;
+  update public.platform_self_heal_runs
+    set status='dispatching', details=details || jsonb_build_object('dispatch_claimed_at',now())
+    where id=p_run_id and status='queued';
+  return found;
+end; $$;
+revoke all on function public.platform_self_heal_dispatch_claim(uuid) from public, anon, authenticated;
+grant execute on function public.platform_self_heal_dispatch_claim(uuid) to service_role;
+
+-- Called by the GitHub worker before checkout or any repair action.
+-- Repeated checks are idempotent while the request remains active.
+create or replace function public.platform_self_heal_worker_claim(p_run_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare v_stop boolean; v_status text;
+begin
+  select stop_requested into v_stop
+  from public.platform_self_heal_settings where id=true for update;
+  if not found or coalesce(v_stop,true) then return false; end if;
+  select status into v_status from public.platform_self_heal_runs where id=p_run_id for update;
+  if not found or v_status not in ('dispatching','running') then return false; end if;
+  update public.platform_self_heal_runs
+    set status='running', details=details || jsonb_build_object('worker_last_checked_at',now())
+    where id=p_run_id and status in ('dispatching','running');
+  return found;
+end; $$;
+revoke all on function public.platform_self_heal_worker_claim(uuid) from public, anon, authenticated;
+grant execute on function public.platform_self_heal_worker_claim(uuid) to service_role;
+
 create or replace function public.platform_self_heal_stop()
 returns void language plpgsql security definer set search_path = '' as $$
 begin
  if not app.is_platform_admin() then raise exception 'Chỉ Super Admin' using errcode='42501'; end if;
+ -- Same settings-row lock as both claim RPCs: stop wins or the claim wins,
+ -- never an uncoordinated read/write race.
+ perform 1 from public.platform_self_heal_settings where id=true for update;
  insert into public.platform_self_heal_settings(id,enabled,stop_requested,updated_at,updated_by)
  values(true,false,true,now(),auth.uid())
  on conflict(id) do update set enabled=false,stop_requested=true,updated_at=now(),updated_by=auth.uid();
- update public.platform_self_heal_runs set status='cancelled',details=details||jsonb_build_object('cancel_reason','emergency_stop')
- where status='queued';
+ update public.platform_self_heal_runs
+   set status='cancelled',details=details||jsonb_build_object('cancel_reason','emergency_stop','cancelled_at',now())
+   where status in ('queued','dispatching','running');
  insert into public.audit_logs(tenant_id,actor_id,action,entity,detail)
  values(null,auth.uid(),'emergency_stop','platform_self_heal_settings','{"stop_requested":true}'::jsonb);
 end; $$;

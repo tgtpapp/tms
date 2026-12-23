@@ -599,8 +599,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build:admin
-          test -s dist-admin/index.html
-          grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/index.html
+          test -s dist-admin/admin.html
+          grep -Fq '<title>TMS AI – Super Admin Control Center</title>' dist-admin/admin.html
       - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"

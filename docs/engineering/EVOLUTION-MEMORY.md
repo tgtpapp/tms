@@ -198,3 +198,18 @@
 - **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
 - **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
 - **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.
+
+---
+
+## EM-013 — Workflow intake đổi tên làm OIDC allowlist và Emergency Stop tham chiếu workflow đã xóa (SA05, #517)
+
+- **ID / Ngày:** EM-013 / 2026-12-23.
+- **Phạm vi:** `supabase/functions/platform-self-heal/self_heal_logic.ts`, `supabase/functions/platform-self-heal/index.ts`, `supabase/tests/unit/self_heal_logic.test.ts` — Auto Repair intake/OIDC gate/Emergency Stop của SA05.
+- **Triệu chứng và bằng chứng:** PR #507 xóa workflow intake cũ `.github/workflows/ci-auto-repair.yml` và chuyển intake sang `.github/workflows/tms-ai-auto-repair.yml`; intake mới gọi Edge Function `platform-self-heal` với action `ci_gate` (OIDC audience `urn:tms:self-heal:gate`). Nhưng `INTAKE_WORKFLOW` trong `self_heal_logic.ts` vẫn là tên cũ nên `isTrustedSelfHealAutomationPayload()` từ chối intake mới (401), và `index.ts` chưa hề dùng module logic này: không có action `ci_gate`, trust của worker viết tay trùng lặp, stop/status chỉ truy vấn worker.
+- **Nguyên nhân gốc:** **Đã xác nhận từ mã nguồn:** đổi tên/xóa workflow mà không đồng bộ hằng số canonical dùng chung cho (a) OIDC `workflow_ref` allowlist và (b) các endpoint `actions/workflows/<name>/runs` của stop/status. Hai nơi tham chiếu cùng một tên file nhưng không có nguồn sự thật duy nhất.
+- **Giải pháp:** chọn một tên intake canonical duy nhất `tms-ai-auto-repair.yml` trong `self_heal_logic.ts`; `index.ts` import logic dùng chung (worker trust + automation gate với `GATE_AUDIENCE`), thêm action `ci_gate` fail-closed theo cờ `stop_requested`; stop đặt cờ chặn dispatch trong DB ngay, hủy mọi run đang chạy của intake/main/worker, và trả `BLOCKED` (502) khi không đọc được endpoint của bất kỳ workflow nào thay vì giả báo đã dừng; status cũng BLOCKED khi endpoint không đọc được. Thêm `supabase/tests/unit/self_heal_logic.test.ts` chứng minh intake mới được phép, tên cũ/sai repo/ref/subject/event bị từ chối, stop/status không tham chiếu workflow đã xóa.
+- **Kết quả:** chưa chạy kiểm thử trong môi trường agent này (trusted workflow/CI chạy sau); bằng chứng runtime OIDC chỉ có sau khi PR được merge vào `main` và workflow intake chạy thật — không giả lập thành bằng chứng runtime.
+- **Known-good baseline / rollback:** revert các file trên để về trạng thái intake cũ (OIDC gate từ chối intake mới, stop chỉ hủy worker).
+- **Bài học tái sử dụng:** khi đổi tên/xóa một GitHub workflow, phải rà toàn bộ tham chiếu chuỗi tên workflow trong Edge Functions, OIDC allowlist, docs và tests trong cùng một thay đổi; endpoint `actions/workflows/<deleted>/runs` trả 404 nên stop/status phải báo BLOCKED rõ ràng chứ không coi là "không có worker".
+- **Phòng ngừa cho lần sau:** giữ tên workflow canonical ở một hằng số dùng chung duy nhất (`self_heal_logic.ts`) và có test quét nguồn production khẳng định tên đã xóa không còn xuất hiện.
+- **Liên kết bằng chứng:** issue #517; PR #507 (xóa intake cũ, chuyển sang `tms-ai-auto-repair.yml`).

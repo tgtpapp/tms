@@ -104,11 +104,19 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     -- instance_id/aud phải khớp truy vấn FindUserByEmailAndAudience của GoTrue
     -- (instance_id = nil uuid, aud = 'authenticated'); thiếu aud thì không tìm thấy user
     -- dù hash đúng, trả 400 invalid_credentials và UI không vào được để hiện .mtab-bar.
-    insert into auth.users (id, instance_id, email, aud, role, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+    -- 8 cột token phải là '' chứ không được NULL: GoTrue scan vào string thường,
+    -- NULL gây 500 unexpected_failure "Database error querying schema" khi đọc user
+    -- (troubleshooting chính thức của Supabase cho user seed bằng SQL trực tiếp).
+    insert into auth.users (id, instance_id, email, aud, role, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_current, email_change_token_new,
+      phone_change, phone_change_token, reauthentication_token,
+      created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
     values (${sqlLiteral(userId)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(email)},
             'authenticated', 'authenticated',
             extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf', 12)),
-            now(), now(), now(),
+            now(),
+            '', '', '', '', '', '', '', '',
+            now(), now(),
             '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb);
 
     insert into public.app_users (id, tenant_id, phone, full_name)

@@ -213,7 +213,7 @@ export function SuperAdminTenants() {
               ...prev,
               status: null,
               checking: false,
-              error: e instanceof Error ? e.message : String(e),
+              error: formatPlatformError(e),
             }
           : prev
       );

@@ -62,7 +62,7 @@ export function SuperAdminAccounts() {
       setLockReason('');
       await load();
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Không thu hồi được quyền');
+      toast('error', formatPlatformError(e));
     } finally {
       setLocking(null);
     }

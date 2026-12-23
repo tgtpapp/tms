@@ -72,9 +72,9 @@ export function SuperAdminAudit() {
     add('Trạng thái', d.status);
     add('Lý do', d.reason);
     add('Ghi chú', d.note);
-    add('Gói', d.plan);
+    add('Gói dịch vụ', typeof d.plan === 'string' ? ({trial:'Dùng thử',basic:'Cơ bản',premium:'Cao cấp'} as Record<string,string>)[d.plan] ?? d.plan : d.plan);
     add('Nhà cung cấp', d.provider);
-    add('Model', d.model);
+    add('Mô hình AI', d.model);
     add('Đã cập nhật bí mật', d.secret_updated);
     add('Số ngày dùng thử', d.trial_days);
     if (d.old !== undefined || d.new !== undefined) {

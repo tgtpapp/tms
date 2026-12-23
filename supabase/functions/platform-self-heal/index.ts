@@ -152,7 +152,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
           cancel_message: dispatchStopReason,
           dispatched,
         },
-      }).eq("id", runId).eq("status", "queued");
+      }).eq("id", runId).in("status", ["dispatching", "running"]);
       return json(409, { error: dispatchStopReason, dispatched });
     }
     const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
@@ -178,7 +178,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: finalStopReason, branches: dispatched },
-    }).eq("id", runId).eq("status", "queued");
+    }).eq("id", runId).in("status", ["dispatching", "running"]);
     return json(409, { error: finalStopReason, dispatched });
   }
   await service.from("platform_self_heal_runs").update({

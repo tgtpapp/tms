@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
+import { selfHealRunStatusLabel } from '../lib/selfHealStatus.ts';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -27,10 +28,13 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all(currentRuns.filter(x=>x.status==='running').map(async x=>{
+    // 'dispatching' cũng là trạng thái đang hoạt động (worker có thể đã claim
+    // và chuyển sang 'running'); chỉ làm mới các run này mới tránh kẹt nhãn cũ.
+    const activeRuns = currentRuns.filter(x=>x.status==='running'||x.status==='dispatching');
+    await Promise.all(activeRuns.map(async x=>{
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
-    const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const refreshed = activeRuns.length ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(e instanceof Error?e.message:String(e))).finally(()=>setLoading(false)); },[load]);
@@ -122,7 +126,7 @@ export function SuperAdminSelfHealing() {
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status==='running'?'Đang chạy':r.status==='completed'?'Hoàn tất':r.status==='failed'?'Thất bại':r.status==='cancelled'?'Đã hủy':r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
+      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {selfHealRunStatusLabel(r.status)}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
   </section>;

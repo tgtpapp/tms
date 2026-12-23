@@ -198,3 +198,18 @@
 - **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
 - **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
 - **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.
+
+---
+
+## EM-013 — Guard chuyển trạng thái phải khớp trạng thái sau RPC claim nguyên tử
+
+- **ID / Ngày:** EM-013 / 2026-12-23.
+- **Nhiệm vụ / phạm vi:** #512 Kích hoạt TMS Self-Healing toàn hệ sinh thái (SA05) — `supabase/functions/platform-self-heal/index.ts` (`scanAndDispatch`), `web/src/screens/SuperAdminSelfHealing.tsx`, `web/src/lib/selfHealStatus.ts`.
+- **Triệu chứng và bằng chứng:** **Đã xác nhận từ source:** RPC `platform_self_heal_dispatch_claim` chuyển run `queued → dispatching`, nhưng hai nhánh hủy khẩn cấp sau claim vẫn update với `.eq("status", "queued")` (dòng 155, 181 trước sửa) nên không khớp dòng nào; run kẹt `dispatching` còn worker đã dispatch vẫn claim được. Màn hình SA05 map nhãn theo `completed`/`failed` trong khi ràng buộc DB (`20270113000000`) và Edge chỉ ghi `success`/`failure`/`queued`/`dispatching`, và `load()` chỉ làm mới run `running`.
+- **Nguyên nhân gốc:** **Đã xác nhận:** guard chuyển trạng thái không được cập nhật khi thêm bước claim nguyên tử ở giữa luồng; nhãn UI suy đoán tên trạng thái thay vì lấy từ ràng buộc DB.
+- **Giải pháp:** hai guard hủy sau claim đổi sang `.in("status", ["dispatching", "running"])`; nhãn trạng thái gom về `selfHealRunStatusLabel` phủ đúng sáu trạng thái DB; `load()` làm mới cả `dispatching`. Thêm `web/tests/unit/selfHealing.test.ts` (đã đăng ký trong `test:unit`).
+- **Kết quả:** chưa chạy test trong môi trường agent (task cấm shell); cần CI chạy `npm run test:unit`, `npm run typecheck`, `deno check` Edge Function và build admin để xác nhận. Chưa coi là PASS trước khi có bằng chứng CI.
+- **Known-good baseline / rollback:** revert các thay đổi trên để về trạng thái guard `queued` + nhãn ternary cũ (đang kẹt nhãn).
+- **Bài học tái sử dụng:** khi thêm RPC claim chuyển trạng thái ở giữa một luồng, rà toàn bộ guard `.eq(status, ...)` phía sau claim; tên trạng thái hiển thị phải lấy từ ràng buộc DB, không suy đoán `completed`/`failed`.
+- **Phòng ngừa cho lần sau:** test nguồn phải khẳng định không còn `.eq("status", "queued")` sau mốc dispatch claim và tập nhãn phủ đúng ràng buộc DB.
+- **Liên kết bằng chứng:** owner request #512; rà soát source tại phiên agent 2026-12-23 (không có log runtime/CI kèm theo trong phiên này).

@@ -56,7 +56,7 @@ class StorageSnapshotConsistencyTests(unittest.TestCase):
         self.assertIn("for attempt in 1 2 3", workflow)
         self.assertIn('status" -ne 75', workflow)
         self.assertIn("rm -rf \"$STORAGE_BACKUP_DIR\"", workflow)
-        self.assertIn("STORAGE changed during all 3 snapshot attempts", workflow)
+        self.assertIn("Storage changed during all 3 snapshot attempts", workflow)
 
     def test_snapshot_manifest_uses_one_ordered_database_aggregate(self):
         workflow = (ROOT / ".github/workflows/sao-luu-dem.yml").read_text()

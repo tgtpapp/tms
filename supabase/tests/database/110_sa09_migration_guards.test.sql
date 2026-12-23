@@ -16,8 +16,8 @@ select 'platform', public.platform_migration_create_job('platform','SV1','SV2');
 insert into sa09_jobs(name,id)
 select 'tenants', public.platform_migration_create_job('tenants','SV1','SV2');
 
-select throws_ok($ select public.platform_migration_update_step(
-  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-early"}'::jsonb,null) $,
+select throws_ok($$ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-early"}'::jsonb,null) $$,
   '55000',null,'Không cho rollback trước khi cutover được bắt đầu');
 
 select throws_ok($$ select public.platform_migration_update_step(
@@ -84,11 +84,11 @@ select lives_ok($$ select public.platform_migration_update_step(
 select throws_ok($$ select public.platform_migration_update_step(
   (select id from sa09_jobs where name='platform'),8,'ok','{}'::jsonb,null) $$,
   '55000',null,'Rollback hoàn tất cần bằng chứng khôi phục');
-select lives_ok($ select public.platform_migration_update_step(
-  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-123"}'::jsonb,null) $,
+select lives_ok($$ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-123"}'::jsonb,null) $$,
   'Rollback chỉ được ghi nhận sau cutover và có biên bản');
-select lives_ok($ select public.platform_migration_update_step(
-  (select id from sa09_jobs where name='platform'),7,'pending','{}'::jsonb,null) $,
+select lives_ok($$ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),7,'pending','{}'::jsonb,null) $$,
   'Mở lại bước cutover');
 select is((select status from public.platform_migration_get_steps(
   (select id from sa09_jobs where name='platform')) where step_number=8),'pending',

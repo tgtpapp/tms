@@ -11,7 +11,18 @@ async function loginTenant(page: Page, phone: string, code: string, password: st
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page.locator('.mtab-bar')).toBeVisible({ timeout: 30_000 });
+
+  // Chờ trạng thái đăng nhập thực tế; không để lỗi Auth bị ngụy trang thành lỗi thiếu thanh tab.
+  await page.waitForFunction(() => {
+    const nav = document.querySelector('.mtab-bar');
+    const body = document.body.innerText;
+    return (!!nav && getComputedStyle(nav).display !== 'none') || /Sai mã nhà xe, số điện thoại hoặc mật khẩu/.test(body);
+  }, null, { timeout: 30_000 });
+  const authError = page.getByText('Sai mã nhà xe, số điện thoại hoặc mật khẩu', { exact: true });
+  if (await authError.isVisible().catch(() => false)) {
+    throw new Error('Đăng nhập E2E bị GoTrue từ chối; kiểm tra fixture auth.users (aud, role, bcrypt, email_confirmed_at).');
+  }
+  await expect(page.locator('.mtab-bar')).toBeVisible();
 }
 
 async function openBranches(page: Page) {

@@ -168,3 +168,18 @@
 - **Bài học tái sử dụng:** seed trực tiếp `auth.users` cho GoTrue không chỉ cần bcrypt + `email_confirmed_at`, mà còn phải có `aud`/`role` chuẩn để tìm thấy người dùng và cấp JWT `authenticated`.
 - **Phòng ngừa cho lần sau:** fixture Auth tự seed phải đối chiếu đủ các cột định danh GoTrue (`instance_id`, `aud`, `role`, email xác nhận, hash bcrypt) và đọc `1-trace.network` để phân biệt lỗi lookup/hash với lỗi UI.
 - **Liên kết bằng chứng:** CI run 51229835831 (commit 6b0737210e4b31e93f745e2eafe6b537e855bfc2), trace `z-camera-phong-ve.spec.ts` / `loginTenant`, `resources/cb34076872e14fcb5d6fb5259ed365e294d39f34.json`.
+
+---
+
+## EM-011 — Lặp lại lệch lịch sử migration Production (4 phiên bản áp ngoài CI mới)
+
+- **ID / Ngày:** EM-011 / 2026-12-23.
+- **Nhiệm vụ / phạm vi:** `supabase/migrations/` và `web/tests/unit/edgeFunctionDeploy.test.ts` — job deploy Supabase trên `main`.
+- **Triệu chứng và bằng chứng:** CI run 51282544043 (commit 038f7951bcaad7769d9d9e86cbb9b07e607d8e47) đỏ ở bước `supabase db push` với `Remote migration versions not found in local migrations directory.`; bảng `migration list --remote` xác nhận 4 phiên bản chỉ có ở remote: `20261222041820`, `20261222041846`, `20261223021453`, `20261223022338`. Đây là cùng dạng sự cố EM-006; các migration mới phía sau bị chặn nên Edge Function chưa được deploy.
+- **Nguyên nhân gốc:** **Đã xác nhận từ log CI và danh sách migration:** Production tiếp tục nhận `supabase db push` chạy ngoài CI từ máy cục bộ với tên phiên bản dấu thời gian tự sinh, ghi các phiên bản này vào `supabase_migrations.schema_migrations`; repo chỉ có phần nội dung đã chuẩn hoá tên nên `db push` so phiên bản báo thiếu tệp local.
+- **Giải pháp:** thêm 4 tệp rỗng `*_da_ap_ngoai_ci.sql` đúng 4 phiên bản remote (không chạy lại SQL, không sửa ledger Production) và cập nhật danh sách hồi quy trong `edgeFunctionDeploy.test.ts`. Không sửa workflow, không tự `migration repair` Production.
+- **Kết quả:** chưa chạy CI trong môi trường agent; cần CI chạy lại xác nhận `db push` qua bước lịch sử và deploy được database/Edge Function. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Known-good baseline / rollback:** xóa 4 tệp placeholder và mục tương ứng trong test sẽ quay lại trạng thái đỏ hiện tại.
+- **Bài học tái sử dụng:** mỗi lần có người chạy `supabase db push` trực tiếp vào Production sẽ sinh thêm phiên bản remote-only; CI sẽ tiếp tục đỏ cho tới khi repo bổ sung tệp placeholder khớp đúng từng phiên bản. `OUT_OF_BAND_VERSIONS` trong unit test là danh sách cần đồng bộ mỗi lần gặp.
+- **Phòng ngừa cho lần sau:** chỉ deploy migration qua pipeline CI; nếu lỡ chạy ngoài CI, ghi lại chính xác các version đã áp và bổ sung placeholder trong cùng ngày.
+- **Liên kết bằng chứng:** CI run 51282544043, commit 038f7951bcaad7769d9d9e86cbb9b07e607d8e47.

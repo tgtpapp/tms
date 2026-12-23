@@ -41,11 +41,11 @@ test('mọi Edge Function trong repo đều được deno check trong CI (trừ 
     'thiếu supabase/functions/<slug>/index.ts trong bước deno check của CI');
 });
 
-// Sự cố EM-006: Production đã ghi 7 phiên bản migration "áp ngoài CI" (dấu thời gian tự sinh) mà
-// repo không có tệp. `supabase db push` chỉ so PHIÊN BẢN nên báo
+// Sự cố EM-006/EM-011: Production đã ghi 11 phiên bản migration "áp ngoài CI" (dấu thời gian tự sinh)
+// mà repo không có tệp. `supabase db push` chỉ so PHIÊN BẢN nên báo
 // "Remote migration versions not found in local migrations directory." và dừng trước mọi migration
-// mới ⇒ Edge Function (Trợ lý giọng nói) không được deploy. Giữ tệp rỗng tương ứng là điều kiện
-// để pipeline deploy chạy lại được; xoá chúng sẽ làm job deploy đỏ lại ngay.
+// mới ⇒ Edge Function không được deploy. Giữ tệp rỗng tương ứng là điều kiện để pipeline deploy
+// chạy lại được; xoá chúng sẽ làm job deploy đỏ lại ngay.
 const OUT_OF_BAND_VERSIONS = [
   '20261219074134',
   '20261219074208',
@@ -54,6 +54,10 @@ const OUT_OF_BAND_VERSIONS = [
   '20261219100000',
   '20261219110000',
   '20261219120000',
+  '20261222041820',
+  '20261222041846',
+  '20261223021453',
+  '20261223022338',
 ];
 
 test('giữ tệp cho các phiên bản migration đã áp ngoài CI (khớp lịch sử Production)', () => {

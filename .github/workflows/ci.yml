@@ -692,10 +692,21 @@ jobs:
               branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
           print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
           envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          # Cấu hình công khai chuẩn nằm trong web/.env.production; biến Cloudflare (nếu có) được ưu tiên.
+          fallback = {}
+          for line in open('web/.env.production', encoding='utf-8'):
+              line = line.strip()
+              if line and not line.startswith('#') and '=' in line:
+                  key, value = line.split('=', 1)
+                  fallback[key.strip()] = value.strip()
+          for key, value in fallback.items():
+              envs.setdefault(key, {'type': 'plain_text', 'value': value})
+              if not (envs[key] or {}).get('value'):
+                  envs[key] = {'type': 'plain_text', 'value': value}
           required = ('VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
           missing = [key for key in required if not (envs.get(key) or {}).get('value')]
           if missing:
-              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin: ' + ', '.join(missing))
+              raise SystemExit('Thiếu biến bắt buộc trên Cloudflare tmsadmin và web/.env.production: ' + ', '.join(missing))
           if envs['VITE_SUPABASE_URL']['value'].strip() == 'same-origin':
               raise SystemExit('VITE_SUPABASE_URL của tmsadmin phải là URL Supabase thật, không dùng same-origin.')
           out = open(os.environ['GITHUB_ENV'], 'a')

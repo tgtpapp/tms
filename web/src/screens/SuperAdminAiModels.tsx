@@ -70,7 +70,7 @@ export function SuperAdminAiModels() {
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm((v) => ({ ...v, enabled: e.target.checked }))} />Đang bật</label>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.free_tier} onChange={(e) => setForm((v) => ({ ...v, free_tier: e.target.checked, free_source_url: e.target.checked ? v.free_source_url : null }))} />Đã xác minh thuộc hạn mức miễn phí</label>
         {form.free_tier && <label style={{ gridColumn: '1 / -1' }}>URL nguồn giá chính thức<input required type="url" pattern="https://.*" value={form.free_source_url ?? ''} onChange={(e) => setForm((v) => ({ ...v, free_source_url: e.target.value }))} placeholder="https://..." /></label>}
-        <div style={{ gridColumn: '1 / -1' }}><button className="btn primary" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu model'}</button></div>
+        <div style={{ gridColumn: '1 / -1' }}><button className="btn primary" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu mô hình'}</button></div>
       </form>
 
       <div style={{ overflowX: 'auto', marginTop: 16 }}>
@@ -90,7 +90,7 @@ export function SuperAdminAiModels() {
             {!loading && rows.length === 0 && <tr><td colSpan={8}>Chưa có model nào được đăng ký.</td></tr>}
           </tbody>
         </table>
-        {loading && <p role="status">Đang tải danh mục model…</p>}
+        {loading && <p role="status">Đang tải danh mục mô hình…</p>}
       </div>
     </section>
   );

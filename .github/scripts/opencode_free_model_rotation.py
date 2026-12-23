@@ -70,7 +70,7 @@ def _is_shared_free_limit_error(output: str) -> bool:
 
 
 def _retry_after_ms(output: str) -> int | None:
-    match = re.search(r"""retryAfterMs["']?\\s*[:=]\\s*["']?(\\d+)""", output, re.IGNORECASE)
+    match = re.search(r"""retryAfterMs["']?\s*[:=]\s*["']?(\d+)""", output, re.IGNORECASE)
     return int(match.group(1)) if match else None
 
 

@@ -1,6 +1,10 @@
 name: Groq OpenCode Read-only TMS Repository Analysis
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/groq-opencode-tms-analysis.yml"
   workflow_dispatch:
 
 permissions:

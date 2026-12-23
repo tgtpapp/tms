@@ -14,7 +14,7 @@ with target_policies(schema_name, table_name, policy_name) as (
     ('public', 'file_store', 'file_store_tenant'),
     ('public', 'file_store', 'file_store_update')
 )
-select p.schemaname, p.tablename, p.policyname,
+select p.schemaname, p.tablename, p.policyname, p.permissive,
        coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '') as expression
 from pg_policies p
 join target_policies t
@@ -23,7 +23,10 @@ join target_policies t
  and t.policy_name = p.policyname;
 
 select is((select count(*)::int from actual), 8,
-  'Có đủ 8 policy RLS mục tiêu, bao gồm policy tenant restrictive');
+  'Có đủ 8 policy RLS mục tiêu');
+
+select is((select permissive from actual where policyname = 'file_store_tenant'), 'RESTRICTIVE',
+  'Ranh giới tenant của file_store vẫn là policy restrictive');
 
 select is((select count(*)::int from actual
            where expression ~* 'select[[:space:]]+auth\.uid\(\)'

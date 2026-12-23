@@ -164,3 +164,16 @@
 - **Bài học tái sử dụng:** khi seed user trực tiếp vào `auth.users` cho test đăng nhập thật, chỉ dùng bản băm bcrypt (`gen_salt('bf', ...)`) mà GoTrue xác thực được; đặt `email_confirmed_at` và kiểm tra request token trong trace trước khi kết luận lỗi nằm ở UI/điều hướng.
 - **Phòng ngừa cho lần sau:** fixture E2E seed Auth phải gồm đủ email đã xác nhận + băm bcrypt; đọc `1-trace.network` để phân biệt `invalid_credentials` với lỗi tìm phần tử.
 - **Liên kết bằng chứng:** CI run 51212703937 (commit f78bd09b33d2b873fb3cb2d98444412df36d37ae), trace `z-camera-phong-ve.spec.ts` / `loginTenant`.
+
+---
+
+## EM-011 — Rà soát toàn repo: phân biệt Auth, responsive navigation và thanh tab mobile
+
+- **ID / Ngày:** EM-011 / 2026-12-23.
+- **Phạm vi rà soát:** toàn bộ kết quả tìm kiếm repository cho `.mtab-bar`, `MobileTabBar`, các điểm chờ thanh tab sau đăng nhập, `auth.users`, `encrypted_password`, `email_confirmed_at` và các helper E2E đăng nhập.
+- **Kết quả tìm kiếm:** component thanh tab được định nghĩa tại `web/src/components/MobileTabBar.tsx`; CSS quy định chỉ hiển thị ở breakpoint mobile dưới 720px trong `docs/MENU-DIEU-HUONG-RESPONSIVE.md`/style tương ứng. E2E có hai vùng sử dụng chính: test camera và helper điều hướng mobile trong `dang-nhap-phan-quyen.spec.ts`. Không tìm thấy fixture thứ hai tự INSERT user vào `auth.users` để đăng nhập bằng password; luồng phân quyền tạo user qua giao diện Super Admin rồi xác minh/claim owner, sau đó cập nhật phone confirmation trong fixture local.
+- **Nguyên nhân lặp lại bổ sung:** `loginTenant` trong test camera từng bắt buộc `.mtab-bar` xuất hiện trên mọi viewport, trong khi CSS cố ý ẩn thanh này ở desktop. Trên desktop, login có thể thành công nhưng test vẫn timeout giả thành lỗi thanh tab. Đây là lỗi điều kiện test responsive, không phải lỗi component TMS.
+- **Sửa bổ sung:** camera E2E giờ chờ trạng thái xác thực bằng `.shell` hoặc thông báo lỗi GoTrue; sau đó kiểm tra `.mtab-bar` chỉ khi viewport <720px, còn desktop kiểm tra `.side-nav`. Luồng đăng nhập E2E tổng hợp đã có helper chờ kết quả Auth trước khi điều hướng; trường hợp cố tình nhập sai mật khẩu được khai báo rõ expected='invalid'; đăng nhập tenant B thủ công cũng gọi helper chung.
+- **Sửa fixture Auth camera:** seed `auth.users` gồm `instance_id`, `aud='authenticated'`, `role='authenticated'`, bcrypt, `email_confirmed_at` và metadata provider email.
+- **Giới hạn xác nhận:** chưa có CI mới hoàn tất sau các commit sửa; không tuyên bố PASS. Phải xác nhận run mới đi qua đăng nhập, camera flow và các test phân quyền trên đúng viewport. Tách kết quả TMS và Super Admin theo quy tắc cô lập ứng dụng; test tổng hợp cũ không được dùng để đánh FAIL toàn bộ một app.
+- **Bài học tái sử dụng:** không dùng selector điều hướng responsive làm tín hiệu đăng nhập. Trước tiên xác nhận app shell hoặc lỗi Auth; sau đó kiểm tra đúng thanh điều hướng theo breakpoint.

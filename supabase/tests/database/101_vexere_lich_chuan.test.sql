@@ -95,6 +95,9 @@ select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, %L)',
   '22023', null, 'Từ chối người có chức danh Phụ xe làm lái xe');
 
 -- Quan trọng: import VeXeRe cũng không được bỏ qua kiểm tra chức vụ.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select is((public.import_schedule(jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
     'vehicle_id', (select v from t.ids where k = 'X4'),

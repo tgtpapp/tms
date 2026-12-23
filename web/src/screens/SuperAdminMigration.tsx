@@ -108,7 +108,7 @@ export function SuperAdminMigration() {
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
-      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + status);
+      toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + ({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện'} as Record<string,string>)[status]);
       return true;
     } catch (e2) {
       toast('error', e2 instanceof Error ? e2.message : String(e2));
@@ -178,7 +178,7 @@ export function SuperAdminMigration() {
               {job ? (
                 <button type="button" className="btn primary" onClick={() => setCurrentStep(2)}>Tiếp tục kiểm tra</button>
               ) : (
-                <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo job…' : 'Tạo job di dời'}</button>
+                <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo tác vụ…' : 'Tạo tác vụ di dời'}</button>
               )}
             </div>
           </form>
@@ -189,7 +189,7 @@ export function SuperAdminMigration() {
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
+              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
             </div>
           )}
         </div>
@@ -314,7 +314,7 @@ export function SuperAdminMigration() {
       {/* Chi tiết job + các bước */}
       {job && (
         <div className="migration-job-detail">
-          <h3>Chi tiết job di dời</h3>
+          <h3>Chi tiết tác vụ di dời</h3>
           <div className="migration-job-meta">
             <span><b>Mã tác vụ:</b> {job.id}</span>
             <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
@@ -348,13 +348,13 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + t.status + ')').join(', ')}
+              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + (({active:'Hoạt động',pending:'Chờ xử lý',suspended:'Tạm ngưng'} as Record<string,string>)[t.status] ?? t.status) + ')').join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + a.status).join(', ')}
+              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + (({pending:'Chờ xử lý',completed:'Hoàn tất',failed:'Thất bại'} as Record<string,string>)[a.status] ?? a.status)).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}

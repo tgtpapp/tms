@@ -2,6 +2,7 @@
 // Schema app không được expose cho PostgREST: mọi thao tác đi qua public RPC
 // có kiểm tra Super Admin bên trong database. Không dùng service_role ở đây.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { platformJson } from '../_shared/platform_http.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -11,12 +12,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
+const json = (status: number, body: unknown): Response => platformJson(status, body, CORS);
 
 async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string; is_platform_admin: boolean; tenant_id: string | null }> {
   const { data, error } = await userClient.rpc('my_account_context').single();

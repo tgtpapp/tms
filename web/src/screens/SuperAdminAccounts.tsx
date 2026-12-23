@@ -82,7 +82,7 @@ export function SuperAdminAccounts() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Tìm kiếm email…"
+          placeholder="Tìm theo email đăng nhập…"
           style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.9rem' }}
         />
         {search && (
@@ -94,7 +94,7 @@ export function SuperAdminAccounts() {
       <table className="table">
         <thead>
           <tr>
-            <th>Email</th>
+            <th>Email đăng nhập</th>
             <th>Tạo vào</th>
             <th>Quyền</th>
             <th>Thao tác</th>

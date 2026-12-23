@@ -349,7 +349,7 @@ function LiveGrid({ group, cams, sessions, loading, loadError, canEdit, onRefres
         </div>
       )}
 
-      {dmssOpen && <DmssGuidePanel group={group} cams={cams} />}
+      {dmssOpen && <DmssGuidePanel group={group} cams={cams} canEdit={canEdit} />}
 
       {loadError && (
         <div className="cam-error-box" role="alert">
@@ -609,7 +609,7 @@ function serialFromQrPayload(raw: string): string {
       }
     }
   } catch { /* QR có thể là chuỗi thiết bị thuần */ }
-  const match = text.match(/(?:serial(?:\s*number)?|device[_ -]?sn|sn)\\s*[:=：]\\s*([A-Za-z0-9_-]{4,120})/i);
+  const match = text.match(/(?:serial(?:\s*number)?|device[_ -]?sn|sn)\s*[:=：]\s*([A-Za-z0-9_-]{4,120})/i);
   return match?.[1] ?? '';
 }
 
@@ -631,7 +631,7 @@ async function decodeDeviceQrImage(file: File): Promise<string> {
 }
 
 // Hướng dẫn DMSS + QR: hỗ trợ quét bằng camera thiết bị (chụp ảnh) và tải ảnh QR có sẵn.
-function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCamera[] }) {
+function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: PlaceCamera[]; canEdit: boolean }) {
   const toast = useToast();
   const [selId, setSelId] = useState('');
   const [qr, setQr] = useState('');
@@ -652,6 +652,26 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
   }, [targetUrl]);
 
   const sel = cams.find((c) => c.id === selId) ?? cams[0];
+
+  async function applyQrSerial() {
+    if (!sel || !qrSerial || !canEdit) return;
+    setQrBusy(true);
+    try {
+      await camRpc<string>('cam_save', {
+        p_branch_id: group.branchId,
+        p_office_id: group.officeId,
+        p_id: sel.id,
+        p_data: { serial_no: qrSerial },
+      });
+      toast('ok', 'Đã cập nhật Serial Number từ QR vào cấu hình camera.');
+      setQrSerial('');
+      await refreshCameraList(group);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Không lưu được Serial Number.');
+    } finally {
+      setQrBusy(false);
+    }
+  }
 
   async function handleQrImage(file?: File) {
     if (!file) return;
@@ -691,7 +711,7 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
               <i className="fi fi-rr-camera" aria-hidden="true" /> {qrBusy ? 'Đang đọc QR…' : 'Quét / tải ảnh QR thiết bị'}
             </label>
             <input key={qrFileKey} id={`cam-device-qr-${group.id}`} type="file" accept="image/*" capture="environment"
-                   className="sr-only" disabled={qrBusy}
+                   hidden disabled={qrBusy}
                    onChange={(e) => { void handleQrImage(e.target.files?.[0]); }} />
             {qrMessage && <p className="small muted" role="status">{qrMessage}</p>}
             {qrSerial && (
@@ -700,6 +720,8 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
                 <button type="button" className="btn small" onClick={() => {
                   void copyTextToClipboard(qrSerial).then((ok) => toast(ok ? 'ok' : 'error', ok ? 'Đã sao chép Serial từ QR.' : 'Không sao chép được Serial.'));
                 }}>Sao chép Serial</button>
+                {canEdit && sel && <button type="button" className="btn small primary" disabled={qrBusy}
+                  onClick={() => void applyQrSerial()}>Lưu vào camera đang chọn</button>}
               </div>
             )}
           </div>

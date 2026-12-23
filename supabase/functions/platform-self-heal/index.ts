@@ -54,14 +54,26 @@ function isWithinWindow(startValue: string, endValue: string, minutes: number) {
   return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
 }
 
+async function stopReason(service: ReturnType<typeof createClient<any>>, runId: string) {
+  const [{ data: settings, error: settingsError }, { data: currentRun, error: runError }] = await Promise.all([
+    service.from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle(),
+    service.from("platform_self_heal_runs").select("status").eq("id", runId).maybeSingle(),
+  ]);
+  if (settingsError || runError || !currentRun) return "Không xác minh được trạng thái dừng; từ chối dispatch an toàn.";
+  if (settings?.stop_requested || currentRun.status === "cancelled") return "Dừng khẩn cấp đã được yêu cầu.";
+  if (currentRun.status !== "queued") return "Yêu cầu không còn ở trạng thái chờ.";
+  return null;
+}
+
 async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, runId: string, run: Record<string, unknown>) {
-  const { data: settings, error: settingsError } = await service
-    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
-  if (settingsError || settings?.stop_requested) {
-    await service.from("platform_self_heal_runs").update({ status: "cancelled", details: { ...(run.details as object ?? {}), cancel_reason: "emergency_stop" } }).eq("id", runId);
-    return json(409, { error: "Dừng khẩn cấp đang bật; từ chối nhận việc mới." });
+  const initialStopReason = await stopReason(service, runId);
+  if (initialStopReason) {
+    await service.from("platform_self_heal_runs").update({
+      status: "cancelled",
+      details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: initialStopReason },
+    }).eq("id", runId).eq("status", "queued");
+    return json(409, { error: initialStopReason });
   }
-  if (run.status !== "queued") return json(409, { error: "Yêu cầu không còn ở trạng thái chờ." });
 
   const candidates: Array<{ name: string; sha: string; ciRunId: string }> = [];
   for (let page = 1; page <= 5 && candidates.length < 3; page++) {
@@ -86,15 +98,38 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   }
 
   if (!candidates.length) {
+    const beforeFinishStopReason = await stopReason(service, runId);
+    if (beforeFinishStopReason) {
+      await service.from("platform_self_heal_runs").update({
+        status: "cancelled",
+        details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: beforeFinishStopReason },
+      }).eq("id", runId).eq("status", "queued");
+      return json(409, { error: beforeFinishStopReason });
+    }
     await service.from("platform_self_heal_runs").update({
       status: "success",
       details: { ...((run.details ?? {}) as Record<string, unknown>), result: "no_failed_branch_ci", scanned_at: new Date().toISOString() },
-    }).eq("id", runId);
+    }).eq("id", runId).eq("status", "queued");
     return json(200, { accepted: true, dispatched: 0, message: "Không tìm thấy nhánh độc lập nào có CI thất bại ở commit mới nhất." });
   }
 
   const dispatched: Array<{ branch: string; ci_run_id: string }> = [];
   for (const candidate of candidates) {
+    // Re-read the durable emergency-stop flag and run state immediately before EVERY dispatch.
+    // The stop RPC marks queued requests cancelled before it attempts to cancel existing workers.
+    const dispatchStopReason = await stopReason(service, runId);
+    if (dispatchStopReason) {
+      await service.from("platform_self_heal_runs").update({
+        status: "cancelled",
+        details: {
+          ...((run.details ?? {}) as Record<string, unknown>),
+          cancel_reason: "emergency_stop",
+          cancel_message: dispatchStopReason,
+          dispatched,
+        },
+      }).eq("id", runId).eq("status", "queued");
+      return json(409, { error: dispatchStopReason, dispatched });
+    }
     const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
       method: "POST",
       headers: { ...ghHeaders, "Content-Type": "application/json" },
@@ -113,10 +148,18 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     }
     dispatched.push({ branch: candidate.name, ci_run_id: candidate.ciRunId });
   }
+  const finalStopReason = await stopReason(service, runId);
+  if (finalStopReason) {
+    await service.from("platform_self_heal_runs").update({
+      status: "cancelled",
+      details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: finalStopReason, branches: dispatched },
+    }).eq("id", runId).eq("status", "queued");
+    return json(409, { error: finalStopReason, dispatched });
+  }
   await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },
-  }).eq("id", runId);
+  }).eq("id", runId).eq("status", "queued");
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 

@@ -433,5 +433,42 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 - Dùng chung database không đồng nghĩa dùng chung quyền, session, dữ liệu hoặc lịch sử AI. Mọi truy cập phải được backend/database xác thực và giới hạn theo đúng phạm vi.
 - SA01–SA10 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
 
+
+### 20.5. Kiến trúc AI Self-Healing có kiểm soát – định hướng bắt buộc
+
+**Mục tiêu:** phát triển TMS AI Self-Healing theo hướng nền tảng tự bảo trì phần mềm có kiểm soát, tham khảo các mô hình AIOps/SRE và AI code repair trên thế giới. Không được quảng bá hoặc kết luận TMS đã đạt mức tự vận hành hoàn chỉnh khi chưa có bằng chứng kiểm thử thực tế.
+
+**Các cấp năng lực cần triển khai theo thứ tự:**
+
+1. **Phát hiện:** thu thập và phân loại lỗi từ CI/build, kiểm tra mã nguồn, runtime ứng dụng, API/Edge Functions và hạ tầng được cấp quyền. Phải tách nguồn lỗi TMS tenant, Super Admin và Shared Database/Integration.
+2. **Chẩn đoán:** đọc log và trace được phép, lần theo luồng gọi và dữ liệu liên quan để xác định nguyên nhân gốc; phân biệt lỗi thật, cảnh báo, lỗi môi trường và test sai ngữ cảnh.
+3. **Đề xuất sửa:** tạo chẩn đoán, phạm vi file/thành phần bị ảnh hưởng, phương án sửa, rủi ro và kế hoạch kiểm thử. Không sửa lan sang module/app không liên quan.
+4. **Sửa trong môi trường cô lập:** agent chỉ được ghi trong workspace/branch tạm có giới hạn; không được truy cập secret không cần thiết, dữ liệu nghiệp vụ tenant hoặc quyền vượt phạm vi được cấp.
+5. **Kiểm chứng:** chạy test tái hiện lỗi, test mục tiêu, regression, typecheck/build và kiểm tra bảo mật phù hợp. Chỉ chuyển giai đoạn khi giai đoạn trước PASS; FAIL thì dừng tại nguyên nhân đó, sửa và kiểm tra lại.
+6. **Đề xuất phát hành:** khi kiểm chứng PASS, tạo patch/PR hoặc artifact để người có thẩm quyền xem xét. Tự sửa thành công không đồng nghĩa được quyền merge hoặc deploy.
+7. **Theo dõi sau phát hành:** nếu được phê duyệt triển khai, tiếp tục kiểm tra health/runtime; áp dụng rollback theo ngưỡng và quy trình đã được phê duyệt, có log và khả năng truy vết.
+
+**Bộ điều khiển và giới hạn an toàn bắt buộc:**
+
+- Có công tắc bật/tắt toàn hệ thống; mặc định OFF sau cài đặt/khôi phục.
+- Cho phép chọn phạm vi: mã nguồn; CI/build; runtime từng ứng dụng; hạ tầng/tích hợp. Phạm vi database chỉ được kiểm tra ở chế độ read-only mặc định; mọi thay đổi schema/dữ liệu phải theo quy trình migration riêng và cần xác nhận.
+- Có lịch/khung giờ, chu kỳ quét cấu hình được, giới hạn tài nguyên, số agent đồng thời, số vòng tự sửa, thời gian chạy và ngân sách/token.
+- Có danh sách file/path được phép và cấm; mặc định cấm secrets, workflow bảo mật, cấu hình quyền, migration Production và dữ liệu tenant nếu chưa có chính sách riêng được duyệt.
+- Có nút dừng khẩn cấp có hiệu lực với cả tác vụ đang xếp hàng và agent đang chạy; kiểm tra trạng thái dừng trước mỗi bước có tác động.
+- Ghi nhật ký bất biến/đủ truy vết: phát hiện, bằng chứng, nguyên nhân, agent/model, phạm vi đọc/ghi, diff, test, quyết định phê duyệt, kết quả và rollback.
+- Không tự động merge, deploy Production, chạy migration Production, sửa/xóa dữ liệu Production, thay secrets hoặc bật chế độ Production khi chưa được người có thẩm quyền xác nhận rõ ràng.
+- Không sử dụng Arena, OpenHands, OpenRouter, SambaNova hoặc Cloudflare Workers AI cho coding/self-healing. Coding agent dùng OpenCode Free Rotation theo cấu hình được phê duyệt; Gemini dành cho AI runtime của sản phẩm, không dùng để viết/sửa/review code.
+
+**Cô lập ứng dụng và dữ liệu:**
+
+- Super Admin, TMS tenant và Shared Database/Integration phải có giám sát, hàng đợi công việc, log, quyền, test và trạng thái nghiệm thu độc lập.
+- Self-Healing của Super Admin chỉ được xử lý code và hạ tầng thuộc Super Admin; không được đọc/sửa dữ liệu vận hành tenant.
+- Self-Healing của TMS chỉ được xử lý code trong phạm vi được phép; không được dùng agent làm đường vòng truy cập dữ liệu tenant hoặc vượt RLS/RBAC.
+- Mọi test truy cập phải xác nhận đúng app, URL, tài khoản, role và tenant test. Bổ sung kiểm thử truy cập chéo tenant khi thay đổi có ảnh hưởng bảo mật.
+- Lỗi ở một ứng dụng không được làm ứng dụng còn lại bị đánh FAIL nếu không có bằng chứng tác động thực tế.
+
+**Tiêu chí nghiệm thu năng lực:** chỉ công nhận một cấp năng lực đã hoàn thành khi có bằng chứng tái lập được từ môi trường kiểm thử cô lập; ghi rõ PASS/FAIL/NOT RUN, commit, artifact, log và phạm vi. Test mô phỏng hoặc sửa trên bản sao source chỉ chứng minh năng lực trong fixture/bản sao, không được coi là đã tự sửa source Production. Chỉ nâng cấp từ phát hiện → chẩn đoán → sửa → kiểm chứng → phát hành khi từng cổng trước đó PASS.
+
+
 **Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 

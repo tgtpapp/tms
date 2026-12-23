@@ -149,3 +149,18 @@
 - **Giải pháp:** migration bổ sung `20270111020000_fix_platform_admins_list_email_type.sql` thay thân hàm bằng `au.email::text`; giữ nguyên `SECURITY DEFINER`, kiểm tra `app.is_platform_admin()`, signature, `search_path` và GRANT/REVOKE hiện hành. Không đọc dữ liệu nghiệp vụ tenant.
 - **Kiểm chứng cần có:** CI chạy migration từ database sạch, sau đó E2E xác nhận email `superadmin.ui@gmail.com` xuất hiện trong danh sách tài khoản Super Admin. Chưa coi là PASS trước khi run mới hoàn tất.
 - **Bài học:** khi RPC `RETURNS TABLE` dùng `RETURN QUERY`, phải đối chiếu kiểu thực tế từng cột với kiểu khai báo; lỗi RPC bị UI bắt cần có trạng thái lỗi rõ ràng, không được nhầm với danh sách rỗng.
+
+---
+
+## EM-009 — Seed user Auth cho E2E phải băm bcrypt, không dùng Argon2id của pgcrypto
+
+- **ID / Ngày:** EM-009 / 2026-12-23.
+- **Phạm vi:** `web/e2e/z-camera-phong-ve.spec.ts` — fixture SQL tạo user `auth.users` để đăng nhập UI.
+- **Triệu chứng và bằng chứng:** CI run 51212703937, failed commit f78bd09b: test dừng tại `loginTenant` vì `.mtab-bar` không xuất hiện sau 30s. Trace/network cho thấy UI gửi đúng email/mật khẩu đã seed tới `POST /auth/v1/token?grant_type=password` nhưng GoTrue trả `400 {"code":"invalid_credentials"}`; UI hiện “Sai mã nhà xe, số điện thoại hoặc mật khẩu”.
+- **Nguyên nhân gốc:** **Đã xác nhận từ trace + fixture:** mật khẩu được băm bằng `extensions.crypt(..., extensions.gen_salt(' argon2id'))` (Argon2id của pgcrypto, kèm khoảng trắng đầu chuỗi) và lệnh insert `auth.users` bị cụt thành mảnh `crypt(...), now(),`. GoTrue của Supabase local kiểm tra mật khẩu bằng bcrypt nên không xác thực được bản băm Argon2id; user seed cũng thiếu `email_confirmed_at`.
+- **Giải pháp đã thử:** hoàn thiện `insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)` với `extensions.crypt(password, extensions.gen_salt('bf', 12))`, `email_confirmed_at = now()` và metadata provider email; giữ nguyên email dựng theo `loginEmail`, cleanup xóa `auth.users` và toàn bộ assertion camera.
+- **Kết quả:** chưa chạy E2E trong môi trường agent (không có shell/DB local); cần CI chạy lại để xác nhận đăng nhập thành công rồi test camera tiếp tục. Chưa coi là PASS trước khi run mới hoàn tất.
+- **Known-good baseline / rollback:** revert đoạn insert trong fixture để về trạng thái cũ (đang lỗi invalid_credentials).
+- **Bài học tái sử dụng:** khi seed user trực tiếp vào `auth.users` cho test đăng nhập thật, chỉ dùng bản băm bcrypt (`gen_salt('bf', ...)`) mà GoTrue xác thực được; đặt `email_confirmed_at` và kiểm tra request token trong trace trước khi kết luận lỗi nằm ở UI/điều hướng.
+- **Phòng ngừa cho lần sau:** fixture E2E seed Auth phải gồm đủ email đã xác nhận + băm bcrypt; đọc `1-trace.network` để phân biệt `invalid_credentials` với lỗi tìm phần tử.
+- **Liên kết bằng chứng:** CI run 51212703937 (commit f78bd09b33d2b873fb3cb2d98444412df36d37ae), trace `z-camera-phong-ve.spec.ts` / `loginTenant`.

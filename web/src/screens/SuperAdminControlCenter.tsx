@@ -19,12 +19,12 @@ type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration'
 const TABS: Record<Tab, { label: string; hint: string }> = {
   overview: { label: 'Tổng quan nền tảng', hint: 'Số nhà xe, sức khỏe hệ thống, dịch vụ' },
   tenants: { label: 'Quản lý doanh nghiệp', hint: 'Tạo / kích hoạt / tạm ngưng nhà xe' },
-  infrastructure: { label: 'Quản lý hạ tầng', hint: 'Frontend, backend, database, storage, auth, AI' },
-  ai_models: { label: 'Provider & Model AI', hint: 'Danh mục model, năng lực, nguồn xác minh miễn phí và thứ tự dự phòng' },
+  infrastructure: { label: 'Quản lý hạ tầng', hint: 'Giao diện, máy chủ, cơ sở dữ liệu, lưu trữ, xác thực và AI' },
+  ai_models: { label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình, năng lực, nguồn xác minh miễn phí và thứ tự dự phòng' },
   migration: { label: 'Trung tâm di dời server', hint: 'Chuyển nhà giữa các nhà cung cấp hạ tầng' },
   accounts: { label: 'Tài khoản Super Admin', hint: 'Quản lý quyền truy cập cấp nền tảng' },
   audit: { label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lý do thay đổi' },
-  self_healing: { label: 'AI Self-Healing', hint: 'Lịch bảo trì nhánh riêng, bật/tắt và dừng khẩn cấp' },
+  self_healing: { label: 'AI Self-Healing', hint: 'Lịch bảo trì từng nhánh, bật/tắt và dừng khẩn cấp' },
 };
 
 export function SuperAdminControlCenter() {

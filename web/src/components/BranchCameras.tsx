@@ -590,10 +590,55 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
 
 // ---------------------------------------------------------------------------
 // Hướng dẫn DMSS + mã QR mở web hệ thống (thật, không bịa deep link chưa tồn tại).
+type NativeQrDetector = {
+  detect(source: ImageBitmap | HTMLCanvasElement): Promise<Array<{ rawValue?: string }>>;
+};
+type NativeQrWindow = Window & {
+  BarcodeDetector?: new (options?: { formats?: string[] }) => NativeQrDetector;
+};
+
+function serialFromQrPayload(raw: string): string {
+  const text = raw.trim();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as Record<string, unknown>;
+      for (const key of ['serial', 'serialNo', 'serial_no', 'deviceSn', 'device_sn', 'sn', 'SN']) {
+        const value = obj[key];
+        if (typeof value === 'string' && /^[A-Za-z0-9_-]{4,120}$/.test(value.trim())) return value.trim();
+      }
+    }
+  } catch { /* QR có thể là chuỗi thiết bị thuần */ }
+  const match = text.match(/(?:serial(?:\s*number)?|device[_ -]?sn|sn)\\s*[:=：]\\s*([A-Za-z0-9_-]{4,120})/i);
+  return match?.[1] ?? '';
+}
+
+async function decodeDeviceQrImage(file: File): Promise<string> {
+  const Detector = (window as NativeQrWindow).BarcodeDetector;
+  if (!Detector) throw new Error('Trình duyệt này chưa hỗ trợ đọc QR từ ảnh. Hãy dùng Chrome/Edge phiên bản mới hoặc cập nhật trình duyệt.');
+  if (!file.type.startsWith('image/')) throw new Error('Chỉ nhận ảnh QR định dạng PNG, JPG hoặc WebP.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('Ảnh QR quá lớn (tối đa 12 MB).');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const detector = new Detector({ formats: ['qr_code'] });
+    const hits = await detector.detect(bitmap);
+    const value = hits.find((hit) => typeof hit.rawValue === 'string' && hit.rawValue.trim())?.rawValue?.trim();
+    if (!value) throw new Error('Không tìm thấy mã QR trong ảnh. Hãy chụp rõ, không cắt mất viền QR.');
+    return value;
+  } finally {
+    bitmap.close();
+  }
+}
+
+// Hướng dẫn DMSS + QR: hỗ trợ quét bằng camera thiết bị (chụp ảnh) và tải ảnh QR có sẵn.
 function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCamera[] }) {
   const toast = useToast();
   const [selId, setSelId] = useState('');
   const [qr, setQr] = useState('');
+  const [qrBusy, setQrBusy] = useState(false);
+  const [qrMessage, setQrMessage] = useState('');
+  const [qrSerial, setQrSerial] = useState('');
+  const [qrFileKey, setQrFileKey] = useState(0);
   const targetUrl = buildSystemQrUrl(window.location.origin);
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const plat = platformHint(ua);
@@ -608,6 +653,28 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
 
   const sel = cams.find((c) => c.id === selId) ?? cams[0];
 
+  async function handleQrImage(file?: File) {
+    if (!file) return;
+    setQrBusy(true);
+    setQrMessage('');
+    setQrSerial('');
+    try {
+      const payload = await decodeDeviceQrImage(file);
+      const serial = serialFromQrPayload(payload);
+      if (serial) {
+        setQrSerial(serial);
+        setQrMessage('Đã đọc QR thiết bị. Hệ thống chỉ trích xuất Serial Number; không lưu nội dung QR hoặc thông tin đăng nhập.');
+      } else {
+        setQrMessage('Đã đọc được QR nhưng không nhận diện được trường Serial Number. Không tự nhập dữ liệu chưa xác minh; vui lòng nhập Serial thủ công trong cấu hình camera.');
+      }
+    } catch (e) {
+      setQrMessage(e instanceof Error ? e.message : 'Không đọc được ảnh QR.');
+    } finally {
+      setQrBusy(false);
+      setQrFileKey((n) => n + 1);
+    }
+  }
+
   return (
     <section className="cam-dmss-box" data-testid="cam-dmss-panel" aria-label="Mở app DMSS và mã QR">
       <h4><i className="fi fi-rr-mobile" aria-hidden="true" /> Xem trên điện thoại bằng app DMSS</h4>
@@ -618,7 +685,24 @@ function DmssGuidePanel({ group, cams }: { group: CamGroupPlace; cams: PlaceCame
             Quét mã QR này bằng máy ảnh điện thoại để mở <b>trang web hệ thống TMS</b>, đăng nhập và vào <b>Chi nhánh &amp; phòng vé → Camera</b>.
             App chưa hỗ trợ đường link dẫn thẳng tới từng camera nên QR mở địa chỉ gốc của hệ thống ({targetUrl}), không chứa tài khoản/mật khẩu.
           </p>
-          {qr && <a className="btn small" href={qr} download="ma-qr-web-tms.png">Tải ảnh mã QR</a>}
+          {qr && <a className="btn small" href={qr} download="ma-qr-web-tms.png">Tải ảnh mã QR TMS</a>}
+          <div className="cam-qr-import">
+            <label className="btn small" htmlFor={`cam-device-qr-${group.id}`}>
+              <i className="fi fi-rr-camera" aria-hidden="true" /> {qrBusy ? 'Đang đọc QR…' : 'Quét / tải ảnh QR thiết bị'}
+            </label>
+            <input key={qrFileKey} id={`cam-device-qr-${group.id}`} type="file" accept="image/*" capture="environment"
+                   className="sr-only" disabled={qrBusy}
+                   onChange={(e) => { void handleQrImage(e.target.files?.[0]); }} />
+            {qrMessage && <p className="small muted" role="status">{qrMessage}</p>}
+            {qrSerial && (
+              <div className="cam-sn-row">
+                <span>Serial đọc từ QR:</span><code>{qrSerial}</code>
+                <button type="button" className="btn small" onClick={() => {
+                  void copyTextToClipboard(qrSerial).then((ok) => toast(ok ? 'ok' : 'error', ok ? 'Đã sao chép Serial từ QR.' : 'Không sao chép được Serial.'));
+                }}>Sao chép Serial</button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="cam-dmss-info">

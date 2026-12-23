@@ -6,7 +6,7 @@ import {
   buildDmssAndroidIntentUrl, buildDmssMarketUrl, DMSS_ANDROID_PACKAGE, DMSS_APP_STORE_URL, DMSS_PLAY_STORE_URL,
   platformHint, buildSystemQrUrl, stunIceServers, snapshotFileName, humanStreamError, isValidHttpUrl,
   safeWhepSessionUrl, safeWhepResponseSessionUrl,
-  emptyCameraForm, cameraFormFromConfig, hideCameraStreamUrl, addRemoteTrackOnce,
+  emptyCameraForm, cameraFormFromConfig, hideCameraStreamUrl, addRemoteTrackOnce, parseCameraQrPayload,
 } from '../../src/lib/camera.ts';
 
 test('Lưới chia màn mặc định 2x2 và các mốc 1x1, 2x2, 3x3, 4x4', () => {
@@ -251,4 +251,21 @@ test('Lịch tự kết nối lại giãn dần và không vượt trần 30 gi�
   assert.equal(shouldReconnectIce('closed'), true);
   assert.equal(shouldReconnectIce('disconnected'), false);
   assert.equal(shouldReconnectIce('connected'), false);
+});
+
+test('Đọc QR thiết bị và QR cấu hình đã lưu mà không tự bịa trường còn thiếu', () => {
+  assert.deepEqual(parseCameraQrPayload('SN-DH-123456'), { serial_no: 'SN-DH-123456' });
+  assert.deepEqual(parseCameraQrPayload('{"SN":"ABC123","device_name":"Cổng chính","channel":2}'), {
+    serial_no: 'ABC123', name: 'Cổng chính', channel_no: '2', username: '', password: '',
+    source_ref: '', stream_url: '', protocol: '', note: '',
+  });
+  const rtsp = parseCameraQrPayload('{"rtsp_url":"rtsp://admin:CamPass@192.168.1.10:554/Streaming/Channels/101"}');
+  assert.equal(rtsp.username, 'admin');
+  assert.equal(rtsp.password, 'CamPass');
+  assert.equal(rtsp.source_ref, 'rtsp://192.168.1.10:554/Streaming/Channels/101');
+  const params = parseCameraQrPayload('https://device.example/setup?sn=Q123&username=viewer&url=https%3A%2F%2Fmedia.example.com%2Fcam.m3u8');
+  assert.equal(params.serial_no, 'Q123');
+  assert.equal(params.username, 'viewer');
+  assert.equal(params.stream_url, 'https://media.example.com/cam.m3u8');
+  assert.throws(() => parseCameraQrPayload(''), /QR không có dữ liệu/);
 });

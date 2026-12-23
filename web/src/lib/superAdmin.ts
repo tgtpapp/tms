@@ -57,6 +57,7 @@ export interface InfraRow {
   status: string | null;
   endpoint: string | null;
   last_checked: string | null;
+  provider_is_active?: boolean;
 }
 
 export interface InfraHealthResult {
@@ -137,7 +138,7 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
 
 /** Danh sách hạ tầng (category → provider → component). Chỉ Super Admin. */
 export async function listInfrastructure(): Promise<InfraRow[]> {
-  return rpc<InfraRow[]>('platform_infrastructure_list');
+  return rpc<InfraRow[]>('platform_infrastructure_list_all');
 }
 
 /** Thông tin trạng thái API Key Vault (không trả plaintext). */

@@ -84,9 +84,15 @@ select lives_ok($$ select public.platform_migration_update_step(
 select throws_ok($$ select public.platform_migration_update_step(
   (select id from sa09_jobs where name='platform'),8,'ok','{}'::jsonb,null) $$,
   '55000',null,'Rollback hoàn tất cần bằng chứng khôi phục');
-select lives_ok($$ select public.platform_migration_update_step(
-  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-123"}'::jsonb,null) $$,
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),8,'ok','{"rollback_reference":"rollback-123"}'::jsonb,null) $,
   'Rollback chỉ được ghi nhận sau cutover và có biên bản');
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from sa09_jobs where name='platform'),7,'pending','{}'::jsonb,null) $,
+  'Mở lại bước cutover');
+select is((select status from public.platform_migration_get_steps(
+  (select id from sa09_jobs where name='platform')) where step_number=8),'pending',
+  'Mở lại bước trước phải xóa trạng thái rollback cũ');
 
 reset role;
 select * from finish();

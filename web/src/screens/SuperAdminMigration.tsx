@@ -113,7 +113,7 @@ export function SuperAdminMigration() {
     } finally {
       setBusy(false);
     }
-  }, [form1, loadJob, tenantRef]);
+  }, [form1, loadJob, tenantRef, toast]);
 
   const updateStep = useCallback(async (stepNumber: number, status: 'ok' | 'failed' | 'skipped' | 'pending', detail: any = {}, errorMessage: string | null = null): Promise<boolean> => {
     if (!job) return false;

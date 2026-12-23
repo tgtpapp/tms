@@ -1,6 +1,6 @@
-/** Quản lý hạ tầng (Infrastructure Management) - Giai đoạn 2.
- *  Provider-independent: mỗi nhà cung cấp kết nối qua adapter/lớp tích hợp.
- *  Bí mật (credentials) không đọc trực tiếp từ frontend; chỉ gửi qua Edge Function.
+/** Quản lý hạ tầng - Giai đoạn 2.
+ *  Không phụ thuộc nhà cung cấp: mỗi dịch vụ kết nối qua bộ tích hợp tương ứng.
+ *  Thông tin xác thực không được đọc trực tiếp từ giao diện; chỉ gửi qua hàm xử lý phía máy chủ.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
@@ -11,6 +11,17 @@ import {
   type InfraRow,
   type InfraHealthResult,
 } from '../lib/superAdmin';
+
+function infraLabel(value: string | null | undefined): string {
+  const key = (value ?? '').toLowerCase().replace(/[ _-]+/g, ' ').trim();
+  const labels: Record<string, string> = {
+    database: 'Cơ sở dữ liệu', compute: 'Máy chủ xử lý', storage: 'Lưu trữ', auth: 'Xác thực',
+    authentication: 'Xác thực', ai: 'Dịch vụ AI', hosting: 'Lưu trữ ứng dụng', frontend: 'Giao diện',
+    backend: 'Máy chủ', monitoring: 'Giám sát', network: 'Mạng', security: 'Bảo mật', backup: 'Sao lưu',
+    api: 'Giao diện lập trình (API)', 'edge function': 'Hàm xử lý phía máy chủ',
+  };
+  return labels[key] ?? value ?? '—';
+}
 
 function statusBadge(status: string | null) {
   const map: Record<string, { label: string; cls: string }> = {
@@ -131,7 +142,7 @@ export function SuperAdminInfrastructure() {
           <li key={cat.code} className="item infra-category">
             <div className="item-head">
               <div>
-                <b>{cat.name}</b> <span className="muted small">· {cat.code}</span>
+                <b>{infraLabel(cat.name)}</b>
               </div>
             </div>
             <ul className="list">
@@ -139,7 +150,7 @@ export function SuperAdminInfrastructure() {
                 <li key={prov.id} className="item infra-provider">
                   <div className="item-head">
                     <div>
-                      <b>{prov.display || prov.name}</b> <span className="muted small">· {prov.adapter}</span>
+                      <b>{prov.display || prov.name}</b> <span className="muted small">· {infraLabel(prov.adapter)}</span>
                       {prov.endpoint && <span className="muted small">· {prov.endpoint}</span>}
                     </div>
                     <div className="actions" style={{ gap: 6 }}>
@@ -161,7 +172,7 @@ export function SuperAdminInfrastructure() {
                       <li key={comp.component_id ?? comp.id} className="item infra-component">
                         <div className="item-head">
                           <div>
-                            <b>{comp.component_name}</b> <span className="muted small">· {comp.component_type}</span>
+                            <b>{comp.component_name}</b> <span className="muted small">· {infraLabel(comp.component_type)}</span>
                             {comp.endpoint && <span className="muted small">· {comp.endpoint}</span>}
                           </div>
                           <div className="actions" style={{ gap: 6 }}>

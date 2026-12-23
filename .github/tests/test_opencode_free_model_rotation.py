@@ -100,6 +100,29 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                         MODULE.run_rotation(task, popen=fake_popen)
             self.assertEqual(len(calls), 1)
 
+    def test_successful_patch_ignores_recovered_auth_error_in_cli_event_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, process = [], Mock()
+            process.returncode = 0
+            process.communicate.return_value = (
+                '{"type":"provider_event","message":"401 Unauthorized: invalid API key"}\\n'
+                '{"type":"patch","message":"fixture.py repaired"}',
+                None,
+            )
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["before", "after"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 1)
+
     def test_quota_error_is_retryable_and_uses_next_model(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

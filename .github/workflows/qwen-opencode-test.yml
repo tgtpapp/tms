@@ -28,19 +28,19 @@ jobs:
       - name: Verify Qwen API inference (single short request)
         shell: bash
         env:
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DASHSCOPE_API_KEY: \${{ secrets.DASHSCOPE_API_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "${DASHSCOPE_API_KEY:-}" ]]; then
+          if [[ -z "\${DASHSCOPE_API_KEY:-}" ]]; then
             echo "::error::Missing repository Actions secret DASHSCOPE_API_KEY."
             exit 1
           fi
           echo "::add-mask::$DASHSCOPE_API_KEY"
-          status=$(curl --silent --show-error --connect-timeout 15 --max-time 60 \\
-            -o "$RUNNER_TEMP/qwen-api-response.json" -w "%{http_code}" \\
-            https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions \\
-            -H "Authorization: Bearer $DASHSCOPE_API_KEY" \\
-            -H "Content-Type: application/json" \\
+          status=$(curl --silent --show-error --connect-timeout 15 --max-time 60 \
+            -o "$RUNNER_TEMP/qwen-api-response.json" -w "%{http_code}" \
+            https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions \
+            -H "Authorization: Bearer $DASHSCOPE_API_KEY" \
+            -H "Content-Type: application/json" \
             -d '{"model":"qwen3.8-flash","messages":[{"role":"user","content":"Reply with exactly: QWEN_API_OK"}],"max_tokens":24,"temperature":0}')
           if [[ "$status" != "200" ]]; then
             echo "::error::Qwen inference returned HTTP $status. Check API key, Singapore region, model quota and Free Quota Only setting."
@@ -104,7 +104,7 @@ jobs:
       - name: Verify OpenCode inference through Qwen
         shell: bash
         env:
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DASHSCOPE_API_KEY: \${{ secrets.DASHSCOPE_API_KEY }}
         run: |
           set -euo pipefail
           prompt='Read-only connectivity check. Do not use tools or modify files. Reply with exactly this token and nothing else: TMS_QWEN_OPENCODE_OK'

@@ -107,7 +107,7 @@ jobs:
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
-      - name: Kiểm thử Watchdog và chia toàn bộ diff Gemini
+      - name: Kiểm thử các script Python còn sử dụng
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
         with:
@@ -139,7 +139,7 @@ jobs:
           cache: true
       - name: Kiểm tra kiểu Edge Function
         if: steps.chg.outputs.sb == 'true'
-        run: deno check supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts supabase/functions/platform-code-agent/index.ts supabase/functions/platform-agent-notify/index.ts supabase/tests/e2e/admin_users.e2e.ts
+        run: deno check supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts supabase/tests/e2e/admin_users.e2e.ts
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
@@ -467,24 +467,6 @@ jobs:
               else echo "::warning::Không chép được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"; fi
             else echo "GitHub không có secret $k (bỏ qua)"; fi
           done
-      - name: Khóa OpenRouter cho AI Center (chép GitHub Secret sang Supabase)
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: ${{ secrets.OPENROUTER_MODEL }}
-        run: |
-          for k in OPENROUTER_API_KEY OPENROUTER_MODEL; do
-            v="${!k}"
-            if [ -n "$v" ]; then
-              if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then
-                echo "Đã đồng bộ $k sang Supabase"
-              else
-                echo "::error::Không đồng bộ được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"
-                exit 1
-              fi
-            elif [ "$k" = "OPENROUTER_API_KEY" ]; then
-              echo "::warning::Thiếu GitHub Secret OPENROUTER_API_KEY; AI Center chưa thể gọi OpenRouter"
-            fi
-          done
       - name: Đưa Edge Function lên
         run: |
           supabase functions deploy admin-users --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
@@ -512,7 +494,6 @@ jobs:
           supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
-          supabase functions deploy platform-agent-notify --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:

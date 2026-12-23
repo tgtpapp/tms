@@ -1,7 +1,7 @@
 /** Quản lý doanh nghiệp (Tenant Management).
  *  Vòng đời nhà xe: tạo, kích hoạt, tạm ngưng, xem chi tiết, tạo Chủ nhà xe.
  *  Không đọc hay sửa dữ liệu nghiệp vụ riêng tư bên trong nhà xe.
- *  Kiểm tra trạng thái API Key Vault theo tenant (không trả plaintext).
+ *  Kiểm tra trạng thái khóa API trong kho bí mật theo nhà xe (không trả plaintext).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MIN_PASSWORD, PHONE_RE, weakPassword } from '../lib/login';
@@ -47,7 +47,7 @@ export function SuperAdminTenants() {
   const [statusReason, setStatusReason] = useState('');
   const [pendingStatus, setPendingStatus] = useState<{ tenant: TenantRow; nextStatus: TenantRow['status'] } | null>(null);
 
-  // API Key Vault kiểm tra theo tenant
+  // Kiểm tra kho khóa API theo nhà xe
   const [secretCheck, setSecretCheck] = useState<{
     tenantId: string;
     providerId: string;
@@ -293,7 +293,7 @@ export function SuperAdminTenants() {
                     key={provider.id}
                     className="btn small link"
                     onClick={() => void checkSecret(t, provider.id)}
-                    title={`Kiểm tra trạng thái API Key Vault của ${provider.name} cho nhà xe này`}
+                    title={`Kiểm tra trạng thái kho khóa API của ${provider.name} cho nhà xe này`}
                     disabled={isChecking(t, provider.id)}
                   >
                     {isChecking(t, provider.id) ? 'Đang kiểm tra…' : `Khóa API · ${provider.name}`}
@@ -396,7 +396,7 @@ export function SuperAdminTenants() {
       )}
       {disconnectTarget && (
         <Modal title={'Ngắt Gemini · ' + disconnectTarget.name} onClose={() => setDisconnectTarget(null)}>
-          <div className="form"><p>Ngắt kết nối sẽ xóa secret Gemini của nhà xe khỏi Vault. AI runtime của nhà xe sẽ không còn dùng khóa này.</p><div style={{ display: 'flex', gap: 8 }}><button className="btn danger" disabled={busy} onClick={() => void confirmDisconnectGemini()}>{busy ? 'Đang ngắt…' : 'Xác nhận ngắt'}</button><button className="btn" onClick={() => setDisconnectTarget(null)}>Hủy</button></div></div>
+          <div className="form"><p>Ngắt kết nối sẽ xóa khóa bí mật Gemini của nhà xe khỏi kho lưu trữ an toàn. AI trong ứng dụng của nhà xe sẽ không còn dùng khóa này.</p><div style={{ display: 'flex', gap: 8 }}><button className="btn danger" disabled={busy} onClick={() => void confirmDisconnectGemini()}>{busy ? 'Đang ngắt…' : 'Xác nhận ngắt'}</button><button className="btn" onClick={() => setDisconnectTarget(null)}>Hủy</button></div></div>
         </Modal>
       )}
       {pendingStatus && (

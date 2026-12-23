@@ -42,9 +42,9 @@ select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, 
   ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666664', '51B-444.44', (select id from public.vehicle_types where code = 'G16'), 2020) $test$, 'Bốn xe');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333331', '{"full_name": "Lái Một", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 1');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $, 'Lái xe 2');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Phụ xe từ nhân viên", "position": "nhan_vien", "job_title": "Phụ xe", "joined_on": "2020-01-01"}') $, 'Nhân viên có chức danh Phụ xe');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Nhân viên kế toán", "position": "nhan_vien", "job_title": "Kế toán", "joined_on": "2020-01-01"}') $, 'Nhân viên không phải phụ xe');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $test$, 'Lái xe 2');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Phụ xe từ nhân viên", "position": "nhan_vien", "job_title": "Phụ xe", "joined_on": "2020-01-01"}') $test$, 'Nhân viên có chức danh Phụ xe');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Nhân viên kế toán", "position": "nhan_vien", "job_title": "Kế toán", "joined_on": "2020-01-01"}') $test$, 'Nhân viên không phải phụ xe');
 insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', '33333333-3333-3333-3333-333333333332'),
                          ('H1', '33333333-3333-3333-3333-333333333333'), ('N1', '33333333-3333-3333-3333-333333333334'),
                          ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),

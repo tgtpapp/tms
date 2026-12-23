@@ -648,7 +648,8 @@ jobs:
             fi
             sleep 5
           done
-          echo "::error::Preview không trả đúng trang Super Admin root sau 120 giây: $url (title nhận được: ${title:-không thấy title})"
+          headers=$(curl -sS -D - -o /dev/null "$url" 2>&1 | tr -d '\r' | grep -Ei '^(HTTP/|location:)' | tr '\n' ' ' | cut -c1-300 || true)
+          echo "::error::Preview không trả đúng trang Super Admin root sau 120 giây: $url (title: ${title:-không thấy}; phản hồi: ${headers:-không lấy được headers})"
           exit 1
 
   admin-deploy:

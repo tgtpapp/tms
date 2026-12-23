@@ -166,12 +166,32 @@
 - **Liên kết bằng chứng:** CI run 51212703937 (commit f78bd09b33d2b873fb3cb2d98444412df36d37ae), trace `z-camera-phong-ve.spec.ts` / `loginTenant`.
 - **Cập nhật cùng ngày (lớp lỗi thứ hai, đã sửa):** sau khi băm bcrypt đúng, GoTrue trả tiếp `500 {"code":"unexpected_failure","message":"Database error querying schema"}` (annotation job 158224172911, run 51225046771) — nguyên nhân = fixture seed để **NULL 8 cột token** (`confirmation_token, recovery_token, email_change, email_change_token_current, email_change_token_new, phone_change, phone_change_token, reauthentication_token`) mà struct `User` của `supabase/auth` khai báo kiểu `string` thường → driver không quét được NULL (troubleshooting chính thức Supabase "Auth error: 500 Database error querying schema"). Fix: điền `''` cho cả 8 cột (commit `d1e88e0b`); đồng thời seed đủ `aud='authenticated'`, `instance_id`, `role` theo GoTrue. **Bài học:** seed user trực tiếp vào `auth.users` phải đủ mọi cột NOT NULL + cột token `''`; khi artifact CI (blob `*.blob.core.windows.net`) bị chặn, **annotation của test + chẩn đoán in trong `loginTenant` là nguồn dữ liệu duy nhất** — hãy in `response.status/body`, màn hình React hiện có và cờ phiên ngay trong fixture.
 
-## EM-010 — Project Playwright `dependencies` che mất test: sửa lỗi camera mới lộ lỗi Radio Card có sẵn trên main
+---
+
+---
+
+## EM-010 — Seed auth.users đủ bcrypt nhưng vẫn invalid_credentials vì thiếu aud/role
 
 - **ID / Ngày:** EM-010 / 2026-12-23.
+- **Phạm vi:** `web/e2e/z-camera-phong-ve.spec.ts` — fixture seed `auth.users` cho test camera phòng vé.
+- **Triệu chứng và bằng chứng:** CI run 51229835831 (commit 6b0737210e4b31e93f745e2eafe6b537e855bfc2) vẫn lỗi tại `loginTenant` (`.mtab-bar` không xuất hiện). Trace/network cho thấy request `POST /auth/v1/token?grant_type=password` đúng email/mật khẩu nhưng GoTrue trả `400 {"code":"invalid_credentials"}`; mã fixture hiện tại đã dùng bcrypt đúng.
+- **Nguyên nhân gốc:** **Đã xác nhận từ fixture + hành vi GoTrue:** `insert into auth.users` không đặt `aud` và `role` nên hai cột này mang giá trị NULL; GoTrue tìm người dùng theo `email + aud = 'authenticated'` nên không khớp và trả `invalid_credentials`. Đây là nguyên nhân còn lại sau khi EM-009 sửa Argon2id → bcrypt.
+- **Giải pháp:** bổ sung `instance_id = '00000000-0000-0000-0000-000000000000'`, `aud = 'authenticated'`, `role = 'authenticated'` vào fixture; giữ nguyên bcrypt, `email_confirmed_at` và metadata provider email.
+- **Kết quả:** chưa chạy E2E trong môi trường agent (không chạy shell/DB local); cần CI chạy lại xác nhận đăng nhập qua GoTrue rồi test camera tiếp tục.
+- **Known-good baseline / rollback:** revert đoạn insert fixture về trạng thái trước (aud/role NULL, đang lỗi invalid_credentials).
+- **Bài học tái sử dụng:** seed trực tiếp `auth.users` cho GoTrue không chỉ cần bcrypt + `email_confirmed_at`, mà còn phải có `aud`/`role` chuẩn để tìm thấy người dùng và cấp JWT `authenticated`.
+- **Phòng ngừa cho lần sau:** fixture Auth tự seed phải đối chiếu đủ các cột định danh GoTrue (`instance_id`, `aud`, `role`, email xác nhận, hash bcrypt) và đọc `1-trace.network` để phân biệt lỗi lookup/hash với lỗi UI.
+- **Liên kết bằng chứng:** CI run 51229835831 (commit 6b0737210e4b31e93f745e2eafe6b537e855bfc2), trace `z-camera-phong-ve.spec.ts` / `loginTenant`, `resources/cb34076872e14fcb5d6fb5259ed365e294d39f34.json`.
+- **Cập nhật (bằng chứng bổ sung):** lớp aud/role chưa đủ — run 51232065548 (commit `5323461f`) vẫn lỗi `loginTenant` vì 8 cột token còn NULL (lớp thứ ba; xem cập nhật của EM-009). Bản sửa đầy đủ bổ sung cả cột token = `` (commit `d1e88e0b`).
+
+---
+
+## EM-011 — Project Playwright `dependencies` che mất test: sửa lỗi camera mới lộ lỗi Radio Card có sẵn trên main
+
+- **ID / Ngày:** EM-011 / 2026-12-23.
 - **Phạm vi:** `web/playwright.config.ts` (project `chromium-desktop-classic` có `dependencies: ['dien-thoai']`), `web/e2e/dang-nhap-phan-quyen.spec.ts` « Giao diện: Radio Card… », `web/src/styles.css:3944`.
 - **Triệu chứng và bằng chứng:** run 51230473347 (commit `3f982459`) fail lặp 4 lần đúng một chỗ: `expect(radio.tops[0]).toBe(radio.tops[1])` — `Expected: 196 / Received: 197` (test line 2599). Trước đó mọi run (main lẫn các PR) chỉ fail `z-camera-phong-ve.spec.ts` ở project `dien-thoai` → project `chromium-desktop-classic` **bị skip** nên test Radio Card chưa từng chạy trên CI gần đây; lỗi chỉ "hất màn" khi fixture camera được sửa (EM-009).
 - **Nguyên nhân gốc:** test bấm thẻ Premium rồi đo `getBoundingClientRect().top` mà **không di chuột ra khỏi thẻ**; sau `setViewportSize(1440)` con trỏ vẫn nằm trên thẻ vừa bấm → `styles.css:3944` `html[data-experience='premium'] .btn:hover { transform: translateY(-1px) }` làm thẻ thứ hai lệch đúng 1px → `Math.round` ra 196/197. Hover rule có từ 10/12 (`7859457e`), test viết 14/12 (đã pass thời đó); main đổi default UI = Premium + polish layout ngày 22/12 (`42ab21e3`) làm hình học sau resize đổi → fail cố định từ đó. **Không liên quan diff TMS Browser** (CSS account screen, không đụng `tb-*`/config/Trips); các nhánh khác không thấy vì đều bị camera chặn ở `dien-thoai`.
-- **Giải pháp đề xuất (thuộc chủ sở hữu test/CSS của main — ngoài phạm vi nhánh khôi phục TMS Browser, ghi BLOCKED):** (a) trong test, `page.mouse.move(0, 0)` (hoặc `blur()`) trước khi đo top của Radio Card; hoặc (b) gắn hover transform cho class riêng thay vì toàn bộ `.btn`. Không sửa test/CSS trong nhánh khôi phục để tránh "sửa test cho xanh" ngoài phạm vi.
+- **Giải pháp đã áp dụng (commit `865b2045`, theo chỉ đạo sửa toàn bộ lỗi):** `page.mouse.move(0, 0)` trước khi đo top của Radio Card — assertion giữ nguyên, chỉ loại trạng thái :hover còn sót của con trỏ (`.btn` không có transition nên hiệu lực tức thì). Phương án (b) scope hover transform cho class riêng nên để chủ sở hữu CSS cân nhắc riêng.
 - **Bài học tái sử dụng:** khi một test "tự nhiên fail" sau khi bạn sửa lỗi khác, kiểm tra `dependencies`/`testIgnore` của project — nó có thể đã bị skip hàng loạt run trước; đối chiếu `git blame` dòng CSS/JS được trỏ tới và mốc `42ab21e3` (default UI đổi) trước khi nghi ngờ diff của mình; chẩn đoán bằng annotation (Expected/Received) là đủ để xác định cơ chế 1px.
 - **Liên kết bằng chứng:** run 51230473347 (job 158264735793, các lần rerun cùng annotation `:2599:75`), `git blame styles.css:3944`, `42ab21e3`.

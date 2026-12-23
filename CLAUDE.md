@@ -68,6 +68,44 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 - Không có nút bấm giả, không dùng dữ liệu demo thay nghiệp vụ thật.
 - Giao diện ưu tiên dễ dùng cho nhân viên, chạy tốt trên điện thoại.
 
+
+## 7A. CÔ LẬP TUYỆT ĐỐI SUPER ADMIN VÀ TMS (BẮT BUỘC)
+
+**Nguyên tắc kiến trúc:** Super Admin và TMS nhà xe là HAI ỨNG DỤNG ĐỘC LẬP. Chỉ lớp Database/Supabase được dùng chung. Không được đồng nhất mã nguồn ứng dụng, giao diện, phiên đăng nhập, chức năng, build, runtime, E2E, CI/CD hoặc trạng thái nghiệm thu của hai ứng dụng.
+
+1. **Phân định phạm vi**
+   - **Super Admin:** ứng dụng quản trị nền tảng, gồm quản lý doanh nghiệp/tenant, tài khoản và cấu hình cấp nền tảng.
+   - **TMS:** ứng dụng nghiệp vụ của từng nhà xe/tenant, gồm điều hành, chi nhánh, phòng vé, camera, QR, nhân sự, phân quyền và các nghiệp vụ vận tải.
+   - Một chức năng chỉ thuộc ứng dụng nào thì test, log lỗi, issue và báo cáo nghiệm thu của chức năng đó phải gắn với đúng ứng dụng ấy. Ví dụ nút “Quản lý doanh nghiệp” là chức năng Super Admin; thiếu nút này không phải lỗi TMS.
+
+2. **Build, test và trạng thái độc lập**
+   - Tạo/duy trì hai nhóm kiểm tra độc lập: `super-admin` và `tms-tenant`; dùng đúng entrypoint, URL/project, cấu hình, tài khoản/role và dữ liệu kiểm thử của từng ứng dụng.
+   - Build Super Admin thất bại chỉ đánh dấu Super Admin thất bại; build TMS thất bại chỉ đánh dấu TMS thất bại.
+   - E2E của Super Admin không được chạy trong ngữ cảnh TMS và ngược lại. Test phải xác nhận đúng app URL, đúng trạng thái đăng nhập và đúng role trước khi kiểm tra chức năng.
+   - Không dùng một test, assertion, selector hoặc điều kiện giao diện chỉ tồn tại ở ứng dụng này làm tiêu chí đánh trượt ứng dụng kia. Test sai app/context phải được phân loại là lỗi cấu hình/kịch bản kiểm thử, không quy kết thành lỗi ứng dụng còn lại.
+   - Báo cáo CI và nghiệm thu phải có kết quả riêng cho từng ứng dụng: PASS / FAIL / NOT RUN, kèm job và bằng chứng. Không gộp thành một trạng thái “toàn hệ thống FAIL” nếu chỉ một ứng dụng thất bại. Nếu có aggregate gate phục vụ branch protection, gate phải giữ được kết quả từng ứng dụng và chỉ phản ánh thất bại chung khi có lỗi thực sự thuộc phạm vi chung hoặc chính sách phát hành đã định nghĩa rõ; tuyệt đối không gán lỗi của app A thành lỗi của app B.
+
+3. **Database là lớp dùng chung duy nhất**
+   - Migration, schema, RPC, Auth, RLS, policy, trigger và dữ liệu nền dùng chung được kiểm thử như một lớp tích hợp riêng, không nhập nhằng với kiểm thử giao diện/runtime của từng app.
+   - Khi phát hiện lỗi database hoặc hợp đồng tích hợp dùng chung, phải xác định bằng bằng chứng ứng dụng nào bị ảnh hưởng. Chỉ đánh dấu app thực sự bị ảnh hưởng; nếu cả hai bị ảnh hưởng thì ghi rõ bằng chứng riêng cho từng app.
+   - Việc một ứng dụng không kết nối được database không tự động chứng minh ứng dụng còn lại cũng lỗi. Ngược lại, database test PASS cũng không chứng minh build/UI/runtime của cả hai app PASS.
+   - Không chia sẻ session, quyền truy cập tenant, dữ liệu vận hành hoặc lịch sử AI giữa hai app ngoài các hợp đồng tích hợp đã được thiết kế và phân quyền rõ ràng.
+
+4. **Quy tắc phân loại lỗi và báo cáo**
+   - Lỗi giao diện, route, đăng nhập, bundle/build, cấu hình deploy, runtime hoặc E2E chỉ được ghi vào ứng dụng sở hữu thành phần đó.
+   - Lỗi database/shared contract được ghi vào nhóm **Shared Database/Integration**; sau đó đánh giá tác động riêng lên Super Admin và TMS, không suy diễn tác động.
+   - Mọi báo cáo PR/CI phải ghi rõ: ứng dụng/phạm vi, commit, URL/project, job, kết quả và bằng chứng. Khi test nhầm app, sửa test hoặc cấu hình test; không sửa ứng dụng không liên quan để làm xanh CI.
+   - Không dùng kết quả Preview/Production của app này làm bằng chứng deploy hoặc nghiệm thu app kia.
+
+5. **Ma trận kết luận bắt buộc**
+   - Super Admin FAIL, TMS PASS/NOT AFFECTED → chỉ Super Admin lỗi; TMS giữ nguyên kết quả độc lập.
+   - TMS FAIL, Super Admin PASS/NOT AFFECTED → chỉ TMS lỗi; Super Admin giữ nguyên kết quả độc lập.
+   - Shared Database/Integration FAIL → ghi lỗi ở lớp dùng chung và xác minh tác động từng app bằng test/bằng chứng riêng; không tự động đánh FAIL cả hai.
+   - Cả hai app FAIL → phải có nguyên nhân/bằng chứng độc lập hoặc bằng chứng shared layer ảnh hưởng thực tế đến từng app.
+   - Test sai app, sai URL, sai tài khoản hoặc sai role → TEST INVALID / MISCONFIGURED, không được tính là lỗi của app bị kiểm tra nhầm.
+
+**Quy tắc ưu tiên:** mục này áp dụng cho mọi PR, CI workflow, E2E, build, deploy, theo dõi lỗi và nghiệm thu. Không được viện lý do “dùng chung database” để gộp hai ứng dụng hoặc truyền trạng thái lỗi từ ứng dụng này sang ứng dụng kia.
+
 ## 8. Cấp số văn bản (không trùng số, dùng lại số trống)
 
 Áp dụng cho mọi loại văn bản trong mod Văn bản: mẫu có sẵn, mục "TỰ SOẠN TỪ FILE WORD / AI", và mọi loại thêm sau này.
@@ -160,6 +198,15 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
    - Chỉ dừng vòng tự động khi cùng một fingerprint lỗi đã được thử 8 chu kỳ main liên tiếp mà vẫn tái diễn, hoặc khi cần thao tác phá hủy/không thể hoàn tác trên Production, thay đổi/làm lộ secret thật, hay thiếu credential bên ngoài. Khi dừng phải nêu đúng blocker và bằng chứng; không được bỏ qua kiểm tra hay nới lỏng bảo mật để tiếp tục.
    - Giới hạn này tính theo từng lỗi gốc, không cấm xử lý các lỗi độc lập khác trong cùng đợt nghiệm thu theo mục 18. Không tính việc đọc code, thu thập log, tái hiện lỗi hoặc xác minh một giả thuyết mới là một lần sửa nếu chưa thay đổi code.
 
+9. **FAIL-FAST THEO CHUỖI PHỤ THUỘC – lỗi ở đâu dừng và sửa ngay tại đó (ưu tiên cao nhất):**
+   - Mọi quy trình thực thi có thứ tự/dependency (đọc dữ liệu → validate → build → test → package → deploy; migration → API → UI → E2E; đăng nhập → phân quyền → thao tác nghiệp vụ) phải chạy theo cổng tuần tự. Một bước FAIL/BLOCKED thì dừng ngay chuỗi phụ thuộc tại bước đó; tuyệt đối không chạy tiếp bước sau dựa trên đầu vào/trạng thái đang sai.
+   - Ngay tại điểm dừng: lưu log/trace/artifact, xác định fingerprint và root cause; sửa nguyên nhân gốc; chạy lại chính bước vừa lỗi cùng các kiểm tra trực tiếp bị ảnh hưởng. Chỉ khi bước đó PASS mới mở cổng cho bước phụ thuộc kế tiếp. Không gom lỗi chặn thành danh sách để trì hoãn sửa; không để lỗi nền tồn tại rồi tiếp tục tạo thêm lỗi thứ cấp.
+   - Nếu lần chạy lại vẫn FAIL, tiếp tục chẩn đoán và sửa lỗi đó theo mục 15.7; không bỏ qua, skip, retry mù, tăng timeout hoặc hạ assertion để đi tiếp. Khi cùng fingerprint tái diễn, phải thay đổi giả thuyết dựa trên bằng chứng trước lần sửa tiếp theo.
+   - Chỉ được chạy song song các nhánh kiểm tra thực sự độc lập, có đầu vào riêng và không phụ thuộc kết quả đang FAIL. Kết quả nhánh độc lập phải được báo riêng; không được dùng để tuyên bố chuỗi đang bị chặn đã PASS.
+   - Các bước hậu kiểm chỉ phục vụ chẩn đoán/thu thập bằng chứng (upload log, trace, ảnh, summary) được phép chạy sau FAIL; chúng không được thực hiện build/test/deploy nghiệp vụ phụ thuộc hoặc thay đổi trạng thái ứng dụng.
+   - Với GitHub Actions, step/job triển khai phải có dependency gate rõ ràng; deploy chỉ chạy khi mọi bước bắt buộc upstream PASS. Không dùng `always()` để cho bước nghiệp vụ chạy tiếp sau lỗi; chỉ dùng cho cleanup/diagnostics và gate tổng hợp phải giữ nguyên trạng thái FAIL.
+   - Quy tắc này không buộc dừng các ứng dụng/nhánh độc lập khác: Super Admin, TMS tenant và Shared Database/Integration vẫn có trạng thái riêng theo mục 7A. Một app FAIL thì dừng chuỗi của app đó; app khác chỉ tiếp tục nếu chứng minh không phụ thuộc vào lỗi đang chặn.
+
 8. **Đầu ra bắt buộc khi sửa lỗi:** trước khi viết code, báo ngắn gọn (a) root cause và bằng chứng/vị trí; (b) files/functions và luồng caller/callee bị ảnh hưởng; (c) patch tối thiểu dự kiến và hợp đồng/hành vi cần giữ nguyên. Sau khi sửa, báo (d) danh sách file đã chạm và diff/patch cụ thể; (e) regression risk và kiểm tra đã chạy/chưa chạy, kết quả PASS/FAIL/NOT RUN. Nếu chưa đủ bằng chứng, ghi rõ chưa xác nhận và không bịa tên file, cột, API hoặc nội dung patch.
 
 **Nguyên tắc tốc độ:** báo cáo 3 ý ngắn, chỉ xử lý một nguyên nhân gốc trong một lượt, không lặp lại phân tích đã có bằng chứng và không chạy full test suite cho thay đổi nhỏ không liên quan.
@@ -222,9 +269,9 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 
 1. **Rà soát tổng thể trước khi sửa:** đọc toàn bộ danh sách file thay đổi và các luồng chức năng liên quan. Lập một danh sách blocker duy nhất, phân nhóm: (a) build/type/lint; (b) giao diện và luồng người dùng; (c) API/RPC/Edge Function; (d) schema/migration; (e) Auth/RBAC/RLS/tenant isolation; (f) secrets/Vault; (g) tích hợp/deploy. Không chỉ nhìn lỗi CI đầu tiên rồi dừng rà soát.
 2. **Tìm nguyên nhân gốc và dependency:** với từng blocker, xác định nguyên nhân, file/hàm/schema liên quan, caller/callee và các nhóm chức năng có thể bị ảnh hưởng. Gộp các lỗi cùng nguyên nhân thành một thay đổi nhất quán; không tạo nhiều bản vá nối tiếp cho cùng một luồng. Tuân thủ ZERO-DRIFT và ROOT-CAUSE ONLY; không refactor ngoài phạm vi.
-3. **Sửa theo cụm hoàn chỉnh, nhưng theo dõi riêng từng lỗi:** được phép xử lý nhiều nguyên nhân độc lập trong cùng một đợt nghiệm thu khi chúng thuộc cùng deliverable và đã xác định rõ phạm vi/rủi ro. Mỗi lỗi có root cause, files/functions và bằng chứng riêng; AI tự xử lý trọn cụm nguyên nhân trực tiếp liên quan, không giới hạn số file và không xin duyệt chỉ vì cần thay đổi schema/API contract hoặc từ 3 file trở lên. Tiếp tục vòng sửa theo mục 15.7 cho đến khi đạt hoặc chạm đúng giới hạn an toàn Production; không gộp nhiều lỗi thành một giả thuyết và không dùng bản vá của lỗi này để che lỗi khác.
-4. **Không biến CI thành quy trình khám phá lỗi:** dùng log/check hiện có để xác định lỗi; đọc test và code liên quan; rà các tình huống biên quan trọng trước khi sửa. Không cố tình chạy từng test để chờ lộ lỗi kế tiếp nếu có thể kiểm tra toàn bộ luồng ngay từ đầu. Không tăng timeout, bỏ test, nới assertion, thêm `or true`, mock sai thực tế hoặc tắt gate để làm xanh CI.
-5. **Một vòng xác minh sau khi hoàn tất cụm sửa:** khi đã sửa xong toàn bộ blocker đã xác định, chạy một lần các kiểm tra phù hợp theo ma trận rủi ro: build/typecheck, unit/integration/E2E, migration trên database sạch, kiểm thử quyền bằng vai trò/JWT thực, kiểm tra tenant A/B, và preview/deployment đúng project. Chỉ chạy lại job bị ảnh hưởng khi có commit mới; giữ nguyên kết quả PASS trên cùng commit nếu đầu vào không đổi theo mục 12. Nếu vòng xác minh phát hiện lỗi mới, bổ sung vào cùng danh sách blocker, phân tích nguyên nhân và xử lý theo cụm; không báo “gần xong” sau từng lỗi.
+3. **Sửa theo cụm nguyên nhân nhưng FAIL-FAST trong từng chuỗi:** được rà soát trước các nguyên nhân có thể liên quan để hiểu dependency, nhưng khi thực thi một chuỗi tuần tự, lỗi chặn đầu tiên phải được sửa ngay tại chỗ theo mục 15.9 trước khi chạy bước phụ thuộc kế tiếp. Chỉ xử lý song song các blocker thuộc nhánh độc lập, có đầu vào riêng. Mỗi lỗi có root cause, files/functions và bằng chứng riêng; không dùng bản vá của lỗi này để che lỗi khác.
+4. **Không biến CI thành quy trình khám phá lỗi:** dùng log/check hiện có để xác định lỗi; đọc test và code liên quan; rà dependency trước khi thực thi. Trong một chuỗi phụ thuộc, không cố chạy bước sau khi bước trước FAIL chỉ để xem còn lỗi gì; sửa và PASS bước chặn trước rồi mới tiếp tục. Các nhánh độc lập có thể được kiểm tra song song. Không tăng timeout, bỏ test, nới assertion, thêm `or true`, mock sai thực tế hoặc tắt gate để làm xanh CI.
+5. **Xác minh cuốn chiếu theo cổng:** chạy kiểm tra theo thứ tự dependency. Sau mỗi cổng PASS mới chạy cổng phụ thuộc tiếp theo; nếu phát hiện lỗi mới thì dừng đúng tại cổng đó, sửa root cause và chạy lại cổng bị lỗi trước khi tiếp tục. Không cần chạy lại các cổng độc lập đã PASS trên cùng commit/đầu vào theo mục 12. Sau khi toàn bộ chuỗi đã PASS, thực hiện vòng hồi quy cuối phù hợp ma trận rủi ro; không gọi nghiệm thu khi còn cổng bắt buộc FAIL/PENDING/NOT RUN.
 6. **Bảo mật là blocker, không phải ghi chú:** mọi đường ghi/đọc secrets phải được truy vết từ UI → client → Edge Function/RPC → database/Vault → runtime. Xác minh mã hóa thực sự, quyền gọi, scope platform/tenant, không trả plaintext về frontend/log, không đọc chéo tenant. Tên cột `encrypted_*` hoặc comment không được xem là bằng chứng mã hóa. Kiểm thử RLS/RPC bằng authenticated role và JWT tenant A/B; không dùng test chỉ kiểm tra policy text hoặc assertion luôn đúng.
 7. **Migration và deployment đúng môi trường:** kiểm tra thứ tự migration, cú pháp SQL PostgreSQL, kiểu dữ liệu, quyền EXECUTE, SECURITY DEFINER/search_path, RLS và chạy từ database sạch. Phân biệt rõ từng Cloudflare Pages project/domain; deployment thành công ở project này không chứng minh project khác đã deploy. Chỉ công nhận preview khi đúng project, đúng branch/commit và URL đã xác minh. Không chạy migration Production hoặc thay đổi secrets/settings Production nếu chưa được phép.
 8. **Điều kiện đóng việc:** chỉ kết luận hoàn tất khi tất cả blocker P0/P1 đã được xử lý hoặc có quyết định chấp nhận rủi ro rõ ràng; các kiểm tra bắt buộc đều PASS; không còn job bắt buộc pending/skipped không hợp lệ; đúng preview/project đã deploy thành công; các luồng người dùng trọng yếu có bằng chứng hoạt động. Nếu còn thiếu môi trường/bằng chứng, ghi rõ mục nào chưa thể xác minh và không gọi là nghiệm thu.

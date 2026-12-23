@@ -127,7 +127,7 @@ export function SuperAdminMigration() {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Trung tâm di dời server</h2>
+        <h2>Trung tâm di dời máy chủ</h2>
         <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); }}>
           Bắt đầu lại
         </button>

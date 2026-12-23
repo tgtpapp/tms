@@ -63,7 +63,7 @@ async function handle(req: Request): Promise<Response> {
     switch (action) {
       case 'list': {
         ensurePlatformAdmin(ctx);
-        const { data, error } = await userClient.rpc('platform_infrastructure_list');
+        const { data, error } = await userClient.rpc('platform_infrastructure_list_all');
         if (error) return json(400, { error: error.message });
         return json(200, data ?? []);
       }

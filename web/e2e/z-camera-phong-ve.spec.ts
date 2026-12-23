@@ -10,8 +10,29 @@ async function loginTenant(page: Page, phone: string, code: string, password: st
   await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  // Chẩn đoán khi đăng nhập không vào được: ghi lại response auth, lỗi console và màn hình đang hiện.
+  const authResponses: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('response', (res) => {
+    if (res.url().includes('/auth/v1/token')) {
+      void res.text().then((t) => authResponses.push(`${res.status()} ${t.slice(0, 300)}`)).catch(() => undefined);
+    }
+  });
+  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300)); });
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page.locator('.mtab-bar')).toBeVisible({ timeout: 30_000 });
+  try {
+    await expect(page.locator('.mtab-bar')).toBeVisible({ timeout: 30_000 });
+  } catch {
+    await page.waitForTimeout(500);   // cho response auth kịp ghi vào mảng
+    const headings = await page.locator('h2').allTextContents().catch(() => [] as string[]);
+    const errors = await page.locator('.error-text').allTextContents().catch(() => [] as string[]);
+    const hasSession = await page.evaluate(() => Object.keys(localStorage).some((k) => k.includes('-auth-token'))).catch(() => false);
+    throw new Error(
+      `Đăng nhập không vào được (không thấy .mtab-bar). Màn hình: ${JSON.stringify(headings)} · ` +
+      `lỗi UI: ${JSON.stringify(errors)} · auth/v1/token: ${JSON.stringify(authResponses)} · ` +
+      `console: ${JSON.stringify(consoleErrors)} · phiên=${hasSession} · url=${page.url()}`
+    );
+  }
 }
 
 async function openBranches(page: Page) {

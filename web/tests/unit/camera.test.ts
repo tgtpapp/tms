@@ -256,8 +256,7 @@ test('Lịch tự kết nối lại giãn dần và không vượt trần 30 gi�
 test('Đọc QR thiết bị và QR cấu hình đã lưu mà không tự bịa trường còn thiếu', () => {
   assert.deepEqual(parseCameraQrPayload('SN-DH-123456'), { serial_no: 'SN-DH-123456' });
   assert.deepEqual(parseCameraQrPayload('{"SN":"ABC123","device_name":"Cổng chính","channel":2}'), {
-    serial_no: 'ABC123', name: 'Cổng chính', channel_no: '2', username: '', password: '',
-    source_ref: '', stream_url: '', protocol: '', note: '',
+    serial_no: 'ABC123', name: 'Cổng chính', channel_no: '2',
   });
   const rtsp = parseCameraQrPayload('{"rtsp_url":"rtsp://admin:CamPass@192.168.1.10:554/Streaming/Channels/101"}');
   assert.equal(rtsp.username, 'admin');

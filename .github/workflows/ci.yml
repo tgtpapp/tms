@@ -649,6 +649,10 @@ jobs:
             sleep 5
           done
           headers=$(curl -sS -D - -o /dev/null "$url" 2>&1 | tr -d '\r' | grep -Ei '^(HTTP/|location:)' | tr '\n' ' ' | cut -c1-300 || true)
+          if printf '%s' "$headers" | grep -qi 'cloudflareaccess\.com'; then
+            echo "::error::Domain Preview bị Cloudflare Access chặn đăng nhập (302 tới cloudflareaccess.com) nên CI không đọc được trang: $url. Chủ sở hữu cần chọn một trong: (a) thêm service token Access làm secret CF-Access-Client-Id/CF-Access-Client-Secret và policy bypass cho CI; (b) mở policy Access không áp dụng cho nhánh pr-*; (c) bỏ kiểm tra này nếu chủ động giữ Access. Không sửa được từ phía PR (thuộc policy/secrets Cloudflare)."
+            exit 1
+          fi
           echo "::error::Preview không trả đúng trang Super Admin root sau 120 giây: $url (title: ${title:-không thấy}; phản hồi: ${headers:-không lấy được headers})"
           exit 1
 

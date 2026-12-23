@@ -733,7 +733,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
   const sel = cams.find((c) => c.id === selId) ?? cams[0];
 
   async function applyQrConfig() {
-    if (!sel || !qrConfig || !canEdit) return;
+    if (!qrConfig || !canEdit) return;
     setQrBusy(true);
     try {
       const p_data: Record<string, unknown> = {};
@@ -741,16 +741,29 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
         const value = qrConfig[key];
         if (value !== undefined && value !== '') p_data[key] = value;
       }
+      // Chưa có camera thì tạo bản ghi mới; tự chọn kênh trống nếu QR không ghi số kênh.
+      if (!sel) {
+        const used = new Set(cams.map((camera) => camera.channel_no));
+        let channel = qrConfig.channel_no ?? 1;
+        if (qrConfig.channel_no === undefined) {
+          while (channel < 9999 && used.has(channel)) channel += 1;
+        }
+        if (used.has(channel)) throw new Error(`Kênh ${channel} đã được sử dụng. Hãy chọn/sửa số kênh trong cấu hình trước khi nhập QR.`);
+        p_data.channel_no = channel;
+        p_data.name = qrConfig.name || `Camera ${channel}`;
+      }
       if (qrConfig.password) p_data.password = qrConfig.password;
       await camRpc<string>('cam_save', {
         p_branch_id: group.branchId,
         p_office_id: group.officeId,
-        p_id: sel.id,
+        p_id: sel?.id ?? null,
         p_data,
       });
-      toast('ok', qrConfig.password
-        ? 'Đã nhập cấu hình QR; mật khẩu được lưu vào Supabase Vault.'
-        : 'Đã nhập các thông tin có trong QR. Thông tin QR không có, bạn có thể điền tay trong phần Sửa cấu hình.');
+      toast('ok', !sel
+        ? (qrConfig.password ? 'Đã tạo camera từ QR; mật khẩu được lưu trong Supabase Vault.' : 'Đã tạo camera từ QR. Các trường QR không có có thể điền tay trong phần Sửa cấu hình.')
+        : (qrConfig.password
+          ? 'Đã nhập cấu hình QR; mật khẩu được lưu vào Supabase Vault.'
+          : 'Đã nhập các thông tin có trong QR. Thông tin QR không có, bạn có thể điền tay trong phần Sửa cấu hình.'));
       setQrConfig(null);
       await refreshCameraList(group);
     } catch (e) {
@@ -813,7 +826,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
                 {qrConfig.password && <code>Mật khẩu: đã nhận (ẩn)</code>}
                 {qrConfig.stream_url && <code>URL luồng: đã nhận</code>}
                 {canEdit && sel && <button type="button" className="btn small primary" disabled={qrBusy}
-                  onClick={() => void applyQrConfig()}>Nhập vào camera đang chọn</button>}
+                  onClick={() => void applyQrConfig()}>{sel ? 'Nhập vào camera đang chọn' : 'Tạo camera từ QR'}</button>}
               </div>
             )}
           </div>

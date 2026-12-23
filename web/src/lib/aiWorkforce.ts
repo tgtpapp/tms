@@ -353,7 +353,6 @@ export type AiConnectionStatus = {
   model: string | null;
   connected_at: string | null;
   runtime: AiRuntimeStatus | null;
-  openrouterFallback: { enabled: boolean; configured: boolean; model: string } | null;
 };
 
 export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnectionStatus>> {
@@ -396,7 +395,6 @@ export async function getAiConnectionStatus(): Promise<WorkforceResult<AiConnect
       model: connected && typeof row?.model === 'string' && row.model ? row.model : null,
       connected_at: connected && typeof row?.connected_at === 'string' ? row.connected_at : null,
       runtime,
-      openrouterFallback,
     },
   };
 }

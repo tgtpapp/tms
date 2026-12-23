@@ -157,8 +157,9 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# TMS: cấu hình công khai của bản chạy thật được đưa lên kho
+# TMS: các cấu hình công khai được dùng để build ứng dụng
 !web/.env.production
+!web/.env.admin
 # Supabase CLI
 supabase/.temp
 supabase/.branches

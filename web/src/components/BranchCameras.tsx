@@ -599,16 +599,45 @@ type NativeQrWindow = Window & {
 
 function serialFromQrPayload(raw: string): string {
   const text = raw.trim();
+  const keys = ['serial', 'serialNo', 'serial_no', 'deviceSn', 'device_sn', 'sn'];
+  const validSerial = (value: unknown): string => {
+    if (typeof value !== 'string') return '';
+    const candidate = value.trim();
+    return /^[A-Za-z0-9_-]{4,120}$/.test(candidate) ? candidate : '';
+  };
+  const fromObject = (obj: Record<string, unknown>): string => {
+    for (const key of keys) {
+      const exact = validSerial(obj[key] ?? obj[key.toUpperCase()]);
+      if (exact) return exact;
+    }
+    // Một số hãng dùng tên trường khác chữ hoa/thường.
+    const entry = Object.entries(obj).find(([key]) =>
+      ['serial', 'serialno', 'serial_no', 'devicesn', 'device_sn', 'sn'].includes(key.toLowerCase()),
+    );
+    return entry ? validSerial(entry[1]) : '';
+  };
+
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === 'object') {
-      const obj = parsed as Record<string, unknown>;
-      for (const key of ['serial', 'serialNo', 'serial_no', 'deviceSn', 'device_sn', 'sn', 'SN']) {
-        const value = obj[key];
-        if (typeof value === 'string' && /^[A-Za-z0-9_-]{4,120}$/.test(value.trim())) return value.trim();
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const serial = fromObject(parsed as Record<string, unknown>);
+      if (serial) return serial;
+    }
+  } catch { /* QR có thể là URL hoặc chuỗi thiết bị thuần */ }
+
+  // Nhiều QR của đầu ghi mã hóa SN trong query string thay vì JSON.
+  try {
+    const url = new URL(text);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      for (const [key, value] of url.searchParams.entries()) {
+        if (['serial', 'serialno', 'serial_no', 'devicesn', 'device_sn', 'sn'].includes(key.toLowerCase())) {
+          const serial = validSerial(value);
+          if (serial) return serial;
+        }
       }
     }
-  } catch { /* QR có thể là chuỗi thiết bị thuần */ }
+  } catch { /* Không phải URL đầy đủ */ }
+
   const match = text.match(/(?:serial(?:\s*number)?|device[_ -]?sn|sn)\s*[:=：]\s*([A-Za-z0-9_-]{4,120})/i);
   return match?.[1] ?? '';
 }

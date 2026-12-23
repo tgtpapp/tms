@@ -101,7 +101,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
       'email', ${sqlLiteral(userId)}, now(), now(), now()
     );
 
-    do $
+    do $$
     begin
       if not exists (
         select 1 from auth.users
@@ -122,7 +122,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
         raise exception 'Camera E2E email identity fixture is incomplete';
       end if;
     end
-    $;
+    $$;
 
     insert into public.app_users (id, tenant_id, phone, full_name)
     values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(phone)}, ${sqlLiteral(`Camera E2E ${suffix}`)});

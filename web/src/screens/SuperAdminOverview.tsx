@@ -66,12 +66,12 @@ export function SuperAdminOverview() {
       <div className="super-stats">
         {statCard('Tổng số doanh nghiệp', String(total), `${active} hoạt động · ${suspended} tạm ngưng · ${pending} chờ kích hoạt`, true)}
         {statCard('Doanh nghiệp chưa có Chủ', String(withoutOwner), withoutOwner === 0 ? 'Mọi nhà xe đều có Chủ' : 'Cần tạo Chủ nhà xe', withoutOwner === 0)}
-        {statCard('Backend', statusLabel(health?.backend ?? 'unknown'), 'API Gateway · Edge Functions', health?.backend === 'ok')}
-        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'unknown'), 'Supabase · RLS · RBAC', health?.database === 'ok')}
-        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'unknown'), 'Storage · tệp · bản sao lưu', health?.storage === 'ok')}
-        {statCard('Xác thực', statusLabel(health?.auth ?? 'unknown'), 'Supabase Auth · phiên · MFA', health?.auth === 'ok')}
-        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'unknown'), 'Trợ lý đa phương thức · sinh banner', health?.ai === 'ok')}
-        {statCard('Sao lưu', statusLabel(health?.backup ?? 'unknown'), 'Backup đêm · Neon · lưu trữ', health?.backup === 'ok')}
+        {statCard('Dịch vụ máy chủ', statusLabel(health?.backend ?? 'unknown'), 'Cổng API · Hàm xử lý phía máy chủ', health?.backend === 'ok')}
+        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'unknown'), 'Supabase · Phân quyền theo hàng dữ liệu · Phân quyền theo vai trò', health?.database === 'ok')}
+        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'unknown'), 'Kho lưu trữ · tệp · bản sao lưu', health?.storage === 'ok')}
+        {statCard('Xác thực', statusLabel(health?.auth ?? 'unknown'), 'Supabase Auth · phiên đăng nhập · xác thực nhiều lớp', health?.auth === 'ok')}
+        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'unknown'), 'Trợ lý đa phương thức · tạo biểu ngữ', health?.ai === 'ok')}
+        {statCard('Sao lưu', statusLabel(health?.backup ?? 'unknown'), 'Sao lưu ban đêm · Neon · kho lưu trữ', health?.backup === 'ok')}
       </div>
       {health && health.updated_at && (
         <div className="super-updated">

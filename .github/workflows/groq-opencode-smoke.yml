@@ -64,6 +64,10 @@ jobs:
           {
             "$schema": "https://opencode.ai/config.json",
             "permission": {
+              "read": "allow",
+              "glob": "allow",
+              "grep": "allow",
+              "list": "allow",
               "edit": "deny",
               "bash": "deny",
               "webfetch": "deny"
@@ -82,3 +86,15 @@ jobs:
           timeout 180s opencode run --model "$MODEL" --format json "$prompt" | tee "$RUNNER_TEMP/opencode-groq-output.json"
           grep -Fq 'TMS_GROQ_OPENCODE_OK' "$RUNNER_TEMP/opencode-groq-output.json"
           echo "PASS: OpenCode authenticated to Groq and received the expected model response."
+
+      - name: Audit TMS AI Code Agent implementation (read-only)
+        shell: bash
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MODEL: groq/openai/gpt-oss-20b
+        run: |
+          set -euo pipefail
+          prompt='Read-only repository audit for TMS Module M11 AI Code Agent. You MUST first read the complete root AGENTS.md and CLAUDE.md, then docs/MODULE-REGISTRY.md and the relevant entries in docs/engineering/EVOLUTION-MEMORY.md. Do not read .env files, secrets, tenant data, runtime logs, generated files, or user data. Use only read/glob/grep/list tools; never edit files or invoke shell commands. Search the repository for the actual M11 implementation: coding runtime/provider configuration, task queue, agent orchestration, approvals, execution isolation, logs, retry/self-healing controls, and GitHub integration. Inspect only files directly relevant. Return concise Vietnamese findings with: (1) components confirmed present, each with file path and line evidence; (2) missing or incomplete links in the end-to-end flow, with evidence; (3) security/safety risks, especially tenant isolation, secret handling, and prevention of unintended production writes; (4) smallest next implementation step. Clearly label confirmed facts vs hypotheses; do not invent paths or claim tests were run. End with exact marker TMS_GROQ_READONLY_AUDIT_DONE.'
+          timeout 240s opencode run --model "$MODEL" --format json "$prompt" | tee "$RUNNER_TEMP/tms-groq-readonly-audit.json"
+          grep -Fq 'TMS_GROQ_READONLY_AUDIT_DONE' "$RUNNER_TEMP/tms-groq-readonly-audit.json"
+          echo "PASS: OpenCode completed the read-only TMS M11 audit."

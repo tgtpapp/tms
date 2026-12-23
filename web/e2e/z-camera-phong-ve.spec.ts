@@ -78,18 +78,29 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     insert into public.tenants (id, code, name, phone)
     values (${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(code)}, ${sqlLiteral(`TMS E2E Camera ${suffix}`)}, ${sqlLiteral(phone)});
 
-    -- GoTrue tìm người dùng theo email + aud = 'authenticated' và dùng role để cấp JWT.
-    -- Thiếu aud/role (NULL) khiến đăng nhập trả invalid_credentials dù mật khẩu bcrypt đúng.
+    -- GoTrue requires authenticated audience/role and initialized token columns.
+    -- The email identity row is also required for password sign-in to resolve this account.
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new,
+      email_change_token_current, reauthentication_token,
       created_at, updated_at, raw_app_meta_data, raw_user_meta_data
     )
     values (
       '00000000-0000-0000-0000-000000000000'::uuid,
       ${sqlLiteral(userId)}::uuid, 'authenticated', 'authenticated', ${sqlLiteral(email)},
       extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf', 12)),
-      now(), now(), now(),
+      now(), '', '', '', '', '', '',
+      now(), now(),
       '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb
+    );
+
+    insert into auth.identities (
+      id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+    ) values (
+      gen_random_uuid(), ${sqlLiteral(email)}, ${sqlLiteral(userId)}::uuid,
+      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}, 'email_verified', true, 'phone_verified', false),
+      'email', now(), now(), now()
     );
 
     insert into public.app_users (id, tenant_id, phone, full_name)

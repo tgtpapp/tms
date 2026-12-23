@@ -2368,6 +2368,9 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
 @container uxpage (max-width: 380px) {
   html[data-ui='premium'][data-experience='premium'] .ux-page .ux-pres { grid-template-columns: 1fr; }
 }
+@container uxpage (max-width: 420px) {
+  html[data-ui='premium'][data-experience='premium'] .ux-page .ux-experience { grid-template-columns: 1fr; }
+}
 /* Trình duyệt không hỗ trợ container query: dùng media query tương đương */
 @supports not (container-type: inline-size) {
   @media (max-width: 900px) {

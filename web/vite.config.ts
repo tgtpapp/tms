@@ -33,8 +33,9 @@ function adminRootIndex(): Plugin {
   return {
     name: 'tms-admin-root-index',
     apply: 'build',
-    closeBundle() {
-      const dir = join(process.cwd(), 'dist-admin');
+    writeBundle(options) {
+      // Tạo index.html sau khi Vite đã ghi admin.html vào output; Cloudflare Pages chỉ phục vụ index.html tại root.
+      const dir = options.dir ?? join(process.cwd(), 'dist-admin');
       const source = join(dir, 'admin.html');
       if (!existsSync(source)) throw new Error('Build Super Admin không tạo admin.html');
       copyFileSync(source, join(dir, 'index.html'));

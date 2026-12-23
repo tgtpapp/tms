@@ -8,6 +8,7 @@ import {
   safeWhepSessionUrl, safeWhepResponseSessionUrl,
   emptyCameraForm, cameraFormFromConfig, hideCameraStreamUrl, addRemoteTrackOnce, parseCameraQrPayload,
 } from '../../src/lib/camera.ts';
+import { Permissions } from '../../src/lib/permissions.ts';
 
 test('Lưới chia màn mặc định 2x2 và các mốc 1x1, 2x2, 3x3, 4x4', () => {
   assert.equal(DEFAULT_SPLIT, '2x2');
@@ -268,4 +269,17 @@ test('Đọc QR thiết bị và QR cấu hình đã lưu mà không tự bịa 
   assert.equal(params.stream_url, 'https://media.example.com/cam.m3u8');
   assert.throws(() => parseCameraQrPayload(''), /QR không có dữ liệu/);
   assert.throws(() => parseCameraQrPayload('https://device.example/setup'), /QR chứa URL nhưng không có trường cấu hình/);
+});
+
+test('Quyền legacy branch.manage và office.manage vẫn cấp đúng các thao tác granular theo phạm vi', () => {
+  const branchPerms = new Permissions([{ permission_code: 'branch.manage', scope_type: 'branch', scope_id: 'branch-1' }]);
+  assert.equal(branchPerms.has('branch.add', 'branch-1'), true);
+  assert.equal(branchPerms.has('branch.edit', 'branch-1'), true);
+  assert.equal(branchPerms.has('branch.delete', 'branch-1'), true);
+  assert.equal(branchPerms.has('branch.edit', 'branch-2'), false);
+  const officePerms = new Permissions([{ permission_code: 'office.manage', scope_type: 'ticket_office', scope_id: 'office-1' }]);
+  assert.equal(officePerms.has('office.add', 'branch-1', 'office-1'), true);
+  assert.equal(officePerms.has('office.edit', 'branch-1', 'office-1'), true);
+  assert.equal(officePerms.has('office.delete', 'branch-1', 'office-1'), true);
+  assert.equal(officePerms.has('office.delete', 'branch-1', 'office-2'), false);
 });

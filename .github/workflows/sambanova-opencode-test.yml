@@ -1,6 +1,10 @@
 name: SambaNova OpenCode Free-tier Test
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sambanova-opencode-test.yml"
   workflow_dispatch:
 
 permissions:

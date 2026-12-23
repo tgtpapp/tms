@@ -1,3 +1,4 @@
+-- Integration test runs after PR #504's shared RLS InitPlan migration.
 begin;
 select no_plan();
 

@@ -72,6 +72,8 @@ export function loadConfig(): ConfigResult {
   const missing: string[] = [];
   const rawEnv = read('VITE_APP_ENV', missing);
   const appEnv: AppEnv = ENVS.includes(rawEnv as AppEnv) ? (rawEnv as AppEnv) : 'local';
+  const rawSupabaseUrl = read('VITE_SUPABASE_URL', missing);
+  const supabaseUrl = rawSupabaseUrl === 'same-origin' ? window.location.origin : rawSupabaseUrl;
 
   const config: AppConfig = {
     appName: read('VITE_APP_NAME', null) || (ENV.MODE === 'admin' ? 'TMS AI – Super Admin' : 'TMS'),
@@ -85,7 +87,7 @@ export function loadConfig(): ConfigResult {
     cameraStunUrl: read('VITE_CAMERA_STUN_URL', null),
     appEnv,
     // 'same-origin': máy chủ dự phòng trên máy tính (giao diện + hệ thống cùng 1 địa chỉ, địa chỉ đổi theo tên miền / đường hầm)
-    supabaseUrl: read('VITE_SUPABASE_URL', missing) === 'same-origin' ? window.location.origin : read('VITE_SUPABASE_URL', missing),
+    supabaseUrl,
     supabasePublishableKey: read('VITE_SUPABASE_PUBLISHABLE_KEY', missing),
     tenantCode: read('VITE_TENANT_CODE', null).toLowerCase(),
     loginEmailDomain: read('VITE_LOGIN_EMAIL_DOMAIN', null) || 'login.tms.invalid',

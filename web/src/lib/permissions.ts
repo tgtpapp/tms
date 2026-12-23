@@ -1,4 +1,4 @@
-import { supabase, withOfflineCopy } from './supabase';
+import { supabase, withOfflineCopy } from './supabase.ts';
 
 export interface PermissionGrant {
   permission_code: string;

@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,9 @@ from pathlib import Path
 SCRIPT = Path(__file__).parents[1] / "scripts" / "ci_recovery.py"
 SPEC = importlib.util.spec_from_file_location("ci_recovery", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
+# dataclasses resolves the defining module through sys.modules during import.
+# Register it before exec_module (required by Python 3.14).
+sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 

@@ -18,8 +18,8 @@ on:
         type: string
 
 permissions:
-  actions: write
   contents: write
+  pull-requests: write
   id-token: write
 
 concurrency:
@@ -79,8 +79,8 @@ jobs:
           set -euo pipefail
           actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
           if [[ "$actual" != "$EXPECTED_SHA" ]]; then
-            echo "::notice::Main đã có commit mới; không sửa trên nền code cũ."
-            exit 0
+            echo "::error::Main đã có commit mới; dừng toàn bộ job để tránh sửa trên nền code cũ."
+            exit 1
           fi
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
@@ -236,7 +236,7 @@ jobs:
             fi
           done
 
-      - name: Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main
+      - name: Kiểm tra phạm vi, tạo nhánh sửa và Draft PR
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ inputs.head_sha }}
@@ -254,7 +254,7 @@ jobs:
           done < <(git ls-files --others --exclude-standard -z)
           mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
-            echo "::error::Không có patch hợp lệ để đẩy."
+            echo "::error::Không có patch hợp lệ để tạo Draft PR."
             exit 1
           fi
           for path in "${changed[@]}"; do
@@ -264,25 +264,44 @@ jobs:
                 exit 1 ;;
             esac
           done
-          # Allow additive RLS/schema fixes, but never auto-apply destructive SQL to Production.
           if git diff --cached --name-only | grep -q '^supabase/migrations/'; then
             if git diff --cached -- '*.sql' | grep -Eiq '^\+[^+].*\b(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|FUNCTION)|TRUNCATE([[:space:]]|$)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE.*DROP)\b'; then
-              echo "::error::Migration chứa thao tác phá hủy dữ liệu/schema; không tự đẩy lên Production."
+              echo "::error::Migration chứa thao tác phá hủy dữ liệu/schema; không tạo PR tự động."
               exit 1
             fi
           fi
           remote_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
           if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
-            echo "::error::Main đã thay đổi trong lúc AI sửa; từ chối push patch trên nền cũ."
+            echo "::error::Main đã thay đổi trong lúc AI sửa; từ chối phát hành patch trên nền cũ."
             exit 1
           fi
           git diff --cached --check
+          slug="$(printf '%s' "$REPAIR_ID" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+|-+$//g' | cut -c1-40)"
+          test -n "$slug"
+          repair_branch="self-heal/${RUN_ID}-${slug}"
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$repair_branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            echo "::notice::Draft PR #$existing đã tồn tại cho repair này; không tạo bản trùng."
+            exit 0
+          fi
+          git switch -c "$repair_branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] attempt"
+          git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID]"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
-          # Push made with GITHUB_TOKEN does not start another push-triggered workflow.
-          # Explicitly dispatch the same full CI pipeline against the repaired main commit.
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
-          echo "Đã đẩy bản tự sửa từ CI run $RUN_ID và kích hoạt lại full CI/deploy trên main."
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$repair_branch"
+          cat > "$RUNNER_TEMP/self-heal-pr.md" <<EOF
+          ## TMS Self-Healing repair candidate
+          - Failed CI run: $RUN_ID
+          - Original main SHA: $HEAD_SHA
+          - Repair fingerprint: $REPAIR_ID
+          - Candidate branch: $repair_branch
+
+          This is a Draft PR only. Production deployment is not authorized by this workflow.
+          EOF
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$repair_branch" --draft \
+            --title "fix: TMS self-heal CI [$REPAIR_ID]" --body-file "$RUNNER_TEMP/self-heal-pr.md"
+          # GITHUB_TOKEN-created PRs do not trigger Actions pull_request runs.
+          # Dispatch CI against the repair branch only; ci.yml gates production jobs on refs/heads/main.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch" -f base_sha="$HEAD_SHA"
+          echo "Đã tạo Draft PR cho CI run $RUN_ID; CI được dispatch trên nhánh sửa, không phải main."

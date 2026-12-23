@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listPlatformAiModels, savePlatformAiModel, type PlatformAiModel } from '../lib/superAdmin';
+import { formatPlatformError, platformCapabilityLabel } from '../lib/platformLocale';
 
 const empty = {
   provider: 'gemini',
@@ -25,7 +26,7 @@ export function SuperAdminAiModels() {
     try {
       setRows(await listPlatformAiModels());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được danh mục model.');
+      setError(formatPlatformError(e));
     } finally {
       setLoading(false);
     }
@@ -40,11 +41,11 @@ export function SuperAdminAiModels() {
     setNotice(null);
     try {
       await savePlatformAiModel({ ...form, model_id: form.model_id.trim(), free_source_url: form.free_tier ? form.free_source_url?.trim() || null : null });
-      setNotice('Đã lưu cấu hình model. Thay đổi có hiệu lực cho các lượt runtime tiếp theo.');
+      setNotice('Đã lưu cấu hình mô hình. Thay đổi có hiệu lực ở các lượt xử lý tiếp theo.');
       setForm(empty);
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không lưu được cấu hình model.');
+      setError(formatPlatformError(e));
     } finally {
       setSaving(false);
     }
@@ -57,7 +58,7 @@ export function SuperAdminAiModels() {
         <button className="btn" type="button" onClick={() => void refresh()} disabled={loading}>Làm mới</button>
       </div>
       <div className="notice notice-warn" role="note">
-        Runtime tự thử toàn bộ model Free Tier đã xác minh theo thứ tự ưu tiên trước. Model được cấu hình riêng cho nhà xe chỉ được dùng sau cùng nếu nhóm Free hết quota hoặc gặp lỗi tạm thời. Khóa API vẫn là khóa riêng của chính nhà xe. Lưu ý: quyền Free Tier phụ thuộc dự án Google của từng nhà xe; nếu dự án đã ở Paid Tier, Google vẫn tính phí theo bảng giá Paid Tier.
+        Hệ thống ưu tiên thử lần lượt các mô hình miễn phí đã được xác minh. Mô hình cấu hình riêng cho từng nhà xe chỉ được dùng sau cùng khi nhóm miễn phí hết hạn mức hoặc gặp lỗi tạm thời. Khóa API vẫn thuộc riêng nhà xe. Lưu ý: hạn mức miễn phí phụ thuộc dự án Google của từng nhà xe; nếu dự án đang ở gói trả phí, Google vẫn tính phí theo bảng giá tương ứng.
       </div>
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       {notice && <div className="notice notice-success" role="status">{notice}</div>}
@@ -79,7 +80,7 @@ export function SuperAdminAiModels() {
           <tbody>
             {rows.map((row) => <tr key={row.id}>
               <td><strong>{row.provider}</strong><br /><code>{row.model_id}</code></td>
-              <td>{row.capability}</td>
+              <td>{platformCapabilityLabel(row.capability)}</td>
               <td>{row.free_tier ? 'Đã xác minh' : 'Chưa xác minh'}</td>
               <td>{row.enabled ? 'Bật' : 'Tắt'}</td>
               <td>{row.fallback_priority}</td>

@@ -79,24 +79,50 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     values (${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(code)}, ${sqlLiteral(`TMS E2E Camera ${suffix}`)}, ${sqlLiteral(phone)});
 
     insert into auth.users (
-      id, aud, role, email, encrypted_password, email_confirmed_at,
+      id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
     ) values (
-      ${sqlLiteral(userId)}::uuid, 'authenticated', 'authenticated', ${sqlLiteral(email)},
+      ${sqlLiteral(userId)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid,
+      'authenticated', 'authenticated', ${sqlLiteral(email)},
       extensions.crypt(${sqlLiteral(password)}, extensions.gen_salt('bf')), now(),
       '{"provider":"email","providers":["email"]}'::jsonb,
       ${sqlLiteral(JSON.stringify({ full_name: `Camera E2E ${suffix}` }))}::jsonb,
       now(), now()
     );
 
-    -- Supabase Auth requires the email identity row; provider_id is the Auth user UUID (sub), not the email address.
+    -- GoTrue only looks up users belonging to its local zero-UUID instance.
+    -- A NULL instance_id makes this otherwise valid account return invalid_credentials.
+    -- Email identity provider_id is the Auth user UUID (sub), not the email address.
     insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
     values (
       ${sqlLiteral(userId)}::uuid,
       ${sqlLiteral(userId)}::uuid,
-      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}),
+      jsonb_build_object('sub', ${sqlLiteral(userId)}, 'email', ${sqlLiteral(email)}, 'email_verified', true),
       'email', ${sqlLiteral(userId)}, now(), now(), now()
     );
+
+    do $
+    begin
+      if not exists (
+        select 1 from auth.users
+        where id = ${sqlLiteral(userId)}::uuid
+          and instance_id = '00000000-0000-0000-0000-000000000000'::uuid
+          and encrypted_password = extensions.crypt(${sqlLiteral(password)}, encrypted_password)
+          and email_confirmed_at is not null
+      ) then
+        raise exception 'Camera E2E auth user fixture is not sign-in ready';
+      end if;
+      if not exists (
+        select 1 from auth.identities
+        where user_id = ${sqlLiteral(userId)}::uuid
+          and provider = 'email'
+          and provider_id = ${sqlLiteral(userId)}
+          and identity_data ->> 'email' = ${sqlLiteral(email)}
+      ) then
+        raise exception 'Camera E2E email identity fixture is incomplete';
+      end if;
+    end
+    $;
 
     insert into public.app_users (id, tenant_id, phone, full_name)
     values (${sqlLiteral(userId)}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(phone)}, ${sqlLiteral(`Camera E2E ${suffix}`)});

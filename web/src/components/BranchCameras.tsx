@@ -660,6 +660,10 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
       if (url.password) put('password', decodeURIComponent(url.password));
       url.username = '';
       url.password = '';
+      url.searchParams.forEach((value, key) => {
+        put(key, value);
+        if (['username', 'user', 'account', 'login', 'password', 'passwd', 'pwd'].includes(key.toLowerCase())) url.searchParams.delete(key);
+      });
       put('rtsp', url.toString());
     }
   } catch { /* Không phải URL đầy đủ */ }

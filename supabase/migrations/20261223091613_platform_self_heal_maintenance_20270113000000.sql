@@ -1,3 +1,6 @@
+-- Keep this version aligned with SV1's existing migration ledger entry.
+-- The later 20270113100000 cleanup must not run before PR #505's
+-- 20261228110000 archive migration preserves the legacy code-request rows.
 -- SV1 already records migration version 20261223091613.
 -- Keep this timestamp stable; do not rename it back to 20270113000000.
 -- Super Admin-only configuration for isolated branch maintenance.

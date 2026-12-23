@@ -115,12 +115,27 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, cam
   };
 }
 
+/** Cloudflare Pages phục vụ index.html tại root; Vite vẫn giữ tên admin.html cho entry /admin.html (E2E).
+ *  Vì vậy bản build Super Admin xuất thêm bản sao index.html cùng nội dung. */
+function adminRootIndex(): Plugin {
+  return {
+    name: 'tms-admin-root-index',
+    apply: 'build',
+    writeBundle(opts) {
+      const dir = opts.dir ?? 'dist-admin';
+      const admin = join(dir, 'admin.html');
+      if (!existsSync(admin)) throw new Error('Thiếu admin.html trong bản build Super Admin');
+      writeFileSync(join(dir, 'index.html'), readFileSync(admin));
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const isAdmin = mode === 'admin';
   return {
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
-    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID)],
+    plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {
       outDir: isAdmin ? 'dist-admin' : 'dist',
       sourcemap: true,

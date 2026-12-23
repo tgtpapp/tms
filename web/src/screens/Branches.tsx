@@ -30,6 +30,16 @@ function canViewPlaceInfo(perms: Permissions, branchId: string, officeId: string
     || perms.has('office.edit', branchId, officeId);
 }
 
+function validatePlaceForm(f: PlaceForm): string {
+  if (!f.code.trim()) return 'Vui lòng nhập mã chi nhánh/phòng vé.';
+  if (f.code.trim().length > 40) return 'Mã tối đa 40 ký tự.';
+  if (!f.name.trim()) return 'Vui lòng nhập tên chi nhánh/phòng vé.';
+  if (f.name.trim().length > 120) return 'Tên tối đa 120 ký tự.';
+  if (f.address.trim().length > 300) return 'Địa chỉ tối đa 300 ký tự.';
+  if (f.phone.trim().length > 40) return 'Số điện thoại tối đa 40 ký tự.';
+  return '';
+}
+
 function clean(f: PlaceForm) {
   return { code: f.code.trim(), name: f.name.trim(), address: f.address.trim() || null, phone: f.phone.trim() || null };
 }
@@ -163,10 +173,10 @@ export function BranchesScreen({ perms }: { perms: Permissions }) {
 function PlaceFields({ f, setF }: { f: PlaceForm; setF: (f: PlaceForm) => void }) {
   return (
     <div className="grid2">
-      <label>Mã<input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} required /></label>
-      <label>Tên<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
-      <label>Địa chỉ<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
-      <label>Điện thoại<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" /></label>
+      <label>Mã<input value={f.code} maxLength={40} onChange={(e) => setF({ ...f, code: e.target.value })} required /></label>
+      <label>Tên<input value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
+      <label>Địa chỉ<input value={f.address} maxLength={300} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
+      <label>Điện thoại<input value={f.phone} maxLength={40} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" /></label>
     </div>
   );
 }
@@ -175,20 +185,24 @@ function PlaceFormCard(props: { title: string; submitLabel: string; compact?: bo
   const [f, setF] = useState<PlaceForm>(EMPTY_FORM);
   const [open, setOpen] = useState(!props.compact);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    const ok = await props.onSubmit(f).catch((err) => { console.error(errMsg(err)); return false; });
-    setBusy(false);
-    if (ok) setF(EMPTY_FORM);
+    const validation = validatePlaceForm(f);
+    if (validation) { setFormError(validation); return; }
+    setBusy(true); setFormError('');
+    try { const ok = await props.onSubmit(f); if (ok) setF(EMPTY_FORM); }
+    catch (error) { setFormError(errMsg(error)); }
+    finally { setBusy(false); }
   }
 
   if (!open) return <button className="btn small" onClick={() => setOpen(true)}>+ {props.submitLabel}</button>;
   return (
     <form className={props.compact ? 'form inline-block' : 'card form'} onSubmit={submit}>
       <h3>{props.title}</h3>
-      <PlaceFields f={f} setF={setF} />
+      {formError && <p className="error-text small" role="alert">{formError}</p>}
+      <PlaceFields f={f} setF={(next) => { setF(next); setFormError(''); }} />
       <div className="actions">
         <button className="btn primary" disabled={busy}>{props.submitLabel}</button>
         {props.compact && <button type="button" className="btn link" onClick={() => setOpen(false)}>Đóng</button>}

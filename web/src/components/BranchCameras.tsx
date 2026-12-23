@@ -724,13 +724,13 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
       ...(data.serial_no ? { serial_no: data.serial_no } : {}),
       ...(data.username ? { username: data.username } : {}),
       ...(data.password ? { password: data.password, clear_password: false } : {}),
-      ...(data.source_ref ? { source_ref: data.source_ref } : {}),
+      ...(data.source_ref ? { source_ref: data.source_ref, ...(!data.protocol ? { protocol: 'rtsp_proxy' as const } : {}) } : {}),
       ...(data.stream_url ? { stream_url: data.stream_url, stream_url_hidden: false } : {}),
       ...(data.protocol && ['hls', 'webrtc', 'mjpeg', 'rtsp_proxy'].includes(data.protocol) ? { protocol: data.protocol as CameraProtocol } : {}),
       ...(data.note ? { note: data.note } : {}),
     }));
     setQrMessage('Đã đọc QR. Hãy kiểm tra thông tin, bổ sung URL luồng nếu thiếu rồi bấm Lưu camera.');
-    setFormErr('');
+    setFormErr(data.channel_no && !/^[0-9]{1,4}$/.test(data.channel_no) ? 'QR có số kênh không hợp lệ; vui lòng nhập lại số kênh từ 1 đến 9999.' : '');
   }
 
   async function readQrFile(file?: File) {

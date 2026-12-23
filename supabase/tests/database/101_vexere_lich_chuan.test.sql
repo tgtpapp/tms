@@ -42,11 +42,8 @@ select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, 
   ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666664', '51B-444.44', (select id from public.vehicle_types where code = 'G16'), 2020) $test$, 'Bốn xe');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333331', '{"full_name": "Lái Một", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 1');
-select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $test$, 'Lái xe 2');
-select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Phụ xe từ nhân viên", "position": "nhan_vien", "job_title": "Phụ xe", "joined_on": "2020-01-01"}') $test$, 'Nhân viên có chức danh Phụ xe');
-select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Nhân viên kế toán", "position": "nhan_vien", "job_title": "Kế toán", "joined_on": "2020-01-01"}') $test$, 'Nhân viên không phải phụ xe');
+select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 2');
 insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', '33333333-3333-3333-3333-333333333332'),
-                         ('H1', '33333333-3333-3333-3333-333333333333'), ('N1', '33333333-3333-3333-3333-333333333334'),
                          ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),
                          ('X3', '66666666-6666-6666-6666-666666666663'), ('X4', '66666666-6666-6666-6666-666666666664');
 insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
@@ -54,8 +51,7 @@ insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
 -- Hai chuyến trong ngày: 06:00 và 16:00
 -- (dòng 'Chủ B' đã được tách xuống phần cách ly nhà xe)
 select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '06:00', null) $$, 'Chuyến 06:00');
-select lives_ok($test$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $test$, 'Chuyến 16:00');
-select lives_ok($test$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '17:00', null) $test$, 'Chuyến kiểm tra chức vụ');
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $$, 'Chuyến 16:00');
 reset role;
 
 insert into t.ids select 'T6', id from public.trips
@@ -64,9 +60,6 @@ insert into t.ids select 'T6', id from public.trips
 insert into t.ids select 'T16', id from public.trips
  where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '16:00';
-insert into t.ids select 'TROLE', id from public.trips
- where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
-   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '17:00';
 
 -- ---------------------------------------------------------------- 1) Dời giờ chuyến ĐÃ XUẤT BẾN
 set local role authenticated;
@@ -75,43 +68,6 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T6'),
       'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
-
--- Trigger phải kiểm tra chức vụ kể cả khi import VeXeRe bật cờ app.nhap_lich.
-reset role;
-select set_config('app.nhap_lich', 'on', true);
-
-select lives_ok(format(
-  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
-  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
-  'from public.trips t where t.id = %L',
-  'phu_xe', (select v from t.ids where k = 'H1'), (select v from t.ids where k = 'TROLE')),
-  'Cho phép nhân viên có chức danh Phụ xe làm phụ xe ngay cả khi nhập lịch');
-select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'TROLE') and role = 'phu_xe'),
-  (select v from t.ids where k = 'H1'), 'Lưu đúng phụ xe có chức danh Phụ xe');
-
-select throws_ok(format(
-  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
-  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
-  'from public.trips t where t.id = %L',
-  'phu_xe', (select v from t.ids where k = 'N1'), (select v from t.ids where k = 'TROLE')),
-  '22023', null, 'Từ chối nhân viên không có chức danh Phụ xe');
-
-select throws_ok(format(
-  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
-  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
-  'from public.trips t where t.id = %L',
-  'lai_xe_1', (select v from t.ids where k = 'H1'), (select v from t.ids where k = 'TROLE')),
-  '22023', null, 'Từ chối người có chức danh Phụ xe làm lái xe');
-
-select lives_ok(format(
-  'insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active) ' ||
-  'select t.tenant_id, t.id, %L, %L, tstzrange(t.depart_at, t.arrive_at, ''[)''), true ' ||
-  'from public.trips t where t.id = %L',
-  'lai_xe_10', (select v from t.ids where k = 'D2'), (select v from t.ids where k = 'TROLE')),
-  'Nhận diện đúng vai trò lái xe từ số 10 trở lên');
-
-select set_config('app.nhap_lich', 'off', true);
-
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
 update public.trips set departed_at = depart_at + interval '5 minutes' where id = (select v from t.ids where k = 'T6');

@@ -1,3 +1,4 @@
+# Read-only verification for the GROQ_API_KEY Actions secret and native OpenCode Groq provider.
 name: Groq OpenCode Read-only Connectivity Test
 
 on:

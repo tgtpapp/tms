@@ -65,6 +65,36 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertTrue(MODULE._is_quota_error(message), message)
         self.assertFalse(MODULE._is_quota_error("temporary DNS lookup failure"))
 
+    def test_shared_opencode_free_limit_stops_rotation_immediately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls = []
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                process = Mock()
+                process.returncode = 1
+                process.communicate.return_value = (
+                    '{"name":"ProviderError","code":"provider.free-limit",'
+                    '"message":"Free usage limit reached","retryAfterMs":3900000}',
+                    None,
+                )
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
+                    with self.assertRaisesRegex(MODULE.QuotaExhaustedError, "khoảng 65 phút"):
+                        MODULE.run_rotation(task, popen=fake_popen)
+            self.assertEqual(len(calls), 1)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
+
+    def test_extracts_retry_after_ms(self):
+        self.assertEqual(
+            MODULE._retry_after_ms('{"retryAfterMs":3866000}'),
+            3866000,
+        )
+        self.assertIsNone(MODULE._retry_after_ms("temporary network error"))
+
     def test_all_free_models_quota_returns_blocked_quota(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

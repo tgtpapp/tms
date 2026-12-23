@@ -164,3 +164,18 @@
 - **Bài học tái sử dụng:** khi seed user trực tiếp vào `auth.users` cho test đăng nhập thật, chỉ dùng bản băm bcrypt (`gen_salt('bf', ...)`) mà GoTrue xác thực được; đặt `email_confirmed_at` và kiểm tra request token trong trace trước khi kết luận lỗi nằm ở UI/điều hướng.
 - **Phòng ngừa cho lần sau:** fixture E2E seed Auth phải gồm đủ email đã xác nhận + băm bcrypt; đọc `1-trace.network` để phân biệt `invalid_credentials` với lỗi tìm phần tử.
 - **Liên kết bằng chứng:** CI run 51212703937 (commit f78bd09b33d2b873fb3cb2d98444412df36d37ae), trace `z-camera-phong-ve.spec.ts` / `loginTenant`.
+
+---
+
+## EM-010 — Seed auth.users đủ bcrypt nhưng vẫn invalid_credentials vì thiếu aud/role
+
+- **ID / Ngày:** EM-010 / 2026-12-23.
+- **Phạm vi:** `web/e2e/z-camera-phong-ve.spec.ts` — fixture seed `auth.users` cho test camera phòng vé.
+- **Triệu chứng và bằng chứng:** CI run 51229835831 (commit 6b0737210e4b31e93f745e2eafe6b537e855bfc2) vẫn lỗi tại `loginTenant` (`.mtab-bar` không xuất hiện). Trace/network cho thấy request `POST /auth/v1/token?grant_type=password` đúng email/mật khẩu nhưng GoTrue trả `400 {"code":"invalid_credentials"}`; mã fixture hiện tại đã dùng bcrypt đúng.
+- **Nguyên nhân gốc:** **Đã xác nhận từ fixture + hành vi GoTrue:** `insert into auth.users` không đặt `aud` và `role` nên hai cột này mang giá trị NULL; GoTrue tìm người dùng theo `email + aud = 'authenticated'` nên không khớp và trả `invalid_credentials`. Đây là nguyên nhân còn lại sau khi EM-009 sửa Argon2id → bcrypt.
+- **Giải pháp:** bổ sung `instance_id = '00000000-0000-0000-0000-000000000000'`, `aud = 'authenticated'`, `role = 'authenticated'` vào fixture; giữ nguyên bcrypt, `email_confirmed_at` và metadata provider email.
+- **Kết quả:** chưa chạy E2E trong môi trường agent (không chạy shell/DB local); cần CI chạy lại xác nhận đăng nhập qua GoTrue rồi test camera tiếp tục.
+- **Known-good baseline / rollback:** revert đoạn insert fixture về trạng thái trước (aud/role NULL, đang lỗi invalid_credentials).
+- **Bài học tái sử dụng:** seed trực tiếp `auth.users` cho GoTrue không chỉ cần bcrypt + `email_confirmed_at`, mà còn phải có `aud`/`role` chuẩn để tìm thấy người dùng và cấp JWT `authenticated`.
+- **Phòng ngừa cho lần sau:** fixture Auth tự seed phải đối chiếu đủ các cột định danh GoTrue (`instance_id`, `aud`, `role`, email xác nhận, hash bcrypt) và đọc `1-trace.network` để phân biệt lỗi lookup/hash với lỗi UI.
+- **Liên kết bằng chứng:** CI run 51229835831 (commit 6b0737210e4b31e93f745e2eafe6b537e855bfc2), trace `z-camera-phong-ve.spec.ts` / `loginTenant`, `resources/cb34076872e14fcb5d6fb5259ed365e294d39f34.json`.

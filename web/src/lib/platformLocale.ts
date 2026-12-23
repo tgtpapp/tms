@@ -127,9 +127,9 @@ export function platformScopeLabel(value: unknown): string {
   return SCOPE_LABELS[key] ?? 'Phạm vi khác';
 }
 
-export function platformTypeLabel(value: unknown): string {
+export function platformTypeLabel(value: unknown, fallback = 'Chưa phân loại'): string {
   const key = String(value ?? '').toLowerCase().replace(/[ -]+/g, '_');
-  return TYPE_LABELS[key] ?? 'Chưa phân loại';
+  return TYPE_LABELS[key] ?? fallback;
 }
 
 export function platformActionLabel(value: unknown): string {

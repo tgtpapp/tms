@@ -24,7 +24,9 @@ const LEGACY: Record<string, string[]> = {
 const codes = (perm: string) => LEGACY[perm] ?? [perm];
 
 export class Permissions {
-  constructor(private readonly grants: PermissionGrant[]) {}
+  private readonly grants: PermissionGrant[];
+
+  constructor(grants: PermissionGrant[]) { this.grants = grants; }
 
   /** Dấu để so: quyền có đổi không (nhóm vừa được sửa / người vừa được gán nhóm khác) */
   key(): string {

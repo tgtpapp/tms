@@ -47,6 +47,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Verify emergency stop before worker activity
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing to start worker}"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "x-self-heal-worker: $WORKER_SECRET" \
+            --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          jq -e '.claimed == true' <<< "$response" >/dev/null
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -158,6 +173,21 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Recheck emergency stop before AI repair
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing repair}"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "x-self-heal-worker: $WORKER_SECRET" \
+            --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          jq -e '.claimed == true' <<< "$response" >/dev/null
+
       - name: Analyze, repair and retest until passing (bounded loop)
         env:
           RUN_ID: ${{ inputs.run_id }}
@@ -263,6 +293,21 @@ jobs:
           echo "SELF_HEAL_ROUNDS=$round" >> "$GITHUB_ENV"
           echo "SELF_HEAL_ELAPSED=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
           echo "SELF_HEAL_TESTS=passed" >> "$GITHUB_ENV"
+
+      - name: Recheck emergency stop before publishing repair PR
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          WORKER_SECRET: ${{ secrets.TMS_SELF_HEAL_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${WORKER_SECRET:?Missing TMS_SELF_HEAL_CRON_SECRET; refusing to publish PR}"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "x-self-heal-worker: $WORKER_SECRET" \
+            --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+          jq -e '.claimed == true' <<< "$response" >/dev/null
 
       - name: Create isolated repair branch and Draft PR to source branch
         env:

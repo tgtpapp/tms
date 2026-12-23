@@ -1,11 +1,15 @@
 import importlib.util
 from pathlib import Path
+import sys
+import types
 import unittest
 import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = ROOT / ".github/scripts/sao_luu_storage.py"
+# The snapshot helpers are pure; the runtime database dependency is not needed in unit tests.
+sys.modules.setdefault("psycopg", types.ModuleType("psycopg"))
 SPEC = importlib.util.spec_from_file_location("sao_luu_storage", SCRIPT_PATH)
 STORAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(STORAGE)

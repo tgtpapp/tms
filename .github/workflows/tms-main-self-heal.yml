@@ -69,7 +69,7 @@ jobs:
           checks = {
               "workflow": run.get("path") == ".github/workflows/ci.yml",
               "completed": run.get("status") == "completed",
-              "failed": run.get("conclusion") == "failure",
+              "failed": run.get("conclusion") in {"failure", "timed_out", "startup_failure"},
               "allowed_event": run.get("event") in {"push", "workflow_dispatch"},
               "main_branch": run.get("head_branch") == "main",
               "matching_sha": run.get("head_sha") == expected_sha,

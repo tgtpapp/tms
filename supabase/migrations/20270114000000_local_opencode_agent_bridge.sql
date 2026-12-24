@@ -33,6 +33,7 @@ create table if not exists platform_agent.jobs (
   created_at timestamptz not null default now(),
   claimed_by uuid references platform_agent.devices(id),
   claimed_at timestamptz,
+  lease_expires_at timestamptz,
   finished_at timestamptz,
   result_summary text check (result_summary is null or char_length(result_summary) <= 8000),
   error_code text check (error_code is null or char_length(error_code) <= 80)
@@ -61,6 +62,9 @@ begin
   select * into v_device from platform_agent.devices
     where id = p_device_id and revoked_at is null for update;
   if not found then return null; end if;
+  -- Recover jobs whose worker disappeared; lease expiry is checked atomically before claim.
+  update platform_agent.jobs set status='queued',claimed_by=null,claimed_at=null,lease_expires_at=null
+    where status in ('claimed','running') and lease_expires_at < now();
   select * into v_job from platform_agent.jobs
     where status = 'queued' order by created_at
     for update skip locked limit 1;
@@ -68,7 +72,7 @@ begin
     update platform_agent.devices set last_seen_at = now() where id = p_device_id;
     return null;
   end if;
-  update platform_agent.jobs set status='claimed', claimed_by=p_device_id, claimed_at=now()
+  update platform_agent.jobs set status='claimed', claimed_by=p_device_id, claimed_at=now(), lease_expires_at=now()+interval '45 seconds'
     where id=v_job.id;
   update platform_agent.devices set last_seen_at=now() where id=p_device_id;
   return jsonb_build_object('id',v_job.id,'prompt',v_job.prompt,'created_at',v_job.created_at);
@@ -84,7 +88,7 @@ as $$
 begin
   if p_status not in ('success','failure') then return false; end if;
   update platform_agent.jobs set status=p_status, finished_at=now(),
-    result_summary=left(coalesce(p_summary,''),8000), error_code=left(coalesce(p_error_code,''),80)
+    result_summary=left(coalesce(p_summary,''),8000), error_code=left(coalesce(p_error_code,''),80), lease_expires_at=null
     where id=p_job_id and claimed_by=p_device_id and status in ('claimed','running');
   if not found then return false; end if;
   update platform_agent.devices set last_seen_at=now()
@@ -102,7 +106,7 @@ declare v_enabled boolean; v_stop boolean;
 begin
   select enabled, stop_requested into v_enabled, v_stop from platform_agent.settings where id=true;
   if not found or not v_enabled or v_stop then return false; end if;
-  update platform_agent.jobs set status='running'
+  update platform_agent.jobs set status='running',lease_expires_at=now()+interval '45 seconds'
     where id=p_job_id and claimed_by=p_device_id and status='claimed';
   if not found then return false; end if;
   update platform_agent.devices set last_seen_at=now()
@@ -114,18 +118,21 @@ revoke all on function platform_agent.mark_running(uuid,uuid) from public, anon,
 grant execute on function platform_agent.mark_running(uuid,uuid) to service_role;
 
 create or replace function platform_agent.agent_may_continue(p_device_id uuid, p_job_id uuid)
-returns boolean language sql security definer stable set search_path = ''
-as $$
-  select coalesce((
-    select s.enabled and not s.stop_requested
-      and d.revoked_at is null
-      and j.status = 'running' and j.claimed_by = d.id
-    from platform_agent.settings s
-    join platform_agent.devices d on d.id=p_device_id
-    join platform_agent.jobs j on j.id=p_job_id
-    where s.id=true
-  ), false);
-$$;
+returns boolean language plpgsql security definer set search_path = ''
+as $
+begin
+  update platform_agent.jobs j set lease_expires_at=now()+interval '45 seconds'
+    where j.id=p_job_id and j.claimed_by=p_device_id and j.status='running'
+      and exists (
+        select 1 from platform_agent.settings s
+        join platform_agent.devices d on d.id=p_device_id
+        where s.id=true and s.enabled and not s.stop_requested and d.revoked_at is null
+      );
+  if not found then return false; end if;
+  update platform_agent.devices set last_seen_at=now() where id=p_device_id and revoked_at is null;
+  return true;
+end;
+$;
 revoke all on function platform_agent.agent_may_continue(uuid,uuid) from public, anon, authenticated;
 grant execute on function platform_agent.agent_may_continue(uuid,uuid) to service_role;
 
@@ -174,7 +181,7 @@ declare
 begin
  update platform_agent.settings set enabled=v_enabled,stop_requested=v_stop,updated_at=now(),updated_by=p_user where id=true;
  if v_stop then
-   update platform_agent.jobs set status='cancelled',finished_at=now()
+   update platform_agent.jobs set status='cancelled',finished_at=now(),lease_expires_at=null
      where status in ('queued','claimed','running');
  end if;
  return jsonb_build_object('enabled',v_enabled,'stop_requested',v_stop);
@@ -188,7 +195,7 @@ as $$
 begin
  update platform_agent.devices set revoked_at=now() where id=p_device_id and revoked_at is null;
  if not found then return false; end if;
- update platform_agent.jobs set status='cancelled',finished_at=now()
+ update platform_agent.jobs set status='cancelled',finished_at=now(),lease_expires_at=null
    where claimed_by=p_device_id and status in ('claimed','running');
  return true;
 end $$;
@@ -201,7 +208,7 @@ as $$
  select jsonb_build_object(
   'settings',(select jsonb_build_object('enabled',enabled,'stop_requested',stop_requested,'updated_at',updated_at) from platform_agent.settings where id=true),
   'devices',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label,'token_prefix',token_prefix,'created_at',created_at,'last_seen_at',last_seen_at,'revoked_at',revoked_at) order by created_at desc),'[]'::jsonb) from (select * from platform_agent.devices order by created_at desc limit 20) d),
-  'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'status',status,'created_at',created_at,'claimed_at',claimed_at,'finished_at',finished_at,'result_summary',result_summary,'error_code',error_code) order by created_at desc),'[]'::jsonb) from (select * from platform_agent.jobs order by created_at desc limit 30) j)
+  'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'status',status,'created_at',created_at,'claimed_at',claimed_at,'lease_expires_at',lease_expires_at,'finished_at',finished_at,'result_summary',result_summary,'error_code',error_code) order by created_at desc),'[]'::jsonb) from (select * from platform_agent.jobs order by created_at desc limit 30) j)
  )
 $$;
 revoke all on function public.platform_agent_status() from public, anon, authenticated;

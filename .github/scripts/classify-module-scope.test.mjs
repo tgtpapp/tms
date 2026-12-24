@@ -109,7 +109,29 @@ assert.equal(mixed.unknown, false);
 
 const unknownWorkflow = classifyPaths(['.github/workflows/new-unreviewed.yml'], manifest);
 has(unknownWorkflow, 'shared-ci');
+assert.deepEqual(unknownWorkflow.modules, []);
 assert.equal(unknownWorkflow.unknown, false);
+
+const sharedCiOnly = classifyPaths(['.github/workflows/ci.yml'], manifest);
+has(sharedCiOnly, 'shared-ci');
+assert.deepEqual(sharedCiOnly.modules, [], 'Shared CI edits must not select unrelated business modules');
+assert.deepEqual(sharedCiOnly.apps, ['shared-ci']);
+assert.equal(sharedCiOnly.unknown, false);
+
+const sharedDbOnly = classifyPaths(['supabase/migrations/20261224150000_shared_contract.sql'], manifest);
+has(sharedDbOnly, 'shared-database');
+assert.deepEqual(sharedDbOnly.modules, [], 'Shared Database edits must use DB regression, not every module matrix');
+assert.deepEqual(sharedDbOnly.apps, ['shared-database']);
+
+const sharedEdgeOnly = classifyPaths(['supabase/functions/_shared/doc_types.ts'], manifest);
+has(sharedEdgeOnly, 'shared-edge');
+assert.deepEqual(sharedEdgeOnly.modules, [], 'Shared Edge contract edits must not select unrelated module suites');
+assert.deepEqual(sharedEdgeOnly.apps, ['shared-integration']);
+
+const sharedCoreOnly = classifyPaths(['web/src/config.ts'], manifest);
+has(sharedCoreOnly, 'shared-core');
+assert.equal(sharedCoreOnly.modules.length, 20, 'Shared Core deliberately expands to all dependent modules');
+assert.deepEqual(sharedCoreOnly.apps, ['super-admin', 'tms-tenant']);
 
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const trackedClassification = classifyPaths(trackedFiles, manifest);

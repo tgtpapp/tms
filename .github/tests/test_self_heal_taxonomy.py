@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import re
 import unittest
 
@@ -36,6 +37,31 @@ class SelfHealTaxonomyTests(unittest.TestCase):
                 self.assertIn("p0", workflow)
                 self.assertIn("p3", workflow)
                 self.assertIn("m07", workflow)
+
+
+    def test_both_workers_deny_all_m07_owned_paths_for_read_and_edit(self):
+        manifest = json.loads((ROOT / ".github/module-ownership.json").read_text(encoding="utf-8"))
+        m07_paths = {
+            pattern
+            for rule in manifest["rules"]
+            if rule["scope"] == "M07"
+            for pattern in rule["paths"]
+        }
+        for worker in WORKERS:
+            with self.subTest(worker=worker.name):
+                workflow = worker.read_text(encoding="utf-8")
+                match = re.search(r"cat > opencode\\.json <<'JSON'\\s*(\\{.*?\\})\\s*JSON", workflow, re.DOTALL)
+                self.assertIsNotNone(match, "OpenCode permission config must be embedded and testable")
+                config = json.loads(match.group(1))
+                denied = {
+                    (item["action"], item["resource"])
+                    for item in config.get("permissions", [])
+                    if item.get("effect") == "deny"
+                }
+                for path in m07_paths:
+                    with self.subTest(path=path):
+                        self.assertIn(("read", path), denied)
+                        self.assertIn(("edit", path), denied)
 
 
 if __name__ == "__main__":

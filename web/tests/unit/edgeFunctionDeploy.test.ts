@@ -30,12 +30,16 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
-test('Shared DB/Edge PR vẫn build tenant app riêng, không bị Shared Core flag chặn', () => {
+test('Shared DB/Edge build both apps through shared regression; app-only PR builds remain isolated', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.e2e != 'true'"),
-    'Shared Database/Edge ảnh hưởng tenant phải có tenant-build riêng');
-  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'"),
-    'Super Admin phải có build riêng theo app scope');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+    'tenant-build riêng chỉ chạy cho PR tenant độc lập, không nhân đôi Shared Core/CI/E2E');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+    'admin-build riêng chỉ chạy cho PR Super Admin độc lập');
+  assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
+    'Shared Database/Edge/Core/CI phải build/typecheck TMS tenant trong regression gate');
+  assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
+    'Shared Database/Edge/Core/CI phải build Super Admin trong regression gate');
 });
 
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {

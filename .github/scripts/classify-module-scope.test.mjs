@@ -34,10 +34,11 @@ assert.deepEqual(sharedApp.apps, ['super-admin', 'tms-tenant']);
 const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
 has(db, 'shared-database');
 assert.equal(db.unknown, false);
+assert.equal(db.modules.length, 20, 'shared database changes select every dependent module');
 
 const ci = classifyPaths(['.github/workflows/ci.yml'], manifest);
 has(ci, 'shared-ci');
-lacks(ci, 'M01');
+assert.equal(ci.modules.length, 20, 'shared CI changes validate every module');
 
 const vexere = classifyPaths(['extension/vexere-tab-reader/src/reader.js'], manifest);
 has(vexere, 'M10'); lacks(vexere, 'M03');

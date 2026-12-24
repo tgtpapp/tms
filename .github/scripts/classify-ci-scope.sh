@@ -71,13 +71,13 @@ while IFS= read -r path || [[ -n "$path" ]]; do
       tms=true; sb=true; edge=true; deploy_sb=true; mark_module M09
       ;;
     supabase/functions/fanpage/*|supabase/functions/banner-ai/*)
-      tms=true; sb=true; deploy_sb=true; mark_module M08
+      tms=true; sb=true; edge=true; deploy_sb=true; mark_module M08
       ;;
     supabase/functions/doc-reader/*|supabase/functions/doc-writer/*|supabase/functions/drive/*|supabase/functions/tep/*)
-      tms=true; sb=true; deploy_sb=true; mark_module M06
+      tms=true; sb=true; edge=true; deploy_sb=true; mark_module M06
       ;;
     supabase/functions/zalo/*|supabase/functions/youtube/*|supabase/functions/app-install/*)
-      tms=true; sb=true; deploy_sb=true; mark_module M10
+      tms=true; sb=true; edge=true; deploy_sb=true; mark_module M10
       ;;
     supabase/functions/*)
       sb=true; edge=true; deploy_sb=true; matched=false

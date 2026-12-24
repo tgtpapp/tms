@@ -63,6 +63,7 @@ test("both TMS tenant deploy paths verify the production commit and hostname", (
 
 test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () => {
   assert.match(selfHeal, /id: main_guard[\s\S]*current=false[\s\S]*current=true/);
+  assert.ok(selfHeal.indexOf("id: main_guard") < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"), "main guard must run before OIDC token exchange");
   for (const name of [
     "Exchange GitHub OIDC token with OpenCode",
     "Configure OpenCode OIDC provider credential",
@@ -74,7 +75,7 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
     const marker = `- name: ${name}`;
     const at = selfHeal.indexOf(marker);
     assert.notEqual(at, -1, `missing step ${name}`);
-    const line = selfHeal.slice(at, selfHeal.indexOf("\\n", at));
+    const line = selfHeal.slice(at, selfHeal.indexOf("\n", at));
     assert.match(line, /if: steps\.main_guard\.outputs\.current == 'true'/);
   }
 });

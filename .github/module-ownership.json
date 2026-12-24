@@ -956,11 +956,6 @@
       ]
     },
     {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": []
-    },
-    {
       "scope": "M03",
       "app": "tms-tenant",
       "paths": [

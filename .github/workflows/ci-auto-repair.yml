@@ -18,7 +18,10 @@ concurrency:
 jobs:
   dispatch-self-heal:
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'neutral' &&
+      github.event.workflow_run.conclusion != 'stale' &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
@@ -32,7 +35,41 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Phân loại CI và retry riêng job hạ tầng
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/tests -p 'test_ci_recovery.py'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/ci-jobs.json"
+          if [[ "$CONCLUSION" == "failure" || "$CONCLUSION" == "timed_out" || "$CONCLUSION" == "startup_failure" ]]; then
+            gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failed.log" || true
+          else
+            : > "$RUNNER_TEMP/ci-failed.log"
+          fi
+          decision="$(python3 .github/scripts/ci_recovery.py --jobs "$RUNNER_TEMP/ci-jobs.json" --conclusion "$CONCLUSION" --run-attempt "${RUN_ATTEMPT:-1}" --log "$RUNNER_TEMP/ci-failed.log")"
+          echo "$decision" > "$RUNNER_TEMP/ci-recovery-decision.json"
+          action="$(jq -r '.action' "$RUNNER_TEMP/ci-recovery-decision.json")"
+          category="$(jq -r '.category' "$RUNNER_TEMP/ci-recovery-decision.json")"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "category=$category" >> "$GITHUB_OUTPUT"
+          echo "Recovery decision: $decision"
+          if [[ "$action" == "retry_failed_jobs" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
+            echo "::notice::Đã yêu cầu GitHub retry các job thất bại; không chạy lại job PASS và không gọi OpenCode."
+            exit 0
+          fi
+          if [[ "$action" != "open_repair_draft_pr" ]]; then
+            echo "::notice::Tự phục hồi dừng an toàn: $category / $action."
+            exit 0
+          fi
+
       - name: Khôi phục baseline và chặn scope M07
+        if: steps.classify.outputs.action == 'open_repair_draft_pr'
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,6 +97,7 @@ jobs:
           echo "Đã khôi phục baseline $base_sha; scope modules: $(printf '%s' "$modules" | paste -sd, -)"
 
       - name: Thu thập log và tạo fingerprint lỗi
+        if: steps.classify.outputs.action == 'open_repair_draft_pr'
         id: evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,6 +125,7 @@ jobs:
           echo "repair_id=$(cat "$RUNNER_TEMP/repair-id")" >> "$GITHUB_OUTPUT"
 
       - name: Chặn vòng lặp lặp lại cùng lỗi, không chặn lỗi mới
+        if: steps.classify.outputs.action == 'open_repair_draft_pr'
         id: budget
         env:
           GH_TOKEN: ${{ github.token }}

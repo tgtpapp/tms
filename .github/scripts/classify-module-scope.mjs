@@ -43,8 +43,9 @@ export function classifyPaths(paths, manifest) {
       if (!rule.paths.some((pattern) => globToRegExp(pattern).test(file))) continue;
       matched = true;
       scopes.add(rule.scope);
-      if (ALL_APPS.includes(rule.app)) apps.add(rule.app);
-      for (const app of rule.apps ?? []) apps.add(app);
+      const isAppSource = file.startsWith('web/src/') || file.startsWith('web/public/') || ['web/index.html', 'web/admin.html'].includes(file);
+      if (isAppSource && ALL_APPS.includes(rule.app)) apps.add(rule.app);
+      if (isAppSource) for (const app of rule.apps ?? []) apps.add(app);
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
       for (const testPath of rule.tests ?? []) tests.add(testPath);
     }
@@ -99,10 +100,13 @@ export function classifyPaths(paths, manifest) {
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
 
-  const moduleMatrix = selectedModules.map((scope) => ({
-    scope,
-    tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),
-  })).filter((entry) => entry.tests.length > 0);
+  const moduleMatrix = selectedModules.map((scope) => {
+    const ownerRules = manifest.rules.filter((rule) => rule.scope === scope);
+    const moduleSourceChanged = normalized.some((file) =>
+      (file.startsWith('web/src/') || file.startsWith('web/tests/unit/') || file.startsWith('extension/vexere-tab-reader/'))
+      && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
+    return { scope, tests: moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [] };
+  }).filter((entry) => entry.tests.length > 0);
   const appMatrix = selectedApps.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' }));
   const edgeMatrix = [...edgeFunctions].sort().map((name) => ({ name }));
   const dbTests = migrationChanged || unknown
@@ -158,7 +162,7 @@ function main() {
     result.shared_core_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
     result.db_tests = ['ALL'];
     result.module_matrix = { include: ALL_MODULES.map((scope) => ({
-      scope, tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),
+      scope, tests: [...new Set(manifest.rules.filter((rule) => rule.scope === scope).flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')),
     })).filter((entry) => entry.tests.length > 0) };
     result.module_test_count = result.module_matrix.include.length;
     result.app_matrix = { include: ALL_APPS.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' })) };

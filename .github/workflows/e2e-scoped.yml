@@ -1,0 +1,126 @@
+name: E2E theo phạm vi chọn
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec_files:
+        description: "Chỉ định file E2E cần chạy, phân cách bằng dấu cách (web/e2e/...)"
+        required: true
+        type: string
+        default: "e2e/vexere-date-dom.spec.ts e2e/z-camera-phong-ve.spec.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scoped-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SUPABASE_CLI_VERSION: 3.2.0
+
+jobs:
+  scoped-e2e:
+    name: Chạy đúng file E2E đã chọn
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Cài dependency
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Khởi động Supabase local cho fixture E2E
+        run: |
+          sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+          .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+
+      - name: Chuẩn bị cấu hình và database test cục bộ
+        run: |
+          supabase status -o env > status.env
+          set -a
+          . ./status.env
+          set +a
+          echo "VITE_APP_NAME=TMS" >> "$GITHUB_ENV"
+          echo "VITE_APP_ENV=local" >> "$GITHUB_ENV"
+          echo "VITE_TENANT_CODE=thinh-phat" >> "$GITHUB_ENV"
+          echo "VITE_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "TMS_TEST_DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres" >> "$GITHUB_ENV"
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+
+      - name: Khởi động Edge Functions dùng chung cho E2E
+        run: |
+          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
+            [ "$code" = "200" ] && echo "Edge Function sẵn sàng" && exit 0
+            sleep 2
+          done
+          cat functions.log
+          exit 1
+
+      - name: Build app dùng Supabase local
+        working-directory: web
+        run: |
+          npx vite build --mode ci
+          npm run build:admin
+          test -s dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+
+      - name: Cài Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Chạy đúng các file E2E được chọn (không chạy dependency project)
+        working-directory: web
+        env:
+          TMS_E2E_FILES: ${{ inputs.spec_files }}
+        run: npm run test:ui:scope
+
+      - name: Lưu trace và báo cáo nếu lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoped-e2e-artifacts
+          path: |
+            web/test-results/
+            web/playwright-report/
+            functions.log
+            /tmp/sb-start.log
+          if-no-files-found: ignore
+          retention-days: 5

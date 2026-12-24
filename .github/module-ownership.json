@@ -1348,9 +1348,7 @@
     {
       "scope": "M03",
       "app": "tms-tenant",
-      "paths": [
-        "web/e2e/bao-cao-buoc.mjs"
-      ]
+      "paths": []
     },
     {
       "scope": "M06",
@@ -1475,6 +1473,13 @@
         "web/src/screens/Login.tsx",
         "web/src/screens/AdminLogin.tsx",
         "web/src/screens/SuperAdminAccounts.tsx"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        "web/e2e/bao-cao-buoc.mjs"
       ]
     }
   ]

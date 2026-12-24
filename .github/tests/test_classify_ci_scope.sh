@@ -34,6 +34,35 @@ check 'shared migration' 'supabase/migrations/20261224100000_example.sql' $'admi
 check 'shared Edge Function helper' 'supabase/functions/_shared/auth.ts' $'admin=true\ntms=true\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
 check 'workflow infrastructure' '.github/workflows/ci.yml' $'admin=false\ntms=false\nsb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
 
+
+check 'platform Edge Function is shared database and admin' 'supabase/functions/platform-self-heal/index.ts'  | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown"
+grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"
+printf 'PASS unknown screen fails closed\n'
+
+unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_test"
+printf 'PASS unowned E2E fails closed\n'
+admin=true\ntms=false\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'Super Admin DB E2E is database plus admin' 'supabase/tests/e2e/admin_users.e2e.ts'  | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown"
+grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"
+printf 'PASS unknown screen fails closed\n'
+
+unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_test"
+printf 'PASS unowned E2E fails closed\n'
+admin=true\ntms=false\nsb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'VeXeRe E2E is M10 only' 'web/e2e/vexere-date-dom.spec.ts'  | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown"
+grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"
+printf 'PASS unknown screen fails closed\n'
+
+unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_test"
+printf 'PASS unowned E2E fails closed\n'
+admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M10\nunmapped=false'
+
 unknown="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
 grep -qx 'unmapped=true' <<<"$unknown"
 grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"

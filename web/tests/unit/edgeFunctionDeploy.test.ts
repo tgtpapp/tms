@@ -42,13 +42,13 @@ test('Shared DB/Edge route to shared regression; app-only PR builds remain isola
     'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
   const adminSelector = ci.split('\n').find((line) => line.includes('then admin=true; else admin=false;')) ?? '';
   const tenantSelector = ci.split('\n').find((line) => line.includes('then tenant=true; else tenant=false;')) ?? '';
-  assert.match(adminSelector, /shared_database == 'true'.*shared_integration == 'true'/,
+  assert.match(adminSelector, /super-admin\\|shared-database\\|shared-integration/,
     'Shared Database/Integration phải chọn Super Admin');
-  assert.match(tenantSelector, /shared_database == 'true'.*shared_integration == 'true'/,
+  assert.match(tenantSelector, /tms-tenant\\|shared-database\\|shared-integration/,
     'Shared Database/Integration phải chọn TMS tenant');
-  assert.doesNotMatch(adminSelector, /shared_ci == 'true'/,
+  assert.doesNotMatch(adminSelector, /shared-ci/,
     'Shared CI-only PR không được chọn Super Admin build/Preview');
-  assert.doesNotMatch(tenantSelector, /shared_ci == 'true'/,
+  assert.doesNotMatch(tenantSelector, /shared-ci/,
     'Shared CI-only PR không được chọn TMS tenant build/Preview');
 });
 

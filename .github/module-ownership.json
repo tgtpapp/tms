@@ -281,7 +281,6 @@
         "web/src/lib/messenger.ts",
         "web/tests/unit/vexereSync.test.ts",
         "web/e2e/vexere-date-dom.spec.ts",
-        "supabase/tests/concurrency/vexere_atomic_day_concurrency.sh",
         "supabase/tests/database/21_zalo.test.sql",
         "supabase/tests/database/52_dong_bo_ve_vexere.test.sql",
         "supabase/tests/database/101_vexere_lich_chuan.test.sql",

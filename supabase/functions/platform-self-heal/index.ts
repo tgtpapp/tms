@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
-import { scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { compareScanFindings, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -468,17 +468,49 @@ Deno.serve(async (req) => {
     }).eq("id", runId).in("status", ["queued", "running"]);
     try {
       const scan = await runRepositoryScan(depth);
+      const { data: previousRuns, error: previousRunsError } = await service
+        .from("platform_self_heal_runs")
+        .select("id,requested_at,details")
+        .neq("id", runId)
+        .order("requested_at", { ascending: false })
+        .limit(100);
+      const previousRun = (previousRuns ?? []).find(candidate => {
+        const candidateDetails = candidate.details as Record<string, unknown> | null;
+        const previousScan = candidateDetails?.scan as {
+          depth?: ScanDepth; source_ref?: string; complete?: boolean; findings?: ScanFinding[];
+        } | undefined;
+        return previousScan?.depth === depth && previousScan.source_ref === scan.source_ref
+          && previousScan.complete === true && Array.isArray(previousScan.findings);
+      });
+      const previousDetails = previousRun?.details as Record<string, unknown> | null;
+      const previousScan = previousDetails?.scan as {
+        commit_sha?: string; scanned_at?: string; findings?: ScanFinding[];
+      } | undefined;
+      const comparison = previousRunsError
+        ? { status: "unavailable" as const }
+        : !scan.complete
+        ? { status: "incomplete_current_scan" as const }
+        : previousRun && previousScan
+        ? {
+            status: "compared" as const,
+            baseline_scan_id: previousRun.id,
+            baseline_commit_sha: previousScan.commit_sha ?? null,
+            baseline_scanned_at: previousScan.scanned_at ?? null,
+            ...compareScanFindings(previousScan.findings ?? [], scan.findings),
+          }
+        : { status: "first_complete_scan" as const };
+      const scanResult = { ...scan, scan_id: runId, comparison };
       const afterScanStop = await stopReason(service, runId);
       const finalStatus = afterScanStop ? "cancelled" : scan.complete && !scan.blocking ? "success" : "failure";
       const details = {
         ...((scanRun.details ?? {}) as Record<string, unknown>),
-        scan,
+        scan: scanResult,
         scan_state: afterScanStop ? "cancelled" : scan.result,
         scan_finished_at: new Date().toISOString(),
         ...(afterScanStop ? { cancel_message: afterScanStop } : {}),
       };
       await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
-      return json(afterScanStop ? 409 : 200, { status: finalStatus, scan });
+      return json(afterScanStop ? 409 : 200, { status: finalStatus, scan: scanResult });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
       await service.from("platform_self_heal_runs").update({

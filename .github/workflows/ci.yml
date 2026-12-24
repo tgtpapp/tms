@@ -444,23 +444,27 @@ jobs:
           export VITE_TENANT_CODE=thinh-phat
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
-          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
-          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
+          # TMS tenant là webServer của Playwright; Super Admin chỉ dựng khi spec đăng nhập liên ứng dụng cần.
           npx vite build --mode ci
-          npm run build:admin
-          # Vite giữ basename của HTML entry là admin.html (input key "index" không đổi basename).
-          # Kiểm tra đúng artifact thực tế rồi copy sang /admin.html cho E2E cùng origin.
-          test -s dist-admin/admin.html
-          test -d dist-admin/admin-assets
-          cp dist-admin/admin.html dist/admin.html
-          cp -R dist-admin/admin-assets dist/admin-assets
-          grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
+          specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
+          if printf '%s\\n' "$specs" | grep -q 'dang-nhap-phan-quyen'; then
+            npm run build:admin
+            test -s dist-admin/admin.html
+            test -d dist-admin/admin-assets
+            grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
+            cp dist-admin/admin.html dist/admin.html
+            cp -R dist-admin/admin-assets dist-admin/admin-assets
+          fi
       - name: Chạy kiểm thử giao diện theo spec module
         if: needs.changes.outputs.e2e == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-        run: npx playwright test
+        run: |
+          specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
+          if [ -z "$specs" ]; then echo "Không có Playwright spec cho module đã chọn."; exit 0; fi
+          printf '%s\\n' "$specs"
+          npx playwright test $specs
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web

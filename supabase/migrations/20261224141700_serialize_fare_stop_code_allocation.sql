@@ -7,7 +7,7 @@ returns uuid
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_name text := regexp_replace(trim(coalesce(p_name, '')), '\\s+', ' ', 'g');
+  v_name text := regexp_replace(trim(coalesce(p_name, '')), '\s+', ' ', 'g');
   v_id uuid;
   v_active boolean;
   v_code text;
@@ -35,7 +35,7 @@ begin
     k := k + 1;
   end loop;
   insert into public.stops (tenant_id, code, name, kind)
-  values (p_tenant, v_code, v_name, case when v_name ~* '^(bx|bến xe)\\s' then 'ben_xe' else 'diem_don_tra' end)
+  values (p_tenant, v_code, v_name, case when v_name ~* '^(bx|bến xe)\s' then 'ben_xe' else 'diem_don_tra' end)
   returning id into v_id;
   return v_id;
 end;

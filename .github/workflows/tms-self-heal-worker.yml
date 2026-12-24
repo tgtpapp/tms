@@ -227,7 +227,8 @@ jobs:
           echo "SELF_HEAL_DEADLINE=$deadline" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/self-heal-task.md" <<'PROMPT'
           Bạn là TMS autonomous branch maintenance agent.
-          Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và docs/engineering/EVOLUTION-MEMORY.md nếu tồn tại.
+          Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md.
+          Phân loại lỗi bằng một mã SH phù hợp hoặc UNCLASSIFIED; ghi severity P0-P3, bằng chứng, app/module scope, root cause và confidence. Không đoán khi thiếu bằng chứng.
           Xác minh lỗi từ log, truy nguyên root cause và sửa thực chất trên nhánh repair riêng hiện tại.
           Chỉ sửa phần trực tiếp liên quan; không refactor hoặc mở rộng phạm vi.
           Không dùng Gemini; không sửa .github/workflows, CLAUDE.md, AGENTS.md, secrets, .env, khóa riêng hoặc dữ liệu Production.

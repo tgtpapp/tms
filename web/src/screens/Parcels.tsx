@@ -611,7 +611,7 @@ export function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id
 
 /** Một phiếu: dùng ở màn Gửi hàng và màn lái xe (manage = false: chỉ báo đến, giao hàng) */
 export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate, tenantId }: {
-  s: Shipment; tenantId: string | null; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
+  s: Shipment; tenantId?: string | null; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
   reload: () => Promise<void>; manage: boolean; onPrint?: () => void; vehiclePlate?: string;
   hl?: boolean;
 }) {
@@ -716,9 +716,9 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
             `Đã sửa phiếu ${s.code}${edDiff > 0 ? ` · thu thêm ${money(edDiff)}` : edDiff < 0 ? ` · hoàn ${money(-edDiff)}` : ''}`);
         }}>
           {stopIdOf && <><label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required /></label><label>Nhận tại<input list="gh-diem" className="upper" value={ed.to} onChange={(e) => setEd({ ...ed, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required /></label></>}
-          <ParcelContactFields tenantId={tenantId} role="người gửi" phone={ed.sender_phone} name={ed.sender_name}
+          <ParcelContactFields tenantId={tenantId ?? null} role="người gửi" phone={ed.sender_phone} name={ed.sender_name}
             onPhoneChange={(value) => setEd((x) => ({ ...x, sender_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, sender_name: value }))} />
-          <ParcelContactFields tenantId={tenantId} role="người nhận" phone={ed.receiver_phone} name={ed.receiver_name}
+          <ParcelContactFields tenantId={tenantId ?? null} role="người nhận" phone={ed.receiver_phone} name={ed.receiver_name}
             onPhoneChange={(value) => setEd((x) => ({ ...x, receiver_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, receiver_name: value }))} />
           <label>Hàng gì<input value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} /></label>
           <label>Số kiện<input type="number" min={1} inputMode="numeric" value={ed.packages}

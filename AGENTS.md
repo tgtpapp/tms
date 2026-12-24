@@ -50,3 +50,9 @@ At the start of each task, state that `AGENTS.md` and the applicable `CLAUDE.md`
 - Before publishing, inspect `git status --short` and the complete diff. Remove generated files (including Python bytecode/cache) unless required by the task. Do not weaken repository automation protections to make a publish pass.
 - Use non-interactive commands in agent runners, bounded timeouts, and explicit defaults. Avoid commands that wait for terminal input or dump unbounded output.
 - When a failure or meaningful new technique yields a reusable lesson, update Evolution Memory using its template. Keep it repository-only; never place tenant or user memory in this file.
+
+## Test scope isolation (mandatory)
+- When the owner selects specific Playwright E2E files, run only those files with `npm run test:ui:scope -- e2e/<file>.spec.ts [e2e/<another-file>.spec.ts]` from `web/`.
+- The scoped runner rejects an empty target and paths outside `web/e2e/*.spec.ts`; it invokes Playwright with `--no-deps`. Never replace a scoped request with bare `npx playwright test`, `npm run test:ui`, or `npm run check`.
+- Do not add Playwright project dependencies merely to sequence unrelated test projects. Shared setup belongs in fixtures/global setup, not by making one module's full suite a dependency of another.
+- Run the full suite only when the owner explicitly requests Full Test/full regression or when the required main/release CI gate runs. Shared build/typecheck steps may still be needed, but do not execute unrelated module test suites during a scoped run.

@@ -43,7 +43,7 @@ export function classifyPaths(paths, manifest) {
       if (!rule.paths.some((pattern) => globToRegExp(pattern).test(file))) continue;
       matched = true;
       scopes.add(rule.scope);
-      if (rule.app && rule.app !== 'docs') apps.add(rule.app);
+      if (ALL_APPS.includes(rule.app)) apps.add(rule.app);
       for (const app of rule.apps ?? []) apps.add(app);
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
       for (const testPath of rule.tests ?? []) tests.add(testPath);

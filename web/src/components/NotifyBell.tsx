@@ -18,17 +18,20 @@ const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 /** Danh sách thông báo 7 ngày gần nhất, dùng chung cho mọi chỗ hiện (chuông, băng nhắc) – chỉ 1 lần tải.
  *  Mỗi 30 giây chỉ hỏi tin mới; tải đủ danh sách khi quay lại app, khi có tín hiệu thông báo và mỗi 5 phút. */
 type Sub = (l: Note[]) => void;
-const store: { list: Note[]; subs: Set<Sub>; timer: number | null; lastFull: number; busy: boolean; again: boolean } = { list: [], subs: new Set(), timer: null, lastFull: 0, busy: false, again: false };
+const store: { list: Note[]; subs: Set<Sub>; timer: number | null; lastFull: number; busy: boolean; again: boolean; generation: number } = { list: [], subs: new Set(), timer: null, lastFull: 0, busy: false, again: false, generation: 0 };
 const emit = () => store.subs.forEach((f) => f(store.list));
 async function fetchNotes(full: boolean) {
+  if (!store.subs.size) return;
   if (store.busy) { if (full) store.again = true; return; }
   store.busy = true;
+  const generation = store.generation;
   try {
     const since = Date.now() - 7 * 86400e3;
     const newest = store.list[0]?.created_at;
     if (full || !newest || Date.now() - store.lastFull > 5 * 60_000) {
       const r = await supabase.from('notifications').select(COLS).gte('created_at', new Date(since).toISOString())
         .order('created_at', { ascending: false }).limit(100);
+      if (generation !== store.generation || !store.subs.size) return;
       meter('Thông báo: tải đủ', r.data);
       if (r.error) return;
       store.list = (r.data ?? []) as Note[];
@@ -37,6 +40,7 @@ async function fetchNotes(full: boolean) {
       // lùi 2 phút để không sót tin ghi cùng lúc; trùng thì gộp theo mã
       const from = new Date(new Date(newest).getTime() - 120_000).toISOString();
       const r = await supabase.from('notifications').select(COLS).gte('created_at', from).order('created_at', { ascending: false }).limit(100);
+      if (generation !== store.generation || !store.subs.size) return;
       meter('Thông báo: hỏi tin mới', r.data);
       if (r.error) return;
       const got = (r.data ?? []) as Note[];
@@ -47,8 +51,11 @@ async function fetchNotes(full: boolean) {
     }
     emit();
   } finally {
-    store.busy = false;
-    if (store.again) { store.again = false; void fetchNotes(true); }
+    // Phản hồi cũ không được thay đổi trạng thái busy/again của phiên mới.
+    if (generation === store.generation) {
+      store.busy = false;
+      if (store.again && store.subs.size) { store.again = false; void fetchNotes(true); }
+    }
   }
 }
 const onVis = () => { if (!document.hidden) void fetchNotes(true); };
@@ -67,7 +74,12 @@ function subscribe(f: Sub) {
       store.timer = null;
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('tms-thong-bao', onVis);
-      store.list = []; store.lastFull = 0;
+      // Invalidate requests started for the previous mounted session before clearing shared state.
+      store.generation += 1;
+      store.busy = false;
+      store.again = false;
+      store.list = [];
+      store.lastFull = 0;
     }
   };
 }

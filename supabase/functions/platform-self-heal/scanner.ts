@@ -27,6 +27,8 @@ const DEEP_RULES: Array<{ id: string; severity: ScanSeverity; pattern: RegExp; m
   { id: "dynamic-function", severity: "medium", pattern: /\bnew\s+Function\s*\(/, message: "Tạo hàm động cần được rà soát nguồn dữ liệu đầu vào." },
   { id: "unsafe-html-write", severity: "medium", pattern: /\.innerHTML\s*=/, message: "Gán trực tiếp innerHTML cần được rà soát nguy cơ injection." },
   { id: "shell-exec", severity: "medium", pattern: /(?:child_process|Deno\.Command)\s*\.?(?:exec|Command)\s*\(/, message: "Thực thi lệnh hệ thống cần được rà soát ranh giới tin cậy." },
+  { id: "tls-verification-disabled", severity: "medium", pattern: /\brejectUnauthorized\s*:\s*false\b|\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["']?0["']?/i, message: "Tắt xác minh chứng thư TLS làm suy yếu bảo vệ kết nối." },
+  { id: "cors-wildcard", severity: "medium", pattern: /(?:Access-Control-Allow-Origin|access-control-allow-origin)\s*["']?\s*[:=]\s*["']\*["']|setHeader\s*\(\s*["']Access-Control-Allow-Origin["']\s*,\s*["']\*["']\s*\)/i, message: "CORS wildcard cần được rà soát theo ranh giới origin." },
 ];
 
 function escapeRegex(value: string): string {

@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  compareScanFindings,
   isExcludedM07Path,
   scanTextFile,
   selectScanFiles,
@@ -68,4 +69,20 @@ Deno.test("deep scan adds static security rules while quick scan stays focused",
 Deno.test("finding fingerprints remain stable for the same rule, file and evidence", () => {
   const source = "eval(input)";
   assertEquals(scanTextFile("web/src/a.ts", source, "deep")[0].id, scanTextFile("web/src/a.ts", source, "deep")[0].id);
+});
+
+Deno.test("scan comparison separates new, resolved and persistent findings", () => {
+  const previous = [
+    { id: "same", rule: "dynamic-eval", severity: "medium" as const, path: "web/src/a.ts", line: 1, message: "old", evidence: "redacted" },
+    { id: "resolved", rule: "unsafe-html-write", severity: "medium" as const, path: "web/src/b.ts", line: 2, message: "old", evidence: "redacted" },
+  ];
+  const current = [
+    { id: "same", rule: "dynamic-eval", severity: "medium" as const, path: "web/src/a.ts", line: 1, message: "current", evidence: "redacted" },
+    { id: "new", rule: "shell-exec", severity: "medium" as const, path: "web/src/c.ts", line: 3, message: "new", evidence: "redacted" },
+  ];
+  const result = compareScanFindings(previous, current);
+  assertEquals(result.counts, { new: 1, resolved: 1, persistent: 1 });
+  assertEquals(result.newFindings.map(item => item.id), ["new"]);
+  assertEquals(result.resolvedFindings.map(item => item.id), ["resolved"]);
+  assertEquals(result.persistentFindings.map(item => item.id), ["same"]);
 });

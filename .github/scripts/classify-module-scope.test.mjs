@@ -36,6 +36,13 @@ has(db, 'shared-database');
 assert.equal(db.unknown, false);
 assert.equal(db.modules.length, 20, 'shared database changes select every dependent module');
 
+const tenantShell = classifyPaths(['web/index.html'], manifest);
+assert.deepEqual(tenantShell.modules, expectedModules.filter((scope) => scope.startsWith('M')));
+assert.equal(tenantShell.apps.includes('super-admin'), false);
+const adminShell = classifyPaths(['web/admin.html'], manifest);
+assert.deepEqual(adminShell.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
+assert.equal(adminShell.apps.includes('tms-tenant'), false);
+
 const ci = classifyPaths(['.github/workflows/ci.yml'], manifest);
 has(ci, 'shared-ci');
 assert.equal(ci.modules.length, 20, 'shared CI changes validate every module');

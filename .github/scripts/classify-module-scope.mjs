@@ -92,6 +92,7 @@ export function classifyPaths(paths, manifest) {
   const selectedE2eSpecs = unknown || normalized.includes('web/playwright.config.ts') || (e2eChanged && e2eSpecs.length === 0) ? ['ALL'] : e2eSpecs;
   const packageChanged = normalized.some((file) =>
     ['web/package.json', 'web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts'].includes(file));
+  const changedApps = packageChanged ? ALL_APPS : [...apps].sort();
   const sharedCore = scopes.has('shared-core') || packageChanged;
   const sharedCi = scopes.has('shared-ci') || scopes.has('unknown');
   const sharedDatabase = databaseFiles.length > 0 || unknown;
@@ -118,6 +119,7 @@ export function classifyPaths(paths, manifest) {
     scopes: [...scopes].sort(),
     modules: selectedModules,
     apps: selectedApps,
+    changed_apps: changedApps,
     unknown,
     unmatched,
     safe_to_skip_unmatched: false,

@@ -187,3 +187,15 @@ test('tenant shell isolates shared global widgets from each other and active mod
   assert.match(musicBoundary, /<MusicDock\s*\/>/);
   assert.doesNotMatch(musicBoundary, /CameraDock|AiChatDock/);
 });
+
+
+test('support polling stops on unmount and never overlaps requests', () => {
+  const support = fs.readFileSync(path.join(repoRoot, 'web/src/screens/Support.tsx'), 'utf8');
+  assert.equal((support.match(/const loading = useRef\(false\)/g) ?? []).length, 2,
+    'ticket list and thread must serialize their own polling requests');
+  assert.equal((support.match(/live.current = false/g) ?? []).length, 2,
+    'both support polling lifecycles must deactivate on unmount');
+  assert.equal((support.match(/window.clearInterval\(iv\)/g) ?? []).length, 2,
+    'both support polling intervals must be cleared on unmount');
+  assert.match(support, /if \(!live.current \|\| loading.current\) return;/);
+});

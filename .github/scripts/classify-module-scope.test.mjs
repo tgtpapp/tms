@@ -32,6 +32,11 @@ assert.deepEqual(saTenant.apps, ['super-admin']);
 const saHeal = classifyPaths(['web/src/screens/SuperAdminSelfHealing.tsx'], manifest);
 has(saHeal, 'SA05'); lacks(saHeal, 'M09');
 
+const adminOnlyE2e = classifyPaths(['web/e2e/admin/super-admin-smoke.spec.ts', 'web/playwright.admin.config.ts'], manifest);
+assert.deepEqual(adminOnlyE2e.modules, [], 'Super Admin-only E2E must not pull tenant modules');
+assert.deepEqual(adminOnlyE2e.apps, ['super-admin']);
+assert.equal(adminOnlyE2e.scopes.includes('shared-admin-e2e'), true);
+
 const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
 assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);

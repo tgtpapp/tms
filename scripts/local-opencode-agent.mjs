@@ -241,8 +241,13 @@ async function executeJob(job) {
   }
   if (!selectedModel) throw new Error("All configured free models were rate-limited.");
   git(["diff", "--check"], worktree);
-  const changed = git(["status", "--short"], worktree);
-  if (!changed) throw new Error("OpenCode không tạo thay đổi; không thể ghi nhận thành công.");
+  // Exclude the two worker-owned untracked control files; otherwise every empty run
+  // would look like a successful code change.
+  const changed = git(["status", "--short", "--untracked-files=all"], worktree)
+    .split("\n")
+    .filter(line => line.trim() && !/^\?\?\s+(opencode\.json|TMS-APPROVED-TASK\.md)$/.test(line.trim()))
+    .join("\n");
+  if (!changed.trim()) throw new Error("OpenCode không tạo thay đổi mã nguồn; không thể ghi nhận thành công.");
   const summary = "Model: " + selectedModel + "\nBranch: " + branch +
     "\nChanged files:\n" + changed +
     "\nTrạng thái: bản nháp cục bộ; chưa chạy kiểm thử dự án, chưa commit/push/merge/deploy." +

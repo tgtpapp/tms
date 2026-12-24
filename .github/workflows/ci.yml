@@ -39,6 +39,8 @@ jobs:
       deploy_sb: ${{ steps.chg.outputs.deploy_sb }}
       infra: ${{ steps.chg.outputs.infra }}
       doc_types: ${{ steps.chg.outputs.doc_types }}
+      modules: ${{ steps.chg.outputs.modules }}
+      unmapped: ${{ steps.chg.outputs.unmapped }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +71,16 @@ jobs:
           fi
           cat /tmp/ci-changed-files.txt
           bash .github/scripts/classify-ci-scope.sh < /tmp/ci-changed-files.txt | tee /tmp/ci-scope.txt
-          while IFS='=' read -r key value; do echo "$key=$value" >> "$GITHUB_OUTPUT"; done < /tmp/ci-scope.txt
+          while IFS='=' read -r key value; do
+            case "$key" in
+              unmapped_path) echo "::error::UNMAPPED path: $value" ;;
+              *) echo "$key=$value" >> "$GITHUB_OUTPUT" ;;
+            esac
+          done < /tmp/ci-scope.txt
+          if grep -qx 'unmapped=true' /tmp/ci-scope.txt; then
+            echo '::error::Có file chưa được gán owner. Bổ sung mapping trước khi nghiệm thu.'
+            exit 1
+          fi
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     needs: [changes]

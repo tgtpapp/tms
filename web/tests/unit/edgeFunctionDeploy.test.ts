@@ -35,6 +35,8 @@ test('CI gọi bộ kiểm tra Edge Function có chế độ full và module-sco
   assert.match(ci, /check-edge-functions\.sh/, 'CI phải gọi script kiểm tra Edge Function dùng chung');
   assert.match(checker, /find supabase\/functions -mindepth 2 -maxdepth 2 -name index\.ts/, 'chế độ full phải tự phát hiện mọi Edge Function');
   assert.match(checker, /deno check "\$\{files\[@\]\}"/, 'Deno chỉ kiểm tra danh sách file đã chọn');
+  assert.match(checker, /admin" == "true" && "\$tms" != "true"/, 'thay đổi shared giữa hai app phải quét toàn bộ Edge Function, không chỉ platform');
+  assert.match(ci, /check-edge-functions\.sh "\$MODULES" "\$ADMIN" "\$TMS"/, 'workflow phải truyền đủ scope TMS và Super Admin cho bộ kiểm tra');
   for (const module of ['M06', 'M08', 'M09', 'M10']) {
     assert.match(checker, new RegExp(`${module}\\)`), `thiếu nhánh kiểm tra Edge Function cho ${module}`);
   }

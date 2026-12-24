@@ -203,16 +203,16 @@ test("branch self-heal worker denies every current M07 path and rejects M07 patc
   const manifest = JSON.parse(readFileSync(".github/module-ownership.json", "utf8"));
   const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
   assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
-  const configMatch = worker.match(/cat > opencode\\.json <<\x27JSON\x27\\n([\\s\\S]*?)\\n          JSON/);
+  const configMatch = worker.match(/cat > opencode\.json <<\x27JSON\x27\n([\s\S]*?)\n          JSON/);
   assert.ok(configMatch, "worker must define an explicit OpenCode permission config");
-  const configText = configMatch[1].split("\\n").map((line) => line.replace(/^          /, "")).join("\\n");
+  const configText = configMatch[1].split("\n").map((line) => line.replace(/^          /, "")).join("\n");
   const permissions = JSON.parse(configText).permissions;
   for (const path of blocked) {
     assert.ok(permissions.some((item) => item.action === "read" && item.resource === path && item.effect === "deny"), `worker missing M07 read deny: ${path}`);
     assert.ok(permissions.some((item) => item.action === "edit" && item.resource === path && item.effect === "deny"), `worker missing M07 edit deny: ${path}`);
   }
-  assert.match(worker, /classify-module-scope\\.mjs/);
-  assert.match(worker, /index\\("M07"\\)/);
+  assert.match(worker, /classify-module-scope\.mjs/);
+  assert.match(worker, /index\("M07"\)/);
   assert.match(worker, /BLOCKED_M07/);
   assert.match(worker, /unknown.*true/);
 });

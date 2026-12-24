@@ -218,3 +218,9 @@
 - **Đã sửa:** tạo job admin-check độc lập; Admin deploy không còn phụ thuộc job TMS tổng; thêm .github/tests/test_ci_workflow_isolation.sh để chặn hồi quy cấu trúc job.
 - **Còn lại:** Shared Database vẫn nằm trong job tổng; cần tách khỏi TMS và chạy CI xác nhận trên commit mới.
 - **Trạng thái:** commit 10e0e2b có kiểm thử guard; chưa merge, không deploy Production.
+### Cập nhật tra soát 2026-12-24 — Hoàn tất tách Super Admin
+
+- **Đã xác nhận:** CI run [51528493654](https://github.com/tgtpapp/tms/actions/runs/51528493654): classifier + workflow guard PASS; TMS build/check PASS; Super Admin build/typecheck/unit/E2E PASS; Preview TMS và tmsadmin PASS.
+- **Đã sửa triệt để trong phạm vi Admin:** tách admin-check; Admin Preview và Admin deploy chỉ phụ thuộc nghiệm thu Admin (và backend deploy khi thật sự có thay đổi backend).
+- **An toàn:** deploy Production SKIP; không thay secrets, dữ liệu hoặc hạ tầng Production.
+- **Còn lại:** Shared Database vẫn nằm chung job tổng với kiểm tra TMS; bước tiếp theo là tách DB/Edge validation và E2E phụ thuộc DB thành các job riêng.

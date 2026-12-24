@@ -35,12 +35,15 @@ if (!selected.length) {
   console.log(`::warning::NOT COVERED — ${moduleId} hiện chưa có unit test riêng; không lấy test module khác thay thế.`);
   process.exit(0);
 }
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
+function run(command, args, cwd = root) {
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-if (webTests.length) run(process.execPath, ['--test', ...webTests]);
+// Web unit tests resolve source fixtures relative to web/, matching npm run test:unit.
+if (webTests.length) {
+  run(process.execPath, ['--test', ...webTests.map((file) => file.slice('web/'.length))], path.join(root, 'web'));
+}
 if (denoTests.length) run('deno', ['test', ...denoTests]);
 if (extensionTests.length) {
   run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);

@@ -45,10 +45,12 @@ Deno.test("scanner fails closed and reports source files without ownership", () 
 });
 
 Deno.test("quick scan detects and redacts high-confidence credential material", () => {
-  const findings = scanTextFile("supabase/functions/example/index.ts", [
-    "const publicValue = 'safe';",
-    "const leaked = 'ghp_' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
-  ].join("\n"), "quick");
+  const token = ["ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"].join("");
+  const findings = scanTextFile(
+    "supabase/functions/example/index.ts",
+    `const publicValue = 'safe';\nconst leaked = '${token}';`,
+    "quick",
+  );
   assertEquals(findings.length, 1);
   assertEquals(findings[0].severity, "critical");
   assertEquals(findings[0].evidence.includes("ghp_"), false);

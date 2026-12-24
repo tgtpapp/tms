@@ -283,7 +283,11 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const pickTrip = (t: Trip | null, clearStops = false) => {
     shared?.setTripId(t ? t.id : null);
     if (!t) return setF((x) => ({ ...x, trip_id: '' }));
-    if (clearStops) {
+    if (t.id !== f.trip_id) {
+      // Chuyển sang chuyến khác phải mở một phiếu mới với các trường mặc định,
+      // chỉ giữ chuyến vừa chọn; không mang thông tin khách/hàng/cước của phiếu trước.
+      setF({ ...EMPTY, trip_id: t.id });
+    } else if (clearStops) {
       setF((x) => ({ ...x, trip_id: t.id, from: '', to: '' }));
     } else {
       const ids = ordered(t.route_id, t.direction);
@@ -417,7 +421,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       });
       toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
       if (print) setPrinting([{ ...printDraft, code: r.code }]);
-      setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
+      setF({ ...EMPTY, trip_id: selectedTripId || '' });
       setReq(crypto.randomUUID());
       await load();
     } catch (err) {

@@ -53,7 +53,7 @@ jobs:
             base=""
           fi
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then files=$(git diff --name-only "$base" HEAD); else files=ALL; fi
-          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; }; then sb=true; admin=true; web=true
+          if [ "$files" = ALL ]; then sb=true; admin=true; web=true
           else
             if echo "$files" | grep -qE '^(supabase/|\.github/scripts/.*supabase.*$)'; then sb=true; else sb=false; fi
             admin_only='^web/(admin\.html|src/admin\.tsx|src/lib/(platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'

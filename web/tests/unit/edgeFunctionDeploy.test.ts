@@ -30,9 +30,9 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
-test('module và app build chạy độc lập trên PR/main; shared scopes đi qua shared regression', () => {
+test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  const independentBuildEvents = "(github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))";
+  const independentBuildEvents = "(github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'))";
   assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
     'tenant-build phải chạy độc lập trên PR và main khi tenant đổi, không kéo shared scopes');
   assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
@@ -41,8 +41,13 @@ test('module và app build chạy độc lập trên PR/main; shared scopes đi 
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
   assert.ok(ci.includes("if: needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
-    'Super Admin build và smoke E2E phải chạy độc lập khi module SA đổi');
+  const adminE2eStart = ci.indexOf('  admin-e2e:');
+  const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
+  const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
+  assert.ok(adminE2eJob.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
+    'Super Admin smoke E2E phải chạy độc lập trên PR/main/dispatch');
+  assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build]'),
+    'Super Admin smoke E2E chỉ phụ thuộc build Super Admin, không phụ thuộc tenant');
   assert.ok(ci.includes('needs.admin-e2e.result'),
     'aggregate gate phải đợi và xác minh Super Admin smoke E2E trên main');
   assert.ok(ci.includes("if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),

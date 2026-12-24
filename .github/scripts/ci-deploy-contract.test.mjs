@@ -143,6 +143,8 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(autoRepair.includes('echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"'), "resolved PR number must be exported for subsequent steps");
   assert.ok(!autoRepair.includes('github.event.workflow_run.pull_requests[0].number'), "later workflow_dispatch runs must not depend on missing pull_requests metadata");
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
+  assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "ineligible or ambiguous branches must skip cleanly rather than fail the recovery workflow");
+  assert.ok(autoRepair.includes("Không có đúng một PR OpenCode được phép"), "the skip path must be explicit and auditable");
   assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
 });
 

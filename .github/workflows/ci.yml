@@ -124,14 +124,14 @@ jobs:
           node-version: 22
       - name: Xác minh toàn bộ tracked files và ma trận 20 module
         run: node .github/scripts/classify-module-scope.test.mjs
-  module-tests:
-    name: Kiểm thử module ${{ matrix.module }}
+  tenant-module-tests:
+    name: Kiểm thử TMS ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.changes.outputs.modules) }}
+        module: ${{ fromJSON(needs.changes.outputs.tenant_modules) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,21 +140,50 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Xác định unit test riêng của module
+      - name: Chọn unit test thuộc module
         id: tests
-        run: |
-          node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
-          if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
-          if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
-      - uses: denoland/setup-deno@v2
-        if: steps.tests.outputs.deno == 'true'
+        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+      - name: Cài Deno khi module có Deno unit test
+        if: contains(steps.tests.outputs.deno, 'true')
+        uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Cài dependencies đúng module có test Node
-        if: steps.tests.outputs.node == 'true'
+      - name: Cài npm dependencies khi module có Node unit test
+        if: contains(steps.tests.outputs.node, 'true')
         working-directory: web
         run: npm ci --no-audit --no-fund
-      - name: Chạy riêng unit test thuộc module
+      - name: Chạy unit test thuộc đúng module
+        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
+
+  admin-module-tests:
+    name: Kiểm thử Super Admin ${{ matrix.module }}
+    needs: [changes, scope-validation]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changes.outputs.admin_modules) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Chọn unit test thuộc module
+        id: tests
+        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+      - name: Cài Deno khi module có Deno unit test
+        if: contains(steps.tests.outputs.deno, 'true')
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Cài npm dependencies khi module có Node unit test
+        if: contains(steps.tests.outputs.node, 'true')
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Chạy unit test thuộc đúng module
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
   tenant-build:
     name: Build riêng TMS tenant app

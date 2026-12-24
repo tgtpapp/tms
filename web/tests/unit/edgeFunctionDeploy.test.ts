@@ -211,3 +211,14 @@ test('notification store invalidates stale in-flight reads when its last subscri
   assert.match(notify, /if \(generation === store\.generation\) \{/,
     'an old request must not clear busy state or consume the rerun flag of a newer session');
 });
+
+
+test('trip refresh ignores async responses and reruns after the screen unmounts', () => {
+  const trips = fs.readFileSync(path.join(repoRoot, 'web/src/screens/Trips.tsx'), 'utf8');
+  assert.match(trips, /const mountedRef = useRef\(false\)/);
+  assert.match(trips, /return \(\) => \{ mountedRef\.current = false; \}/);
+  assert.ok((trips.match(/!mountedRef\.current \|\| run !== loadRunRef\.current/g) ?? []).length >= 4,
+    'trip, crew, order and final state updates must reject stale/unmounted requests');
+  assert.match(trips, /if \(mountedRef\.current && st\.rerun\)/,
+    'queued refreshes must not restart after the screen has unmounted');
+});

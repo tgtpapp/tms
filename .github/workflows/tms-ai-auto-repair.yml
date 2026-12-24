@@ -316,7 +316,7 @@ jobs:
           fi
           git diff --cached --check
           echo "has_patch=true" >> "$GITHUB_OUTPUT"
-          if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
+          if printf '%s\n' "${changed[@]}" | grep -qE '^(web/|extension/)'; then
             cd web
             set +e
             npm ci --no-audit --no-fund

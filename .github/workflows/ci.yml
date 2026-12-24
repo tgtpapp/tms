@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  # PR chạy selective; main/release/tag luôn chạy full pipeline.
+  # PR và main đều chọn đúng module theo ownership manifest; shared scopes có gate riêng.
   push:
     branches: [main]
     tags: ['v*']
@@ -36,8 +36,7 @@ permissions:
 env:
   SUPABASE_CLI_VERSION: 3.2.0
 
-# Tiết kiệm phút GitHub Actions: gộp mọi kiểm thử vào 1 máy (chỉ khởi động Supabase local 1 lần);
-# kiểm thử database / Edge Function chỉ chạy khi có sửa trong supabase/; đưa lên Supabase chỉ khi có sửa supabase/.
+# Module unit/build chạy độc lập theo ma trận; shared DB/Edge/CI chỉ chạy khi diff chạm đúng ownership scope.
 jobs:
   changes:
     name: Xác định phạm vi thay đổi để chọn đường triển khai
@@ -447,7 +446,7 @@ jobs:
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:

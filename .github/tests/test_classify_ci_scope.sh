@@ -35,6 +35,24 @@ check 'shared doc type' 'web/src/lib/docTypes.ts' $'admin=true\ntms=true\nsb=fal
 check 'shared migration' 'supabase/migrations/20261224100000_example.sql' $'admin=false\ntms=false\nsb=true\nedge=false\ndb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
 check 'shared Edge Function helper' 'supabase/functions/_shared/auth.ts' $'admin=true\ntms=true\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
 check 'platform Edge Function is admin app plus Supabase' 'supabase/functions/platform-self-heal/index.ts' $'admin=true\ntms=false\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'Super Admin pgTAP remains admin-owned' 'supabase/tests/database/42_super_admin.test.sql'  'supabase/tests/e2e/admin_users.e2e.ts' $'admin=true\ntms=false\nsb=true\nedge=false\ndb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'M02 Deno vehicle plan unit test' 'supabase/tests/unit/vehicle_doc_plan.test.ts' $'admin=false\ntms=false\nsb=true\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M02\nunmapped=false'
+check 'M06 Deno document unit test' 'supabase/tests/unit/doc_reader.test.ts' $'admin=false\ntms=false\nsb=true\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M06\nunmapped=false'
+check 'M09 Edge Function' 'supabase/functions/ai-chat/index.ts' $'admin=false\ntms=true\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=M09\nunmapped=false'
+check 'M06 Edge Function' 'supabase/functions/doc-reader/index.ts' $'admin=false\ntms=true\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=M06\nunmapped=false'
+check 'unknown Edge Function fails closed' 'supabase/functions/new-unknown/index.ts' $'admin=false\ntms=false\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=true'
+check 'VeXeRe E2E is M10 only' 'web/e2e/vexere-date-dom.spec.ts' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M10\nunmapped=false'
+check 'workflow infrastructure' '.github/workflows/ci.yml' $'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
+
+unknown="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown"
+grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"
+printf 'PASS unknown screen fails closed\n'
+
+unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_test"
+printf 'PASS unowned E2E fails closed\n'
+admin=true\ntms=false\nsb=true\nedge=false\ndb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
 check 'Super Admin DB E2E is database plus admin' 'supabase/tests/e2e/admin_users.e2e.ts' $'admin=true\ntms=false\nsb=true\nedge=false\ndb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
 check 'M02 Deno vehicle plan unit test' 'supabase/tests/unit/vehicle_doc_plan.test.ts' $'admin=false\ntms=false\nsb=true\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M02\nunmapped=false'
 check 'M06 Deno document unit test' 'supabase/tests/unit/doc_reader.test.ts' $'admin=false\ntms=false\nsb=true\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M06\nunmapped=false'

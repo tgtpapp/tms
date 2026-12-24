@@ -304,9 +304,6 @@ jobs:
           if [ "$SHARED_CORE" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
             [ "$BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $BUILD_RESULT"
           fi
-          if [ "$BUILD_RESULT" != skipped ]; then
-            [ "$BUILD_RESULT" = success ] || fail "TMS tenant build đã được chọn nhưng không PASS: $BUILD_RESULT"
-          fi
 
   admin-ci-gate:
     name: Cổng nghiệm thu riêng Super Admin

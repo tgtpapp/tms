@@ -573,9 +573,6 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/screens/VehicleList.tsx",
-        "web/src/components/CameraDock.tsx",
-        "web/src/lib/camera.ts",
-        "web/src/lib/cameraLive.ts",
         "supabase/tests/database/08_ly_lich_hang_bang.test.sql",
         "supabase/tests/database/36_anh_xe.test.sql",
         "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
@@ -851,7 +848,6 @@
       "scope": "M01",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/businessDraft.test.ts",
         "supabase/tests/database/50_nguoi_lap_ly_lich.test.sql"
       ]
     },
@@ -882,7 +878,6 @@
       "scope": "M04",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/businessDraft.test.ts",
         "supabase/tests/database/13_doi_huy_hoan.test.sql"
       ]
     },
@@ -899,9 +894,6 @@
       "scope": "M06",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/screenCapture.test.ts",
-        "web/tests/unit/camera.test.ts",
-        "web/tests/unit/cameraLive.test.ts",
         "web/tests/unit/scan_rules.test.ts",
         "supabase/tests/database/39_sao_luu.test.sql",
         "supabase/tests/database/51_xoa_giay_trung.test.sql",
@@ -914,8 +906,6 @@
       "paths": [
         "web/tests/unit/adminMenu.test.ts",
         "web/tests/unit/iconPack.test.ts",
-        "web/tests/unit/experience.test.ts",
-        "web/tests/unit/safeActivity.test.ts",
         "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
         "supabase/tests/database/12_cong_ty.test.sql",
         "supabase/tests/database/22_xoa_danh_muc.test.sql",
@@ -943,10 +933,7 @@
       "scope": "M09",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/platformLocale.test.ts",
-        "web/tests/unit/dashboard.test.ts",
-        "web/tests/unit/experience.test.ts",
-        "web/tests/unit/lunar.test.ts"
+        "web/tests/unit/platformLocale.test.ts"
       ]
     },
     {
@@ -973,11 +960,7 @@
     {
       "scope": "M02",
       "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/camera.ts",
-        "web/src/lib/cameraLive.ts",
-        "web/src/components/CameraDock.tsx"
-      ]
+      "paths": []
     },
     {
       "scope": "M03",
@@ -1348,13 +1331,8 @@
         "web/e2e/giao-dien-premium.spec.ts",
         "web/e2e/silent-update-notice.spec.ts",
         "web/e2e/silent-update.spec.ts",
-        "web/tests/unit/dashboard.test.ts",
-        "web/tests/unit/safeActivity.test.ts",
-        "web/tests/unit/screenCapture.test.ts",
         "web/tests/unit/silentUpdate.test.ts",
-        "web/tests/unit/silentUpdateSw.test.ts",
-        "web/tests/unit/experience.test.ts",
-        "web/tests/unit/lunar.test.ts"
+        "web/tests/unit/silentUpdateSw.test.ts"
       ]
     },
     {
@@ -1467,6 +1445,32 @@
       "app": "shared-integration",
       "paths": [
         "web/tests/unit/edgeFunctionDeploy.test.ts"
+      ]
+    },
+    {
+      "scope": "M07",
+      "app": "tms-tenant",
+      "paths": [
+        "web/tests/unit/camera.test.ts",
+        "web/tests/unit/cameraLive.test.ts",
+        "web/src/components/CameraDock.tsx",
+        "web/src/lib/camera.ts",
+        "web/src/lib/cameraLive.ts"
+      ]
+    },
+    {
+      "scope": "shared-core",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/tests/unit/businessDraft.test.ts",
+        "web/tests/unit/screenCapture.test.ts",
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/dashboard.test.ts",
+        "web/tests/unit/lunar.test.ts"
       ]
     }
   ]

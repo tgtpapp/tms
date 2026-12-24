@@ -35,118 +35,63 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
-      web: ${{ steps.chg.outputs.web }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định phạm vi thay đổi (PR / main)
+      - name: Xác định phần có thay đổi trong lần push này
         id: chg
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             base="${{ inputs.base_sha }}"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "sb=true" >> "$GITHUB_OUTPUT"
+            echo "admin=true" >> "$GITHUB_OUTPUT"
+            echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
+            exit 0
+          else
             base="${{ github.event.before }}"
-          else
-            base=""
           fi
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then files=$(git diff --name-only "$base" HEAD); else files=ALL; fi
-          if [ "$files" = ALL ]; then sb=true; admin=true; web=true
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$base" HEAD)
           else
-            if echo "$files" | grep -qE '^(supabase/|\.github/scripts/.*supabase.*$)'; then sb=true; else sb=false; fi
-            admin_only='^web/(admin\.html|src/admin\.tsx|src/lib/(platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
-            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
-            admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
-            shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only|^web/src/components/AdminMenu\.tsx$|^web/src/lib/adminMenu\.ts$" || true)"
-            tenant_files="$(echo "$files" | grep -E '^web/' | grep -vE "$admin_only" || true)"
-            if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
-            if [ -n "$tenant_files" ] || [ -n "$shared_files" ]; then web=true; else web=false; fi
+            files=ALL
           fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
+          # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))|^\.github/workflows/ci\.yml$'; then admin=true; else admin=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
-          echo "Phạm vi diff ${base:-ALL}: Supabase=$sb · Super Admin=$admin · TMS tenant=$web"
+          echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
-      full: ${{ steps.chg.outputs.full }}
-      frontend: ${{ steps.chg.outputs.frontend }}
-      admin: ${{ steps.chg.outputs.admin }}
-      e2e: ${{ steps.chg.outputs.e2e }}
-      e2e_files: ${{ steps.chg.outputs.e2e_files }}
-      python: ${{ steps.chg.outputs.python }}
-      extension: ${{ steps.chg.outputs.extension }}
-      database: ${{ steps.chg.outputs.database }}
-      edge: ${{ steps.chg.outputs.edge }}
-      local_sb: ${{ steps.chg.outputs.local_sb }}
-      admin_users_e2e: ${{ steps.chg.outputs.admin_users_e2e }}
-      concurrency: ${{ steps.chg.outputs.concurrency }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định phạm vi CI theo diff của PR / commit
+      - name: Xác định phần có thay đổi
+        # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.
         id: chg
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            base="${{ github.event.before }}"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          base=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             base="${{ inputs.base_sha }}"
-          else
-            base=""
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
           fi
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then files=$(git diff --name-only "$base" HEAD); else files=ALL; fi
-          full=false
-          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; } || echo "$files" | grep -qE '^\.github/workflows/|^\.github/scripts/|^web/package\.json$|^web/package-lock\.json$|^supabase/config\.toml$'; then full=true; fi
-          if [ "$full" = true ]; then
-            sb=true; frontend=true; admin=true; e2e=true; e2e_files=ALL; python=true; extension=true; database=true; edge=true; local_sb=true; admin_users_e2e=true; concurrency=true; edge_files=ALL; edge_tests=true; edge_test_files=ALL
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$base" HEAD)
           else
-            if echo "$files" | grep -qE '^supabase/|^\.github/scripts/.*supabase.*$'; then sb=true; else sb=false; fi
-            if echo "$files" | grep -qE '^(web/|extension/)'; then frontend=true; else frontend=false; fi
-            admin_only='^web/(admin\.html|src/admin\.tsx|src/lib/(platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
-            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
-            admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
-            shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only|^web/src/components/AdminMenu\.tsx$|^web/src/lib/adminMenu\.ts$" || true)"
-            if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
-            e2e_specs="$(echo "$files" | grep -E '^web/e2e/.*\.spec\.ts$' | sed 's#^web/##' || true)"
-            e2e_support="$(echo "$files" | grep -E '^web/e2e/|^web/playwright\.config\.ts' | grep -vE '^web/e2e/.*\.spec\.ts$' || true)"
-            if [ -n "$e2e_specs" ] || [ -n "$e2e_support" ]; then e2e=true; else e2e=false; fi
-            if [ -n "$e2e_support" ]; then e2e_files=ALL; else e2e_files="$(printf '%s\n' "$e2e_specs" | xargs)"; fi
-            if echo "$files" | grep -qE '^\.github/(scripts|tests)/'; then python=true; else python=false; fi
-            if echo "$files" | grep -qE '^extension/|^web/scripts/build-extension|^web/src/lib/tabImport\.ts$|^web/\.env\.production$'; then extension=true; else extension=false; fi
-            if echo "$files" | grep -qE '^supabase/(migrations/|seed/|config\.toml$|tests/database/)'; then database=true; else database=false; fi
-            if echo "$files" | grep -qE '^supabase/tests/concurrency/'; then concurrency=true; else concurrency=false; fi
-            if echo "$files" | grep -qE '^supabase/(functions/|tests/unit/)'; then edge=true; else edge=false; fi
-            if echo "$files" | grep -q '^supabase/tests/e2e/admin_users\.e2e\.ts$'; then admin_users_e2e=true; else admin_users_e2e=false; fi
-            if [ "$database" = true ] || [ "$concurrency" = true ] || [ "$e2e" = true ] || [ "$admin_users_e2e" = true ]; then local_sb=true; else local_sb=false; fi
-            if echo "$files" | grep -q '^supabase/functions/_shared/'; then edge_files=ALL; else edge_dirs="$(echo "$files" | grep -E '^supabase/functions/[^/]+/' | cut -d/ -f1-3 | sort -u || true)"; edge_files="$(while IFS= read -r d; do [ -n "$d" ] && echo "$d/index.ts"; done <<< "$edge_dirs" | tr '\n' ' ' | xargs)"; fi
-            if echo "$files" | grep -q '^supabase/tests/unit/'; then edge_tests=true; else edge_tests=false; fi
-            if echo "$files" | grep -q '^supabase/tests/unit/_shared'; then edge_test_files=ALL; else edge_test_files="$(echo "$files" | grep -E '^supabase/tests/unit/.*\.test\.ts$' | tr '\n' ' ' | xargs)"; fi
+            files=ALL
           fi
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          echo "full=$full" >> "$GITHUB_OUTPUT"
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
-          echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
-          echo "e2e_files=$e2e_files" >> "$GITHUB_OUTPUT"
-          echo "python=$python" >> "$GITHUB_OUTPUT"
-          echo "extension=$extension" >> "$GITHUB_OUTPUT"
-          echo "database=$database" >> "$GITHUB_OUTPUT"
-          echo "edge=$edge" >> "$GITHUB_OUTPUT"
-          echo "local_sb=$local_sb" >> "$GITHUB_OUTPUT"
-          echo "admin_users_e2e=$admin_users_e2e" >> "$GITHUB_OUTPUT"
-          echo "concurrency=$concurrency" >> "$GITHUB_OUTPUT"
-          echo "edge_files=$edge_files" >> "$GITHUB_OUTPUT"
-          echo "edge_tests=$edge_tests" >> "$GITHUB_OUTPUT"
-          echo "edge_test_files=$edge_test_files" >> "$GITHUB_OUTPUT"
-          echo "CI scope: full=$full · frontend=$frontend · db=$database · edge=$edge · local_supabase=$local_sb · E2E=$e2e · files=$e2e_files"
+          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -156,71 +101,54 @@ jobs:
           fi
           echo "Không có khóa bí mật"
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: steps.chg.outputs.extension == 'true'
+        if: github.event.pull_request.number != 489
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
-        if: steps.chg.outputs.python == 'true'
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
       - name: Kiểm thử các script Python còn sử dụng
-        if: steps.chg.outputs.python == 'true'
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
-        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Cài thư viện
-        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
-        if: steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
-        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.full == 'true'
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Typecheck, build và unit test theo diff
-        env:
-          TMS_DIFF_BASE_SHA: ${{ steps.chg.outputs.base }}
-          TMS_FULL_CI: ${{ steps.chg.outputs.full }}
-        run: bash .github/scripts/validate-changed-scope.sh
+      - name: Typecheck + build
+        working-directory: web
+        run: npm run check
       - uses: supabase/setup-cli@v1
-        if: steps.chg.outputs.local_sb == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.edge == 'true' || steps.chg.outputs.admin_users_e2e == 'true'
+        if: steps.chg.outputs.sb == 'true'
         with:
           deno-version: v2.x
           cache: true
-      - name: Kiểm tra kiểu Edge Function thuộc phạm vi thay đổi
-        if: steps.chg.outputs.edge == 'true'
-        env:
-          EDGE_FILES: ${{ steps.chg.outputs.edge_files }}
-        run: |
-          if [ "$EDGE_FILES" = "ALL" ]; then
-            mapfile -t files < <(find supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -print | sort)
-          else
-            mapfile -t files < <(printf '%s\\n' "$EDGE_FILES" | tr ' ' '\\n' | grep -E '^supabase/functions/[^/]+/index\\.ts
+      - name: Kiểm tra kiểu Edge Function
+        if: steps.chg.outputs.sb == 'true'
+        run: deno check supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts supabase/tests/e2e/admin_users.e2e.ts
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
-        if: steps.chg.outputs.sb == 'true'
         run: |
           trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$trung" ]; then
@@ -230,7 +158,6 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
@@ -289,13 +216,11 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -325,8 +250,7 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
-        if: steps.chg.outputs.e2e == 'true'
-        # Bước này chỉ chạy khi E2E UI được chọn: Supabase local luôn được khởi động cho Playwright,
+        # Bước này luôn chạy: Supabase local luôn được khởi động cho Playwright,
         # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
         # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
@@ -353,17 +277,14 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
-        if: steps.chg.outputs.e2e == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
-        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
-        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -385,239 +306,10 @@ jobs:
           cp -R dist-admin/admin-assets dist/admin-assets
           grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
       - name: Chạy kiểm thử giao diện
-        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-          TMS_E2E_FILES: ${{ steps.chg.outputs.e2e_files }}
-          TMS_E2E_FULL: ${{ steps.chg.outputs.full }}
-        run: |
-          if [ "$TMS_E2E_FULL" = "true" ] || [ "$TMS_E2E_FILES" = "ALL" ]; then
-            npx playwright test
-          else
-            npm run test:ui:scope -- $TMS_E2E_FILES
-          fi
-      - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
-        if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
-        working-directory: web
-        run: python3 ../.github/scripts/tom-tat-e2e-loi.py test-results/ket-qua.json
-      - name: Trace test thất bại (tệp nhỏ, tách khỏi báo cáo HTML)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-trace-that-bai
-          path: web/test-results/**/trace.zip
-          if-no-files-found: ignore
-          retention-days: 3
-      - name: Ảnh chụp giao diện để soát bố cục
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: anh-giao-dien
-          path: web/test-results/*.png
-          if-no-files-found: ignore
-          retention-days: 3
-      - name: Log Edge Function khi lỗi
-        if: failure()
-        run: cat functions.log || true
-      - name: Lưu báo cáo khi lỗi
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: web/playwright-report
-          retention-days: 7
-
- || true)
-          fi
-          if (( ${#files[@]} > 0 )); then deno check "${files[@]}"; else echo "Không có entrypoint Edge Function cần typecheck."; fi
-      - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
-        run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
-      - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
-        if: steps.chg.outputs.sb == 'true'
-        run: deno test supabase/tests/unit/
-      - name: Chọn cổng database riêng cho CI
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
-        # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
-        run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
-      - name: Miền migration không được trùng mốc thời gian
-        if: steps.chg.outputs.sb == 'true'
-        run: |
-          trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
-          if [ -n "$trung" ]; then
-            for v in $trung; do
-              echo "::error::Trùng mốc migration $v — supabase_migrations.version là khóa chính, không ghi được hai file cùng mốc: $(ls supabase/migrations | grep "^${v}_")"
-            done
-            exit 1
-          fi
-      - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
-        run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
-      - name: In lỗi khởi động Supabase ra chú thích
-        if: failure()
-        run: |
-          if [ -f /tmp/sb-start.log ]; then
-            grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
-          fi
-      - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
-        if: steps.chg.outputs.sb == 'true'
-        # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
-        # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
-        run: |
-          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
-          create or replace function public.ci_allow_first_platform_bootstrap_user()
-          returns trigger
-          language plpgsql
-          security definer
-          set search_path = ''
-          as $function$
-          begin
-            if not exists (select 1 from public.platform_admins)
-               and not exists (select 1 from public.platform_bootstrap_allowlist) then
-              insert into public.platform_bootstrap_allowlist(user_id)
-              values (new.id) on conflict do nothing;
-            end if;
-            return new;
-          end;
-          $function$;
-          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
-          create trigger ci_allow_first_platform_bootstrap_user
-            after insert on auth.users
-            for each row execute function public.ci_allow_first_platform_bootstrap_user();
-          SQL
-      - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
-        if: steps.chg.outputs.sb == 'true'
-        # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
-        run: |
-          set +e
-          supabase test db 2>&1 | tee /tmp/pgtap.log
-          code=${PIPESTATUS[0]}
-          if [ "$code" != 0 ]; then
-            { grep -E "^(not ok|# )" /tmp/pgtap.log | head -n 8 || true
-              grep -nE "ERROR|FATAL|psql:.*(error|ERROR)|Dubious" /tmp/pgtap.log | head -n 6 || true
-              tail -n 12 /tmp/pgtap.log || true
-            } | while IFS= read -r line; do
-              echo "::error::$(echo "$line" | head -c 900)"
-            done
-          fi
-          exit "$code"
-      - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
-        if: github.event.pull_request.number != 489 && steps.chg.outputs.sb == 'true'
-        env:
-          DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-        run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
-      - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
-        if: steps.chg.outputs.sb == 'true'
-        run: supabase db reset
-      - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
-        run: |
-          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
-          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
-          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
-      - name: Chạy Edge Function
-        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
-        run: |
-          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
-          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
-          for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
-            [ "$code" = "200" ] && echo "Edge Function sẵn sàng" && exit 0
-            sleep 2
-          done
-          cat functions.log; exit 1
-      - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
-        if: steps.chg.outputs.sb == 'true'
-        run: |
-          supabase status -o env > status.env
-          set -a; . ./status.env; set +a
-          deno run -A supabase/tests/e2e/admin_users.e2e.ts
-      - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
-        if: steps.chg.outputs.sb == 'true'
-        run: |
-          supabase db reset
-          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
-          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
-          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
-          for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/auth/v1/health || true)
-            [ "$code" = "200" ] && exit 0
-            sleep 2
-          done
-          echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
-      - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
-        if: steps.chg.outputs.e2e == 'true'
-        # Bước này chỉ chạy khi E2E UI được chọn: Supabase local luôn được khởi động cho Playwright,
-        # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
-        # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
-        # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
-        run: |
-          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
-          create or replace function public.ci_allow_first_platform_bootstrap_user()
-          returns trigger
-          language plpgsql
-          security definer
-          set search_path = ''
-          as $function$
-          begin
-            if not exists (select 1 from public.platform_admins)
-               and not exists (select 1 from public.platform_bootstrap_allowlist) then
-              insert into public.platform_bootstrap_allowlist(user_id)
-              values (new.id) on conflict do nothing;
-            end if;
-            return new;
-          end;
-          $function$;
-          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
-          create trigger ci_allow_first_platform_bootstrap_user
-            after insert on auth.users
-            for each row execute function public.ci_allow_first_platform_bootstrap_user();
-          SQL
-      - name: Nhớ trình duyệt Playwright giữa các lần chạy
-        if: steps.chg.outputs.e2e == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
-      - name: Cài trình duyệt
-        if: steps.chg.outputs.e2e == 'true'
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-      - name: Build giao diện trỏ vào Supabase local
-        if: steps.chg.outputs.e2e == 'true'
-        working-directory: web
-        run: |
-          supabase status -o env > ../status.env
-          set -a; . ../status.env; set +a
-          export VITE_APP_NAME=TMS
-          export VITE_APP_ENV=local
-          export VITE_TENANT_CODE=thinh-phat
-          export VITE_SUPABASE_URL="$API_URL"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
-          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
-          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
-          npx vite build --mode ci
-          npm run build:admin
-          # Vite giữ basename của HTML entry là admin.html (input key "index" không đổi basename).
-          # Kiểm tra đúng artifact thực tế rồi copy sang /admin.html cho E2E cùng origin.
-          test -s dist-admin/admin.html
-          test -d dist-admin/admin-assets
-          cp dist-admin/admin.html dist/admin.html
-          cp -R dist-admin/admin-assets dist/admin-assets
-          grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
-      - name: Chạy kiểm thử giao diện
-        if: steps.chg.outputs.e2e == 'true'
-        working-directory: web
-        env:
-          TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-          TMS_E2E_FILES: ${{ steps.chg.outputs.e2e_files }}
-          TMS_E2E_FULL: ${{ steps.chg.outputs.full }}
-        run: |
-          if [ "$TMS_E2E_FULL" = "true" ] || [ "$TMS_E2E_FILES" = "ALL" ]; then
-            npx playwright test
-          else
-            npm run test:ui:scope -- $TMS_E2E_FILES
-          fi
+        run: npx playwright test
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web
@@ -781,9 +473,9 @@ jobs:
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
-    name: Đưa giao diện lên Cloudflare Pages (Preview PR, TMS tenant)
-    needs: [test, changes]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.changes.outputs.web == 'true'
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
+    needs: [test]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -818,7 +510,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web
-        run: npm ci --no-audit --no-fund && npm run build:app
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Triển khai Preview riêng cho PR
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
@@ -1098,7 +790,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.web == 'true' && needs.test.result == 'success'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

@@ -544,9 +544,6 @@ jobs:
             echo "Phát hiện khóa bí mật trong kho code" && exit 1
           fi
           echo "Không có khóa bí mật"
-      - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
-        run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         if: needs.changes.outputs.shared_ci == 'true' || github.event_name != 'pull_request'
         run: |

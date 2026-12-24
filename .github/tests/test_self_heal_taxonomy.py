@@ -1,0 +1,36 @@
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TAXONOMY = ROOT / "docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md"
+WORKER = ROOT / ".github/workflows/tms-self-heal-worker.yml"
+
+
+class SelfHealTaxonomyTests(unittest.TestCase):
+    def test_taxonomy_has_exactly_one_entry_for_each_code(self):
+        document = TAXONOMY.read_text(encoding="utf-8")
+        codes = re.findall(r"^\\|\\s*(SH\\d{3})\\s*\\|", document, re.MULTILINE)
+        expected = {f"SH{number:03d}" for number in range(1, 101)}
+        self.assertEqual(len(codes), 100)
+        self.assertEqual(set(codes), expected)
+        self.assertEqual(document.count("### Nhóm "), 20)
+
+    def test_taxonomy_requires_evidence_root_cause_and_verification(self):
+        document = TAXONOMY.read_text(encoding="utf-8").lower()
+        for required in ("bằng chứng", "root cause", "confidence", "verification", "regression", "unclassified"):
+            with self.subTest(required=required):
+                self.assertIn(required, document)
+
+    def test_branch_worker_must_read_and_apply_taxonomy(self):
+        workflow = WORKER.read_text(encoding="utf-8").lower()
+        self.assertIn("docs/engineering/self-heal-error-taxonomy-100.md", workflow)
+        self.assertIn("unclassified", workflow)
+        self.assertIn("confidence", workflow)
+        self.assertIn("p0", workflow)
+        self.assertIn("p3", workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

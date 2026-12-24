@@ -89,9 +89,9 @@
 
 ### 4.3 Shared CI/build/deploy
 
-- `.github/workflows/**`, `.github/scripts/**`, `.github/tests/**`, reusable actions, classifier và gate là **Shared CI**.
-- `web/package.json` và lockfile hiện gộp React/Vite, unit tests, build extension và ZIP extension. Sửa package/script có thể tác động nhiều app/module; phải đọc script dependency trước khi lọc.
-- `web/vite.config.ts` tạo hai output riêng (`dist` và `dist-admin`) nhưng dùng chung Vite config/plugin và package. Build isolation phải được xác nhận bằng lệnh riêng; không lấy PASS của một build làm PASS build kia.
+- `.github/workflows/**`, `.github/scripts/**`, `.github/tests/**`, reusable actions, classifier và gate là **Shared CI**. `web/tests/unit/edgeFunctionDeploy.test.ts` cũng thuộc Shared CI vì nó đối chiếu inventory deploy Edge Function.
+- `web/package.json`, lockfile, `web/tsconfig.json` và `web/vite.config.ts` thuộc Shared Core/Build: thay đổi các file này kích hoạt hai app build và full typecheck. `web/playwright.config.ts` thuộc Shared E2E, chỉ kích hoạt E2E integration.
+- `web/vite.config.ts` tạo hai output riêng (`dist` và `dist-admin`) nhưng dùng chung Vite config/plugin và package. Build isolation phải được xác nhận bằng lệnh riêng; không lấy PASS của một build làm PASS build kia. PR module source chạy typecheck file thay đổi + import graph; Shared Core chạy đúng graph hoặc full typecheck khi build config/dependency đổi.
 - Production deploy của Cloudflare Pages/Supabase là release gate; không đưa vào selective PR checks như một job có thể skip tùy ý. Giữ nguyên phê duyệt và bảo vệ Production hiện hành.
 
 ## 5. Nguyên tắc dùng bản đồ để phân loại CI

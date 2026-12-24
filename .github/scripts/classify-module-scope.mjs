@@ -111,8 +111,13 @@ export function classifyPaths(paths, manifest) {
       (file.startsWith('web/src/') || file.startsWith('web/tests/unit/') || file.startsWith('extension/vexere-tab-reader/'))
       && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
     const tests = moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [];
-    const sources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
-      && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
+    const sources = normalized.filter((file) => {
+      if (!file.startsWith('web/src/') || !/\.tsx?$/.test(file)) return false;
+      const primaryOwner = manifest.rules.find((rule) => /^M\\d{2}$|^SA\\d{2}$/.test(rule.scope)
+        && rule.paths.some((pattern) => globToRegExp(pattern).test(file)))?.scope;
+      const isSharedCore = sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
+      return primaryOwner === scope && !isSharedCore;
+    });
     return { scope, tests, sources, has_tests: tests.length > 0, has_sources: sources.length > 0 };
   }).filter((entry) => entry.has_tests || entry.has_sources);
   const appMatrix = selectedApps.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' }));

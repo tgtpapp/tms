@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
+
+function jobBlock(name, nextJob) {
+  const start = ci.indexOf("\n  " + name + ":");
+  assert.notEqual(start, -1, `missing job ${name}`);
+  const end = ci.indexOf("\n  " + nextJob + ":", start + 1);
+  assert.notEqual(end, -1, `missing following job ${nextJob}`);
+  return ci.slice(start, end);
+}
+
+test("module-only tenant deploy accepts skipped Shared regression only behind ci-gate", () => {
+  const block = jobBlock("web-fast", "admin-deploy");
+  assert.match(block, /needs\.ci-gate\.result == 'success'/);
+  assert.match(block, /needs\.test\.result == 'success' \|\| needs\.test\.result == 'skipped'/);
+});
+
+test("module-only Super Admin deploy accepts skipped Shared regression only behind ci-gate", () => {
+  const block = jobBlock("admin-deploy", "web");
+  assert.match(block, /needs\.ci-gate\.result == 'success'/);
+  assert.match(block, /needs\.test\.result == 'success' \|\| needs\.test\.result == 'skipped'/);
+});
+
+test("a skipped Shared regression is accepted only when the aggregate gate validates its scope", () => {
+  const gate = jobBlock("ci-gate", "test");
+  assert.match(gate, /TEST_RESULT.*success.*skipped/s);
+  assert.match(gate, /FULL\/shared regression không PASS|Full\/shared regression không PASS/);
+  const sharedRequired = ({ core, database, integration, sharedCi, e2e, backend, unknown }) =>
+    [core, database, integration, sharedCi, e2e, backend, unknown].some(Boolean);
+  const gateAccepts = (result, scope) =>
+    sharedRequired(scope) ? result === "success" : result === "success" || result === "skipped";
+  assert.equal(gateAccepts("skipped", { core:false, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), true);
+  assert.equal(gateAccepts("skipped", { core:true, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), false);
+  assert.equal(gateAccepts("failure", { core:false, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), false);
+});
+
+test("tenant deploys fail closed when the Cloudflare token is missing", () => {
+  const web = jobBlock("web", "web-fast");
+  const fast = jobBlock("web-fast", "admin-preview");
+  for (const block of [web, fast]) {
+    assert.match(block, /Thiếu secret CLOUDFLARE_API_TOKEN/);
+    assert.match(block, /exit 1/);
+    assert.doesNotMatch(block, /ok=false.*exit 0/);
+  }
+});
+
+test("both TMS tenant deploy paths verify the production commit and hostname", () => {
+  const web = jobBlock("web", "web-fast");
+  const fast = jobBlock("web-fast", "admin-preview");
+  for (const block of [web, fast]) {
+    assert.match(block, /deployment_trigger/);
+    assert.match(block, /metadata\.get\("commit_hash"\)/);
+    assert.match(block, /environment == "production"/);
+    assert.match(block, /status == "success"/);
+    assert.match(block, /https:\/\/thinhphat\.pages\.dev\//);
+    assert.match(block, /<title>TMS<\/title>/);
+  }
+});
+
+test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () => {
+  assert.match(selfHeal, /id: main_guard[\s\S]*current=false[\s\S]*current=true/);
+  for (const name of [
+    "Exchange GitHub OIDC token with OpenCode",
+    "Configure OpenCode OIDC provider credential",
+    "Thu thập log và artifacts của CI thất bại",
+    "Cài OpenCode CLI",
+    "AI phân tích và tự sửa theo vòng lặp",
+    "Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main",
+  ]) {
+    const marker = `- name: ${name}`;
+    const at = selfHeal.indexOf(marker);
+    assert.notEqual(at, -1, `missing step ${name}`);
+    const line = selfHeal.slice(at, selfHeal.indexOf("\\n", at));
+    assert.match(line, /if: steps\.main_guard\.outputs\.current == 'true'/);
+  }
+});

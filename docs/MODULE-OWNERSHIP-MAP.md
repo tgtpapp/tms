@@ -84,7 +84,9 @@
   - Shared tenant runtime/integration cần phân rã caller: `app-install`, `push`, `qr-login`, `support`; không gán các function này cho toàn bộ module.
   - Super Admin: `platform-auth` (SA03/SA08), `admin-users` (SA03/SA08; phải xác minh các action platform và tenant), `platform-health` (SA06/SA10), `platform-infrastructure` (SA04/SA07/SA08), `platform-migration` (SA09), `platform-self-heal` (SA05).
   - Owner ở đây là phân loại chức năng ban đầu, không thay thế xác minh import, action, JWT, role và caller trước khi bật filter.
-- Database test có owner theo nghiệp vụ khi tên test rõ; các test `01/02/30/31/65/67/99` về quyền/RLS, `96/108/109` về platform isolation/auth và các test tổng hợp phải nằm trong Shared Security/DB gate, không được gán độc quyền cho một module UI.
+- Mọi `supabase/tests/database/**` và `supabase/tests/concurrency/**` đều thuộc Shared Database; test có tên nghiệp vụ rõ được gắn thêm owner M01–M10 hoặc SA01–SA10. CI chạy đúng pgTAP file/concurrency script thay đổi; migration/config/unknown thì chạy full DB suite.
+- `supabase/tests/unit/**` thuộc Shared Edge; CI chạy đúng Deno unit test thay đổi. `supabase/tests/e2e/**` thuộc Shared E2E; CI chạy đúng Deno E2E script, không kéo Playwright.
+- `web/e2e/**` và `web/playwright.config.ts` thuộc Shared E2E; CI chỉ chạy spec thay đổi, còn fixture/config không ánh xạ spec cụ thể thì chạy toàn bộ Playwright.
 - Concurrency test VeXeRe thuộc M10; chỉ kích hoạt thêm M03/M04 khi thay đổi contract chuyến/ghế thực sự.
 
 ### 4.3 Shared CI/build/deploy

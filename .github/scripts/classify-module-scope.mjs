@@ -100,7 +100,7 @@ export function classifyPaths(paths, manifest) {
   const runE2E = e2eChanged || normalized.includes('web/playwright.config.ts') || unknown;
   const sharedCoreRules = manifest.rules.filter((rule) => rule.scope === 'shared-core');
   const sharedCoreTests = [...new Set(sharedCoreRules.flatMap((rule) => rule.tests ?? []))];
-  const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\\.tsx?$/.test(file)
+  const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
     && sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
@@ -111,10 +111,10 @@ export function classifyPaths(paths, manifest) {
       (file.startsWith('web/src/') || file.startsWith('web/tests/unit/') || file.startsWith('extension/vexere-tab-reader/'))
       && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
     const tests = moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [];
-    const sources = normalized.filter((file) => file.startsWith('web/src/') && /\\.tsx?$/.test(file)
+    const sources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
       && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
     return { scope, tests, sources, has_tests: tests.length > 0, has_sources: sources.length > 0 };
-  }).filter((entry) => entry.tests.length > 0);
+  }).filter((entry) => entry.has_tests || entry.has_sources);
   const appMatrix = selectedApps.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' }));
   const edgeMatrix = [...edgeFunctions].sort().map((name) => ({ name }));
   const dbTests = migrationChanged || unknown

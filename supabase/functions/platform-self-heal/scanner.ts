@@ -50,7 +50,7 @@ export function selectScanFiles(
   const sourceCandidates = files
     .filter(file => SOURCE_EXTENSIONS.test(file.path))
     .filter(file => !file.path.startsWith("node_modules/") && !file.path.includes("/node_modules/"))
-    .filter(file => !/(?:^|\\/)(?:package-lock|pnpm-lock|yarn)\\.json$/.test(file.path) && !file.path.endsWith(".lock"));
+    .filter(file => !/(?:^|[/])(?:package-lock|pnpm-lock|yarn)[.]json$/.test(file.path) && !file.path.endsWith(".lock"));
   const oversizedSourceFiles = sourceCandidates.filter(file =>
     !isExcludedM07Path(file.path, rules) && (file.size ?? 0) > 500_000
   ).length;

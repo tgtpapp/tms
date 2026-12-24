@@ -107,6 +107,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   // Màn Bán vé tìm thấy phiếu thì báo sang đây để tô sáng phiếu đó (không tự đổi màn hình làm việc).
   useEffect(() => { if (shared?.focusId) setFocus(shared.focusId); }, [shared?.focusId]);
   const [busy, setBusy] = useState(false);
+  const creatingRef = useRef(false);
   const [rfL, setRfL] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
   const rf = shared ? shared.rf : rfL;
   const setRf = shared ? shared.setRf : setRfL;
@@ -301,11 +302,6 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');
       return;
     }
-    const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
-    const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
-      receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
-      weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
-      payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
     if (!f.payer) { toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước trước khi lưu phiếu.'); return; }
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
@@ -315,8 +311,15 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       const fi = names.indexOf(norm(f.from)), ti = names.indexOf(norm(f.to));
       if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(activeTrip.depart_at)} ${routeName(activeTrip)}). Chọn lại chuyến đúng chiều.`);
     }
+    if (busy || creatingRef.current) return;
+    creatingRef.current = true;
     setBusy(true);
     try {
+      const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
+      const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
+        receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
+        weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
+        payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
       // Nơi gửi / nhận chưa có thì thêm mới (chữ in hoa)
       const [fromId, toId] = [f.from.trim() ? await stopIdOf(f.from) : null, await stopIdOf(f.to)];
       const r = await rpc<{ code: string; repeated: boolean }>('create_shipment', {
@@ -335,6 +338,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     } catch (err) {
       toast('error', errMsg(err));
     } finally {
+      creatingRef.current = false;
       setBusy(false);
     }
   }
@@ -665,8 +669,15 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'huy' && (
         <div className="inline-form">
           <label>Lý do hủy<input value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-          <button className="btn small danger" disabled={!v.reason.trim()} onClick={() => void run(() => rpc('set_shipment_status', { p_id: s.id, p_status: 'huy', p_trip_id: null, p_reason: v.reason }),
-            `Đã hủy phiếu ${s.code}${s.fee_paid_at ? `, hoàn cước ${money(s.fee)}` : ''}`)}>Xác nhận hủy</button>
+          {s.fee_paid_at && s.fee > 0 && (
+            <label>Hoàn cước bằng<select value={v.method} onChange={(e) => setV({ ...v, method: e.target.value })}>
+              <option value="tien_mat">Tiền mặt</option>
+              <option value="chuyen_khoan">Chuyển khoản</option>
+            </select></label>
+          )}
+          <button className="btn small danger" disabled={!v.reason.trim()} onClick={() => void run(() => rpc('set_shipment_status', {
+            p_id: s.id, p_status: 'huy', p_trip_id: null, p_reason: v.reason, p_refund_method: v.method,
+          }), `Đã hủy phiếu ${s.code}${s.fee_paid_at ? `, hoàn cước ${money(s.fee)}` : ''}`)}>Xác nhận hủy</button>
           <button className="btn small link" onClick={() => setAct('')}>Thôi</button>
         </div>
       )}

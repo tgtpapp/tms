@@ -30,6 +30,14 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
+test('Shared DB/Edge PR vẫn build tenant app riêng, không bị Shared Core flag chặn', () => {
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.e2e != 'true'"),
+    'Shared Database/Edge ảnh hưởng tenant phải có tenant-build riêng');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'"),
+    'Super Admin phải có build riêng theo app scope');
+});
+
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   assert.ok(ci.includes("if [ \"$files\" = ALL ] || [ \"${{ github.event_name }}\" = \"push\" ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),

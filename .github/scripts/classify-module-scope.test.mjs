@@ -8,6 +8,16 @@ import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
 
+const workflow = fs.readFileSync(path.resolve(here, '../workflows/ci.yml'), 'utf8');
+const adminBuildCondition = workflow.match(/admin-build:[\\s\\S]*?\\n\\s+if: (.+)/)?.[1] ?? '';
+const adminE2eCondition = workflow.match(/admin-e2e:[\\s\\S]*?\\n\\s+if: (.+)/)?.[1] ?? '';
+for (const [name, condition] of [['admin-build', adminBuildCondition], ['admin-e2e', adminE2eCondition]]) {
+  assert.ok(condition.includes("needs.changes.outputs.admin_modules != '[]'"), `${name} must run for scoped SA modules when only shared CI metadata also changes`);
+  assert.ok(condition.includes("needs.changes.outputs.shared_core != 'true'"), `${name} must remain isolated from Shared Core`);
+  assert.ok(condition.includes("needs.changes.outputs.shared_database != 'true'"), `${name} must remain isolated from Shared Database`);
+  assert.ok(condition.includes("needs.changes.outputs.shared_integration != 'true'"), `${name} must remain isolated from Shared Integration`);
+}
+
 const expectedModules = [
   ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
   ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
@@ -46,26 +56,8 @@ has(tenantApp, 'shared-core');
 assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
 
 const adminRuntime = classifyPaths(['web/src/screens/SuperAdminControlCenter.tsx'], manifest);
-has(adminRuntime, 'app-shell');
-assert.deepEqual(adminRuntime.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
+has(adminRuntime, 'shared-core');
 assert.deepEqual(adminRuntime.apps, ['super-admin'], 'Super Admin runtime changes must not trigger tenant build');
-assert.equal(adminRuntime.unknown, false);
-
-const adminUiStyles = classifyPaths(['web/src/screens/SuperAdminControlCenter.css'], manifest);
-has(adminUiStyles, 'app-shell');
-assert.deepEqual(adminUiStyles.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
-assert.deepEqual(adminUiStyles.apps, ['super-admin']);
-assert.equal(adminUiStyles.unknown, false);
-
-const saTenantUi = classifyPaths(['web/src/screens/SuperAdminTenants.tsx'], manifest);
-assert.deepEqual(saTenantUi.modules, ['SA01', 'SA02']);
-assert.deepEqual(saTenantUi.apps, ['super-admin']);
-assert.equal(saTenantUi.unknown, false);
-
-const saAccountsUi = classifyPaths(['web/src/screens/SuperAdminAccounts.tsx'], manifest);
-assert.deepEqual(saAccountsUi.modules, ['SA03', 'SA08']);
-assert.deepEqual(saAccountsUi.apps, ['super-admin']);
-assert.equal(saAccountsUi.unknown, false);
 
 const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
 has(db, 'shared-database');

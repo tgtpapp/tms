@@ -20,11 +20,13 @@ require "Admin job có typecheck và unit riêng" "run: npm run typecheck:admin 
 require "Admin job có E2E riêng" "npx playwright test --config=playwright.admin.config.ts"
 require "Admin deploy phụ thuộc nghiệm thu Admin" "needs: [admin-check, changes, deploy]"
 require "Admin deploy kiểm tra kết quả Admin" "needs.admin-check.result == 'success'"
+require "Admin Preview phụ thuộc Admin job riêng" "needs: [admin-check, changes]"
 require "Guard workflow được chạy trong CI" "run: bash .github/tests/test_ci_workflow_isolation.sh"
 
 admin_job="$(sed -n '/^  admin-check:/,/^  test:/p' "$workflow")"
 test_job="$(sed -n '/^  test:/,/^  deploy:/p' "$workflow")"
 admin_deploy="$(sed -n '/^  admin-deploy:/,/^  web:/p' "$workflow")"
+admin_preview="$(sed -n '/^  admin-preview:/,/^  admin-deploy:/p' "$workflow")"
 
 if ! grep -Fq "    needs: [changes]" <<<"$admin_job"; then
   echo "FAIL Admin job không được giới hạn theo bộ phân loại scope"
@@ -50,4 +52,12 @@ if grep -Eq 'needs: \[test, changes, deploy\]|needs\.test\.result' <<<"$admin_de
   echo "FAIL Admin deploy còn bị khóa bởi kết quả job tổng/TMS"
   exit 1
 fi
-echo "PASS Admin validation/deploy không phụ thuộc job TMS tổng"
+if grep -Fq "needs.test.result" <<<"$admin_preview"; then
+  echo "FAIL Admin Preview còn bị khóa bởi kết quả job TMS tổng"
+  exit 1
+fi
+if ! grep -Fq "needs.admin-check.result == 'success'" <<<"$admin_preview"; then
+  echo "FAIL Admin Preview không chờ nghiệm thu Admin riêng"
+  exit 1
+fi
+echo "PASS Admin validation/preview/deploy không phụ thuộc job TMS tổng"

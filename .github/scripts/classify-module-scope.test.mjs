@@ -46,6 +46,12 @@ has(unknown, 'unknown');
 assert.equal(unknown.unknown, true);
 assert.deepEqual(unknown.unmatched, ['web/src/components/NewUnmappedFeature.tsx']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
+assert.equal(unknown.modules.length, 20, 'unknown path must select all 20 modules');
+assert.ok(unknown.apps.includes('tms-tenant'));
+assert.ok(unknown.apps.includes('super-admin'));
+has(unknown, 'shared-database');
+has(unknown, 'shared-edge');
+has(unknown, 'shared-ci');
 
 
 const expectedModules = [

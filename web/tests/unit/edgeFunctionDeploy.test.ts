@@ -172,3 +172,18 @@ test('fuel alerts have an independent error boundary from the active tenant modu
   assert.match(isolatedBoundary, /FuelPriceAlert/);
   assert.match(isolatedBoundary, /FuelReportAlert/);
 });
+
+
+test('tenant shell isolates shared global widgets from each other and active module failures', () => {
+  const shell = fs.readFileSync(path.join(repoRoot, 'web/src/screens/TenantShell.tsx'), 'utf8');
+  for (const name of ['Chuông thông báo', 'Thanh điều hướng di động', 'Music Dock', 'Camera Dock', 'Ask AI Preview', 'AI Chat Dock']) {
+    assert.ok(shell.includes(`name="${name}"`), `missing independent error boundary for ${name}`);
+  }
+  const dockStart = shell.indexOf('<ScreenGuard name="Music Dock"');
+  const cameraStart = shell.indexOf('<ScreenGuard name="Camera Dock"');
+  assert.ok(dockStart >= 0 && cameraStart > dockStart,
+    'Music and Camera docks must have separate error boundaries');
+  const musicBoundary = shell.slice(dockStart, cameraStart);
+  assert.match(musicBoundary, /<MusicDock\s*\/>/);
+  assert.doesNotMatch(musicBoundary, /CameraDock|AiChatDock/);
+});

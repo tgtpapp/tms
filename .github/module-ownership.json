@@ -595,7 +595,11 @@
         "web/src/lib/silentUpdate.ts",
         "web/src/screens/Entertainment.tsx",
         "web/tests/unit/dashboard.test.ts",
-        "web/tests/unit/platformLocale.test.ts"
+        "web/tests/unit/platformLocale.test.ts",
+        "web/index.html",
+        "web/src/main.tsx",
+        "web/src/iconPacks.css",
+        "web/public/**"
       ],
       "tests": [
         "web/tests/unit/experience.test.ts",
@@ -683,6 +687,16 @@
       "paths": [
         "docs/**",
         "**.md"
+      ]
+    },
+    {
+      "scope": "shared-core",
+      "apps": [
+        "super-admin"
+      ],
+      "paths": [
+        "web/admin.html",
+        "web/src/admin.tsx"
       ]
     }
   ]

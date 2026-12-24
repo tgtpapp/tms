@@ -36,25 +36,12 @@ jobs:
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_EVENT: ${{ github.event.workflow_run.event }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" > "$RUNNER_TEMP/source-commit.json"
-          base_sha="$(python3 - "$RUNNER_TEMP/source-commit.json" "$RUN_EVENT" <<'PY'
-          import json, pathlib, re, sys
-          commit = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          message = commit.get("commit", {}).get("message") or ""
-          match = re.search(r'\[tms-self-heal-base:([0-9a-f]{40})\]', message)
-          if sys.argv[2] == "workflow_dispatch" and match:
-              print(match.group(1))
-          else:
-              parents = commit.get("parents") or []
-              if not parents:
-                  raise SystemExit("Source commit has no first parent; cannot recover CI baseline.")
-              print(parents[0]["sha"])
-          PY
-          )"
+          mkdir -p "$RUNNER_TEMP/source-scope"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ci-source-baseline --dir "$RUNNER_TEMP/source-scope"
+          base_sha="$(cat "$RUNNER_TEMP/source-scope/ci-base-sha.txt")"
           [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::CI baseline SHA không hợp lệ."; exit 1; }
           git merge-base --is-ancestor "$base_sha" "$HEAD_SHA" || { echo "::error::CI baseline không phải ancestor của source SHA."; exit 1; }
           git diff --name-only "$base_sha" "$HEAD_SHA" > "$RUNNER_TEMP/source-changed-files.txt"

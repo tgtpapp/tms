@@ -334,5 +334,8 @@ select is((select coalesce(sum(l.credit - l.debit), 0)::int
   0, 'Không ghi nhầm tiền hoàn chuyển khoản thành tiền mặt');
 reset role;
 
+select is((select coalesce(sum(debit - credit), 0)::int from public.ledger_lines), 0,
+  'Sổ cái vẫn cân sau khi hoàn cước chuyển khoản');
+
 select * from finish();
 rollback;

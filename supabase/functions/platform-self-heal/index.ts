@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
-import { compareScanFindings, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -70,7 +70,7 @@ async function runRepositoryScan(depth: ScanDepth) {
 
   const treeFiles = (treePayload.tree ?? []).filter(item => item.type === "blob")
     .map(item => ({ path: item.path, sha: item.sha, size: item.size }));
-  const limit = depth === "quick" ? 80 : 240;
+  const limit = scanFileLimit(depth);
   const selection = selectScanFiles(treeFiles, manifest.rules, limit);
   const findings: ScanFinding[] = [];
   let scannedFiles = 0;

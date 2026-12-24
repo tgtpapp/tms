@@ -60,6 +60,11 @@ export function classifyPaths(paths, manifest) {
     }
   }
 
+  // Authentication is a cross-app contract shared only by tenant RBAC and platform accounts.
+  if (scopes.has('shared-auth')) {
+    for (const scope of ['M07', 'SA03', 'SA08']) scopes.add(scope), modules.add(scope);
+  }
+
   // Shared contracts can affect every dependent module, so expand their matrix.
   if (['shared-core', 'shared-database', 'shared-edge', 'shared-ci'].some((scope) => scopes.has(scope))) {
     for (let i = 1; i <= 10; i += 1) {

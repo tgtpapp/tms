@@ -416,7 +416,7 @@ jobs:
         run: |
           if [ "$E2E_SPECS" = '["ALL"]' ]; then npx playwright test
           else
-            mapfile -t specs < <(jq -r '.[]' <<< "$E2E_SPECS")
+            mapfile -t specs < <(jq -r '.[]' <<< "$E2E_SPECS" | sed 's#^web/##')
             npx playwright test "${specs[@]}"
           fi
 

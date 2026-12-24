@@ -376,6 +376,21 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+      - name: Apply least-privilege service-role fixture for browser E2E
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+      - name: Start local Edge Functions required by browser E2E
+        run: |
+          printf '%s' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
+            [ "$code" = "200" ] && echo "Edge Function ready" && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
       - name: Build both apps against local Supabase for shared E2E runtime
         working-directory: web
         run: |
@@ -401,7 +416,7 @@ jobs:
           if [ "$E2E_SPECS" = '["ALL"]' ]; then npx playwright test
           else
             mapfile -t specs < <(jq -r '.[]' <<< "$E2E_SPECS")
-            npx playwright test "\${specs[@]}"
+            npx playwright test "${specs[@]}"
           fi
 
   test:
@@ -1525,6 +1540,6 @@ jobs:
           if [ "$E2E_SPECS" = '["ALL"]' ]; then npx playwright test
           else
             mapfile -t specs < <(jq -r '.[]' <<< "$E2E_SPECS")
-            npx playwright test "\${specs[@]}"
+            npx playwright test "${specs[@]}"
           fi
 

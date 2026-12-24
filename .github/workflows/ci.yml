@@ -440,7 +440,7 @@ jobs:
           CORE_RESULT: ${{ needs.shared-core-gate.result }}
           DATABASE_RESULT: ${{ needs.shared-database-gate.result }}
           INTEGRATION_RESULT: ${{ needs.shared-integration-gate.result }}
-          SHARED_CI_RESULT: ${{ needs.shared-ci-gate.result }}
+          SHARED_CI_RESULT: ${{ needs.shared-gates-gate.result }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được Shared scopes."
@@ -451,7 +451,7 @@ jobs:
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-ci-gate, admin-ci-gate, shared-ci-gate]
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -464,7 +464,7 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
-          SHARED_GATE_RESULT: ${{ needs.shared-ci-gate.result }}
+          SHARED_GATES_RESULT: ${{ needs.shared-gates-gate.result }}
           EVENT_NAME: ${{ github.event_name }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
           SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
@@ -481,7 +481,7 @@ jobs:
           [ "$ADMIN_MODULE_RESULT" = success ] || [ "$ADMIN_MODULE_RESULT" = skipped ] || fail "Admin module matrix thất bại: $ADMIN_MODULE_RESULT"
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
-          [ "$SHARED_GATE_RESULT" = success ] || [ "$SHARED_GATE_RESULT" = skipped ] || fail "Shared gate thất bại: $SHARED_GATE_RESULT"
+          [ "$SHARED_GATES_RESULT" = success ] || [ "$SHARED_GATES_RESULT" = skipped ] || fail "Shared gates thất bại: $SHARED_GATES_RESULT"
           if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Full/shared regression không PASS: $TEST_RESULT"
           else
@@ -953,7 +953,7 @@ jobs:
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test, changes, tenant-module-tests, tenant-build, tenant-ci-gate, shared-ci-gate]
+    needs: [test, changes, tenant-module-tests, tenant-build, tenant-ci-gate, shared-gates-gate]
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.tenant-ci-gate.result == 'success' && (needs.shared-ci-gate.result == 'success' || needs.shared-ci-gate.result == 'skipped') && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.tenant-module-tests.result == 'success' || needs.tenant-module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
@@ -996,7 +996,7 @@ jobs:
 
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
-    needs: [test, changes, admin-module-tests, admin-build, admin-e2e, admin-ci-gate, shared-ci-gate]
+    needs: [test, changes, admin-module-tests, admin-build, admin-e2e, admin-ci-gate, shared-gates-gate]
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.admin-ci-gate.result == 'success' && (needs.shared-ci-gate.result == 'success' || needs.shared-ci-gate.result == 'skipped') && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.admin-e2e.result == 'success' || needs.admin-e2e.result == 'skipped') && (needs.admin-module-tests.result == 'success' || needs.admin-module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:

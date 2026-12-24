@@ -279,14 +279,15 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     const ids = ordered(rk, rd);
     return ids.length ? ids.map((id) => stops.find((s) => s.id === id)).filter((x): x is Stop => !!x) : stops;
   }, [rk, rd, ordered, stops]);
-  /** Chọn chuyến: điểm gửi / nhận mặc định đầu, cuối tuyến (giữ nếu đã chọn đúng tuyến) */
-  const pickTrip = (t: Trip | null) => {
+  /** Chọn chuyến: giữ dữ liệu phiếu; chỉ xóa điểm gửi/nhận khi người dùng đổi tab tuyến. */
+  const pickTrip = (t: Trip | null, clearStops = false) => {
     shared?.setTripId(t ? t.id : null);
     if (!t) return setF((x) => ({ ...x, trip_id: '' }));
     const ids = ordered(t.route_id, t.direction);
     const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
     const names = ids.map((id) => norm(stopName(id)));
     setF((x) => {
+      if (clearStops) return { ...x, trip_id: t.id, from: '', to: '' };
       const fi = names.indexOf(norm(x.from)), ti = names.indexOf(norm(x.to));
       // Nơi gửi / nhận đang chọn ngược chiều chuyến mới → đặt lại theo đầu, cuối tuyến của chuyến
       if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
@@ -307,7 +308,11 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     setRf(key);
     const l = trips.filter((t) => !key || `${t.route_id}|${t.direction}` === key);
     const next = l.find((t) => new Date(t.depart_at).getTime() >= Date.now()) ?? l[l.length - 1];
-    if (key && next) pickTrip(next); else setF((x) => ({ ...x, trip_id: '' }));
+    if (key && next) pickTrip(next, true);
+    else {
+      shared?.setTripId(null);
+      setF((x) => ({ ...x, trip_id: '', from: '', to: '' }));
+    }
   };
   // Phiếu theo tuyến đang chọn: phiếu đã gắn chuyến → theo chiều của chuyến; chưa gắn chuyến → theo thứ tự nơi gửi, nơi nhận trên tuyến
   const routeList = useMemo(() => {

@@ -353,7 +353,8 @@ jobs:
           for attempt in 1 2 3; do
             cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           Bạn là TMS autonomous self-healing coding agent.
-          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và bài học liên quan trong docs/engineering/EVOLUTION-MEMORY.md trước khi sửa.
+          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md trước khi sửa.
+          Phân loại lỗi bằng một mã SH phù hợp hoặc UNCLASSIFIED; ghi severity P0-P3, bằng chứng, app/module scope, root cause và confidence. Không đoán khi thiếu bằng chứng.
           Đọc log CI, artifact/trace trích xuất, sau đó lần theo source, callers/callees và luồng dữ liệu để tìm nguyên nhân gốc. Không chỉ sửa dòng báo lỗi đầu tiên.
           Tự chủ sửa tất cả lỗi code, giao diện, logic, test, API, Edge Function, RLS/RBAC và cách ly tenant có bằng chứng liên quan. Không xin duyệt vì số file nhiều, vì lỗi bảo mật, hay vì cần thêm kiểm thử. Có thể sửa nhiều file và bổ sung test cần thiết.
           Không được xóa/bỏ qua/skip/nới lỏng test, vô hiệu hóa CI, che lỗi, thay dữ liệu thật bằng mock để làm xanh. TUYỆT ĐỐI KHÔNG xử lý M07 – Quản trị hệ thống (người dùng, vai trò, quyền, cấu hình, chi nhánh); không đọc/sửa/tạo/xóa file, test, issue, PR hoặc workflow thuộc M07. Nếu log liên quan M07, dừng và báo BLOCKED_M07, không sửa phần đó. Không sửa workflow GitHub, CLAUDE.md, AGENTS.md, secrets, .env, private key hoặc dữ liệu Production. Không dùng Gemini hoặc model trả phí. Không chạy shell, subagent hoặc web.

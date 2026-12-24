@@ -83,6 +83,38 @@ jobs:
             echo '::error::Có file chưa được gán owner. Bổ sung mapping trước khi nghiệm thu.'
             exit 1
           fi
+  admin-check:
+    name: Kiểm tra độc lập Super Admin
+    needs: [changes]
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cài thư viện Super Admin
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Dựng cổng Super Admin
+        working-directory: web
+        env:
+          VITE_APP_ENV: ci
+          VITE_SUPABASE_URL: https://admin-e2e-disabled.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: admin-e2e-disabled-key
+        run: npm run build:admin
+      - name: Typecheck và unit test Super Admin
+        working-directory: web
+        run: npm run typecheck:admin && npm run test:unit:admin
+      - name: Cài Chromium cho E2E Super Admin
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: E2E riêng cổng Super Admin
+        working-directory: web
+        run: npx playwright test --config=playwright.admin.config.ts
+
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     needs: [changes]
@@ -126,30 +158,9 @@ jobs:
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
-      - name: Dựng cổng Super Admin (npm run build:admin)
-        if: needs.changes.outputs.admin == 'true'
-        # Dùng backend giả lập trong CI; tuyệt đối không kết nối Supabase Production.
-        working-directory: web
-        env:
-          VITE_APP_ENV: ci
-          VITE_SUPABASE_URL: https://admin-e2e-disabled.invalid
-          VITE_SUPABASE_PUBLISHABLE_KEY: admin-e2e-disabled-key
-        run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Typecheck mã nguồn dùng chung và Super Admin
-        if: needs.changes.outputs.admin == 'true'
-        working-directory: web
-        run: npm run typecheck:admin && npm run test:unit:admin
-      - name: Cài Chromium cho E2E Super Admin độc lập
-        if: needs.changes.outputs.admin == 'true' || (needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10')))
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-      - name: E2E riêng cổng Super Admin
-        if: needs.changes.outputs.admin == 'true'
-        working-directory: web
-        run: npx playwright test --config=playwright.admin.config.ts
       - name: Typecheck TMS và kiểm thử unit đúng module
         if: needs.changes.outputs.tms == 'true'
         working-directory: web
@@ -653,8 +664,8 @@ jobs:
 
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
-    needs: [test, changes, deploy]
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success' && (needs.changes.outputs.deploy_sb != 'true' || needs.deploy.result == 'success')
+    needs: [admin-check, changes, deploy]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.admin-check.result == 'success' && (needs.changes.outputs.deploy_sb != 'true' || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     concurrency: deploy-admin
     env:

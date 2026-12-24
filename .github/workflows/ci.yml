@@ -798,7 +798,8 @@ jobs:
           node-version: 22
       - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
         if: steps.cf.outputs.ok == 'true'
-        run: |          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
           acc="$CLOUDFLARE_ACCOUNT_ID"
           api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
           python3 - <<'PY'

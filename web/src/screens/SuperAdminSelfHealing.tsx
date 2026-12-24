@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
+import { GoldMinerWorkforce, type GoldMinerWorker } from './GoldMinerWorkforce';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 
 type Settings = {
@@ -35,6 +36,11 @@ export function SuperAdminSelfHealing() {
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
+  const workforceWorkers: GoldMinerWorker[] = runs.flatMap(run => {
+    const branches = Array.isArray(run.details?.branches) ? run.details.branches as Array<{branch?:string}> : [];
+    const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
+    return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? branches[0]?.branch }));
+  });
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -78,6 +84,7 @@ export function SuperAdminSelfHealing() {
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
+    <GoldMinerWorkforce workers={workforceWorkers} />
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>

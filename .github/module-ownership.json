@@ -29,7 +29,20 @@
         "supabase/tests/database/29_hop_dong_lao_dong.test.sql",
         "supabase/tests/database/32_bang_cham_cong.test.sql",
         "supabase/tests/database/44_phieu_luong_chu_ky.test.sql",
-        "supabase/tests/database/47_nghi_phep.test.sql"
+        "supabase/tests/database/47_nghi_phep.test.sql",
+        "web/tests/unit/laborAutoArchive.test.ts",
+        "web/src/components/PayMonths.tsx",
+        "web/src/components/ProfilePapers.tsx",
+        "web/src/components/SignNameToggle.tsx",
+        "web/src/components/SignaturePad.tsx",
+        "web/src/lib/laborAutoArchive.ts",
+        "web/src/lib/personColor.ts",
+        "web/src/lib/profileAutoArchive.ts",
+        "web/src/lib/profilePapers.ts",
+        "web/src/lib/signatures.ts"
+      ],
+      "tests": [
+        "web/tests/unit/laborAutoArchive.test.ts"
       ]
     },
     {
@@ -47,7 +60,13 @@
         "web/src/lib/kmImport.ts",
         "supabase/tests/database/05_loai_xe_so_do_ghe.test.sql",
         "supabase/tests/database/06_xe_giay_to.test.sql",
-        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql"
+        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
+        "web/tests/unit/vehicleProfile.test.ts",
+        "web/src/screens/VehicleList.tsx",
+        "web/src/components/ThermalInfo.tsx"
+      ],
+      "tests": [
+        "web/tests/unit/vehicleProfile.test.ts"
       ]
     },
     {
@@ -78,7 +97,16 @@
         "supabase/tests/database/33_giam_sat_atgt.test.sql",
         "supabase/tests/database/70_lenh_mo_tab_tu_xa.test.sql",
         "web/src/screens/Driver.tsx",
-        "supabase/functions/lenh/**"
+        "supabase/functions/lenh/**",
+        "web/tests/unit/tripAssignment.test.ts",
+        "web/src/screens/Transfers.tsx",
+        "web/src/screens/LenhUpload.tsx",
+        "web/src/components/OrderRuleEditor.tsx",
+        "web/src/lib/csgtUnits.ts",
+        "web/src/lib/dispatchPapers.ts"
+      ],
+      "tests": [
+        "web/tests/unit/tripAssignment.test.ts"
       ]
     },
     {
@@ -101,7 +129,21 @@
         "supabase/tests/database/11_ban_ve_quay.test.sql",
         "supabase/tests/database/19_gui_hang.test.sql",
         "supabase/tests/database/20_hop_dong.test.sql",
-        "supabase/tests/database/43_ve_coc.test.sql"
+        "supabase/tests/database/43_ve_coc.test.sql",
+        "web/tests/unit/receipt.test.ts",
+        "web/tests/unit/businessDraft.test.ts",
+        "web/src/screens/Fares.tsx",
+        "web/src/components/OrderIssue.tsx",
+        "web/src/components/OrderRuleEditor.tsx",
+        "web/src/components/PriceNotice.tsx",
+        "web/src/components/PrintHead.tsx",
+        "web/src/lib/draftStore.ts",
+        "web/src/lib/print.ts",
+        "web/src/lib/thermalPrint.ts"
+      ],
+      "tests": [
+        "web/tests/unit/receipt.test.ts",
+        "web/tests/unit/businessDraft.test.ts"
       ]
     },
     {
@@ -124,7 +166,14 @@
         "web/src/lib/fuelPhoto.ts",
         "supabase/tests/database/34_gia_dau.test.sql",
         "supabase/tests/database/35_lai_xe_bao_do_dau.test.sql",
-        "supabase/tests/database/56_bao_duong_bien_ban.test.sql"
+        "supabase/tests/database/56_bao_duong_bien_ban.test.sql",
+        "web/tests/unit/maintenance.test.ts",
+        "web/tests/unit/fuel.test.ts",
+        "web/src/lib/hoatCanh.ts"
+      ],
+      "tests": [
+        "web/tests/unit/maintenance.test.ts",
+        "web/tests/unit/fuel.test.ts"
       ]
     },
     {
@@ -157,7 +206,26 @@
         "supabase/tests/database/64_giam_doc_cccd_van_ban.test.sql",
         "supabase/functions/doc-reader/**",
         "supabase/functions/doc-writer/**",
-        "supabase/functions/tep/**"
+        "supabase/functions/tep/**",
+        "web/tests/unit/docTypes.test.ts",
+        "web/tests/unit/documents.test.ts",
+        "web/src/screens/LegacyImport.tsx",
+        "web/src/screens/LegacyMore.tsx",
+        "web/src/components/PrintHead.tsx",
+        "web/src/components/SignNameToggle.tsx",
+        "web/src/components/SignaturePad.tsx",
+        "web/src/lib/legacyImport.ts",
+        "web/src/lib/legalDocArchive.ts",
+        "web/src/lib/officialDocs.ts",
+        "web/src/lib/recordPapers.ts",
+        "web/src/lib/scan.ts",
+        "web/src/lib/sheetRead.ts",
+        "web/src/lib/xlsxWrite.ts",
+        "web/e2e/fixtures/van-ban-mau.docx"
+      ],
+      "tests": [
+        "web/tests/unit/docTypes.test.ts",
+        "web/tests/unit/documents.test.ts"
       ]
     },
     {
@@ -185,7 +253,39 @@
         "web/src/components/DeviceGate.tsx",
         "web/src/lib/permissions.ts",
         "web/src/lib/login.ts",
-        "web/src/lib/device.ts"
+        "web/src/lib/device.ts",
+        "web/tests/unit/adminMenu.test.ts",
+        "web/tests/unit/camera.test.ts",
+        "web/tests/unit/cameraLive.test.ts",
+        "web/src/screens/Bootstrap.tsx",
+        "web/src/screens/Login.tsx",
+        "web/src/screens/Platform.tsx",
+        "web/src/screens/Reports.tsx",
+        "web/src/screens/Support.tsx",
+        "web/src/components/AdminMenu.tsx",
+        "web/src/components/AppLinkQr.tsx",
+        "web/src/components/BackupPanel.tsx",
+        "web/src/components/CameraDock.tsx",
+        "web/src/components/IconPackSettings.tsx",
+        "web/src/components/InstallApp.tsx",
+        "web/src/components/NotifySettings.tsx",
+        "web/src/components/StorageUsage.tsx",
+        "web/src/lib/backup.ts",
+        "web/src/lib/bioLock.ts",
+        "web/src/lib/camera.ts",
+        "web/src/lib/cameraLive.ts",
+        "web/src/lib/dashboardData.ts",
+        "web/src/lib/dashboardLogic.ts",
+        "web/src/lib/support.ts",
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "web/e2e/z-camera-phong-ve.spec.ts",
+        "supabase/functions/qr-login/**",
+        "supabase/functions/support/**"
+      ],
+      "tests": [
+        "web/tests/unit/adminMenu.test.ts",
+        "web/tests/unit/camera.test.ts",
+        "web/tests/unit/cameraLive.test.ts"
       ]
     },
     {
@@ -214,7 +314,34 @@
         "supabase/functions/banner-ai/**",
         "supabase/functions/company-photo-ai/**",
         "supabase/functions/creative-image/**",
-        "supabase/functions/daily-ai-banner/**"
+        "supabase/functions/daily-ai-banner/**",
+        "web/tests/unit/figures.test.ts",
+        "web/tests/unit/bannerPick.test.ts",
+        "web/tests/unit/bannerInfo.test.ts",
+        "web/tests/unit/bannerAi.test.ts",
+        "web/tests/unit/bannerDesign.test.ts",
+        "web/tests/unit/bannerProvider.test.ts",
+        "web/tests/unit/canvasPhotoLibrary.test.ts",
+        "web/tests/unit/dailyAiBanner.test.ts",
+        "web/tests/unit/dailyAiBannerGeneration.test.ts",
+        "web/src/screens/CompanyInfo.tsx",
+        "web/src/components/BannerKhoPanel.tsx",
+        "web/src/components/Cropper.tsx",
+        "web/src/components/LogoPrefCheck.tsx",
+        "web/src/lib/logoPref.ts",
+        "web/src/components/BannerCanvasStudio.css",
+        "web/src/components/DailyAiHeroBanner.css"
+      ],
+      "tests": [
+        "web/tests/unit/figures.test.ts",
+        "web/tests/unit/bannerPick.test.ts",
+        "web/tests/unit/bannerInfo.test.ts",
+        "web/tests/unit/bannerAi.test.ts",
+        "web/tests/unit/bannerDesign.test.ts",
+        "web/tests/unit/bannerProvider.test.ts",
+        "web/tests/unit/canvasPhotoLibrary.test.ts",
+        "web/tests/unit/dailyAiBanner.test.ts",
+        "web/tests/unit/dailyAiBannerGeneration.test.ts"
       ]
     },
     {
@@ -260,7 +387,38 @@
         "supabase/functions/ai-chat/**",
         "supabase/functions/ai-studio/**",
         "supabase/functions/ai-task-worker/**",
-        "supabase/functions/gemini-live-token/**"
+        "supabase/functions/gemini-live-token/**",
+        "web/tests/unit/aiWorkforce.test.ts",
+        "web/tests/unit/aiWorkforceProbe.test.ts",
+        "web/tests/unit/aiWorkforceOps.test.ts",
+        "web/tests/unit/aiCollaboration.test.ts",
+        "web/tests/unit/aiOperations.test.ts",
+        "web/tests/unit/aiIntelligence.test.ts",
+        "web/tests/unit/aiKnowledge.test.ts",
+        "web/tests/unit/aiStudio.test.ts",
+        "web/src/components/AiChatDock.css",
+        "web/src/components/AiStudioScreen.css",
+        "web/src/components/AskAiSheet.css",
+        "web/src/components/AskAiSheetPreview.tsx",
+        "web/src/components/VoicePhrases.tsx",
+        "web/src/hooks/useGeminiLive.ts",
+        "web/src/hooks/useMediaVision.ts",
+        "web/src/lib/wsFrame.ts",
+        "web/src/screens/AICommandCenter.css",
+        "web/src/screens/AIIntelligence.css",
+        "web/src/screens/AIOperations.css"
+      ],
+      "tests": [
+        "web/tests/unit/aiWorkforce.test.ts",
+        "web/tests/unit/aiWorkforceProbe.test.ts",
+        "web/tests/unit/aiWorkforceOps.test.ts",
+        "web/tests/unit/liveAudio.test.ts",
+        "web/tests/unit/aiLiveTools.test.ts",
+        "web/tests/unit/aiCollaboration.test.ts",
+        "web/tests/unit/aiOperations.test.ts",
+        "web/tests/unit/aiIntelligence.test.ts",
+        "web/tests/unit/aiKnowledge.test.ts",
+        "web/tests/unit/aiStudio.test.ts"
       ]
     },
     {
@@ -291,7 +449,29 @@
         "supabase/functions/drive/**",
         "supabase/functions/fanpage/**",
         "supabase/functions/youtube/**",
-        "supabase/functions/zalo/**"
+        "supabase/functions/zalo/**",
+        "extension/vexere-tab-reader/test/import.test.mjs",
+        "extension/vexere-tab-reader/test/reader.test.mjs",
+        "extension/vexere-tab-reader/test/queue.test.mjs",
+        "extension/vexere-tab-reader/test/background.test.mjs",
+        "extension/vexere-tab-reader/test/hint.test.mjs",
+        "web/src/components/AppLinkQr.tsx",
+        "web/src/components/InstallApp.tsx",
+        "web/src/lib/shareIn.ts",
+        "web/src/lib/tabBridge.ts",
+        "web/src/lib/tabCommand.ts",
+        "web/src/lib/tabCommandDate.ts",
+        "web/src/lib/tabImport.ts",
+        "supabase/functions/app-install/**",
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
+      ],
+      "tests": [
+        "web/tests/unit/vexereSync.test.ts",
+        "extension/vexere-tab-reader/test/import.test.mjs",
+        "extension/vexere-tab-reader/test/reader.test.mjs",
+        "extension/vexere-tab-reader/test/queue.test.mjs",
+        "extension/vexere-tab-reader/test/background.test.mjs",
+        "extension/vexere-tab-reader/test/hint.test.mjs"
       ]
     },
     {
@@ -390,7 +570,55 @@
         "web/src/lib/offline.ts",
         "web/src/styles.css",
         "web/src/styles.premium.css",
-        "web/vite.config.ts"
+        "web/vite.config.ts",
+        "web/e2e/giao-dien-premium.spec.ts",
+        "web/e2e/silent-update-notice.spec.ts",
+        "web/e2e/silent-update.spec.ts",
+        "web/e2e/bao-cao-buoc.mjs",
+        "web/src/components/DeleteButton.tsx",
+        "web/src/components/MenuIcon.tsx",
+        "web/src/components/MiniCal.tsx",
+        "web/src/components/MobileTabBar.tsx",
+        "web/src/components/MonthPicker.tsx",
+        "web/src/components/MusicDock.tsx",
+        "web/src/components/SelectSheet.tsx",
+        "web/src/components/TouchLock.tsx",
+        "web/src/components/UiSettings.tsx",
+        "web/src/lib/confirm.tsx",
+        "web/src/lib/editFocus.ts",
+        "web/src/lib/experience.ts",
+        "web/src/lib/layers.ts",
+        "web/src/lib/limit.ts",
+        "web/src/lib/lunar.ts",
+        "web/src/lib/music.ts",
+        "web/src/lib/overlay.tsx",
+        "web/src/lib/rowCache.ts",
+        "web/src/lib/version.ts",
+        "web/src/lib/vnWords.ts",
+        "web/src/screens/Dashboard.tsx",
+        "web/src/screens/Dashboard.css",
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/lunar.test.ts",
+        "web/tests/unit/silentUpdate.test.ts",
+        "web/tests/unit/silentUpdateSw.test.ts",
+        "web/tests/unit/tabCommand.test.ts",
+        "web/tests/unit/iconPack.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/screenCapture.test.ts",
+        "web/src/components/ConfirmDialog.tsx",
+        "web/src/components/NotifySettings.tsx",
+        "web/src/lib/push.ts",
+        "web/src/lib/screenCapture.ts"
+      ],
+      "tests": [
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/lunar.test.ts",
+        "web/tests/unit/silentUpdate.test.ts",
+        "web/tests/unit/silentUpdateSw.test.ts",
+        "web/tests/unit/tabCommand.test.ts",
+        "web/tests/unit/iconPack.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/screenCapture.test.ts"
       ]
     },
     {

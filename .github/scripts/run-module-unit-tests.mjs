@@ -16,14 +16,14 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, '.github/module-owne
 const rules = manifest.rules.filter((rule) => rule.scope === moduleId);
 if (!rules.length) throw new Error(`Missing ownership rule for ${moduleId}`);
 const patterns = rules.flatMap((rule) => rule.paths.map(globToRegExp));
-const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\\0').filter(Boolean);
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const isTest = (file) =>
   /^web\/tests\/unit\/.*\.test\.(?:ts|js|mjs)$/.test(file) ||
   /^supabase\/tests\/unit\/.*\.test\.(?:ts|js|mjs)$/.test(file) ||
   /^extension\/vexere-tab-reader\/test\/.*\.mjs$/.test(file);
 const selected = tracked.filter((file) => isTest(file) && patterns.some((pattern) => pattern.test(file))).sort();
 if (listOnly) {
-  process.stdout.write(selected.join('\\n') + (selected.length ? '\\n' : ''));
+  process.stdout.write(selected.join('\n') + (selected.length ? '\n' : ''));
   process.exit(0);
 }
 const webTests = selected.filter((file) => file.startsWith('web/tests/unit/'));

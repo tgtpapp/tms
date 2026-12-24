@@ -76,7 +76,9 @@
         "supabase/tests/database/16_lich_chay_theo_tuyen.test.sql",
         "supabase/tests/database/18_trung_chuyen.test.sql",
         "supabase/tests/database/33_giam_sat_atgt.test.sql",
-        "supabase/tests/database/70_lenh_mo_tab_tu_xa.test.sql"
+        "supabase/tests/database/70_lenh_mo_tab_tu_xa.test.sql",
+        "web/src/screens/Driver.tsx",
+        "supabase/functions/lenh/**"
       ]
     },
     {
@@ -152,7 +154,10 @@
         "supabase/tests/database/45_tep_tren_drive.test.sql",
         "supabase/tests/database/62_giay_xac_nhan.test.sql",
         "supabase/tests/database/63_xoa_van_ban.test.sql",
-        "supabase/tests/database/64_giam_doc_cccd_van_ban.test.sql"
+        "supabase/tests/database/64_giam_doc_cccd_van_ban.test.sql",
+        "supabase/functions/doc-reader/**",
+        "supabase/functions/doc-writer/**",
+        "supabase/functions/tep/**"
       ]
     },
     {
@@ -176,7 +181,11 @@
         "supabase/tests/database/46_thiet_bi_dang_nhap.test.sql",
         "supabase/tests/database/65_ma_quyen_cu.test.sql",
         "supabase/tests/database/67_luu_tru_theo_quyen_ca_nha_xe.test.sql",
-        "supabase/tests/database/110_camera_phong_ve.test.sql"
+        "supabase/tests/database/110_camera_phong_ve.test.sql",
+        "web/src/components/DeviceGate.tsx",
+        "web/src/lib/permissions.ts",
+        "web/src/lib/login.ts",
+        "web/src/lib/device.ts"
       ]
     },
     {
@@ -201,7 +210,11 @@
         "web/src/lib/dailyAiBanner.ts",
         "web/src/lib/figures.ts",
         "supabase/tests/database/72_gioi_thieu_so_lieu.test.sql",
-        "supabase/tests/database/106_ai_daily_banner_cache.test.sql"
+        "supabase/tests/database/106_ai_daily_banner_cache.test.sql",
+        "supabase/functions/banner-ai/**",
+        "supabase/functions/company-photo-ai/**",
+        "supabase/functions/creative-image/**",
+        "supabase/functions/daily-ai-banner/**"
       ]
     },
     {
@@ -243,7 +256,11 @@
         "supabase/tests/database/103_tms_ai_phase_03_0.test.sql",
         "supabase/tests/database/104_tms_ai_phase_03_1.test.sql",
         "supabase/tests/database/105_tms_ai_workforce_probe.test.sql",
-        "supabase/tests/unit/ai_*.test.ts"
+        "supabase/tests/unit/ai_*.test.ts",
+        "supabase/functions/ai-chat/**",
+        "supabase/functions/ai-studio/**",
+        "supabase/functions/ai-task-worker/**",
+        "supabase/functions/gemini-live-token/**"
       ]
     },
     {
@@ -270,7 +287,11 @@
         "supabase/tests/database/101_vexere_lich_chuan.test.sql",
         "supabase/tests/database/59_fanpage.test.sql",
         "supabase/tests/database/60_fanpage_ung_dung_rieng.test.sql",
-        "supabase/tests/database/61_fanpage_soan_ai.test.sql"
+        "supabase/tests/database/61_fanpage_soan_ai.test.sql",
+        "supabase/functions/drive/**",
+        "supabase/functions/fanpage/**",
+        "supabase/functions/youtube/**",
+        "supabase/functions/zalo/**"
       ]
     },
     {
@@ -391,7 +412,10 @@
         "web/src/lib/safeActivity.ts",
         "web/src/lib/pwa.ts",
         "web/src/lib/theme.ts",
-        "web/src/lib/iconPack.ts"
+        "web/src/lib/iconPack.ts",
+        "web/src/components/DeviceGate.tsx",
+        "web/src/lib/login.ts",
+        "web/src/lib/adminMenu.ts"
       ]
     },
     {

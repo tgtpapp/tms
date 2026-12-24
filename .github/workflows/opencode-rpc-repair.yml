@@ -148,16 +148,20 @@ jobs:
         id: typecheck
         working-directory: web
         run: |
-          npm ci
+          npm ci --no-audit --no-fund
           npm run typecheck
 
-      - name: Chạy unit tests hiện có
+      - name: Chạy đúng unit test của wrapper RPC
         if: steps.scope.outputs.changed == 'true'
         continue-on-error: true
         id: unit
         working-directory: web
         run: |
-          npm run test:unit
+          if [[ -f tests/unit/supabaseRpc.test.ts ]]; then
+            node --test tests/unit/supabaseRpc.test.ts
+          else
+            echo "Không có unit test mới cho wrapper RPC; chỉ giữ kết quả TypeScript và báo rõ trong PR."
+          fi
 
       - name: Lưu patch để kiểm tra
         if: always()

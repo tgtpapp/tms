@@ -45,6 +45,81 @@ const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: ''
   packages: '1', unit: '', weight: '', value: '', fee: '', payer: '' as '' | 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
 const ROUTE_KEY = 'gui_hang.tuyen';
 
+type ParcelCustomer = { phone: string; name: string | null };
+
+/** Tra cứu hồ sơ khách trong đúng tenant; chỉ tự điền tên nếu ô tên còn trống hoặc vẫn là tên do tra cứu trước đó điền. */
+function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNameChange }: {
+  tenantId: string; role: 'người gửi' | 'người nhận'; phone: string; name: string;
+  onPhoneChange: (value: string) => void; onNameChange: (value: string) => void;
+}) {
+  const [matches, setMatches] = useState<ParcelCustomer[]>([]);
+  const [loading, setLoading] = useState(false);
+  const seq = useRef(0);
+  const autoName = useRef('');
+  const nameNow = useRef(name);
+  nameNow.current = name;
+
+  useEffect(() => {
+    const request = ++seq.current;
+    const normalized = phone.replace(/\\D/g, '').replace(/^84/, '0');
+    if (!tenantId || !/^0\\d{9}$/.test(normalized)) {
+      setMatches([]);
+      const previous = autoName.current;
+      autoName.current = '';
+      if (previous && nameNow.current === previous) onNameChange('');
+      setLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void (async () => {
+        const { data, error } = await supabase.from('customers').select('phone, name')
+          .eq('tenant_id', tenantId).eq('phone', normalized).limit(10);
+        if (request !== seq.current) return;
+        setLoading(false);
+        if (error) { setMatches([]); return; }
+        const rows = (data ?? []) as ParcelCustomer[];
+        setMatches(rows);
+        const previous = autoName.current;
+        const next = rows.length === 1 && rows[0].name && rows[0].name !== 'Khách Lẻ' ? rows[0].name : '';
+        if (!nameNow.current || (previous && nameNow.current === previous)) {
+          autoName.current = next;
+          if (nameNow.current !== next) onNameChange(next);
+        } else {
+          autoName.current = '';
+        }
+      })();
+    }, 250);
+    return () => { window.clearTimeout(timer); seq.current++; };
+  }, [phone, tenantId, onNameChange]);
+
+  const choose = (customer: ParcelCustomer) => {
+    const selected = customer.name?.trim() ?? '';
+    if (!selected) return;
+    autoName.current = selected;
+    onNameChange(selected);
+  };
+
+  return (
+    <>
+      <label>SĐT {role}<input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => onPhoneChange(e.target.value)} /></label>
+      <label>Tên {role}<input autoComplete="name" value={name} onChange={(e) => { autoName.current = ''; onNameChange(e.target.value); }} /></label>
+      {loading && <span className="muted small" role="status">Đang tìm hồ sơ khách hàng…</span>}
+      {matches.length > 0 && (
+        <div className="small" role="listbox" aria-label={`Gợi ý hồ sơ ${role}`}>
+          {matches.map((customer, index) => customer.name?.trim() ? (
+            <button type="button" className="btn small link" role="option" aria-selected={name === customer.name}
+              key={`${customer.phone}-${index}`} onClick={() => choose(customer)}>
+              {matches.length > 1 ? `Chọn hồ sơ: ${customer.name}` : `Hồ sơ đã lưu: ${customer.name} · Chọn để điền`}
+            </button>
+          ) : null)}
+        </div>
+      )}
+    </>
+  );
+}
+
+
 export type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
 const KHONG_CO_XE: TripInfo = { plate: '', driver: '', phone: '', departAt: null, routeId: null, direction: null };
 
@@ -374,10 +449,10 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
                   <input list="gh-diem" className="upper" value={f.to} onChange={(e) => setF({ ...f, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required />
                 </label>
                 <datalist id="gh-diem">{[...new Set([...stopOpts, ...stops].map((s) => upper(s.name)))].map((n) => <option key={n} value={n} />)}</datalist>
-                <label>SĐT người gửi<input inputMode="tel" value={f.sender_phone} onChange={(e) => setF({ ...f, sender_phone: e.target.value })} /></label>
-                <label>Tên người gửi<input value={f.sender_name} onChange={(e) => setF({ ...f, sender_name: e.target.value })} /></label>
-                <label>SĐT người nhận<input inputMode="tel" value={f.receiver_phone} onChange={(e) => setF({ ...f, receiver_phone: e.target.value })} /></label>
-                <label>Tên người nhận<input value={f.receiver_name} onChange={(e) => setF({ ...f, receiver_name: e.target.value })} /></label>
+                <ParcelContactFields tenantId={ctx.tenant_id} role="người gửi" phone={f.sender_phone} name={f.sender_name}
+                  onPhoneChange={(value) => setF((x) => ({ ...x, sender_phone: value }))} onNameChange={(value) => setF((x) => ({ ...x, sender_name: value }))} />
+                <ParcelContactFields tenantId={ctx.tenant_id} role="người nhận" phone={f.receiver_phone} name={f.receiver_name}
+                  onPhoneChange={(value) => setF((x) => ({ ...x, receiver_phone: value }))} onNameChange={(value) => setF((x) => ({ ...x, receiver_name: value }))} />
                 <label>Hàng gì<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="vd 1 thùng trái cây" /></label>
                 <label>Số kiện<input type="number" min={1} inputMode="numeric" value={f.packages}
                   onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? ((Number(e.target.value) || 0) * parseVnd(f.unit)).toLocaleString('vi-VN') : f.fee })} /></label>
@@ -424,7 +499,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
             </h2>
             {displayedList.length === 0 && <p className="muted">{f.trip_id ? 'Chuyến này chưa có phiếu gửi hàng.' : 'Chưa có phiếu.'}</p>}
             <ul className="list">
-              {displayedList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} vehiclePlate={xeCuaPhieu[s.trip_id ?? '']?.plate ?? ''} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
+              {displayedList.map((s) => <ParcelRow key={s.id} tenantId={ctx.tenant_id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} vehiclePlate={xeCuaPhieu[s.trip_id ?? '']?.plate ?? ''} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
             </ul>
           </section>
     </>
@@ -533,8 +608,8 @@ export function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id
 }
 
 /** Một phiếu: dùng ở màn Gửi hàng và màn lái xe (manage = false: chỉ báo đến, giao hàng) */
-export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate }: {
-  s: Shipment; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
+export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate, tenantId }: {
+  s: Shipment; tenantId: string; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
   reload: () => Promise<void>; manage: boolean; onPrint?: () => void; vehiclePlate?: string;
   hl?: boolean;
 }) {
@@ -639,10 +714,10 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
             `Đã sửa phiếu ${s.code}${edDiff > 0 ? ` · thu thêm ${money(edDiff)}` : edDiff < 0 ? ` · hoàn ${money(-edDiff)}` : ''}`);
         }}>
           {stopIdOf && <><label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required /></label><label>Nhận tại<input list="gh-diem" className="upper" value={ed.to} onChange={(e) => setEd({ ...ed, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required /></label></>}
-          <label>SĐT người gửi<input inputMode="tel" value={ed.sender_phone} onChange={(e) => setEd({ ...ed, sender_phone: e.target.value })} /></label>
-          <label>Tên người gửi<input value={ed.sender_name} onChange={(e) => setEd({ ...ed, sender_name: e.target.value })} /></label>
-          <label>SĐT người nhận<input inputMode="tel" value={ed.receiver_phone} onChange={(e) => setEd({ ...ed, receiver_phone: e.target.value })} /></label>
-          <label>Tên người nhận<input value={ed.receiver_name} onChange={(e) => setEd({ ...ed, receiver_name: e.target.value })} /></label>
+          <ParcelContactFields tenantId={tenantId} role="người gửi" phone={ed.sender_phone} name={ed.sender_name}
+            onPhoneChange={(value) => setEd((x) => ({ ...x, sender_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, sender_name: value }))} />
+          <ParcelContactFields tenantId={tenantId} role="người nhận" phone={ed.receiver_phone} name={ed.receiver_name}
+            onPhoneChange={(value) => setEd((x) => ({ ...x, receiver_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, receiver_name: value }))} />
           <label>Hàng gì<input value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} /></label>
           <label>Số kiện<input type="number" min={1} inputMode="numeric" value={ed.packages}
             onChange={(e) => setEd({ ...ed, packages: e.target.value, fee: ed.unit ? String((Number(e.target.value) || 0) * (Number(ed.unit) || 0)) : ed.fee })} /></label>

@@ -440,7 +440,7 @@ jobs:
           CORE_RESULT: ${{ needs.shared-core-gate.result }}
           DATABASE_RESULT: ${{ needs.shared-database-gate.result }}
           INTEGRATION_RESULT: ${{ needs.shared-integration-gate.result }}
-          SHARED_CI_RESULT: ${{ needs.shared-gates-gate.result }}
+          SHARED_CI_RESULT: ${{ needs.shared-ci-gate.result }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được Shared scopes."

@@ -28,6 +28,8 @@ jobs:
           node-version: 22
       - name: Check module classifier syntax
         run: node --check .github/scripts/classify-module-scope.mjs
+      - name: Check CI deployment and self-heal contracts
+        run: node --test .github/scripts/ci-deploy-contract.test.mjs
       - name: Run ownership coverage and isolation matrix
         run: node --test .github/scripts/classify-module-scope.test.mjs
       - name: Check Edge deploy inventory and app-build gates

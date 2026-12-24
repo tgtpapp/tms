@@ -118,7 +118,7 @@ test("main self-heal accepts only a completed failed CI run for the exact main S
   assert.ok(selfHeal.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must fetch the source CI run by immutable run ID");
   assert.ok(selfHeal.includes('run.get("path") == ".github/workflows/ci.yml"'), "source must be the canonical CI workflow");
   assert.ok(selfHeal.includes('run.get("status") == "completed"'), "source run must be completed");
-  assert.ok(selfHeal.includes('run.get("conclusion") == "failure"'), "source run must have failed");
+  assert.ok(selfHeal.includes('run.get("conclusion") in {"failure", "timed_out", "startup_failure"}'), "source run must have failed");
   assert.ok(selfHeal.includes('run.get("event") in {"push", "workflow_dispatch"}'), "source event must be eligible");
   assert.ok(selfHeal.includes('run.get("head_branch") == "main"'), "source branch must be main");
   assert.ok(selfHeal.includes('run.get("head_sha") == expected_sha'), "source SHA must match the requested failed commit");

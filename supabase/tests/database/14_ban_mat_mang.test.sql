@@ -89,6 +89,12 @@ select is((select count(*)::int from public.ledger_transactions), 2, 'Gửi lặ
 select is((select count(*)::int from public.seat_inventory where status = 'cho_xep'), 1, 'Một vé chờ xếp ghế (vẫn giữ tiền)');
 select is((select paid_at from public.seat_inventory where seat_label = 'A02'),
   (select sold_offline_at from public.bookings where offline_key = '00000000-0000-0000-0000-00000000f001'), 'Giờ thu tiền = giờ bán thật');
+-- Không cho cùng một đơn offline chứa cùng ghế nhiều lần (kể cả khác kiểu chữ).
+select throws_ok($q$ select public.sync_offline_sale('00000000-0000-0000-0000-00000000f005', null, (select v from t.ids where k = 'T'),
+  array['A03', 'a03'], (select v from t.ids where k = 'HN'), (select v from t.ids where k = 'VT'),
+  150000, null, null, 'tien_mat', now()) $q$, '22023', null, 'Chặn ghế trùng trong cùng đơn bán offline');
+select is((select count(*)::int from public.bookings where offline_key = '00000000-0000-0000-0000-00000000f005'), 0,
+  'Đơn offline có ghế trùng không tạo booking và không ghi tiền');
 -- Vé giấy
 select is(public.sync_offline_sale('00000000-0000-0000-0000-00000000f002', 'vg-001', (select v from t.ids where k = 'T2'), array['A01'],
   (select v from t.ids where k = 'HN'), (select v from t.ids where k = 'BR'), 140000, null, 'Khách vé giấy', 'tien_mat', now() - interval '2 hours') -> 'conflicts',

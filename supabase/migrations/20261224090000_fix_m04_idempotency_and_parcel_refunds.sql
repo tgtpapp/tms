@@ -246,27 +246,28 @@ begin
      and not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid) then
     raise exception 'Không tìm thấy nơi gửi' using errcode = 'P0002';
   end if;$old$,
-    $new$  if nullif(p ->> 'from_stop_id', '') is null
-     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid) then
-    raise exception 'Bắt buộc chọn Gửi tại hợp lệ' using errcode = '22023';
+    $new$  if p ? 'from_stop_id' and (nullif(p ->> 'from_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid)) then
+    raise exception 'Không tìm thấy nơi gửi' using errcode = 'P0002';
   end if;
-  if nullif(p ->> 'to_stop_id', '') is null
-     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'to_stop_id')::uuid) then
-    raise exception 'Bắt buộc chọn Nhận tại hợp lệ' using errcode = '22023';
+  if p ? 'to_stop_id' and (nullif(p ->> 'to_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'to_stop_id')::uuid)) then
+    raise exception 'Không tìm thấy nơi nhận' using errcode = 'P0002';
   end if;
-  if (p ->> 'from_stop_id')::uuid = (p ->> 'to_stop_id')::uuid then
+  if coalesce(nullif(p ->> 'from_stop_id', '')::uuid, v_s.from_stop_id)
+     = coalesce(nullif(p ->> 'to_stop_id', '')::uuid, v_s.to_stop_id) then
     raise exception 'Nơi gửi và nơi nhận phải khác nhau' using errcode = '22023';
   end if;$new$);
-  if position('Bắt buộc chọn Nhận tại hợp lệ' in v) = 0 then
-    raise exception 'Could not enforce required shipment destination on update';
+  if position('Không tìm thấy nơi nhận' in v) = 0 then
+    raise exception 'Could not validate optional destination updates';
   end if;
   v := replace(v,
     $old$      from_stop_id = case when p ? 'from_stop_id' then nullif(p ->> 'from_stop_id', '')::uuid else from_stop_id end,
       sender_name = nullif(trim(p ->> 'sender_name'), ''),$old$,
-    $new$      from_stop_id = (p ->> 'from_stop_id')::uuid,
-      to_stop_id = (p ->> 'to_stop_id')::uuid,
+    $new$      from_stop_id = case when p ? 'from_stop_id' then (p ->> 'from_stop_id')::uuid else from_stop_id end,
+      to_stop_id = case when p ? 'to_stop_id' then (p ->> 'to_stop_id')::uuid else to_stop_id end,
       sender_name = nullif(trim(p ->> 'sender_name'), ''),$new$);
-  if position('to_stop_id = (p ->> ''to_stop_id'')::uuid' in v) = 0 then
+  if position('to_stop_id = case when p ?' in v) = 0 then
     raise exception 'Could not add destination update';
   end if;
   execute v;

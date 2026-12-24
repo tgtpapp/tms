@@ -62,7 +62,7 @@ async function runRepositoryScan(depth: ScanDepth) {
   const treePayload = await treeResponse.json() as { truncated?: boolean; tree?: Array<{ path: string; sha: string; size?: number; type: string }> };
   const ownershipPayload = await ownershipResponse.json() as { content?: string; encoding?: string };
   if (ownershipPayload.encoding !== "base64" || !ownershipPayload.content) throw new Error("Ownership manifest không có nội dung base64 hợp lệ.");
-  const manifestBytes = Uint8Array.from(atob(ownershipPayload.content.replace(/\\s/g, "")), char => char.charCodeAt(0));
+  const manifestBytes = Uint8Array.from(atob(ownershipPayload.content.replace(/\s/g, "")), char => char.charCodeAt(0));
   const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as { rules?: OwnershipRule[] };
   if (!Array.isArray(manifest.rules) || !manifest.rules.some(rule => rule.scope === "M07")) {
     throw new Error("Không xác minh được quy tắc loại trừ M07; dừng quét fail-closed.");
@@ -90,7 +90,7 @@ async function runRepositoryScan(depth: ScanDepth) {
         continue;
       }
       try {
-        const bytes = Uint8Array.from(atob(blob.content.replace(/\\s/g, "")), char => char.charCodeAt(0));
+        const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g, "")), char => char.charCodeAt(0));
         const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         findings.push(...scanTextFile(file.path, source, depth));
         scannedFiles++;

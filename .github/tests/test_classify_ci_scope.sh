@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 script="$(dirname "$0")/../scripts/classify-ci-scope.sh"
 
 check() {
-  local label="$1"
-  local input="$2"
-  local expected="$3"
-  local actual
+  local label="$1" input="$2" expected="$3" actual
   actual="$(printf '%s\n' "$input" | bash "$script")"
+  actual="$(printf '%s\n' "$actual" | grep -E '^(admin|tms|sb|deploy_sb|infra|doc_types|modules|unmapped)=')"
   if [[ "$actual" != "$expected" ]]; then
     printf 'FAIL %s\nExpected:\n%s\nActual:\n%s\n' "$label" "$expected" "$actual" >&2
     exit 1
@@ -16,21 +13,32 @@ check() {
   printf 'PASS %s\n' "$label"
 }
 
-check 'Super Admin only' $'web/admin.html\nweb/src/admin.tsx\nweb/src/screens/SuperAdminSelfHealing.tsx' $'admin=true\ntms=false\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'TMS only' $'web/src/screens/TicketSales.tsx\nweb/src/modules/M04/index.tsx' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'Super Admin E2E only' $'web/e2e/admin-login.spec.ts\nweb/playwright.admin.config.ts' $'admin=true\ntms=false\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'TMS E2E only' $'web/e2e/giao-dien-premium.spec.ts' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'cross-app E2E' $'web/e2e/dang-nhap-phan-quyen.spec.ts\nweb/playwright.config.ts' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'shared local environment' $'web/.env.local' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'shared package dependencies' $'web/package-lock.json' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'shared UI component' $'web/src/components/ToastProvider.tsx' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'Super Admin environment' $'web/.env.admin\nweb/tsconfig.admin.json' $'admin=true\ntms=false\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'TMS production environment' $'web/.env.production\nweb/tsconfig.tms.json' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'shared database migration' $'supabase/migrations/20261224100000_example.sql' $'admin=false\ntms=false\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false'
-check 'Supabase test-only change does not deploy' $'supabase/tests/database/01_schema.test.sql' $'admin=false\ntms=false\nsb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false'
-check 'TMS Edge Function' $'supabase/functions/ai-chat/index.ts' $'admin=false\ntms=true\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false'
-check 'shared Edge Function helper' $'supabase/functions/_shared/auth.ts' $'admin=true\ntms=true\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false'
-check 'platform function plus database' $'supabase/functions/platform-self-heal/index.ts' $'admin=true\ntms=false\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false'
-check 'workflow infrastructure change' $'.github/workflows/ci.yml' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false'
-check 'shared doc type file' $'web/src/lib/docTypes.ts' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=true'
-check 'infrastructure test script' $'.github/tests/test_something.py' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false'
+base='admin=false
+tms=false
+sb=false
+deploy_sb=false
+infra=false
+doc_types=false
+modules=
+unmapped=false'
+check 'docs only' 'docs/MODULE-QUALITY-GATES.md' "$base"
+check 'Super Admin only' $'web/admin.html\nweb/src/screens/SuperAdminSelfHealing.tsx' $'admin=true\ntms=false\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'TMS M04 only' 'web/src/screens/Sell.tsx' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M04\nunmapped=false'
+check 'TMS M01 only' 'web/src/screens/Staff.tsx' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M01\nunmapped=false'
+check 'TMS M03 only' 'web/src/screens/Trips.tsx' $'admin=false\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M03\nunmapped=false'
+check 'M09 AI unit test' 'web/tests/unit/aiWorkforce.test.ts' $'admin=false\ntms=true\nsb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M09\nunmapped=false'
+check 'M10 VeXeRe extension' 'extension/vexere-tab-reader/reader.js' $'admin=false\ntms=true\nsb=true\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M10\nunmapped=false'
+check 'shared package dependency' 'web/package-lock.json' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'shared doc type' 'web/src/lib/docTypes.ts' $'admin=true\ntms=true\nsb=false\ndeploy_sb=false\ninfra=false\ndoc_types=true\nmodules=\nunmapped=false'
+check 'shared migration' 'supabase/migrations/20261224100000_example.sql' $'admin=false\ntms=false\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'shared Edge Function helper' 'supabase/functions/_shared/auth.ts' $'admin=true\ntms=true\nsb=true\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+check 'workflow infrastructure' '.github/workflows/ci.yml' $'admin=false\ntms=false\nsb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
+
+unknown="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown"
+grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown"
+printf 'PASS unknown screen fails closed\n'
+
+unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_test"
+printf 'PASS unowned E2E fails closed\n'

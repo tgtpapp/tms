@@ -7,14 +7,14 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 DIFF_BASE="${TMS_DIFF_BASE_SHA:-HEAD}"
+force_full="${TMS_FULL_CI:-false}"
 changed="$({ git diff --name-only "$DIFF_BASE"; git ls-files --others --exclude-standard; } | sed '/^$/d' | sort -u)"
-if [[ -z "$changed" ]]; then
+if [[ -z "$changed" && "$force_full" != "true" ]]; then
   echo "Không có file thay đổi; bỏ qua kiểm tra."
   exit 0
 fi
 
 has() { grep -Eq "$1" <<< "$changed"; }
-force_full="${TMS_FULL_CI:-false}"
 if has '^\.github/workflows/|^\.github/scripts/validate-changed-scope\.sh$|^supabase/config\.toml$'; then force_full=true; fi
 has_web=false
 has_extension=false

@@ -79,15 +79,15 @@ jobs:
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
-          shared_core=false; shared_ci=false; e2e=false
-          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
-          printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
-          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|app-shell' && e2e=true || true
-          if [ "$unknown" = "true" ]; then e2e=true; fi
+          shared_core=false; shared_ci=false
+          printf '%s\\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
+          printf '%s\\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
-            shared_core=true; shared_ci=true; e2e=true
+            shared_core=true; shared_ci=true
           fi
+          e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
+          if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
           echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"

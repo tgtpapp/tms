@@ -10,6 +10,7 @@ const expected = {
   'shared-db': process.env.EXPECT_SHARED_DB === 'true',
   'shared-edge': process.env.EXPECT_SHARED_EDGE === 'true',
   e2e: process.env.EXPECT_E2E === 'true',
+  supabase_e2e: process.env.EXPECT_SUPABASE_E2E === 'true',
   'extension-tests': process.env.EXPECT_EXTENSION === 'true',
 };
 const results = {
@@ -23,6 +24,7 @@ const results = {
   'shared-db': process.env.RESULT_SHARED_DB,
   'shared-edge': process.env.RESULT_SHARED_EDGE,
   e2e: process.env.RESULT_E2E,
+  supabase_e2e: process.env.RESULT_SUPABASE_E2E,
   'extension-tests': process.env.RESULT_EXTENSION,
 };
 let failed = false;

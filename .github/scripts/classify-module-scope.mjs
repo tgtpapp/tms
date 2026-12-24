@@ -66,7 +66,9 @@ export function classifyPaths(paths, manifest) {
     file.startsWith('supabase/tests/concurrency/'));
   const migrationChanged = normalized.some((file) => file.startsWith('supabase/migrations/') || file === 'supabase/config.toml' || file === 'supabase/seed.sql');
   const edgeFiles = normalized.filter((file) => file.startsWith('supabase/functions/'));
-  const denoTests = normalized.filter((file) => file.startsWith('supabase/tests/unit/') && file.endsWith('.ts'));
+  const denoTests = unknown
+    ? [...new Set(manifest.rules.flatMap((rule) => rule.paths).filter((pattern) => pattern.startsWith('supabase/tests/unit/')))]
+    : normalized.filter((file) => file.startsWith('supabase/tests/unit/') && file.endsWith('.ts'));
   const concurrencyTests = normalized.filter((file) => file.startsWith('supabase/tests/concurrency/') && file.endsWith('.sh'));
   const selectedConcurrencyTests = migrationChanged ? ['supabase/tests/concurrency/vexere_atomic_day_concurrency.sh'] : concurrencyTests;
   const sharedEdgeChanged = edgeFiles.some((file) => file.startsWith('supabase/functions/_shared/'));

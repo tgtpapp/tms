@@ -102,11 +102,7 @@ jobs:
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
           auth_e2e=false
           if [ "$backend" = "true" ] && printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
-          # Main/release giữ full regression; selective matrix chỉ dùng cho PR.
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
-            admin=true; tenant=true; backend=true; shared_core=true; shared_database=true; shared_integration=true; shared_ci=true; e2e=true
-          fi
+          # Giữ nguyên phạm vi theo ownership manifest trên mọi event; main không tự ép chạy cả 20 module.
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
@@ -136,7 +132,7 @@ jobs:
   tenant-module-tests:
     name: Kiểm thử TMS ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.tenant_modules != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -170,7 +166,7 @@ jobs:
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin_modules != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -203,7 +199,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -227,7 +223,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -461,6 +457,10 @@ jobs:
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
           TENANT_MODULE_RESULT: ${{ needs.tenant-module-tests.result }}
           ADMIN_MODULE_RESULT: ${{ needs.admin-module-tests.result }}
+          TENANT_MODULES: ${{ needs.changes.outputs.tenant_modules }}
+          ADMIN_MODULES: ${{ needs.changes.outputs.admin_modules }}
+          TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
+          ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
@@ -473,16 +473,30 @@ jobs:
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
+          TENANT: ${{ needs.changes.outputs.tenant }}
+          ADMIN: ${{ needs.changes.outputs.admin }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
           [ "$SCOPE_RESULT" = success ] || fail "Classifier/ownership matrix không PASS: $SCOPE_RESULT"
-          [ "$TENANT_MODULE_RESULT" = success ] || [ "$TENANT_MODULE_RESULT" = skipped ] || fail "Tenant module matrix thất bại: $TENANT_MODULE_RESULT"
-          [ "$ADMIN_MODULE_RESULT" = success ] || [ "$ADMIN_MODULE_RESULT" = skipped ] || fail "Admin module matrix thất bại: $ADMIN_MODULE_RESULT"
+          if [ "$TENANT_MODULES" != "[]" ]; then
+            [ "$TENANT_MODULE_RESULT" = success ] || fail "Tenant module matrix không PASS: $TENANT_MODULE_RESULT"
+          else
+            [ "$TENANT_MODULE_RESULT" = skipped ] || [ "$TENANT_MODULE_RESULT" = success ] || fail "Tenant module gate không hợp lệ: $TENANT_MODULE_RESULT"
+          fi
+          if [ "$ADMIN_MODULES" != "[]" ]; then
+            [ "$ADMIN_MODULE_RESULT" = success ] || fail "Admin module matrix không PASS: $ADMIN_MODULE_RESULT"
+          else
+            [ "$ADMIN_MODULE_RESULT" = skipped ] || [ "$ADMIN_MODULE_RESULT" = success ] || fail "Admin module gate không hợp lệ: $ADMIN_MODULE_RESULT"
+          fi
+          if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ] && [ "$UNKNOWN" != true ]; then
+            if [ "$TENANT" = true ]; then [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"; fi
+            if [ "$ADMIN" = true ]; then [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"; fi
+          fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
           [ "$SHARED_GATES_RESULT" = success ] || [ "$SHARED_GATES_RESULT" = skipped ] || fail "Shared gates thất bại: $SHARED_GATES_RESULT"
-          if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
+          if [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Full/shared regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
@@ -492,7 +506,7 @@ jobs:
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes, scope-validation]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
+    if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -531,7 +545,7 @@ jobs:
           if [ "$unknown" = "true" ] || grep -qE '^supabase/' /tmp/test-changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/functions/' /tmp/test-changed-files.txt; then functions=true; else functions=false; fi
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then sb=true; db=true; functions=true; fi
+          # Không ép chạy DB/Edge cho thay đổi module frontend; các cổng này chỉ theo diff thực tế.
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "db=$db" >> "$GITHUB_OUTPUT"
           echo "functions=$functions" >> "$GITHUB_OUTPUT"

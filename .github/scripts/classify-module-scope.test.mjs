@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,5 +92,12 @@ const unknownWorkflow = classifyPaths(['.github/workflows/new-unreviewed.yml'], 
 has(unknownWorkflow, 'shared-ci');
 assert.equal(unknownWorkflow.unknown, false);
 
-console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + manifest/mixed-scope checks passed`);
+const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\\0').filter(Boolean);
+const trackedClassification = classifyPaths(trackedFiles, manifest);
+assert.equal(trackedClassification.unknown, false,
+  `all tracked repository files must have an owner; missing: ${trackedClassification.unmatched.join(', ')}`);
+assert.equal(trackedClassification.files.length, trackedFiles.length,
+  'every tracked file must be considered by the classifier');
+
+console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + ${trackedFiles.length} tracked-file coverage + manifest/mixed-scope checks passed`);
 

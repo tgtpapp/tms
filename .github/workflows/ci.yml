@@ -353,25 +353,101 @@ jobs:
           fi
 
   shared-ci-gate:
-    name: Cổng nghiệm thu Shared Core/Database/Edge/CI
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests]
-    if: always() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.unknown == 'true')
+    name: Gate Shared CI
+    needs: [changes, scope-validation, test]
+    if: always() && (needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.unknown == 'true')
     runs-on: ubuntu-latest
     steps:
-      - name: Xác minh gate dùng chung
+      - name: Xác minh Shared CI
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
-          TENANT_MODULE_RESULT: ${{ needs.tenant-module-tests.result }}
-          ADMIN_MODULE_RESULT: ${{ needs.admin-module-tests.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được Shared Core/CI."
+          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Shared."
           [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
-          [ "$TENANT_MODULE_RESULT" = success ] || [ "$TENANT_MODULE_RESULT" = skipped ] || fail "Tenant module regression thất bại: $TENANT_MODULE_RESULT"
-          [ "$ADMIN_MODULE_RESULT" = success ] || [ "$ADMIN_MODULE_RESULT" = skipped ] || fail "Admin module regression thất bại: $ADMIN_MODULE_RESULT"
           [ "$TEST_RESULT" = success ] || fail "Shared regression không PASS: $TEST_RESULT"
+
+  shared-core-gate:
+    name: Gate Shared Core
+    needs: [changes, scope-validation, test]
+    if: always() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.unknown == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xác minh Shared Core
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SCOPE_RESULT: ${{ needs.scope-validation.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Shared."
+          [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
+          [ "$TEST_RESULT" = success ] || fail "Shared regression không PASS: $TEST_RESULT"
+
+  shared-database-gate:
+    name: Gate Shared Database
+    needs: [changes, scope-validation, test]
+    if: always() && (needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.unknown == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xác minh Shared Database
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SCOPE_RESULT: ${{ needs.scope-validation.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          DB_RUN: ${{ needs.test.outputs.db }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Shared."
+          [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
+          [ "$TEST_RESULT" = success ] || fail "Shared regression không PASS: $TEST_RESULT"
+          if [ "$BACKEND" = true ]; then [ "$DB_RUN" = true ] || fail "Database gate không chạy migration/pgTAP checks."; fi
+
+  shared-integration-gate:
+    name: Gate Shared Integration/Edge
+    needs: [changes, scope-validation, test]
+    if: always() && (needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.unknown == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xác minh Shared Integration/Edge
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SCOPE_RESULT: ${{ needs.scope-validation.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          FUNCTIONS_RUN: ${{ needs.test.outputs.functions }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Shared."
+          [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
+          [ "$TEST_RESULT" = success ] || fail "Shared regression không PASS: $TEST_RESULT"
+          if [ "$BACKEND" = true ]; then [ "$FUNCTIONS_RUN" = true ] || fail "Integration gate không chạy Edge Function checks."; fi
+
+  shared-gates-gate:
+    name: Tổng hợp Shared Core/Database/Integration/CI
+    needs: [changes, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate]
+    if: always() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.unknown == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xác minh từng Shared gate
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CORE_RESULT: ${{ needs.shared-core-gate.result }}
+          DATABASE_RESULT: ${{ needs.shared-database-gate.result }}
+          INTEGRATION_RESULT: ${{ needs.shared-integration-gate.result }}
+          SHARED_CI_RESULT: ${{ needs.shared-ci-gate.result }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được Shared scopes."
+          [ "$CORE_RESULT" = success ] || [ "$CORE_RESULT" = skipped ] || fail "Shared Core gate thất bại: $CORE_RESULT"
+          [ "$DATABASE_RESULT" = success ] || [ "$DATABASE_RESULT" = skipped ] || fail "Shared Database gate thất bại: $DATABASE_RESULT"
+          [ "$INTEGRATION_RESULT" = success ] || [ "$INTEGRATION_RESULT" = skipped ] || fail "Shared Integration gate thất bại: $INTEGRATION_RESULT"
+          [ "$SHARED_CI_RESULT" = success ] || [ "$SHARED_CI_RESULT" = skipped ] || fail "Shared CI gate thất bại: $SHARED_CI_RESULT"
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp

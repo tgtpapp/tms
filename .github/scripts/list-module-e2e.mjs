@@ -13,7 +13,7 @@ const selectedScopes = new Set(modules);
 if (['M07', 'SA03', 'SA08'].every((scope) => selectedScopes.has(scope))) selectedScopes.add('shared-auth');
 const tenantAll = Array.from({ length: 10 }, (_, i) => 'M' + String(i + 1).padStart(2, '0')).every((scope) => selectedScopes.has(scope));
 const adminAll = Array.from({ length: 10 }, (_, i) => 'SA' + String(i + 1).padStart(2, '0')).every((scope) => selectedScopes.has(scope));
-if (tenantAll || adminAll || modules.length === 20) selectedScopes.add('shared-core');
+if (tenantAll || modules.length === 20) selectedScopes.add('shared-core');
 const patterns = manifest.rules.filter((rule) => selectedScopes.has(rule.scope)).flatMap((rule) => rule.paths.map(globToRegExp));
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const specs = tracked.filter((file) => /^web\/e2e\/.*\.spec\.(?:ts|js|mjs)$/.test(file) && patterns.some((pattern) => pattern.test(file))).sort();

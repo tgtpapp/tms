@@ -206,6 +206,7 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch" -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch on the isolated repair branch");
   assert.ok(selfHeal.includes('repair_branch="opencode/task-515-self-heal-${RUN_ID}"'), "repair candidate must use a dedicated OpenCode task branch");
   assert.ok(selfHeal.includes('gh pr create --repo "$GITHUB_REPOSITORY" --draft'), "repair candidate must be published as a Draft PR");
+  assert.ok(selfHeal.includes("printf '%s\\n'"), "Draft PR body must use real newline separators");
   assert.ok(selfHeal.includes("pull-requests: write"), "self-heal workflow needs only the PR permission to open its Draft PR");
   assert.ok(!selfHeal.includes('push origin HEAD:refs/heads/main'), "self-heal must never push generated code directly to main");
   assert.ok(readFileSync(".github/workflows/ci-auto-repair.yml", "utf8").includes('RUN_ID: ${{ github.event.workflow_run.id }}'), "intake must pass the source CI run ID to the baseline download step");

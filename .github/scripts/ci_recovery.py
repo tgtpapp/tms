@@ -47,20 +47,30 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
     else:
         failed = [j for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure", "action_required"}]
         evidence = []
+        infra_job_ids = []
         for job in failed:
-            evidence.append(str(job.get("name", "")))
+            job_evidence = [str(job.get("name", ""))]
             for step in job.get("steps") or []:
                 if step.get("conclusion") in {"failure", "timed_out"}:
-                    evidence.append(str(step.get("name", "")))
-        evidence_text = "\n".join(evidence) + "\n" + log_text[-200000:]
+                    job_evidence.append(str(step.get("name", "")))
+            evidence.extend(job_evidence)
+            if job.get("conclusion") in {"timed_out", "startup_failure"} or INFRA.search("\\n".join(job_evidence)):
+                if job.get("id") is not None:
+                    infra_job_ids.append(job.get("id"))
+        evidence_text = "\\n".join(evidence) + "\\n" + log_text[-200000:]
+        # A log-only infrastructure signature is attributable only when exactly one job failed.
+        if len(failed) == 1 and INFRA.search(log_text) and failed[0].get("id") is not None:
+            infra_job_ids = [failed[0]["id"]]
         if APPROVAL.search(evidence_text) or any(j.get("conclusion") == "action_required" for j in failed):
             category, action, reason = "approval", "blocked", "Job đang chờ phê duyệt hoặc environment protection."
         elif CONFIG.search(evidence_text):
             category, action, reason = "permissions_or_config", "blocked", "Phát hiện dấu hiệu quyền, xác thực hoặc secret/config; không retry và không gọi agent."
-        elif conclusion in {"timed_out", "startup_failure"} or any(j.get("conclusion") in {"timed_out", "startup_failure"} for j in failed) or INFRA.search(evidence_text):
-            category, action, reason = "infrastructure", "retry_failed_jobs", "Lỗi runner/hạ tầng có thể tạm thời; chỉ retry job thất bại."
+        elif not failed and conclusion in {"timed_out", "startup_failure"}:
+            category, action, reason = "infrastructure", "retry_failed_jobs", "Workflow timeout/startup failure không có job cụ thể; sẽ bị chặn ở bước kiểm tra job ID."
+        elif failed and len(infra_job_ids) == len(failed):
+            category, action, reason = "infrastructure", "retry_failed_jobs", "Tất cả job thất bại đều được xác định là lỗi runner/hạ tầng; chỉ retry nhóm job thất bại."
         else:
-            category, action, reason = "code_failure", "open_repair_draft_pr", "Không có dấu hiệu transient infra hoặc cấu hình; chuyển phân tích nguyên nhân gốc và sửa trên Draft PR."
+            category, action, reason = "code_failure", "open_repair_draft_pr", "Có lỗi code/test hoặc lỗi hỗn hợp không thể quy chính xác từng job cho hạ tầng; chuyển phân tích nguyên nhân gốc, không retry hàng loạt."
     failed_job_ids = [j.get("id") for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure"} and j.get("id") is not None]
     if action == "retry_failed_jobs" and not failed_job_ids:
         action = "blocked"

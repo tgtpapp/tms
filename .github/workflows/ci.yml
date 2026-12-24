@@ -161,7 +161,7 @@ jobs:
           npm run typecheck:tms
           bash ../.github/scripts/run-module-unit-tests.sh "$MODULES"
       - uses: supabase/setup-cli@v1
-        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -185,7 +185,7 @@ jobs:
           MODULES: ${{ needs.changes.outputs.modules }}
         run: bash .github/scripts/run-supabase-unit-tests.sh "$MODULES"
       - name: Chọn cổng database riêng cho CI
-        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true'
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
@@ -199,10 +199,10 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
-        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
+        if: failure() && (needs.changes.outputs.db == 'true')
         run: |
           if [ -f /tmp/sb-start.log ]; then
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
@@ -250,7 +250,7 @@ jobs:
           fi
           exit "$code"
       - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
-        if: github.event.pull_request.number != 489 && needs.changes.outputs.db == 'true' && (needs.changes.outputs.modules == '' || contains(needs.changes.outputs.modules, 'M10'))
+        if: github.event.pull_request.number != 489 && needs.changes.outputs.db == 'true' && contains(needs.changes.outputs.modules, 'M10')
         env:
           DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
@@ -258,13 +258,13 @@ jobs:
         if: needs.changes.outputs.db == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
-        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -294,7 +294,7 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
-        if: needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''
+        if: needs.changes.outputs.tms == 'true' && needs.changes.outputs.db == 'true' && needs.changes.outputs.modules == ''
         # Bước này chỉ chạy cho E2E TMS: Supabase local luôn được khởi động cho Playwright,
         # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
@@ -322,20 +322,20 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
-        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.modules == '' || contains(needs.changes.outputs.modules, 'M10'))
+        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10'))
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
-        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.modules == '' || contains(needs.changes.outputs.modules, 'M10'))
+        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10'))
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build TMS trỏ vào Supabase local
         if: needs.changes.outputs.tms == 'true'
         working-directory: web
         env:
-          NEEDS_LOCAL_DB: ${{ needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '') }}
+          NEEDS_LOCAL_DB: ${{ needs.changes.outputs.db == 'true' }}
         run: |
           if [ "$NEEDS_LOCAL_DB" = "true" ]; then
             supabase status -o env > ../status.env
@@ -374,7 +374,7 @@ jobs:
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
       - name: Chạy E2E TMS đúng module hoặc shared smoke
-        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.modules == '' || contains(needs.changes.outputs.modules, 'M10'))
+        if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10'))
         working-directory: web
         env:
           TMS_CI_ISOLATED: ${{ needs.changes.outputs.admin != 'true' }}
@@ -402,7 +402,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Log Edge Function khi lỗi
-        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
+        if: failure() && (needs.changes.outputs.db == 'true')
         run: cat functions.log || true
       - name: Lưu báo cáo khi lỗi
         if: failure() && needs.changes.outputs.tms == 'true'

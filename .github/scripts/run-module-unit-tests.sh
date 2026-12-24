@@ -6,8 +6,8 @@ run_node_tests() {
   local module="$1"; shift
   local -a files=("$@")
   if (("${#files[@]}" == 0)); then
-    echo "::warning::NO TESTS DEFINED for $module (web unit)"
-    return 0
+    echo "::error::NO TESTS DEFINED for $module (web unit); module acceptance is blocked."
+    return 3
   fi
   echo "=== Unit tests $module ==="
   node --test "${files[@]}"
@@ -25,7 +25,7 @@ for module in "${selected[@]}"; do
     M01) run_node_tests "$module" ;;
     M02) run_node_tests "$module" ;;
     M03) run_node_tests "$module" tests/unit/tripAssignment.test.ts ;;
-    M04) run_node_tests "$module" tests/unit/receipt.test.ts ;;
+    M04) run_node_tests "$module" ;;
     M05) run_node_tests "$module" ;;
     M06) run_node_tests "$module" ;;
     M07) run_node_tests "$module" tests/unit/adminMenu.test.ts ;;

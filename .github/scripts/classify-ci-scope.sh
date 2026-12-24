@@ -82,6 +82,9 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     supabase/functions/*)
       sb=true; edge=true; deploy_sb=true; matched=false
       ;;
+    supabase/tests/database/42_super_admin.test.sql|supabase/tests/database/96_super_admin_tenant_platform.test.sql|supabase/tests/database/105_platform_ai_model_registry.test.sql|supabase/tests/database/108_super_admin_on_off_subscription_key_isolation.test.sql|supabase/tests/database/109_platform_login_lockout.test.sql)
+      admin=true; sb=true; db=true
+      ;;
     supabase/tests/unit/vehicle_doc_plan.test.ts)
       sb=true; mark_module M02
       ;;

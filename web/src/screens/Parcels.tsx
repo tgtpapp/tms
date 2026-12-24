@@ -321,7 +321,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
         weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
         payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
       // Nơi gửi / nhận chưa có thì thêm mới (chữ in hoa)
-      const [fromId, toId] = [f.from.trim() ? await stopIdOf(f.from) : null, await stopIdOf(f.to)];
+      const [fromId, toId] = await Promise.all([stopIdOf(f.from), stopIdOf(f.to)]);
       const r = await rpc<{ code: string; repeated: boolean }>('create_shipment', {
         p: {
           trip_id: selectedTripId, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
@@ -368,7 +368,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
             <div className="gh-wrap">
               <div className="grid2">
                 <label>Gửi tại
-                  <input list="gh-diem" className="upper" value={f.from} onChange={(e) => setF({ ...f, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" />
+                  <input list="gh-diem" className="upper" value={f.from} onChange={(e) => setF({ ...f, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required />
                 </label>
                 <label>Nhận tại
                   <input list="gh-diem" className="upper" value={f.to} onChange={(e) => setF({ ...f, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required />
@@ -541,7 +541,7 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
   const toast = useToast();
   const [act, setAct] = useState<'' | 'xe' | 'doi' | 'giao' | 'huy' | 'sua'>('');
   const [v, setV] = useState({ trip: s.trip_id ?? '', receiver: s.receiver_name ?? '', method: 'tien_mat', reason: '' });
-  const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
+  const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
     description: s.description ?? '', packages: String(s.packages), unit: '', weight: s.weight_kg ? String(s.weight_kg) : '', fee: String(s.fee),
     payer: (s.fee_payer || '') as '' | 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
@@ -628,15 +628,17 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'sua' && (
         <form className="inline-form gh-edit" onSubmit={(e) => {
           e.preventDefault();
-          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Phiếu chưa có người trả cước hợp lệ. Vui lòng chọn Người gửi hoặc Người nhận.'); return; }
+          if (!ed.from.trim() || !ed.to.trim()) { toast('error', 'Bắt buộc chọn hoặc nhập Gửi tại và Nhận tại.'); return; }
+          if (norm(ed.from) === norm(ed.to)) { toast('error', 'Nơi gửi và nơi nhận phải khác nhau.'); return; }
+          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Bắt buộc chọn Người gửi hoặc Người nhận trả cước trước khi lưu.'); return; }
           void run(async () => rpc('update_shipment', { p_id: s.id, p_method: edDiff ? ed.method : null, p: {
-            ...(stopIdOf && ed.from.trim() ? { from_stop_id: await stopIdOf(ed.from) } : {}),
+            ...(stopIdOf ? { from_stop_id: await stopIdOf(ed.from), to_stop_id: await stopIdOf(ed.to) } : {}),
             sender_name: ed.sender_name, sender_phone: ed.sender_phone, receiver_name: ed.receiver_name, receiver_phone: ed.receiver_phone,
             description: ed.description, packages: Number(ed.packages) || 1, weight_kg: ed.weight || null,
             fee: Number(ed.fee) || 0, fee_payer: ed.payer, cod_amount: Number(ed.cod) || 0, note: ed.note } }),
             `Đã sửa phiếu ${s.code}${edDiff > 0 ? ` · thu thêm ${money(edDiff)}` : edDiff < 0 ? ` · hoàn ${money(-edDiff)}` : ''}`);
         }}>
-          {stopIdOf && <label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" /></label>}
+          {stopIdOf && <><label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required /></label><label>Nhận tại<input list="gh-diem" className="upper" value={ed.to} onChange={(e) => setEd({ ...ed, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required /></label></>}
           <label>SĐT người gửi<input inputMode="tel" value={ed.sender_phone} onChange={(e) => setEd({ ...ed, sender_phone: e.target.value })} /></label>
           <label>Tên người gửi<input value={ed.sender_name} onChange={(e) => setEd({ ...ed, sender_name: e.target.value })} /></label>
           <label>SĐT người nhận<input inputMode="tel" value={ed.receiver_phone} onChange={(e) => setEd({ ...ed, receiver_phone: e.target.value })} /></label>

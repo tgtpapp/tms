@@ -699,7 +699,7 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:
@@ -1145,7 +1145,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

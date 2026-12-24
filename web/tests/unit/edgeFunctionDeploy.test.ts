@@ -67,17 +67,17 @@ const OUT_OF_BAND_VERSIONS = [
 
 test('worker SA05 không báo thành công giả và phải xác nhận kết quả từ backend', () => {
   const worker = fs.readFileSync(path.join(repoRoot, 'scripts/local-opencode-agent.mjs'), 'utf8');
-  assert.match(worker, /status", "--untracked-files=all"/,
+  assert.ok(worker.includes('git(["status", "--short", "--untracked-files=all"]'),
     'phải xét cả tệp mới do agent tạo');
-  assert.match(worker, /opencode\\.json\|TMS-APPROVED-TASK\\.md/,
+  assert.ok(worker.includes('opencode\\\\.json|TMS-APPROVED-TASK\\\\.md'),
     'phải loại trừ tệp cấu hình/nhiệm vụ do worker tự tạo khỏi bằng chứng diff');
-  assert.match(worker, /if \(!changed\\.trim\\(\\)\)/,
+  assert.ok(worker.includes('if (!changed.trim())'),
     'không được đánh dấu thành công nếu không có thay đổi mã nguồn');
-  assert.match(worker, /acknowledgement\\.saved !== true/,
+  assert.ok(worker.includes('acknowledgement.saved !== true'),
     'chỉ chấp nhận kết quả khi backend xác nhận đã lưu');
-  assert.match(worker, /const deadline = Date\\.now\\(\\) \\+ MAX_TASK_MS/,
+  assert.ok(worker.includes('const deadline = Date.now() + MAX_TASK_MS'),
     'giới hạn 15 phút phải áp dụng cho toàn bộ vòng xoay model');
-  assert.match(worker, /shell: false/,
+  assert.ok(worker.includes('shell: false'),
     'không khởi chạy OpenCode qua shell');
 });
 

@@ -48,7 +48,8 @@ assert.deepEqual(sharedApp.apps, ['super-admin', 'tms-tenant']);
 const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
 has(db, 'shared-database');
 assert.equal(db.unknown, false);
-assert.equal(db.modules.length, 20, 'shared database changes select every dependent module');
+assert.deepEqual(db.modules, [], 'Shared Database regression must not select unrelated module suites');
+assert.deepEqual(db.apps, ['shared-database']);
 
 const tenantShell = classifyPaths(['web/index.html'], manifest);
 assert.deepEqual(tenantShell.modules, expectedModules.filter((scope) => scope.startsWith('M')));
@@ -59,7 +60,8 @@ assert.equal(adminShell.apps.includes('tms-tenant'), false);
 
 const ci = classifyPaths(['.github/workflows/ci.yml'], manifest);
 has(ci, 'shared-ci');
-assert.equal(ci.modules.length, 20, 'shared CI changes validate every module');
+assert.deepEqual(ci.modules, [], 'Shared CI validation must not select business modules');
+assert.deepEqual(ci.apps, ['shared-ci']);
 
 const vexere = classifyPaths(['extension/vexere-tab-reader/src/reader.js'], manifest);
 has(vexere, 'M10'); lacks(vexere, 'M03');

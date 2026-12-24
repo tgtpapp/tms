@@ -1,0 +1,30 @@
+name: CI Workflow Syntax & Ownership Contract
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate workflow syntax and module ownership matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every GitHub Actions workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |f| YAML.parse_file(f); puts "YAML PASS: #{f}" }'
+      - name: Validate GitHub Actions expressions and job dependencies
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check module classifier syntax
+        run: node --check .github/scripts/classify-module-scope.mjs
+      - name: Run ownership coverage and isolation matrix
+        run: node --test .github/scripts/classify-module-scope.test.mjs
+      - name: Check Edge deploy inventory and app-build gates
+        run: node --test web/tests/unit/edgeFunctionDeploy.test.ts

@@ -58,6 +58,9 @@ jobs:
       concurrency_tests: ${{ steps.chg.outputs.concurrency_tests }}
       run_edge_checks: ${{ steps.chg.outputs.run_edge_checks }}
       run_e2e: ${{ steps.chg.outputs.run_e2e }}
+      run_playwright_e2e: ${{ steps.chg.outputs.run_playwright_e2e }}
+      supabase_e2e_tests: ${{ steps.chg.outputs.supabase_e2e_tests }}
+      supabase_e2e_test_count: ${{ steps.chg.outputs.supabase_e2e_test_count }}
       e2e_specs: ${{ steps.chg.outputs.e2e_specs }}
       run_extension_tests: ${{ steps.chg.outputs.run_extension_tests }}
     steps:
@@ -94,11 +97,11 @@ jobs:
           fi
           CI_FULL_RUN="$full" node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt > /tmp/classification.json
           cat /tmp/classification.json
-          for key in run_full module_test_count app_count edge_count deno_test_count shared_core_full_typecheck shared_ci_test_count run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
+          for key in run_full module_test_count app_count edge_count deno_test_count shared_core_full_typecheck shared_ci_test_count supabase_e2e_test_count run_playwright_e2e run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
             value="$(jq -r --arg key "$key" '.[$key]' /tmp/classification.json)"
             echo "$key=$value" >> "$GITHUB_OUTPUT"
           done
-          for key in module_matrix app_matrix edge_matrix shared_core_tests shared_core_sources shared_ci_tests db_tests deno_tests concurrency_tests e2e_specs; do
+          for key in module_matrix app_matrix edge_matrix shared_core_tests shared_core_sources shared_ci_tests db_tests deno_tests concurrency_tests e2e_specs supabase_e2e_tests; do
             value="$(jq -c --arg key "$key" '.[$key]' /tmp/classification.json)"
             echo "$key=$value" >> "$GITHUB_OUTPUT"
           done
@@ -339,23 +342,64 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build:ext -- --check && npm run test:extension:vexere && npm run build:zip -- --check
 
   e2e:
-    name: E2E integration (only when E2E files/config change)
+    name: E2E integration (only affected E2E suites)
     needs: [changes]
     if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      - uses: denoland/setup-deno@v2
+        if: needs.changes.outputs.supabase_e2e_test_count != '0'
+        with:
+          deno-version: v2.x
       - run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
-      - name: Install CI-only bootstrap trigger
+      - name: Apply least-privilege service-role fixture
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+      - name: Start local Edge Functions required by integration E2E
+        run: |
+          printf '%s' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
+            [ "$code" = "200" ] && echo "Edge Function ready" && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
+      - name: Run selected Supabase E2E scripts
+        if: needs.changes.outputs.supabase_e2e_test_count != '0'
+        env:
+          SUPABASE_E2E_TESTS: ${{ needs.changes.outputs.supabase_e2e_tests }}
+        run: |
+          supabase status -o env > status.env
+          set -a; . ./status.env; set +a
+          if [ "$SUPABASE_E2E_TESTS" = '["ALL"]' ]; then
+            deno run -A supabase/tests/e2e/admin_users.e2e.ts
+          else
+            mapfile -t tests < <(jq -r '.[]' <<< "$SUPABASE_E2E_TESTS")
+            for file in "${files[@]}"; do deno run -A "$file"; done
+          fi
+      - name: Reset local DB for isolated Playwright run
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
+        run: |
+          supabase db reset
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/auth/v1/health || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          echo "Auth service did not become ready after reset"; exit 1
+      - name: Install CI-only bootstrap trigger for Playwright
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
         run: |
           psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
           create or replace function public.ci_allow_first_platform_bootstrap_user()
@@ -373,26 +417,20 @@ jobs:
           create trigger ci_allow_first_platform_bootstrap_user after insert on auth.users
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
-      - working-directory: web
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Playwright browser only for browser E2E
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
+        working-directory: web
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
-      - name: Apply least-privilege service-role fixture for browser E2E
-        run: |
-          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
-          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
-          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
-      - name: Start local Edge Functions required by browser E2E
-        run: |
-          printf '%s' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
-          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
-          for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
-            [ "$code" = "200" ] && echo "Edge Function ready" && exit 0
-            sleep 2
-          done
-          cat functions.log; exit 1
-      - name: Build both apps against local Supabase for shared E2E runtime
+      - name: Build both apps against local Supabase for shared browser runtime
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -409,6 +447,7 @@ jobs:
           cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
       - name: Run only affected Playwright specs
+        if: needs.changes.outputs.run_playwright_e2e == 'true'
         working-directory: web
         env:
           E2E_SPECS: ${{ needs.changes.outputs.e2e_specs }}

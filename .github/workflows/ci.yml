@@ -35,34 +35,39 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
+      web: ${{ steps.chg.outputs.web }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định phần có thay đổi trong lần push này
+      - name: Xác định phạm vi thay đổi (PR / main)
         id: chg
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             base="${{ inputs.base_sha }}"
-          elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "sb=true" >> "$GITHUB_OUTPUT"
-            echo "admin=true" >> "$GITHUB_OUTPUT"
-            echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
-            exit 0
-          else
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base="${{ github.event.before }}"
-          fi
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            files=$(git diff --name-only "$base" HEAD)
           else
-            files=ALL
+            base=""
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
-          # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))|^\.github/workflows/ci\.yml$'; then admin=true; else admin=false; fi
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then files=$(git diff --name-only "$base" HEAD); else files=ALL; fi
+          if [ "$files" = ALL ]; then sb=true; admin=true; web=true
+          else
+            if echo "$files" | grep -qE '^(supabase/|\.github/scripts/.*supabase.*$)'; then sb=true; else sb=false; fi
+            admin_only='^web/(admin\.html|src/admin\.tsx|src/lib/(platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
+            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
+            admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
+            shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only|^web/src/components/AdminMenu\.tsx$|^web/src/lib/adminMenu\.ts$" || true)"
+            tenant_files="$(echo "$files" | grep -E '^web/' | grep -vE "$admin_only" || true)"
+            if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
+            if [ -n "$tenant_files" ] || [ -n "$shared_files" ]; then web=true; else web=false; fi
+          fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "Phạm vi diff ${base:-ALL}: Supabase=$sb · Super Admin=$admin · TMS tenant=$web"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
@@ -73,25 +78,22 @@ jobs:
         with:
           fetch-depth: 0
       - name: Xác định phần có thay đổi
-        # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.
         id: chg
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          base=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            base="${{ inputs.base_sha }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
-          fi
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            files=$(git diff --name-only "$base" HEAD)
+            base="${{ github.event.before }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            base="${{ inputs.base_sha }}"
           else
-            files=ALL
+            base=""
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then files=$(git diff --name-only "$base" HEAD); else files=ALL; fi
+          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; } || echo "$files" | grep -qE '^supabase/|^\.github/scripts/.*supabase.*$'; then sb=true; else sb=false; fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "So với: ${base:-không có} · cần database CI: $sb"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -473,9 +475,9 @@ jobs:
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
-    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR, TMS tenant)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -510,7 +512,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web
-        run: npm ci --no-audit --no-fund && npm run build
+        run: npm ci --no-audit --no-fund && npm run build:app
       - name: Triển khai Preview riêng cho PR
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"

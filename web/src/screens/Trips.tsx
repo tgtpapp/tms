@@ -103,6 +103,11 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   // loadRunRef: đánh số lần nạp — phản hồi của lần cũ hơn (đổi ngày, bấm nhanh) bị bỏ, không ghi đè dữ liệu mới.
   // pendingRef: các cập nhật cục bộ vừa ghi (optimistic) đang chờ đối chiếu với DB (xem applyTrip / applyCrew).
   const loadRunRef = useRef(0);
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const pendingRef = useRef(new Map<string, { at: number; trip?: Partial<Trip>; crew?: Crew[] }>());
   const refreshStRef = useRef<{ inFlight: boolean; rerun: boolean; timer?: ReturnType<typeof setTimeout> }>({ inFlight: false, rerun: false });
   const loadChuyenRef = useRef<(typeof loadChuyen) | null>(null);
@@ -118,8 +123,9 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     const tr = await supabase.from('trips').select('id, route_id, direction, schedule_id, service_date, depart_at, arrive_at, status, vehicle_id, cancel_reason, assign_note, note, vehicle_type_id, departed_at, edit_unlocked_at')
       .eq('service_date', day).order('depart_at');
     const tripsMs = performance.now() - tripsStarted;
+    if (!mountedRef.current || run !== loadRunRef.current) return;
     if (tr.error) {
-      if (run === loadRunRef.current) toast('error', tr.error.message);
+      toast('error', tr.error.message);
       return;
     }
     // Gồm cả chuyến đã hủy: màn hình ẩn / hiện theo nút "Hiện chuyến đã hủy"
@@ -133,8 +139,9 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       ])
       : [{ data: [], error: null }, { data: [], error: null }];
     const relatedMs = performance.now() - relatedStarted;
+    if (!mountedRef.current || run !== loadRunRef.current) return;
     if (c.error || legs.error) {
-      if (run === loadRunRef.current) toast('error', (c.error ?? legs.error)!.message);
+      toast('error', (c.error ?? legs.error)!.message);
       return;
     }
     const legRows = (legs.data ?? []) as { trip_id: string; order_id: string }[];
@@ -144,8 +151,9 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       ? await supabase.from('transport_orders').select('id, order_no, valid_from, valid_to, issued_at').in('id', orderIds)
       : { data: [], error: null };
     const ordersMs = performance.now() - ordersStarted;
+    if (!mountedRef.current || run !== loadRunRef.current) return;
     if (orderResult.error) {
-      if (run === loadRunRef.current) toast('error', orderResult.error.message);
+      toast('error', orderResult.error.message);
       return;
     }
     const orderById = new Map<string, Omit<Order, 'trip_id'> & { id: string }>(
@@ -155,7 +163,7 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       const order = orderById.get(x.order_id);
       return order ? [{ ...order, trip_id: x.trip_id }] : [];
     });
-    if (run !== loadRunRef.current) return;   // đã có lần nạp mới hơn cho ngày khác: bỏ kết quả này, không rò dữ liệu giữa các ngày
+    if (!mountedRef.current || run !== loadRunRef.current) return;   // bỏ phản hồi cũ hoặc phản hồi về sau khi màn hình đã unmount
     // Cập nhật cục bộ xảy ra SAU khi lần nạp này bắt đầu (server chụp dữ liệu trước khi ghi) → ghép đè lại để UI không nhảy ngược.
     // Mục cũ hơn lần nạp này thì đã có trong dữ liệu server: gỡ khỏi danh sách chờ.
     const applyStarted = performance.now();
@@ -185,7 +193,8 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
       st.inFlight = false;
       // Mốc thời gian phục vụ rà độ trễ: xem khâu "làm mới danh sách chuyến" ngốn bao nhiêu
       console.info(`[dieu-hanh] làm mới chuyến ngày ${chuyenDayRef.current}: ${Math.round(performance.now() - t0)}ms`);
-      if (st.rerun) { st.rerun = false; runChuyen(); }
+      if (mountedRef.current && st.rerun) { st.rerun = false; runChuyen(); }
+      else if (!mountedRef.current) st.rerun = false;
     });
   }, []);
   const scheduleChuyen = useCallback((delayMs = 250) => {

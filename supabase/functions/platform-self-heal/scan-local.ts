@@ -1,6 +1,8 @@
 import {
   compareScanFindings,
   isExcludedM07Path,
+  isSupportedSourceFile,
+  parseChangedFileList,
   scanTextFile,
   selectScanFiles,
   summarizeFindings,
@@ -12,8 +14,6 @@ import {
 
 const ROOT = Deno.cwd();
 const SKIP_DIRECTORIES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".turbo", ".wrangler", ".vercel", ".cache", ".pytest_cache", ".venv", ".temp", "vendor"]);
-const SOURCE_FILE = /\\.(?:[cm]?[jt]sx?|json|ya?ml|toml|sql|sh|py|go|rs)$/i;
-
 function argument(name: string): string | undefined {
   const prefix = `--${name}=`;
   const item = Deno.args.find(value => value.startsWith(prefix));
@@ -29,7 +29,7 @@ async function collectSourceFiles(directory: string, relative = ""): Promise<Sca
     if (entry.isDirectory) {
       if (SKIP_DIRECTORIES.has(entry.name)) continue;
       files.push(...await collectSourceFiles(fullPath, relativePath));
-    } else if (entry.isFile && SOURCE_FILE.test(relativePath)) {
+    } else if (entry.isFile && isSupportedSourceFile(relativePath)) {
       const stat = await Deno.stat(fullPath);
       files.push({ path: relativePath, sha: "", size: stat.size });
     }
@@ -88,12 +88,11 @@ async function main() {
     const baseline = JSON.parse(await Deno.readTextFile(baselinePath)) as {
       complete?: boolean; findings?: ScanFinding[];
     };
-    const changedPaths = new Set((await Deno.readTextFile(changedFilesPath))
-      .split(/\\r?\\n/).map(path => path.trim()).filter(Boolean));
+    const changedPaths = new Set(parseChangedFileList(await Deno.readTextFile(changedFilesPath)));
     if (!changedPaths.size) throw new Error("Không có tệp thay đổi để xác minh.");
     const excludedM07Changes = [...changedPaths].filter(path => isExcludedM07Path(path, ownership.rules!));
     const uncovered = [...changedPaths].filter(path =>
-      SOURCE_FILE.test(path) && !isExcludedM07Path(path, ownership.rules!)
+      isSupportedSourceFile(path) && !isExcludedM07Path(path, ownership.rules!)
       && !selection.files.some(file => file.path === path)
     );
     const previousFindings = (baseline.findings ?? []).filter(item => changedPaths.has(item.path));

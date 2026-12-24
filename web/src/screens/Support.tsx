@@ -27,18 +27,32 @@ export function SupportScreen({ me, canHandle, lastKey, prefill, onPrefillUsed }
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Ticket | null>(null);
   const [only, setOnly] = useState<'mo' | 'all'>('mo');
+  const live = useRef(false);
+  const loading = useRef(false);
 
   const load = useCallback(async () => {
-    const r = await supabase.from('support_tickets').select(COLS).order('updated_at', { ascending: false }).limit(200);
-    if (r.error) setErr(r.error.message);
-    else { setErr(''); setList((r.data ?? []) as Ticket[]); }
+    if (!live.current || loading.current) return;
+    loading.current = true;
+    try {
+      const r = await supabase.from('support_tickets').select(COLS).order('updated_at', { ascending: false }).limit(200);
+      if (!live.current) return;
+      if (r.error) setErr(r.error.message);
+      else { setErr(''); setList((r.data ?? []) as Ticket[]); }
+    } finally {
+      loading.current = false;
+    }
   }, []);
   useEffect(() => {
+    live.current = true;
     void load();
     const iv = window.setInterval(() => { if (!document.hidden) void load(); }, 30_000);
     const vis = () => { if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); };
+    return () => {
+      live.current = false;
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', vis);
+    };
   }, [load]);
   useEffect(() => { if (prefill) { setText(prefill); onPrefillUsed?.(); } }, [prefill, onPrefillUsed]);
 
@@ -114,20 +128,34 @@ function Thread({ t: t0, me, canHandle, onClose }: { t: Ticket; me: string | nul
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  const live = useRef(false);
+  const loading = useRef(false);
   const load = useCallback(async () => {
-    const [m, s] = await Promise.all([
-      supabase.from('support_messages').select('id, sender, user_id, body, created_at').eq('ticket_id', t.id).order('created_at'),
-      supabase.from('support_tickets').select(COLS).eq('id', t0.id).maybeSingle(),
-    ]);
-    if (m.error) setErr(m.error.message); else setMsgs((m.data ?? []) as Msg[]);
-    if (s.data) setT(s.data as Ticket);
-  }, [t0.id]);
+    if (!live.current || loading.current) return;
+    loading.current = true;
+    try {
+      const [m, s] = await Promise.all([
+        supabase.from('support_messages').select('id, sender, user_id, body, created_at').eq('ticket_id', t.id).order('created_at'),
+        supabase.from('support_tickets').select(COLS).eq('id', t0.id).maybeSingle(),
+      ]);
+      if (!live.current) return;
+      if (m.error) setErr(m.error.message); else setMsgs((m.data ?? []) as Msg[]);
+      if (s.data) setT(s.data as Ticket);
+    } finally {
+      loading.current = false;
+    }
+  }, [t.id, t0.id]);
   useEffect(() => {
+    live.current = true;
     void load();
     const iv = window.setInterval(() => { if (!document.hidden) void load(); }, 10_000);
     const vis = () => { if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); };
+    return () => {
+      live.current = false;
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', vis);
+    };
   }, [load]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
 

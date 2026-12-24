@@ -189,14 +189,18 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
     if (!doLoad) return;
     st.inFlight = true;
     const t0 = performance.now();
-    void doLoad().finally(() => {
+    void doLoad().catch((error) => {
+      // Supabase trả { error } cho lỗi nghiệp vụ, nhưng lỗi mạng/transport có thể reject Promise.
+      // Bắt tại điểm điều phối để không tạo unhandled rejection từ timer/Realtime/visibilitychange.
+      if (mountedRef.current) toast('error', errMsg(error));
+    }).finally(() => {
       st.inFlight = false;
       // Mốc thời gian phục vụ rà độ trễ: xem khâu "làm mới danh sách chuyến" ngốn bao nhiêu
       console.info(`[dieu-hanh] làm mới chuyến ngày ${chuyenDayRef.current}: ${Math.round(performance.now() - t0)}ms`);
       if (mountedRef.current && st.rerun) { st.rerun = false; runChuyen(); }
       else if (!mountedRef.current) st.rerun = false;
     });
-  }, []);
+  }, [toast]);
   const scheduleChuyen = useCallback((delayMs = 250) => {
     const st = refreshStRef.current;
     if (st.timer) clearTimeout(st.timer);

@@ -35,7 +35,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     web/src/screens/Staff.tsx|web/src/screens/Driver.tsx|web/src/screens/Timesheet.tsx|web/src/screens/Labor.tsx|web/tests/unit/*staff*|web/tests/unit/*labor*|web/tests/unit/*timesheet*)
       tms=true; mark_module M01
       ;;
-    web/src/screens/VehicleKm.tsx|web/src/screens/VehicleList.tsx|web/src/screens/Vehicles.tsx|web/tests/unit/*vehicle*|web/tests/unit/*camera*)
+    web/src/screens/VehicleKm.tsx|web/src/screens/VehicleList.tsx|web/src/screens/Vehicles.tsx|web/tests/unit/*vehicle*)
       tms=true; mark_module M02
       ;;
     web/src/screens/Trips.tsx|web/src/screens/Routes.tsx|web/src/screens/LiveMap.tsx|web/src/screens/Transfers.tsx|web/tests/unit/tripAssignment.test.ts)

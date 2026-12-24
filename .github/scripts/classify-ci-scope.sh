@@ -20,7 +20,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     # Documentation and repository metadata do not trigger application tests.
     *.md|docs/*|.gitignore|LICENSE|NOTICE)
       ;;
-    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/playwright.admin.config.ts|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx|web/src/lib/superAdmin.ts|supabase/functions/platform-*|supabase/functions/admin-users/*|supabase/tests/e2e/admin_users.e2e.ts)
+    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/playwright.admin.config.ts|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx|web/src/lib/superAdmin.ts)
       admin=true
       ;;
     web/src/lib/docTypes.ts)
@@ -68,13 +68,13 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
       sb=true; mark_module M10
       ;;
-    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/functions/*)
+    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/tests/e2e/*|supabase/functions/*)
       sb=true
       case "$path" in
         supabase/migrations/*|supabase/functions/*|supabase/config.toml) deploy_sb=true ;;
       esac
       case "$path" in
-        supabase/functions/platform-*|supabase/functions/admin-users/*) admin=true ;;
+        supabase/functions/platform-*|supabase/functions/admin-users/*|supabase/tests/e2e/admin_users.e2e.ts) admin=true ;;
         supabase/functions/_shared/*) admin=true; tms=true ;;
         supabase/functions/*) tms=true ;;
       esac

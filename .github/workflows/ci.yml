@@ -862,8 +862,8 @@ jobs:
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test, changes, module-tests, tenant-build, ci-gate]
-    if: always() && github.event_name == 'pull_request' && needs.ci-gate.result == 'success' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
+    needs: [test, changes, tenant-module-tests, tenant-build, tenant-ci-gate, shared-ci-gate]
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.tenant-ci-gate.result == 'success' && (needs.shared-ci-gate.result == 'success' || needs.shared-ci-gate.result == 'skipped') && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.tenant-module-tests.result == 'success' || needs.tenant-module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -905,8 +905,8 @@ jobs:
 
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
-    needs: [test, changes, module-tests, admin-build, ci-gate]
-    if: always() && github.event_name == 'pull_request' && needs.ci-gate.result == 'success' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
+    needs: [test, changes, admin-module-tests, admin-build, admin-e2e, admin-ci-gate, shared-ci-gate]
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.admin-ci-gate.result == 'success' && (needs.shared-ci-gate.result == 'success' || needs.shared-ci-gate.result == 'skipped') && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.admin-e2e.result == 'success' || needs.admin-e2e.result == 'skipped') && (needs.admin-module-tests.result == 'success' || needs.admin-module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-admin-pr-${{ github.event.pull_request.number }}

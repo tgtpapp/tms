@@ -170,7 +170,8 @@ jobs:
         env:
           MODULES: ${{ needs.changes.outputs.modules }}
           ADMIN: ${{ needs.changes.outputs.admin }}
-        run: bash .github/scripts/check-edge-functions.sh "$MODULES" "$ADMIN"
+          TMS: ${{ needs.changes.outputs.tms }}
+        run: bash .github/scripts/check-edge-functions.sh "$MODULES" "$ADMIN" "$TMS"
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
         if: needs.changes.outputs.doc_types == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
@@ -197,8 +198,7 @@ jobs:
         if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
-        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
-        run: |
+        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))        run: |
           if [ -f /tmp/sb-start.log ]; then
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
           fi
@@ -397,8 +397,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Log Edge Function khi lỗi
-        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
-        run: cat functions.log || true
+        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))        run: cat functions.log || true
       - name: Lưu báo cáo khi lỗi
         if: failure() && needs.changes.outputs.tms == 'true'
         uses: actions/upload-artifact@v4
@@ -597,8 +596,7 @@ jobs:
       # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
       CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
     steps:
-      - name: Kiểm tra khóa Cloudflare cho Preview cổng Super Admin
-        run: |
+      - name: Kiểm tra khóa Cloudflare cho Preview cổng Super Admin        run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin (tmsadmin)."
             exit 1
@@ -797,8 +795,7 @@ jobs:
           node-version: 22
       - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
         if: steps.cf.outputs.ok == 'true'
-        run: |
-          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+        run: |          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
           acc="$CLOUDFLARE_ACCOUNT_ID"
           api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
           python3 - <<'PY'

@@ -18,13 +18,13 @@ This bridge is a platform-only queue for an explicitly enrolled Windows workstat
 
 The initial backend protocol supports one task at a time and bounded prompts/results. A Windows worker must pin its workspace to D:\\TMS, use only an allowlisted OpenCode invocation, enforce a timeout, poll cancellation, and never commit, push, merge, deploy, access tenant data, or run arbitrary commands supplied by the queue.
 
-This branch currently contains the database protocol and Edge Function gateway only. It does not yet contain the Windows worker, Super Admin UI, lease recovery, audit UI, or end-to-end tests. Do not enable the hosted bridge until those are implemented and reviewed.
+This branch now contains the database protocol, Edge Function gateway, and an initial Node.js Windows worker. The worker refuses a dirty D:\\TMS checkout, creates an isolated local Git worktree, denies shell/subagents/web/MCP and edits to secrets, workflow files, Git metadata, and its own policy/task files, rotates only through the listed free OpenCode models, polls Emergency Stop, enforces a 15-minute timeout, and does not commit or push. It still needs Windows execution tests and security review. The Super Admin UI, stale-claim lease recovery tests, audit UI, and end-to-end tests are not complete. Do not enable the hosted bridge until all gates are passed.
 
 ## Deployment gate
 
 1. Verify platform_agent is not in Supabase exposed schemas and inspect all schema/table/function grants.
 2. Test device token creation, invalid token, revoked device, concurrent polling, and job ownership.
-3. Add stale-claim lease recovery before production use.
+3. Verify the 45-second job lease, heartbeat renewal, and stale-claim recovery under worker crash/restart.
 4. Test Emergency Stop during an active OpenCode process and verify prompt termination.
 5. Add Super Admin UI with explicit confirmation, device revocation, status, and audit logging.
 6. Pin the Windows workspace, deny OpenCode shell/subagent/web access unless separately approved, and enforce bounded runtime.

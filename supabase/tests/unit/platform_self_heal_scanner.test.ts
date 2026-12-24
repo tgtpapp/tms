@@ -4,6 +4,7 @@ import {
   isExcludedM07Path,
   isSupportedSourceFile,
   parseChangedFileList,
+  scanFileLimit,
   scanTextFile,
   selectScanFiles,
   summarizeFindings,
@@ -112,4 +113,9 @@ Deno.test("changed-file parser splits LF and CRLF lists, trims and deduplicates"
     parseChangedFileList("web/src/a.ts\r\nsupabase/functions/a.ts\nweb/src/a.ts\n"),
     ["supabase/functions/a.ts", "web/src/a.ts"],
   );
+});
+
+Deno.test("deep scan capacity covers current repository source tree while quick scan stays bounded", () => {
+  assertEquals(scanFileLimit("quick"), 80);
+  assertEquals(scanFileLimit("deep"), 1000);
 });

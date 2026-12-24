@@ -61,6 +61,10 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "infrastructure", "retry_failed_jobs", "Lỗi runner/hạ tầng có thể tạm thời; chỉ retry job thất bại."
         else:
             category, action, reason = "code_failure", "open_repair_draft_pr", "Không có dấu hiệu transient infra hoặc cấu hình; chuyển phân tích nguyên nhân gốc và sửa trên Draft PR."
+    failed_job_ids = [j.get("id") for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure"} and j.get("id") is not None]
+    if action == "retry_failed_jobs" and not failed_job_ids:
+        action = "blocked"
+        reason = "Lỗi khởi động/timeout nhưng GitHub không trả về job thất bại cụ thể; không chạy lại toàn workflow để tránh chạy lại job PASS."
     retryable = action == "retry_failed_jobs" and run_attempt < 3
     if action == "retry_failed_jobs" and not retryable:
         action = "blocked"
@@ -71,7 +75,7 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
         "reason": reason,
         "retryable": retryable,
         "run_attempt": run_attempt,
-        "failed_job_ids": [j.get("id") for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure"}],
+        "failed_job_ids": failed_job_ids,
     }
 
 

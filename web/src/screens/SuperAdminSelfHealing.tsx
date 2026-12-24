@@ -70,6 +70,22 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
   }
+  async function runSourceScan(depth:'quick'|'deep') {
+    setBusy(true);setMessage('');
+    try {
+      const id=await rpc<string>('platform_self_heal_run_now');
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      const scan=data?.scan;
+      const summary=scan?.summary;
+      setMessage(scan
+        ? `Quét ${depth==='quick'?'nhanh':'sâu'}: ${summary?.total ?? 0} phát hiện (nghiêm trọng: ${summary?.critical ?? 0}, cao: ${summary?.high ?? 0}, trung bình: ${summary?.medium ?? 0}); ${scan.complete?'phạm vi quét hoàn tất':'kết quả chưa đầy đủ'}.`
+        : 'Lượt quét đã kết thúc nhưng chưa có báo cáo chi tiết.');
+      await load();
+    } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
+  }
   async function stop() {
     setBusy(true);setMessage('');
     try {
@@ -113,7 +129,9 @@ export function SuperAdminSelfHealing() {
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
         <button className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Chạy bảo trì ngay</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
         <button className="btn danger" disabled={busy} onClick={()=>void stop()}>Dừng khẩn cấp</button>
       </div>
     </div>

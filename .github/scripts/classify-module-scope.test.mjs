@@ -27,6 +27,10 @@ assert.deepEqual(saTenant.apps, ['super-admin']);
 const saHeal = classifyPaths(['web/src/screens/SuperAdminSelfHealing.tsx'], manifest);
 has(saHeal, 'SA05'); lacks(saHeal, 'M09');
 
+const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
+assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
+assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
+
 const sharedApp = classifyPaths(['web/src/App.tsx'], manifest);
 has(sharedApp, 'shared-core');
 assert.deepEqual(sharedApp.apps, ['super-admin', 'tms-tenant']);

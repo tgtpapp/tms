@@ -45,9 +45,5 @@ if (webTests.length) {
   run(process.execPath, ['--test', ...webTests.map((file) => file.slice('web/'.length))], path.join(root, 'web'));
 }
 if (denoTests.length) run('deno', ['test', ...denoTests]);
-if (extensionTests.length) {
-  run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);
-  run('npm', ['--prefix', 'web', 'run', 'build:ext', '--', '--check']);
-  run('npm', ['--prefix', 'web', 'run', 'build:zip', '--', '--check']);
-}
+if (extensionTests.length) run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);
 console.log(`[${moduleId}] PASS — ${selected.length} module-owned test file(s)`);

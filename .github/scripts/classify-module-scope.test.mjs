@@ -41,9 +41,13 @@ const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manif
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
 assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
 
-const sharedApp = classifyPaths(['web/src/App.tsx'], manifest);
-has(sharedApp, 'shared-core');
-assert.deepEqual(sharedApp.apps, ['super-admin', 'tms-tenant']);
+const tenantApp = classifyPaths(['web/src/App.tsx'], manifest);
+has(tenantApp, 'shared-core');
+assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
+
+const adminRuntime = classifyPaths(['web/src/screens/SuperAdminControlCenter.tsx'], manifest);
+has(adminRuntime, 'shared-core');
+assert.deepEqual(adminRuntime.apps, ['super-admin'], 'Super Admin runtime changes must not trigger tenant build');
 
 const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
 has(db, 'shared-database');

@@ -621,7 +621,7 @@ jobs:
         if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'

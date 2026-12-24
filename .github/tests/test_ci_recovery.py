@@ -21,6 +21,15 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["action"], "blocked")
         self.assertFalse(result["retryable"])
 
+    def test_runner_failure_in_logs_is_retryable(self):
+        jobs = [{"id": 21, "name": "Build", "conclusion": "failure", "steps": []}]
+        result = classify("failure", 1, jobs, "Lost communication with the runner")
+        self.assertEqual(result["action"], "retry_failed_jobs")
+
+    def test_startup_failure_is_infrastructure(self):
+        result = classify("startup_failure", 1, [])
+        self.assertEqual(result["action"], "retry_failed_jobs")
+
     def test_secret_failure_is_blocked_not_retried(self):
         jobs = [{"id": 19, "name": "Deploy", "conclusion": "failure",
                  "steps": [{"name": "Missing secret CLOUDFLARE_API_TOKEN", "conclusion": "failure"}]}]

@@ -52,6 +52,7 @@ const packageChange = get(['web/package-lock.json']);
 exact(packageChange.changed_apps, ['super-admin', 'tms-tenant'], 'shared package changes affect both app artifacts');
 assert.equal(packageChange.shared_core_full_typecheck, true);
 assert.equal(packageChange.run_shared_ci, false);
+exact(packageChange.shared_ci_tests, [], 'package/build config change must not run CI deployment inventory tests');
 
 const sharedCore = get(['web/src/App.tsx']);
 exact(sharedCore.modules, [], 'Shared Core must not be mislabeled as a business module');
@@ -95,6 +96,7 @@ exact(ci.modules, [], 'CI workflow change must not select business modules');
 exact(ci.apps, [], 'CI workflow change must not trigger application builds');
 assert.equal(ci.run_shared_ci, true);
 exact(ci.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts'], 'CI workflow changes run the deployment inventory contract test');
+assert.equal(ci.shared_ci_test_count, 1);
 
 const deployInventory = get(['web/tests/unit/edgeFunctionDeploy.test.ts']);
 exact(deployInventory.modules, [], 'Edge deploy inventory test is Shared CI, not M10');
@@ -103,6 +105,7 @@ exact(deployInventory.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.
 const playwrightConfig = get(['web/playwright.config.ts']);
 assert.equal(playwrightConfig.run_e2e, true);
 assert.equal(playwrightConfig.run_shared_ci, false);
+exact(playwrightConfig.apps, [], 'Playwright config alone must not trigger app matrix builds');
 
 const docs = get(['docs/MODULE-OWNERSHIP-MAP.md']);
 exact(docs.modules, [], 'documentation-only change must not trigger module tests');

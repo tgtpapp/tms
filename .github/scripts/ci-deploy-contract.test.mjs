@@ -52,7 +52,7 @@ test("tenant deploys fail closed when the Cloudflare token is missing", () => {
 
 test("both TMS tenant deploy paths verify the production commit and hostname", () => {
   const web = jobBlock("web", "web-fast");
-  const fast = jobBlock("web-fast", "admin-preview");
+  const fast = jobBlock("web-fast", null);
   for (const block of [web, fast]) {
     assert.match(block, /deployment_trigger/);
     assert.match(block, /metadata\.get\("commit_hash"\)/);

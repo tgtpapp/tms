@@ -48,6 +48,7 @@ jobs:
           elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
             echo "sb=true" >> "$GITHUB_OUTPUT"
             echo "admin=true" >> "$GITHUB_OUTPUT"
+            echo "tenant=true" >> "$GITHUB_OUTPUT"
             echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
             exit 0
           else
@@ -60,7 +61,9 @@ jobs:
           fi
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
           # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))|^\.github/workflows/ci\.yml$'; then admin=true; else admin=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))'; then admin=true; else admin=false; fi
+          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/|^extension/'; then tenant=true; else tenant=false; fi
+          echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"

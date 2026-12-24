@@ -9,6 +9,7 @@ const TOKEN = process.env.TMS_LOCAL_AGENT_TOKEN || "";
 const POLL_MS = 8000;
 const HEARTBEAT_MS = 5000;
 const MAX_TASK_MS = 15 * 60 * 1000;
+let activeWorktree = null;
 const MODELS = [
   "opencode/deepseek-v4.1-flash-free",
   "opencode/mimo-v2.6-flash-free",
@@ -209,6 +210,7 @@ async function executeJob(job) {
   const root = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "TMS-Agent", "worktrees");
   mkdirSync(root, { recursive: true });
   const worktree = path.join(root, shortId);
+  activeWorktree = worktree;
   git(["worktree", "add", "-b", branch, worktree, head]);
   writeLockedConfig(worktree);
 
@@ -245,7 +247,7 @@ async function executeJob(job) {
     "\nChanged files:\n" + changed +
     "\nTrạng thái: bản nháp cục bộ; chưa chạy kiểm thử dự án, chưa commit/push/merge/deploy." +
     "\nOpenCode output:\n" + redact(finalOutput);
-  try { git(["worktree", "remove", "--force", worktree]); }
+  try { git(["worktree", "remove", "--force", worktree]); activeWorktree = null; }
   catch (error) { throw new Error("Không dọn được worktree an toàn: " + error.message); }
   return { status: "success", summary, error_code: "" };
 }
@@ -264,6 +266,11 @@ async function main() {
       let outcome;
       try { outcome = await executeJob(job); }
       catch (error) {
+        if (activeWorktree) {
+          try { git(["worktree", "remove", "--force", activeWorktree]); }
+          catch (cleanupError) { console.error("WORKTREE CLEANUP FAILED: " + redact(cleanupError.message)); }
+          activeWorktree = null;
+        }
         outcome = { status:"failure", summary:redact(error?.stack || error?.message || error), error_code:"worker_failed" };
       }
       try {

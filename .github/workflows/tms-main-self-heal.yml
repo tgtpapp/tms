@@ -80,6 +80,14 @@ jobs:
               raise SystemExit("Rejected self-heal source CI run: " + ", ".join(rejected))
           PY
 
+          # Re-read the immutable baseline artifact from the exact source run.
+          # Do not trust a manually supplied base_sha that could narrow revalidation scope.
+          mkdir -p "$RUNNER_TEMP/source-baseline"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ci-source-baseline --dir "$RUNNER_TEMP/source-baseline"
+          artifact_base="$(cat "$RUNNER_TEMP/source-baseline/ci-base-sha.txt")"
+          [[ "$artifact_base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Baseline artifact SHA không hợp lệ."; exit 1; }
+          [[ "$artifact_base" == "$BASE_SHA" ]] || { echo "::error::BASE_SHA không khớp artifact của CI nguồn; từ chối tự sửa."; exit 1; }
+
           # Bind the supplied retry fingerprint to the actual failed CI log.
           # Otherwise a manual dispatch could choose a fresh ID and reset the retry budget.
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/source-ci-failed.log"

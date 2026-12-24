@@ -597,8 +597,8 @@ jobs:
 
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
-    needs: [test, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    needs: [admin-check, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.admin-check.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-admin-pr-${{ github.event.pull_request.number }}

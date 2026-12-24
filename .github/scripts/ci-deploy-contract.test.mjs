@@ -156,7 +156,7 @@ test("both OpenCode repair agents explicitly exclude M07", () => {
   for (const workflow of [selfHeal, autoRepair]) {
     assert.match(workflow, /M07/);
     assert.match(workflow, /BLOCKED_M07/);
-    assert.match(workflow, /\*M07\*\|\*m07\*/);
+    assert.ok(workflow.includes("web/src/screens/Users.tsx"), "manifest-owned M07 paths must be explicitly guarded");
     assert.match(workflow, /M07 is explicitly out of scope while OpenCode is active/);
   }
 });

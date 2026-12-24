@@ -46,6 +46,8 @@ jobs:
       edge_count: ${{ steps.chg.outputs.edge_count }}
       run_shared_core: ${{ steps.chg.outputs.run_shared_core }}
       shared_core_tests: ${{ steps.chg.outputs.shared_core_tests }}
+      shared_core_sources: ${{ steps.chg.outputs.shared_core_sources }}
+      shared_core_full_typecheck: ${{ steps.chg.outputs.shared_core_full_typecheck }}
       run_shared_ci: ${{ steps.chg.outputs.run_shared_ci }}
       run_shared_database: ${{ steps.chg.outputs.run_shared_database }}
       db_tests: ${{ steps.chg.outputs.db_tests }}
@@ -90,10 +92,10 @@ jobs:
           fi
           CI_FULL_RUN="$full" node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt > /tmp/classification.json
           cat /tmp/classification.json
-          for key in run_full module_test_count app_count edge_count deno_test_count run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
+          for key in run_full module_test_count app_count edge_count deno_test_count shared_core_full_typecheck run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
             echo "$key=$(jq -r ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
           done
-          for key in module_matrix app_matrix edge_matrix shared_core_tests db_tests deno_tests concurrency_tests e2e_specs; do
+          for key in module_matrix app_matrix edge_matrix shared_core_tests shared_core_sources db_tests deno_tests concurrency_tests e2e_specs; do
             echo "$key=$(jq -c ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
           done
           apps="$(jq -c '.changed_apps' /tmp/classification.json)"
@@ -131,7 +133,7 @@ jobs:
           fi
 
   module-unit:
-    name: Module-scoped unit tests
+    name: Module-scoped checks
     needs: [changes]
     if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.module_test_count != '0'
     runs-on: ubuntu-latest
@@ -147,8 +149,17 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - working-directory: web
         run: npm ci --no-audit --no-fund
-      - working-directory: web
+      - name: Run only the selected module unit tests
+        if: matrix.has_tests
         run: node --test ${{ join(matrix.tests, ' ') }}
+      - name: Typecheck changed module files and their import graph
+        if: matrix.has_sources
+        working-directory: web
+        env:
+          SOURCE_FILES: ${{ toJSON(matrix.sources) }}
+        run: |
+          mapfile -t files < <(jq -r '.[]' <<< "$SOURCE_FILES" | sed 's#^web/##')
+          npx tsc --noEmit --target ES2022 --lib ES2022,DOM,DOM.Iterable --module ESNext --moduleResolution Bundler --jsx react-jsx --strict --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch --isolatedModules --skipLibCheck --resolveJsonModule --allowImportingTsExtensions --types vite/client "${files[@]}"
 
   app-build:
     name: Isolated app build
@@ -200,9 +211,19 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - working-directory: web
         run: npm ci --no-audit --no-fund
-      - working-directory: web
+      - name: Full typecheck only when shared build config/dependencies change
+        if: needs.changes.outputs.shared_core_full_typecheck == 'true'
+        working-directory: web
         run: npm run typecheck
-      - working-directory: web
+      - name: Typecheck only changed Shared Core source and import graph
+        if: needs.changes.outputs.shared_core_full_typecheck != 'true' && needs.changes.outputs.shared_core_sources != '[]'
+        working-directory: web
+        env:
+          SOURCE_FILES: ${{ needs.changes.outputs.shared_core_sources }}
+        run: |
+          mapfile -t files < <(jq -r '.[]' <<< "$SOURCE_FILES" | sed 's#^web/##')
+          npx tsc --noEmit --target ES2022 --lib ES2022,DOM,DOM.Iterable --module ESNext --moduleResolution Bundler --jsx react-jsx --strict --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch --isolatedModules --skipLibCheck --resolveJsonModule --allowImportingTsExtensions --types vite/client "${files[@]}"
+      - name: Run Shared Core unit tests
         run: node --test ${{ join(fromJSON(needs.changes.outputs.shared_core_tests), ' ') }}
 
   shared-ci:
@@ -309,7 +330,7 @@ jobs:
         with:
           node-version: 22
       - working-directory: web
-        run: npm ci --no-audit --no-fund && npm run test:extension:vexere
+        run: npm ci --no-audit --no-fund && npm run build:ext -- --check && npm run test:extension:vexere && npm run build:zip -- --check
 
   e2e:
     name: E2E integration (only when E2E files/config change)

@@ -77,7 +77,7 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
     const marker = `- name: ${name}`;
     const at = selfHeal.indexOf(marker);
     assert.notEqual(at, -1, `missing step ${name}`);
-    const line = selfHeal.slice(at, selfHeal.indexOf("\n", at));
-    assert.match(line, /if: steps\.main_guard\.outputs\.current == 'true'/);
+    const stepHeader = selfHeal.slice(at, at + 240);
+    assert.match(stepHeader, /if: steps\.main_guard\.outputs\.current == 'true'/);
   }
 });

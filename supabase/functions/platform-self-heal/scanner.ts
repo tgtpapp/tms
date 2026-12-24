@@ -13,6 +13,15 @@ export type OwnershipRule = { scope: string; paths: string[] };
 export type ScanTreeFile = { path: string; sha: string; size?: number };
 
 const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?|json|ya?ml|toml|sql|sh|py|go|rs)$/i;
+
+export function isSupportedSourceFile(path: string): boolean {
+  return SOURCE_EXTENSIONS.test(path);
+}
+
+export function parseChangedFileList(content: string): string[] {
+  return [...new Set(content.split(/\r?\n/).map(path => path.trim()).filter(Boolean))].sort();
+}
+
 const SECRET_RULES: Array<{ id: string; severity: ScanSeverity; pattern: RegExp; message: string }> = [
   { id: "private-key-material", severity: "critical", pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/, message: "Phát hiện khối private key trong mã nguồn." },
   { id: "github-token", severity: "critical", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,})\b/, message: "Phát hiện token GitHub có hình dạng credential." },

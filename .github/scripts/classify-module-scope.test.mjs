@@ -21,6 +21,7 @@ for (const scope of ALL_MODULES) {
 const m01 = get(['web/src/screens/Staff.tsx']);
 exact(m01.modules, ['M01'], 'M01-only change must not select other modules');
 exact(m01.apps, ['tms-tenant'], 'M01 belongs only to tenant app');
+exact(m01.changed_apps, ['tms-tenant'], 'M01 deploy ownership stays tenant-only');
 assert.equal(m01.unknown, false);
 assert.equal(m01.run_shared_database, false);
 assert.equal(m01.run_e2e, false);
@@ -38,10 +39,14 @@ exact(m08.modules, ['M08'], 'M08 banner change must not pull AI Center M09');
 const sa05 = get(['web/src/screens/SuperAdminSelfHealing.tsx']);
 exact(sa05.modules, ['SA05'], 'SA05 self-healing must not pull tenant M09');
 exact(sa05.apps, ['super-admin'], 'SA05 belongs only to Super Admin');
+exact(sa05.changed_apps, ['super-admin'], 'SA05 deploy ownership stays Super Admin-only');
 assert.equal(sa05.run_shared_database, false);
 
 const tenantAdminOverlap = get(['web/src/screens/SuperAdminTenants.tsx']);
 exact(tenantAdminOverlap.modules, ['SA01', 'SA02'], 'shared tenant/subscription screen selects only SA01 and SA02');
+
+const packageChange = get(['web/package-lock.json']);
+exact(packageChange.changed_apps, ['super-admin', 'tms-tenant'], 'shared package changes affect both app artifacts');
 
 const sharedCore = get(['web/src/App.tsx']);
 exact(sharedCore.modules, [], 'Shared Core must not be mislabeled as a business module');
@@ -52,6 +57,7 @@ const db = get(['supabase/migrations/20261224090000_example.sql']);
 exact(db.modules, [], 'database migration is not assigned to a UI module');
 assert.equal(db.run_shared_database, true);
 exact(db.apps, [], 'Shared Database must not trigger either app build');
+exact(db.changed_apps, [], 'database-only change must not deploy either frontend');
 exact(db.db_tests, ['ALL'], 'migration change must run the full database suite');
 
 const dbTest = get(['supabase/tests/database/19_gui_hang.test.sql']);
@@ -65,6 +71,7 @@ const edge = get(['supabase/functions/ai-chat/index.ts']);
 exact(edge.modules, ['M09'], 'AI Edge Function belongs to M09 only');
 exact(edge.edge_matrix.include.map((item) => item.name), ['ai-chat'], 'only changed Edge Function is typechecked');
 exact(edge.apps, [], 'Edge Function-only change must not build a frontend');
+exact(edge.changed_apps, [], 'Edge Function-only change must not deploy a frontend');
 exact(edge.module_matrix.include, [], 'Edge Function-only change must not run frontend unit tests');
 
 const m10 = get(['web/src/lib/tabCommand.ts']);
@@ -85,11 +92,13 @@ const docs = get(['docs/MODULE-OWNERSHIP-MAP.md']);
 exact(docs.modules, [], 'documentation-only change must not trigger module tests');
 exact(docs.apps, [], 'documentation-only change must not trigger app builds');
 assert.equal(docs.unknown, false);
+exact(docs.changed_apps, [], 'docs-only change must not trigger deployment');
 
 const unknown = get(['web/src/components/NewUnmappedFeature.tsx']);
 assert.equal(unknown.unknown, true);
 exact(unknown.modules, ALL_MODULES, 'unknown path must fail safe to all modules');
-exact(unknown.apps, ['super-admin', 'tms-tenant'], 'unknown path must fail safe to both apps');
+exact(unknown.apps, ['super-admin', 'tms-tenant'], 'unknown path must fail safe to both apps for tests');
+exact(unknown.changed_apps, [], 'unknown path must not infer production app deployment ownership');
 assert.equal(unknown.run_shared_core, true);
 assert.equal(unknown.run_shared_database, true);
 assert.equal(unknown.run_shared_ci, true);

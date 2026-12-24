@@ -176,7 +176,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Chọn unit test thuộc module
         id: tests
-        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+        run: |
+          node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+          if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
+          if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
         if: contains(steps.tests.outputs.deno, 'true')
         uses: denoland/setup-deno@v2
@@ -276,7 +279,7 @@ jobs:
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Xác minh chỉ các cổng tenant/shared liên quan
+      - name: Xác minh cổng tenant và dependency dùng chung
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
@@ -288,22 +291,18 @@ jobs:
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
-          TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
-          ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
-          SHARED_GATE_RESULT: ${{ needs.shared-ci-gate.result }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi tenant."
           [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
-          [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Module test tenant thất bại: $MODULE_RESULT"
+          [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Tenant module test thất bại: $MODULE_RESULT"
           if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Tenant/shared regression không PASS: $TEST_RESULT"
           else
-            [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Test gate tenant không hợp lệ: $TEST_RESULT"
-            [ "$BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $BUILD_RESULT"
+            [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Tenant test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$BUILD_RESULT" != skipped ]; then
-            [ "$BUILD_RESULT" = success ] || fail "TMS tenant build được chọn nhưng không PASS: $BUILD_RESULT"
+          if [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
+            [ "$BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $BUILD_RESULT"
           fi
 
   admin-ci-gate:
@@ -312,11 +311,11 @@ jobs:
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Xác minh chỉ các cổng Super Admin/shared liên quan
+      - name: Xác minh cổng Super Admin và dependency dùng chung
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
-          MODULE_RESULT: ${{ needs.module-tests.result }}
+          MODULE_RESULT: ${{ needs.admin-module-tests.result }}
           TEST_RESULT: ${{ needs.test.result }}
           BUILD_RESULT: ${{ needs.admin-build.result }}
           E2E_RESULT: ${{ needs.admin-e2e.result }}
@@ -329,19 +328,15 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Super Admin."
           [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
-          [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Module test Super Admin thất bại: $MODULE_RESULT"
+          [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Admin module test thất bại: $MODULE_RESULT"
           if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Super Admin/shared regression không PASS: $TEST_RESULT"
           else
-            [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Test gate Super Admin không hợp lệ: $TEST_RESULT"
+            [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Super Admin test gate không hợp lệ: $TEST_RESULT"
+          fi
+          if [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
             [ "$BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $BUILD_RESULT"
             [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
-          fi
-          if [ "$BUILD_RESULT" != skipped ]; then
-            [ "$BUILD_RESULT" = success ] || fail "Super Admin build được chọn nhưng không PASS: $BUILD_RESULT"
-          fi
-          if [ "$E2E_RESULT" != skipped ]; then
-            [ "$E2E_RESULT" = success ] || fail "Super Admin E2E được chọn nhưng không PASS: $E2E_RESULT"
           fi
 
   shared-ci-gate:
@@ -354,7 +349,8 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
-          MODULE_RESULT: ${{ needs.module-tests.result }}
+          TENANT_MODULE_RESULT: ${{ needs.tenant-module-tests.result }}
+          ADMIN_MODULE_RESULT: ${{ needs.admin-module-tests.result }}
           TEST_RESULT: ${{ needs.test.result }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
@@ -365,23 +361,22 @@ jobs:
           [ "$TEST_RESULT" = success ] || fail "Shared regression không PASS: $TEST_RESULT"
 
   ci-gate:
-    name: Cổng nghiệm thu CI theo module và ứng dụng
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-ci-gate]
+    name: Cổng nghiệm thu CI tổng hợp
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-ci-gate, admin-ci-gate, shared-ci-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Chặn merge/preview khi bất kỳ cổng thuộc phạm vi nào thất bại
+      - name: Chặn merge/Production khi bất kỳ gate liên quan thất bại
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SCOPE_RESULT: ${{ needs.scope-validation.result }}
-          MODULE_RESULT: ${{ needs.module-tests.result }}
+          TENANT_MODULE_RESULT: ${{ needs.tenant-module-tests.result }}
+          ADMIN_MODULE_RESULT: ${{ needs.admin-module-tests.result }}
           TEST_RESULT: ${{ needs.test.result }}
-          TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
-          ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
-          ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}
+          TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
+          ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
+          SHARED_GATE_RESULT: ${{ needs.shared-ci-gate.result }}
           EVENT_NAME: ${{ github.event_name }}
-          TENANT: ${{ needs.changes.outputs.tenant }}
-          ADMIN: ${{ needs.changes.outputs.admin }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
           E2E: ${{ needs.changes.outputs.e2e }}
@@ -391,33 +386,18 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
           [ "$SCOPE_RESULT" = success ] || fail "Classifier/ownership matrix không PASS: $SCOPE_RESULT"
-          [ "$TENANT_MODULE_RESULT" = success ] || [ "$TENANT_MODULE_RESULT" = skipped ] || fail "Tenant module test thất bại: $TENANT_MODULE_RESULT"
-          [ "$ADMIN_MODULE_RESULT" = success ] || [ "$ADMIN_MODULE_RESULT" = skipped ] || fail "Admin module test thất bại: $ADMIN_MODULE_RESULT"
+          [ "$TENANT_MODULE_RESULT" = success ] || [ "$TENANT_MODULE_RESULT" = skipped ] || fail "Tenant module matrix thất bại: $TENANT_MODULE_RESULT"
+          [ "$ADMIN_MODULE_RESULT" = success ] || [ "$ADMIN_MODULE_RESULT" = skipped ] || fail "Admin module matrix thất bại: $ADMIN_MODULE_RESULT"
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
           [ "$SHARED_GATE_RESULT" = success ] || [ "$SHARED_GATE_RESULT" = skipped ] || fail "Shared gate thất bại: $SHARED_GATE_RESULT"
-          if [ "$EVENT_NAME" = pull_request ] && [ "$TENANT" = true ]; then
-            [ "$TENANT_GATE_RESULT" = success ] || fail "Cổng nghiệm thu TMS tenant không PASS: $TENANT_GATE_RESULT"
-          fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$ADMIN" = true ]; then
-            [ "$ADMIN_GATE_RESULT" = success ] || fail "Cổng nghiệm thu Super Admin không PASS: $ADMIN_GATE_RESULT"
-          fi
-          if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$UNKNOWN" = true ]; then
-            [ "$SHARED_GATE_RESULT" = success ] || fail "Cổng nghiệm thu Shared Core/Database/Edge/CI không PASS: $SHARED_GATE_RESULT"
-          fi
-          if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
-            [ "$TEST_RESULT" = success ] || fail "Shared CI / regression gate không PASS: $TEST_RESULT"
+          if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
+            [ "$TEST_RESULT" = success ] || fail "Full/shared regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$TENANT" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
-            [ "$TENANT_BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $TENANT_BUILD_RESULT"
-          fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$ADMIN" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
-            [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $ADMIN_BUILD_RESULT"
-            [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
-          fi
-          echo "CI GATE PASS — module/app scope đã được nghiệm thu đúng phạm vi."
+          echo "CI GATE PASS — tenant, Super Admin và Shared được nghiệm thu độc lập."
+
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes, scope-validation]

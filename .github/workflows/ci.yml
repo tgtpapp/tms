@@ -80,9 +80,9 @@ jobs:
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           shared_core=false; shared_ci=false; e2e=false
-          printf '%s\\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
-          printf '%s\\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
-          printf '%s\\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|app-shell' && e2e=true || true
+          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
+          printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
+          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|app-shell' && e2e=true || true
           if [ "$unknown" = "true" ]; then e2e=true; fi
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'

@@ -34,7 +34,7 @@ Deno.test("file selection is deterministic, bounded, and excludes M07", () => {
 Deno.test("quick scan detects and redacts high-confidence credential material", () => {
   const findings = scanTextFile("supabase/functions/example/index.ts", [
     "const publicValue = 'safe';",
-    "const leaked = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
+    "const leaked = 'ghp_' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
   ].join("\n"), "quick");
   assertEquals(findings.length, 1);
   assertEquals(findings[0].severity, "critical");

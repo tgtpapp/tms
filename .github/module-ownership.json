@@ -612,9 +612,7 @@
         "web/src/lib/thermalPrint.ts",
         "web/src/screens/Fares.tsx",
         "web/src/screens/Transfers.tsx",
-        "supabase/tests/database/13_doi_huy_hoan.test.sql",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "supabase/tests/database/13_doi_huy_hoan.test.sql"
       ]
     },
     {
@@ -794,9 +792,7 @@
       "scope": "M04",
       "app": "tms-tenant",
       "paths": [
-        "web/src/screens/Transfers.tsx",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "web/src/screens/Transfers.tsx"
       ]
     },
     {
@@ -883,9 +879,7 @@
       "scope": "M04",
       "app": "tms-tenant",
       "paths": [
-        "supabase/tests/database/13_doi_huy_hoan.test.sql",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "supabase/tests/database/13_doi_huy_hoan.test.sql"
       ]
     },
     {
@@ -977,9 +971,7 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/lib/thermalPrint.ts",
-        "web/src/components/OrderIssue.tsx",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "web/src/components/OrderIssue.tsx"
       ]
     },
     {
@@ -1245,9 +1237,7 @@
       "paths": [
         "web/src/components/OrderRuleEditor.tsx",
         "web/src/components/PriceNotice.tsx",
-        "web/src/components/ThermalInfo.tsx",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "web/src/components/ThermalInfo.tsx"
       ]
     },
     {
@@ -1329,9 +1319,7 @@
       "scope": "M04",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/receipt.test.ts",
-        "web/src/lib/parcelForm.ts",
-        "web/tests/unit/parcels.test.ts"
+        "web/tests/unit/receipt.test.ts"
       ]
     },
     {

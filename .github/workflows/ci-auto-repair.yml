@@ -59,6 +59,11 @@ jobs:
           echo "category=$category" >> "$GITHUB_OUTPUT"
           echo "Recovery decision: $decision"
           if [[ "$action" == "retry_failed_jobs" ]]; then
+            case "${RUN_ATTEMPT:-1}" in
+              1) sleep 60 ;;
+              2) sleep 180 ;;
+              *) echo "::error::Retry budget exhausted."; exit 1 ;;
+            esac
             gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
             echo "::notice::Đã yêu cầu GitHub retry các job thất bại; không chạy lại job PASS và không gọi OpenCode."
             exit 0

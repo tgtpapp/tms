@@ -4,6 +4,7 @@ set -euo pipefail
 admin=false
 tms=false
 sb=false
+db=false
 deploy_sb=false
 infra=false
 doc_types=false
@@ -59,17 +60,23 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     web/src/screens/AICollaborationPanel.tsx|web/src/screens/AICommandCenter.*|web/src/screens/AIIntelligence.*|web/src/screens/AIKnowledgeBase.tsx|web/src/screens/AIOperations.*|web/tests/unit/ai*.test.ts)
       tms=true; mark_module M09
       ;;
-    supabase/tests/unit/ai*.test.ts|supabase/tests/database/*ai*.test.sql)
+    supabase/tests/unit/ai*.test.ts)
       sb=true; mark_module M09
+      ;;
+    supabase/tests/database/*ai*.test.sql)
+      sb=true; db=true; mark_module M09
       ;;
     extension/vexere-tab-reader/*|web/e2e/vexere-date-dom.spec.ts|web/tests/unit/vexereSync.test.ts)
       tms=true; mark_module M10
       ;;
     supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
-      sb=true; mark_module M10
+      sb=true; db=true; mark_module M10
       ;;
     supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/tests/e2e/*|supabase/functions/*)
       sb=true
+      case "$path" in
+        supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/concurrency/*|supabase/tests/e2e/*) db=true ;;
+      esac
       case "$path" in
         supabase/migrations/*|supabase/functions/*|supabase/config.toml) deploy_sb=true ;;
       esac
@@ -104,5 +111,5 @@ for module in M01 M02 M03 M04 M05 M06 M07 M08 M09 M10; do
     module_list="${module_list:+$module_list,}$module"
   fi
 done
-printf 'admin=%s\ntms=%s\nsb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
+printf 'admin=%s\ntms=%s\nsb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$db" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
 for path in "${unmapped_paths[@]}"; do printf 'unmapped_path=%s\n' "$path"; done

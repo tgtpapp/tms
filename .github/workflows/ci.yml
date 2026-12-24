@@ -41,6 +41,10 @@ jobs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
       tenant: ${{ steps.chg.outputs.tenant }}
+      modules: ${{ steps.chg.outputs.modules }}
+      shared_core: ${{ steps.chg.outputs.shared_core }}
+      shared_ci: ${{ steps.chg.outputs.shared_ci }}
+      e2e: ${{ steps.chg.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,9 +77,49 @@ jobs:
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
+          modules="$(jq -c '.modules' /tmp/module-scope.json)"
+          scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
+          shared_core=false; shared_ci=false; e2e=false
+          printf '%s\\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
+          printf '%s\\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
+          printf '%s\\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|app-shell' && e2e=true || true
+          if [ "$unknown" = "true" ]; then e2e=true; fi
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
+            shared_core=true; shared_ci=true; e2e=true
+          fi
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+          echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
+          echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"
+  module-tests:
+    name: Kiểm thử module ${{ matrix.module }}
+    needs: [changes]
+    if: contains(fromJSON(needs.changes.outputs.modules), matrix.module)
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [M01, M02, M03, M04, M05, M06, M07, M08, M09, M10, SA01, SA02, SA03, SA04, SA05, SA06, SA07, SA08, SA09, SA10]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Cài dependencies khi module có unit test giao diện
+        run: |
+          if git ls-files 'web/tests/unit/*.test.ts' | grep -q .; then
+            cd web && npm ci --no-audit --no-fund
+          fi
+      - name: Chạy riêng unit test thuộc module
+        run: node .github/scripts/run-module-unit-tests.mjs "${{ matrix.module }}"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
+    needs: [changes]
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}

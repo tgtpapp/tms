@@ -174,6 +174,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      db: ${{ steps.chg.outputs.db }}
+      functions: ${{ steps.chg.outputs.functions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -258,10 +260,11 @@ jobs:
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.functions == 'true'
         with:
           deno-version: v2.x
           cache: true
@@ -294,7 +297,7 @@ jobs:
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
           fi
       - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.db == 'true'
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
         # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
         run: |
@@ -320,7 +323,7 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.db == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
         run: |
           set +e
@@ -336,12 +339,12 @@ jobs:
           fi
           exit "$code"
       - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
-        if: github.event.pull_request.number != 489 && steps.chg.outputs.sb == 'true'
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') && steps.chg.outputs.db == 'true'
         env:
           DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
       - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.db == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         run: |

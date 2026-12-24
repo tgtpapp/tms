@@ -940,9 +940,7 @@
       "scope": "M10",
       "app": "tms-tenant",
       "paths": [
-        "web/tests/unit/tabCommand.test.ts",
-        "web/tests/unit/silentUpdate.test.ts",
-        "web/tests/unit/silentUpdateSw.test.ts"
+        "web/tests/unit/tabCommand.test.ts"
       ]
     },
     {

@@ -78,12 +78,9 @@ jobs:
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           if [ "$unknown" != "true" ] && grep -qE '^supabase/(migrations/|functions/|config\.toml$|seed\.sql$)' /tmp/changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" = "true" ] || grep -q '^supabase/' /tmp/changed-files.txt; then backend=true; else backend=false; fi
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then admin=true; else admin=false; fi
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           shared_core=false; shared_ci=false
@@ -93,6 +90,14 @@ jobs:
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
+          # Main/release giữ full regression; selective matrix chỉ dùng cho PR.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
+            admin=true; tenant=true; backend=true; shared_core=true; shared_ci=true; e2e=true
+          fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
           echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
@@ -112,7 +117,7 @@ jobs:
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -144,7 +149,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -168,7 +173,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.admin == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -199,7 +204,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.admin == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +272,7 @@ jobs:
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes, scope-validation]
-    if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -306,6 +311,7 @@ jobs:
           if [ "$unknown" = "true" ] || grep -qE '^supabase/' /tmp/test-changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/functions/' /tmp/test-changed-files.txt; then functions=true; else functions=false; fi
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then sb=true; db=true; functions=true; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "db=$db" >> "$GITHUB_OUTPUT"
           echo "functions=$functions" >> "$GITHUB_OUTPUT"
@@ -369,7 +375,7 @@ jobs:
         if: steps.chg.outputs.functions == 'true'
         run: |
           files="$(cat /tmp/test-changed-files.txt)"
-          if [ "$files" = ALL ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
+          if [ "$files" = ALL ] || [ "${{ github.event_name }}" = "push" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
             dirs="$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -v '^_shared$')"
           else
             dirs="$(printf '%s\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"

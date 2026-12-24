@@ -48,6 +48,30 @@ select is(
   'service_role có đủ quyền cần thiết trên các bảng bridge'
 );
 
+select ok(
+  has_column('platform_agent','jobs','attempt_count')
+  and has_column('platform_agent','jobs','max_attempts'),
+  'Jobs có bộ đếm retry và giới hạn retry hữu hạn'
+);
+
+select like(
+  pg_get_functiondef('platform_agent.claim_next_job(uuid)'::regprocedure),
+  '%attempt_count >= max_attempts%',
+  'Lease hết hạn vượt số lần thử tối đa chuyển sang failure, không lặp vô hạn'
+);
+
+select like(
+  pg_get_functiondef('platform_agent.agent_may_continue(uuid,uuid)'::regprocedure),
+  '%lease_expires_at > now()%',
+  'Heartbeat không được gia hạn lease đã hết hạn'
+);
+
+select like(
+  pg_get_functiondef('platform_agent.finish_job(uuid,uuid,text,text,text)'::regprocedure),
+  '%lease_expires_at > now()%',
+  'Worker không được ghi kết quả sau khi lease hết hạn'
+);
+
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='platform_agent'

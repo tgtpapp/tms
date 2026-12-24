@@ -39,6 +39,16 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["action"], "blocked")
         self.assertFalse(result["retryable"])
 
+    def test_mixed_infrastructure_and_code_failures_go_to_code_repair(self):
+        jobs = [
+            {"id": 31, "name": "Runner lost communication", "conclusion": "failure", "steps": []},
+            {"id": 32, "name": "Unit tests", "conclusion": "failure",
+             "steps": [{"name": "pytest assertion", "conclusion": "failure"}]},
+        ]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["action"], "open_repair_draft_pr")
+        self.assertEqual(result["category"], "code_failure")
+
     def test_secret_failure_is_blocked_not_retried(self):
         jobs = [{"id": 19, "name": "Deploy", "conclusion": "failure",
                  "steps": [{"name": "Missing secret CLOUDFLARE_API_TOKEN", "conclusion": "failure"}]}]

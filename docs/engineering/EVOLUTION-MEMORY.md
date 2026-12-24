@@ -199,3 +199,18 @@
 - **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
 - **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
 - **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.
+
+---
+
+## EM-013 — Thứ tự kịch bản unit test cameraLive xung đột với việc config-only RPC hủy session
+
+- **ID / Ngày:** EM-013 / 2026-12-24.
+- **Nhiệm vụ / phạm vi:** `web/tests/unit/cameraLive.test.ts` (M07) — kịch bản WHEP retry fail-closed và thu hồi quyền `office.edit`.
+- **Triệu chứng và bằng chứng:** CI run 51574633904 (commit b7077c7e87a906ea26511b18017cd3b3962afb74) job "Kiểm thử TMS M07" đỏ 1/33: `not ok 32 - WHEP retry fail-closed...`, `error: 'thử lại từ phiên đang phát phải tạo POST thứ năm'`, `cameraLive.test.ts:288:5` (waitFor), gọi từ `:287:5`.
+- **Nguyên nhân gốc:** **Đã xác nhận từ test + `web/src/lib/cameraLive.ts`:** khối kiểm tra thu hồi `office.edit` được đặt trước khối kiểm tra "detached Session / cùng camera ID". `refreshCameraConfigList` (`cameraLive.ts:1008`) luôn gọi `destroyGroupSessions(group)` để scrub URL ngoài quyền xem, còn test ghi đè `client.rpc` thành chỉ nhận `cam_config_list`. Khi chạy tới `retryOneCameraStream(camera.id)` (`cameraLive.ts:1098`), `sessions` đã rỗng nên hàm là no-op; không có POST thứ 5, làm fail `waitFor` và làm lệch cả chuỗi POST/peer phía sau.
+- **Giải pháp đã thử:** di chuyển nguyên vẹn khối `refreshCameraConfigList`/thu hồi `office.edit` xuống sau khối detached/replacement Session, giữ nguyên mọi assertion, số POST và chỉ số peer; không sửa code production, không nới lỏng test.
+- **Kết quả:** chưa chạy lại unit test trong môi trường agent (không có shell); cần CI chạy lại job M07 để xác nhận 33/33 PASS. Chưa coi là PASS trước khi có bằng chứng CI.
+- **Known-good baseline / rollback:** revert thay đổi thứ tự khối trong `cameraLive.test.ts` về trạng thái tại commit b7077c7e (đang lỗi ở dòng 288).
+- **Bài học tái sử dụng:** khi viết test tuần tự trên một module store singleton, mỗi bước nào hủy session/store hoặc ghi đè mock RPC phải được đặt sau các bước giả định trạng thái "đang phát", hoặc phải dựng lại trạng thái trước bước kế tiếp.
+- **Phòng ngừa cho lần sau:** đọc kỹ tác dụng phụ của mọi hàm setup/teardown (`destroyGroupSessions`, `stopAllCameraStreams`, `pruneUnauthorizedSessions`) trước khi chèn bước mới vào giữa một kịch bản dài; kiểm tra số POST/peer kỳ vọng khớp với vòng đời Session.
+- **Liên kết bằng chứng:** CI run 51574633904, commit b7077c7e87a906ea26511b18017cd3b3962afb74, log job "Kiểm thử TMS M07" / `web/tests/unit/cameraLive.test.ts:288`.

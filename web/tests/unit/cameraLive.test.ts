@@ -261,26 +261,6 @@ test('WHEP retry fail-closed: media cũ không gỡ chặn, response muộn đư
     await waitFor(() => session()?.status === 'online', 'nhận frame phải chuyển Online và gỡ retryBlocked');
     assert.equal(session()?.reason, '');
 
-    // Revoking office.edit while cam_config_list is pending must discard its stale response.
-    let resolveConfig: ((value: unknown) => void) | null = null;
-    live.pruneUnauthorizedSessions(() => true, () => true);
-    client.rpc = async (name: unknown) => {
-      assert.equal(name, 'cam_config_list');
-      return new Promise((resolve) => { resolveConfig = resolve; });
-    };
-    const configRefresh = live.refreshCameraConfigList({
-      id: 'place-test', code: 'PV', name: 'Phòng vé', address: null, phone: null, is_active: true,
-      kind: 'branch', branchId: 'branch-test', officeId: 'office-test',
-    });
-    await waitFor(() => live.cameraLiveState().camsLoading, 'cam_config_list phải bắt đầu tải');
-    live.pruneUnauthorizedSessions(() => true, () => false);
-    resolveConfig?.({ data: [camera], error: null });
-    await configRefresh;
-    assert.equal(live.cameraLiveState().cams.length, 0,
-      'RPC cấu hình trả về sau khi thu hồi office.edit không được khôi phục dữ liệu/URL');
-    assert.equal(live.cameraLiveState().camsLoading, false);
-    assert.match(live.cameraLiveState().camsError, /office.edit/);
-
     // Destroy the entire store while another POST is pending, then recreate the same camera ID.
     // The detached Session's late response must be deleted, not applied to the replacement Session.
     nextLocation = '/session/detached';
@@ -319,6 +299,27 @@ test('WHEP retry fail-closed: media cũ không gỡ chặn, response muộn đư
     replacementVideo.dispatchEvent({ type: 'loadeddata' }); // Khung hình đã xếp hàng từ phiên vừa teardown.
     assert.equal(session()?.status, 'offline', 'media event cũ không được hủy backoff và giả Online');
     assert.equal(session()?.reason, retryReason, 'media event cũ không được xóa lý do retry đang chờ');
+
+    // Revoking office.edit while cam_config_list is pending must discard its stale response.
+    // Chạy sau kịch bản detached Session vì refreshCameraConfigList hủy toàn bộ session của địa điểm.
+    let resolveConfig: ((value: unknown) => void) | null = null;
+    live.pruneUnauthorizedSessions(() => true, () => true);
+    client.rpc = async (name: unknown) => {
+      assert.equal(name, 'cam_config_list');
+      return new Promise((resolve) => { resolveConfig = resolve; });
+    };
+    const configRefresh = live.refreshCameraConfigList({
+      id: 'place-test', code: 'PV', name: 'Phòng vé', address: null, phone: null, is_active: true,
+      kind: 'branch', branchId: 'branch-test', officeId: 'office-test',
+    });
+    await waitFor(() => live.cameraLiveState().camsLoading, 'cam_config_list phải bắt đầu tải');
+    live.pruneUnauthorizedSessions(() => true, () => false);
+    resolveConfig?.({ data: [camera], error: null });
+    await configRefresh;
+    assert.equal(live.cameraLiveState().cams.length, 0,
+      'RPC cấu hình trả về sau khi thu hồi office.edit không được khôi phục dữ liệu/URL');
+    assert.equal(live.cameraLiveState().camsLoading, false);
+    assert.match(live.cameraLiveState().camsError, /office.edit/);
 
     // Thu hồi office.view khi modal vẫn mở phải dừng stream ngay và xóa URL khỏi snapshot,
     // không phụ thuộc vào lần polling cam_list tiếp theo.

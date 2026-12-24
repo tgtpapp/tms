@@ -30,7 +30,6 @@
         "supabase/tests/database/32_bang_cham_cong.test.sql",
         "supabase/tests/database/44_phieu_luong_chu_ky.test.sql",
         "supabase/tests/database/47_nghi_phep.test.sql",
-        "web/tests/unit/laborAutoArchive.test.ts",
         "web/src/components/PayMonths.tsx",
         "web/src/components/ProfilePapers.tsx",
         "web/src/components/SignNameToggle.tsx",
@@ -41,9 +40,7 @@
         "web/src/lib/profilePapers.ts",
         "web/src/lib/signatures.ts"
       ],
-      "tests": [
-        "web/tests/unit/laborAutoArchive.test.ts"
-      ]
+      "tests": []
     },
     {
       "scope": "M02",
@@ -61,13 +58,10 @@
         "supabase/tests/database/05_loai_xe_so_do_ghe.test.sql",
         "supabase/tests/database/06_xe_giay_to.test.sql",
         "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
-        "web/tests/unit/vehicleProfile.test.ts",
         "web/src/screens/VehicleList.tsx",
         "web/src/components/ThermalInfo.tsx"
       ],
-      "tests": [
-        "web/tests/unit/vehicleProfile.test.ts"
-      ]
+      "tests": []
     },
     {
       "scope": "M03",
@@ -167,14 +161,9 @@
         "supabase/tests/database/34_gia_dau.test.sql",
         "supabase/tests/database/35_lai_xe_bao_do_dau.test.sql",
         "supabase/tests/database/56_bao_duong_bien_ban.test.sql",
-        "web/tests/unit/maintenance.test.ts",
-        "web/tests/unit/fuel.test.ts",
         "web/src/lib/hoatCanh.ts"
       ],
-      "tests": [
-        "web/tests/unit/maintenance.test.ts",
-        "web/tests/unit/fuel.test.ts"
-      ]
+      "tests": []
     },
     {
       "scope": "M06",
@@ -207,8 +196,6 @@
         "supabase/functions/doc-reader/**",
         "supabase/functions/doc-writer/**",
         "supabase/functions/tep/**",
-        "web/tests/unit/docTypes.test.ts",
-        "web/tests/unit/documents.test.ts",
         "web/src/screens/LegacyImport.tsx",
         "web/src/screens/LegacyMore.tsx",
         "web/src/components/PrintHead.tsx",
@@ -223,10 +210,7 @@
         "web/src/lib/xlsxWrite.ts",
         "web/e2e/fixtures/van-ban-mau.docx"
       ],
-      "tests": [
-        "web/tests/unit/docTypes.test.ts",
-        "web/tests/unit/documents.test.ts"
-      ]
+      "tests": []
     },
     {
       "scope": "M07",
@@ -463,7 +447,8 @@
         "web/src/lib/tabCommandDate.ts",
         "web/src/lib/tabImport.ts",
         "supabase/functions/app-install/**",
-        "web/tests/unit/edgeFunctionDeploy.test.ts"
+        "web/tests/unit/edgeFunctionDeploy.test.ts",
+        "web/tests/unit/tabCommand.test.ts"
       ],
       "tests": [
         "web/tests/unit/vexereSync.test.ts",
@@ -471,7 +456,8 @@
         "extension/vexere-tab-reader/test/reader.test.mjs",
         "extension/vexere-tab-reader/test/queue.test.mjs",
         "extension/vexere-tab-reader/test/background.test.mjs",
-        "extension/vexere-tab-reader/test/hint.test.mjs"
+        "extension/vexere-tab-reader/test/hint.test.mjs",
+        "web/tests/unit/tabCommand.test.ts"
       ]
     },
     {
@@ -608,14 +594,18 @@
         "web/src/components/ConfirmDialog.tsx",
         "web/src/components/NotifySettings.tsx",
         "web/src/lib/push.ts",
-        "web/src/lib/screenCapture.ts"
+        "web/src/lib/screenCapture.ts",
+        "supabase/functions/push/**",
+        "web/src/lib/silentUpdate.ts",
+        "web/src/screens/Entertainment.tsx",
+        "web/tests/unit/dashboard.test.ts",
+        "web/tests/unit/platformLocale.test.ts"
       ],
       "tests": [
         "web/tests/unit/experience.test.ts",
         "web/tests/unit/lunar.test.ts",
         "web/tests/unit/silentUpdate.test.ts",
         "web/tests/unit/silentUpdateSw.test.ts",
-        "web/tests/unit/tabCommand.test.ts",
         "web/tests/unit/iconPack.test.ts",
         "web/tests/unit/safeActivity.test.ts",
         "web/tests/unit/screenCapture.test.ts"
@@ -688,6 +678,14 @@
         "web/package-lock.json",
         "web/tsconfig.json",
         "web/playwright.config.ts"
+      ]
+    },
+    {
+      "scope": "docs-only",
+      "app": "docs",
+      "paths": [
+        "docs/**",
+        "**.md"
       ]
     }
   ]

@@ -105,14 +105,40 @@
 7. Full pipeline bắt buộc trên push/merge `main`, release/tag và ứng viên Production theo `CLAUDE.md` mục 12. Không dùng selective execution để né full gate.
 8. Bản đồ chỉ là baseline; mọi PR thay đổi ownership/path/test/RPC/function phải cập nhật bản đồ và classifier tests cùng commit.
 
-## 6. Những khoảng trống cần giải quyết trước khi bật skip rộng
+## 6. Trạng thái triển khai cơ chế CI cách ly
 
-- Chưa có thư mục vật lý riêng cho M01–M10; chưa có manifest file-level hoàn chỉnh cho toàn bộ 288 frontend source files.
-- Chưa có manifest SA01–SA10 riêng; SA02 nằm trong component SA01, SA06/SA10 cùng Overview, SA08 là cross-cutting.
-- 316 migration chưa được phân rã thành object ownership; một migration có thể chạm nhiều module.
-- `supabase/functions/_shared/**` chưa có consumer graph được kiểm thử tự động.
-- Unit tests hiện là một danh sách tập trung trong `web/package.json`; chưa có script test theo module. Playwright config/spec chưa khai báo app/module ownership thống nhất.
-- `web/src/App.tsx` còn nhúng nhánh platform và import Super Admin control center; cần tách/loại coupling theo kế hoạch kiến trúc riêng trước khi tuyên bố build source độc lập tuyệt đối.
-- Shared UI/library cần import graph tự động để biết chính xác consumer; không được suy đoán theo tên thư mục `components`, `lib`, `hooks`.
+### 6.1. Đã triển khai trên workflow
 
-**Kết luận:** Bản đồ này đủ để làm khung ownership và chỉ ra các vùng đã xác nhận; chưa đủ điều kiện bật selective skip cho mọi path. Cho đến khi các khoảng trống ở mục 6 được đóng, classifier phải đưa các file chưa map vào fallback an toàn, không chạy lan tràn vô điều kiện và cũng không bỏ sót kiểm thử.
+- Manifest: `.github/module-ownership.json` có rule cho **M01–M10, SA01–SA10**, Shared Core, Shared Database, Shared Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
+- Tại lần kiểm kê hiện tại, manifest bao phủ **943/943 tệp được Git theo dõi; 0 tệp chưa phân loại**. Đây là độ bao phủ đường dẫn, không có nghĩa mọi nghiệp vụ đã có test riêng.
+- Classifier: `.github/scripts/classify-module-scope.mjs`; kiểm thử: `.github/scripts/classify-module-scope.test.mjs`. Bộ test kiểm tra glob, toàn bộ tracked files, unknown fallback, 20 module, ranh giới app-shell, shared-auth, Super Admin E2E riêng và ma trận module không chọn app đối diện.
+- Module matrix: `.github/scripts/run-module-unit-tests.mjs` chạy đúng test file được gắn owner. Module không có test riêng được ghi rõ **NOT COVERED**, không mượn test của module khác.
+- E2E tenant: `.github/scripts/list-module-e2e.mjs` chỉ chọn Playwright spec thuộc module đã chọn; không mặc định chạy toàn bộ spec.
+- Super Admin: build riêng `dist-admin`; có cấu hình Playwright và smoke E2E riêng, không khởi động TMS tenant khi chỉ sửa SA module.
+- TMS tenant: build riêng `dist`; không dùng PASS của build Super Admin thay cho build tenant và ngược lại.
+- Shared Core/Database/Edge/CI là các gate riêng. Thay đổi Shared Core, Shared Database, Shared Edge hoặc Shared CI mở rộng matrix bảo thủ tới các module/app consumer; thay đổi app-shell chỉ mở rộng 10 module của đúng ứng dụng; shared-auth mở rộng M07, SA03, SA08.
+- Có job tổng hợp `ci-gate`; Preview và các job phát hành phụ thuộc gate này.
+- Supabase/Cloudflare Production deploy không chạy tự động theo push trong cơ chế mới. Chỉ job `workflow_dispatch` với input `deploy_production=true`, đúng phạm vi và các gate PASS mới đủ điều kiện chạy. Lệnh hiện tại không kích hoạt Production deploy.
+
+### 6.2. Quy tắc phân luồng hiện hành
+
+| Loại thay đổi | Kiểm tra được chọn |
+|---|---|
+| Một module Mxx hoặc SAxx | Matrix chỉ tạo job module đó; build riêng app sở hữu; chạy test riêng được gắn owner |
+| M07 hoặc thay đổi shared-auth | Chạy E2E spec đăng nhập/quyền liên ứng dụng có liên quan |
+| App-shell tenant | Chọn M01–M10 và E2E tenant; không tự chọn SA01–SA10 |
+| App-shell Super Admin | Chọn SA01–SA10, build và smoke E2E Super Admin; không tự chọn M01–M10 |
+| Shared Core / Shared Database / Shared Edge / Shared CI | Chạy gate dùng chung và matrix mở rộng bảo thủ; không bỏ kiểm tra consumer |
+| Edge Function riêng | Deno check thư mục function bị thay đổi; `_shared` thì kiểm tra toàn bộ consumer |
+| Database migration hoặc database test | Chạy gate database; hiện vẫn bảo thủ ở mức Shared Database, chưa lọc theo từng bảng/RPC/policy |
+| Đường dẫn unknown hoặc diff không xác định | Fallback tất cả 20 module và các gate/app liên quan; không tự deploy Production |
+
+### 6.3. Các khoảng trống còn phải đóng
+
+- **Độ phủ test nghiệp vụ chưa đồng đều:** một số module như M01, M05 và các module SA chưa có unit test riêng; matrix sẽ ghi NOT COVERED. Build/smoke E2E không thay thế kiểm thử nghiệp vụ.
+- **Shared Database chưa có object dependency graph đầy đủ:** migration và pgTAP vẫn dùng gate chung; chưa thể khẳng định một migration chỉ ảnh hưởng một module nếu chưa ánh xạ table, RPC, trigger, policy và consumer.
+- **Shared Edge chưa có import graph hoàn chỉnh cho mọi function:** thay đổi `supabase/functions/_shared/**` vẫn phải kiểm tra rộng.
+- **Hai app vẫn dùng chung package/Vite config và một phần source:** `web/src/App.tsx` còn import một phần Super Admin control center. Build output đã tách, nhưng chưa thể tuyên bố toàn bộ dependency source đã độc lập tuyệt đối.
+- **Branch protection của GitHub chưa được xác minh/cập nhật trong lượt này:** workflow có `ci-gate`, nhưng quản trị viên repo cần bảo đảm tên check này được đặt thành required status check trước khi dựa vào nó để bảo vệ merge.
+
+**Kết luận vận hành:** cơ chế phân loại và chọn job đã được nối vào CI; đường dẫn mới không có owner sẽ làm classifier test thất bại hoặc rơi vào fallback bảo thủ. Tuy vậy, không đánh đồng “943/943 path đã có owner” với “943/943 path đã có test nghiệp vụ”. Chỉ công nhận module PASS khi job thực sự chạy test thuộc module đó; module thiếu test phải giữ trạng thái NOT COVERED cho tới khi bổ sung test riêng.

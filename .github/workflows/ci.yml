@@ -97,7 +97,14 @@ jobs:
           else
             files=ALL
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ]; then
+            sb=true
+          else
+            printf '%s\n' "$files" > /tmp/test-changed-files.txt
+            node .github/scripts/classify-module-scope.mjs < /tmp/test-changed-files.txt > /tmp/test-module-scope.json
+            unknown="$(jq -r '.unknown' /tmp/test-module-scope.json)"
+            if [ "$unknown" = "true" ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · có sửa supabase/: $sb"
       - name: Kiểm thử bộ phân loại quyền sở hữu module và ma trận cách ly

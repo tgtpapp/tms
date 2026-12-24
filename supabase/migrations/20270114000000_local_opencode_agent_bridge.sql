@@ -168,8 +168,9 @@ grant execute on function public.platform_agent_enqueue(text,uuid) to service_ro
 create or replace function public.platform_agent_settings_update(p_enabled boolean,p_stop boolean,p_user uuid)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
-declare v_enabled boolean := coalesce(p_enabled,false) and not coalesce(p_stop,true);
-declare v_stop boolean := coalesce(p_stop,true) or not coalesce(p_enabled,false);
+declare
+  v_enabled boolean := coalesce(p_enabled,false) and not coalesce(p_stop,true);
+  v_stop boolean := coalesce(p_stop,true) or not coalesce(p_enabled,false);
 begin
  update platform_agent.settings set enabled=v_enabled,stop_requested=v_stop,updated_at=now(),updated_by=p_user where id=true;
  if v_stop then

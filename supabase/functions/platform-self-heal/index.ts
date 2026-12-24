@@ -304,7 +304,7 @@ Deno.serve(async (req) => {
     if (existingError || !existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
     const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
     if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
+    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
     const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
     if (!matching.length) return json(200, { status: existing.status, found: false });
     const existingDetails = (existing.details ?? {}) as Record<string, unknown>;

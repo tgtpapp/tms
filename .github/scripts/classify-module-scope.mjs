@@ -122,7 +122,10 @@ export function classifyPaths(paths, manifest) {
     shared_core_tests: sharedCoreTests,
     db_tests: dbTests,
     module_matrix: { include: moduleMatrix },
+    module_test_count: moduleMatrix.length,
     app_matrix: { include: appMatrix },
+    app_count: appMatrix.length,
+    edge_count: edgeMatrix.length,
     edge_matrix: { include: edgeMatrix },
     run_extension_tests: selectedModules.includes('M10') && normalized.some((file) => file.startsWith('extension/vexere-tab-reader/')),
   };
@@ -149,9 +152,12 @@ function main() {
     result.module_matrix = { include: ALL_MODULES.map((scope) => ({
       scope, tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),
     })).filter((entry) => entry.tests.length > 0) };
+    result.module_test_count = result.module_matrix.include.length;
     result.app_matrix = { include: ALL_APPS.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' })) };
     result.edge_matrix = { include: [...new Set(manifest.rules.flatMap((rule) => rule.paths
       .map((pattern) => pattern.match(/^supabase\/functions\/([^/*]+)\/\*\*$/)?.[1]).filter(Boolean)))].sort().map((name) => ({ name })) };
+    result.edge_count = result.edge_matrix.include.length;
+    result.app_count = result.app_matrix.include.length;
     result.run_extension_tests = true;
   }
   process.stdout.write(JSON.stringify(result) + '\n');

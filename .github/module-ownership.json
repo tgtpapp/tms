@@ -443,7 +443,6 @@
         "web/src/lib/tabCommandDate.ts",
         "web/src/lib/tabImport.ts",
         "supabase/functions/app-install/**",
-        "web/tests/unit/edgeFunctionDeploy.test.ts",
         "web/tests/unit/tabCommand.test.ts"
       ],
       "tests": [
@@ -598,7 +597,10 @@
         "web/index.html",
         "web/src/main.tsx",
         "web/src/iconPacks.css",
-        "web/public/**"
+        "web/public/**",
+        "web/package.json",
+        "web/package-lock.json",
+        "web/tsconfig.json"
       ],
       "tests": [
         "web/tests/unit/experience.test.ts",
@@ -673,11 +675,12 @@
         ".github/workflows/**",
         ".github/scripts/**",
         ".github/tests/**",
-        "web/package.json",
-        "web/package-lock.json",
-        "web/tsconfig.json",
         "web/playwright.config.ts",
-        ".github/module-ownership.json"
+        ".github/module-ownership.json",
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
+      ],
+      "tests": [
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
     },
     {

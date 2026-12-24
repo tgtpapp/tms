@@ -12,6 +12,10 @@ on:
         description: "Commit main đã gây CI thất bại"
         required: true
         type: string
+      base_sha:
+        description: "Baseline gốc của phạm vi CI cần xác minh lại"
+        required: true
+        type: string
       repair_id:
         description: "Fingerprint ổn định của lỗi"
         required: true
@@ -46,11 +50,14 @@ jobs:
           EXPECTED_SHA: ${{ inputs.head_sha }}
           RUN_ID: ${{ inputs.run_id }}
           REPAIR_ID: ${{ inputs.repair_id }}
+          BASE_SHA: ${{ inputs.base_sha }}
         run: |
           set -euo pipefail
           : "${RUN_ID:?Missing source CI run ID}"
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::CI run ID không hợp lệ."; exit 1; }
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::head_sha không hợp lệ."; exit 1; }
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::base_sha không hợp lệ."; exit 1; }
+          git merge-base --is-ancestor "$BASE_SHA" "$EXPECTED_SHA" || { echo "::error::Baseline không phải ancestor của commit lỗi."; exit 1; }
           [[ "$REPAIR_ID" =~ ^ci-[0-9a-f]{20}$ ]] || { echo "::error::repair_id không hợp lệ."; exit 1; }
 
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-ci-run.json"
@@ -399,6 +406,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ inputs.head_sha }}
           REPAIR_ID: ${{ inputs.repair_id }}
+          BASE_SHA: ${{ inputs.base_sha }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
           set -euo pipefail
@@ -440,10 +448,10 @@ jobs:
           git diff --cached --check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] attempt"
+          git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] [tms-self-heal-base:$BASE_SHA] attempt"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
           # Push made with GITHUB_TOKEN does not start another push-triggered workflow.
           # Explicitly dispatch the same full CI pipeline against the repaired main commit.
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$HEAD_SHA"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$BASE_SHA"
           echo "Đã đẩy bản tự sửa từ CI run $RUN_ID và kích hoạt lại full CI/deploy trên main."

@@ -60,8 +60,26 @@ has(tenantApp, 'shared-core');
 assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
 
 const adminRuntime = classifyPaths(['web/src/screens/SuperAdminControlCenter.tsx'], manifest);
-has(adminRuntime, 'shared-core');
+has(adminRuntime, 'app-shell');
+assert.deepEqual(adminRuntime.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
 assert.deepEqual(adminRuntime.apps, ['super-admin'], 'Super Admin runtime changes must not trigger tenant build');
+assert.equal(adminRuntime.unknown, false);
+
+const adminUiStyles = classifyPaths(['web/src/screens/SuperAdminControlCenter.css'], manifest);
+has(adminUiStyles, 'app-shell');
+assert.deepEqual(adminUiStyles.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
+assert.deepEqual(adminUiStyles.apps, ['super-admin']);
+assert.equal(adminUiStyles.unknown, false);
+
+const saTenantUi = classifyPaths(['web/src/screens/SuperAdminTenants.tsx'], manifest);
+assert.deepEqual(saTenantUi.modules, ['SA01', 'SA02']);
+assert.deepEqual(saTenantUi.apps, ['super-admin']);
+assert.equal(saTenantUi.unknown, false);
+
+const saAccountsUi = classifyPaths(['web/src/screens/SuperAdminAccounts.tsx'], manifest);
+assert.deepEqual(saAccountsUi.modules, ['SA03', 'SA08']);
+assert.deepEqual(saAccountsUi.apps, ['super-admin']);
+assert.equal(saAccountsUi.unknown, false);
 
 const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
 has(db, 'shared-database');

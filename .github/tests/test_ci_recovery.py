@@ -1,0 +1,42 @@
+import unittest
+
+from ci_recovery import classify
+
+
+class RecoveryClassificationTests(unittest.TestCase):
+    def test_success_is_noop(self):
+        self.assertEqual(classify("success", 1, [])["action"], "none")
+
+    def test_transient_runner_failure_retries_failed_job_only(self):
+        jobs = [{"id": 17, "name": "Build", "conclusion": "failure",
+                 "steps": [{"name": "Set up job", "conclusion": "failure"},
+                           {"name": "Runner lost communication", "conclusion": "failure"}]}]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["action"], "retry_failed_jobs")
+        self.assertEqual(result["failed_job_ids"], [17])
+
+    def test_infra_retry_budget_is_bounded(self):
+        jobs = [{"id": 18, "name": "Runner unavailable", "conclusion": "failure", "steps": []}]
+        result = classify("failure", 3, jobs)
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+
+    def test_secret_failure_is_blocked_not_retried(self):
+        jobs = [{"id": 19, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Missing secret CLOUDFLARE_API_TOKEN", "conclusion": "failure"}]}]
+        self.assertEqual(classify("failure", 1, jobs)["action"], "blocked")
+
+    def test_approval_is_blocked(self):
+        self.assertEqual(classify("action_required", 1, [])["category"], "approval")
+
+    def test_cancelled_is_not_retried(self):
+        self.assertEqual(classify("cancelled", 1, [])["action"], "stop")
+
+    def test_unknown_failure_defaults_to_code_repair(self):
+        jobs = [{"id": 20, "name": "Unit tests", "conclusion": "failure",
+                 "steps": [{"name": "pytest", "conclusion": "failure"}]}]
+        self.assertEqual(classify("failure", 1, jobs)["action"], "open_repair_draft_pr")
+
+
+if __name__ == "__main__":
+    unittest.main()

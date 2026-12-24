@@ -114,7 +114,7 @@ jobs:
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true' && needs.changes.outputs.backend != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -362,7 +362,7 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push' || (needs.changes.outputs.backend == 'true' && (contains(fromJSON(needs.changes.outputs.modules), 'SA03') || contains(fromJSON(needs.changes.outputs.modules), 'SA08')))
         with:
           deno-version: v2.x
           cache: true
@@ -475,13 +475,13 @@ jobs:
           done
           cat functions.log; exit 1
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' || (needs.changes.outputs.backend == 'true' && (contains(fromJSON(needs.changes.outputs.modules), 'SA03') || contains(fromJSON(needs.changes.outputs.modules), 'SA08')))
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
           deno run -A supabase/tests/e2e/admin_users.e2e.ts
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' || (needs.changes.outputs.backend == 'true' && (contains(fromJSON(needs.changes.outputs.modules), 'SA03') || contains(fromJSON(needs.changes.outputs.modules), 'SA08')))
         run: |
           supabase db reset
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres

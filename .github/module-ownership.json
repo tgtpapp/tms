@@ -481,7 +481,8 @@
       "scope": "SA04",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminAiModels.tsx"
+        "web/src/screens/SuperAdminAiModels.tsx",
+        "supabase/tests/database/105_platform_ai_model_registry.test.sql"
       ]
     },
     {
@@ -552,10 +553,6 @@
         "web/src/styles.css",
         "web/src/styles.premium.css",
         "web/vite.config.ts",
-        "web/e2e/giao-dien-premium.spec.ts",
-        "web/e2e/silent-update-notice.spec.ts",
-        "web/e2e/silent-update.spec.ts",
-        "web/e2e/bao-cao-buoc.mjs",
         "web/src/components/DeleteButton.tsx",
         "web/src/components/MenuIcon.tsx",
         "web/src/components/MiniCal.tsx",
@@ -589,7 +586,6 @@
         "web/src/components/NotifySettings.tsx",
         "web/src/lib/push.ts",
         "web/src/lib/screenCapture.ts",
-        "supabase/functions/push/**",
         "web/src/lib/silentUpdate.ts",
         "web/src/screens/Entertainment.tsx",
         "web/tests/unit/dashboard.test.ts",
@@ -658,14 +654,18 @@
       "paths": [
         "supabase/migrations/**",
         "supabase/config.toml",
-        "supabase/seed.sql"
+        "supabase/seed.sql",
+        "supabase/tests/database/**",
+        "supabase/tests/concurrency/**"
       ]
     },
     {
       "scope": "shared-edge",
       "app": "shared-integration",
       "paths": [
-        "supabase/functions/_shared/**"
+        "supabase/functions/_shared/**",
+        "supabase/functions/push/**",
+        "supabase/tests/unit/**"
       ]
     },
     {
@@ -704,7 +704,9 @@
       "scope": "shared-e2e",
       "app": "shared-e2e",
       "paths": [
-        "web/playwright.config.ts"
+        "web/playwright.config.ts",
+        "web/e2e/**",
+        "supabase/tests/e2e/**"
       ]
     }
   ]

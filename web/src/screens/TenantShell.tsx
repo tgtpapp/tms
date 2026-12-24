@@ -329,8 +329,6 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'labor' && <LaborScreen ctx={ctx} perms={perms} />}
           {tab === 'timesheet' && <TimesheetScreen ctx={ctx} perms={perms} />}
           {tab === 'safety' && <SafetyScreen ctx={ctx} perms={perms} />}
-          {perms.has('fuel.view') && ctx.tenant_id && <FuelPriceAlert tenantId={ctx.tenant_id} onOpen={() => setTab('fuel')} />}
-          {perms.has('fuel.add') && ctx.tenant_id && <FuelReportAlert tenantId={ctx.tenant_id} onOpen={() => setTab('fuel')} />}
           {tab === 'repairs' && <RepairsScreen ctx={ctx} perms={perms} />}
           {tab === 'fuel' && <FuelScreen ctx={ctx} perms={perms} shareFiles={share?.to === 'fuel' ? share.files : null} onShareDone={() => setShare(null)} />}
           {tab === 'km' && <VehicleKmScreen ctx={ctx} perms={perms} />}
@@ -352,6 +350,11 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {tab === 'support' && <SupportScreen me={ctx.user_id} canHandle={perms.has('user.edit')} lastKey={lastScreen || undefined}
                                                prefill={report || undefined} onPrefillUsed={clearReport} />}
           </Suspense>
+          </ScreenGuard>
+          <ScreenGuard key="fuel-alerts" name="Cảnh báo nhiên liệu"
+                       onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
+            {perms.has('fuel.view') && ctx.tenant_id && <FuelPriceAlert tenantId={ctx.tenant_id} onOpen={() => setTab('fuel')} />}
+            {perms.has('fuel.add') && ctx.tenant_id && <FuelReportAlert tenantId={ctx.tenant_id} onOpen={() => setTab('fuel')} />}
           </ScreenGuard>
         </main>
       </div>

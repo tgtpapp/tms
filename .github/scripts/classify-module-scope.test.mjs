@@ -8,7 +8,7 @@ import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
 
-const workflowLines = fs.readFileSync(path.resolve(here, '../workflows/ci.yml'), 'utf8').split('\\n');
+const workflowLines = fs.readFileSync(path.resolve(here, '../workflows/ci.yml'), 'utf8').split(String.fromCharCode(10));
 function workflowCondition(job) {
   const start = workflowLines.indexOf(`  ${job}:`);
   return start < 0 ? '' : workflowLines.slice(start + 1).find((line) => line.startsWith('    if:')) ?? '';

@@ -49,7 +49,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
   await page.route('**/functions/v1/**', async (route) => {
-    if (route.request().url().includes('/platform-auth')) return route.continue();
+    if (route.request().url().includes('/platform-auth')) return route.fallback();
     await route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({ backend: 'ok', database: 'ok', storage: 'ok' }),

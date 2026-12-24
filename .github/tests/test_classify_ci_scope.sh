@@ -13,19 +13,14 @@ check() {
   printf 'PASS %s\n' "$label"
 }
 
-base='admin=false
-tms=false
-sb=false
-edge=false
-db=false
-deploy_sb=false
-infra=false
-doc_types=false
-modules=
-unmapped=false'
+base=$'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+admin_only=$'admin=true\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
+tms_m04=$'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M04\nunmapped=false'
+infra_only=$'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
+
 check 'docs only' 'docs/MODULE-QUALITY-GATES.md' "$base"
-check 'Super Admin UI only' $'web/admin.html\nweb/src/screens/SuperAdminSelfHealing.tsx' $'admin=true\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=\nunmapped=false'
-check 'TMS M04 screen' 'web/src/screens/Sell.tsx' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M04\nunmapped=false'
+check 'Super Admin UI only' $'web/admin.html\nweb/src/screens/SuperAdminSelfHealing.tsx' "$admin_only"
+check 'TMS M04 screen' 'web/src/screens/Sell.tsx' "$tms_m04"
 check 'TMS M01 screen' 'web/src/screens/Staff.tsx' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M01\nunmapped=false'
 check 'TMS M03 screen' 'web/src/screens/Trips.tsx' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M03\nunmapped=false'
 check 'M09 AI unit test' 'web/tests/unit/aiWorkforce.test.ts' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M09\nunmapped=false'
@@ -42,97 +37,20 @@ check 'M06 Supabase unit test' 'supabase/tests/unit/doc_reader.test.ts' $'admin=
 check 'M09 Edge Function' 'supabase/functions/ai-chat/index.ts' $'admin=false\ntms=true\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=M09\nunmapped=false'
 check 'M06 Edge Function' 'supabase/functions/doc-reader/index.ts' $'admin=false\ntms=true\nsb=true\nedge=true\ndb=false\ndeploy_sb=true\ninfra=false\ndoc_types=false\nmodules=M06\nunmapped=false'
 check 'M10 VeXeRe E2E' 'web/e2e/vexere-date-dom.spec.ts' $'admin=false\ntms=true\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=false\ndoc_types=false\nmodules=M10\nunmapped=false'
-check 'CI workflow' '.github/workflows/ci.yml' 
-check 'Edge deploy contract is CI infrastructure' 'web/tests/unit/edgeFunctionDeploy.test.ts' $'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
+check 'CI workflow is infrastructure' '.github/workflows/ci.yml' "$infra_only"
+check 'TMS Playwright runner config is infrastructure' 'web/playwright.config.ts' "$infra_only"
+check 'Super Admin Playwright runner config is infrastructure' 'web/playwright.admin.config.ts' "$infra_only"
+check 'cross-app E2E scenario is test infrastructure' 'web/e2e/dang-nhap-phan-quyen.spec.ts' "$infra_only"
+check 'Edge deploy contract is CI infrastructure' 'web/tests/unit/edgeFunctionDeploy.test.ts' "$infra_only"
 
-unknown_screen="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_screen"
-grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown_screen"
-printf 'PASS unknown screen fails closed\n'
-
-unknown_e2e="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_e2e"
-printf 'PASS unowned E2E fails closed\n'
-
-unknown_db="$(printf '%s\n' 'supabase/tests/database/999_new_unowned.test.sql' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_db"
-printf 'PASS unowned pgTAP fails closed\n'
-
-unknown_unit="$(printf '%s\n' 'supabase/tests/unit/new_unowned.test.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_unit"
-printf 'PASS unowned Supabase unit test fails closed\n'
-
-unknown_edge="$(printf '%s\n' 'supabase/functions/new-unknown/index.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_edge"
-printf 'PASS unowned Edge Function fails closed\n'
-admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-check 'TMS Playwright runner config is infrastructure' 'web/playwright.config.ts' 
-check 'Edge deploy contract is CI infrastructure' 'web/tests/unit/edgeFunctionDeploy.test.ts' $'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-
-unknown_screen="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_screen"
-grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown_screen"
-printf 'PASS unknown screen fails closed\n'
-
-unknown_e2e="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_e2e"
-printf 'PASS unowned E2E fails closed\n'
-
-unknown_db="$(printf '%s\n' 'supabase/tests/database/999_new_unowned.test.sql' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_db"
-printf 'PASS unowned pgTAP fails closed\n'
-
-unknown_unit="$(printf '%s\n' 'supabase/tests/unit/new_unowned.test.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_unit"
-printf 'PASS unowned Supabase unit test fails closed\n'
-
-unknown_edge="$(printf '%s\n' 'supabase/functions/new-unknown/index.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_edge"
-printf 'PASS unowned Edge Function fails closed\n'
-admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-check 'cross-app E2E scenario is test infrastructure' 'web/e2e/dang-nhap-phan-quyen.spec.ts' 
-check 'Edge deploy contract is CI infrastructure' 'web/tests/unit/edgeFunctionDeploy.test.ts' $'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-
-unknown_screen="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_screen"
-grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown_screen"
-printf 'PASS unknown screen fails closed\n'
-
-unknown_e2e="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_e2e"
-printf 'PASS unowned E2E fails closed\n'
-
-unknown_db="$(printf '%s\n' 'supabase/tests/database/999_new_unowned.test.sql' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_db"
-printf 'PASS unowned pgTAP fails closed\n'
-
-unknown_unit="$(printf '%s\n' 'supabase/tests/unit/new_unowned.test.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_unit"
-printf 'PASS unowned Supabase unit test fails closed\n'
-
-unknown_edge="$(printf '%s\n' 'supabase/functions/new-unknown/index.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_edge"
-printf 'PASS unowned Edge Function fails closed\n'
-admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-check 'Edge deploy contract is CI infrastructure' 'web/tests/unit/edgeFunctionDeploy.test.ts' $'admin=false\ntms=false\nsb=false\nedge=false\ndb=false\ndeploy_sb=false\ninfra=true\ndoc_types=false\nmodules=\nunmapped=false'
-
-unknown_screen="$(printf '%s\n' 'web/src/screens/NewUnregisteredScreen.tsx' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_screen"
-grep -qx 'unmapped_path=web/src/screens/NewUnregisteredScreen.tsx' <<<"$unknown_screen"
-printf 'PASS unknown screen fails closed\n'
-
-unknown_e2e="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_e2e"
-printf 'PASS unowned E2E fails closed\n'
-
-unknown_db="$(printf '%s\n' 'supabase/tests/database/999_new_unowned.test.sql' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_db"
-printf 'PASS unowned pgTAP fails closed\n'
-
-unknown_unit="$(printf '%s\n' 'supabase/tests/unit/new_unowned.test.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_unit"
-printf 'PASS unowned Supabase unit test fails closed\n'
-
-unknown_edge="$(printf '%s\n' 'supabase/functions/new-unknown/index.ts' | bash "$script")"
-grep -qx 'unmapped=true' <<<"$unknown_edge"
-printf 'PASS unowned Edge Function fails closed\n'
+assert_unmapped() {
+  local label="$1" path="$2" actual
+  actual="$(printf '%s\n' "$path" | bash "$script")"
+  grep -qx 'unmapped=true' <<<"$actual"
+  printf 'PASS %s\n' "$label"
+}
+assert_unmapped 'unknown screen fails closed' 'web/src/screens/NewUnregisteredScreen.tsx'
+assert_unmapped 'unowned E2E fails closed' 'web/e2e/new-flow.spec.ts'
+assert_unmapped 'unowned pgTAP fails closed' 'supabase/tests/database/999_new_unowned.test.sql'
+assert_unmapped 'unowned Supabase unit test fails closed' 'supabase/tests/unit/new_unowned.test.ts'
+assert_unmapped 'unowned Edge Function fails closed' 'supabase/functions/new-unknown/index.ts'

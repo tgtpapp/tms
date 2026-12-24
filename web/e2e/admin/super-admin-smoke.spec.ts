@@ -45,7 +45,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
     }),
   }));
   await page.route('**/rest/v1/**', async (route) => {
-    if (route.request().url().includes('/rpc/my_account_context')) return route.continue();
+    if (route.request().url().includes('/rpc/my_account_context')) return route.fallback();
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
   await page.route('**/functions/v1/**', async (route) => {

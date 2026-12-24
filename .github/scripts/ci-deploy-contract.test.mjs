@@ -87,12 +87,11 @@ test("auto-repair checks out the immutable failed SHA rather than a moving branc
   const marker = "- name: Checkout exact failed PR head";
   const at = autoRepair.indexOf(marker);
   assert.notEqual(at, -1, "missing exact failed-head checkout step");
-  const next = autoRepair.indexOf("\\n      - name:", at + marker.length);
+  const next = autoRepair.indexOf("\n      - name:", at + marker.length);
   const step = autoRepair.slice(at, next === -1 ? autoRepair.length : next);
-  assert.match(step, /ref: \\$\\{\\{ github\\.event\\.workflow_run\\.head_sha \\$\\}\\}/);
-  assert.doesNotMatch(step, /ref: \\$\\{\\{ github\\.event\\.workflow_run\\.head_branch \\$\\}\\}/);
+  assert.ok(step.includes("ref: ${{ github.event.workflow_run.head_sha }}"), "checkout must pin the failed immutable SHA");
+  assert.ok(!step.includes("ref: ${{ github.event.workflow_run.head_branch }}"), "checkout must not follow a moving branch");
 });
-
 test("auto-repair skips OIDC exchange and provider setup when retry budget disables repair", () => {
   for (const name of [
     "Exchange GitHub OIDC token with OpenCode",

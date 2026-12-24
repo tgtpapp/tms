@@ -127,7 +127,7 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
-        if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms != 'true'
+        if: needs.changes.outputs.admin == 'true'
         # Dùng backend giả lập trong CI; tuyệt đối không kết nối Supabase Production.
         working-directory: web
         env:
@@ -143,11 +143,11 @@ jobs:
         working-directory: web
         run: npm run typecheck:admin && npm run test:unit:admin
       - name: Cài Chromium cho E2E Super Admin độc lập
-        if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms != 'true'
+        if: needs.changes.outputs.admin == 'true' || (needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10')))
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: E2E riêng cổng Super Admin
-        if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms != 'true'
+        if: needs.changes.outputs.admin == 'true'
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
       - name: Typecheck TMS và kiểm thử unit đúng module
@@ -369,10 +369,6 @@ jobs:
           cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
           grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
-      - name: E2E đăng nhập Super Admin độc lập trên artifact tích hợp
-        if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms == 'true'
-        working-directory: web
-        run: npx playwright test --config=playwright.admin.config.ts
       - name: Chạy E2E TMS đúng module hoặc shared smoke
         if: needs.changes.outputs.tms == 'true' && (needs.changes.outputs.db == 'true' || contains(needs.changes.outputs.modules, 'M10'))
         working-directory: web

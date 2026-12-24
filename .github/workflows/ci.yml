@@ -49,6 +49,8 @@ jobs:
       shared_core_sources: ${{ steps.chg.outputs.shared_core_sources }}
       shared_core_full_typecheck: ${{ steps.chg.outputs.shared_core_full_typecheck }}
       run_shared_ci: ${{ steps.chg.outputs.run_shared_ci }}
+      shared_ci_tests: ${{ steps.chg.outputs.shared_ci_tests }}
+      shared_ci_test_count: ${{ steps.chg.outputs.shared_ci_test_count }}
       run_shared_database: ${{ steps.chg.outputs.run_shared_database }}
       db_tests: ${{ steps.chg.outputs.db_tests }}
       deno_tests: ${{ steps.chg.outputs.deno_tests }}
@@ -92,10 +94,10 @@ jobs:
           fi
           CI_FULL_RUN="$full" node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt > /tmp/classification.json
           cat /tmp/classification.json
-          for key in run_full module_test_count app_count edge_count deno_test_count shared_core_full_typecheck run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
+          for key in run_full module_test_count app_count edge_count deno_test_count shared_core_full_typecheck shared_ci_test_count run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
             echo "$key=$(jq -r ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
           done
-          for key in module_matrix app_matrix edge_matrix shared_core_tests shared_core_sources db_tests deno_tests concurrency_tests e2e_specs; do
+          for key in module_matrix app_matrix edge_matrix shared_core_tests shared_core_sources shared_ci_tests db_tests deno_tests concurrency_tests e2e_specs; do
             echo "$key=$(jq -c ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
           done
           apps="$(jq -c '.changed_apps' /tmp/classification.json)"
@@ -242,6 +244,9 @@ jobs:
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
           python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - name: Verify Edge Function deployment inventory
+        if: needs.changes.outputs.shared_ci_test_count != '0'
+        run: node --test ${{ join(fromJSON(needs.changes.outputs.shared_ci_tests), ' ') }}
 
   shared-db:
     name: Shared Database targeted pgTAP and concurrency tests

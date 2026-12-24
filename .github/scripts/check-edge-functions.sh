@@ -2,10 +2,11 @@
 set -euo pipefail
 modules="${1:-}"
 admin="${2:-false}"
+tms="${3:-false}"
 declare -a files=()
 
 if [[ -z "$modules" ]]; then
-  if [[ "$admin" == "true" ]]; then
+  if [[ "$admin" == "true" && "$tms" != "true" ]]; then
     files=(supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts)
   else
     mapfile -t files < <(find supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -type f | sort)

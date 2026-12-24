@@ -346,5 +346,23 @@ reset role;
 select is((select coalesce(sum(debit - credit), 0)::int from public.ledger_lines), 0,
   'Sổ cái vẫn cân sau khi hoàn cước chuyển khoản');
 
+-- Tra cứu khách hàng từ Gửi hàng: người chỉ có parcel.manage đọc được hồ sơ cùng tenant,
+-- không nhìn thấy hồ sơ của nhà xe khác dù trùng số điện thoại.
+reset role;
+insert into public.customers (tenant_id, phone, name) values
+  ((select v from t.ids where k = 'A'), '0912345678', 'Khách nhà xe A'),
+  ((select id from public.tenants where code = 'nha-xe-b'), '0912345678', 'Khách nhà xe B');
+delete from public.role_permissions
+where tenant_id = (select v from t.ids where k = 'A')
+  and role_id = (select id from public.roles where tenant_id = (select v from t.ids where k = 'A') and code = 'seller')
+  and permission_code = 'ticket.sell';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
+select is((select count(*)::int from public.customers where phone = '0912345678'), 1,
+  'Nhân viên chỉ có parcel.manage chỉ thấy hồ sơ khách trong tenant của mình');
+select is((select name from public.customers where phone = '0912345678'), 'Khách nhà xe A',
+  'Không lẫn hồ sơ khách cùng số điện thoại của nhà xe khác');
+reset role;
+
 select * from finish();
 rollback;

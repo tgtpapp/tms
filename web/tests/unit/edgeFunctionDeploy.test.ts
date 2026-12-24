@@ -32,8 +32,8 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  assert.ok(ci.includes("if [ \"$files\" = ALL ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),
-    'Shared Edge phải mở rộng kiểm tra sang toàn bộ function consumer');
+  assert.ok(ci.includes("if [ \"$files\" = ALL ] || [ \"${{ github.event_name }}\" = \"push\" ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),
+    'Shared Edge phải mở rộng kiểm tra toàn bộ function consumer; main vẫn giữ full pipeline');
   assert.ok(ci.includes('find supabase/functions -mindepth 1 -maxdepth 1 -type d'),
     'full fallback phải liệt kê mọi Edge Function');
   assert.ok(ci.includes("awk -F/ '$1 == \"supabase\" && $2 == \"functions\" {print $3}'"),

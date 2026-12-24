@@ -317,18 +317,11 @@ jobs:
           git diff --cached --check
           echo "has_patch=true" >> "$GITHUB_OUTPUT"
           if printf '%s\n' "${changed[@]}" | grep -qE '^(web/|extension/)'; then
-            cd web
             set +e
-            npm ci --no-audit --no-fund
-            install_status=$?
-            if [[ "$install_status" -eq 0 ]]; then
-              npm run check
-              focused_status=$?
-            else
-              focused_status="$install_status"
-            fi
+            bash .github/scripts/validate-changed-scope.sh > "$RUNNER_TEMP/focused-check.log" 2>&1
+            focused_status=$?
+            cat "$RUNNER_TEMP/focused-check.log"
             set -e
-            cd ..
             if [[ "$focused_status" -eq 0 ]]; then
               echo "focused_check=PASS" >> "$GITHUB_OUTPUT"
             else

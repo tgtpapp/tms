@@ -44,6 +44,22 @@ export function classifyPaths(paths, manifest) {
     if (!matched) unmatched.push(file);
   }
 
+  // An application entrypoint change expands only that application's module family.
+  if (scopes.has('app-shell')) {
+    if (apps.has('tms-tenant')) {
+      for (let i = 1; i <= 10; i += 1) {
+        const m = 'M' + String(i).padStart(2, '0');
+        scopes.add(m); modules.add(m);
+      }
+    }
+    if (apps.has('super-admin')) {
+      for (let i = 1; i <= 10; i += 1) {
+        const sa = 'SA' + String(i).padStart(2, '0');
+        scopes.add(sa); modules.add(sa);
+      }
+    }
+  }
+
   // Shared contracts can affect every dependent module, so expand their matrix.
   if (['shared-core', 'shared-database', 'shared-edge', 'shared-ci'].some((scope) => scopes.has(scope))) {
     for (let i = 1; i <= 10; i += 1) {

@@ -198,7 +198,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -222,7 +222,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -253,7 +253,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -446,7 +446,7 @@ jobs:
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -460,6 +460,7 @@ jobs:
           ADMIN_MODULES: ${{ needs.changes.outputs.admin_modules }}
           TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
           ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
+          ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
@@ -490,7 +491,10 @@ jobs:
           fi
           if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ] && [ "$UNKNOWN" != true ]; then
             if [ "$TENANT" = true ]; then [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"; fi
-            if [ "$ADMIN" = true ]; then [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"; fi
+            if [ "$ADMIN" = true ]; then
+              [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
+              [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
+            fi
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"

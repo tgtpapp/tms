@@ -41,6 +41,10 @@ test('module và app build chạy độc lập trên PR/main; shared scopes đi 
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
   assert.ok(ci.includes("if: needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
+  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
+    'Super Admin build và smoke E2E phải chạy độc lập khi module SA đổi');
+  assert.ok(ci.includes('needs.admin-e2e.result'),
+    'aggregate gate phải đợi và xác minh Super Admin smoke E2E trên main');
   assert.ok(ci.includes("if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),
     'shared regression chỉ chạy khi diff chạm shared scope, E2E, backend hoặc unknown');
   assert.ok(ci.includes('needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build,'),

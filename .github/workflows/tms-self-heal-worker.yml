@@ -180,10 +180,12 @@ jobs:
       - name: Baseline deep scan before AI repair
         env:
           SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         run: |
           set -euo pipefail
           deno check supabase/functions/platform-self-heal/scan-local.ts
-          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
             supabase/functions/platform-self-heal/scan-local.ts \
             --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
 
@@ -317,6 +319,8 @@ jobs:
       - name: Deep re-scan changed files and compare with baseline
         env:
           SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         run: |
           set -euo pipefail
           {
@@ -327,7 +331,7 @@ jobs:
             echo "::error::Không có tệp thay đổi để quét xác minh."
             exit 1
           fi
-          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
             supabase/functions/platform-self-heal/scan-local.ts \
             --depth=deep \
             --baseline="$RUNNER_TEMP/baseline-scan.json" \

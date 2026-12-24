@@ -9,6 +9,7 @@
 3. Ghi bài học có giá trị tái sử dụng sau sự cố/thử nghiệm; không ghi nhật ký thao tác vụn vặt.
 4. Phân biệt rõ **Đã xác nhận**, **Giả thuyết**, **Chưa kiểm chứng**. Gắn liên kết commit, PR hoặc workflow khi có.
 5. Trạng thái hiện tại của PR, branch, CI và deploy phải được kiểm tra trực tiếp trên GitHub; các ghi chép bên dưới là lịch sử, không phải trạng thái hiện hành.
+6. **Sau mỗi lượt ChatGPT tra soát lỗi**, cập nhật một bản tóm tắt ngắn gọn vài dòng: phạm vi đã rà soát; lỗi/nguyên nhân đã xác nhận; phần đã sửa và kết quả kiểm tra; điểm còn vướng cùng bước tiếp theo. Chỉ mở mục bài học chi tiết khi phát hiện nguyên nhân có giá trị tái sử dụng; không ghi nhật ký thao tác dài dòng.
 
 ## Mẫu ghi bài học
 

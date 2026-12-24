@@ -60,6 +60,33 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     web/src/screens/AICollaborationPanel.tsx|web/src/screens/AICommandCenter.*|web/src/screens/AIIntelligence.*|web/src/screens/AIKnowledgeBase.tsx|web/src/screens/AIOperations.*|web/tests/unit/ai*.test.ts)
       tms=true; mark_module M09
       ;;
+    supabase/functions/platform-*|supabase/functions/admin-users/*)
+      admin=true; sb=true; deploy_sb=true
+      ;;
+    supabase/functions/_shared/*)
+      admin=true; tms=true; sb=true; deploy_sb=true
+      ;;
+    supabase/functions/ai-chat/*|supabase/functions/ai-studio/*|supabase/functions/ai-task-worker/*|supabase/functions/gemini-live-token/*|supabase/functions/creative-image/*|supabase/functions/company-photo-ai/*|supabase/functions/daily-ai-banner/*)
+      tms=true; sb=true; deploy_sb=true; mark_module M09
+      ;;
+    supabase/functions/fanpage/*|supabase/functions/banner-ai/*)
+      tms=true; sb=true; deploy_sb=true; mark_module M08
+      ;;
+    supabase/functions/doc-reader/*|supabase/functions/doc-writer/*|supabase/functions/drive/*|supabase/functions/tep/*)
+      tms=true; sb=true; deploy_sb=true; mark_module M06
+      ;;
+    supabase/functions/zalo/*|supabase/functions/youtube/*|supabase/functions/app-install/*)
+      tms=true; sb=true; deploy_sb=true; mark_module M10
+      ;;
+    supabase/functions/*)
+      sb=true; deploy_sb=true; matched=false
+      ;;
+    supabase/tests/unit/vehicle_doc_plan.test.ts)
+      sb=true; mark_module M02
+      ;;
+    supabase/tests/unit/doc_reader.test.ts|supabase/tests/unit/scan_rules.test.ts)
+      sb=true; mark_module M06
+      ;;
     supabase/tests/unit/ai*.test.ts)
       sb=true; mark_module M09
       ;;
@@ -72,7 +99,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
       sb=true; db=true; mark_module M10
       ;;
-    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/tests/e2e/*|supabase/functions/*)
+    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/tests/e2e/*)
       sb=true
       case "$path" in
         supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/concurrency/*|supabase/tests/e2e/*) db=true ;;
@@ -81,9 +108,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
         supabase/migrations/*|supabase/functions/*|supabase/config.toml) deploy_sb=true ;;
       esac
       case "$path" in
-        supabase/functions/platform-*|supabase/functions/admin-users/*|supabase/tests/e2e/admin_users.e2e.ts) admin=true ;;
-        supabase/functions/_shared/*) admin=true; tms=true ;;
-        supabase/functions/*) tms=true ;;
+        supabase/tests/e2e/admin_users.e2e.ts) admin=true ;;
       esac
       ;;
     .github/*|scripts/*|web/scripts/*)

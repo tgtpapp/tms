@@ -453,7 +453,7 @@ jobs:
             test -d dist-admin/admin-assets
             grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
             cp dist-admin/admin.html dist/admin.html
-            cp -R dist-admin/admin-assets dist-admin/admin-assets
+            cp -R dist-admin/admin-assets dist/admin-assets
           fi
       - name: Chạy kiểm thử giao diện theo spec module
         if: needs.changes.outputs.e2e == 'true'

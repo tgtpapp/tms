@@ -9,7 +9,7 @@ import {
 
 const ownership: OwnershipRule[] = [
   { scope: "M07", paths: ["web/src/screens/AdminUsers.tsx", "supabase/functions/platform-auth/**"] },
-  { scope: "SA05", paths: ["web/src/screens/SuperAdminSelfHealing.tsx", "supabase/functions/platform-self-heal/**"] },
+  { scope: "SA05", paths: ["web/src/screens/SuperAdminSelfHealing.tsx", "web/src/screens/GoldMinerWorkforce.tsx", "supabase/functions/platform-self-heal/**"] },
 ];
 
 Deno.test("scanner excludes every path owned by M07, including nested paths", () => {
@@ -20,13 +20,13 @@ Deno.test("scanner excludes every path owned by M07, including nested paths", ()
 
 Deno.test("file selection is deterministic, bounded, and excludes M07", () => {
   const result = selectScanFiles([
-    { path: "web/src/z.ts", sha: "z", size: 10 },
+    { path: "web/src/screens/SuperAdminSelfHealing.tsx", sha: "z", size: 10 },
     { path: "web/src/screens/AdminUsers.tsx", sha: "m07", size: 10 },
-    { path: "web/src/a.ts", sha: "a", size: 10 },
-    { path: "web/src/large.ts", sha: "large", size: 600_000 },
-    { path: "web/src/package-lock.json", sha: "lock", size: 10 },
+    { path: "web/src/screens/GoldMinerWorkforce.tsx", sha: "a", size: 10 },
+    { path: "supabase/functions/platform-self-heal/large.ts", sha: "large", size: 600_000 },
+    { path: "supabase/functions/platform-self-heal/package-lock.json", sha: "lock", size: 10 },
   ], ownership, 1);
-  assertEquals(result.files.map(file => file.path), ["web/src/a.ts"]);
+  assertEquals(result.files.map(file => file.path), ["web/src/screens/GoldMinerWorkforce.tsx"]);
   assertEquals(result.totalEligible, 2);
   assertEquals(result.unownedSourceFiles, 0);
   assertEquals(result.truncated, true);

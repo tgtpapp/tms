@@ -6,6 +6,10 @@ run_node_tests() {
   local module="$1"; shift
   local -a files=("$@")
   if (("${#files[@]}" == 0)); then
+    if [[ "${HAS_SUPABASE:-false}" == "true" && ( "$module" == "M02" || "$module" == "M06" ) ]]; then
+      echo "NO WEB UNIT TESTS for $module; module-specific Supabase tests are required in the Deno stage."
+      return 0
+    fi
     echo "::error::NO TESTS DEFINED for $module (web unit); module acceptance is blocked."
     return 3
   fi

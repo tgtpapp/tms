@@ -44,3 +44,7 @@
 - “Sửa Nhân sự” → M01; “Sửa Điều hành vận tải” → M03; “Sửa Trung tâm AI” → M09.
 - “Gọi tất cả module” → rà soát M01–M10, xác định phạm vi và trạng thái từ GitHub trước khi giao việc.
 - Danh mục này không khẳng định code đã được tách vật lý thành các ứng dụng riêng. TMS vẫn là một nền tảng thống nhất với ranh giới module logic.
+
+## Quy trình chất lượng và nghiệm thu
+
+Mọi thay đổi module phải tuân theo [Quy trình sửa chữa và nghiệm thu theo module](MODULE-QUALITY-GATES.md): truy nguyên nguyên nhân gốc, phân tích ảnh hưởng, kiểm tra đúng module/dependency, bảo mật, hiệu năng, E2E và ghi trạng thái nghiệm thu minh bạch. Không tự tạo mã Super Admin SA khi registry chưa được chủ đầu tư phê duyệt.

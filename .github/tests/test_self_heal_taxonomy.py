@@ -50,9 +50,10 @@ class SelfHealTaxonomyTests(unittest.TestCase):
         for worker in WORKERS:
             with self.subTest(worker=worker.name):
                 workflow = worker.read_text(encoding="utf-8")
-                match = re.search(r"cat > opencode\.json <<'JSON'\s*(\{.*?\})\s*JSON", workflow, re.DOTALL)
-                self.assertIsNotNone(match, "OpenCode permission config must be embedded and testable")
-                config = json.loads(match.group(1))
+                matches = re.findall(r"cat > opencode\.json <<'JSON'\s*(\{.*?\})\s*JSON", workflow, re.DOTALL)
+                configs = [json.loads(raw) for raw in matches]
+                config = next((item for item in configs if "permissions" in item), None)
+                self.assertIsNotNone(config, "OpenCode permission config must be embedded and testable")
                 denied = {
                     (item["action"], item["resource"])
                     for item in config.get("permissions", [])

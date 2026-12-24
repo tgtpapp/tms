@@ -4,6 +4,7 @@ set -euo pipefail
 admin=false
 tms=false
 sb=false
+edge=false
 db=false
 deploy_sb=false
 infra=false
@@ -61,13 +62,13 @@ while IFS= read -r path || [[ -n "$path" ]]; do
       tms=true; mark_module M09
       ;;
     supabase/functions/platform-*|supabase/functions/admin-users/*)
-      admin=true; sb=true; deploy_sb=true
+      admin=true; sb=true; edge=true; deploy_sb=true
       ;;
     supabase/functions/_shared/*)
-      admin=true; tms=true; sb=true; deploy_sb=true
+      admin=true; tms=true; sb=true; edge=true; deploy_sb=true
       ;;
     supabase/functions/ai-chat/*|supabase/functions/ai-studio/*|supabase/functions/ai-task-worker/*|supabase/functions/gemini-live-token/*|supabase/functions/creative-image/*|supabase/functions/company-photo-ai/*|supabase/functions/daily-ai-banner/*)
-      tms=true; sb=true; deploy_sb=true; mark_module M09
+      tms=true; sb=true; edge=true; deploy_sb=true; mark_module M09
       ;;
     supabase/functions/fanpage/*|supabase/functions/banner-ai/*)
       tms=true; sb=true; deploy_sb=true; mark_module M08
@@ -79,7 +80,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
       tms=true; sb=true; deploy_sb=true; mark_module M10
       ;;
     supabase/functions/*)
-      sb=true; deploy_sb=true; matched=false
+      sb=true; edge=true; deploy_sb=true; matched=false
       ;;
     supabase/tests/unit/vehicle_doc_plan.test.ts)
       sb=true; mark_module M02
@@ -136,5 +137,5 @@ for module in M01 M02 M03 M04 M05 M06 M07 M08 M09 M10; do
     module_list="${module_list:+$module_list,}$module"
   fi
 done
-printf 'admin=%s\ntms=%s\nsb=%s\ndb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$db" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
+printf 'admin=%s\ntms=%s\nsb=%s\ndb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$edge" "$db" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
 for path in "${unmapped_paths[@]}"; do printf 'unmapped_path=%s\n' "$path"; done

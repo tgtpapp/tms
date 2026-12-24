@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 
-const rawTargets = process.argv.slice(2);
+const rawTargets = process.argv.slice(2).length > 0
+  ? process.argv.slice(2)
+  : (process.env.TMS_E2E_FILES || '').trim().split(/\\s+/).filter(Boolean);
 if (rawTargets.length === 0) {
   console.error('Cách dùng: npm run test:ui:scope -- e2e/<ten-file>.spec.ts [e2e/<file-khac>.spec.ts]');
   console.error('Không có file đích: từ chối chạy để tránh vô tình khởi động toàn bộ E2E.');

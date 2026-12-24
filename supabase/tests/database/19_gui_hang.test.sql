@@ -120,6 +120,15 @@ select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop
 select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu người trả cước',
   'fee', 1000), 'tien_mat', null) $q$, '22023', null, 'Thiếu fee_payer: RPC bắt buộc chọn người trả cước, không mặc định Người gửi');
+
+select throws_ok($q$ select public.create_shipment(jsonb_build_object(
+  'to_stop_id', (select id from public.stops where code = 'VT'),
+  'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu nơi gửi',
+  'fee', 1000, 'fee_payer', 'nguoi_nhan'), null, null) $q$, '22023', null, 'Thiếu Gửi tại: RPC từ chối lưu');
+select throws_ok($q$ select public.create_shipment(jsonb_build_object(
+  'from_stop_id', (select id from public.stops where code = 'HN'),
+  'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu nơi nhận',
+  'fee', 1000, 'fee_payer', 'nguoi_nhan'), null, null) $q$, '22023', null, 'Thiếu Nhận tại: RPC từ chối lưu');
 select is((select sum(debit - credit) from public.ledger_lines where account = 'tien_mat')::int, 50000, 'Cước vào quỹ người nhận hàng');
 reset role;
 

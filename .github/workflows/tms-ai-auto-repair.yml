@@ -147,7 +147,7 @@ jobs:
             echo "Đã hết 8 chu kỳ tự sửa cho cùng PR; dừng để tránh vòng lặp vô hạn."
           else
             # Record before doing work so cancelled runners still consume retry budget.
-            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "Đã bắt đầu lượt tự sửa CI #$RUN_ID; tối đa 8 chu kỳ cho PR này; tiếp tục nếu có bằng chứng CI mới.")"
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf '<!-- tms-auto-repair-attempt:%s -->\n%s' "$RUN_ID" "Đã bắt đầu lượt tự sửa CI #$RUN_ID; Tối đa 8 lượt tự sửa cho PR này; tiếp tục nếu có bằng chứng CI mới.")"
             echo "repair=true" >> "$GITHUB_OUTPUT"
           fi
 

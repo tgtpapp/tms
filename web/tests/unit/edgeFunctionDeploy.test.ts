@@ -46,6 +46,10 @@ test('Shared DB/Edge route to shared regression; app-only PR builds remain isola
     'Shared Database/Integration phải chọn Super Admin');
   assert.match(tenantSelector, /shared_database == 'true'.*shared_integration == 'true'/,
     'Shared Database/Integration phải chọn TMS tenant');
+  assert.doesNotMatch(adminSelector, /shared_ci == 'true'/,
+    'Shared CI-only PR không được chọn Super Admin build/Preview');
+  assert.doesNotMatch(tenantSelector, /shared_ci == 'true'/,
+    'Shared CI-only PR không được chọn TMS tenant build/Preview');
 });
 
 test('Shared gate aggregate references each independent gate without self-reference', () => {

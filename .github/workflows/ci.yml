@@ -49,6 +49,8 @@ jobs:
       tenant_modules: ${{ steps.chg.outputs.tenant_modules }}
       admin_modules: ${{ steps.chg.outputs.admin_modules }}
       shared_core: ${{ steps.chg.outputs.shared_core }}
+      shared_database: ${{ steps.chg.outputs.shared_database }}
+      shared_integration: ${{ steps.chg.outputs.shared_integration }}
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
       e2e: ${{ steps.chg.outputs.e2e }}
       auth_e2e: ${{ steps.chg.outputs.auth_e2e }}
@@ -86,8 +88,10 @@ jobs:
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
-          shared_core=false; shared_ci=false
-          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
+          shared_core=false; shared_database=false; shared_integration=false; shared_ci=false
+          printf '%s\n' "$scopes" | grep -qx 'shared-core' && shared_core=true || true
+          printf '%s\n' "$scopes" | grep -qx 'shared-database' && shared_database=true || true
+          printf '%s\n' "$scopes" | grep -qx 'shared-edge' && shared_integration=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
           # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
@@ -98,7 +102,7 @@ jobs:
           # Main/release giữ full regression; selective matrix chỉ dùng cho PR.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
-            admin=true; tenant=true; backend=true; shared_core=true; shared_ci=true; e2e=true
+            admin=true; tenant=true; backend=true; shared_core=true; shared_database=true; shared_integration=true; shared_ci=true; e2e=true
           fi
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
@@ -109,6 +113,8 @@ jobs:
           echo "tenant_modules=$tenant_modules" >> "$GITHUB_OUTPUT"
           echo "admin_modules=$admin_modules" >> "$GITHUB_OUTPUT"
           echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
+          echo "shared_database=$shared_database" >> "$GITHUB_OUTPUT"
+          echo "shared_integration=$shared_integration" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "auth_e2e=$auth_e2e" >> "$GITHUB_OUTPUT"

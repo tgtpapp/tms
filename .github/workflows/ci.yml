@@ -310,10 +310,12 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || github.event_name == 'push'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        if: needs.changes.outputs.shared_ci == 'true' || github.event_name != 'pull_request'
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
       - name: Kiểm thử các script Python còn sử dụng
+        if: needs.changes.outputs.shared_ci == 'true' || github.event_name != 'pull_request'
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
         with:
@@ -528,6 +530,7 @@ jobs:
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
           # TMS tenant là webServer của Playwright; Super Admin chỉ dựng khi spec đăng nhập liên ứng dụng cần.
+          npm run typecheck
           npx vite build --mode ci
           specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
           if printf '%s\n' "$specs" | grep -q 'dang-nhap-phan-quyen'; then

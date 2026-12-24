@@ -60,12 +60,19 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
     });
   });
 
+  const authTrace: string[] = [];
+  page.on('response', (response) => {
+    const responseUrl = response.url();
+    if (responseUrl.includes('/platform-auth') || responseUrl.includes('/auth/v1/user') || responseUrl.includes('/rpc/my_account_context')) {
+      authTrace.push(String(response.status()) + ' ' + responseUrl);
+    }
+  });
   await page.goto('/');
   await page.locator('input[autocomplete="email"]').fill('platform-admin@example.test');
   await page.locator('input[type="password"]').fill('preview-password');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
-  await expect(page.locator('.sa-page-heading h1')).toHaveText('Tổng quan nền tảng');
+  await expect(page.locator('.sa-page-heading h1'), 'Login result: ' + await page.locator('body').innerText() + ' | API: ' + authTrace.join(' ; ')).toHaveText('Tổng quan nền tảng');
   await expect(page.locator('.sa-nav-item')).toHaveCount(8);
   await expect(page.locator('.sa-theme-select option')).toHaveCount(9);
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();

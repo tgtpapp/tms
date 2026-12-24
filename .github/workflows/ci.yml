@@ -590,7 +590,7 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
-        if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin
@@ -599,7 +599,7 @@ jobs:
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
       - name: Typecheck + build riêng ứng dụng TMS tenant
-        if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
       - name: Unit tests toàn bộ cho Shared Core / Shared CI

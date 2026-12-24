@@ -8,7 +8,7 @@ cd "$ROOT"
 
 changed="$(
   {
-    git diff --name-only HEAD
+    git diff --name-only "${TMS_DIFF_BASE_SHA:-HEAD}"
     git ls-files --others --exclude-standard
   } | sed '/^$/d' | sort -u
 )"

@@ -36,9 +36,12 @@ jobs:
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          : "${RUN_ID:?Missing source CI run ID}"
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::CI run ID không hợp lệ."; exit 1; }
           mkdir -p "$RUNNER_TEMP/source-scope"
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ci-source-baseline --dir "$RUNNER_TEMP/source-scope"
           base_sha="$(cat "$RUNNER_TEMP/source-scope/ci-base-sha.txt")"

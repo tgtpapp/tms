@@ -107,16 +107,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Xác định unit test riêng của module
+        id: tests
+        run: |
+          node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+          if grep -q '^web/tests/unit/\\|^extension/' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
+          if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
       - uses: denoland/setup-deno@v2
+        if: steps.tests.outputs.deno == 'true'
         with:
           deno-version: v2.x
-      - name: Cài dependencies khi module có unit test giao diện
-        run: |
-          if git ls-files 'web/tests/unit/*.test.ts' | grep -q .; then
-            cd web && npm ci --no-audit --no-fund
-          fi
+      - name: Cài dependencies đúng module có test Node
+        if: steps.tests.outputs.node == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund
       - name: Chạy riêng unit test thuộc module
-        run: node .github/scripts/run-module-unit-tests.mjs "${{ matrix.module }}"
+        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     needs: [changes]
@@ -167,7 +175,7 @@ jobs:
           fi
           echo "Không có khóa bí mật"
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: github.event.pull_request.number != 489
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || github.event_name == 'push'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         run: |
@@ -186,15 +194,22 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
+        if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
+        if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Typecheck + build
+      - name: Typecheck + build riêng ứng dụng TMS tenant
+        if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         working-directory: web
-        run: npm run check
+        run: npm run typecheck && npx vite build --mode ci
+      - name: Unit tests toàn bộ cho Shared Core / Shared CI
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
+        working-directory: web
+        run: npm run test:unit
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}

@@ -457,7 +457,8 @@
         "web/package.json",
         "web/package-lock.json",
         "web/tsconfig.json",
-        "web/playwright.config.ts"
+        "web/playwright.config.ts",
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
     },
     {
@@ -916,7 +917,6 @@
         "web/tests/unit/iconPack.test.ts",
         "web/tests/unit/experience.test.ts",
         "web/tests/unit/safeActivity.test.ts",
-        "web/tests/unit/edgeFunctionDeploy.test.ts",
         "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
         "supabase/tests/database/12_cong_ty.test.sql",
         "supabase/tests/database/22_xoa_danh_muc.test.sql",

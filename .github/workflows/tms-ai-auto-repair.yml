@@ -6,7 +6,7 @@ on:
     types: [completed]
 
 permissions:
-  actions: read
+  actions: write
   contents: write
   id-token: write
   pull-requests: write
@@ -19,13 +19,59 @@ concurrency:
 jobs:
   repair-failed-pr:
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'neutral' &&
+      github.event.workflow_run.conclusion != 'stale' &&
       (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch') &&
       github.event.workflow_run.head_branch != ''
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
+      - name: Checkout trusted Shared CI recovery classifier
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Classify PR CI failure before consuming repair budget
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/tests -p 'test_ci_recovery.py'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/ci-jobs.json"
+          if [[ "$CONCLUSION" == "failure" || "$CONCLUSION" == "timed_out" || "$CONCLUSION" == "startup_failure" ]]; then
+            gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failed.log" || true
+          else
+            : > "$RUNNER_TEMP/ci-failed.log"
+          fi
+          decision="$(python3 .github/scripts/ci_recovery.py --jobs "$RUNNER_TEMP/ci-jobs.json" --conclusion "$CONCLUSION" --run-attempt "${RUN_ATTEMPT:-1}" --log "$RUNNER_TEMP/ci-failed.log")"
+          echo "$decision" > "$RUNNER_TEMP/ci-recovery-decision.json"
+          action="$(jq -r '.action' "$RUNNER_TEMP/ci-recovery-decision.json")"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "PR CI recovery decision: $decision"
+          if [[ "$action" == "retry_failed_jobs" ]]; then
+            case "${RUN_ATTEMPT:-1}" in
+              1) sleep 60 ;;
+              2) sleep 180 ;;
+              *) echo "::error::Retry budget exhausted."; exit 1 ;;
+            esac
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
+            echo "::notice::Đã retry riêng các job hạ tầng thất bại; chưa tiêu hao lượt sửa OpenCode."
+            exit 0
+          fi
+          if [[ "$action" != "open_repair_draft_pr" ]]; then
+            echo "::notice::Không gọi OpenCode: CI recovery action=$action."
+            exit 0
+          fi
+
       - name: Validate PR, branch and bounded retry budget
+        if: steps.classify.outputs.action == 'open_repair_draft_pr'
         id: target
         env:
           GH_TOKEN: ${{ github.token }}

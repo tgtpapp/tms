@@ -4,8 +4,9 @@ on:
   # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md']
-  pull_request:
+      pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       base_sha:
@@ -30,40 +31,395 @@ env:
 # kiểm thử database / Edge Function chỉ chạy khi có sửa trong supabase/; đưa lên Supabase chỉ khi có sửa supabase/.
 jobs:
   changes:
-    name: Xác định phạm vi thay đổi để chọn đường triển khai
+    name: Classify module, app and shared scopes
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
+      tenant: ${{ steps.chg.outputs.tenant }}
+      run_full: ${{ steps.chg.outputs.run_full }}
+      module_matrix: ${{ steps.chg.outputs.module_matrix }}
+      module_test_count: ${{ steps.chg.outputs.module_test_count }}
+      app_matrix: ${{ steps.chg.outputs.app_matrix }}
+      app_count: ${{ steps.chg.outputs.app_count }}
+      edge_matrix: ${{ steps.chg.outputs.edge_matrix }}
+      edge_count: ${{ steps.chg.outputs.edge_count }}
+      run_shared_core: ${{ steps.chg.outputs.run_shared_core }}
+      shared_core_tests: ${{ steps.chg.outputs.shared_core_tests }}
+      run_shared_ci: ${{ steps.chg.outputs.run_shared_ci }}
+      run_shared_database: ${{ steps.chg.outputs.run_shared_database }}
+      db_tests: ${{ steps.chg.outputs.db_tests }}
+      deno_tests: ${{ steps.chg.outputs.deno_tests }}
+      deno_test_count: ${{ steps.chg.outputs.deno_test_count }}
+      concurrency_tests: ${{ steps.chg.outputs.concurrency_tests }}
+      run_edge_checks: ${{ steps.chg.outputs.run_edge_checks }}
+      run_e2e: ${{ steps.chg.outputs.run_e2e }}
+      e2e_specs: ${{ steps.chg.outputs.e2e_specs }}
+      run_extension_tests: ${{ steps.chg.outputs.run_extension_tests }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định phần có thay đổi trong lần push này
-        id: chg
+      - id: chg
+        name: Classify changed files from the ownership manifest
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            base="${{ inputs.base_sha }}"
-          elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "sb=true" >> "$GITHUB_OUTPUT"
-            echo "admin=true" >> "$GITHUB_OUTPUT"
-            echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
-            exit 0
+          full=false
+          if { [ "$EVENT_NAME" = "push" ] && { [ "$REF_NAME" = "refs/heads/main" ] || [[ "$REF_NAME" == refs/tags/* ]]; }; } \
+            || [ "$EVENT_NAME" = "release" ] \
+            || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF_NAME" = "refs/heads/main" ]; }; then full=true; fi
+          case "$EVENT_NAME" in
+            pull_request) base="$BASE_SHA" ;;
+            push) base="$BEFORE_SHA" ;;
+            workflow_dispatch) base="$INPUT_BASE_SHA" ;;
+            *) base="" ;;
+          esac
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            git diff --name-only --no-renames "$base" "$HEAD_SHA" > /tmp/changed-files.txt
+          elif [ "$full" = "true" ]; then
+            : > /tmp/changed-files.txt
           else
-            base="${{ github.event.before }}"
+            printf '%s\n' '__CI_UNKNOWN_BASE__' > /tmp/changed-files.txt
           fi
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            files=$(git diff --name-only "$base" HEAD)
-          else
-            files=ALL
-          fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
-          # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))|^\.github/workflows/ci\.yml$'; then admin=true; else admin=false; fi
-          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          CI_FULL_RUN="$full" node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt > /tmp/classification.json
+          cat /tmp/classification.json
+          for key in run_full module_test_count app_count edge_count deno_test_count run_shared_core run_shared_ci run_shared_database run_edge_checks run_e2e run_extension_tests; do
+            echo "$key=$(jq -r ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
+          done
+          for key in module_matrix app_matrix edge_matrix shared_core_tests db_tests deno_tests concurrency_tests e2e_specs; do
+            echo "$key=$(jq -c ".$key" /tmp/classification.json)" >> "$GITHUB_OUTPUT"
+          done
+          apps="$(jq -c '.apps' /tmp/classification.json)"
+          admin=false; tenant=false; sb=false
+          jq -e 'index("super-admin") != null' <<< "$apps" >/dev/null && admin=true
+          jq -e 'index("tms-tenant") != null' <<< "$apps" >/dev/null && tenant=true
+          if jq -e '.unknown == true' /tmp/classification.json >/dev/null || grep -q '^supabase/' /tmp/changed-files.txt; then sb=true; fi
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
+          echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
+          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+
+  scope-contract:
+    name: Ownership coverage and module isolation matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --check .github/scripts/classify-module-scope.mjs
+          node --check .github/scripts/evaluate-ci-gate.mjs
+          node --test .github/scripts/classify-module-scope.test.mjs
+
+  security:
+    name: Secret scan (selective PR)
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if git grep -nE 'sb_secret_[A-Za-z0-9_-]{10,}|postgres(ql)?://[^:/[:space:]]+:[^@[:space:]]+@|eyJhbGciOi[A-Za-z0-9_-]{20,}' -- . ':!.github/workflows/ci.yml'; then
+            echo "::error::Secret pattern found"; exit 1
+          fi
+
+  module-unit:
+    name: Module-scoped unit tests
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.module_test_count != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.module_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci --no-audit --no-fund
+      - working-directory: web
+        run: node --test ${{ join(matrix.tests, ' ') }}
+
+  app-build:
+    name: Isolated app build
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.app_count != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.app_matrix) }}
+    env:
+      VITE_APP_NAME: TMS CI Preview
+      VITE_APP_ENV: staging
+      VITE_SUPABASE_URL: https://preview-disabled.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: preview-disabled-key
+      VITE_TENANT_CODE: preview-disabled
+      VITE_LOGIN_EMAIL_DOMAIN: login.tms.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci --no-audit --no-fund
+      - if: matrix.build == 'tenant'
+        working-directory: web
+        run: npx vite build --mode ci
+      - if: matrix.build == 'admin'
+        working-directory: web
+        run: npm run build:admin
+      - working-directory: web
+        env:
+          BUILD_KIND: ${{ matrix.build }}
+        run: |
+          if [ "$BUILD_KIND" = "admin" ]; then test -s dist-admin/admin.html; else test -s dist/index.html; fi
+
+  shared-core:
+    name: Shared Core typecheck and tests
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci --no-audit --no-fund
+      - working-directory: web
+        run: npm run typecheck
+      - working-directory: web
+        run: node --test ${{ join(fromJSON(needs.changes.outputs.shared_core_tests), ' ') }}
+
+  shared-ci:
+    name: Shared CI scripts and automation tests
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_ci == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --check .github/scripts/classify-module-scope.mjs
+          node --check .github/scripts/evaluate-ci-gate.mjs
+          bash -n .github/scripts/khoi_phuc.sh
+          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
+          python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+
+  shared-db:
+    name: Shared Database targeted pgTAP and concurrency tests
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_database == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+      - run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: Install CI-only first-admin fixture trigger
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger language plpgsql security definer set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id) values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - name: Run only changed pgTAP files (all after migration change)
+        env:
+          DB_TESTS: ${{ needs.changes.outputs.db_tests }}
+        run: |
+          if [ "$DB_TESTS" = '["ALL"]' ]; then supabase test db
+          else
+            while IFS= read -r file; do
+              [ -n "$file" ] || continue
+              supabase test db --file "$file"
+            done < <(jq -r '.[]' <<< "$DB_TESTS")
+          fi
+      - name: Run only affected concurrency tests
+        env:
+          CONCURRENCY_TESTS: ${{ needs.changes.outputs.concurrency_tests }}
+          DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+        run: |
+          if [ "$CONCURRENCY_TESTS" = '["ALL"]' ]; then bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
+          else
+            while IFS= read -r file; do [ -n "$file" ] && bash "$file"; done < <(jq -r '.[]' <<< "$CONCURRENCY_TESTS")
+          fi
+
+  shared-edge:
+    name: Edge Function checks by consumer
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && (needs.changes.outputs.run_edge_checks == 'true' || needs.changes.outputs.deno_test_count != '0')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+          cache: true
+      - name: Typecheck only affected Edge Functions
+        env:
+          EDGE_MATRIX: ${{ needs.changes.outputs.edge_matrix }}
+        run: |
+          while IFS= read -r fn; do [ -n "$fn" ] && deno check "supabase/functions/$fn/index.ts"; done < <(jq -r '.include[].name' <<< "$EDGE_MATRIX")
+      - name: Run affected Deno unit tests
+        env:
+          DENO_TESTS: ${{ needs.changes.outputs.deno_tests }}
+        run: |
+          if [ "$DENO_TESTS" = '["ALL"]' ]; then deno test supabase/tests/unit/
+          else
+            while IFS= read -r file; do [ -n "$file" ] && deno test "$file"; done < <(jq -r '.[]' <<< "$DENO_TESTS")
+          fi
+
+  extension-tests:
+    name: M10 VeXeRe extension tests
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_extension_tests == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: web
+        run: npm ci --no-audit --no-fund && npm run test:extension:vexere
+
+  e2e:
+    name: E2E integration (only when E2E files/config change)
+    needs: [changes]
+    if: needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_e2e == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+      - run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: Install CI-only bootstrap trigger
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger language plpgsql security definer set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id) values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Build both apps against local Supabase for shared E2E runtime
+        working-directory: web
+        run: |
+          supabase status -o env > ../status.env
+          set -a; . ../status.env; set +a
+          export VITE_APP_NAME=TMS
+          export VITE_APP_ENV=local
+          export VITE_TENANT_CODE=thinh-phat
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          npx vite build --mode ci
+          npm run build:admin
+          test -s dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+      - name: Run only affected Playwright specs
+        working-directory: web
+        env:
+          E2E_SPECS: ${{ needs.changes.outputs.e2e_specs }}
+          TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+        run: |
+          if [ "$E2E_SPECS" = '["ALL"]' ]; then npx playwright test
+          else
+            mapfile -t specs < <(jq -r '.[]' <<< "$E2E_SPECS")
+            npx playwright test "\${specs[@]}"
+          fi
+
   test:
+    name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
+    if: always()
+    needs: [changes, scope-contract, security, test-full, module-unit, app-build, shared-core, shared-ci, shared-db, shared-edge, extension-tests, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Evaluate selected jobs with a fail-closed gate
+        env:
+          EXPECT_FULL: ${{ needs.changes.outputs.run_full == 'true' }}
+          EXPECT_SECURITY: ${{ needs.changes.outputs.run_full != 'true' }}
+          EXPECT_MODULE_UNIT: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.module_test_count != '0' }}
+          EXPECT_APP_BUILD: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.app_count != '0' }}
+          EXPECT_SHARED_CORE: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_core == 'true' }}
+          EXPECT_SHARED_CI: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_ci == 'true' }}
+          EXPECT_SHARED_DB: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_database == 'true' }}
+          EXPECT_SHARED_EDGE: ${{ needs.changes.outputs.run_full != 'true' && (needs.changes.outputs.run_edge_checks == 'true' || needs.changes.outputs.deno_test_count != '0') }}
+          EXPECT_E2E: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_e2e == 'true' }}
+          EXPECT_EXTENSION: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_extension_tests == 'true' }}
+          RESULT_SCOPE_CONTRACT: ${{ needs.scope-contract.result }}
+          RESULT_SECURITY: ${{ needs.security.result }}
+          RESULT_FULL: ${{ needs.test-full.result }}
+          RESULT_MODULE_UNIT: ${{ needs.module-unit.result }}
+          RESULT_APP_BUILD: ${{ needs.app-build.result }}
+          RESULT_SHARED_CORE: ${{ needs.shared-core.result }}
+          RESULT_SHARED_CI: ${{ needs.shared-ci.result }}
+          RESULT_SHARED_DB: ${{ needs.shared-db.result }}
+          RESULT_SHARED_EDGE: ${{ needs.shared-edge.result }}
+          RESULT_E2E: ${{ needs.e2e.result }}
+          RESULT_EXTENSION: ${{ needs.extension-tests.result }}
+          RESULT_CHANGES: ${{ needs.changes.result }}
+        run: |
+          if [ "$RESULT_CHANGES" != "success" ]; then echo "::error::Classifier failed: $RESULT_CHANGES"; exit 1; fi
+          node .github/scripts/evaluate-ci-gate.mjs
+
+  test-full:
+    name: Full pipeline (main, release/tag)
+    needs: [changes]
+    if: needs.changes.outputs.run_full == 'true'
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
     outputs:
@@ -474,8 +830,8 @@ jobs:
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}

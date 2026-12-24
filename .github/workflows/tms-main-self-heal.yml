@@ -40,6 +40,7 @@ jobs:
           persist-credentials: false
 
       - name: Exchange GitHub OIDC token with OpenCode
+        if: steps.main_guard.outputs.current == 'true'
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -56,6 +57,7 @@ jobs:
           echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
 
       - name: Configure OpenCode OIDC provider credential
+        if: steps.main_guard.outputs.current == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -72,19 +74,24 @@ jobs:
           JSON
 
       - name: Xác minh main chưa thay đổi
+        id: main_guard
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.head_sha }}
         run: |
           set -euo pipefail
           actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          if [[ "$actual" != "$EXPECTED_SHA" ]]; then
-            echo "::notice::Main đã có commit mới; không sửa trên nền code cũ."
+          checkout="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_SHA" || "$checkout" != "$EXPECTED_SHA" ]]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Main đã có commit mới hoặc checkout không khớp; dừng an toàn trước khi gọi OpenCode."
             exit 0
           fi
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "current=true" >> "$GITHUB_OUTPUT"
+          echo "Main vẫn ở đúng commit lỗi $EXPECTED_SHA."
 
       - name: Thu thập log và artifacts của CI thất bại
+        if: steps.main_guard.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
@@ -133,6 +140,7 @@ jobs:
           PY
 
       - name: Cài OpenCode CLI
+        if: steps.main_guard.outputs.current == 'true'
         run: |
           set -euo pipefail
           npm install --global @opencode/cli
@@ -170,6 +178,7 @@ jobs:
           JSON
 
       - name: AI phân tích và tự sửa theo vòng lặp
+        if: steps.main_guard.outputs.current == 'true'
         env:
           RUN_ID: ${{ inputs.run_id }}
           HEAD_SHA: ${{ inputs.head_sha }}
@@ -237,6 +246,7 @@ jobs:
           done
 
       - name: Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main
+        if: steps.main_guard.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ inputs.head_sha }}

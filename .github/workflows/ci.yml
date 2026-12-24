@@ -49,6 +49,7 @@ jobs:
       shared_core: ${{ steps.chg.outputs.shared_core }}
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
       e2e: ${{ steps.chg.outputs.e2e }}
+      auth_e2e: ${{ steps.chg.outputs.auth_e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +91,8 @@ jobs:
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
+          auth_e2e=false
+          if [ "$backend" = "true" ] && printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
           # Main/release giữ full regression; selective matrix chỉ dùng cho PR.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
@@ -102,6 +105,7 @@ jobs:
           echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "auth_e2e=$auth_e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"
   scope-validation:
     name: Kiểm tra manifest và ma trận phân loại
@@ -363,11 +367,11 @@ jobs:
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push' || (needs.changes.outputs.backend == 'true' && (contains(fromJSON(needs.changes.outputs.modules), 'SA03') || contains(fromJSON(needs.changes.outputs.modules), 'SA08')))
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push' || (needs.changes.outputs.backend == 'true' && (contains(fromJSON(needs.changes.outputs.modules), 'SA03') || contains(fromJSON(needs.changes.outputs.modules), 'SA08')))
         with:
           deno-version: v2.x
           cache: true

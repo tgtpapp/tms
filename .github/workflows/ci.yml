@@ -579,7 +579,7 @@ jobs:
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
       - name: Unit tests toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
@@ -587,12 +587,12 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
         with:
           deno-version: v2.x
           cache: true
       - name: Kiểm tra kiểu Edge Function thuộc phạm vi thay đổi
-        if: steps.chg.outputs.functions == 'true'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
         run: |
           files="$(cat /tmp/test-changed-files.txt)"
           if [ "$files" = ALL ] || [ "${{ github.event_name }}" = "push" ] || [ "${{ needs.changes.outputs.shared_core }}" = "true" ] || [ "${{ needs.changes.outputs.shared_database }}" = "true" ] || [ "${{ needs.changes.outputs.shared_integration }}" = "true" ] || [ "${{ needs.changes.outputs.shared_ci }}" = "true" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then

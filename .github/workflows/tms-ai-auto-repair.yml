@@ -116,11 +116,19 @@ jobs:
               and (pr.get("head", {}).get("repo") or {}).get("full_name") == repository
               and (branch.startswith("opencode/task-") or pr.get("number") in {385, 489})
           ]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected exactly one eligible open PR for failed branch/SHA; found {len(matches)}.")
-          print(matches[0]["number"])
+          if len(matches) == 1:
+              print(matches[0]["number"])
+          else:
+              # A failed CI run on an unowned/non-OpenCode branch is not a repair error.
+              # Skip cleanly; never turn an ineligible branch into a failed self-heal workflow.
+              print("")
           PY
           )"
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo "repair=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Không có đúng một PR OpenCode được phép cho branch/SHA này; bỏ qua an toàn."
+            exit 0
+          fi
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
           echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"

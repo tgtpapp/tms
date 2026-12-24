@@ -91,7 +91,7 @@ jobs:
           checks = {
               "canonical_ci": run.get("path") == ".github/workflows/ci.yml",
               "completed": run.get("status") == "completed",
-              "failed": run.get("conclusion") == "failure",
+              "failed": run.get("conclusion") in {"failure", "timed_out", "startup_failure"},
               "eligible_event": run.get("event") in {"pull_request", "workflow_dispatch"},
               "matching_branch": run.get("head_branch") == branch,
               "matching_sha": run.get("head_sha") == sha,

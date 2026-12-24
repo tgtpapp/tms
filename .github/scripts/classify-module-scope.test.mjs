@@ -104,6 +104,7 @@ exact(deployInventory.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.
 
 const playwrightConfig = get(['web/playwright.config.ts']);
 assert.equal(playwrightConfig.run_e2e, true);
+assert.equal(playwrightConfig.run_playwright_e2e, true);
 assert.equal(playwrightConfig.run_shared_ci, false);
 exact(playwrightConfig.apps, [], 'Playwright config alone must not trigger app matrix builds');
 
@@ -123,11 +124,18 @@ assert.equal(supabaseUnitTest.run_shared_database, false);
 
 const supabaseE2E = get(['supabase/tests/e2e/admin_users.e2e.ts']);
 has(supabaseE2E, 'shared-e2e');
+has(supabaseE2E, 'SA03');
+has(supabaseE2E, 'SA08');
 assert.equal(supabaseE2E.run_e2e, true);
 assert.equal(supabaseE2E.run_playwright_e2e, false);
 exact(supabaseE2E.e2e_specs, [], 'Supabase E2E-only change must not run Playwright');
 exact(supabaseE2E.supabase_e2e_tests, ['supabase/tests/e2e/admin_users.e2e.ts'], 'only changed Supabase E2E script is selected');
 assert.equal(supabaseE2E.app_count, 0);
+
+const webE2E = get(['web/e2e/dang-nhap-phan-quyen.spec.ts']);
+assert.equal(webE2E.run_playwright_e2e, true);
+exact(webE2E.e2e_specs, ['web/e2e/dang-nhap-phan-quyen.spec.ts'], 'only the changed Playwright spec is selected');
+exact(webE2E.supabase_e2e_tests, [], 'Playwright-only change must not run Supabase Deno E2E');
 
 const docs = get(['docs/MODULE-OWNERSHIP-MAP.md']);
 exact(docs.modules, [], 'documentation-only change must not trigger module tests');
@@ -158,4 +166,4 @@ exact(unowned, [], 'all tracked app/module/test/edge/extension files must have e
 const missingTests = manifest.rules.flatMap((rule) => (rule.tests ?? []).filter((testPath) => !tracked.includes(testPath)).map((testPath) => rule.scope + ':' + testPath));
 exact(missingTests, [], 'every declared scoped test must exist in the repository');
 
-console.log('module isolation matrix: 20 scopes, tracked path coverage, 21 scenarios passed');
+console.log('module isolation matrix: 20 scopes, tracked path coverage, 22 scenarios passed');

@@ -57,7 +57,9 @@ function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNam
   const seq = useRef(0);
   const autoName = useRef('');
   const nameNow = useRef(name);
+  const onNameChangeRef = useRef(onNameChange);
   nameNow.current = name;
+  onNameChangeRef.current = onNameChange;
 
   useEffect(() => {
     const request = ++seq.current;
@@ -66,7 +68,7 @@ function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNam
       setMatches([]);
       const previous = autoName.current;
       autoName.current = '';
-      if (previous && nameNow.current === previous) onNameChange('');
+      if (previous && nameNow.current === previous) onNameChangeRef.current('');
       setLoading(false);
       return;
     }
@@ -84,14 +86,14 @@ function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNam
         const next = rows.length === 1 && rows[0].name && rows[0].name !== 'Khách Lẻ' ? rows[0].name : '';
         if (!nameNow.current || (previous && nameNow.current === previous)) {
           autoName.current = next;
-          if (nameNow.current !== next) onNameChange(next);
+          if (nameNow.current !== next) onNameChangeRef.current(next);
         } else {
           autoName.current = '';
         }
       })();
     }, 250);
     return () => { window.clearTimeout(timer); seq.current++; };
-  }, [phone, tenantId, onNameChange]);
+  }, [phone, tenantId]);
 
   const choose = (customer: ParcelCustomer) => {
     const selected = customer.name?.trim() ?? '';

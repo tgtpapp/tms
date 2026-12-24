@@ -2,6 +2,8 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   compareScanFindings,
   isExcludedM07Path,
+  isSupportedSourceFile,
+  parseChangedFileList,
   scanTextFile,
   selectScanFiles,
   summarizeFindings,
@@ -96,4 +98,18 @@ Deno.test("deep scan detects unsafe TLS and wildcard CORS while allowing explici
   ].join("\n");
   const findings = scanTextFile("supabase/functions/example/index.ts", source, "deep");
   assertEquals(findings.map(item => item.rule), ["tls-verification-disabled", "cors-wildcard"]);
+});
+
+Deno.test("local scanner recognizes source extensions and rejects non-source paths", () => {
+  assertEquals(isSupportedSourceFile("web/src/App.tsx"), true);
+  assertEquals(isSupportedSourceFile("supabase/functions/platform-self-heal/index.ts"), true);
+  assertEquals(isSupportedSourceFile("docs/readme.md"), false);
+  assertEquals(isSupportedSourceFile("web/package-lock.json"), true);
+});
+
+Deno.test("changed-file parser splits LF and CRLF lists, trims and deduplicates", () => {
+  assertEquals(
+    parseChangedFileList("web/src/a.ts\r\nsupabase/functions/a.ts\nweb/src/a.ts\n"),
+    ["supabase/functions/a.ts", "web/src/a.ts"],
+  );
 });

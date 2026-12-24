@@ -457,8 +457,7 @@
         "web/package.json",
         "web/package-lock.json",
         "web/tsconfig.json",
-        "web/playwright.config.ts",
-        "web/tests/unit/edgeFunctionDeploy.test.ts"
+        "web/playwright.config.ts"
       ]
     },
     {
@@ -1461,6 +1460,13 @@
       "app": "shared-ci",
       "paths": [
         "web/e2e/bao-cao-buoc.mjs"
+      ]
+    },
+    {
+      "scope": "shared-edge",
+      "app": "shared-integration",
+      "paths": [
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
     }
   ]

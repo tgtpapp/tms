@@ -122,9 +122,12 @@ for (const scope of expectedModules) {
   const ownedApp = tenantScope ? 'tms-tenant' : 'super-admin';
   const otherApp = tenantScope ? 'super-admin' : 'tms-tenant';
   let fixture = trackedFiles.find((file) => {
+    if (!/\\.(?:tsx?|jsx?|mjs)$/.test(file) || /\\.test\\.|\\.spec\\./.test(file)) return false;
     const result = classifyPaths([file], manifest);
+    const shared = result.scopes.some((item) => ['shared-core', 'shared-database', 'shared-edge', 'shared-ci', 'app-shell', 'unknown'].includes(item));
     return result.modules.includes(scope)
       && !result.unknown
+      && !shared
       && result.apps.includes(ownedApp)
       && !result.apps.includes(otherApp);
   });

@@ -145,3 +145,18 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
   assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
 });
+
+test("main retry budget paginates the complete commit history", () => {
+  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
+  assert.match(intake, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/commits\?sha=main&per_page=100"/);
+  assert.match(intake, /commits = \[item for page in pages for item in page\]/);
+});
+
+test("both OpenCode repair agents explicitly exclude M07", () => {
+  for (const workflow of [selfHeal, autoRepair]) {
+    assert.match(workflow, /M07/);
+    assert.match(workflow, /BLOCKED_M07/);
+    assert.match(workflow, /\*M07\*\|\*m07\*/);
+    assert.match(workflow, /M07 is explicitly out of scope while OpenCode is active/);
+  }
+});

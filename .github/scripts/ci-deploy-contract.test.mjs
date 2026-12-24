@@ -8,19 +8,21 @@ const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8"
 function jobBlock(name, nextJob) {
   const start = ci.indexOf("\n  " + name + ":");
   assert.notEqual(start, -1, `missing job ${name}`);
-  const end = ci.indexOf("\n  " + nextJob + ":", start + 1);
+  const end = nextJob ? ci.indexOf("\n  " + nextJob + ":", start + 1) : ci.length;
   assert.notEqual(end, -1, `missing following job ${nextJob}`);
   return ci.slice(start, end);
 }
 
 test("module-only tenant deploy accepts skipped Shared regression only behind ci-gate", () => {
-  const block = jobBlock("web-fast", "admin-deploy");
+  const block = jobBlock("web-fast", null);
+  assert.match(block, /always\(\) && github\.event_name == 'workflow_dispatch'/);
   assert.match(block, /needs\.ci-gate\.result == 'success'/);
   assert.match(block, /needs\.test\.result == 'success' \|\| needs\.test\.result == 'skipped'/);
 });
 
 test("module-only Super Admin deploy accepts skipped Shared regression only behind ci-gate", () => {
   const block = jobBlock("admin-deploy", "web");
+  assert.match(block, /always\(\) && github\.event_name == 'workflow_dispatch'/);
   assert.match(block, /needs\.ci-gate\.result == 'success'/);
   assert.match(block, /needs\.test\.result == 'success' \|\| needs\.test\.result == 'skipped'/);
 });
@@ -40,7 +42,7 @@ test("a skipped Shared regression is accepted only when the aggregate gate valid
 
 test("tenant deploys fail closed when the Cloudflare token is missing", () => {
   const web = jobBlock("web", "web-fast");
-  const fast = jobBlock("web-fast", "admin-preview");
+  const fast = jobBlock("web-fast", null);
   for (const block of [web, fast]) {
     assert.match(block, /Thiếu secret CLOUDFLARE_API_TOKEN/);
     assert.match(block, /exit 1/);

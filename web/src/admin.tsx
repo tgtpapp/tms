@@ -15,8 +15,10 @@ import { supabase, type AccountContext } from './lib/supabase';
 import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { AdminLogin } from './screens/AdminLogin';
+import { initTheme } from './lib/theme';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import './styles.css';
+initTheme();
 if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';
   document.documentElement.dataset.experience = 'premium';

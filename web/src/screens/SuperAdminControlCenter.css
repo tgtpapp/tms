@@ -1,0 +1,152 @@
+/* ===== TMS AI Super Admin – SaaS workspace (portal độc lập) ===== */
+.super-admin.saas-shell {
+  --sa-bg: #f4f7fb;
+  --sa-surface: #ffffff;
+  --sa-surface-soft: #f8fafd;
+  --sa-text: #172338;
+  --sa-muted: #718096;
+  --sa-line: #e5eaf2;
+  --sa-accent: var(--primary, #4968e8);
+  --sa-accent-soft: var(--primary-soft, #edf1ff);
+  --sa-sidebar: #111b31;
+  --sa-sidebar-muted: #9aa8c1;
+  min-height: 100dvh;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  font-family: var(--ux-font, Inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+html[data-mode='dark'] .super-admin.saas-shell {
+  --sa-bg: #0b1220;
+  --sa-surface: #111c2e;
+  --sa-surface-soft: #162338;
+  --sa-text: #e7edf8;
+  --sa-muted: #9aa9bf;
+  --sa-line: #26354c;
+  --sa-accent: var(--primary, #8da5ff);
+  --sa-accent-soft: var(--primary-soft, #202e50);
+  --sa-sidebar: #080f1d;
+  --sa-sidebar-muted: #91a0b8;
+}
+.super-admin.saas-shell .sa-topbar {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 clamp(18px, 3vw, 42px);
+  background: var(--sa-surface);
+  border-bottom: 1px solid var(--sa-line);
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+.saas-shell .sa-brand { display:flex; align-items:center; gap:11px; color:var(--sa-text); text-decoration:none; flex:none; }
+.saas-shell .sa-brand-mark,.saas-shell .sa-footer-mark { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; color:white; background:linear-gradient(145deg,#637ff4,#4054c8); font-weight:800; font-size:20px; box-shadow:0 5px 14px rgba(73,104,232,.25); }
+.saas-shell .sa-brand-copy { display:flex; flex-direction:column; gap:2px; line-height:1.1; }
+.saas-shell .sa-brand-copy strong { font-size:15px; letter-spacing:.04em; }
+.saas-shell .sa-brand-copy small { color:var(--sa-muted); font-size:9px; font-weight:700; letter-spacing:.14em; }
+.saas-shell .sa-topbar-divider { height:30px; width:1px; background:var(--sa-line); }
+.saas-shell .sa-topbar-context { color:var(--sa-muted); font-size:13px; display:flex; align-items:center; gap:9px; }
+.saas-shell .sa-context-dot,.saas-shell .sa-live-dot { width:8px; height:8px; border-radius:50%; background:#24b47e; box-shadow:0 0 0 3px rgba(36,180,126,.12); }
+.saas-shell .sa-topbar-actions { margin-left:auto; display:flex; align-items:center; gap:15px; }
+.saas-shell .sa-env-pill { padding:6px 9px; border-radius:7px; background:var(--sa-accent-soft); color:var(--sa-accent); font-size:9px; font-weight:800; letter-spacing:.09em; }
+.saas-shell .sa-admin-label { color:var(--sa-muted); font-size:12px; border-left:1px solid var(--sa-line); padding-left:15px; }
+.saas-shell .sa-signout { min-height:38px; padding:0 13px; border:1px solid var(--sa-line); border-radius:9px; background:var(--sa-surface); color:var(--sa-text); font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+.saas-shell .sa-signout:hover { border-color:var(--sa-accent); color:var(--sa-accent); }
+.saas-shell .sa-layout { display:grid; grid-template-columns:258px minmax(0,1fr); min-height:calc(100dvh - 72px); }
+.saas-shell .sa-sidebar { min-width:0; background:var(--sa-sidebar); color:#fff; display:flex; flex-direction:column; min-height:calc(100dvh - 72px); padding:24px 14px 14px; }
+.saas-shell .sa-sidebar-heading { display:flex; align-items:center; justify-content:space-between; padding:0 10px 17px; color:#7f91ad; font-size:9px; font-weight:800; letter-spacing:.16em; }
+.saas-shell .sa-sidebar-status { display:flex; align-items:center; gap:5px; color:#7f91ad; font-size:8px; letter-spacing:.08em; }
+.saas-shell .sa-sidebar-status i { width:6px; height:6px; border-radius:50%; background:#34c58a; }
+.saas-shell .sa-nav-search { height:40px; display:flex; align-items:center; gap:9px; padding:0 10px; margin:0 2px 20px; border:1px solid #2a3852; border-radius:9px; color:#8798b3; background:#19263e; }
+.saas-shell .sa-nav-search>span { font-size:20px; line-height:1; }
+.saas-shell .sa-nav-search input { min-width:0; width:100%; border:0; outline:0; background:transparent; color:#fff; font:inherit; font-size:11px; box-shadow:none; }
+.saas-shell .sa-nav-search input::placeholder { color:#8798b3; }
+.saas-shell .sa-nav-search button { border:0; background:transparent; color:#aab7cb; cursor:pointer; font-size:17px; }
+.saas-shell .sa-nav { display:flex; flex-direction:column; gap:15px; }
+.saas-shell .sa-nav-group h2 { margin:0 10px 7px; color:#71839f; font-size:9px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+.saas-shell .sa-nav-item { position:relative; width:100%; min-height:42px; display:flex; align-items:center; gap:12px; padding:0 11px; border:0; border-radius:8px; background:transparent; color:var(--sa-sidebar-muted); text-align:left; font:inherit; font-size:12px; font-weight:550; cursor:pointer; transition:background .16s,color .16s; }
+.saas-shell .sa-nav-item:hover { background:#1b2a44; color:#fff; }
+.saas-shell .sa-nav-item.is-active { background:linear-gradient(100deg,rgba(91,119,242,.25),rgba(91,119,242,.10)); color:#fff; font-weight:700; }
+.saas-shell .sa-nav-icon { width:21px; flex:none; color:#9aabd0; font-size:18px; text-align:center; line-height:1; }
+.saas-shell .sa-nav-item.is-active .sa-nav-icon { color:#aebcff; }
+.saas-shell .sa-nav-indicator { position:absolute; right:0; top:10px; bottom:10px; width:3px; border-radius:3px 0 0 3px; background:#8499ff; }
+.saas-shell .sa-no-results { padding:8px 10px; color:#aab7cb; font-size:11px; }
+.saas-shell .sa-sidebar-footer { display:flex; align-items:center; gap:10px; margin-top:auto; padding:17px 8px 5px; border-top:1px solid #2a3852; color:#fff; }
+.saas-shell .sa-footer-mark { width:30px; height:30px; border-radius:9px; font-size:15px; }
+.saas-shell .sa-sidebar-footer>span:last-child { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.saas-shell .sa-sidebar-footer strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; }
+.saas-shell .sa-sidebar-footer small { color:#91a0b8; font-size:9px; }
+.saas-shell .sa-main { min-width:0; padding:clamp(22px,3vw,42px) clamp(18px,3vw,44px) 20px; }
+.saas-shell .sa-page-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:20px; margin:0 0 25px; }
+.saas-shell .sa-breadcrumb { margin-bottom:9px; color:var(--sa-muted); font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+.saas-shell .sa-breadcrumb span { margin:0 7px; color:#a7b2c2; }
+.saas-shell .sa-page-heading h1 { margin:0; color:var(--sa-text); font-size:clamp(23px,2.2vw,30px); line-height:1.2; letter-spacing:-.035em; font-weight:760; }
+.saas-shell .sa-page-heading p { margin:7px 0 0; color:var(--sa-muted); font-size:12px; }
+.saas-shell .sa-page-meta { display:flex; align-items:center; gap:9px; padding:8px 11px; border:1px solid var(--sa-line); border-radius:9px; background:var(--sa-surface); color:var(--sa-muted); font-size:10px; white-space:nowrap; }
+.saas-shell .sa-content { min-width:0; }
+.saas-shell .sa-content>.card { border:1px solid var(--sa-line); border-radius:var(--radius, 15px); background:var(--sa-surface); box-shadow:0 5px 22px rgba(23,35,56,.035); color:var(--sa-text); }
+.saas-shell .sa-content .super-stat { background:var(--sa-surface-soft); border:1px solid var(--sa-line); border-radius:var(--radius-s, 12px); box-shadow:none; }
+.saas-shell .sa-content .super-stat-value { color:var(--sa-text); font-size:clamp(22px,2vw,29px); letter-spacing:-.03em; }
+.saas-shell .sa-content .super-stat-title { color:var(--sa-muted); font-size:11px; font-weight:650; }
+.saas-shell .sa-content .item-head { border-bottom:1px solid var(--sa-line); padding-bottom:14px; margin-bottom:15px; }
+.saas-shell .sa-content h2 { color:var(--sa-text); }
+.saas-shell .sa-main-footer { display:flex; justify-content:space-between; gap:12px; padding:18px 2px 0; color:var(--sa-muted); font-size:9px; }
+@media (max-width: 1050px) and (min-width: 641px) {
+  .saas-shell .sa-layout { grid-template-columns:82px minmax(0,1fr); }
+  .saas-shell .sa-sidebar { padding:20px 9px 12px; }
+  .saas-shell .sa-sidebar-heading { justify-content:center; padding:0 0 15px; font-size:0; }
+  .saas-shell .sa-sidebar-status { display:none; }
+  .saas-shell .sa-nav-search { justify-content:center; padding:0; margin:0 0 18px; }
+  .saas-shell .sa-nav-search input,.saas-shell .sa-nav-search button,.saas-shell .sa-nav-group h2,.saas-shell .sa-nav-label,.saas-shell .sa-nav-indicator,.saas-shell .sa-sidebar-footer>span:last-child { display:none; }
+  .saas-shell .sa-nav-search>span { font-size:20px; }
+  .saas-shell .sa-nav-item { flex-direction:column; justify-content:center; gap:3px; min-height:54px; padding:4px 2px; font-size:9px; text-align:center; }
+  .saas-shell .sa-nav-label { display:block; max-width:100%; line-height:1.1; white-space:normal; overflow-wrap:anywhere; }
+  .saas-shell .sa-nav-icon { font-size:18px; }
+  .saas-shell .sa-sidebar-footer { justify-content:center; }
+  .saas-shell .sa-content table { display:block; max-width:100%; overflow-x:auto; }
+}
+@media (max-width: 640px) {
+  .super-admin.saas-shell { padding-bottom:env(safe-area-inset-bottom); }
+  .saas-shell .sa-topbar { height:60px; gap:10px; padding:0 13px; }
+  .saas-shell .sa-brand-mark { width:33px; height:33px; border-radius:10px; }
+  .saas-shell .sa-brand-copy strong { font-size:13px; }
+  .saas-shell .sa-brand-copy small,.saas-shell .sa-topbar-divider,.saas-shell .sa-topbar-context,.saas-shell .sa-admin-label { display:none; }
+  .saas-shell .sa-topbar-actions { gap:8px; }
+  .saas-shell .sa-env-pill { padding:5px 7px; font-size:8px; }
+  .saas-shell .sa-signout { min-height:34px; padding:0 9px; font-size:10px; }
+  .saas-shell .sa-layout { display:block; min-height:calc(100dvh - 60px); }
+  .saas-shell .sa-sidebar { position:fixed; z-index:80; left:8px; right:8px; bottom:max(8px,env(safe-area-inset-bottom)); min-height:0; height:68px; padding:6px; border:1px solid #34435d; border-radius:18px; box-shadow:0 10px 35px rgba(5,12,25,.3); }
+  .saas-shell .sa-sidebar-heading,.saas-shell .sa-nav-search,.saas-shell .sa-sidebar-footer,.saas-shell .sa-nav-group h2 { display:none; }
+  .saas-shell .sa-nav { height:100%; flex-direction:row; gap:3px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+  .saas-shell .sa-nav::-webkit-scrollbar { display:none; }
+  .saas-shell .sa-nav-group { display:contents; }
+  .saas-shell .sa-nav-item { flex:1 0 68px; min-width:64px; min-height:54px; flex-direction:column; justify-content:center; gap:3px; padding:3px 2px; border-radius:11px; font-size:9px; text-align:center; white-space:normal; }
+  .saas-shell .sa-nav-icon { width:auto; font-size:17px; }
+  .saas-shell .sa-nav-label { display:block; max-width:100%; line-height:1.1; }
+  .saas-shell .sa-nav-indicator { display:none; }
+  .saas-shell .sa-nav-item.is-active { background:#2d4165; color:#fff; }
+  .saas-shell .sa-main { padding:22px 13px 105px; }
+  .saas-shell .sa-page-heading { align-items:flex-start; margin-bottom:17px; }
+  .saas-shell .sa-page-heading h1 { font-size:23px; }
+  .saas-shell .sa-page-heading p { font-size:11px; line-height:1.45; }
+  .saas-shell .sa-page-meta { display:none; }
+  .saas-shell .sa-main-footer { flex-direction:column; gap:5px; font-size:9px; }
+  .saas-shell .sa-content>.card { padding:13px; border-radius:12px; }
+  .saas-shell .sa-content .super-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .saas-shell .sa-content .super-stat { min-width:0; padding:10px; }
+  .saas-shell .sa-content .super-stat-value { font-size:21px; overflow-wrap:anywhere; }
+}
+@media (max-width: 370px) {
+  .saas-shell .sa-nav-item { flex-basis:61px; min-width:59px; font-size:8px; }
+  .saas-shell .sa-main { padding-left:9px; padding-right:9px; }
+  .saas-shell .sa-content .super-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+.saas-shell .sa-theme-select,.saas-shell .sa-mode-toggle { min-height:36px; border:1px solid var(--sa-line); border-radius:8px; background:var(--sa-surface); color:var(--sa-text); font:inherit; font-size:10px; cursor:pointer; }
+.saas-shell .sa-theme-select { max-width:138px; padding:0 8px; }
+.saas-shell .sa-mode-toggle { width:36px; padding:0; font-size:17px; }
+.saas-shell .sa-theme-select:focus-visible,.saas-shell .sa-mode-toggle:focus-visible,.saas-shell .sa-signout:focus-visible,.saas-shell .sa-nav-item:focus-visible { outline:3px solid color-mix(in srgb,var(--sa-accent) 55%,transparent); outline-offset:2px; }
+@media(max-width:640px) {
+ .saas-shell .sa-theme-select { max-width:94px; min-height:32px; padding:0 5px; font-size:9px; }
+ .saas-shell .sa-mode-toggle { width:32px; min-height:32px; }
+}

@@ -35,7 +35,7 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
   const independentBuildEvents = "(github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'))";
   assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
     'tenant-build phải chạy độc lập trên PR và main khi tenant đổi, không kéo shared scopes');
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
+  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.admin_modules != '[]') && needs.changes.outputs.e2e != 'true'`),
     'admin-build phải chạy độc lập trên PR và main khi Super Admin đổi');
   assert.ok(ci.includes("if: needs.changes.outputs.tenant_modules != '[]'"),
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
@@ -44,7 +44,7 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
   const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
-  assert.ok(adminE2eJob.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
+  assert.ok(adminE2eJob.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.admin_modules != '[]') && needs.changes.outputs.e2e != 'true'`),
     'Super Admin smoke E2E phải chạy độc lập trên PR/main/dispatch');
   assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build]'),
     'Super Admin smoke E2E chỉ phụ thuộc build Super Admin, không phụ thuộc tenant');
@@ -56,10 +56,9 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'aggregate gate phải đợi đúng các module/app build jobs trước khi tổng hợp');
   assert.ok(!ci.includes("modules='[\"M01\",\"M02\",\"M03\",\"M04\",\"M05\",\"M06\",\"M07\",\"M08\",\"M09\",\"M10\",\"SA01\",\"SA02\",\"SA03\",\"SA04\",\"SA05\",\"SA06\",\"SA07\",\"SA08\",\"SA09\",\"SA10\"]'"),
     'main không được ép mọi thay đổi module thành full matrix');
-  assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
-  assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
+  const sharedDependencyBuildCondition = "if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'";
+  assert.equal(ci.split('\n').filter((line) => line.trim() === sharedDependencyBuildCondition).length, 2,
+    'Shared dependency regression chỉ build hai app khi Shared Core/Database/Integration bị ảnh hưởng; Shared CI-only không kéo app build trùng lặp');
   const adminSelector = ci.split('\n').find((line) => line.includes('then admin=true; else admin=false;')) ?? '';
   const tenantSelector = ci.split('\n').find((line) => line.includes('then tenant=true; else tenant=false;')) ?? '';
   assert.match(adminSelector, /super-admin\\|shared-database\\|shared-integration/,

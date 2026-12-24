@@ -476,11 +476,6 @@
       "paths": [
         ".gitignore",
         ".github/module-ownership.json",
-        "web/e2e/**",
-        "web/tests/**",
-        "supabase/tests/e2e/**",
-        "supabase/tests/unit/**",
-        "supabase/tests/concurrency/**",
         "web/.env.example"
       ]
     },
@@ -1130,11 +1125,6 @@
       "scope": "shared-ci",
       "app": "shared-ci",
       "paths": [
-        "web/e2e/**",
-        "web/tests/**",
-        "supabase/tests/e2e/**",
-        "supabase/tests/unit/**",
-        "supabase/tests/concurrency/**",
         ".github/module-ownership.json",
         ".gitignore",
         "web/.env.example"
@@ -1344,6 +1334,137 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/components/VoicePhrases.tsx"
+      ]
+    },
+    {
+      "scope": "M07",
+      "app": "tms-tenant",
+      "paths": [
+        "web/e2e/z-camera-phong-ve.spec.ts",
+        "web/tests/unit/adminMenu.test.ts",
+        "web/tests/unit/iconPack.test.ts"
+      ]
+    },
+    {
+      "scope": "M03",
+      "app": "tms-tenant",
+      "paths": [
+        "web/e2e/bao-cao-buoc.mjs"
+      ]
+    },
+    {
+      "scope": "M06",
+      "app": "tms-tenant",
+      "paths": [
+        "web/e2e/fixtures/van-ban-mau.docx"
+      ]
+    },
+    {
+      "scope": "shared-core",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/e2e/giao-dien-premium.spec.ts",
+        "web/e2e/silent-update-notice.spec.ts",
+        "web/e2e/silent-update.spec.ts",
+        "web/tests/unit/dashboard.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/screenCapture.test.ts",
+        "web/tests/unit/silentUpdate.test.ts",
+        "web/tests/unit/silentUpdateSw.test.ts",
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/lunar.test.ts"
+      ]
+    },
+    {
+      "scope": "M07",
+      "app": "tms-tenant",
+      "paths": [
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "supabase/tests/e2e/admin_users.e2e.ts",
+        "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql"
+      ]
+    },
+    {
+      "scope": "SA03",
+      "app": "super-admin",
+      "paths": [
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "supabase/tests/e2e/admin_users.e2e.ts"
+      ]
+    },
+    {
+      "scope": "SA08",
+      "app": "super-admin",
+      "paths": [
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "supabase/tests/e2e/admin_users.e2e.ts"
+      ]
+    },
+    {
+      "scope": "M09",
+      "app": "tms-tenant",
+      "paths": [
+        "web/tests/unit/aiWorkforce.test.ts",
+        "web/tests/unit/aiWorkforceProbe.test.ts",
+        "web/tests/unit/aiWorkforceOps.test.ts",
+        "web/tests/unit/liveAudio.test.ts",
+        "web/tests/unit/aiLiveTools.test.ts",
+        "web/tests/unit/aiCollaboration.test.ts",
+        "web/tests/unit/aiOperations.test.ts",
+        "web/tests/unit/aiIntelligence.test.ts",
+        "web/tests/unit/aiKnowledge.test.ts",
+        "web/tests/unit/aiStudio.test.ts"
+      ]
+    },
+    {
+      "scope": "M04",
+      "app": "tms-tenant",
+      "paths": [
+        "web/tests/unit/receipt.test.ts"
+      ]
+    },
+    {
+      "scope": "M10",
+      "app": "tms-tenant",
+      "paths": [
+        "web/tests/unit/vexereSync.test.ts"
+      ]
+    },
+    {
+      "scope": "M06",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/unit/doc_reader.test.ts",
+        "supabase/tests/unit/scan_rules.test.ts"
+      ]
+    },
+    {
+      "scope": "M02",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/unit/vehicle_doc_plan.test.ts"
+      ]
+    },
+    {
+      "scope": "M10",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/unit/app_install.test.ts",
+        "supabase/tests/unit/fanpage.test.ts",
+        "supabase/tests/unit/fanpage_ai.test.ts",
+        "supabase/tests/unit/zalo.test.ts",
+        "supabase/tests/unit/event_marketing.test.ts"
+      ]
+    },
+    {
+      "scope": "M09",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/unit/studio_logic.test.ts",
+        "supabase/tests/unit/tenant_ai.test.ts"
       ]
     }
   ]

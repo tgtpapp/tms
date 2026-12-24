@@ -51,6 +51,7 @@ assert.equal(sharedCore.run_shared_core, true);
 const db = get(['supabase/migrations/20261224090000_example.sql']);
 exact(db.modules, [], 'database migration is not assigned to a UI module');
 assert.equal(db.run_shared_database, true);
+exact(db.apps, [], 'Shared Database must not trigger either app build');
 exact(db.db_tests, ['ALL'], 'migration change must run the full database suite');
 
 const dbTest = get(['supabase/tests/database/19_gui_hang.test.sql']);
@@ -62,8 +63,13 @@ const edge = get(['supabase/functions/ai-chat/index.ts']);
 exact(edge.modules, ['M09'], 'AI Edge Function belongs to M09 only');
 exact(edge.edge_matrix.include.map((item) => item.name), ['ai-chat'], 'only changed Edge Function is typechecked');
 
+const m10 = get(['web/src/lib/tabCommand.ts']);
+exact(m10.modules, ['M10'], 'browser bridge change must not select Shared Core or other modules');
+exact(m10.module_matrix.include.map((item) => item.scope), ['M10'], 'M10 receives its own unit-test matrix');
+
 const sharedEdge = get(['supabase/functions/_shared/http.ts']);
 assert.equal(sharedEdge.run_edge_checks, true);
+exact(sharedEdge.apps, [], 'Shared Edge Core must not masquerade as an app build');
 assert.ok(sharedEdge.edge_matrix.include.length >= 20, 'shared Edge dependency must select every consumer function');
 
 const ci = get(['.github/workflows/ci.yml']);

@@ -400,4 +400,4 @@ jobs:
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$HEAD_BRANCH"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH"
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit ứng viên từ CI #$RUN_ID và đẩy lên cùng nhánh PR. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. Đã chủ động dispatch CI đầy đủ trên commit mới vì push bằng GITHUB_TOKEN không bảo đảm kích hoạt pull_request; chỉ coi là hoàn tất khi CI mới PASS. Tối đa 2 lượt tự sửa cho PR."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit ứng viên từ CI #$RUN_ID và đẩy lên cùng nhánh PR. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. Đã chủ động dispatch CI đầy đủ trên commit mới vì push bằng GITHUB_TOKEN không bảo đảm kích hoạt pull_request; chỉ coi là hoàn tất khi CI mới PASS. Tối đa 8 lượt tự sửa cho PR."

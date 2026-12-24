@@ -29,8 +29,18 @@
         "supabase/tests/database/29_hop_dong_lao_dong.test.sql",
         "supabase/tests/database/32_bang_cham_cong.test.sql",
         "supabase/tests/database/44_phieu_luong_chu_ky.test.sql",
-        "supabase/tests/database/47_nghi_phep.test.sql"
-      ]
+        "supabase/tests/database/47_nghi_phep.test.sql",
+        "web/src/components/PayMonths.tsx",
+        "web/src/components/ProfilePapers.tsx",
+        "web/src/components/SignNameToggle.tsx",
+        "web/src/components/SignaturePad.tsx",
+        "web/src/lib/laborAutoArchive.ts",
+        "web/src/lib/personColor.ts",
+        "web/src/lib/profileAutoArchive.ts",
+        "web/src/lib/profilePapers.ts",
+        "web/src/lib/signatures.ts"
+      ],
+      "tests": []
     },
     {
       "scope": "M02",
@@ -47,8 +57,11 @@
         "web/src/lib/kmImport.ts",
         "supabase/tests/database/05_loai_xe_so_do_ghe.test.sql",
         "supabase/tests/database/06_xe_giay_to.test.sql",
-        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql"
-      ]
+        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
+        "web/src/screens/VehicleList.tsx",
+        "web/src/components/ThermalInfo.tsx"
+      ],
+      "tests": []
     },
     {
       "scope": "M03",
@@ -78,7 +91,15 @@
         "supabase/tests/database/33_giam_sat_atgt.test.sql",
         "supabase/tests/database/70_lenh_mo_tab_tu_xa.test.sql",
         "web/src/screens/Driver.tsx",
-        "supabase/functions/lenh/**"
+        "supabase/functions/lenh/**",
+        "web/tests/unit/tripAssignment.test.ts",
+        "web/src/screens/Transfers.tsx",
+        "web/src/screens/LenhUpload.tsx",
+        "web/src/lib/csgtUnits.ts",
+        "web/src/lib/dispatchPapers.ts"
+      ],
+      "tests": [
+        "web/tests/unit/tripAssignment.test.ts"
       ]
     },
     {
@@ -101,7 +122,19 @@
         "supabase/tests/database/11_ban_ve_quay.test.sql",
         "supabase/tests/database/19_gui_hang.test.sql",
         "supabase/tests/database/20_hop_dong.test.sql",
-        "supabase/tests/database/43_ve_coc.test.sql"
+        "supabase/tests/database/43_ve_coc.test.sql",
+        "web/tests/unit/businessDraft.test.ts",
+        "web/src/screens/Fares.tsx",
+        "web/src/components/OrderIssue.tsx",
+        "web/src/components/OrderRuleEditor.tsx",
+        "web/src/components/PriceNotice.tsx",
+        "web/src/components/PrintHead.tsx",
+        "web/src/lib/draftStore.ts",
+        "web/src/lib/print.ts",
+        "web/src/lib/thermalPrint.ts"
+      ],
+      "tests": [
+        "web/tests/unit/businessDraft.test.ts"
       ]
     },
     {
@@ -124,8 +157,10 @@
         "web/src/lib/fuelPhoto.ts",
         "supabase/tests/database/34_gia_dau.test.sql",
         "supabase/tests/database/35_lai_xe_bao_do_dau.test.sql",
-        "supabase/tests/database/56_bao_duong_bien_ban.test.sql"
-      ]
+        "supabase/tests/database/56_bao_duong_bien_ban.test.sql",
+        "web/src/lib/hoatCanh.ts"
+      ],
+      "tests": []
     },
     {
       "scope": "M06",
@@ -157,8 +192,22 @@
         "supabase/tests/database/64_giam_doc_cccd_van_ban.test.sql",
         "supabase/functions/doc-reader/**",
         "supabase/functions/doc-writer/**",
-        "supabase/functions/tep/**"
-      ]
+        "supabase/functions/tep/**",
+        "web/src/screens/LegacyImport.tsx",
+        "web/src/screens/LegacyMore.tsx",
+        "web/src/components/PrintHead.tsx",
+        "web/src/components/SignNameToggle.tsx",
+        "web/src/components/SignaturePad.tsx",
+        "web/src/lib/legacyImport.ts",
+        "web/src/lib/legalDocArchive.ts",
+        "web/src/lib/officialDocs.ts",
+        "web/src/lib/recordPapers.ts",
+        "web/src/lib/scan.ts",
+        "web/src/lib/sheetRead.ts",
+        "web/src/lib/xlsxWrite.ts",
+        "web/e2e/fixtures/van-ban-mau.docx"
+      ],
+      "tests": []
     },
     {
       "scope": "M07",
@@ -185,7 +234,37 @@
         "web/src/components/DeviceGate.tsx",
         "web/src/lib/permissions.ts",
         "web/src/lib/login.ts",
-        "web/src/lib/device.ts"
+        "web/src/lib/device.ts",
+        "web/tests/unit/adminMenu.test.ts",
+        "web/tests/unit/camera.test.ts",
+        "web/tests/unit/cameraLive.test.ts",
+        "web/src/screens/Bootstrap.tsx",
+        "web/src/screens/Login.tsx",
+        "web/src/screens/Platform.tsx",
+        "web/src/screens/Reports.tsx",
+        "web/src/screens/Support.tsx",
+        "web/src/components/AdminMenu.tsx",
+        "web/src/components/BackupPanel.tsx",
+        "web/src/components/CameraDock.tsx",
+        "web/src/components/IconPackSettings.tsx",
+        "web/src/components/NotifySettings.tsx",
+        "web/src/components/StorageUsage.tsx",
+        "web/src/lib/backup.ts",
+        "web/src/lib/bioLock.ts",
+        "web/src/lib/camera.ts",
+        "web/src/lib/cameraLive.ts",
+        "web/src/lib/dashboardData.ts",
+        "web/src/lib/dashboardLogic.ts",
+        "web/src/lib/support.ts",
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "web/e2e/z-camera-phong-ve.spec.ts",
+        "supabase/functions/qr-login/**",
+        "supabase/functions/support/**"
+      ],
+      "tests": [
+        "web/tests/unit/adminMenu.test.ts",
+        "web/tests/unit/camera.test.ts",
+        "web/tests/unit/cameraLive.test.ts"
       ]
     },
     {
@@ -214,7 +293,34 @@
         "supabase/functions/banner-ai/**",
         "supabase/functions/company-photo-ai/**",
         "supabase/functions/creative-image/**",
-        "supabase/functions/daily-ai-banner/**"
+        "supabase/functions/daily-ai-banner/**",
+        "web/tests/unit/figures.test.ts",
+        "web/tests/unit/bannerPick.test.ts",
+        "web/tests/unit/bannerInfo.test.ts",
+        "web/tests/unit/bannerAi.test.ts",
+        "web/tests/unit/bannerDesign.test.ts",
+        "web/tests/unit/bannerProvider.test.ts",
+        "web/tests/unit/canvasPhotoLibrary.test.ts",
+        "web/tests/unit/dailyAiBanner.test.ts",
+        "web/tests/unit/dailyAiBannerGeneration.test.ts",
+        "web/src/screens/CompanyInfo.tsx",
+        "web/src/components/BannerKhoPanel.tsx",
+        "web/src/components/Cropper.tsx",
+        "web/src/components/LogoPrefCheck.tsx",
+        "web/src/lib/logoPref.ts",
+        "web/src/components/BannerCanvasStudio.css",
+        "web/src/components/DailyAiHeroBanner.css"
+      ],
+      "tests": [
+        "web/tests/unit/figures.test.ts",
+        "web/tests/unit/bannerPick.test.ts",
+        "web/tests/unit/bannerInfo.test.ts",
+        "web/tests/unit/bannerAi.test.ts",
+        "web/tests/unit/bannerDesign.test.ts",
+        "web/tests/unit/bannerProvider.test.ts",
+        "web/tests/unit/canvasPhotoLibrary.test.ts",
+        "web/tests/unit/dailyAiBanner.test.ts",
+        "web/tests/unit/dailyAiBannerGeneration.test.ts"
       ]
     },
     {
@@ -260,7 +366,39 @@
         "supabase/functions/ai-chat/**",
         "supabase/functions/ai-studio/**",
         "supabase/functions/ai-task-worker/**",
-        "supabase/functions/gemini-live-token/**"
+        "supabase/functions/gemini-live-token/**",
+        "web/tests/unit/aiWorkforce.test.ts",
+        "web/tests/unit/aiWorkforceProbe.test.ts",
+        "web/tests/unit/aiWorkforceOps.test.ts",
+        "web/tests/unit/aiCollaboration.test.ts",
+        "web/tests/unit/aiOperations.test.ts",
+        "web/tests/unit/aiIntelligence.test.ts",
+        "web/tests/unit/aiKnowledge.test.ts",
+        "web/tests/unit/aiStudio.test.ts",
+        "web/src/components/AiChatDock.css",
+        "web/src/components/AiStudioScreen.css",
+        "web/src/components/AskAiSheet.css",
+        "web/src/components/AskAiSheetPreview.tsx",
+        "web/src/components/VoicePhrases.tsx",
+        "web/src/hooks/useGeminiLive.ts",
+        "web/src/hooks/useMediaVision.ts",
+        "web/src/lib/wsFrame.ts",
+        "web/src/screens/AICommandCenter.css",
+        "web/src/screens/AIIntelligence.css",
+        "web/src/screens/AIOperations.css",
+        "web/src/utils/aiTransportTools.ts"
+      ],
+      "tests": [
+        "web/tests/unit/aiWorkforce.test.ts",
+        "web/tests/unit/aiWorkforceProbe.test.ts",
+        "web/tests/unit/aiWorkforceOps.test.ts",
+        "web/tests/unit/liveAudio.test.ts",
+        "web/tests/unit/aiLiveTools.test.ts",
+        "web/tests/unit/aiCollaboration.test.ts",
+        "web/tests/unit/aiOperations.test.ts",
+        "web/tests/unit/aiIntelligence.test.ts",
+        "web/tests/unit/aiKnowledge.test.ts",
+        "web/tests/unit/aiStudio.test.ts"
       ]
     },
     {
@@ -291,7 +429,30 @@
         "supabase/functions/drive/**",
         "supabase/functions/fanpage/**",
         "supabase/functions/youtube/**",
-        "supabase/functions/zalo/**"
+        "supabase/functions/zalo/**",
+        "extension/vexere-tab-reader/test/import.test.mjs",
+        "extension/vexere-tab-reader/test/reader.test.mjs",
+        "extension/vexere-tab-reader/test/queue.test.mjs",
+        "extension/vexere-tab-reader/test/background.test.mjs",
+        "extension/vexere-tab-reader/test/hint.test.mjs",
+        "web/src/components/AppLinkQr.tsx",
+        "web/src/components/InstallApp.tsx",
+        "web/src/lib/shareIn.ts",
+        "web/src/lib/tabBridge.ts",
+        "web/src/lib/tabCommand.ts",
+        "web/src/lib/tabCommandDate.ts",
+        "web/src/lib/tabImport.ts",
+        "supabase/functions/app-install/**",
+        "web/tests/unit/tabCommand.test.ts"
+      ],
+      "tests": [
+        "web/tests/unit/vexereSync.test.ts",
+        "extension/vexere-tab-reader/test/import.test.mjs",
+        "extension/vexere-tab-reader/test/reader.test.mjs",
+        "extension/vexere-tab-reader/test/queue.test.mjs",
+        "extension/vexere-tab-reader/test/background.test.mjs",
+        "extension/vexere-tab-reader/test/hint.test.mjs",
+        "web/tests/unit/tabCommand.test.ts"
       ]
     },
     {
@@ -390,7 +551,65 @@
         "web/src/lib/offline.ts",
         "web/src/styles.css",
         "web/src/styles.premium.css",
-        "web/vite.config.ts"
+        "web/vite.config.ts",
+        "web/e2e/giao-dien-premium.spec.ts",
+        "web/e2e/silent-update-notice.spec.ts",
+        "web/e2e/silent-update.spec.ts",
+        "web/e2e/bao-cao-buoc.mjs",
+        "web/src/components/DeleteButton.tsx",
+        "web/src/components/MenuIcon.tsx",
+        "web/src/components/MiniCal.tsx",
+        "web/src/components/MobileTabBar.tsx",
+        "web/src/components/MonthPicker.tsx",
+        "web/src/components/MusicDock.tsx",
+        "web/src/components/SelectSheet.tsx",
+        "web/src/components/TouchLock.tsx",
+        "web/src/components/UiSettings.tsx",
+        "web/src/lib/confirm.tsx",
+        "web/src/lib/editFocus.ts",
+        "web/src/lib/experience.ts",
+        "web/src/lib/layers.ts",
+        "web/src/lib/limit.ts",
+        "web/src/lib/lunar.ts",
+        "web/src/lib/music.ts",
+        "web/src/lib/overlay.tsx",
+        "web/src/lib/rowCache.ts",
+        "web/src/lib/version.ts",
+        "web/src/lib/vnWords.ts",
+        "web/src/screens/Dashboard.tsx",
+        "web/src/screens/Dashboard.css",
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/lunar.test.ts",
+        "web/tests/unit/silentUpdate.test.ts",
+        "web/tests/unit/silentUpdateSw.test.ts",
+        "web/tests/unit/iconPack.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/screenCapture.test.ts",
+        "web/src/components/ConfirmDialog.tsx",
+        "web/src/components/NotifySettings.tsx",
+        "web/src/lib/push.ts",
+        "web/src/lib/screenCapture.ts",
+        "supabase/functions/push/**",
+        "web/src/lib/silentUpdate.ts",
+        "web/src/screens/Entertainment.tsx",
+        "web/tests/unit/dashboard.test.ts",
+        "web/tests/unit/platformLocale.test.ts",
+        "web/index.html",
+        "web/src/main.tsx",
+        "web/src/iconPacks.css",
+        "web/public/**",
+        "web/package.json",
+        "web/package-lock.json",
+        "web/tsconfig.json"
+      ],
+      "tests": [
+        "web/tests/unit/experience.test.ts",
+        "web/tests/unit/lunar.test.ts",
+        "web/tests/unit/silentUpdate.test.ts",
+        "web/tests/unit/silentUpdateSw.test.ts",
+        "web/tests/unit/iconPack.test.ts",
+        "web/tests/unit/safeActivity.test.ts",
+        "web/tests/unit/screenCapture.test.ts"
       ]
     },
     {
@@ -428,7 +647,9 @@
         "web/src/App.tsx",
         "web/src/screens/SuperAdminControlCenter.tsx",
         "web/src/lib/superAdmin.ts",
-        "web/src/lib/platformLocale.ts"
+        "web/src/lib/platformLocale.ts",
+        "web/admin.html",
+        "web/src/admin.tsx"
       ]
     },
     {
@@ -454,896 +675,36 @@
         ".github/workflows/**",
         ".github/scripts/**",
         ".github/tests/**",
-        "web/package.json",
-        "web/package-lock.json",
-        "web/tsconfig.json",
-        "web/playwright.config.ts"
+        ".github/module-ownership.json",
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
+      ],
+      "tests": [
+        "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
     },
     {
       "scope": "docs-only",
+      "app": "docs",
       "paths": [
         "docs/**",
-        "*.md",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "README.md",
-        "supabase/README.md"
-      ]
-    },
-    {
-      "scope": "shared-ci",
-      "paths": [
-        ".gitignore",
-        ".github/module-ownership.json",
-        "web/e2e/**",
-        "web/tests/**",
-        "supabase/tests/e2e/**",
-        "supabase/tests/unit/**",
-        "supabase/tests/concurrency/**",
-        "web/.env.example"
+        "**.md"
       ]
     },
     {
       "scope": "shared-core",
       "apps": [
-        "tms-tenant",
         "super-admin"
       ],
       "paths": [
-        "web/public/**",
-        "web/src/components/Cropper.tsx",
-        "web/src/components/DeleteButton.tsx",
-        "web/src/components/InstallApp.tsx",
-        "web/src/components/MenuIcon.tsx",
-        "web/src/components/MiniCal.tsx",
-        "web/src/components/MobileTabBar.tsx",
-        "web/src/components/MonthPicker.tsx",
-        "web/src/components/MusicDock.tsx",
-        "web/src/components/NotifySettings.tsx",
-        "web/src/components/PrintHead.tsx",
-        "web/src/components/SelectSheet.tsx",
-        "web/src/components/SignaturePad.tsx",
-        "web/src/components/TouchLock.tsx",
-        "web/src/lib/bioLock.ts",
-        "web/src/lib/confirm.tsx",
-        "web/src/lib/draftStore.ts",
-        "web/src/lib/editFocus.ts",
-        "web/src/lib/experience.ts",
-        "web/src/lib/layers.ts",
-        "web/src/lib/lunar.ts",
-        "web/src/lib/music.ts",
-        "web/src/lib/overlay.tsx",
-        "web/src/lib/print.ts",
-        "web/src/lib/push.ts",
-        "web/src/lib/rowCache.ts",
-        "web/src/lib/screenCapture.ts",
-        "web/src/lib/signatures.ts",
-        "web/src/lib/silentUpdate.ts",
-        "web/src/lib/version.ts",
-        "web/src/lib/vnWords.ts",
-        "web/src/lib/wsFrame.ts",
-        "web/src/iconPacks.css",
-        "web/src/components/NotifySettings.tsx"
-      ]
-    },
-    {
-      "scope": "shared-core",
-      "apps": [
-        "tms-tenant"
-      ],
-      "paths": [
-        "web/src/lib/dashboardData.ts",
-        "web/src/lib/dashboardLogic.ts",
-        "web/src/screens/Dashboard.css",
-        "web/src/screens/Dashboard.tsx",
-        "web/src/screens/Entertainment.tsx",
-        "web/src/screens/Reports.tsx",
-        "web/src/screens/Bootstrap.tsx",
-        "web/src/lib/confirm.tsx",
-        "web/src/lib/overlay.tsx",
-        "web/src/lib/print.ts",
-        "web/src/lib/lunar.ts",
-        "web/src/lib/vnWords.ts",
-        "web/src/lib/wsFrame.ts",
-        "web/src/lib/rowCache.ts",
-        "web/src/lib/music.ts",
-        "web/src/lib/push.ts",
-        "web/src/lib/experience.ts",
-        "web/src/lib/draftStore.ts",
-        "web/src/lib/editFocus.ts",
-        "web/src/lib/layers.ts",
-        "web/src/lib/screenCapture.ts",
-        "web/src/lib/silentUpdate.ts",
-        "web/src/lib/version.ts"
-      ]
-    },
-    {
-      "scope": "M01",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/PayMonths.tsx",
-        "web/src/components/ProfilePapers.tsx",
-        "web/src/lib/laborAutoArchive.ts",
-        "web/src/lib/personColor.ts",
-        "web/src/lib/profileAutoArchive.ts",
-        "web/src/lib/profilePapers.ts",
-        "supabase/tests/database/38_qd_thoi_viec.test.sql",
-        "supabase/tests/database/50_nguoi_lap_ly_lich.test.sql",
-        "supabase/tests/database/68_noi_quy_lao_dong.test.sql"
-      ]
-    },
-    {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/screens/VehicleList.tsx",
-        "web/src/components/CameraDock.tsx",
-        "web/src/lib/camera.ts",
-        "web/src/lib/cameraLive.ts",
-        "supabase/tests/database/08_ly_lich_hang_bang.test.sql",
-        "supabase/tests/database/36_anh_xe.test.sql",
-        "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
-        "supabase/tests/database/57_loai_bien_so.test.sql",
-        "supabase/tests/unit/vehicle_doc_plan.test.ts"
-      ]
-    },
-    {
-      "scope": "M03",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/screens/Fares.tsx",
-        "web/src/screens/LenhUpload.tsx",
-        "web/src/screens/Transfers.tsx",
-        "web/src/lib/csgtUnits.ts",
-        "web/src/lib/dispatchPapers.ts",
-        "supabase/tests/database/14_ban_mat_mang.test.sql",
-        "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
-        "supabase/tests/database/55_dinh_vi_xe.test.sql",
-        "supabase/tests/database/71_mau_so_lenh.test.sql",
-        "supabase/tests/database/102_dispatch_role_guard_import.test.sql"
-      ]
-    },
-    {
-      "scope": "M04",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/OrderIssue.tsx",
-        "web/src/lib/thermalPrint.ts",
-        "web/src/screens/Fares.tsx",
-        "web/src/screens/Transfers.tsx",
-        "supabase/tests/database/13_doi_huy_hoan.test.sql"
-      ]
-    },
-    {
-      "scope": "M05",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/hoatCanh.ts",
-        "scripts/gia-dau.mjs",
-        "supabase/tests/database/25_bao_cao.test.sql",
-        "supabase/tests/database/40_bao_su_co.test.sql",
-        "supabase/tests/database/41_su_co_tu_kiem_tra.test.sql"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/StorageUsage.tsx",
-        "web/src/lib/backup.ts",
-        "web/src/lib/legalDocArchive.ts",
-        "web/src/lib/recordPapers.ts",
-        "web/src/lib/scan.ts",
-        "web/src/lib/sheetRead.ts",
-        "web/src/lib/xlsxWrite.ts",
-        "supabase/tests/database/39_sao_luu.test.sql",
-        "supabase/tests/database/51_xoa_giay_trung.test.sql"
-      ]
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/AdminMenu.tsx",
-        "web/src/components/IconPackSettings.tsx",
-        "web/src/components/UiSettings.tsx",
-        "web/src/screens/Login.tsx",
-        "web/src/screens/Support.tsx",
-        "web/src/lib/limit.ts",
-        "web/src/lib/support.ts",
-        "supabase/functions/qr-login/index.ts",
-        "supabase/functions/support/index.ts",
-        "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
-        "supabase/tests/database/12_cong_ty.test.sql",
-        "supabase/tests/database/22_xoa_danh_muc.test.sql",
-        "supabase/tests/database/26_don_nhat_ky.test.sql",
-        "supabase/tests/database/49_may_tinh_chi_qr.test.sql",
-        "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
-        "supabase/tests/database/99_bao_mat.test.sql"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/BannerKhoPanel.tsx",
-        "web/src/components/LogoPrefCheck.tsx",
-        "web/src/screens/CompanyInfo.tsx",
-        "web/src/lib/logoPref.ts",
-        "web/src/lib/figures.ts",
-        "web/src/components/BannerCanvasStudio.css",
-        "web/src/components/DailyAiHeroBanner.css",
-        "supabase/tests/database/66_logo_chim.test.sql"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/AiChatDock.css",
-        "web/src/components/AiStudioScreen.css",
-        "web/src/components/AskAiSheet.css",
-        "web/src/components/AskAiSheetPreview.tsx",
-        "web/src/hooks/useGeminiLive.ts",
-        "web/src/hooks/useMediaVision.ts",
-        "web/src/lib/aiTransportTools.ts",
-        "web/src/screens/AIIntelligence.css",
-        "web/src/screens/AIOperations.css",
-        "scripts/chan_doan_ai.ts",
-        "supabase/tests/database/54_tro_ly_tu_hoc.test.sql",
-        "supabase/tests/database/69_go_ai_luu_ve.test.sql",
-        "supabase/tests/database/73_gemini_rieng_tung_nha_xe.test.sql",
-        "supabase/tests/database/74_ai_live_sessions.test.sql",
-        "supabase/tests/database/74_ai_studio_lich_su_tung_nha_xe.test.sql",
-        "supabase/tests/database/75_ai_live_switch.test.sql",
-        "supabase/tests/database/105_platform_ai_model_registry.test.sql",
-        "supabase/tests/unit/studio_logic.test.ts",
-        "supabase/tests/unit/tenant_ai.test.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/AppLinkQr.tsx",
-        "web/src/screens/LegacyImport.tsx",
-        "web/src/lib/legacyImport.ts",
-        "web/src/lib/shareIn.ts",
-        "web/src/lib/tabBridge.ts",
-        "web/src/lib/tabCommand.ts",
-        "web/src/lib/tabCommandDate.ts",
-        "web/src/lib/tabImport.ts",
-        "supabase/functions/app-install/index.ts",
-        "supabase/tests/database/15_nhap_du_lieu_cu.test.sql",
-        "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql"
-      ]
-    },
-    {
-      "scope": "SA01",
-      "app": "super-admin",
-      "paths": [
-        "web/src/screens/Platform.tsx",
-        "supabase/tests/database/42_super_admin.test.sql"
-      ]
-    },
-    {
-      "scope": "SA06",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/70_don_log_cron.test.sql"
-      ]
-    },
-    {
-      "scope": "SA08",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/42_super_admin.test.sql"
-      ]
-    },
-    {
-      "scope": "SA09",
-      "app": "super-admin",
-      "paths": [
-        "web/src/lib/backup.ts"
-      ]
-    },
-    {
-      "scope": "shared-edge",
-      "app": "shared-integration",
-      "paths": [
-        "supabase/functions/push/index.ts",
-        "supabase/functions/.gitkeep"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "scripts/anh-thu-ai.jpg"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "tools/may-ca-nhan/**"
-      ]
-    },
-    {
-      "scope": "shared-core",
-      "apps": [
-        "tms-tenant",
-        "super-admin"
-      ],
-      "paths": []
-    },
-    {
-      "scope": "app-shell",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/main.tsx",
-        "web/index.html",
-        "web/.env.production"
-      ]
-    },
-    {
-      "scope": "app-shell",
-      "app": "super-admin",
-      "paths": [
-        "web/src/admin.tsx",
         "web/admin.html",
-        "web/.env.admin"
+        "web/src/admin.tsx"
       ]
     },
     {
-      "scope": "M04",
-      "app": "tms-tenant",
+      "scope": "shared-e2e",
+      "app": "shared-e2e",
       "paths": [
-        "web/src/screens/Transfers.tsx"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": []
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/NotifySettings.tsx"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/DailyAiHeroBanner.css",
-        "web/src/components/BannerCanvasStudio.css"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/AiChatDock.css",
-        "web/src/components/AiStudioScreen.css",
-        "web/src/components/AskAiSheet.css"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/unit/app_install.test.ts",
-        "supabase/tests/unit/fanpage.test.ts",
-        "supabase/tests/unit/fanpage_ai.test.ts",
-        "supabase/tests/unit/zalo.test.ts",
-        "supabase/tests/unit/event_marketing.test.ts"
-      ]
-    },
-    {
-      "scope": "SA04",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/105_platform_ai_model_registry.test.sql"
-      ]
-    },
-    {
-      "scope": "SA06",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/70_don_log_cron.test.sql"
-      ]
-    },
-    {
-      "scope": "SA08",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
-        "supabase/tests/database/99_bao_mat.test.sql"
-      ]
-    },
-    {
-      "scope": "M01",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/businessDraft.test.ts",
-        "supabase/tests/database/50_nguoi_lap_ly_lich.test.sql"
-      ]
-    },
-    {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/08_ly_lich_hang_bang.test.sql",
-        "supabase/tests/database/36_anh_xe.test.sql",
-        "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
-        "supabase/tests/database/57_loai_bien_so.test.sql"
-      ]
-    },
-    {
-      "scope": "M03",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/tripAssignment.test.ts",
-        "web/src/lib/dispatchPapers.ts",
-        "supabase/tests/database/14_ban_mat_mang.test.sql",
-        "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
-        "supabase/tests/database/55_dinh_vi_xe.test.sql",
-        "supabase/tests/database/71_mau_so_lenh.test.sql",
-        "supabase/tests/database/102_dispatch_role_guard_import.test.sql"
-      ]
-    },
-    {
-      "scope": "M04",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/businessDraft.test.ts",
-        "supabase/tests/database/13_doi_huy_hoan.test.sql"
-      ]
-    },
-    {
-      "scope": "M05",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/25_bao_cao.test.sql",
-        "supabase/tests/database/40_bao_su_co.test.sql",
-        "supabase/tests/database/41_su_co_tu_kiem_tra.test.sql"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/screenCapture.test.ts",
-        "web/tests/unit/camera.test.ts",
-        "web/tests/unit/cameraLive.test.ts",
-        "web/tests/unit/scan_rules.test.ts",
-        "supabase/tests/database/39_sao_luu.test.sql",
-        "supabase/tests/database/51_xoa_giay_trung.test.sql",
-        "supabase/tests/unit/doc_reader.test.ts"
-      ]
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/adminMenu.test.ts",
-        "web/tests/unit/iconPack.test.ts",
-        "web/tests/unit/experience.test.ts",
-        "web/tests/unit/safeActivity.test.ts",
-        "web/tests/unit/edgeFunctionDeploy.test.ts",
-        "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
-        "supabase/tests/database/12_cong_ty.test.sql",
-        "supabase/tests/database/22_xoa_danh_muc.test.sql",
-        "supabase/tests/database/26_don_nhat_ky.test.sql",
-        "supabase/tests/database/49_may_tinh_chi_qr.test.sql"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/bannerAi.test.ts",
-        "web/tests/unit/bannerDesign.test.ts",
-        "web/tests/unit/bannerInfo.test.ts",
-        "web/tests/unit/bannerPick.test.ts",
-        "web/tests/unit/bannerProvider.test.ts",
-        "web/tests/unit/canvasPhotoLibrary.test.ts",
-        "web/tests/unit/dailyAiBanner.test.ts",
-        "web/tests/unit/dailyAiBannerGeneration.test.ts",
-        "web/tests/unit/figures.test.ts",
-        "supabase/tests/database/66_logo_chim.test.sql"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/platformLocale.test.ts",
-        "web/tests/unit/dashboard.test.ts",
-        "web/tests/unit/experience.test.ts",
-        "web/tests/unit/lunar.test.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "web/tests/unit/tabCommand.test.ts",
-        "web/tests/unit/silentUpdate.test.ts",
-        "web/tests/unit/silentUpdateSw.test.ts"
-      ]
-    },
-    {
-      "scope": "M01",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/laborAutoArchive.ts",
-        "web/src/lib/personColor.ts",
-        "web/src/lib/profileAutoArchive.ts",
-        "web/src/lib/profilePapers.ts",
-        "web/src/components/PayMonths.tsx",
-        "web/src/components/ProfilePapers.tsx"
-      ]
-    },
-    {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/camera.ts",
-        "web/src/lib/cameraLive.ts",
-        "web/src/components/CameraDock.tsx"
-      ]
-    },
-    {
-      "scope": "M03",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/csgtUnits.ts",
-        "web/src/screens/LenhUpload.tsx",
-        "web/src/screens/Fares.tsx",
-        "web/src/screens/Transfers.tsx"
-      ]
-    },
-    {
-      "scope": "M04",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/thermalPrint.ts",
-        "web/src/components/OrderIssue.tsx"
-      ]
-    },
-    {
-      "scope": "M05",
-      "app": "tms-tenant",
-      "paths": [
-        "scripts/gia-dau.mjs",
-        "web/src/lib/hoatCanh.ts"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/backup.ts",
-        "web/src/lib/legalDocArchive.ts",
-        "web/src/lib/recordPapers.ts",
-        "web/src/lib/scan.ts",
-        "web/src/lib/sheetRead.ts",
-        "web/src/lib/xlsxWrite.ts",
-        "web/src/components/StorageUsage.tsx"
-      ]
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/AdminMenu.tsx",
-        "web/src/components/IconPackSettings.tsx",
-        "web/src/components/UiSettings.tsx",
-        "web/src/screens/Login.tsx",
-        "web/src/screens/Support.tsx",
-        "web/src/lib/limit.ts",
-        "web/src/lib/support.ts"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/logoPref.ts",
-        "web/src/lib/figures.ts",
-        "web/src/screens/CompanyInfo.tsx",
-        "web/src/components/BannerKhoPanel.tsx",
-        "web/src/components/LogoPrefCheck.tsx"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/hooks/useGeminiLive.ts",
-        "web/src/hooks/useMediaVision.ts",
-        "web/src/lib/aiTransportTools.ts",
-        "scripts/chan_doan_ai.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/legacyImport.ts",
-        "web/src/lib/shareIn.ts",
-        "web/src/lib/tabBridge.ts",
-        "web/src/lib/tabCommand.ts",
-        "web/src/lib/tabCommandDate.ts",
-        "web/src/lib/tabImport.ts",
-        "web/src/components/AppLinkQr.tsx",
-        "web/src/screens/LegacyImport.tsx"
-      ]
-    },
-    {
-      "scope": "shared-core",
-      "apps": [
-        "tms-tenant",
-        "super-admin"
-      ],
-      "paths": [
-        "web/src/components/Cropper.tsx",
-        "web/src/components/DeleteButton.tsx",
-        "web/src/components/InstallApp.tsx",
-        "web/src/components/MenuIcon.tsx",
-        "web/src/components/MiniCal.tsx",
-        "web/src/components/MobileTabBar.tsx",
-        "web/src/components/MonthPicker.tsx",
-        "web/src/components/MusicDock.tsx",
-        "web/src/components/PrintHead.tsx",
-        "web/src/components/SelectSheet.tsx",
-        "web/src/components/SignaturePad.tsx",
-        "web/src/components/TouchLock.tsx",
-        "web/src/lib/bioLock.ts",
-        "web/src/lib/confirm.tsx",
-        "web/src/lib/draftStore.ts",
-        "web/src/lib/editFocus.ts",
-        "web/src/lib/experience.ts",
-        "web/src/lib/layers.ts",
-        "web/src/lib/lunar.ts",
-        "web/src/lib/music.ts",
-        "web/src/lib/overlay.tsx",
-        "web/src/lib/print.ts",
-        "web/src/lib/push.ts",
-        "web/src/lib/rowCache.ts",
-        "web/src/lib/screenCapture.ts",
-        "web/src/lib/signatures.ts",
-        "web/src/lib/silentUpdate.ts",
-        "web/src/lib/version.ts",
-        "web/src/lib/vnWords.ts",
-        "web/src/lib/wsFrame.ts",
-        "web/src/iconPacks.css",
-        "web/public/**"
-      ]
-    },
-    {
-      "scope": "shared-ci",
-      "app": "shared-ci",
-      "paths": [
-        "web/e2e/**",
-        "web/tests/**",
-        "supabase/tests/e2e/**",
-        "supabase/tests/unit/**",
-        "supabase/tests/concurrency/**",
-        ".github/module-ownership.json",
-        ".gitignore",
-        "web/.env.example"
-      ]
-    },
-    {
-      "scope": "docs-only",
-      "paths": [
-        "docs/**",
-        "*.md",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "README.md",
-        "supabase/README.md"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "tools/may-ca-nhan/**",
-        "supabase/functions/app-install/index.ts"
-      ]
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/functions/qr-login/index.ts",
-        "supabase/functions/support/index.ts"
-      ]
-    },
-    {
-      "scope": "shared-edge",
-      "app": "shared-integration",
-      "paths": [
-        "supabase/functions/push/index.ts",
-        "supabase/functions/.gitkeep"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/54_tro_ly_tu_hoc.test.sql",
-        "supabase/tests/database/69_go_ai_luu_ve.test.sql",
-        "supabase/tests/database/73_gemini_rieng_tung_nha_xe.test.sql",
-        "supabase/tests/database/74_ai_live_sessions.test.sql",
-        "supabase/tests/database/74_ai_studio_lich_su_tung_nha_xe.test.sql",
-        "supabase/tests/database/75_ai_live_switch.test.sql",
-        "supabase/tests/unit/studio_logic.test.ts",
-        "supabase/tests/unit/tenant_ai.test.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/15_nhap_du_lieu_cu.test.sql",
-        "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql",
-        "supabase/tests/unit/fanpage.test.ts",
-        "supabase/tests/unit/fanpage_ai.test.ts",
-        "supabase/tests/unit/zalo.test.ts",
-        "supabase/tests/unit/event_marketing.test.ts"
-      ]
-    },
-    {
-      "scope": "M01",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/38_qd_thoi_viec.test.sql",
-        "supabase/tests/database/68_noi_quy_lao_dong.test.sql"
-      ]
-    },
-    {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/08_ly_lich_hang_bang.test.sql",
-        "supabase/tests/database/36_anh_xe.test.sql",
-        "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
-        "supabase/tests/database/57_loai_bien_so.test.sql"
-      ]
-    },
-    {
-      "scope": "M03",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/71_mau_so_lenh.test.sql",
-        "supabase/tests/database/102_dispatch_role_guard_import.test.sql"
-      ]
-    },
-    {
-      "scope": "M07",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
-        "supabase/tests/database/12_cong_ty.test.sql",
-        "supabase/tests/database/22_xoa_danh_muc.test.sql",
-        "supabase/tests/database/26_don_nhat_ky.test.sql",
-        "supabase/tests/database/49_may_tinh_chi_qr.test.sql"
-      ]
-    },
-    {
-      "scope": "M05",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/25_bao_cao.test.sql",
-        "supabase/tests/database/40_bao_su_co.test.sql",
-        "supabase/tests/database/41_su_co_tu_kiem_tra.test.sql"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/39_sao_luu.test.sql",
-        "supabase/tests/database/51_xoa_giay_trung.test.sql"
-      ]
-    },
-    {
-      "scope": "SA01",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/42_super_admin.test.sql"
-      ]
-    },
-    {
-      "scope": "SA04",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/105_platform_ai_model_registry.test.sql"
-      ]
-    },
-    {
-      "scope": "SA06",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/70_don_log_cron.test.sql"
-      ]
-    },
-    {
-      "scope": "SA08",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/99_bao_mat.test.sql"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/screens/AICommandCenter.css",
-        "web/src/utils/aiTransportTools.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "web/scripts/build-extension-zip.mjs",
-        "web/scripts/build-extension.mjs"
-      ]
-    },
-    {
-      "scope": "M08",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/71_ai_marketing_events.test.sql"
-      ]
-    },
-    {
-      "scope": "shared-ci",
-      "app": "shared-ci",
-      "paths": [
-        "web/scripts/check-icons.mjs",
-        "web/scripts/gen-icon-svgs.py"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/screens/LegacyMore.tsx"
-      ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/lib/officialDocs.ts",
-        "web/src/components/BackupPanel.tsx",
-        "web/src/components/SignNameToggle.tsx"
-      ]
-    },
-    {
-      "scope": "M04",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/OrderRuleEditor.tsx",
-        "web/src/components/PriceNotice.tsx",
-        "web/src/components/ThermalInfo.tsx"
-      ]
-    },
-    {
-      "scope": "M09",
-      "app": "tms-tenant",
-      "paths": [
-        "web/src/components/VoicePhrases.tsx"
+        "web/playwright.config.ts"
       ]
     }
   ]

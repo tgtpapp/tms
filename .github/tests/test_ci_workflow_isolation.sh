@@ -15,23 +15,31 @@ require() {
 }
 
 require "Super Admin có job độc lập" "  admin-check:"
-require "Admin job chỉ phụ thuộc bộ phân loại scope" "    needs: [changes]"
 require "Admin job có build riêng" "run: npm run build:admin"
 require "Admin job có typecheck và unit riêng" "run: npm run typecheck:admin && npm run test:unit:admin"
 require "Admin job có E2E riêng" "npx playwright test --config=playwright.admin.config.ts"
 require "Admin deploy phụ thuộc nghiệm thu Admin" "needs: [admin-check, changes, deploy]"
 require "Admin deploy kiểm tra kết quả Admin" "needs.admin-check.result == 'success'"
+require "Guard workflow được chạy trong CI" "run: bash .github/tests/test_ci_workflow_isolation.sh"
 
 admin_job="$(sed -n '/^  admin-check:/,/^  test:/p' "$workflow")"
 test_job="$(sed -n '/^  test:/,/^  deploy:/p' "$workflow")"
 admin_deploy="$(sed -n '/^  admin-deploy:/,/^  web:/p' "$workflow")"
 
+if ! grep -Fq "    needs: [changes]" <<<"$admin_job"; then
+  echo "FAIL Admin job không được giới hạn theo bộ phân loại scope"
+  exit 1
+fi
 for marker in "npm run build:admin" "npm run typecheck:admin" "playwright.admin.config.ts"; do
   if ! grep -Fq "$marker" <<<"$admin_job"; then
     echo "FAIL Admin job thiếu bước: $marker"
     exit 1
   fi
 done
+if ! grep -Fq "Typecheck TMS và kiểm thử unit đúng module" <<<"$test_job"; then
+  echo "FAIL Job TMS thiếu typecheck/unit theo module"
+  exit 1
+fi
 for marker in "E2E riêng cổng Super Admin" "Typecheck mã nguồn dùng chung và Super Admin" "Cài Chromium cho E2E Super Admin độc lập"; do
   if grep -Fq "$marker" <<<"$test_job"; then
     echo "FAIL Bước Admin độc lập còn nằm trong job tổng: $marker"

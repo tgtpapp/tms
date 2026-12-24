@@ -102,7 +102,7 @@ jobs:
           admin=false; tenant=false; sb=false
           jq -e 'index("super-admin") != null' <<< "$apps" >/dev/null && admin=true
           jq -e 'index("tms-tenant") != null' <<< "$apps" >/dev/null && tenant=true
-          if grep -q '^supabase/' /tmp/changed-files.txt || grep -q '^__CI_UNKNOWN_BASE__
+          if grep -q '^supabase/' /tmp/changed-files.txt || grep -q '__CI_UNKNOWN_BASE__' /tmp/changed-files.txt; then sb=true; fi
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           echo "sb=$sb" >> "$GITHUB_OUTPUT"

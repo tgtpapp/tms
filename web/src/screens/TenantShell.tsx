@@ -273,7 +273,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
             <span className="me-line"><Avatar name={ctx.full_name ?? '?'} url={myStaff ? avas[myStaff] : undefined} size={26} /><small title={ctx.full_name ?? undefined}>{ctx.full_name}</small></span>
           </div>
           <div className="side-brand-actions">
-            <NotifyBell />
+            <ScreenGuard name="Chuông thông báo" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}><NotifyBell /></ScreenGuard>
             <button type="button" className={pinned ? 'side-pin on' : 'side-pin'} aria-pressed={pinned}
                     aria-label={pinned ? 'Bỏ ghim menu (tự ẩn)' : 'Ghim menu'} title={pinned ? 'Bỏ ghim: menu tự thu gọn' : 'Ghim menu luôn mở'}
                     onClick={() => setPinned(!pinned)}>
@@ -358,15 +358,17 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           </ScreenGuard>
         </main>
       </div>
-      <MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} />
-      <MusicDock />
-      <CameraDock perms={perms} sessionKey={`${ctx.tenant_id ?? ''}:${ctx.user_id ?? ''}`} />
+      <ScreenGuard name="Thanh điều hướng di động" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}><MobileTabBar items={bottomTabs(shownKeys)} active={tab} onPick={(k) => { bumpUsage(ctx.user_id ?? '', k); setTab(k as Tab); window.scrollTo({ top: 0 }); }} /></ScreenGuard>
+      <ScreenGuard name="Music Dock" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}><MusicDock /></ScreenGuard>
+      <ScreenGuard name="Camera Dock" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}><CameraDock perms={perms} sessionKey={`${ctx.tenant_id ?? ''}:${ctx.user_id ?? ''}`} /></ScreenGuard>
       {/* Bản xem trước AskAiSheet (kiểu Gemini Overlay Sheet): chỉ mở khi URL có ?askai-preview=1, mọi trang khác trả về null */}
-      <AskAiSheetPreview />
+      <ScreenGuard name="Ask AI Preview" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}><AskAiSheetPreview /></ScreenGuard>
       {/* Khung Hỏi AI = MỘT trải nghiệm duy nhất: chat chữ + nút 🎙 mở Trợ lý Đa phương thức (nhúng trong cùng khung) */}
       {config.aiChat && perms.hasAnywhere('ai.use') && (
-        <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}
-          tenantId={ctx.tenant_id} liveEnabled={config.aiLive} hideFab={tab === 'dash'} />
+        <ScreenGuard name="AI Chat Dock" onReport={(text) => { setLastScreen(tab ?? ''); setReport(text); setTab('support'); }}>
+          <AiChatDock screenKey={tab} screenLabel={tabs.find((x) => x.key === tab)?.label ?? 'TMS'} tenantName={ctx.tenant_name ?? ''}
+            tenantId={ctx.tenant_id} liveEnabled={config.aiLive} hideFab={tab === 'dash'} />
+        </ScreenGuard>
       )}
     </div>
   );

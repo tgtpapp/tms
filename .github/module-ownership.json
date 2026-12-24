@@ -385,7 +385,8 @@
         "web/src/lib/wsFrame.ts",
         "web/src/screens/AICommandCenter.css",
         "web/src/screens/AIIntelligence.css",
-        "web/src/screens/AIOperations.css"
+        "web/src/screens/AIOperations.css",
+        "web/src/utils/aiTransportTools.ts"
       ],
       "tests": [
         "web/tests/unit/aiWorkforce.test.ts",

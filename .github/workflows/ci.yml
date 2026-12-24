@@ -20,8 +20,10 @@ on:
 
 # Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Main/release/tag runs must never replace an older pending full regression.
+  # PR/feature runs still cancel stale work in the same ref group.
+  group: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && format('ci-preserve-{0}', github.run_id) || format('ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read

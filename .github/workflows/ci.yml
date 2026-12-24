@@ -142,14 +142,17 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Chọn unit test thuộc module
         id: tests
-        run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+        run: |
+          node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
+          if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
+          if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
-        if: contains(steps.tests.outputs.deno, 'true')
+        if: steps.tests.outputs.deno == 'true'
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Cài npm dependencies khi module có Node unit test
-        if: contains(steps.tests.outputs.node, 'true')
+        if: steps.tests.outputs.node == 'true'
         working-directory: web
         run: npm ci --no-audit --no-fund
       - name: Chạy unit test thuộc đúng module

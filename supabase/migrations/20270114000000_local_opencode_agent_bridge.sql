@@ -104,9 +104,10 @@ begin
   if not found or not v_enabled or v_stop then return false; end if;
   update platform_agent.jobs set status='running'
     where id=p_job_id and claimed_by=p_device_id and status='claimed';
+  if not found then return false; end if;
   update platform_agent.devices set last_seen_at=now()
     where id=p_device_id and revoked_at is null;
-  return found;
+  return true;
 end;
 $$;
 revoke all on function platform_agent.mark_running(uuid,uuid) from public, anon, authenticated;

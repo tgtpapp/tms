@@ -1387,8 +1387,10 @@ function Checkout(props: {
       if (f.tcDon || f.tcTra) {
         for (const h of holds) await rpc('set_ticket_transfer', { p_ticket_id: h.id, p_don: f.tcDon, p_tra: f.tcTra });
       }
-      const { data } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'da_tt']);
+      const { data, error: listError } = await supabase.from('seat_inventory').select(TICKET_COLS).eq('booking_id', bookingId).in('status', ['dat', 'da_tt']);
+      if (listError) throw listError;
       const list = (data ?? []) as Ticket[];
+      if (!list.length) throw new Error('Đơn đã xác nhận nhưng chưa tải được danh sách vé. Vui lòng thử tải lại trước khi tiếp tục thu tiền.');
       if (f.mode === 'chuyen_khoan') {
         clearCheckoutDraft();
         // Hiện QR, chờ nhân viên xác nhận tiền đã về

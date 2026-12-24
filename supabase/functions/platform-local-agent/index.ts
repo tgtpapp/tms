@@ -15,6 +15,36 @@ const cors = {
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
 });
+
+async function readJsonLimited(req: Request, maxBytes = 20_000): Promise<Record<string, unknown> | null> {
+  const declared = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error("BODY_TOO_LARGE");
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("BODY_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : null;
+}
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
 const sha256 = async (value: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 const service = () => createClient(URL, SERVICE, { auth: { persistSession:false, autoRefreshToken:false } });
@@ -49,7 +79,13 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, {status:204,headers:cors});
   if (req.method !== "POST") return reply(405,{error:"Chỉ cho phép POST."});
   if (!URL || !ANON || !SERVICE) return reply(503,{error:"Bridge chưa được cấu hình."});
-  const body = await req.json().catch(()=>null) as Record<string,unknown>|null;
+  let body: Record<string, unknown> | null;
+  try {
+    body = await readJsonLimited(req);
+  } catch (error) {
+    if (error instanceof Error && error.message === "BODY_TOO_LARGE") return reply(413,{error:"Yêu cầu vượt quá giới hạn 20 KB."});
+    return reply(400,{error:"JSON không hợp lệ."});
+  }
   if (!body || typeof body.action !== "string") return reply(400,{error:"Yêu cầu không hợp lệ."});
 
   if (["poll","running","continue","finish"].includes(body.action)) {

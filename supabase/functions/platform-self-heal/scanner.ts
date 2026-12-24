@@ -51,7 +51,7 @@ export function selectScanFiles(
     .filter(file => SOURCE_EXTENSIONS.test(file.path))
     .filter(file => !isExcludedM07Path(file.path, rules))
     .filter(file => !file.path.startsWith("node_modules/") && !file.path.includes("/node_modules/"))
-    .filter(file => !file.path.endsWith(".lock") && (file.size ?? 0) <= 500_000)
+    .filter(file => !/(?:^|\\/)(?:package-lock|pnpm-lock|yarn)\\.json$/.test(file.path) && !file.path.endsWith(".lock") && (file.size ?? 0) <= 500_000)
     .sort((a, b) => a.path.localeCompare(b.path));
   return {
     files: eligible.slice(0, Math.max(0, maxFiles)),

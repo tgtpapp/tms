@@ -211,3 +211,10 @@
 - **Còn tồn tại:** E2E Super Admin từng bị SKIP khi cả hai app cùng thay đổi; job CI vẫn cần tách độc lập rõ ràng cho Super Admin, TMS và Shared Database.
 - **Trạng thái cuối phiên:** commit mới nhất được ghi nhận là `a2af89d`; chưa có bằng chứng CI hoàn tất trên commit này. PR chưa merge, không deploy Production.
 - **Việc tiếp theo:** kiểm tra CI của commit mới nhất, hoàn thiện job độc lập và chỉ nghiệm thu theo kết quả thực tế từng phạm vi.
+## Tra soát 2026-12-24 — Tách job Super Admin trong PR #536
+
+- **Phạm vi:** .github/workflows/ci.yml và kiểm thử hồi quy workflow.
+- **Đã xác nhận:** CI run [51527970048](https://github.com/tgtpapp/tms/actions/runs/51527970048): classifier, TMS, Super Admin (build/typecheck/unit/E2E) và hai Preview PR đều PASS; kiểm thử Shared DB được SKIP đúng vì lượt này không đổi database.
+- **Đã sửa:** tạo job admin-check độc lập; Admin deploy không còn phụ thuộc job TMS tổng; thêm .github/tests/test_ci_workflow_isolation.sh để chặn hồi quy cấu trúc job.
+- **Còn lại:** Shared Database vẫn nằm trong job tổng; cần tách khỏi TMS và chạy CI xác nhận trên commit mới.
+- **Trạng thái:** commit 10e0e2b có kiểm thử guard; chưa merge, không deploy Production.

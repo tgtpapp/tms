@@ -105,7 +105,7 @@
 7. Full pipeline bắt buộc trên push/merge `main`, release/tag và ứng viên Production theo `CLAUDE.md` mục 12. Không dùng selective execution để né full gate.
 8. Bản đồ chỉ là baseline; mọi PR thay đổi ownership/path/test/RPC/function phải cập nhật bản đồ và classifier tests cùng commit.
 
-## 6. Những khoảng trống cần giải quyết trước khi bật skip rộng
+## 6. Các giới hạn còn lại cần theo dõi
 
 - Chưa có thư mục vật lý riêng cho M01–M10; chưa có manifest file-level hoàn chỉnh cho toàn bộ 288 frontend source files.
 - Chưa có manifest SA01–SA10 riêng; SA02 nằm trong component SA01, SA06/SA10 cùng Overview, SA08 là cross-cutting.

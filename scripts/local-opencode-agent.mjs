@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-const API = "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-local-agent";
+const API = (process.env.TMS_LOCAL_AGENT_URL || "").replace(/\/$/, "");
 const REPO = process.env.TMS_REPO_PATH || "D:\\TMS";
 const TOKEN = process.env.TMS_LOCAL_AGENT_TOKEN || "";
 const POLL_MS = 8000;
@@ -32,6 +32,7 @@ const redact = value => String(value || "")
   .slice(-6000);
 
 async function api(action, payload = {}) {
+  if (!API || !/^https:\/\//i.test(API)) throw new Error("Set TMS_LOCAL_AGENT_URL to the approved HTTPS Edge Function URL.");
   const response = await fetch(API, {
     method: "POST",
     headers: { "Authorization": "Bearer " + TOKEN, "Content-Type": "application/json" },
@@ -71,13 +72,21 @@ function killTree(child) {
   }
 }
 
+function resolveOpenCodeExe() {
+  const located = spawnSync("where.exe", ["opencode.exe"], { encoding: "utf8", windowsHide: true, timeout: 10000 });
+  if (located.status !== 0) throw new Error("Không tìm thấy opencode.exe trong PATH; worker không chạy qua shell shim.");
+  const executable = (located.stdout || "").split(/\r?\n/).map(x => x.trim()).find(x => x && path.isAbsolute(x) && x.toLowerCase().endsWith(".exe"));
+  if (!executable) throw new Error("Không xác định được đường dẫn opencode.exe an toàn.");
+  return executable;
+}
+
 function runOpenCode(model, cwd, jobId) {
   return new Promise((resolve, reject) => {
-    const child = spawn("opencode", [
+    const child = spawn(resolveOpenCodeExe(), [
       "run", "--format", "json", "--agent", "tms-bridge", "--model", model,
       "--dir", cwd, "--file", "TMS-APPROVED-TASK.md",
       "Read the attached approved task. Follow the workspace security policy and project instructions. Do not execute shell commands."
-    ], { cwd, windowsHide: true, shell: process.platform === "win32", env: safeOpenCodeEnv() });
+    ], { cwd, windowsHide: true, shell: false, env: safeOpenCodeEnv() });
 
     let output = "";
     let closed = false;
@@ -231,17 +240,19 @@ async function executeJob(job) {
   if (!selectedModel) throw new Error("All configured free models were rate-limited.");
   git(["diff", "--check"], worktree);
   const changed = git(["status", "--short"], worktree);
-  return {
-    status: "success",
-    summary: "Model: " + selectedModel + "\nBranch: " + branch +
-      "\nWorktree: " + worktree + "\nChanged files:\n" + (changed || "(no files changed)") +
-      "\nOpenCode output:\n" + redact(finalOutput),
-    error_code: ""
-  };
+  if (!changed) throw new Error("OpenCode không tạo thay đổi; không thể ghi nhận thành công.");
+  const summary = "Model: " + selectedModel + "\nBranch: " + branch +
+    "\nChanged files:\n" + changed +
+    "\nTrạng thái: bản nháp cục bộ; chưa chạy kiểm thử dự án, chưa commit/push/merge/deploy." +
+    "\nOpenCode output:\n" + redact(finalOutput);
+  try { git(["worktree", "remove", "--force", worktree]); }
+  catch (error) { throw new Error("Không dọn được worktree an toàn: " + error.message); }
+  return { status: "success", summary, error_code: "" };
 }
 
 async function main() {
   if (!TOKEN) throw new Error("Set TMS_LOCAL_AGENT_TOKEN in this PowerShell session first.");
+  if (!API || !/^https:\/\//i.test(API)) throw new Error("Set TMS_LOCAL_AGENT_URL to the approved HTTPS Edge Function URL.");
   if (!process.env.LOCALAPPDATA) throw new Error("LOCALAPPDATA is missing; run this worker as a normal Windows user.");
   console.log("TMS local OpenCode agent started. Outbound HTTPS only; Ctrl+C stops polling.");
   while (true) {
@@ -256,9 +267,10 @@ async function main() {
         outcome = { status:"failure", summary:redact(error?.stack || error?.message || error), error_code:"worker_failed" };
       }
       try {
-        await api("finish", { job_id:job.id, status:outcome.status, summary:outcome.summary, error_code:outcome.error_code });
+        const acknowledgement = await api("finish", { job_id:job.id, status:outcome.status, summary:outcome.summary, error_code:outcome.error_code });
+        if (acknowledgement.saved !== true) throw new Error("Backend did not accept the final result; job may have been cancelled, revoked, or lease-expired.");
       } catch (error) {
-        console.error("Could not report job result: " + redact(error.message));
+        console.error("RESULT NOT CONFIRMED by backend for " + job.id + ": " + redact(error.message));
       }
       console.log("Task " + job.id + ": " + outcome.status);
     } catch (error) {

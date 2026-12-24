@@ -315,14 +315,14 @@ reset role;
 -- Hủy phiếu đã thu bằng chuyển khoản: tiền hoàn phải ra ngân hàng, không mặc định tiền mặt.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
-select lives_ok($ select public.create_shipment(jsonb_build_object(
+select lives_ok($q$ select public.create_shipment(jsonb_build_object(
   'from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'),
   'sender_phone', '0911111111', 'receiver_phone', '0988888888',
   'description', 'Phiếu hoàn chuyển khoản', 'fee', 27000, 'fee_payer', 'nguoi_gui'
-), 'chuyen_khoan', '88888888-8888-8888-8888-8888888888a3') $, 'Tạo phiếu đã thu chuyển khoản');
+), 'chuyen_khoan', '88888888-8888-8888-8888-8888888888a3') $q$, 'Tạo phiếu đã thu chuyển khoản');
 select set_config('t.bank_ship', (select id::text from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a3'), true);
-select lives_ok($ select public.set_shipment_status(current_setting('t.bank_ship')::uuid, 'huy', null, 'Khách đổi ý', 'chuyen_khoan') $,
+select lives_ok($q$ select public.set_shipment_status(current_setting('t.bank_ship')::uuid, 'huy', null, 'Khách đổi ý', 'chuyen_khoan') $q$,
   'Hủy phiếu và hoàn đúng kênh chuyển khoản');
 select is((select coalesce(sum(l.credit - l.debit), 0)::int
   from public.ledger_lines l join public.ledger_transactions x on x.id = l.txn_id

@@ -383,7 +383,7 @@ jobs:
             deno run -A supabase/tests/e2e/admin_users.e2e.ts
           else
             mapfile -t tests < <(jq -r '.[]' <<< "$SUPABASE_E2E_TESTS")
-            for file in "${files[@]}"; do deno run -A "$file"; done
+            for file in "${tests[@]}"; do deno run -A "$file"; done
           fi
       - name: Reset local DB for isolated Playwright run
         if: needs.changes.outputs.run_playwright_e2e == 'true'

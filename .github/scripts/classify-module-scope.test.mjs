@@ -122,6 +122,10 @@ assert.equal(unknown.run_shared_core, true);
 assert.equal(unknown.run_shared_database, true);
 assert.equal(unknown.run_shared_ci, true);
 assert.equal(unknown.run_e2e, true);
+assert.equal(unknown.run_extension_tests, true);
+assert.equal(unknown.shared_core_full_typecheck, true);
+assert.ok(unknown.module_matrix.include.length >= 6, 'unknown scope must run all registered module unit suites');
+exact(unknown.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);

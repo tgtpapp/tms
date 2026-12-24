@@ -12,6 +12,11 @@ export type ScanFinding = {
 export type OwnershipRule = { scope: string; paths: string[] };
 export type ScanTreeFile = { path: string; sha: string; size?: number };
 
+export function scanFileLimit(depth: ScanDepth): number {
+  return depth === "quick" ? 80 : 1000;
+}
+
+
 const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?|json|ya?ml|toml|sql|sh|py|go|rs)$/i;
 
 export function isSupportedSourceFile(path: string): boolean {

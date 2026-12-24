@@ -45,6 +45,7 @@ jobs:
       sb: ${{ steps.chg.outputs.sb }}
       backend: ${{ steps.chg.outputs.backend }}
       unknown: ${{ steps.chg.outputs.unknown }}
+      base_sha: ${{ steps.chg.outputs.base_sha }}
       admin: ${{ steps.chg.outputs.admin }}
       tenant: ${{ steps.chg.outputs.tenant }}
       modules: ${{ steps.chg.outputs.modules }}
@@ -72,6 +73,8 @@ jobs:
           else
             base="${{ github.event.before }}"
           fi
+          echo "base_sha=$base" >> "$GITHUB_OUTPUT"
+          printf '%s' "$base" > "$RUNNER_TEMP/ci-base-sha.txt"
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             git diff --name-only "$base" HEAD > /tmp/changed-files.txt
           else
@@ -117,6 +120,13 @@ jobs:
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "auth_e2e=$auth_e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"
+      - name: Lưu baseline chính xác của CI nguồn cho Self-Healing
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-source-baseline
+          path: ${{ runner.temp }}/ci-base-sha.txt
+          if-no-files-found: error
+          retention-days: 30
   scope-validation:
     name: Kiểm tra manifest và ma trận phân loại
     needs: [changes]

@@ -81,7 +81,7 @@ function resolveOpenCodeExe() {
   return executable;
 }
 
-function runOpenCode(model, cwd, jobId) {
+function runOpenCode(model, cwd, jobId, timeoutMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(resolveOpenCodeExe(), [
       "run", "--format", "json", "--agent", "tms-bridge", "--model", model,
@@ -139,8 +139,8 @@ function runOpenCode(model, cwd, jobId) {
 
     timeout = setTimeout(() => {
       killTree(child);
-      finish(new Error("OpenCode task timed out after 15 minutes"));
-    }, MAX_TASK_MS);
+      finish(new Error("OpenCode task exceeded the overall 15-minute job deadline"));
+    }, timeoutMs);
   });
 }
 
@@ -232,8 +232,11 @@ async function executeJob(job) {
 
   let finalOutput = "";
   let selectedModel = "";
+  const deadline = Date.now() + MAX_TASK_MS;
   for (const model of MODELS) {
-    const result = await runOpenCode(model, worktree, job.id);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) throw new Error("All free-model attempts exceeded the overall 15-minute job deadline.");
+    const result = await runOpenCode(model, worktree, job.id, remainingMs);
     finalOutput = result.output;
     if (result.code === 0) { selectedModel = model; break; }
     if (/429|rate limit|quota exceeded|resource exhausted|too many requests/i.test(result.output)) continue;

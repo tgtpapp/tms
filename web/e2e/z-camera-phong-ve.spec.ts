@@ -4,7 +4,19 @@ import { randomUUID } from 'node:crypto';
 
 async function loginTenant(page: Page, phone: string, code: string, password: string) {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  // Shared local Supabase starts from a clean database: bootstrap the platform once
+  // before exercising tenant login. Otherwise this camera E2E waits for a login
+  // heading while the app correctly displays the first-run platform bootstrap.
+  const bootstrapHeading = page.getByRole('heading', { name: 'Khởi tạo hệ thống', exact: true });
+  if (await bootstrapHeading.isVisible().catch(() => false)) {
+    await page.getByLabel('Email Super Admin', { exact: true }).fill('camera-e2e-admin@tms.invalid');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('CamBootstrap!91');
+    await page.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('CamBootstrap!91');
+    await page.getByRole('button', { name: 'Tạo Super Admin', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible({ timeout: 30_000 });
   const codeField = page.getByLabel('Mã nhà xe', { exact: true });
   if (!(await codeField.count())) await page.getByRole('button', { name: 'Đăng nhập nhà xe khác', exact: true }).click();
   await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);

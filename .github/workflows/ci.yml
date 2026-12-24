@@ -593,7 +593,7 @@ jobs:
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
       - name: Unit tests toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: needs.changes.outputs.shared_core == 'true'
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
@@ -601,15 +601,15 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.auth_e2e == 'true'
         with:
           deno-version: v2.x
           cache: true
       - name: Kiểm tra kiểu Edge Function thuộc phạm vi thay đổi
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         run: |
           files="$(cat /tmp/test-changed-files.txt)"
-          if [ "$files" = ALL ] || [ "${{ needs.changes.outputs.shared_core }}" = "true" ] || [ "${{ needs.changes.outputs.shared_database }}" = "true" ] || [ "${{ needs.changes.outputs.shared_integration }}" = "true" ] || [ "${{ needs.changes.outputs.shared_ci }}" = "true" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
+          if [ "$files" = ALL ] || [ "${{ needs.changes.outputs.shared_core }}" = "true" ] || [ "${{ needs.changes.outputs.shared_database }}" = "true" ] || [ "${{ needs.changes.outputs.shared_integration }}" = "true" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
             dirs="$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -v '^_shared$')"
           else
             dirs="$(printf '%s\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"

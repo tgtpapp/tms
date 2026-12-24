@@ -35,34 +35,44 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
+      web: ${{ steps.chg.outputs.web }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Xác định phần có thay đổi trong lần push này
+      - name: Xác định phạm vi thay đổi (PR / main)
         id: chg
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             base="${{ inputs.base_sha }}"
-          elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "sb=true" >> "$GITHUB_OUTPUT"
-            echo "admin=true" >> "$GITHUB_OUTPUT"
-            echo "Không phải push main; xây dựng toàn bộ (giao diện nhà xe và cổng Super Admin)."
-            exit 0
-          else
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             base="${{ github.event.before }}"
+          else
+            base=""
           fi
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$base" HEAD)
           else
             files=ALL
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^supabase/'; then sb=true; else sb=false; fi
-          # Cổng Super Admin (tmsadmin): HTML/Routing riêng, màn hình Super Admin, thư viện platform, vite config và package.json.
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^web/(admin\.html|src/|public/|vite\.config\.ts|package\.json|package-lock\.json)|^supabase/(migrations/|functions/(platform-|admin-users/))|^\.github/workflows/ci\.yml$'; then admin=true; else admin=false; fi
+          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; }; then
+            sb=true; admin=true; web=true
+          else
+            if echo "$files" | grep -qE '^(supabase/|\.github/scripts/.*supabase.*$)'; then sb=true; else sb=false; fi
+            admin_only='^web/(admin\.html|src/admin\.tsx|src/components/AdminMenu\.tsx|src/lib/(adminMenu|platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
+            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
+            admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
+            shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only" || true)"
+            tenant_files="$(echo "$files" | grep -E '^web/' | grep -vE "$admin_only" || true)"
+            if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
+            if [ -n "$tenant_files" ] || [ -n "$shared_files" ]; then web=true; else web=false; fi
+          fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
-          echo "So với commit trước lần push: ${base:-không có} · backend: $sb · cổng Super Admin: $admin"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "Phạm vi diff ${base:-ALL}: Supabase=$sb · Super Admin=$admin · TMS tenant=$web"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest

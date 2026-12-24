@@ -13,16 +13,15 @@ permissions:
   issues: write
 
 concurrency:
-  group: tms-ai-auto-repair-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_branch }}
+  group: tms-ai-auto-repair-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
   repair-failed-pr:
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      (startsWith(github.event.workflow_run.head_branch, 'opencode/task-') || github.event.workflow_run.pull_requests[0].number == 385 || github.event.workflow_run.pull_requests[0].number == 489) &&
-      github.event.workflow_run.pull_requests[0].number != ''
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_branch != ''
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -30,29 +29,54 @@ jobs:
         id: target
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
-          [[ "$HEAD_BRANCH" == opencode/task-* || "$PR_NUMBER" == "385" || "$PR_NUMBER" == "489" ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
-          python3 - "$RUNNER_TEMP/pr.json" "$HEAD_BRANCH" "$HEAD_SHA" "$GITHUB_REPOSITORY" <<'PY'
+          [[ "$HEAD_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-ci-run.json"
+          python3 - "$RUNNER_TEMP/source-ci-run.json" "$HEAD_BRANCH" "$HEAD_SHA" "$GITHUB_REPOSITORY" <<'PY'
           import json, pathlib, sys
-          pr = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          if pr.get("state") != "open":
-              raise SystemExit("PR is not open; skip automated repair.")
-          if pr.get("base", {}).get("ref") != "main":
-              raise SystemExit("PR base is not main; skip automated repair.")
-          if pr.get("head", {}).get("ref") != sys.argv[2]:
-              raise SystemExit("PR branch does not match failed workflow run.")
-          if pr.get("head", {}).get("sha") != sys.argv[3]:
-              raise SystemExit("PR head moved after the failed run; skip stale repair.")
-          if pr.get("head", {}).get("repo", {}).get("full_name") != sys.argv[4]:
-              raise SystemExit("Fork PRs are not eligible for automated write access.")
+          run = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          branch, sha, repository = sys.argv[2:]
+          checks = {
+              "canonical_ci": run.get("path") == ".github/workflows/ci.yml",
+              "completed": run.get("status") == "completed",
+              "failed": run.get("conclusion") == "failure",
+              "eligible_event": run.get("event") in {"pull_request", "workflow_dispatch"},
+              "matching_branch": run.get("head_branch") == branch,
+              "matching_sha": run.get("head_sha") == sha,
+              "same_repository": (run.get("repository") or {}).get("full_name") == repository,
+              "same_head_repository": (run.get("head_repository") or {}).get("full_name") == repository,
+          }
+          rejected = [name for name, valid in checks.items() if not valid]
+          if rejected:
+              raise SystemExit("Rejected source CI run: " + ", ".join(rejected))
           PY
+          gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" -f per_page=100 > "$RUNNER_TEMP/open-prs.json"
+          PR_NUMBER="$(python3 - "$RUNNER_TEMP/open-prs.json" "$HEAD_BRANCH" "$HEAD_SHA" "$GITHUB_REPOSITORY" <<'PY'
+          import json, pathlib, sys
+          prs = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          branch, sha, repository = sys.argv[2:]
+          matches = [
+              pr for pr in prs
+              if pr.get("state") == "open"
+              and pr.get("base", {}).get("ref") == "main"
+              and pr.get("head", {}).get("ref") == branch
+              and pr.get("head", {}).get("sha") == sha
+              and (pr.get("head", {}).get("repo") or {}).get("full_name") == repository
+              and (branch.startswith("opencode/task-") or pr.get("number") in {385, 489})
+          ]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one eligible open PR for failed branch/SHA; found {len(matches)}.")
+          print(matches[0]["number"])
+          PY
+          )"
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
           attempts="$(python3 - "$RUNNER_TEMP/comments.json" <<'PY'
           import json, pathlib, sys
@@ -244,7 +268,7 @@ jobs:
       - name: Ask OpenCode to repair from actual CI evidence
         if: steps.target.outputs.repair == 'true'
         env:
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail

@@ -72,7 +72,7 @@ begin
     update platform_agent.devices set last_seen_at = now() where id = p_device_id;
     return null;
   end if;
-  update platform_agent.jobs set status='claimed', claimed_by=p_device_id, claimed_at=now(), lease_expires_at=now()+interval '45 seconds'
+  update platform_agent.jobs set status='claimed', claimed_by=p_device_id, claimed_at=now(), lease_expires_at=now()+interval '120 seconds'
     where id=v_job.id;
   update platform_agent.devices set last_seen_at=now() where id=p_device_id;
   return jsonb_build_object('id',v_job.id,'prompt',v_job.prompt,'created_at',v_job.created_at);
@@ -106,7 +106,7 @@ declare v_enabled boolean; v_stop boolean;
 begin
   select enabled, stop_requested into v_enabled, v_stop from platform_agent.settings where id=true for update;
   if not found or not v_enabled or v_stop then return false; end if;
-  update platform_agent.jobs set status='running',lease_expires_at=now()+interval '45 seconds'
+  update platform_agent.jobs set status='running',lease_expires_at=now()+interval '120 seconds'
     where id=p_job_id and claimed_by=p_device_id and status='claimed'
       and exists(select 1 from platform_agent.devices d where d.id=p_device_id and d.revoked_at is null);
   if not found then return false; end if;
@@ -122,7 +122,7 @@ create or replace function platform_agent.agent_may_continue(p_device_id uuid, p
 returns boolean language plpgsql security definer set search_path = ''
 as $
 begin
-  update platform_agent.jobs j set lease_expires_at=now()+interval '45 seconds'
+  update platform_agent.jobs j set lease_expires_at=now()+interval '120 seconds'
     where j.id=p_job_id and j.claimed_by=p_device_id and j.status='running'
       and exists (
         select 1 from platform_agent.settings s
@@ -153,6 +153,9 @@ declare v platform_agent.devices%rowtype;
 begin
  insert into platform_agent.devices(label,token_hash,token_prefix,created_by)
  values(p_label,p_hash,p_prefix,p_created_by) returning * into v;
+ insert into public.audit_logs(tenant_id,actor_id,action,entity,entity_id,detail)
+ values(null,p_created_by,'create','platform_agent_device',v.id::text,
+   jsonb_build_object('label',v.label,'token_prefix',v.token_prefix));
  return jsonb_build_object('id',v.id,'label',v.label,'token_prefix',v.token_prefix,'created_at',v.created_at);
 end $$;
 revoke all on function public.platform_agent_create_device(text,text,text,uuid) from public, anon, authenticated;
@@ -168,6 +171,9 @@ begin
    raise exception 'Agent disabled or emergency stop active';
  end if;
  insert into platform_agent.jobs(prompt,created_by) values(trim(p_prompt),p_created_by) returning * into v;
+ insert into public.audit_logs(tenant_id,actor_id,action,entity,entity_id,detail)
+ values(null,p_created_by,'enqueue','platform_agent_job',v.id::text,
+   jsonb_build_object('prompt_length',char_length(p_prompt)));
  return jsonb_build_object('id',v.id,'status',v.status,'created_at',v.created_at);
 end $$;
 revoke all on function public.platform_agent_enqueue(text,uuid) from public, anon, authenticated;
@@ -185,23 +191,28 @@ begin
    update platform_agent.jobs set status='cancelled',finished_at=now(),lease_expires_at=null
      where status in ('queued','claimed','running');
  end if;
+ insert into public.audit_logs(tenant_id,actor_id,action,entity,detail)
+ values(null,p_user,case when v_stop then 'emergency_stop' else 'update' end,
+   'platform_agent_settings',jsonb_build_object('enabled',v_enabled,'stop_requested',v_stop));
  return jsonb_build_object('enabled',v_enabled,'stop_requested',v_stop);
 end $$;
 revoke all on function public.platform_agent_settings_update(boolean,boolean,uuid) from public, anon, authenticated;
 grant execute on function public.platform_agent_settings_update(boolean,boolean,uuid) to service_role;
 
-create or replace function public.platform_agent_revoke_device(p_device_id uuid)
+create or replace function public.platform_agent_revoke_device(p_device_id uuid,p_actor uuid)
 returns boolean language plpgsql security definer set search_path = ''
-as $$
+as $
 begin
  update platform_agent.devices set revoked_at=now() where id=p_device_id and revoked_at is null;
  if not found then return false; end if;
  update platform_agent.jobs set status='cancelled',finished_at=now(),lease_expires_at=null
    where claimed_by=p_device_id and status in ('claimed','running');
+ insert into public.audit_logs(tenant_id,actor_id,action,entity,entity_id,detail)
+ values(null,p_actor,'revoke','platform_agent_device',p_device_id::text,'{"revoked":true}'::jsonb);
  return true;
-end $$;
-revoke all on function public.platform_agent_revoke_device(uuid) from public, anon, authenticated;
-grant execute on function public.platform_agent_revoke_device(uuid) to service_role;
+end $;
+revoke all on function public.platform_agent_revoke_device(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_revoke_device(uuid,uuid) to service_role;
 
 create or replace function public.platform_agent_status()
 returns jsonb language sql security definer stable set search_path = ''

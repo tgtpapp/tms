@@ -31,7 +31,7 @@ $$;
 do $q$
 declare v text;
 begin
-  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, uuid[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
+  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, text[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
   if position('pg_advisory_xact_lock' in v) > 0 then return; end if;
   v := replace(v,
     '  select * into v_b from public.bookings where tenant_id = v_tid and offline_key = p_key;',
@@ -44,7 +44,7 @@ $q$;
 do $q$
 declare v text;
 begin
-  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, uuid[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
+  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, text[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
   if position('Không chọn trùng ghế trong cùng đơn' in v) > 0 then return; end if;
   v := replace(v,
     '  if p_price is null or p_price < 0 or p_price > 10000000 then',
@@ -60,7 +60,7 @@ $q$;
 do $q$
 declare v text;
 begin
-  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, uuid[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
+  v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, text[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
   if position('Ghế trong đơn offline không hợp lệ' in v) > 0 then return; end if;
   v := replace(v,
     '  if exists (select 1 from unnest(p_seats) as x(label) group by upper(trim(label)) having count(*) > 1) then',

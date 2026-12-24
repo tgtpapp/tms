@@ -240,3 +240,44 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(intake.includes("steps.scope.outputs.eligible == 'true'"), "M07 guard must gate dispatch");
   assert.ok(intake.includes('"base_sha": os.environ["BASE_SHA"]'), "baseline must be forwarded to next repair cycle");
 });
+
+
+test("branch self-heal worker enforces the complete bounded repair lifecycle without auto-merge or deploy", () => {
+  const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  const orderedSteps = [
+    "Validate target branch and immutable source SHA",
+    "Baseline deep scan before AI repair",
+    "Recheck emergency stop before AI repair",
+    "Analyze, repair and retest until passing (bounded loop)",
+    "Deep re-scan changed files and compare with baseline",
+    "Recheck emergency stop before publishing repair PR",
+    "Create isolated repair branch and Draft PR to source branch",
+    "Theo dõi CI và đọc log để tự sửa tiếp",
+  ];
+  let previous = -1;
+  for (const name of orderedSteps) {
+    const position = worker.indexOf(`- name: ${name}`);
+    assert.ok(position > previous, `worker lifecycle step missing or out of order: ${name}`);
+    previous = position;
+  }
+  assert.match(worker, /SOURCE_SHA: \$\{\{ inputs\.source_sha \}\}/);
+  assert.match(worker, /git checkout --detach "\$SOURCE_SHA"/);
+  assert.match(worker, /actual" != "\$SOURCE_SHA"/);
+  assert.match(worker, /rounds="\$\{MAX_ROUNDS:-3\}"/);
+  assert.match(worker, /\[\[ "\$rounds" =~ \^\[1-5\]\$ \]\]/);
+  assert.match(worker, /deadline=\$\(\(started \+ minutes \* 60\)\)/);
+  assert.match(worker, /claimed == true/);
+  assert.match(worker, /baseline-scan\.json/);
+  assert.match(worker, /post-repair-scan\.json/);
+  assert.match(worker, /uncovered_changed_source_files/);
+  assert.match(worker, /new_critical_or_high/);
+  assert.match(worker, /classify-module-scope\.mjs/);
+  assert.match(worker, /BLOCKED_M07/);
+  assert.match(worker, /unknown.*true/);
+  assert.match(worker, /gh pr create[^\n]*--draft/);
+  assert.match(worker, /workflowName == \\"CI\\"/);
+  assert.match(worker, /headSha == \\"\$sha\\"/);
+  assert.match(worker, /conclusion.*success/);
+  assert.match(worker, /conclusion.*failure/);
+  assert.doesNotMatch(worker, /gh pr merge|gh workflow run .*deploy|wrangler deploy|supabase db push/i);
+});

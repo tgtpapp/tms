@@ -148,3 +148,12 @@ test('giữ tệp cho các phiên bản migration đã áp ngoài CI (khớp l�
   assert.deepEqual(missing, [],
     'thiếu tệp rỗng cho phiên bản đã áp ngoài CI → supabase db push báo lệch lịch sử, deploy đỏ (EM-006)');
 });
+
+test('tenant app runtime cannot mount or bundle the Super Admin control center', () => {
+  const tenantApp = fs.readFileSync(path.join(repoRoot, 'web/src/App.tsx'), 'utf8');
+  const adminEntry = fs.readFileSync(path.join(repoRoot, 'web/src/admin.tsx'), 'utf8');
+  assert.doesNotMatch(tenantApp, /SuperAdminControlCenter|kind: 'platform'/,
+    'TMS tenant entrypoint must not import or route to the Super Admin runtime');
+  assert.match(adminEntry, /SuperAdminControlCenter/,
+    'Super Admin control center must remain mounted only by its dedicated entrypoint');
+});

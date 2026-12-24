@@ -12,6 +12,7 @@ import { errMsg, rpc, supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { zaloKick } from '../lib/zalo';
 import { sumBy } from '../lib/figures';
+import { applyParcelTripSelection } from '../lib/parcelRouteForm';
 
 type Status = 'nhan' | 'tren_xe' | 'den' | 'giao' | 'huy';
 export interface Shipment {
@@ -284,15 +285,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     shared?.setTripId(t ? t.id : null);
     if (!t) return setF((x) => ({ ...x, trip_id: '' }));
     const ids = ordered(t.route_id, t.direction);
-    const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
-    const names = ids.map((id) => norm(stopName(id)));
-    setF((x) => {
-      if (clearStops) return { ...x, trip_id: t.id, from: '', to: '' };
-      const fi = names.indexOf(norm(x.from)), ti = names.indexOf(norm(x.to));
-      // Nơi gửi / nhận đang chọn ngược chiều chuyến mới → đặt lại theo đầu, cuối tuyến của chuyến
-      if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
-      return { ...x, trip_id: t.id, from: fi >= 0 ? x.from : nm(ids[0]) || x.from, to: ti >= 0 ? x.to : nm(ids[ids.length - 1]) || x.to };
-    });
+    const names = ids.map((id) => stopName(id));
+    setF((x) => applyParcelTripSelection(x, t.id, names, clearStops));
     if (!shared) setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Chuyến đang chọn bên Bán vé → điền vào form Gửi hàng (chỉ khi chuyến đã có trong danh sách của ngày)

@@ -106,6 +106,21 @@ export function scanTextFile(path: string, content: string, depth: ScanDepth): S
   return findings;
 }
 
+export function compareScanFindings(previous: ScanFinding[], current: ScanFinding[]) {
+  const previousById = new Map(previous.map(finding => [finding.id, finding]));
+  const currentById = new Map(current.map(finding => [finding.id, finding]));
+  return {
+    newFindings: current.filter(finding => !previousById.has(finding.id)),
+    resolvedFindings: previous.filter(finding => !currentById.has(finding.id)),
+    persistentFindings: current.filter(finding => previousById.has(finding.id)),
+    counts: {
+      new: current.filter(finding => !previousById.has(finding.id)).length,
+      resolved: previous.filter(finding => !currentById.has(finding.id)).length,
+      persistent: current.filter(finding => previousById.has(finding.id)).length,
+    },
+  };
+}
+
 export function summarizeFindings(findings: ScanFinding[]) {
   return {
     total: findings.length,

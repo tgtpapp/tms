@@ -157,3 +157,18 @@ test('tenant app runtime cannot mount or bundle the Super Admin control center',
   assert.match(adminEntry, /SuperAdminControlCenter/,
     'Super Admin control center must remain mounted only by its dedicated entrypoint');
 });
+
+
+test('fuel alerts have an independent error boundary from the active tenant module', () => {
+  const shell = fs.readFileSync(path.join(repoRoot, 'web/src/screens/TenantShell.tsx'), 'utf8');
+  const activeScreenGuard = shell.indexOf('<ScreenGuard key={tab}');
+  const fuelAlertGuard = shell.indexOf('<ScreenGuard key="fuel-alerts"');
+  assert.ok(activeScreenGuard >= 0 && fuelAlertGuard > activeScreenGuard,
+    'fuel alerts must be rendered in a separate ScreenGuard after the active module boundary');
+  const activeBoundary = shell.slice(activeScreenGuard, fuelAlertGuard);
+  assert.doesNotMatch(activeBoundary, /FuelPriceAlert|FuelReportAlert/,
+    'fuel alert components must not be able to trip the active module error boundary');
+  const isolatedBoundary = shell.slice(fuelAlertGuard, shell.indexOf('</ScreenGuard>', fuelAlertGuard));
+  assert.match(isolatedBoundary, /FuelPriceAlert/);
+  assert.match(isolatedBoundary, /FuelReportAlert/);
+});

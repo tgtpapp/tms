@@ -200,6 +200,7 @@ test("Shared CI-only changes do not run unrelated app unit suites or Edge checks
 
 test("branch self-heal worker denies every current M07 path and rejects M07 patches", () => {
   const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  const postRepairScanner = readFileSync("supabase/functions/platform-self-heal/scan-local.ts", "utf8");
   const manifest = JSON.parse(readFileSync(".github/module-ownership.json", "utf8"));
   const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
   assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
@@ -269,8 +270,10 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
   assert.match(worker, /claimed == true/);
   assert.match(worker, /baseline-scan\.json/);
   assert.match(worker, /post-repair-scan\.json/);
-  assert.match(worker, /uncovered_changed_source_files/);
-  assert.match(worker, /new_critical_or_high/);
+  assert.match(postRepairScanner, /uncovered_changed_source_files/);
+  assert.match(postRepairScanner, /new_critical_or_high/);
+  assert.match(postRepairScanner, /baseline\.complete !== true \|\| uncovered\.length > 0/);
+  assert.match(postRepairScanner, /newBlocking > 0/);
   assert.match(worker, /classify-module-scope\.mjs/);
   assert.match(worker, /BLOCKED_M07/);
   assert.match(worker, /unknown.*true/);

@@ -7,140 +7,133 @@ import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
-
-const expectedModules = [
-  ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
-  ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
+const ALL_MODULES = [
+  ...Array.from({ length: 10 }, (_, i) => 'M' + String(i + 1).padStart(2, '0')),
+  ...Array.from({ length: 10 }, (_, i) => 'SA' + String(i + 1).padStart(2, '0')),
 ];
+const get = (files) => classifyPaths(files, manifest);
+const exact = (actual, expected, label) => assert.deepEqual(actual, expected, label);
 
-function has(result, scope) { assert.ok(result.scopes.includes(scope), `expected scope ${scope}, got ${result.scopes}`); }
-function lacks(result, scope) { assert.ok(!result.scopes.includes(scope), `unexpected scope ${scope}, got ${result.scopes}`); }
+for (const scope of ALL_MODULES) {
+  assert.ok(manifest.rules.some((rule) => rule.scope === scope && rule.paths.length > 0), scope + ' must have explicit ownership paths');
+}
 
-const m01 = classifyPaths(['web/src/screens/Staff.tsx'], manifest);
-has(m01, 'M01'); lacks(m01, 'M02'); lacks(m01, 'SA01');
-assert.deepEqual(m01.apps, ['tms-tenant']);
+const m01 = get(['web/src/screens/Staff.tsx']);
+exact(m01.modules, ['M01'], 'M01-only change must not select other modules');
+exact(m01.apps, ['tms-tenant'], 'M01 belongs only to tenant app');
+exact(m01.changed_apps, ['tms-tenant'], 'M01 deploy ownership stays tenant-only');
 assert.equal(m01.unknown, false);
+assert.equal(m01.run_shared_database, false);
+assert.equal(m01.run_e2e, false);
+exact(m01.module_matrix.include.map((item) => item.scope), ['M01'], 'M01 source change gets only M01 compile check');
+exact(m01.module_matrix.include[0].sources, ['web/src/screens/Staff.tsx'], 'M01 typecheck is limited to changed source and imports');
 
-const cross = classifyPaths(['web/src/screens/Driver.tsx'], manifest);
-has(cross, 'M01'); has(cross, 'M03');
-assert.equal(cross.unknown, false);
+const m03 = get(['web/tests/unit/tripAssignment.test.ts']);
+exact(m03.modules, ['M03'], 'M03 unit test must not select another module');
+exact(m03.module_matrix.include.map((item) => item.scope), ['M03'], 'only M03 unit-test matrix entry is allowed');
+assert.equal(m03.module_matrix.include[0].has_tests, true);
 
-const saTenant = classifyPaths(['web/src/screens/SuperAdminTenants.tsx'], manifest);
-has(saTenant, 'SA01'); has(saTenant, 'SA02'); lacks(saTenant, 'M07');
-assert.deepEqual(saTenant.apps, ['super-admin']);
+const m04 = get(['web/tests/unit/businessDraft.test.ts']);
+exact(m04.modules, ['M04'], 'M04 test must stay isolated from M01-M03 and M05-M10');
 
-const saHeal = classifyPaths(['web/src/screens/SuperAdminSelfHealing.tsx'], manifest);
-has(saHeal, 'SA05'); lacks(saHeal, 'M09');
+const m08 = get(['web/src/components/BannerDesigner.tsx']);
+exact(m08.modules, ['M08'], 'M08 banner change must not pull AI Center M09');
 
-const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
-assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
-assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
+const sa05 = get(['web/src/screens/SuperAdminSelfHealing.tsx']);
+exact(sa05.modules, ['SA05'], 'SA05 self-healing must not pull tenant M09');
+exact(sa05.apps, ['super-admin'], 'SA05 belongs only to Super Admin');
+exact(sa05.changed_apps, ['super-admin'], 'SA05 deploy ownership stays Super Admin-only');
+assert.equal(sa05.run_shared_database, false);
 
-const sharedApp = classifyPaths(['web/src/App.tsx'], manifest);
-has(sharedApp, 'shared-core');
-assert.deepEqual(sharedApp.apps, ['super-admin', 'tms-tenant']);
+const tenantAdminOverlap = get(['web/src/screens/SuperAdminTenants.tsx']);
+exact(tenantAdminOverlap.modules, ['SA01', 'SA02'], 'shared tenant/subscription screen selects only SA01 and SA02');
 
-const db = classifyPaths(['supabase/migrations/20261224090000_fix_m04_idempotency_and_parcel_refunds.sql'], manifest);
-has(db, 'shared-database');
-assert.equal(db.unknown, false);
-assert.equal(db.modules.length, 20, 'shared database changes select every dependent module');
+const packageChange = get(['web/package-lock.json']);
+exact(packageChange.changed_apps, ['super-admin', 'tms-tenant'], 'shared package changes affect both app artifacts');
+assert.equal(packageChange.shared_core_full_typecheck, true);
+assert.equal(packageChange.run_shared_ci, false);
+exact(packageChange.shared_ci_tests, [], 'package/build config change must not run CI deployment inventory tests');
 
-const tenantShell = classifyPaths(['web/index.html'], manifest);
-assert.deepEqual(tenantShell.modules, expectedModules.filter((scope) => scope.startsWith('M')));
-assert.equal(tenantShell.apps.includes('super-admin'), false);
-const adminShell = classifyPaths(['web/admin.html'], manifest);
-assert.deepEqual(adminShell.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
-assert.equal(adminShell.apps.includes('tms-tenant'), false);
+const sharedCore = get(['web/src/App.tsx']);
+exact(sharedCore.modules, [], 'Shared Core must not be mislabeled as a business module');
+exact(sharedCore.apps, ['super-admin', 'tms-tenant'], 'cross-app core explicitly selects both apps');
+exact(sharedCore.shared_core_sources, ['web/src/App.tsx'], 'Shared Core typecheck follows only changed source entry');
+assert.equal(sharedCore.shared_core_full_typecheck, false);
+assert.equal(sharedCore.run_shared_core, true);
 
-const ci = classifyPaths(['.github/workflows/ci.yml'], manifest);
-has(ci, 'shared-ci');
-assert.equal(ci.modules.length, 20, 'shared CI changes validate every module');
+const db = get(['supabase/migrations/20261224090000_example.sql']);
+exact(db.modules, [], 'database migration is not assigned to a UI module');
+assert.equal(db.run_shared_database, true);
+exact(db.apps, [], 'Shared Database must not trigger either app build');
+exact(db.changed_apps, [], 'database-only change must not deploy either frontend');
+exact(db.db_tests, ['ALL'], 'migration change must run the full database suite');
 
-const vexere = classifyPaths(['extension/vexere-tab-reader/src/reader.js'], manifest);
-has(vexere, 'M10'); lacks(vexere, 'M03');
+const dbTest = get(['supabase/tests/database/19_gui_hang.test.sql']);
+exact(dbTest.modules, ['M04'], 'M04 database test retains M04 ownership');
+assert.equal(dbTest.run_shared_database, true);
+exact(dbTest.db_tests, ['supabase/tests/database/19_gui_hang.test.sql'], 'only changed pgTAP file is selected');
+exact(dbTest.apps, [], 'pgTAP-only change must not build either frontend');
+exact(dbTest.module_matrix.include, [], 'pgTAP-only change must not run frontend unit tests');
 
-const unknown = classifyPaths(['web/src/components/NewUnmappedFeature.tsx'], manifest);
-has(unknown, 'unknown');
+const edge = get(['supabase/functions/ai-chat/index.ts']);
+exact(edge.modules, ['M09'], 'AI Edge Function belongs to M09 only');
+exact(edge.edge_matrix.include.map((item) => item.name), ['ai-chat'], 'only changed Edge Function is typechecked');
+exact(edge.apps, [], 'Edge Function-only change must not build a frontend');
+exact(edge.changed_apps, [], 'Edge Function-only change must not deploy a frontend');
+exact(edge.module_matrix.include, [], 'Edge Function-only change must not run frontend unit tests');
+
+const m10 = get(['web/src/lib/tabCommand.ts']);
+exact(m10.modules, ['M10'], 'browser bridge change must not select Shared Core or other modules');
+exact(m10.module_matrix.include.map((item) => item.scope), ['M10'], 'M10 receives its own unit-test matrix');
+
+const sharedEdge = get(['supabase/functions/_shared/http.ts']);
+assert.equal(sharedEdge.run_edge_checks, true);
+exact(sharedEdge.apps, [], 'Shared Edge Core must not masquerade as an app build');
+assert.ok(sharedEdge.edge_matrix.include.length >= 20, 'shared Edge dependency must select every consumer function');
+
+const ci = get(['.github/workflows/ci.yml']);
+exact(ci.modules, [], 'CI workflow change must not select business modules');
+exact(ci.apps, [], 'CI workflow change must not trigger application builds');
+assert.equal(ci.run_shared_ci, true);
+exact(ci.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts'], 'CI workflow changes run the deployment inventory contract test');
+assert.equal(ci.shared_ci_test_count, 1);
+
+const deployInventory = get(['web/tests/unit/edgeFunctionDeploy.test.ts']);
+exact(deployInventory.modules, [], 'Edge deploy inventory test is Shared CI, not M10');
+exact(deployInventory.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts'], 'changed deployment inventory test runs in Shared CI');
+
+const playwrightConfig = get(['web/playwright.config.ts']);
+assert.equal(playwrightConfig.run_e2e, true);
+assert.equal(playwrightConfig.run_shared_ci, false);
+exact(playwrightConfig.apps, [], 'Playwright config alone must not trigger app matrix builds');
+
+const docs = get(['docs/MODULE-OWNERSHIP-MAP.md']);
+exact(docs.modules, [], 'documentation-only change must not trigger module tests');
+exact(docs.apps, [], 'documentation-only change must not trigger app builds');
+assert.equal(docs.unknown, false);
+exact(docs.changed_apps, [], 'docs-only change must not trigger deployment');
+
+const unknown = get(['web/src/components/NewUnmappedFeature.tsx']);
 assert.equal(unknown.unknown, true);
-assert.deepEqual(unknown.unmatched, ['web/src/components/NewUnmappedFeature.tsx']);
+exact(unknown.modules, ALL_MODULES, 'unknown path must fail safe to all modules');
+exact(unknown.apps, ['super-admin', 'tms-tenant'], 'unknown path must fail safe to both apps for tests');
+exact(unknown.changed_apps, [], 'unknown path must not infer production app deployment ownership');
+assert.equal(unknown.run_shared_core, true);
+assert.equal(unknown.run_shared_database, true);
+assert.equal(unknown.run_shared_ci, true);
+assert.equal(unknown.run_e2e, true);
+assert.equal(unknown.run_extension_tests, true);
+assert.equal(unknown.shared_core_full_typecheck, true);
+assert.ok(unknown.module_matrix.include.length >= 6, 'unknown scope must run all registered module unit suites');
+exact(unknown.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
-assert.equal(unknown.modules.length, 20, 'unknown path must select all 20 modules');
-assert.ok(unknown.apps.includes('tms-tenant'));
-assert.ok(unknown.apps.includes('super-admin'));
-has(unknown, 'shared-database');
-has(unknown, 'shared-edge');
-has(unknown, 'shared-ci');
 
+const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+const ownedRoots = /^(web\/src\/|web\/public\/|web\/index\.html$|web\/admin\.html$|web\/tests\/|web\/e2e\/|supabase\/functions\/|extension\/vexere-tab-reader\/)/;
+const unowned = tracked.filter((file) => ownedRoots.test(file) && file !== 'supabase/functions/.gitkeep'
+  && !manifest.rules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
+exact(unowned, [], 'all tracked app/module/test/edge/extension files must have explicit ownership');
+const missingTests = manifest.rules.flatMap((rule) => (rule.tests ?? []).filter((testPath) => !tracked.includes(testPath)).map((testPath) => rule.scope + ':' + testPath));
+exact(missingTests, [], 'every declared scoped test must exist in the repository');
 
-
-for (const scope of expectedModules) {
-  const rule = manifest.rules.find((item) => item.scope === scope);
-  assert.ok(rule, `missing ownership rule for ${scope}`);
-  assert.ok(rule.paths.length > 0, `empty ownership paths for ${scope}`);
-  const sample = rule.paths.find((pattern) => !pattern.includes('*') && !pattern.includes('?')) ?? rule.paths[0];
-  const result = classifyPaths([sample.replaceAll('**', 'sample').replaceAll('*', 'sample')], manifest);
-  has(result, scope);
-  assert.equal(result.unknown, false, `representative path for ${scope} must be classified`);
-  assert.ok(result.apps.includes(scope.startsWith('SA') ? 'super-admin' : 'tms-tenant'),
-    `wrong app mapping for ${scope}: ${result.apps}`);
-}
-assert.deepEqual(expectedModules.filter((scope) => !manifest.rules.some((rule) => rule.scope === scope)), []);
-
-for (const rule of manifest.rules) {
-  assert.ok(rule.scope, 'every ownership rule needs a scope');
-  assert.ok(Array.isArray(rule.paths) && rule.paths.length, `scope ${rule.scope} needs explicit paths`);
-  for (const pattern of rule.paths) {
-    assert.doesNotThrow(() => globToRegExp(pattern), `invalid glob pattern: ${pattern}`);
-  }
-}
-
-const mixed = classifyPaths([
-  'web/src/screens/Staff.tsx',
-  'web/src/screens/SuperAdminSelfHealing.tsx'
-], manifest);
-assert.deepEqual(mixed.modules, ['M01', 'SA05']);
-assert.deepEqual(mixed.apps, ['super-admin', 'tms-tenant']);
-assert.equal(mixed.unknown, false);
-
-const unknownWorkflow = classifyPaths(['.github/workflows/new-unreviewed.yml'], manifest);
-has(unknownWorkflow, 'shared-ci');
-assert.equal(unknownWorkflow.unknown, false);
-
-const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-const trackedClassification = classifyPaths(trackedFiles, manifest);
-assert.equal(trackedClassification.unknown, false,
-  `all tracked repository files must have an owner; missing: ${trackedClassification.unmatched.join(', ')}`);
-assert.equal(trackedClassification.files.length, trackedFiles.length,
-  'every tracked file must be considered by the classifier');
-
-// Cross-app isolation matrix: each module must have a real tracked representative.
-// A module may share a screen/file with another module in the same app, but a
-// tenant-only representative must never select Super Admin modules (and vice versa).
-const isolationFixtures = {};
-for (const scope of expectedModules) {
-  const tenantScope = scope.startsWith('M');
-  const ownedApp = tenantScope ? 'tms-tenant' : 'super-admin';
-  const otherApp = tenantScope ? 'super-admin' : 'tms-tenant';
-  const fixture = trackedFiles.find((file) => {
-    const result = classifyPaths([file], manifest);
-    return result.modules.includes(scope)
-      && !result.unknown
-      && result.apps.includes(ownedApp)
-      && !result.apps.includes(otherApp);
-  });
-  assert.ok(fixture, `no cross-app-isolated representative file for ${scope}`);
-  const result = classifyPaths([fixture], manifest);
-  const wrongSide = result.modules.filter((module) => tenantScope ? module.startsWith('SA') : module.startsWith('M'));
-  assert.deepEqual(wrongSide, [], `${scope} crossed application boundary via ${fixture}`);
-  isolationFixtures[scope] = { fixture, selected: result.modules };
-}
-for (const scope of expectedModules) {
-  const selected = new Set(isolationFixtures[scope].selected);
-  const notRun = expectedModules.filter((module) => !selected.has(module));
-  assert.ok(notRun.length > 0, `${scope} fixture unexpectedly selects every module`);
-  console.log(`[isolation-matrix] ${scope}: RUN ${[...selected].join(', ')} | NOT RUN ${notRun.join(', ')} | ${isolationFixtures[scope].fixture}`);
-}
-
-console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + ${trackedFiles.length} tracked-file coverage + cross-app matrix passed`);
-
-
+console.log('module isolation matrix: 20 scopes, tracked path coverage, 18 scenarios passed');

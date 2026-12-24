@@ -1,0 +1,28 @@
+name: CI Workflow Syntax & Ownership Contract
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate CI workflow YAML and ownership matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every GitHub Actions workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |f| YAML.parse_file(f); puts "YAML PASS: #{f}" }'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check classifier and fail-closed gate syntax
+        run: |
+          node --check .github/scripts/classify-module-scope.mjs
+          node --check .github/scripts/evaluate-ci-gate.mjs
+      - name: Run ownership coverage and isolation matrix
+        run: node --test .github/scripts/classify-module-scope.test.mjs

@@ -38,7 +38,10 @@
         "web/src/lib/personColor.ts",
         "web/src/lib/profileAutoArchive.ts",
         "web/src/lib/profilePapers.ts",
-        "web/src/lib/signatures.ts"
+        "web/src/lib/signatures.ts",
+        "supabase/tests/database/38_qd_thoi_viec.test.sql",
+        "supabase/tests/database/68_noi_quy_lao_dong.test.sql",
+        "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql"
       ],
       "tests": []
     },
@@ -59,7 +62,12 @@
         "supabase/tests/database/06_xe_giay_to.test.sql",
         "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
         "web/src/screens/VehicleList.tsx",
-        "web/src/components/ThermalInfo.tsx"
+        "web/src/components/ThermalInfo.tsx",
+        "supabase/tests/database/36_anh_xe.test.sql",
+        "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
+        "supabase/tests/database/50_nguoi_lap_ly_lich.test.sql",
+        "supabase/tests/database/57_loai_bien_so.test.sql",
+        "supabase/tests/unit/vehicle_doc_plan.test.ts"
       ],
       "tests": []
     },
@@ -96,7 +104,10 @@
         "web/src/screens/Transfers.tsx",
         "web/src/screens/LenhUpload.tsx",
         "web/src/lib/csgtUnits.ts",
-        "web/src/lib/dispatchPapers.ts"
+        "web/src/lib/dispatchPapers.ts",
+        "supabase/tests/database/55_dinh_vi_xe.test.sql",
+        "supabase/tests/database/71_mau_so_lenh.test.sql",
+        "supabase/tests/database/102_dispatch_role_guard_import.test.sql"
       ],
       "tests": [
         "web/tests/unit/tripAssignment.test.ts"
@@ -131,7 +142,10 @@
         "web/src/components/PrintHead.tsx",
         "web/src/lib/draftStore.ts",
         "web/src/lib/print.ts",
-        "web/src/lib/thermalPrint.ts"
+        "web/src/lib/thermalPrint.ts",
+        "supabase/tests/database/13_doi_huy_hoan.test.sql",
+        "supabase/tests/database/14_ban_mat_mang.test.sql",
+        "supabase/tests/database/49_may_tinh_chi_qr.test.sql"
       ],
       "tests": [
         "web/tests/unit/businessDraft.test.ts"
@@ -158,7 +172,9 @@
         "supabase/tests/database/34_gia_dau.test.sql",
         "supabase/tests/database/35_lai_xe_bao_do_dau.test.sql",
         "supabase/tests/database/56_bao_duong_bien_ban.test.sql",
-        "web/src/lib/hoatCanh.ts"
+        "web/src/lib/hoatCanh.ts",
+        "supabase/tests/database/40_bao_su_co.test.sql",
+        "supabase/tests/database/41_su_co_tu_kiem_tra.test.sql"
       ],
       "tests": []
     },
@@ -205,7 +221,11 @@
         "web/src/lib/scan.ts",
         "web/src/lib/sheetRead.ts",
         "web/src/lib/xlsxWrite.ts",
-        "web/e2e/fixtures/van-ban-mau.docx"
+        "web/e2e/fixtures/van-ban-mau.docx",
+        "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql",
+        "supabase/tests/database/51_xoa_giay_trung.test.sql",
+        "supabase/tests/unit/doc_reader.test.ts",
+        "supabase/tests/unit/scan_rules.test.ts"
       ],
       "tests": []
     },
@@ -259,7 +279,14 @@
         "web/e2e/dang-nhap-phan-quyen.spec.ts",
         "web/e2e/z-camera-phong-ve.spec.ts",
         "supabase/functions/qr-login/**",
-        "supabase/functions/support/**"
+        "supabase/functions/support/**",
+        "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
+        "supabase/tests/database/22_xoa_danh_muc.test.sql",
+        "supabase/tests/database/25_bao_cao.test.sql",
+        "supabase/tests/database/26_don_nhat_ky.test.sql",
+        "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
+        "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
+        "supabase/tests/database/99_bao_mat.test.sql"
       ],
       "tests": [
         "web/tests/unit/adminMenu.test.ts",
@@ -309,7 +336,11 @@
         "web/src/components/LogoPrefCheck.tsx",
         "web/src/lib/logoPref.ts",
         "web/src/components/BannerCanvasStudio.css",
-        "web/src/components/DailyAiHeroBanner.css"
+        "web/src/components/DailyAiHeroBanner.css",
+        "supabase/tests/database/12_cong_ty.test.sql",
+        "supabase/tests/database/66_logo_chim.test.sql",
+        "supabase/tests/database/71_ai_marketing_events.test.sql",
+        "supabase/tests/unit/event_marketing.test.ts"
       ],
       "tests": [
         "web/tests/unit/figures.test.ts",
@@ -386,7 +417,18 @@
         "web/src/screens/AICommandCenter.css",
         "web/src/screens/AIIntelligence.css",
         "web/src/screens/AIOperations.css",
-        "web/src/utils/aiTransportTools.ts"
+        "web/src/utils/aiTransportTools.ts",
+        "supabase/tests/database/54_tro_ly_tu_hoc.test.sql",
+        "supabase/tests/database/69_go_ai_luu_ve.test.sql",
+        "supabase/tests/database/73_gemini_rieng_tung_nha_xe.test.sql",
+        "supabase/tests/database/74_ai_live_sessions.test.sql",
+        "supabase/tests/database/74_ai_studio_lich_su_tung_nha_xe.test.sql",
+        "supabase/tests/database/75_ai_live_switch.test.sql",
+        "supabase/tests/unit/doc_reader.test.ts",
+        "supabase/tests/unit/event_marketing.test.ts",
+        "supabase/tests/unit/fanpage_ai.test.ts",
+        "supabase/tests/unit/studio_logic.test.ts",
+        "supabase/tests/unit/tenant_ai.test.ts"
       ],
       "tests": [
         "web/tests/unit/aiWorkforce.test.ts",
@@ -443,7 +485,11 @@
         "web/src/lib/tabCommandDate.ts",
         "web/src/lib/tabImport.ts",
         "supabase/functions/app-install/**",
-        "web/tests/unit/tabCommand.test.ts"
+        "web/tests/unit/tabCommand.test.ts",
+        "supabase/tests/unit/app_install.test.ts",
+        "supabase/tests/unit/fanpage.test.ts",
+        "supabase/tests/unit/fanpage_ai.test.ts",
+        "supabase/tests/unit/zalo.test.ts"
       ],
       "tests": [
         "web/tests/unit/vexereSync.test.ts",
@@ -475,7 +521,8 @@
       "paths": [
         "web/src/screens/AdminLogin.tsx",
         "web/src/screens/SuperAdminAccounts.tsx",
-        "supabase/tests/e2e/admin_users.e2e.ts"
+        "supabase/tests/e2e/admin_users.e2e.ts",
+        "supabase/tests/database/42_super_admin.test.sql"
       ]
     },
     {
@@ -522,7 +569,8 @@
         "supabase/tests/database/96_super_admin_tenant_platform.test.sql",
         "supabase/tests/database/108_super_admin_on_off_subscription_key_isolation.test.sql",
         "supabase/tests/database/109_platform_login_lockout.test.sql",
-        "supabase/tests/e2e/admin_users.e2e.ts"
+        "supabase/tests/e2e/admin_users.e2e.ts",
+        "supabase/tests/database/42_super_admin.test.sql"
       ]
     },
     {

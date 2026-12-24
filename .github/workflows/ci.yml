@@ -71,7 +71,7 @@ jobs:
           bash .github/scripts/classify-ci-scope.sh < /tmp/ci-changed-files.txt | tee /tmp/ci-scope.txt
           while IFS='=' read -r key value; do echo "$key=$value" >> "$GITHUB_OUTPUT"; done < /tmp/ci-scope.txt
   test:
-    name: Kiểm tra + kiểm thử theo phạm vi ứng dụng
+    name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     needs: [changes]
     runs-on: ubuntu-latest
     outputs:
@@ -504,7 +504,7 @@ jobs:
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
-    name: Đưa giao diện TMS lên Cloudflare Pages (Preview PR)
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
     needs: [test, changes]
     if: github.event_name == 'pull_request' && needs.changes.outputs.tms == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
@@ -819,7 +819,7 @@ jobs:
 
   web-fast:
     # Chỉ triển khai TMS khi có thay đổi thuộc ứng dụng nhà xe.
-    name: Đưa giao diện TMS lên Cloudflare Pages (không đổi backend)
+    name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.tms == 'true' && needs.changes.outputs.deploy_sb == 'false' && needs.test.result == 'success'
     runs-on: ubuntu-latest

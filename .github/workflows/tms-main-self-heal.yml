@@ -455,9 +455,7 @@ jobs:
             exit 1
           fi
           git diff --cached --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          repair_branch="tms-self-heal/ci-${RUN_ID}-${REPAIR_ID}"
+          repair_branch="opencode/task-515-self-heal-${RUN_ID}"
           existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$GITHUB_REPOSITORY_OWNER:$repair_branch" --json url --jq '.[0].url // empty')"
           if [[ -n "$existing_pr" ]]; then
             echo "::notice::Draft PR đã tồn tại cho CI run $RUN_ID: $existing_pr"
@@ -477,8 +475,8 @@ jobs:
           pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$repair_branch" --title "fix(ci): repair failed CI run #$RUN_ID" --body "## TMS CI self-healing candidate
 
 Source CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID
-Fingerprint: `$REPAIR_ID`
-Base SHA: `$BASE_SHA`
+Fingerprint: $REPAIR_ID
+Base SHA: $BASE_SHA
 
 OpenCode-generated repair candidate. CI must validate this branch before any merge.
 No automatic merge, no Production deployment, and no Production data operation.
@@ -486,5 +484,5 @@ Tracks #515.")"
           echo "draft_pr_url=$pr_url" >> "$GITHUB_OUTPUT"
           # GITHUB_TOKEN-created PRs do not reliably trigger pull_request workflows.
           # Dispatch CI explicitly against the repair branch; deploy jobs remain gated by main + deploy_production.
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch" -f base_sha="$BASE_SHA"
           echo "::notice::Đã tạo Draft PR $pr_url từ CI run $RUN_ID; không push lên main và không deploy Production."

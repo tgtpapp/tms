@@ -199,7 +199,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

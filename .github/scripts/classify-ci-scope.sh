@@ -22,7 +22,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     # Documentation and repository metadata do not trigger application tests.
     *.md|docs/*|.gitignore|LICENSE|NOTICE)
       ;;
-    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/playwright.admin.config.ts|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx|web/src/lib/superAdmin.ts)
+    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx|web/src/lib/superAdmin.ts)
       admin=true
       ;;
     web/src/lib/docTypes.ts)

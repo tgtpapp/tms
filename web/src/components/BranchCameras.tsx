@@ -627,7 +627,7 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
   };
   const put = (key: string, value: unknown) => {
     if (typeof value !== 'string' && typeof value !== 'number') return;
-    const field = aliases[key.toLowerCase().replace(/[\\s.-]/g, '')] ?? aliases[key.toLowerCase()];
+    const field = aliases[key.toLowerCase().replace(/[\s.-]/g, '')] ?? aliases[key.toLowerCase()];
     if (!field) return;
     const v = String(value).trim();
     if (!v || v.length > (field === 'password' ? 512 : 4000)) return;
@@ -673,12 +673,16 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
       put('rtsp', url.toString());
     }
   } catch { /* Không phải URL đầy đủ */ }
-  for (const match of text.matchAll(/(?:^|[&,;\\n])\\s*([A-Za-z_ .-]+)\\s*[:=：]\s*([^&,;\\n]+)/g)) {
-    put(match[1].trim(), match[2].trim().replace(/^["']|["']$/g, ''));
+  for (const match of text.matchAll(/(?:^|[&,;\n])\s*([A-Za-z_ .-]+)\s*[:=：]\s*([^&,;\n]+)/g)) {
+    const value = match[2].trim().replace(/^["']|["']$/g, '');
+    // Bỏ qua phần dư //user:pass@... khi regex bắt nhầm scheme của URL RTSP đã được tách credential ở trên.
+    if (value.startsWith('//')) continue;
+    put(match[1].trim(), value);
   }
   if (out.source_ref) {
     try {
-      const source = new URL(out.source_ref);
+      const rawSource = out.source_ref.startsWith('//') ? `rtsp:${out.source_ref}` : out.source_ref;
+      const source = new URL(rawSource);
       if ((source.protocol === 'rtsp:' || source.protocol === 'rtsps:') && (source.username || source.password)) {
         if (!out.username && source.username) out.username = decodeCredential(source.username);
         if (!out.password && source.password) out.password = decodeCredential(source.password);
@@ -687,6 +691,7 @@ function cameraConfigFromQrPayload(raw: string): CameraQrImport {
         out.source_ref = source.toString();
       }
     } catch { /* URL nguồn không hợp lệ sẽ được người dùng nhập lại */ }
+    if (/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*@/i.test(out.source_ref)) out.source_ref = '';
   }
   if (out.source_ref && !out.protocol) out.protocol = 'rtsp_proxy';
   return out;
@@ -825,7 +830,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
                 {qrConfig.username && <code>Tài khoản: đã nhận</code>}
                 {qrConfig.password && <code>Mật khẩu: đã nhận (ẩn)</code>}
                 {qrConfig.stream_url && <code>URL luồng: đã nhận</code>}
-                {canEdit && sel && <button type="button" className="btn small primary" disabled={qrBusy}
+                {canEdit && <button type="button" className="btn small primary" disabled={qrBusy}
                   onClick={() => void applyQrConfig()}>{sel ? 'Nhập vào camera đang chọn' : 'Tạo camera từ QR'}</button>}
               </div>
             )}

@@ -73,7 +73,7 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
     "Thu thập log và artifacts của CI thất bại",
     "Cài OpenCode CLI",
     "AI phân tích và tự sửa theo vòng lặp",
-    "Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main",
+    "Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng",
   ]) {
     const marker = `- name: ${name}`;
     const at = selfHeal.indexOf(marker);
@@ -118,7 +118,7 @@ test("main self-heal accepts only a completed failed CI run for the exact main S
   assert.ok(selfHeal.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must fetch the source CI run by immutable run ID");
   assert.ok(selfHeal.includes('run.get("path") == ".github/workflows/ci.yml"'), "source must be the canonical CI workflow");
   assert.ok(selfHeal.includes('run.get("status") == "completed"'), "source run must be completed");
-  assert.ok(selfHeal.includes('run.get("conclusion") == "failure"'), "source run must have failed");
+  assert.ok(selfHeal.includes('run.get("conclusion") in {"failure", "timed_out", "startup_failure"}'), "source run must have failed");
   assert.ok(selfHeal.includes('run.get("event") in {"push", "workflow_dispatch"}'), "source event must be eligible");
   assert.ok(selfHeal.includes('run.get("head_branch") == "main"'), "source branch must be main");
   assert.ok(selfHeal.includes('run.get("head_sha") == expected_sha'), "source SHA must match the requested failed commit");
@@ -135,7 +135,7 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.match(autoRepair, /github\.event\.workflow_run\.event == 'pull_request' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'/);
   assert.ok(autoRepair.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must validate the immutable source CI run");
   assert.ok(autoRepair.includes('run.get("path") == ".github/workflows/ci.yml"'), "only canonical CI failures are eligible");
-  assert.ok(autoRepair.includes('run.get("conclusion") == "failure"'), "source CI must actually have failed");
+  assert.ok(autoRepair.includes('run.get("conclusion") in {"failure", "timed_out", "startup_failure"}'), "source CI must actually have failed");
   assert.ok(autoRepair.includes('run.get("head_sha") == sha'), "source SHA must match exactly");
   assert.ok(autoRepair.includes('run.get("head_branch") == branch'), "source branch must match exactly");
   assert.ok(autoRepair.includes('head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH"'), "dispatched CI must resolve its PR from the branch when pull_requests metadata is absent");
@@ -143,6 +143,8 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(autoRepair.includes('echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"'), "resolved PR number must be exported for subsequent steps");
   assert.ok(!autoRepair.includes('github.event.workflow_run.pull_requests[0].number'), "later workflow_dispatch runs must not depend on missing pull_requests metadata");
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
+  assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "ineligible or ambiguous branches must skip cleanly rather than fail the recovery workflow");
+  assert.ok(autoRepair.includes("Không có đúng một PR OpenCode được phép"), "the skip path must be explicit and auditable");
   assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
 });
 
@@ -201,7 +203,13 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(selfHeal.includes('gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ci-source-baseline'), "main self-heal must re-fetch the exact source CI baseline artifact");
   assert.ok(selfHeal.includes('[[ "$artifact_base" == "$BASE_SHA" ]]'), "manual inputs must not override the source artifact baseline");
   assert.ok(selfHeal.includes('[tms-self-heal-base:$BASE_SHA]'), "repair commit must persist the original baseline");
-  assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch");
+  assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch" -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch on the isolated repair branch");
+  assert.ok(selfHeal.includes('repair_branch="opencode/task-515-self-heal-${RUN_ID}"'), "repair candidate must use a dedicated OpenCode task branch");
+  assert.ok(selfHeal.includes('gh pr create --repo "$GITHUB_REPOSITORY" --draft'), "repair candidate must be published as a Draft PR");
+  assert.ok(selfHeal.includes("printf '%s\\n'"), "Draft PR body must use real newline separators");
+  assert.ok(selfHeal.includes("pull-requests: write"), "self-heal workflow needs only the PR permission to open its Draft PR");
+  assert.ok(!selfHeal.includes('push origin HEAD:refs/heads/main'), "self-heal must never push generated code directly to main");
+  assert.ok(readFileSync(".github/workflows/ci-auto-repair.yml", "utf8").includes('RUN_ID: ${{ github.event.workflow_run.id }}'), "intake must pass the source CI run ID to the baseline download step");
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.ok(ci.includes("name: ci-source-baseline"), "every CI run must publish its exact event baseline");
   assert.ok(ci.includes("base_sha: ${{ steps.chg.outputs.base_sha }}"), "CI must expose the baseline output");

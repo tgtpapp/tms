@@ -198,15 +198,19 @@ jobs:
             files=ALL
           fi
           if [ "$files" = ALL ]; then
-            sb=true
+            printf '%s\n' '.unclassified-ci-trigger' > /tmp/test-changed-files.txt
           else
             printf '%s\n' "$files" > /tmp/test-changed-files.txt
-            node .github/scripts/classify-module-scope.mjs < /tmp/test-changed-files.txt > /tmp/test-module-scope.json
-            unknown="$(jq -r '.unknown' /tmp/test-module-scope.json)"
-            if [ "$unknown" = "true" ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
           fi
+          node .github/scripts/classify-module-scope.mjs < /tmp/test-changed-files.txt > /tmp/test-module-scope.json
+          unknown="$(jq -r '.unknown' /tmp/test-module-scope.json)"
+          if [ "$unknown" = "true" ] || grep -qE '^supabase/' /tmp/test-changed-files.txt; then sb=true; else sb=false; fi
+          if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
+          if [ "$unknown" = "true" ] || grep -qE '^supabase/functions/' /tmp/test-changed-files.txt; then functions=true; else functions=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "db=$db" >> "$GITHUB_OUTPUT"
+          echo "functions=$functions" >> "$GITHUB_OUTPUT"
+          echo "So với: ${base:-không có} · backend=$sb · database=$db · edge=$functions"
       - name: Kiểm thử bộ phân loại quyền sở hữu module và ma trận cách ly
         run: node .github/scripts/classify-module-scope.test.mjs
       - name: Không để lộ khóa bí mật

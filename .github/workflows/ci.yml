@@ -85,7 +85,7 @@ jobs:
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           shared_core=false; shared_ci=false
-          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-auth|app-shell' && shared_core=true || true
+          printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
           # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
@@ -153,7 +153,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -177,7 +177,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

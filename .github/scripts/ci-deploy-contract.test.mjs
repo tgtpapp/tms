@@ -135,7 +135,7 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.match(autoRepair, /github\.event\.workflow_run\.event == 'pull_request' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'/);
   assert.ok(autoRepair.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must validate the immutable source CI run");
   assert.ok(autoRepair.includes('run.get("path") == ".github/workflows/ci.yml"'), "only canonical CI failures are eligible");
-  assert.ok(autoRepair.includes('run.get("conclusion") == "failure"'), "source CI must actually have failed");
+  assert.ok(autoRepair.includes('run.get("conclusion") in {"failure", "timed_out", "startup_failure"}'), "source CI must actually have failed");
   assert.ok(autoRepair.includes('run.get("head_sha") == sha'), "source SHA must match exactly");
   assert.ok(autoRepair.includes('run.get("head_branch") == branch'), "source branch must match exactly");
   assert.ok(autoRepair.includes('head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH"'), "dispatched CI must resolve its PR from the branch when pull_requests metadata is absent");

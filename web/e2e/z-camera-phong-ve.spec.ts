@@ -29,6 +29,74 @@ function sqlLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+// M07 (#530): các viewport bắt buộc cho modal camera — Mobile 320/360/390/430, Tablet 768, Desktop 1366.
+const CAMERA_VIEWPORTS = [
+  { width: 320, height: 700 },
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 430, height: 932 },
+  { width: 768, height: 1024 },
+  { width: 1366, height: 900 },
+] as const;
+
+async function expectNoCameraHorizontalOverflow(page: Page, label: string) {
+  const excess = await page.evaluate(() => {
+    const modal = document.querySelector('.modal.cam-modal');
+    const body = modal?.querySelector('.modal-body');
+    const modalRect = modal?.getBoundingClientRect();
+    let buttonExcess = 0;
+    if (modalRect) {
+      for (const id of ['cam-reload-all', 'cam-toggle-dmss', 'cam-grid-fullscreen']) {
+        const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+        if (!r) continue;
+        buttonExcess = Math.max(buttonExcess, modalRect.left - r.left, r.right - modalRect.right);
+      }
+    }
+    return Math.max(
+      document.documentElement.scrollWidth - window.innerWidth,
+      (body?.scrollWidth ?? 0) - (body?.clientWidth ?? 0),
+      (modal?.scrollWidth ?? 0) - (modal?.clientWidth ?? 0),
+      buttonExcess,
+    );
+  });
+  expect(excess, `${label}: tràn ngang ${excess}px`).toBeLessThanOrEqual(1);
+}
+
+async function expectCameraSlotRatio(page: Page, selector: string, label: string) {
+  const ratio = await page.locator(selector).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 ? r.width / r.height : 0;
+  });
+  expect(ratio, `${label}: tỉ lệ khung ${ratio.toFixed(2)} phải gần 16/9`).toBeGreaterThan(1.6);
+  expect(ratio, `${label}: tỉ lệ khung ${ratio.toFixed(2)} phải gần 16/9`).toBeLessThan(1.95);
+}
+
+async function assertCameraResponsive(
+  page: Page,
+  stateLabel: string,
+  opts: { screenshotWidths?: readonly number[]; checkRatios?: boolean } = {},
+) {
+  const screenshotWidths = opts.screenshotWidths ?? [320, 768, 1366];
+  const original = page.viewportSize();
+  try {
+    for (const vp of CAMERA_VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await expectNoCameraHorizontalOverflow(page, `${stateLabel} ${vp.width}px`);
+      if (opts.checkRatios) {
+        if (await page.locator('.cam-empty-slot').count()) {
+          await expectCameraSlotRatio(page, '.cam-empty-slot', `${stateLabel} ${vp.width}px ô trống`);
+        }
+        await expectCameraSlotRatio(page, '.cam-screen', `${stateLabel} ${vp.width}px màn hình camera`);
+      }
+      if (screenshotWidths.includes(vp.width)) {
+        await page.screenshot({ path: `test-results/camera-responsive-${stateLabel}-${vp.width}x${vp.height}.png` });
+      }
+    }
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+}
+
 let activeFixture: { testDb: string; tenantId: string; userId: string } | null = null;
 
 test.afterEach(() => {
@@ -268,4 +336,80 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
   await expect(streamUrlInput).toHaveValue('');
   await expect(streamUrlInput).toHaveAttribute('placeholder', /URL hiện có được ẩn/);
   expect(await configPanel.innerText()).not.toContain(streamUrl);
+
+  // M07 (#530, tách riêng từ nghiệm thu #527): modal camera không tràn ngang ở mọi viewport
+  // bắt buộc, cho cả 3 trạng thái (1 camera với ô trống 2x2, đủ 4 camera, chưa có camera).
+  // Panel QR/DMSS mở trong lúc đo để khẳng định nút QR và panel QR không bị cắt khỏi modal.
+  const regrantResponsiveSql = `delete from public.user_permission_denies
+    where tenant_id = ${sqlLiteral(tenantId)}::uuid and user_id = ${sqlLiteral(userId)}::uuid and permission_code = 'office.view'`;
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c', regrantResponsiveSql], { stdio: 'pipe' });
+  await page.evaluate(() => window.dispatchEvent(new Event('tms-quyen')));
+  const liveTabResponsive = page.getByRole('button', { name: /Luồng trực tiếp/ });
+  await expect(liveTabResponsive).toBeVisible();
+  await liveTabResponsive.click();
+  const responsiveCard = page.locator(`[data-cam-id="${cameraId}"]`);
+  await expect(responsiveCard.getByTestId('cam-status')).toHaveText('Online');
+  await expect(page.getByTestId('cam-grid')).toHaveAttribute('data-layout', '2x2');
+  await expect(page.locator('.cam-empty-slot')).toHaveCount(3);
+  const responsiveSeq = await responsiveCard.getAttribute('data-session-seq');
+
+  // Trạng thái 1 camera (3 ô trống): panel QR mở, kiểm tra tràn ngang + tỉ lệ 16/9 ở mọi viewport.
+  await page.getByTestId('cam-toggle-dmss').click();
+  await expect(page.getByTestId('cam-dmss-panel')).toBeVisible();
+  await expect(page.getByTestId('cam-dmss-panel').locator('.cam-qr-img')).toBeVisible();
+  await assertCameraResponsive(page, 'mot-camera', {
+    screenshotWidths: CAMERA_VIEWPORTS.map((vp) => vp.width),
+    checkRatios: true,
+  });
+  await page.getByTestId('cam-toggle-dmss').click();
+  await expect(page.getByTestId('cam-dmss-panel')).toHaveCount(0);
+
+  // Lưới 3x3/4x4 trên Mobile là trường hợp cột hẹp nhất: ô trống và màn hình camera
+  // không được ép lưới tràn modal hay méo tỉ lệ, và đổi lưới không khởi tạo lại luồng.
+  const viewportBeforeStress = page.viewportSize();
+  try {
+    for (const layout of ['4x4', '3x3']) {
+      await page.locator(`[data-testid="cam-layout-group"] [data-layout="${layout}"]`).click();
+      await expect(page.getByTestId('cam-grid')).toHaveAttribute('data-layout', layout);
+      for (const vp of CAMERA_VIEWPORTS.filter((v) => v.width === 320 || v.width === 390)) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await expectNoCameraHorizontalOverflow(page, `mot-camera ${layout} ${vp.width}px`);
+        await expectCameraSlotRatio(page, '.cam-empty-slot', `mot-camera ${layout} ${vp.width}px ô trống`);
+        await expectCameraSlotRatio(page, '.cam-screen', `mot-camera ${layout} ${vp.width}px màn hình camera`);
+        if (vp.width === 320) {
+          await page.screenshot({ path: `test-results/camera-responsive-mot-camera-${layout}-320x700.png` });
+        }
+      }
+      expect(await responsiveCard.getAttribute('data-session-seq')).toBe(responsiveSeq);
+    }
+  } finally {
+    await page.locator('[data-testid="cam-layout-group"] [data-layout="2x2"]').click();
+    await expect(page.getByTestId('cam-grid')).toHaveAttribute('data-layout', '2x2');
+    if (viewportBeforeStress) await page.setViewportSize(viewportBeforeStress);
+  }
+
+  // Trạng thái đủ 4 camera: thêm 3 kênh ngừng phát, lưới 2x2 đủ 4 ô, không còn ô trống.
+  const extraSql = [2, 3, 4].map((channel) => `
+    insert into public.place_cameras (
+      id, tenant_id, branch_id, office_id, name, channel_no, protocol, proxy_mode,
+      stream_url, serial_no, is_active, sort_order
+    ) values (
+      ${sqlLiteral(randomUUID())}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(branchId)}::uuid, ${sqlLiteral(officeId)}::uuid,
+      'Camera phụ E2E ${channel}', ${channel}, 'mjpeg', 'hls', '', 'E2E-SERIAL-00${channel}', false, ${channel}
+    );`).join('\n');
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c', extraSql], { stdio: 'pipe' });
+  await liveTabResponsive.click();
+  await expect(page.locator('[data-testid="cam-card"]')).toHaveCount(4);
+  await expect(page.locator('.cam-empty-slot')).toHaveCount(0);
+  await assertCameraResponsive(page, 'bon-camera', { checkRatios: true });
+
+  // Trạng thái chưa có camera: danh sách trống, panel QR vẫn mở và không tràn ngang.
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c',
+    `delete from public.place_cameras where tenant_id = ${sqlLiteral(tenantId)}::uuid;`], { stdio: 'pipe' });
+  await liveTabResponsive.click();
+  await expect(page.getByTestId('cam-empty-list')).toBeVisible();
+  await expect(page.getByTestId('cam-grid')).toHaveCount(0);
+  await page.getByTestId('cam-toggle-dmss').click();
+  await expect(page.getByTestId('cam-dmss-panel')).toBeVisible();
+  await assertCameraResponsive(page, 'khong-camera');
 });

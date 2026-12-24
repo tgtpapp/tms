@@ -44,8 +44,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.head_sha }}
+          RUN_ID: ${{ inputs.run_id }}
+          REPAIR_ID: ${{ inputs.repair_id }}
         run: |
           set -euo pipefail
+          : "${RUN_ID:?Missing source CI run ID}"
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::CI run ID không hợp lệ."; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::head_sha không hợp lệ."; exit 1; }
+          [[ "$REPAIR_ID" =~ ^ci-[0-9a-f]{20}$ ]] || { echo "::error::repair_id không hợp lệ."; exit 1; }
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-ci-run.json"
+          python3 - "$RUNNER_TEMP/source-ci-run.json" "$EXPECTED_SHA" "$GITHUB_REPOSITORY" <<'PY'
+          import json, pathlib, sys
+          run = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          expected_sha, repository = sys.argv[2:]
+          checks = {
+              "workflow": run.get("path") == ".github/workflows/ci.yml",
+              "completed": run.get("status") == "completed",
+              "failed": run.get("conclusion") == "failure",
+              "allowed_event": run.get("event") in {"push", "workflow_dispatch"},
+              "main_branch": run.get("head_branch") == "main",
+              "matching_sha": run.get("head_sha") == expected_sha,
+              "same_repository": (run.get("repository") or {}).get("full_name") == repository,
+              "same_head_repository": (run.get("head_repository") or {}).get("full_name") == repository,
+          }
+          rejected = [name for name, valid in checks.items() if not valid]
+          if rejected:
+              raise SystemExit("Rejected self-heal source CI run: " + ", ".join(rejected))
+          PY
+
           actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
           checkout="$(git rev-parse HEAD)"
           if [[ "$actual" != "$EXPECTED_SHA" || "$checkout" != "$EXPECTED_SHA" ]]; then
@@ -54,7 +81,7 @@ jobs:
             exit 0
           fi
           echo "current=true" >> "$GITHUB_OUTPUT"
-          echo "Main vẫn ở đúng commit lỗi $EXPECTED_SHA."
+          echo "Đã xác minh CI run #$RUN_ID thất bại trên main tại đúng commit $EXPECTED_SHA; main chưa thay đổi."
 
       - name: Exchange GitHub OIDC token with OpenCode
         if: steps.main_guard.outputs.current == 'true'

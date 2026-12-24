@@ -160,3 +160,16 @@ test("both OpenCode repair agents explicitly exclude M07", () => {
     assert.match(workflow, /M07 is explicitly out of scope while OpenCode is active/);
   }
 });
+
+test("OpenCode read/edit permissions and patch validation block every manifest-owned M07 path", () => {
+  const manifest = JSON.parse(readFileSync(".github/module-ownership.json", "utf8"));
+  const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
+  assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
+  for (const workflow of [selfHeal, autoRepair]) {
+    for (const path of blocked) {
+      assert.ok(workflow.includes(`"action": "read", "resource": "${path}", "effect": "deny"`), `missing M07 read deny: ${path}`);
+      assert.ok(workflow.includes(`"action": "edit", "resource": "${path}", "effect": "deny"`), `missing M07 edit deny: ${path}`);
+      assert.ok(workflow.includes(path), `missing M07 patch validation path: ${path}`);
+    }
+  }
+});

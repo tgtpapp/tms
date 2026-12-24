@@ -109,6 +109,8 @@ jobs:
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
       - name: Kiểm thử các script Python còn sử dụng
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - name: Kiểm tra cú pháp worker OpenCode cục bộ (SA05)
+        run: node --check scripts/local-opencode-agent.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: 22

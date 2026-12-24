@@ -116,7 +116,7 @@ jobs:
         run: node .github/scripts/classify-module-scope.test.mjs
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
-    needs: [changes]
+    needs: [changes, scope-validation]
     if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false

@@ -9,9 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       base_sha:
-        description: "Commit main trước bản tự sửa để chỉ triển khai phần thay đổi"
+        description: "Commit main trước bản tự sửa để chỉ kiểm tra phần thay đổi"
         required: false
         type: string
+      deploy_production:
+        description: "Cho phép triển khai Production sau khi đã được chủ đầu tư phê duyệt"
+        required: true
+        default: false
+        type: boolean
 
 # Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:
@@ -62,7 +67,7 @@ jobs:
           unknown="$(jq -r '.unknown' /tmp/module-scope.json)"
           apps="$(jq -r '.apps[]' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
-          if [ "$unknown" != "true" ] && grep -qE '^supabase/' /tmp/changed-files.txt; then sb=true; else sb=false; fi
+          if [ "$unknown" != "true" ] && grep -qE '^supabase/(migrations/|functions/|config\\.toml$|seed\\.sql$)' /tmp/changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge'; }; then admin=true; else admin=false; fi
           if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
@@ -361,7 +366,7 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:
@@ -604,7 +609,7 @@ jobs:
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-admin
     env:
@@ -807,7 +812,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

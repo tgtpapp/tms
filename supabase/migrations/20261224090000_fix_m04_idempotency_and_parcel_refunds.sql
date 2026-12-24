@@ -208,3 +208,67 @@ using (
     or app.is_my_trip(trip_id)
   )
 );
+
+
+-- Gửi tại, Nhận tại và Người trả cước đều phải hợp lệ ở tầng RPC, không chỉ dựa vào HTML required.
+do $q$
+declare v text;
+begin
+  v := pg_get_functiondef('public.create_shipment(jsonb, text, uuid)'::regprocedure);
+  v := replace(v,
+    $old$  if (nullif(p ->> 'from_stop_id', '') is not null
+      and not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid))
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = nullif(p ->> 'to_stop_id', '')::uuid) then
+    raise exception 'Chọn nơi nhận' using errcode = '22023';
+  end if;$old$,
+    $new$  if nullif(p ->> 'from_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid)
+     or nullif(p ->> 'to_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'to_stop_id')::uuid) then
+    raise exception 'Bắt buộc chọn Gửi tại và Nhận tại hợp lệ' using errcode = '22023';
+  end if;
+  if (p ->> 'from_stop_id')::uuid = (p ->> 'to_stop_id')::uuid then
+    raise exception 'Nơi gửi và nơi nhận phải khác nhau' using errcode = '22023';
+  end if;$new$);
+  if position('Bắt buộc chọn Gửi tại và Nhận tại hợp lệ' in v) = 0 then
+    raise exception 'Could not enforce required shipment origin and destination';
+  end if;
+  execute v;
+end;
+$q$;
+
+do $q$
+declare v text;
+begin
+  v := pg_get_functiondef('public.update_shipment(uuid, jsonb, text)'::regprocedure);
+  v := replace(v,
+    $old$  if nullif(p ->> 'from_stop_id', '') is not null
+     and not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid) then
+    raise exception 'Không tìm thấy nơi gửi' using errcode = 'P0002';
+  end if;$old$,
+    $new$  if nullif(p ->> 'from_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'from_stop_id')::uuid) then
+    raise exception 'Bắt buộc chọn Gửi tại hợp lệ' using errcode = '22023';
+  end if;
+  if nullif(p ->> 'to_stop_id', '') is null
+     or not exists (select 1 from public.stops where tenant_id = v_tid and id = (p ->> 'to_stop_id')::uuid) then
+    raise exception 'Bắt buộc chọn Nhận tại hợp lệ' using errcode = '22023';
+  end if;
+  if (p ->> 'from_stop_id')::uuid = (p ->> 'to_stop_id')::uuid then
+    raise exception 'Nơi gửi và nơi nhận phải khác nhau' using errcode = '22023';
+  end if;$new$);
+  if position('Bắt buộc chọn Nhận tại hợp lệ' in v) = 0 then
+    raise exception 'Could not enforce required shipment destination on update';
+  end if;
+  v := replace(v,
+    $old$      from_stop_id = case when p ? 'from_stop_id' then nullif(p ->> 'from_stop_id', '')::uuid else from_stop_id end,
+      sender_name = nullif(trim(p ->> 'sender_name'), ''),$old$,
+    $new$      from_stop_id = (p ->> 'from_stop_id')::uuid,
+      to_stop_id = (p ->> 'to_stop_id')::uuid,
+      sender_name = nullif(trim(p ->> 'sender_name'), ''),$new$);
+  if position('to_stop_id = (p ->> ''to_stop_id'')::uuid' in v) = 0 then
+    raise exception 'Could not add destination update';
+  end if;
+  execute v;
+end;
+$q$;

@@ -62,7 +62,9 @@ test('Shared gate aggregate references each independent gate without self-refere
 
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  const denoSelection = ci.match(/if \\[ \"\\$files\" = ALL \\].*grep -q '\^supabase\\/functions\\/_shared\\/'/s)?.[0] ?? '';
+  const denoSelection = ci.split('\n').find((line) =>
+    line.includes('if [ "$files" = ALL ]') && line.includes("grep -q '^supabase/functions/_shared/'")
+  ) ?? '';
   assert.ok(denoSelection.includes('needs.changes.outputs.shared_core') &&
     denoSelection.includes('needs.changes.outputs.shared_database') &&
     denoSelection.includes('needs.changes.outputs.shared_integration') &&

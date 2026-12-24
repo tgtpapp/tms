@@ -72,7 +72,18 @@ select lives_ok($$ select public.platform_infrastructure_health_record(
   'ok',7,'HTTP 200') $$,'Ghi kết quả health check');
 select is((select status from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok','Trạng thái health được cập nhật vào component');
-select lives_ok($$ select * from public.platform_health_stats() $$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
+select lives_ok($cmd$ select * from public.platform_health_stats() $cmd$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
+
+select lives_ok($cmd$ select public.platform_infrastructure_provider_update(
+  (select provider_id from public.platform_infrastructure_list() where provider_name='test-provider' limit 1),
+  null,null,null,false) $cmd$,'Super Admin có thể tạm ngưng provider qua RPC');
+select is((select provider_is_active from public.platform_infrastructure_list_all()
+  where provider_name='test-provider' limit 1),false,'Danh sách quản trị vẫn hiển thị provider đã tạm ngưng');
+select lives_ok($cmd$ select public.platform_infrastructure_provider_update(
+  (select provider_id from public.platform_infrastructure_list_all() where provider_name='test-provider' limit 1),
+  null,null,null,true) $cmd$,'Super Admin có thể kích hoạt lại provider qua RPC');
+select is((select provider_is_active from public.platform_infrastructure_list_all()
+  where provider_name='test-provider' limit 1),true,'Trạng thái kích hoạt được hiển thị chính xác');
 
 reset role;
 set local role authenticated;

@@ -112,6 +112,10 @@ jobs:
       - name: Kiểm thử các script Python còn sử dụng
         if: needs.changes.outputs.infra == 'true'
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - name: Kiểm thử hợp đồng deploy Edge Function
+        if: needs.changes.outputs.infra == 'true'
+        working-directory: web
+        run: node --test tests/unit/edgeFunctionDeploy.test.ts
       - uses: actions/setup-node@v4
         with:
           node-version: 22

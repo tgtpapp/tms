@@ -1,68 +1,106 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Unknown web source paths belong to TMS unless explicitly shared or Super Admin-only.
 admin=false
 tms=false
 sb=false
 deploy_sb=false
 infra=false
 doc_types=false
+unmapped=false
+unmapped_paths=()
+declare -A modules=()
 
-while IFS= read -r path; do
+mark_module() { modules["$1"]=1; }
+
+while IFS= read -r path || [[ -n "$path" ]]; do
   [[ -z "$path" ]] && continue
+  matched=true
   case "$path" in
-    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/playwright.admin.config.ts|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx)
+    # Documentation and repository metadata do not trigger application tests.
+    *.md|docs/*|.gitignore|LICENSE|NOTICE)
+      ;;
+    web/admin.html|web/.env.admin|web/tsconfig.admin.json|web/src/admin.tsx|web/src/admin.css|web/playwright.admin.config.ts|web/e2e/admin-login.spec.ts|web/src/screens/AdminLogin.tsx|web/src/screens/SuperAdmin*.tsx|web/src/lib/superAdmin.ts|supabase/functions/platform-*|supabase/functions/admin-users/*|supabase/tests/e2e/admin_users.e2e.ts)
       admin=true
       ;;
     web/src/lib/docTypes.ts)
-      doc_types=true
-      admin=true
-      tms=true
+      doc_types=true; admin=true; tms=true
       ;;
-    web/package.json|web/package-lock.json|web/vite.config.ts|web/tsconfig.json|web/.env|web/.env.example|web/.env.local|web/src/config.ts|web/src/components/*|web/src/lib/*|web/src/hooks/*|web/src/types/*|web/src/utils/*|web/src/styles*|web/public/*)
-      admin=true
-      tms=true
+    web/package.json|web/package-lock.json|web/vite.config.ts|web/tsconfig.json|web/tsconfig.admin.json|web/tsconfig.tms.json|web/.env|web/.env.example|web/.env.local|web/.env.production|web/.env.admin|web/src/config.ts|web/src/main.tsx|web/src/App.tsx|web/src/styles*|web/src/components/*|web/src/hooks/*|web/src/types/*|web/src/utils/*|web/src/lib/*)
+      admin=true; tms=true
       ;;
     web/e2e/dang-nhap-phan-quyen.spec.ts|web/playwright.config.ts)
-      admin=true
-      tms=true
+      admin=true; tms=true
       ;;
-    web/.env.production|web/index.html|web/tsconfig.tms.json|web/e2e/*|web/playwright.config.ts|web/src/*)
-      tms=true
+    web/src/screens/Staff.tsx|web/src/screens/Driver.tsx|web/src/screens/Timesheet.tsx|web/src/screens/Labor.tsx|web/tests/unit/*staff*|web/tests/unit/*labor*|web/tests/unit/*timesheet*)
+      tms=true; mark_module M01
       ;;
-    supabase/*)
+    web/src/screens/VehicleKm.tsx|web/src/screens/VehicleList.tsx|web/src/screens/Vehicles.tsx|web/tests/unit/*vehicle*|web/tests/unit/*camera*)
+      tms=true; mark_module M02
+      ;;
+    web/src/screens/Trips.tsx|web/src/screens/Routes.tsx|web/src/screens/LiveMap.tsx|web/src/screens/Transfers.tsx|web/tests/unit/tripAssignment.test.ts)
+      tms=true; mark_module M03
+      ;;
+    web/src/screens/Sell.tsx|web/src/screens/Parcels.tsx|web/src/screens/Fares.tsx|web/src/screens/Charters.tsx|web/tests/unit/*ticket*|web/tests/unit/*parcel*|web/tests/unit/*receipt*)
+      tms=true; mark_module M04
+      ;;
+    web/src/screens/Fuel.tsx|web/src/screens/Repairs.tsx|web/src/screens/Safety.tsx|web/tests/unit/*fuel*|web/tests/unit/*repair*|web/tests/unit/*safety*)
+      tms=true; mark_module M05
+      ;;
+    web/src/screens/Docs.tsx|web/src/screens/Archive.tsx|web/src/screens/Scan.tsx|web/src/screens/LegacyImport.tsx|web/src/screens/LegacyMore.tsx|web/src/screens/LenhUpload.tsx|web/tests/unit/*doc*|web/tests/unit/*archive*|web/tests/unit/*scan*)
+      tms=true; mark_module M06
+      ;;
+    web/src/screens/Account.tsx|web/src/screens/Audit.tsx|web/src/screens/Bootstrap.tsx|web/src/screens/Branches.tsx|web/src/screens/CompanyInfo.tsx|web/src/screens/Roles.tsx|web/src/screens/Settings.tsx|web/src/screens/Users.tsx|web/src/screens/Support.tsx|web/src/screens/Platform.tsx|web/tests/unit/adminMenu.test.ts)
+      tms=true; mark_module M07
+      ;;
+    web/src/screens/GioiThieu.tsx|web/tests/unit/banner*.test.ts|web/tests/unit/canvasPhotoLibrary.test.ts|web/tests/unit/dailyAiBanner*.test.ts)
+      tms=true; mark_module M08
+      ;;
+    web/src/screens/AICollaborationPanel.tsx|web/src/screens/AICommandCenter.*|web/src/screens/AIIntelligence.*|web/src/screens/AIKnowledgeBase.tsx|web/src/screens/AIOperations.*|web/tests/unit/ai*.test.ts|supabase/tests/unit/ai*.test.ts|supabase/tests/database/*ai*.test.sql)
+      tms=true; sb=true; mark_module M09
+      ;;
+    extension/vexere-tab-reader/*|web/e2e/vexere-date-dom.spec.ts|web/tests/unit/vexereSync.test.ts|supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
+      tms=true; sb=true; mark_module M10
+      ;;
+    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/functions/*)
       sb=true
-      if [[ "$path" == "supabase/functions/_shared/doc_types.ts" ]]; then doc_types=true; fi
       case "$path" in
-        supabase/migrations/*|supabase/functions/*|supabase/config.toml)
-          deploy_sb=true
-          ;;
+        supabase/migrations/*|supabase/functions/*|supabase/config.toml) deploy_sb=true ;;
       esac
       case "$path" in
-        supabase/functions/platform-*|supabase/functions/admin-users/*)
-          admin=true
-          ;;
-        supabase/functions/_shared/*)
-          admin=true
-          tms=true
-          ;;
-        supabase/functions/*)
-          tms=true
-          ;;
+        supabase/functions/platform-*|supabase/functions/admin-users/*) admin=true ;;
+        supabase/functions/_shared/*) admin=true; tms=true ;;
+        supabase/functions/*) tms=true ;;
       esac
       ;;
-    .github/workflows/ci.yml)
-      admin=true
-      tms=true
+    .github/*|scripts/*|web/scripts/*)
       infra=true
       ;;
-    .github/scripts/*|.github/tests/*)
-      admin=true
+    web/e2e/*)
       tms=true
-      infra=true
+      ;;
+    web/src/screens/*)
+      # A new screen must be assigned explicitly before CI may accept it.
+      matched=false
+      ;;
+    web/src/*)
+      admin=true; tms=true
+      ;;
+    *)
+      matched=false
       ;;
   esac
+  if [[ "$matched" == false ]]; then
+    unmapped=true
+    unmapped_paths+=("$path")
+  fi
 done
 
-printf 'admin=%s\ntms=%s\nsb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\n' "$admin" "$tms" "$sb" "$deploy_sb" "$infra" "$doc_types"
+module_list=""
+for module in M01 M02 M03 M04 M05 M06 M07 M08 M09 M10; do
+  if [[ -n "${modules[$module]:-}" ]]; then
+    module_list="${module_list:+$module_list,}$module"
+  fi
+done
+printf 'admin=%s\ntms=%s\nsb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
+for path in "${unmapped_paths[@]}"; do printf 'unmapped_path=%s\n' "$path"; done

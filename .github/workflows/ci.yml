@@ -137,35 +137,44 @@ jobs:
           fi
           echo "Không có khóa bí mật"
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: github.event.pull_request.number != 489
+        if: steps.chg.outputs.extension == 'true'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        if: steps.chg.outputs.python == 'true'
         run: |
           bash -n .github/scripts/khoi_phuc.sh
           python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
       - name: Kiểm thử các script Python còn sử dụng
+        if: steps.chg.outputs.python == 'true'
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Cài thư viện
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         working-directory: web
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
+        if: steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.full == 'true'
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
-      - name: Typecheck + build
-        working-directory: web
-        run: npm run check
+      - name: Typecheck, build và unit test theo diff
+        env:
+          TMS_DIFF_BASE_SHA: ${{ steps.chg.outputs.base }}
+          TMS_FULL_CI: ${{ steps.chg.outputs.full }}
+        run: bash .github/scripts/validate-changed-scope.sh
       - uses: supabase/setup-cli@v1
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -182,9 +191,11 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
+        if: steps.chg.outputs.sb == 'true'
         run: |
           trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$trung" ]; then
@@ -194,6 +205,7 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
@@ -252,11 +264,13 @@ jobs:
         if: steps.chg.outputs.sb == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -286,7 +300,8 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
-        # Bước này luôn chạy: Supabase local luôn được khởi động cho Playwright,
+        if: steps.chg.outputs.e2e == 'true'
+        # Bước này chỉ chạy khi E2E UI được chọn: Supabase local luôn được khởi động cho Playwright,
         # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
         # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
@@ -313,14 +328,17 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
+        if: steps.chg.outputs.e2e == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -342,10 +360,19 @@ jobs:
           cp -R dist-admin/admin-assets dist/admin-assets
           grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
       - name: Chạy kiểm thử giao diện
+        if: steps.chg.outputs.e2e == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-        run: npx playwright test
+        env:
+          TMS_E2E_FILES: ${{ steps.chg.outputs.e2e_files }}
+          TMS_E2E_FULL: ${{ steps.chg.outputs.full }}
+        run: |
+          if [ "$TMS_E2E_FULL" = "true" ] || [ "$TMS_E2E_FILES" = "ALL" ]; then
+            npx playwright test
+          else
+            npm run test:ui:scope -- $TMS_E2E_FILES
+          fi
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web

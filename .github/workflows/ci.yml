@@ -35,6 +35,7 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       admin: ${{ steps.chg.outputs.admin }}
+      tenant: ${{ steps.chg.outputs.tenant }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,6 +93,8 @@ jobs:
           if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+      - name: Kiểm thử bộ phân loại quyền sở hữu module và ma trận cách ly
+        run: node .github/scripts/classify-module-scope.test.mjs
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -474,8 +477,8 @@ jobs:
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -790,7 +793,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

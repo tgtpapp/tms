@@ -47,4 +47,45 @@ assert.equal(unknown.unknown, true);
 assert.deepEqual(unknown.unmatched, ['web/src/components/NewUnmappedFeature.tsx']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
 
-console.log('module ownership classifier: 9 cases passed');
+
+const expectedModules = [
+  ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
+];
+for (const scope of expectedModules) {
+  const rule = manifest.rules.find((item) => item.scope === scope);
+  assert.ok(rule, `missing ownership rule for ${scope}`);
+  assert.ok(rule.paths.length > 0, `empty ownership paths for ${scope}`);
+  const sample = rule.paths.find((pattern) => !pattern.includes('*') && !pattern.includes('?')) ?? rule.paths[0];
+  const result = classifyPaths([sample.replaceAll('**', 'sample').replaceAll('*', 'sample')], manifest);
+  has(result, scope);
+  assert.equal(result.unknown, false, `representative path for ${scope} must be classified`);
+  assert.ok(result.apps.includes(scope.startsWith('SA') ? 'super-admin' : 'tms-tenant'),
+    `wrong app mapping for ${scope}: ${result.apps}`);
+}
+assert.deepEqual(expectedModules.filter((scope) => !manifest.rules.some((rule) => rule.scope === scope)), []);
+
+for (const rule of manifest.rules) {
+  assert.ok(rule.scope, 'every ownership rule needs a scope');
+  assert.ok(Array.isArray(rule.paths) && rule.paths.length, `scope ${rule.scope} needs explicit paths`);
+  for (const pattern of rule.paths) {
+    assert.doesNotThrow(() => new RegExp('^' + pattern.replaceAll('**', '.*').replaceAll('*', '[^/]*') + '
+),
+      `invalid glob pattern: ${pattern}`);
+  }
+}
+
+const mixed = classifyPaths([
+  'web/src/screens/Staff.tsx',
+  'web/src/screens/SuperAdminSelfHealing.tsx'
+], manifest);
+assert.deepEqual(mixed.modules, ['M01', 'SA05']);
+assert.deepEqual(mixed.apps, ['super-admin', 'tms-tenant']);
+assert.equal(mixed.unknown, false);
+
+const unknownWorkflow = classifyPaths(['.github/workflows/new-unreviewed.yml'], manifest);
+has(unknownWorkflow, 'shared-ci');
+assert.equal(unknownWorkflow.unknown, false);
+
+console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + manifest/mixed-scope checks passed`);
+

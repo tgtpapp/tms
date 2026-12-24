@@ -87,6 +87,7 @@
       "paths": [
         "web/src/screens/Sell.tsx",
         "web/src/screens/Parcels.tsx",
+        "web/tests/unit/parcels.test.ts",
         "web/src/screens/Charters.tsx",
         "web/src/components/TicketPrint.tsx",
         "web/src/components/ParcelSlip.tsx",

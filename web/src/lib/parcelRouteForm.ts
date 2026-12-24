@@ -3,7 +3,6 @@ export interface ParcelTripFormState {
   trip_id: string;
   from: string;
   to: string;
-  [key: string]: string;
 }
 
 const normalizeStop = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
@@ -20,7 +19,8 @@ export function applyParcelTripSelection<T extends ParcelTripFormState>(
 
   const names = orderedStopNames.map(normalizeStop);
   const first = orderedStopNames[0] ? upperStop(orderedStopNames[0]) : '';
-  const last = orderedStopNames.at(-1) ? upperStop(orderedStopNames.at(-1)!) : '';
+  const lastName = orderedStopNames[orderedStopNames.length - 1];
+  const last = lastName ? upperStop(lastName) : '';
   const fromIndex = names.indexOf(normalizeStop(current.from));
   const toIndex = names.indexOf(normalizeStop(current.to));
 

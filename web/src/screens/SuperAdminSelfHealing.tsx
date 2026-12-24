@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
+import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -33,7 +34,7 @@ export function SuperAdminSelfHealing() {
     const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
   },[]);
-  useEffect(()=>{ void load().catch(e=>setMessage(e instanceof Error?e.message:String(e))).finally(()=>setLoading(false)); },[load]);
+  useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -48,7 +49,7 @@ export function SuperAdminSelfHealing() {
       });
       setMessage('Đã lưu cấu hình. Bộ lập lịch chỉ được phép xử lý nhánh đủ điều kiện; nhánh main và môi trường vận hành thật luôn bị loại trừ.');
       await load();
-    } catch(e) { setMessage(e instanceof Error?e.message:String(e)); }
+    } catch(e) { setMessage(formatPlatformError(e)); }
     finally { setBusy(false); }
   }
   async function runNow() {
@@ -61,7 +62,7 @@ export function SuperAdminSelfHealing() {
       setMessage(data?.dispatched ? 'Đã giao tác tử tự động xử lý '+data.dispatched+' nhánh có CI thất bại.' : (data?.message ?? 'Đã quét các nhánh; không có nhánh nào đủ điều kiện.'));
       await load();
     }
-    catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
+    catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
   }
   async function stop() {
     setBusy(true);setMessage('');
@@ -73,7 +74,7 @@ export function SuperAdminSelfHealing() {
       setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' tác tử đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
       await load();
     }
-    catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
+    catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
@@ -122,7 +123,7 @@ export function SuperAdminSelfHealing() {
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {r.status==='running'?'Đang chạy':r.status==='completed'?'Hoàn tất':r.status==='failed'?'Thất bại':r.status==='cancelled'?'Đã hủy':r.status}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
+      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {platformStatusLabel(r.status)}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
   </section>;

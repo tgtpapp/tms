@@ -6,6 +6,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
 import { invokeMigration, platformWriteAudit } from '../lib/superAdmin';
+import { formatPlatformError, platformScopeLabel, platformStatusLabel, platformTypeLabel } from '../lib/platformLocale';
 
 const STEPS: Record<number, { title: string; hint: string }> = {
   1: { title: 'Chọn máy chủ nguồn và đích', hint: 'Xác định máy chủ hiện tại và máy chủ mới, kiểm tra quyền kết nối và khả năng tương thích' },
@@ -96,7 +97,7 @@ export function SuperAdminMigration() {
       setCurrentStep(2);
       toast('ok', 'Đã tạo tác vụ di dời (' + SCOPES[form1.scope] + ')');
     } catch (e2) {
-      toast('error', e2 instanceof Error ? e2.message : String(e2));
+      toast('error', formatPlatformError(e2));
     } finally {
       setBusy(false);
     }
@@ -111,7 +112,7 @@ export function SuperAdminMigration() {
       toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + ({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện'} as Record<string,string>)[status]);
       return true;
     } catch (e2) {
-      toast('error', e2 instanceof Error ? e2.message : String(e2));
+      toast('error', formatPlatformError(e2));
       return false;
     } finally {
       setBusy(false);
@@ -126,7 +127,7 @@ export function SuperAdminMigration() {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Trung tâm di dời server</h2>
+        <h2>Trung tâm di dời máy chủ</h2>
         <button className="btn small link" onClick={() => { setCurrentStep(1); setJob(null); setSteps([]); setTenants([]); setAssets([]); setChecks({}); setPlanNotes(''); setTenantRef(''); }}>
           Bắt đầu lại
         </button>
@@ -189,7 +190,7 @@ export function SuperAdminMigration() {
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ')').join(', ')}
+              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + platformTypeLabel(a.asset_type) + ')').join(', ')}
             </div>
           )}
         </div>
@@ -317,8 +318,8 @@ export function SuperAdminMigration() {
           <h3>Chi tiết tác vụ di dời</h3>
           <div className="migration-job-meta">
             <span><b>Mã tác vụ:</b> {job.id}</span>
-            <span><b>Phạm vi:</b> {SCOPES[job.scope]}</span>
-            <span><b>Trạng thái:</b> {({draft:'Bản nháp',running:'Đang thực hiện',completed:'Hoàn tất',failed:'Thất bại',cancelled:'Đã hủy',pending:'Chờ thực hiện'} as Record<string,string>)[job.status] ?? job.status}</span>
+            <span><b>Phạm vi:</b> {SCOPES[job.scope] ?? platformScopeLabel(job.scope)}</span>
+            <span><b>Trạng thái:</b> {({draft:'Bản nháp',running:'Đang thực hiện',completed:'Hoàn tất',failed:'Thất bại',cancelled:'Đã hủy',pending:'Chờ thực hiện'} as Record<string,string> )[job.status] ?? platformStatusLabel(job.status)}</span>
           </div>
           <h4>Các bước</h4>
           <ul className="list">
@@ -327,7 +328,7 @@ export function SuperAdminMigration() {
                 <div className="item-head">
                   <div>
                     <b>Bước {s.step_number} - {s.step_name}</b>
-                    <span className={`migration-step-badge ${s.status}`}>{({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string>)[s.status] ?? s.status}</span>
+                    <span className={`migration-step-badge ${s.status}`}>{({ok:'Đạt',failed:'Thất bại',skipped:'Đã bỏ qua',pending:'Chờ thực hiện',running:'Đang thực hiện'} as Record<string,string> )[s.status] ?? platformStatusLabel(s.status)}</span>
                   </div>
                   <div className="actions" style={{ gap: 6 }}>
                     {s.status === 'ok' && (
@@ -348,13 +349,13 @@ export function SuperAdminMigration() {
           </ul>
           {tenants.length > 0 && (
             <div className="migration-selected">
-              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + (({active:'Hoạt động',pending:'Chờ xử lý',suspended:'Tạm ngưng'} as Record<string,string>)[t.status] ?? t.status) + ')').join(', ')}
+              <b>Nhà xe trong phạm vi:</b> {tenants.map((t) => t.tenant_id + ' (' + (({active:'Hoạt động',pending:'Chờ xử lý',suspended:'Tạm ngưng'} as Record<string,string> )[t.status] ?? platformStatusLabel(t.status)) + ')').join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm nhà xe khác</button>
             </div>
           )}
           {assets.length > 0 && (
             <div className="migration-selected">
-              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + a.asset_type + ') - ' + (({pending:'Chờ xử lý',completed:'Hoàn tất',failed:'Thất bại'} as Record<string,string>)[a.status] ?? a.status)).join(', ')}
+              <b>Tài sản hệ thống:</b> {assets.map((a) => a.asset_name + ' (' + platformTypeLabel(a.asset_type) + ') - ' + (({pending:'Chờ xử lý',completed:'Hoàn tất',failed:'Thất bại'} as Record<string,string>)[a.status] ?? platformStatusLabel(a.status))).join(', ')}
               <button className="btn small" style={{ marginLeft: 12 }} onClick={() => setCurrentStep(1)}>Thêm tài sản khác</button>
             </div>
           )}

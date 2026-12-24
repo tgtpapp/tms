@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../lib/toast';
 import { supabase } from '../lib/supabase';
 import { listPlatformAdmins, lockAdmin, type PlatformAdminRow } from '../lib/superAdmin';
+import { formatPlatformError } from '../lib/platformLocale';
 import { Modal } from '../components/Modal';
 
 export function SuperAdminAccounts() {
@@ -35,7 +36,7 @@ export function SuperAdminAccounts() {
       setCurrentUserId(session?.session?.user.id ?? null);
     } catch (e) {
       if (mine !== seq.current) return;
-      const message = 'Không tải được danh sách tài khoản Super Admin: ' + (e instanceof Error ? e.message : String(e));
+      const message = 'Không tải được danh sách tài khoản Super Admin: ' + (formatPlatformError(e));
       setLoadError(message);
       toast('error', message);
     } finally {
@@ -61,7 +62,7 @@ export function SuperAdminAccounts() {
       setLockReason('');
       await load();
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Không thu hồi được quyền');
+      toast('error', formatPlatformError(e));
     } finally {
       setLocking(null);
     }

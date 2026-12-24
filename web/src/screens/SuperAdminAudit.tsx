@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../lib/toast';
 import { listPlatformAuditLogs, type PlatformAuditRow } from '../lib/superAdmin';
+import { formatPlatformError, platformActionLabel, platformPlanLabel, platformStatusLabel } from '../lib/platformLocale';
 
 const PAGE = 50;
 
@@ -39,7 +40,7 @@ export function SuperAdminAudit() {
       })
       .catch((e) => {
         if (mine !== seq.current) return;
-        toast('error', 'Không tải được nhật ký kiểm toán: ' + (e instanceof Error ? e.message : String(e)));
+        toast('error', 'Không tải được nhật ký kiểm toán: ' + formatPlatformError(e));
       })
       .finally(() => {
         if (mine === seq.current) setBusy(false);
@@ -69,10 +70,10 @@ export function SuperAdminAudit() {
       else if (typeof value === 'number' || typeof value === 'boolean') parts.push(label + ': ' + String(value));
     };
     // Allowlist: không stringify toàn bộ detail để tránh lộ API key, endpoint credential hoặc dữ liệu nhạy cảm.
-    add('Trạng thái', d.status);
+    add('Trạng thái', platformStatusLabel(d.status));
     add('Lý do', d.reason);
     add('Ghi chú', d.note);
-    add('Gói dịch vụ', typeof d.plan === 'string' ? ({trial:'Dùng thử',basic:'Cơ bản',premium:'Cao cấp'} as Record<string,string>)[d.plan] ?? d.plan : d.plan);
+    add('Gói dịch vụ', typeof d.plan === 'string' ? platformPlanLabel(d.plan) : d.plan);
     add('Nhà cung cấp', d.provider);
     add('Mô hình AI', d.model);
     add('Đã cập nhật bí mật', d.secret_updated);
@@ -93,7 +94,7 @@ export function SuperAdminAudit() {
       </div>
       <p className="muted small">
         Ghi lại thao tác cấp nền tảng: người thực hiện, thời điểm, hành động, đối tượng và lý do.
-        Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị JSON hoặc API key tùy ý.
+        Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị dữ liệu JSON hoặc khóa API tùy ý.
       </p>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input
@@ -114,7 +115,7 @@ export function SuperAdminAudit() {
           {filtered.map((r) => <tr key={r.id}>
             <td>{r.created_at ? new Date(r.created_at).toLocaleString('vi-VN') : '—'}</td>
             <td>{actor(r)}</td>
-            <td>{ACTION_LABEL[r.action] ?? r.action}</td>
+            <td>{ACTION_LABEL[r.action] ?? platformActionLabel(r.action)}</td>
             <td>{r.entity}</td>
             <td>{r.entity_id ?? '—'}</td>
             <td className="small">{detailText(r)}</td>

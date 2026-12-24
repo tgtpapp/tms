@@ -80,5 +80,12 @@ class SelfHealTaxonomyTests(unittest.TestCase):
         self.assertGreaterEqual(workflow.count("UNKNOWN_SCOPE"), 2)
 
 
+    def test_branch_worker_restores_m07_policy_before_each_model_rotation(self):
+        workflow = WORKERS[1].read_text(encoding="utf-8")
+        self.assertIn('cp opencode.json "$RUNNER_TEMP/opencode-permissions.json"', workflow)
+        self.assertGreaterEqual(workflow.count('cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json'), 2)
+        self.assertEqual(workflow.count("python .github/scripts/opencode_free_model_rotation.py"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

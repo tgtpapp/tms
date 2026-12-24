@@ -14,7 +14,7 @@ WORKERS = [
 class SelfHealTaxonomyTests(unittest.TestCase):
     def test_taxonomy_has_exactly_one_entry_for_each_code(self):
         document = TAXONOMY.read_text(encoding="utf-8")
-        codes = re.findall(r"^\\|\\s*(SH\\d{3})\\s*\\|", document, re.MULTILINE)
+        codes = re.findall(r"^\|\s*(SH\d{3})\s*\|", document, re.MULTILINE)
         expected = {f"SH{number:03d}" for number in range(1, 101)}
         self.assertEqual(len(codes), 100)
         self.assertEqual(set(codes), expected)

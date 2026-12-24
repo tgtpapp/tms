@@ -39,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      backend: ${{ steps.chg.outputs.backend }}
       admin: ${{ steps.chg.outputs.admin }}
       tenant: ${{ steps.chg.outputs.tenant }}
       modules: ${{ steps.chg.outputs.modules }}
@@ -72,6 +73,8 @@ jobs:
           apps="$(jq -r '.apps[]' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           if [ "$unknown" != "true" ] && grep -qE '^supabase/(migrations/|functions/|config\.toml$|seed\.sql$)' /tmp/changed-files.txt; then sb=true; else sb=false; fi
+          if [ "$unknown" = "true" ] || grep -q '^supabase/' /tmp/changed-files.txt; then backend=true; else backend=false; fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
           if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge'; }; then admin=true; else admin=false; fi
           if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
@@ -170,7 +173,7 @@ jobs:
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -273,9 +276,9 @@ jobs:
         run: |
           files="$(cat /tmp/test-changed-files.txt)"
           if [ "$files" = ALL ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
-            dirs="$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | grep -v '^_shared$')"
+            dirs="$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -v '^_shared$')"
           else
-            dirs="$(printf '%s\\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"
+            dirs="$(printf '%s\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"
           fi
           for dir in $dirs; do
             [ -f "supabase/functions/$dir/index.ts" ] && deno check "supabase/functions/$dir/index.ts"
@@ -447,7 +450,7 @@ jobs:
           # TMS tenant là webServer của Playwright; Super Admin chỉ dựng khi spec đăng nhập liên ứng dụng cần.
           npx vite build --mode ci
           specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
-          if printf '%s\\n' "$specs" | grep -q 'dang-nhap-phan-quyen'; then
+          if printf '%s\n' "$specs" | grep -q 'dang-nhap-phan-quyen'; then
             npm run build:admin
             test -s dist-admin/admin.html
             test -d dist-admin/admin-assets
@@ -463,7 +466,7 @@ jobs:
         run: |
           specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
           if [ -z "$specs" ]; then echo "Không có Playwright spec cho module đã chọn."; exit 0; fi
-          printf '%s\\n' "$specs"
+          printf '%s\n' "$specs"
           npx playwright test $specs
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''

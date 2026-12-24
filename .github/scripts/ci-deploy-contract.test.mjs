@@ -196,7 +196,7 @@ test("Shared CI-only changes do not run unrelated app unit suites or Edge checks
 });
 
 test("main self-heal preserves original CI baseline and blocks M07 source scope", () => {
-  assert.match(selfHeal, /base_sha:[\\s\\S]*required: true/);
+  assert.match(selfHeal, /base_sha:[\s\S]*required: true/);
   assert.ok(selfHeal.includes('git merge-base --is-ancestor "$BASE_SHA" "$EXPECTED_SHA"'), "baseline must be an ancestor of failed SHA");
   assert.ok(selfHeal.includes('[tms-self-heal-base:$BASE_SHA]'), "repair commit must persist the original baseline");
   assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch");

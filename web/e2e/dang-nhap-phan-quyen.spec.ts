@@ -1443,12 +1443,23 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // chọn tuyến là tự chọn chuyến sắp chạy của tuyến
   await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await expect(page.locator('.gh-cur')).toContainText('23:55');
+  // Đổi qua lại giữa hai chiều tuyến phải xóa cả hai điểm, không mang dữ liệu tuyến trước sang.
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Vũng Tàu – Hố Nai' });
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
   // Kiểu chọn tuyến bằng thẻ (như app cũ), không có "Tất cả tuyến"
   await page.getByRole('button', { name: 'Thẻ tuyến' }).click();
   await expect(page.getByRole('button', { name: /^HỐ NAI – VŨNG TÀU\s*\d+ chuyến/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Ô chọn' }).click();
-  expect(await page.getByLabel('Gửi tại').inputValue()).not.toBe('');
-  expect(await page.getByLabel('Nhận tại').inputValue()).not.toBe('');
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await page.getByLabel('Gửi tại').fill('HỐ NAI');
+  await page.getByLabel('Nhận tại').fill('VŨNG TÀU');
   await page.getByLabel('SĐT người gửi', { exact: true }).fill('0911111111');
   await page.getByLabel('SĐT người nhận', { exact: true }).fill('0922222222');
   await page.getByLabel('Hàng gì').fill('1 thùng trái cây');

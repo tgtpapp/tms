@@ -1453,8 +1453,7 @@
       "paths": [
         "web/e2e/dang-nhap-phan-quyen.spec.ts",
         "web/src/screens/Login.tsx",
-        "web/src/screens/AdminLogin.tsx",
-        "web/src/screens/SuperAdminAccounts.tsx"
+        "web/src/screens/AdminLogin.tsx"
       ]
     },
     {

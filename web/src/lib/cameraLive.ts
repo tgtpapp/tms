@@ -104,6 +104,7 @@ const sessions = new Map<string, Session>();
 const isCurrentSession = (s: Session) => sessions.get(s.meta.id) === s;
 const loadingToken = { seq: 0 };
 let clientCanViewCamera = (_branchId: string, _officeId: string | null): boolean => false;
+let clientCanEditCamera = (_branchId: string, _officeId: string | null): boolean => false;
 let slotSeq = 0;
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let hooksReady = false;
@@ -996,8 +997,14 @@ export async function refreshCameraConfigList(group: CamGroupPlace): Promise<voi
   const key = groupKeyOf(group);
   if (!st.group || groupKeyOf(st.group) !== key) return;
   const mine = ++loadingToken.seq;
-  // Endpoint này được dùng khi client không có office.view; dừng phiên cũ và scrub URL trong snapshot
-  // ngay, không chờ RPC trả về để tránh giữ URL vừa bị thu hồi quyền trong bộ nhớ React.
+  // Config endpoint requires office.edit. Fail closed before starting the request.
+  if (!clientCanEditCamera(group.branchId, group.officeId)) {
+    destroyGroupSessions(group);
+    st = { ...st, cams: [], camsLoading: false, camsError: 'Bạn không có quyền office.edit tại địa điểm này.' };
+    notify();
+    return;
+  }
+  // Dừng phiên cũ và scrub URL không còn quyền xem ngay, không chờ RPC trả về.
   destroyGroupSessions(group);
   const safeCams = st.cams.map((c) => clientCanViewCamera(c.branch_id, c.office_id) ? c : hideCameraStreamUrl(c));
   st = { ...st, cams: safeCams, camsLoading: true, camsError: '' };
@@ -1005,6 +1012,13 @@ export async function refreshCameraConfigList(group: CamGroupPlace): Promise<voi
   try {
     const { data, error } = await supabase.rpc('cam_config_list', { p_branch_id: group.branchId, p_office_id: group.officeId });
     if (mine !== loadingToken.seq || !st.group || groupKeyOf(st.group) !== key) return;
+    // Permission may be revoked while the RPC is in flight. Never publish its stale rows.
+    if (!clientCanEditCamera(group.branchId, group.officeId)) {
+      destroyGroupSessions(group);
+      st = { ...st, cams: [], camsLoading: false, camsError: 'Bạn không còn quyền office.edit tại địa điểm này.' };
+      notify();
+      return;
+    }
     if (error) {
       st = { ...st, camsLoading: false, camsError: friendlyRpcError(error.code, error.message) };
       notify();
@@ -1102,6 +1116,7 @@ export function pruneUnauthorizedSessions(
   canEdit: (branchId: string, officeId: string | null) => boolean = () => false,
 ): void {
   clientCanViewCamera = canView;
+  clientCanEditCamera = canEdit;
   let removed = false;
   let camsChanged = false;
   for (const [id, s] of [...sessions.entries()]) {

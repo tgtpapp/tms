@@ -587,7 +587,7 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
         with:
           deno-version: v2.x
           cache: true
@@ -595,7 +595,7 @@ jobs:
         if: steps.chg.outputs.functions == 'true'
         run: |
           files="$(cat /tmp/test-changed-files.txt)"
-          if [ "$files" = ALL ] || [ "${{ github.event_name }}" = "push" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
+          if [ "$files" = ALL ] || [ "${{ github.event_name }}" = "push" ] || [ "${{ needs.changes.outputs.shared_core }}" = "true" ] || [ "${{ needs.changes.outputs.shared_database }}" = "true" ] || [ "${{ needs.changes.outputs.shared_integration }}" = "true" ] || [ "${{ needs.changes.outputs.shared_ci }}" = "true" ] || echo "$files" | grep -q '^supabase/functions/_shared/'; then
             dirs="$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -v '^_shared$')"
           else
             dirs="$(printf '%s\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"

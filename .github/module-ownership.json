@@ -533,21 +533,13 @@
         "tms-tenant"
       ],
       "paths": [
-        "web/src/components/BackupPanel.tsx",
-        "web/src/components/OrderRuleEditor.tsx",
-        "web/src/components/PriceNotice.tsx",
-        "web/src/components/SignNameToggle.tsx",
-        "web/src/components/ThermalInfo.tsx",
-        "web/src/components/VoicePhrases.tsx",
         "web/src/lib/dashboardData.ts",
         "web/src/lib/dashboardLogic.ts",
-        "web/src/lib/officialDocs.ts",
         "web/src/screens/Dashboard.css",
         "web/src/screens/Dashboard.tsx",
         "web/src/screens/Entertainment.tsx",
         "web/src/screens/Reports.tsx",
         "web/src/screens/Bootstrap.tsx",
-        "web/src/screens/LegacyMore.tsx",
         "web/src/lib/confirm.tsx",
         "web/src/lib/overlay.tsx",
         "web/src/lib/print.ts",
@@ -617,8 +609,6 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/components/OrderIssue.tsx",
-        "web/src/components/PriceNotice.tsx",
-        "web/src/components/ThermalInfo.tsx",
         "web/src/lib/thermalPrint.ts",
         "web/src/screens/Fares.tsx",
         "web/src/screens/Transfers.tsx",
@@ -640,7 +630,6 @@
       "scope": "M06",
       "app": "tms-tenant",
       "paths": [
-        "web/src/components/BackupPanel.tsx",
         "web/src/components/StorageUsage.tsx",
         "web/src/lib/backup.ts",
         "web/src/lib/legalDocArchive.ts",
@@ -683,7 +672,6 @@
         "web/src/screens/CompanyInfo.tsx",
         "web/src/lib/logoPref.ts",
         "web/src/lib/figures.ts",
-        "web/src/screens/AICommandCenter.css",
         "web/src/components/BannerCanvasStudio.css",
         "web/src/components/DailyAiHeroBanner.css",
         "supabase/tests/database/66_logo_chim.test.sql"
@@ -697,7 +685,6 @@
         "web/src/components/AiStudioScreen.css",
         "web/src/components/AskAiSheet.css",
         "web/src/components/AskAiSheetPreview.tsx",
-        "web/src/components/VoicePhrases.tsx",
         "web/src/hooks/useGeminiLive.ts",
         "web/src/hooks/useMediaVision.ts",
         "web/src/lib/aiTransportTools.ts",
@@ -813,27 +800,19 @@
       "scope": "M04",
       "app": "tms-tenant",
       "paths": [
-        "web/src/screens/Transfers.tsx",
-        "web/src/components/OrderRuleEditor.tsx",
-        "web/src/components/PriceNotice.tsx",
-        "web/src/components/ThermalInfo.tsx"
+        "web/src/screens/Transfers.tsx"
       ]
     },
     {
       "scope": "M06",
       "app": "tms-tenant",
-      "paths": [
-        "web/src/components/SignNameToggle.tsx",
-        "web/src/components/BackupPanel.tsx",
-        "web/src/lib/officialDocs.ts"
-      ]
+      "paths": []
     },
     {
       "scope": "M07",
       "app": "tms-tenant",
       "paths": [
-        "web/src/components/NotifySettings.tsx",
-        "web/src/components/OrderRuleEditor.tsx"
+        "web/src/components/NotifySettings.tsx"
       ]
     },
     {
@@ -848,7 +827,6 @@
       "scope": "M09",
       "app": "tms-tenant",
       "paths": [
-        "web/src/components/VoicePhrases.tsx",
         "web/src/components/AiChatDock.css",
         "web/src/components/AiStudioScreen.css",
         "web/src/components/AskAiSheet.css"
@@ -858,7 +836,6 @@
       "scope": "M10",
       "app": "tms-tenant",
       "paths": [
-        "web/src/screens/LegacyMore.tsx",
         "supabase/tests/unit/app_install.test.ts",
         "supabase/tests/unit/fanpage.test.ts",
         "supabase/tests/unit/fanpage_ai.test.ts",
@@ -1091,8 +1068,7 @@
         "web/src/hooks/useGeminiLive.ts",
         "web/src/hooks/useMediaVision.ts",
         "web/src/lib/aiTransportTools.ts",
-        "scripts/chan_doan_ai.ts",
-        "web/src/components/VoicePhrases.tsx"
+        "scripts/chan_doan_ai.ts"
       ]
     },
     {
@@ -1305,6 +1281,69 @@
       "app": "super-admin",
       "paths": [
         "supabase/tests/database/99_bao_mat.test.sql"
+      ]
+    },
+    {
+      "scope": "M09",
+      "app": "tms-tenant",
+      "paths": [
+        "web/src/screens/AICommandCenter.css",
+        "web/src/utils/aiTransportTools.ts"
+      ]
+    },
+    {
+      "scope": "M10",
+      "app": "tms-tenant",
+      "paths": [
+        "web/scripts/build-extension-zip.mjs",
+        "web/scripts/build-extension.mjs"
+      ]
+    },
+    {
+      "scope": "M08",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/database/71_ai_marketing_events.test.sql"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        "web/scripts/check-icons.mjs",
+        "web/scripts/gen-icon-svgs.py"
+      ]
+    },
+    {
+      "scope": "M10",
+      "app": "tms-tenant",
+      "paths": [
+        "web/src/screens/LegacyMore.tsx"
+      ]
+    },
+    {
+      "scope": "M06",
+      "app": "tms-tenant",
+      "paths": [
+        "web/src/lib/officialDocs.ts",
+        "web/src/components/BackupPanel.tsx",
+        "web/src/components/SignNameToggle.tsx"
+      ]
+    },
+    {
+      "scope": "M04",
+      "app": "tms-tenant",
+      "paths": [
+        "web/src/components/OrderRuleEditor.tsx",
+        "web/src/components/PriceNotice.tsx",
+        "web/src/components/ThermalInfo.tsx"
+      ]
+    },
+    {
+      "scope": "M09",
+      "app": "tms-tenant",
+      "paths": [
+        "web/src/components/VoicePhrases.tsx"
       ]
     }
   ]

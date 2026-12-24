@@ -8,9 +8,13 @@ import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
 
-const workflow = fs.readFileSync(path.resolve(here, '../workflows/ci.yml'), 'utf8');
-const adminBuildCondition = workflow.match(/admin-build:[\\s\\S]*?\\n\\s+if: (.+)/)?.[1] ?? '';
-const adminE2eCondition = workflow.match(/admin-e2e:[\\s\\S]*?\\n\\s+if: (.+)/)?.[1] ?? '';
+const workflowLines = fs.readFileSync(path.resolve(here, '../workflows/ci.yml'), 'utf8').split('\\n');
+function workflowCondition(job) {
+  const start = workflowLines.indexOf(`  ${job}:`);
+  return start < 0 ? '' : workflowLines.slice(start + 1).find((line) => line.startsWith('    if:')) ?? '';
+}
+const adminBuildCondition = workflowCondition('admin-build');
+const adminE2eCondition = workflowCondition('admin-e2e');
 for (const [name, condition] of [['admin-build', adminBuildCondition], ['admin-e2e', adminE2eCondition]]) {
   assert.ok(condition.includes("needs.changes.outputs.admin_modules != '[]'"), `${name} must run for scoped SA modules when only shared CI metadata also changes`);
   assert.ok(condition.includes("needs.changes.outputs.shared_core != 'true'"), `${name} must remain isolated from Shared Core`);

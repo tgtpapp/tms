@@ -2,7 +2,7 @@
  *  Chỉ hiển thị sau khi admin.tsx xác minh is_platform_admin từ backend.
  *  Không import tenant shell hoặc thay đổi ngữ cảnh dữ liệu của nhà xe.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import { config } from '../config';
 import { isDark, PRESETS, useUi } from '../lib/theme';
 import { supabase } from '../lib/supabase';
@@ -49,7 +49,7 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
   },
 ];
 
-const SCREEN: Record<Tab, () => JSX.Element> = {
+const SCREEN: Record<Tab, ComponentType> = {
   overview: SuperAdminOverview,
   tenants: SuperAdminTenants,
   infrastructure: SuperAdminInfrastructure,

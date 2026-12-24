@@ -252,7 +252,7 @@ export function SuperAdminTenants() {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Quản lý doanh nghiệp</h2>
+        <h2>Danh sách doanh nghiệp</h2>
         <button className="btn small" onClick={() => setOpenCreate(true)}>+ Tạo nhà xe</button>
       </div>
       {tenants.length === 0 && <p className="muted">Chưa có nhà xe nào.</p>}

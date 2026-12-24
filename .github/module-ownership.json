@@ -434,7 +434,6 @@
         "super-admin"
       ],
       "paths": [
-        "web/src/screens/SuperAdminControlCenter.tsx",
         "web/src/lib/superAdmin.ts",
         "web/src/lib/platformLocale.ts"
       ]
@@ -785,7 +784,9 @@
       "paths": [
         "web/src/admin.tsx",
         "web/admin.html",
-        "web/.env.admin"
+        "web/.env.admin",
+        "web/src/screens/SuperAdminControlCenter.tsx",
+        "web/src/screens/SuperAdminControlCenter.css"
       ]
     },
     {

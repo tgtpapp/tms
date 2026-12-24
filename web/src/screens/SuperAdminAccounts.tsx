@@ -71,7 +71,7 @@ export function SuperAdminAccounts() {
   return (
     <section className="card">
       <div className="item-head">
-        <h2>Tài khoản Super Admin</h2>
+        <h2>Danh sách tài khoản nền tảng</h2>
         <button className="btn small" onClick={() => void load()}>Tải lại</button>
       </div>
       {busy && <p className="muted small">Đang tải…</p>}

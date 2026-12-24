@@ -472,15 +472,8 @@ jobs:
           git commit -m "fix: TMS self-heal CI [tms-self-heal:$REPAIR_ID] [tms-self-heal-base:$BASE_SHA] attempt"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$repair_branch"
-          pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$repair_branch" --title "fix(ci): repair failed CI run #$RUN_ID" --body "## TMS CI self-healing candidate
-
-Source CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID
-Fingerprint: $REPAIR_ID
-Base SHA: $BASE_SHA
-
-OpenCode-generated repair candidate. CI must validate this branch before any merge.
-No automatic merge, no Production deployment, and no Production data operation.
-Tracks #515.")"
+          pr_body="$(printf '%s\\n' '## TMS CI self-healing candidate' '' "Source CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" "Fingerprint: $REPAIR_ID" "Base SHA: $BASE_SHA" '' 'OpenCode-generated repair candidate. CI must validate this branch before any merge.' 'No automatic merge, no Production deployment, and no Production data operation.' 'Tracks #515.')"
+          pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$repair_branch" --title "fix(ci): repair failed CI run #$RUN_ID" --body "$pr_body")"
           echo "draft_pr_url=$pr_url" >> "$GITHUB_OUTPUT"
           # GITHUB_TOKEN-created PRs do not reliably trigger pull_request workflows.
           # Dispatch CI explicitly against the repair branch; deploy jobs remain gated by main + deploy_production.

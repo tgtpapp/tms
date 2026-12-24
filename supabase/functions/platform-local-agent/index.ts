@@ -121,7 +121,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "revoke_device") {
     const id = typeof body.device_id === "string" ? body.device_id : "";
     if (!/^[0-9a-f-]{36}$/i.test(id)) return reply(400,{error:"Mã thiết bị không hợp lệ."});
-    const {data,error} = await db.rpc("platform_agent_revoke_device",{p_device_id:id});
+    const {data,error} = await db.rpc("platform_agent_revoke_device",{p_device_id:id,p_actor:user.id});
     if (error) return reply(503,{error:"Không thu hồi được thiết bị."});
     return reply(200,{revoked:data===true});
   }

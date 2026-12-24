@@ -56,11 +56,17 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     web/src/screens/GioiThieu.tsx|web/tests/unit/banner*.test.ts|web/tests/unit/canvasPhotoLibrary.test.ts|web/tests/unit/dailyAiBanner*.test.ts)
       tms=true; mark_module M08
       ;;
-    web/src/screens/AICollaborationPanel.tsx|web/src/screens/AICommandCenter.*|web/src/screens/AIIntelligence.*|web/src/screens/AIKnowledgeBase.tsx|web/src/screens/AIOperations.*|web/tests/unit/ai*.test.ts|supabase/tests/unit/ai*.test.ts|supabase/tests/database/*ai*.test.sql)
-      tms=true; sb=true; mark_module M09
+    web/src/screens/AICollaborationPanel.tsx|web/src/screens/AICommandCenter.*|web/src/screens/AIIntelligence.*|web/src/screens/AIKnowledgeBase.tsx|web/src/screens/AIOperations.*|web/tests/unit/ai*.test.ts)
+      tms=true; mark_module M09
       ;;
-    extension/vexere-tab-reader/*|web/e2e/vexere-date-dom.spec.ts|web/tests/unit/vexereSync.test.ts|supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
-      tms=true; sb=true; mark_module M10
+    supabase/tests/unit/ai*.test.ts|supabase/tests/database/*ai*.test.sql)
+      sb=true; mark_module M09
+      ;;
+    extension/vexere-tab-reader/*|web/e2e/vexere-date-dom.spec.ts|web/tests/unit/vexereSync.test.ts)
+      tms=true; mark_module M10
+      ;;
+    supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
+      sb=true; mark_module M10
       ;;
     supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/functions/*)
       sb=true

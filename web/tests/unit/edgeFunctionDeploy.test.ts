@@ -199,3 +199,15 @@ test('support polling stops on unmount and never overlaps requests', () => {
     'both support polling intervals must be cleared on unmount');
   assert.match(support, /if \(!live.current \|\| loading.current\) return;/);
 });
+
+
+test('notification store invalidates stale in-flight reads when its last subscriber leaves', () => {
+  const notify = fs.readFileSync(path.join(repoRoot, 'web/src/components/NotifyBell.tsx'), 'utf8');
+  assert.match(notify, /generation: number/);
+  assert.match(notify, /const generation = store\.generation/);
+  assert.equal((notify.match(/generation !== store\.generation \|\| !store\.subs\.size/g) ?? []).length, 2,
+    'full and incremental reads must reject results from an obsolete subscription generation');
+  assert.match(notify, /store\.generation \+= 1/);
+  assert.match(notify, /if \(generation === store\.generation\) \{/,
+    'an old request must not clear busy state or consume the rerun flag of a newer session');
+});

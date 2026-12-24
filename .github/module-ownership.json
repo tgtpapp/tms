@@ -123,7 +123,6 @@
         "supabase/tests/database/19_gui_hang.test.sql",
         "supabase/tests/database/20_hop_dong.test.sql",
         "supabase/tests/database/43_ve_coc.test.sql",
-        "web/tests/unit/receipt.test.ts",
         "web/tests/unit/businessDraft.test.ts",
         "web/src/screens/Fares.tsx",
         "web/src/components/OrderIssue.tsx",
@@ -135,7 +134,6 @@
         "web/src/lib/thermalPrint.ts"
       ],
       "tests": [
-        "web/tests/unit/receipt.test.ts",
         "web/tests/unit/businessDraft.test.ts"
       ]
     },

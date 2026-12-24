@@ -92,7 +92,7 @@ const unknownWorkflow = classifyPaths(['.github/workflows/new-unreviewed.yml'], 
 has(unknownWorkflow, 'shared-ci');
 assert.equal(unknownWorkflow.unknown, false);
 
-const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\\0').filter(Boolean);
+const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const trackedClassification = classifyPaths(trackedFiles, manifest);
 assert.equal(trackedClassification.unknown, false,
   `all tracked repository files must have an owner; missing: ${trackedClassification.unmatched.join(', ')}`);

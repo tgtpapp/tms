@@ -86,9 +86,10 @@ begin
   update platform_agent.jobs set status=p_status, finished_at=now(),
     result_summary=left(coalesce(p_summary,''),8000), error_code=left(coalesce(p_error_code,''),80)
     where id=p_job_id and claimed_by=p_device_id and status in ('claimed','running');
+  if not found then return false; end if;
   update platform_agent.devices set last_seen_at=now()
     where id=p_device_id and revoked_at is null;
-  return found;
+  return true;
 end;
 $$;
 revoke all on function platform_agent.finish_job(uuid,uuid,text,text,text) from public, anon, authenticated;
@@ -126,3 +127,104 @@ as $$
 $$;
 revoke all on function platform_agent.agent_may_continue(uuid,uuid) from public, anon, authenticated;
 grant execute on function platform_agent.agent_may_continue(uuid,uuid) to service_role;
+
+-- Public-schema RPC wrappers are the only PostgREST entry points. The data tables
+-- remain in the unexposed platform_agent schema; every wrapper is service_role-only.
+create or replace function public.platform_agent_auth(p_token_hash text)
+returns table(id uuid,label text,revoked_at timestamptz)
+language sql security definer set search_path = ''
+as $$ select d.id,d.label,d.revoked_at from platform_agent.devices d where d.token_hash=p_token_hash limit 1 $$;
+revoke all on function public.platform_agent_auth(text) from public, anon, authenticated;
+grant execute on function public.platform_agent_auth(text) to service_role;
+
+create or replace function public.platform_agent_create_device(p_label text,p_hash text,p_prefix text,p_created_by uuid)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare v platform_agent.devices%rowtype;
+begin
+ insert into platform_agent.devices(label,token_hash,token_prefix,created_by)
+ values(p_label,p_hash,p_prefix,p_created_by) returning * into v;
+ return jsonb_build_object('id',v.id,'label',v.label,'token_prefix',v.token_prefix,'created_at',v.created_at);
+end $$;
+revoke all on function public.platform_agent_create_device(text,text,text,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_create_device(text,text,text,uuid) to service_role;
+
+create or replace function public.platform_agent_enqueue(p_prompt text,p_created_by uuid)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare v platform_agent.jobs%rowtype;
+begin
+ if char_length(trim(p_prompt)) not between 1 and 12000 then raise exception 'Prompt length invalid'; end if;
+ if not exists(select 1 from platform_agent.settings s where s.id=true and s.enabled and not s.stop_requested) then
+   raise exception 'Agent disabled or emergency stop active';
+ end if;
+ insert into platform_agent.jobs(prompt,created_by) values(trim(p_prompt),p_created_by) returning * into v;
+ return jsonb_build_object('id',v.id,'status',v.status,'created_at',v.created_at);
+end $$;
+revoke all on function public.platform_agent_enqueue(text,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_enqueue(text,uuid) to service_role;
+
+create or replace function public.platform_agent_settings_update(p_enabled boolean,p_stop boolean,p_user uuid)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare v_enabled boolean := coalesce(p_enabled,false) and not coalesce(p_stop,true);
+declare v_stop boolean := coalesce(p_stop,true) or not coalesce(p_enabled,false);
+begin
+ update platform_agent.settings set enabled=v_enabled,stop_requested=v_stop,updated_at=now(),updated_by=p_user where id=true;
+ if v_stop then
+   update platform_agent.jobs set status='cancelled',finished_at=now()
+     where status in ('queued','claimed','running');
+ end if;
+ return jsonb_build_object('enabled',v_enabled,'stop_requested',v_stop);
+end $$;
+revoke all on function public.platform_agent_settings_update(boolean,boolean,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_settings_update(boolean,boolean,uuid) to service_role;
+
+create or replace function public.platform_agent_revoke_device(p_device_id uuid)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+begin
+ update platform_agent.devices set revoked_at=now() where id=p_device_id and revoked_at is null;
+ if not found then return false; end if;
+ update platform_agent.jobs set status='cancelled',finished_at=now()
+   where claimed_by=p_device_id and status in ('claimed','running');
+ return true;
+end $$;
+revoke all on function public.platform_agent_revoke_device(uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_revoke_device(uuid) to service_role;
+
+create or replace function public.platform_agent_status()
+returns jsonb language sql security definer stable set search_path = ''
+as $$
+ select jsonb_build_object(
+  'settings',(select jsonb_build_object('enabled',enabled,'stop_requested',stop_requested,'updated_at',updated_at) from platform_agent.settings where id=true),
+  'devices',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label,'token_prefix',token_prefix,'created_at',created_at,'last_seen_at',last_seen_at,'revoked_at',revoked_at) order by created_at desc),'[]'::jsonb) from (select * from platform_agent.devices order by created_at desc limit 20) d),
+  'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'status',status,'created_at',created_at,'claimed_at',claimed_at,'finished_at',finished_at,'result_summary',result_summary,'error_code',error_code) order by created_at desc),'[]'::jsonb) from (select * from platform_agent.jobs order by created_at desc limit 30) j)
+ )
+$$;
+revoke all on function public.platform_agent_status() from public, anon, authenticated;
+grant execute on function public.platform_agent_status() to service_role;
+
+create or replace function public.platform_agent_claim_next_job(p_device_id uuid)
+returns jsonb language sql security definer set search_path = ''
+as $$ select platform_agent.claim_next_job(p_device_id) $$;
+revoke all on function public.platform_agent_claim_next_job(uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_claim_next_job(uuid) to service_role;
+
+create or replace function public.platform_agent_mark_running(p_device_id uuid,p_job_id uuid)
+returns boolean language sql security definer set search_path = ''
+as $$ select platform_agent.mark_running(p_device_id,p_job_id) $$;
+revoke all on function public.platform_agent_mark_running(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_mark_running(uuid,uuid) to service_role;
+
+create or replace function public.platform_agent_may_continue(p_device_id uuid,p_job_id uuid)
+returns boolean language sql security definer set search_path = ''
+as $$ select platform_agent.agent_may_continue(p_device_id,p_job_id) $$;
+revoke all on function public.platform_agent_may_continue(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.platform_agent_may_continue(uuid,uuid) to service_role;
+
+create or replace function public.platform_agent_finish_job(p_device_id uuid,p_job_id uuid,p_status text,p_summary text,p_error_code text)
+returns boolean language sql security definer set search_path = ''
+as $$ select platform_agent.finish_job(p_device_id,p_job_id,p_status,p_summary,p_error_code) $$;
+revoke all on function public.platform_agent_finish_job(uuid,uuid,text,text,text) from public, anon, authenticated;
+grant execute on function public.platform_agent_finish_job(uuid,uuid,text,text,text) to service_role;

@@ -144,10 +144,15 @@ jobs:
         if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms != 'true'
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
-      - name: Kiểm tra TMS nhà xe và tiện ích đi kèm
+      - name: Typecheck TMS và kiểm thử unit đúng module
         if: needs.changes.outputs.tms == 'true'
         working-directory: web
-        run: npm run check
+        env:
+          MODULES: ${{ needs.changes.outputs.modules }}
+        run: |
+          node scripts/check-icons.mjs
+          npm run typecheck:tms
+          bash ../.github/scripts/run-module-unit-tests.sh "$MODULES"
       - uses: supabase/setup-cli@v1
         if: needs.changes.outputs.tms == 'true' || needs.changes.outputs.sb == 'true'
         with:
@@ -345,13 +350,14 @@ jobs:
         if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms == 'true'
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
-      - name: Chạy kiểm thử giao diện TMS (bỏ qua kịch bản tích hợp Super Admin khi PR chỉ sửa TMS)
+      - name: Chạy E2E TMS đúng module hoặc shared smoke
         if: needs.changes.outputs.tms == 'true'
         working-directory: web
         env:
           TMS_CI_ISOLATED: ${{ needs.changes.outputs.admin != 'true' }}
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-        run: npx playwright test
+          MODULES: ${{ needs.changes.outputs.modules }}
+        run: bash ../.github/scripts/run-module-e2e.sh "$MODULES"
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && needs.changes.outputs.tms == 'true' && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web

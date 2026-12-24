@@ -206,8 +206,7 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(selfHeal.includes('gh pr create --repo "$GITHUB_REPOSITORY" --draft'), "repair candidate must be published as a Draft PR");
   assert.ok(selfHeal.includes("pull-requests: write"), "self-heal workflow needs only the PR permission to open its Draft PR");
   assert.ok(!selfHeal.includes('push origin HEAD:refs/heads/main'), "self-heal must never push generated code directly to main");
-  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
-  assert.ok(intake.includes('RUN_ID: ${{ github.event.workflow_run.id }}'), "intake must pass the source CI run ID to the baseline download step");
+  assert.ok(readFileSync(".github/workflows/ci-auto-repair.yml", "utf8").includes('RUN_ID: ${{ github.event.workflow_run.id }}'), "intake must pass the source CI run ID to the baseline download step");
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.ok(ci.includes("name: ci-source-baseline"), "every CI run must publish its exact event baseline");
   assert.ok(ci.includes("base_sha: ${{ steps.chg.outputs.base_sha }}"), "CI must expose the baseline output");

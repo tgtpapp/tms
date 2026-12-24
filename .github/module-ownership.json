@@ -1465,6 +1465,14 @@
         "web/tests/unit/dashboard.test.ts",
         "web/tests/unit/lunar.test.ts"
       ]
+    },
+    {
+      "scope": "shared-admin-e2e",
+      "app": "super-admin",
+      "paths": [
+        "web/playwright.admin.config.ts",
+        "web/e2e/admin/super-admin-smoke.spec.ts"
+      ]
     }
   ]
 }

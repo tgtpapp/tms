@@ -281,7 +281,7 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 
 - **Bỏ quy trình Preview mặc định.** Khi chủ đầu tư yêu cầu sửa lỗi/chức năng thông thường, làm trực tiếp trên nhánh `main`, commit/push và triển khai thẳng lên Cloudflare Pages Production để chủ đầu tư kiểm tra ngay trên ứng dụng thật. Không tạo Preview, không chờ chủ đầu tư duyệt Preview, không tạo PR/branch mới nếu không được yêu cầu.
 - Quy trình mặc định: **Sửa trên main → kiểm tra nhanh đúng phạm vi → commit/push → deploy Production → xác minh deployment/commit SHA → báo chủ đầu tư mở app kiểm tra → nhận lỗi thực tế → sửa tiếp và deploy lại.**
-- **Không bỏ qua full pipeline tại cổng main/release/Production:** mọi push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy full pipeline theo mục 12. Với sửa đổi thông thường trên mọi trigger, kể cả `main`/release/tag, CI chạy các job độc lập theo module và shared dependency thực sự bị ảnh hưởng; không rerun job/module không liên quan. Có thể thực hiện build/typecheck mục tiêu song song để phản hồi nhanh, nhưng không được gọi toàn bộ CI là PASS hoặc vượt required gate khi pipeline chưa hoàn tất. Việc tối ưu thời gian không cho phép tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
+- **Không bỏ qua required gate tại cổng main/release/Production:** mọi push/merge vào `main`, release/tag và ứng viên triển khai Production phải chạy đầy đủ pipeline theo ownership scope tại mục 12; không ép chạy scope/module không liên quan. Với sửa đổi thông thường trên mọi trigger, kể cả `main`/release/tag, CI chạy các job độc lập theo module và shared dependency thực sự bị ảnh hưởng; không rerun job/module không liên quan. Có thể thực hiện build/typecheck mục tiêu song song để phản hồi nhanh, nhưng không được gọi toàn bộ CI là PASS hoặc vượt required gate khi pipeline chưa hoàn tất. Việc tối ưu thời gian không cho phép tắt/bypass security gate, bỏ qua lỗi build/deploy thực sự hoặc ép phát hành khi có dấu hiệu gây hại.
 - **Không được bỏ qua kiểm tra chuyên biệt đối với thay đổi nhạy cảm**: database/migration, dữ liệu nghiệp vụ, tiền/vé, phân quyền/RLS, xác thực, secrets, bảo mật, cách ly tenant và hạ tầng. Migration additive, backward-compatible, không xóa/ghi đè dữ liệu và có đường tiến/rollback an toàn được kiểm tra chuyên biệt rồi triển khai tự động theo pipeline hiện hành; không yêu cầu thêm một vòng phê duyệt chỉ vì đó là migration. Migration phá hủy dữ liệu, backfill/rewriting có rủi ro, thay đổi quyền/RLS/auth diện rộng hoặc thao tác không thể hoàn tác phải dừng để xin chấp thuận rõ ràng.
 - Không trì hoãn deploy vì review/giả lập lặp lại hoặc kiểm thử không liên quan. Vẫn phải xử lý các lỗi build/deploy thực sự chặn phát hành; không được tắt hoặc vô hiệu hóa security gate để ép deploy.
 - CI, typecheck, build và giả lập chỉ là kiểm tra hỗ trợ; không thay thế kiểm tra trên ứng dụng Production. Khi chủ đầu tư báo lỗi thực tế, ưu tiên tái hiện đúng thao tác và kiểm tra request/response, log, RPC, RLS, dữ liệu và commit đang chạy; sửa đúng nguyên nhân rồi deploy bản tiếp theo.
@@ -366,7 +366,7 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 
 ### 19.3. Một module – một PR theo dõi chính
 
-- Mỗi module phải có PR theo dõi chính (tracking PR) riêng. Khi xử lý module nào, phải xác định và cập nhật đúng PR/branch của module đó; không đưa thay đổi module khác vào PR hiện tại.
+- Mỗi module có thể có PR theo dõi chính (tracking PR) riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại. Quy định tracking không phải quyền tự mở PR: tuyệt đối không tạo PR mới nếu chưa được chủ đầu tư cho phép rõ ràng. Nếu không có PR được chỉ định, làm trực tiếp trên `main` theo mục 1; không tạo branch/PR thay thế.
 - Trước khi sửa, kiểm tra danh mục PR/branch hiện có và xác định module sở hữu theo chức năng, code path và nguyên nhân gốc. Không tự tạo PR trùng nếu module đã có PR theo dõi.
 - Không chuyển commit hoặc sửa trực tiếp PR của module khác chỉ vì chúng cùng nằm trong một workflow, cùng dùng database hoặc cùng xuất hiện trong một báo cáo CI.
 - Nếu một thay đổi thực sự tác động nhiều module, tách thành các thay đổi/PR theo module khi có thể. Chỉ dùng một PR tích hợp chung khi nguyên nhân gốc nằm ở hợp đồng dùng chung (database, API contract, CI infrastructure hoặc integration layer); PR đó phải được phân loại rõ là **Shared Database/Integration/CI**, nêu các module bị ảnh hưởng và có bằng chứng riêng cho từng module.
@@ -429,7 +429,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 ### 20.3. Tracking PR, CI và nghiệm thu riêng
 
-- Mỗi module SA01–SA10 có một tracking PR chính riêng, không dùng chung PR tracking với M01–M10 của TMS.
+- Mỗi module SA01–SA10 có thể có tracking PR riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại; không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Không dùng chung tracking PR với M01–M10 của TMS.
 - Trước khi sửa Super Admin, xác định module SA sở hữu và PR/branch theo dõi tương ứng; cập nhật đúng PR đó. Không đưa thay đổi TMS vào PR Super Admin hoặc ngược lại.
 - Không tạo PR trùng nếu module đã có tracking PR. Nếu chưa xác định được PR chính, rà soát PR/branch hiện có trước khi tạo mới.
 - Build, E2E, runtime, deploy và nghiệm thu Super Admin phải được ghi nhận riêng theo mục 7A. Kết quả TMS không thay thế bằng chứng Super Admin.

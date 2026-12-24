@@ -677,7 +677,8 @@
         "web/package.json",
         "web/package-lock.json",
         "web/tsconfig.json",
-        "web/playwright.config.ts"
+        "web/playwright.config.ts",
+        ".github/module-ownership.json"
       ]
     },
     {

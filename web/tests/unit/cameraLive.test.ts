@@ -299,6 +299,15 @@ test('WHEP retry fail-closed: media cũ không gỡ chặn, response muộn đư
     replacementVideo.dispatchEvent({ type: 'loadeddata' }); // Khung hình đã xếp hàng từ phiên vừa teardown.
     assert.equal(session()?.status, 'offline', 'media event cũ không được hủy backoff và giả Online');
     assert.equal(session()?.reason, retryReason, 'media event cũ không được xóa lý do retry đang chờ');
+
+    // Thu hồi office.view khi modal vẫn mở phải dừng stream ngay và xóa URL khỏi snapshot,
+    // không phụ thuộc vào lần polling cam_list tiếp theo.
+    live.pruneUnauthorizedSessions(() => false);
+    assert.equal(live.cameraLiveState().sessions.length, 0,
+      'thu hồi office.view phải hủy toàn bộ session thuộc địa điểm');
+    assert.equal(live.cameraLiveState().cams.length, 0,
+      'không giữ cấu hình camera/URL trong snapshot khi không còn office.view hoặc office.edit');
+    assert.equal(live.cameraLiveState().camsLoading, false);
   } finally {
     stopStreams?.();
     resetViewPermission?.();

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       spec_files:
-        description: "Chỉ định file E2E cần chạy, phân cách bằng dấu cách (web/e2e/...)"
+        description: "Đường dẫn tương đối từ web/, phân cách bằng dấu cách (e2e/ten-file.spec.ts)"
         required: true
         type: string
         default: "e2e/vexere-date-dom.spec.ts e2e/z-camera-phong-ve.spec.ts"

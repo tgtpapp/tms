@@ -668,7 +668,7 @@ jobs:
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
     needs: [test, changes, module-tests, tenant-build, ci-gate]
-    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
+    if: always() && github.event_name == 'pull_request' && needs.ci-gate.result == 'success' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -711,7 +711,7 @@ jobs:
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
     needs: [test, changes, module-tests, admin-build, ci-gate]
-    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
+    if: always() && github.event_name == 'pull_request' && needs.ci-gate.result == 'success' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-admin-pr-${{ github.event.pull_request.number }}
@@ -899,7 +899,7 @@ jobs:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
     name: Đưa giao diện lên Cloudflare Pages (sau database)
     needs: [test, deploy, changes, ci-gate]
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.ci-gate.result == 'success' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

@@ -38,6 +38,8 @@ for module in "${selected[@]}"; do
       node --experimental-default-type=module ../extension/vexere-tab-reader/test/queue.test.mjs
       node --experimental-default-type=module ../extension/vexere-tab-reader/test/background.test.mjs
       node --experimental-default-type=module ../extension/vexere-tab-reader/test/hint.test.mjs
+      npm run build:ext -- --check
+      npm run build:zip -- --check
       ;;
     *) echo "::error::Unknown module id: $module"; exit 2 ;;
   esac

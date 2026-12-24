@@ -125,7 +125,8 @@ async function runRepositoryScan(depth: ScanDepth) {
   const severityOrder: Record<ScanFinding["severity"], number> = { critical: 0, high: 1, medium: 2 };
   findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity] || a.path.localeCompare(b.path) || a.line - b.line);
   const summary = summarizeFindings(findings);
-  const complete = !treePayload.truncated && !selection.truncated && selection.unownedSourceFiles === 0 && selection.oversizedSourceFiles === 0 && failedFiles === 0 && dependencyAdvisories.status === "available" && latestCi.status === "completed";
+  const ciResultVerified = latestCi.status === "completed" && ["success", "failure"].includes(latestCi.conclusion ?? "");
+  const complete = !treePayload.truncated && !selection.truncated && selection.unownedSourceFiles === 0 && selection.oversizedSourceFiles === 0 && failedFiles === 0 && dependencyAdvisories.status === "available" && ciResultVerified;
   const dependencyBlocking = dependencyAdvisories.status === "available" && (dependencyAdvisories.critical + dependencyAdvisories.high) > 0;
   const ciBlocking = latestCi.status === "completed" && latestCi.conclusion === "failure";
   return {

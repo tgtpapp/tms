@@ -5369,7 +5369,8 @@ html[data-ui][data-experience] body .modal.cam-modal {
   width: min(1120px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
 }
-html .modal-back > .modal.modal.cam-modal > .modal-body { min-height: 0; overflow-y: auto; }
+html .modal-back > .modal.modal.cam-modal > .modal-body { min-height: 0; overflow-x: hidden; overflow-y: auto; }
+html .modal-back > .modal.modal.cam-modal > .modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .cam-root { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .cam-info-card, .cam-live-box, .cam-cfg-box, .cam-dmss-box, .cam-note-box {
   min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 14px;
@@ -5410,7 +5411,7 @@ html .modal-back > .modal.modal.cam-modal > .modal-body { min-height: 0; overflo
 .cam-pill.online { background: var(--ok-soft); color: var(--ok); }
 .cam-pill.offline { background: var(--danger-soft); color: var(--danger); }
 .cam-pill.connecting { background: var(--warn-soft); color: var(--warn-text); }
-.cam-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 105px; overflow: hidden; background: #070d18; }
+.cam-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #070d18; }
 .cam-slot { position: absolute; inset: 0; pointer-events: none; }
 .cam-overlay { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px; color: #e6edf7; text-align: center; background: linear-gradient(180deg, rgba(3, 8, 18, .76), rgba(3, 8, 18, .92)); }
 .cam-overlay > .fi { color: #fbbf24; font-size: 23px; }
@@ -5422,7 +5423,7 @@ html .modal-back > .modal.modal.cam-modal > .modal-body { min-height: 0; overflo
 .cam-controls { padding: 6px 7px 7px; gap: 5px; }
 .cam-controls .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 5px 8px; font-size: .76rem; }
 .cam-controls .btn:disabled { opacity: .55; }
-.cam-empty-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 9; min-height: 180px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); background: var(--surface-2); }
+.cam-empty-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 9; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); background: var(--surface-2); }
 .cam-pager { justify-content: center; padding-top: 10px; }
 .cam-pager .btn { min-height: 36px; padding: 5px 12px; }
 .cam-error-box { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--danger); border-radius: 10px; color: var(--danger); background: var(--danger-soft); overflow-wrap: anywhere; }
@@ -5497,8 +5498,9 @@ body.has-music-big .cam-dock { bottom: calc(270px + env(safe-area-inset-bottom))
 .cam-steps li + li { margin-top: 5px; }
 
 @media (max-width: 640px) {
+  /* 16px = lề 8px hai bên: khớp inset của Premium mobile, tránh left+width tràn mép phải */
   html .modal-back > .modal.modal.cam-modal,
-  html[data-ui][data-experience] body .modal.cam-modal { width: calc(100vw - 8px); max-width: calc(100vw - 8px); max-height: 95dvh; }
+  html[data-ui][data-experience] body .modal.cam-modal { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: 95dvh; }
   html .modal-back > .modal.modal.cam-modal > .modal-body { padding: 10px; }
   .cam-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; }
   .cam-toolbar { align-items: flex-start; }
@@ -5506,7 +5508,7 @@ body.has-music-big .cam-dock { bottom: calc(270px + env(safe-area-inset-bottom))
   .cam-toolbar-act .btn, .cam-layout-btns .btn { min-height: 36px; padding: 5px 8px; font-size: .75rem; }
   .cam-grid { grid-template-columns: repeat(var(--cam-cols, 2), minmax(0, 1fr)); gap: 6px; }
   .cam-card-head { flex-wrap: wrap; }
-  .cam-screen { min-height: 80px; }
+  .cam-screen { min-height: 0; }
   .cam-overlay p { font-size: .66rem; }
   .cam-controls { gap: 4px; }
   .cam-controls .btn { flex: 1 1 auto; min-width: 34px; padding: 4px 5px; font-size: .68rem; }

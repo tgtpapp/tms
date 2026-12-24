@@ -17,5 +17,5 @@ if (tenantAll || modules.length === 20) selectedScopes.add('shared-core');
 const patterns = manifest.rules.filter((rule) => selectedScopes.has(rule.scope)).flatMap((rule) => rule.paths.map(globToRegExp));
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const specs = tracked.filter((file) => /^web\/e2e\/.*\.spec\.(?:ts|js|mjs)$/.test(file) && patterns.some((pattern) => pattern.test(file))).sort();
-const relativeSpecs = specs.map((file) => file.replace(/^web\\//, ''));
+const relativeSpecs = specs.map((file) => file.replace(/^web\//, ''));
 process.stdout.write(relativeSpecs.join('\n') + (relativeSpecs.length ? '\n' : ''));

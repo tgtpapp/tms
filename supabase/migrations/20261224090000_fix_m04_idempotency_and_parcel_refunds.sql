@@ -172,3 +172,39 @@ revoke execute on function public.set_shipment_status(uuid, text, uuid, text, te
 grant execute on function public.set_shipment_status(uuid, text, uuid, text, text) to authenticated, service_role;
 revoke execute on function public.set_shipment_status(uuid, text, uuid, text) from public, anon;
 grant execute on function public.set_shipment_status(uuid, text, uuid, text) to authenticated, service_role;
+
+-- Passenger and booking reads must follow module permissions, not tenant membership alone.
+-- Drivers without sell/trip access can only read rows belonging to trips assigned to them.
+alter policy bookings_select on public.bookings
+using (
+  tenant_id = app.current_tenant_id()
+  and (
+    app.has_permission('sell.view')
+    or app.has_permission('sell.add')
+    or app.has_permission('sell.edit')
+    or app.has_permission('sell.delete')
+    or app.has_permission('trip.view')
+    or app.has_permission('trip.edit')
+    or exists (
+      select 1
+      from public.seat_inventory s
+      where s.tenant_id = bookings.tenant_id
+        and s.booking_id = bookings.id
+        and app.is_my_trip(s.trip_id)
+    )
+  )
+);
+
+alter policy seat_inventory_select on public.seat_inventory
+using (
+  tenant_id = app.current_tenant_id()
+  and (
+    app.has_permission('sell.view')
+    or app.has_permission('sell.add')
+    or app.has_permission('sell.edit')
+    or app.has_permission('sell.delete')
+    or app.has_permission('trip.view')
+    or app.has_permission('trip.edit')
+    or app.is_my_trip(trip_id)
+  )
+);

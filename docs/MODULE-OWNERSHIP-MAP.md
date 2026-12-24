@@ -14,7 +14,7 @@
 | Shared Core | Auth/config/runtime primitives/UI primitives/build/test tooling | Các đường dẫn ở mục 4 | Chỉ kích hoạt consumer được khai báo; unknown thì fallback an toàn |
 | Shared CI | GitHub Actions, classifier, scripts kiểm thử/đóng gói/deploy | `.github/**`, cấu hình build/test gốc | Không thuộc Mxx hoặc SAxx |
 
-**Phát hiện kiến trúc cần lưu ý:** `web/src/admin.tsx` là entrypoint Super Admin riêng, nhưng `web/src/App.tsx` cũng import `SuperAdminControlCenter` và có nhánh `platform`. Hai app có output build riêng trong Vite (`dist`, `dist-admin`) nhưng còn dùng chung package, TypeScript project, config, thư viện Supabase và một phần source. Vì vậy không thể chỉ lọc theo `web/src/**`; cần tách dependency/build ownership thực tế trước khi cho phép skip.
+**Ranh giới runtime đã được siết:** `web/src/App.tsx` chỉ xử lý TMS tenant; không import hoặc điều hướng sang `SuperAdminControlCenter`. Cổng Super Admin được mount từ `web/src/admin.tsx`. Ownership manifest cũng phân App entrypoint về `tms-tenant`, các thành phần điều khiển nền tảng về `super-admin`. Tuy nhiên hai app vẫn dùng chung package, TypeScript project, Vite config, cấu hình môi trường và Supabase client source; các dependency này vẫn là Shared Core cho đến khi import/build graph chứng minh có thể tách an toàn.
 
 ## 2. Bản đồ M01–M10 (TMS tenant)
 

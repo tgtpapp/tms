@@ -301,22 +301,27 @@ select throws_ok($$ select public.move_shipment((select v from t.ids where k = '
   'P0002', null, 'Chủ B dời phiếu nhà xe A: không tìm thấy');
 reset role;
 
--- ---------------------------------------------------------------- Để trống Gửi tại, SĐT gửi / nhận, Hàng gì; sửa phiếu điền sau
+-- ---------------------------------------------------------------- Để trống SĐT gửi / nhận, Hàng gì (vẫn bắt buộc Gửi tại / Nhận tại); sửa phiếu điền sau
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($$ select public.create_shipment(jsonb_build_object('to_stop_id', (select id from public.stops where code = 'VT'),
+select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'),
   'sender_phone', '', 'receiver_phone', '', 'description', '', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-8888888888a1') $$,
-  'Nhận hàng để trống Gửi tại, SĐT, Hàng gì');
-select ok((select from_stop_id is null and sender_phone is null and receiver_phone is null and description is null
-  from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Ô trống lưu là trống');
-select throws_ok($$ select public.create_shipment(jsonb_build_object('to_stop_id', (select id from public.stops where code = 'VT'),
+  'Nhận hàng để trống SĐT, Hàng gì');
+select ok((select from_stop_id = (select id from public.stops where code = 'HN') and to_stop_id = (select id from public.stops where code = 'VT')
+  and sender_phone is null and receiver_phone is null and description is null
+  from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Ô trống SĐT/Hàng gì lưu là trống');
+select throws_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'),
   'sender_phone', '0911', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, null) $$, '22023', null, 'Có nhập SĐT thì vẫn phải đủ 10 số');
 select throws_ok($$ select public.create_shipment(jsonb_build_object('fee', 20000, 'fee_payer', 'nguoi_nhan'), null, null) $$,
-  '22023', null, 'Nhận tại vẫn bắt buộc');
+  '22023', null, 'Gửi tại / Nhận tại vẫn bắt buộc');
 select lives_ok($$ select public.update_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'),
-  jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'), 'sender_phone', '0911111111', 'receiver_phone', '0966666666',
+  jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'), 'to_stop_id', (select id from public.stops where code = 'VT'),
+  'sender_phone', '0911111111', 'receiver_phone', '0966666666',
   'description', 'Thùng điền sau', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null) $$, 'Sửa phiếu điền sau');
-select ok((select from_stop_id = (select id from public.stops where code = 'HN') and sender_phone = '0911111111' and receiver_phone = '0966666666'
+select ok((select from_stop_id = (select id from public.stops where code = 'HN') and to_stop_id = (select id from public.stops where code = 'VT')
+  and sender_phone = '0911111111' and receiver_phone = '0966666666'
   and description = 'Thùng điền sau' from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Đã điền đủ sau khi sửa');
 reset role;
 
@@ -346,7 +351,7 @@ reset role;
 select is((select coalesce(sum(debit - credit), 0)::int from public.ledger_lines), 0,
   'Sổ cái vẫn cân sau khi hoàn cước chuyển khoản');
 
--- Tra cứu khách hàng từ Gửi hàng: người chỉ có parcel.manage đọc được hồ sơ cùng tenant,
+-- Tra cứu khách hàng từ Gửi hàng: người chỉ có quyền Gửi hàng đọc được hồ sơ cùng tenant,
 -- không nhìn thấy hồ sơ của nhà xe khác dù trùng số điện thoại.
 reset role;
 insert into public.customers (tenant_id, phone, name) values
@@ -355,11 +360,11 @@ insert into public.customers (tenant_id, phone, name) values
 delete from public.role_permissions
 where tenant_id = (select v from t.ids where k = 'A')
   and role_id = (select id from public.roles where tenant_id = (select v from t.ids where k = 'A') and code = 'seller')
-  and permission_code = 'ticket.sell';
+  and permission_code like 'sell.%';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
 select is((select count(*)::int from public.customers where phone = '0912345678'), 1,
-  'Nhân viên chỉ có parcel.manage chỉ thấy hồ sơ khách trong tenant của mình');
+  'Nhân viên chỉ có quyền Gửi hàng chỉ thấy hồ sơ khách trong tenant của mình');
 select is((select name from public.customers where phone = '0912345678'), 'Khách nhà xe A',
   'Không lẫn hồ sơ khách cùng số điện thoại của nhà xe khác');
 reset role;

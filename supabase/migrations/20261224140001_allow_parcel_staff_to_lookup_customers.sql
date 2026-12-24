@@ -4,5 +4,5 @@ drop policy if exists customers_select on public.customers;
 create policy customers_select on public.customers for select to authenticated
   using (
     tenant_id = app.current_tenant_id()
-    and (app.has_permission('ticket.sell') or app.has_permission('parcel.manage'))
+    and (app.has_permission('sell.view') or app.has_permission('parcel.view'))
   );

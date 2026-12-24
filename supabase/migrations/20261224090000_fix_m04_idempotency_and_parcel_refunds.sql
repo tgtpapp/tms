@@ -94,8 +94,8 @@ begin
   for update;
 
   if v_tid is null or not found or not (
-    app.has_permission('parcel.manage')
-    or app.has_permission('trip.manage')
+    app.has_permission('parcel.edit')
+    or app.has_permission('trip.edit')
     or (v_s.trip_id is not null and app.is_my_trip(v_s.trip_id))
   ) then
     raise exception 'Không tìm thấy phiếu gửi hàng' using errcode = 'P0002';
@@ -121,7 +121,7 @@ begin
     update public.shipments set status = 'den'
     where id = p_id and tenant_id = v_tid;
   elsif p_status = 'huy' then
-    if not app.has_permission('parcel.manage') then
+    if not app.has_permission('parcel.edit') then
       raise exception 'Không có quyền hủy phiếu' using errcode = '42501';
     end if;
     if nullif(trim(p_reason), '') is null then

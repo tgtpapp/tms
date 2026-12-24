@@ -255,8 +255,8 @@ jobs:
             else
               : > "$RUNNER_TEMP/test-failure.log"
               changed="$(git diff --name-only; git ls-files --others --exclude-standard)"
-              if grep -qE '^web/' <<< "$changed"; then
-                if ! (cd web && npm ci --no-audit --no-fund && npm run check) > "$RUNNER_TEMP/web-check.log" 2>&1; then
+              if grep -qE '^(web/|extension/)' <<< "$changed"; then
+                if ! bash .github/scripts/validate-changed-scope.sh > "$RUNNER_TEMP/web-check.log" 2>&1; then
                   cat "$RUNNER_TEMP/web-check.log" >> "$RUNNER_TEMP/test-failure.log"
                 fi
               fi
@@ -424,8 +424,8 @@ jobs:
             rm -f opencode.json
             git diff --check
             changed="$(git diff --name-only; git ls-files --others --exclude-standard)"
-            if grep -qE '^web/' <<< "$changed"; then
-              (cd web && npm ci --no-audit --no-fund && npm run check)
+            if grep -qE '^(web/|extension/)' <<< "$changed"; then
+              bash .github/scripts/validate-changed-scope.sh
             fi
             while IFS= read -r file; do
               [[ -n "$file" ]] || continue

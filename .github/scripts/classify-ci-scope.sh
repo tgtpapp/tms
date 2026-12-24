@@ -103,17 +103,20 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     supabase/tests/concurrency/vexere_atomic_day_concurrency.sh|supabase/tests/database/*vexere*.test.sql)
       sb=true; db=true; mark_module M10
       ;;
-    supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/unit/*|supabase/tests/concurrency/*|supabase/tests/e2e/*)
-      sb=true
-      case "$path" in
-        supabase/migrations/*|supabase/config.toml|supabase/seed.sql|supabase/tests/database/*|supabase/tests/concurrency/*|supabase/tests/e2e/*) db=true ;;
-      esac
+    supabase/migrations/*|supabase/config.toml|supabase/seed.sql)
+      sb=true; db=true
       case "$path" in
         supabase/migrations/*|supabase/functions/*|supabase/config.toml) deploy_sb=true ;;
       esac
       case "$path" in
         supabase/tests/e2e/admin_users.e2e.ts) admin=true ;;
       esac
+      ;;
+    supabase/tests/database/*|supabase/tests/concurrency/*|supabase/tests/e2e/*)
+      sb=true; db=true; matched=false
+      ;;
+    supabase/tests/unit/*)
+      sb=true; matched=false
       ;;
     .github/*|scripts/*|web/scripts/*)
       infra=true

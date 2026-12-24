@@ -6,7 +6,6 @@ import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { BootstrapScreen } from './screens/Bootstrap';
 import { LoginReport, LoginScreen } from './screens/Login';
-import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import { TenantShell } from './screens/TenantShell';
 import { DeviceApprovals, deviceHello, PendingDevice } from './components/DeviceGate';
 
@@ -15,7 +14,6 @@ type View =
   | { kind: 'error'; message: string }
   | { kind: 'bootstrap'; signedIn: boolean }
   | { kind: 'login' }
-  | { kind: 'platform' }
   | { kind: 'tenant'; ctx: AccountContext }
   | { kind: 'no_access' }
   | { kind: 'pending_device'; manager?: boolean };
@@ -57,7 +55,6 @@ function Root() {
       }
       const ctx = await loadAccountContext();
       if (ctx.tenant_id) setView({ kind: 'tenant', ctx });
-      else if (ctx.is_platform_admin) setView({ kind: 'platform' });
       else {
         const initialized = await rpc<boolean>('platform_initialized');
         setView(initialized ? { kind: 'no_access' } : { kind: 'bootstrap', signedIn: true });
@@ -78,7 +75,7 @@ function Root() {
   }, [resolve]);
 
   // Bị đăng xuất từ thiết bị khác (Quản lý thiết bị đăng nhập): tự thoát trên máy này
-  const signedIn = view.kind === 'tenant' || view.kind === 'platform' || view.kind === 'no_access';
+  const signedIn = view.kind === 'tenant' || view.kind === 'no_access';
   useEffect(() => {
     if (!signedIn) return;
     const check = () => {
@@ -115,8 +112,6 @@ function Root() {
       return <LoginScreen />;
     case 'pending_device':
       return <PendingDevice manager={view.manager} onOk={() => void resolve()} />;
-    case 'platform':
-      return <><SuperAdminControlCenter /><DeviceApprovals /></>;
     case 'tenant':
       return <><TenantShell ctx={view.ctx} /><DeviceApprovals /></>;
     case 'no_access':

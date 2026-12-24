@@ -52,12 +52,12 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             for step in job.get("steps") or []:
                 if step.get("conclusion") in {"failure", "timed_out"}:
                     evidence.append(str(step.get("name", "")))
-        evidence_text = "\n".join(evidence)
+        evidence_text = "\n".join(evidence) + "\n" + log_text[-200000:]
         if APPROVAL.search(evidence_text) or any(j.get("conclusion") == "action_required" for j in failed):
             category, action, reason = "approval", "blocked", "Job đang chờ phê duyệt hoặc environment protection."
         elif CONFIG.search(evidence_text):
             category, action, reason = "permissions_or_config", "blocked", "Phát hiện dấu hiệu quyền, xác thực hoặc secret/config; không retry và không gọi agent."
-        elif conclusion == "timed_out" or any(j.get("conclusion") in {"timed_out", "startup_failure"} for j in failed) or INFRA.search(evidence_text):
+        elif conclusion in {"timed_out", "startup_failure"} or any(j.get("conclusion") in {"timed_out", "startup_failure"} for j in failed) or INFRA.search(evidence_text):
             category, action, reason = "infrastructure", "retry_failed_jobs", "Lỗi runner/hạ tầng có thể tạm thời; chỉ retry job thất bại."
         else:
             category, action, reason = "code_failure", "open_repair_draft_pr", "Không có dấu hiệu transient infra hoặc cấu hình; chuyển phân tích nguyên nhân gốc và sửa trên Draft PR."

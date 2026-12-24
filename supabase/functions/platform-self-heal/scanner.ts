@@ -47,15 +47,22 @@ export function selectScanFiles(
   rules: OwnershipRule[],
   maxFiles: number,
 ): { files: ScanTreeFile[]; totalEligible: number; truncated: boolean } {
-  const eligible = files
+  const sourceFiles = files
     .filter(file => SOURCE_EXTENSIONS.test(file.path))
-    .filter(file => !isExcludedM07Path(file.path, rules))
     .filter(file => !file.path.startsWith("node_modules/") && !file.path.includes("/node_modules/"))
-    .filter(file => !/(?:^|\\/)(?:package-lock|pnpm-lock|yarn)\\.json$/.test(file.path) && !file.path.endsWith(".lock") && (file.size ?? 0) <= 500_000)
+    .filter(file => !/(?:^|\\/)(?:package-lock|pnpm-lock|yarn)\\.json$/.test(file.path) && !file.path.endsWith(".lock") && (file.size ?? 0) <= 500_000);
+  const eligible = sourceFiles
+    .filter(file => !isExcludedM07Path(file.path, rules))
+    .filter(file => rules.some(rule => rule.scope !== "M07" && rule.paths.some(pattern => globMatches(pattern, file.path))))
     .sort((a, b) => a.path.localeCompare(b.path));
+  const unownedSourceFiles = sourceFiles.filter(file =>
+    !isExcludedM07Path(file.path, rules) &&
+    !rules.some(rule => rule.paths.some(pattern => globMatches(pattern, file.path)))
+  ).length;
   return {
     files: eligible.slice(0, Math.max(0, maxFiles)),
     totalEligible: eligible.length,
+    unownedSourceFiles,
     truncated: eligible.length > maxFiles,
   };
 }

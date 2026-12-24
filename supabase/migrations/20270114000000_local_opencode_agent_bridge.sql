@@ -104,10 +104,11 @@ returns boolean language plpgsql security definer set search_path = ''
 as $$
 declare v_enabled boolean; v_stop boolean;
 begin
-  select enabled, stop_requested into v_enabled, v_stop from platform_agent.settings where id=true;
+  select enabled, stop_requested into v_enabled, v_stop from platform_agent.settings where id=true for update;
   if not found or not v_enabled or v_stop then return false; end if;
   update platform_agent.jobs set status='running',lease_expires_at=now()+interval '45 seconds'
-    where id=p_job_id and claimed_by=p_device_id and status='claimed';
+    where id=p_job_id and claimed_by=p_device_id and status='claimed'
+      and exists(select 1 from platform_agent.devices d where d.id=p_device_id and d.revoked_at is null);
   if not found then return false; end if;
   update platform_agent.devices set last_seen_at=now()
     where id=p_device_id and revoked_at is null;

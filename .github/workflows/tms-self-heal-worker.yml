@@ -938,6 +938,19 @@ jobs:
         run: |
           set -euo pipefail
           git diff --check
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/self-heal-changed-paths.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/self-heal-changed-paths.txt" > "$RUNNER_TEMP/self-heal-scope.json"
+          if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::BLOCKED_M07: patch chạm M07 hoặc dependency có M07; từ chối publish."
+            exit 1
+          fi
+          if jq -e '.unknown == true' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::UNKNOWN_SCOPE: patch có đường dẫn chưa được ownership manifest xác nhận."
+            exit 1
+          fi
           git add -u
           git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
           while IFS= read -r path; do
@@ -1038,6 +1051,20 @@ jobs:
               [[ -n "$file" ]] || continue
               deno check "$file"
             done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
+            git diff --check
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/self-heal-changed-paths.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/self-heal-changed-paths.txt" > "$RUNNER_TEMP/self-heal-scope.json"
+          if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::BLOCKED_M07: patch chạm M07 hoặc dependency có M07; từ chối publish."
+            exit 1
+          fi
+          if jq -e '.unknown == true' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::UNKNOWN_SCOPE: patch có đường dẫn chưa được ownership manifest xác nhận."
+            exit 1
+          fi
             git add -u
             git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
             while IFS= read -r path; do

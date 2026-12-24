@@ -117,7 +117,7 @@
 - Super Admin: build riêng `dist-admin`; có cấu hình Playwright và smoke E2E riêng, không khởi động TMS tenant khi chỉ sửa SA module.
 - TMS tenant: build riêng `dist`; không dùng PASS của build Super Admin thay cho build tenant và ngược lại.
 - Shared Core/Database/Edge/CI là các gate riêng. Thay đổi Shared Core, Shared Database, Shared Edge hoặc Shared CI mở rộng matrix bảo thủ tới các module/app consumer; thay đổi app-shell chỉ mở rộng 10 module của đúng ứng dụng; shared-auth mở rộng M07, SA03, SA08.
-- Có job tổng hợp `ci-gate`; Preview và các job phát hành phụ thuộc gate này.
+- Có job tổng hợp `ci-gate`; Preview và các job phát hành phụ thuộc gate này. Ruleset `Protect main` hiện được đọc thấy chỉ có rule cấm xóa nhánh; chưa thấy required status check trong ruleset. API classic branch protection bị giới hạn quyền đọc nên trạng thái required check của `ci-gate` chưa xác minh được. Không được tuyên bố gate đang bảo vệ merge cho tới khi xác nhận trong Settings → Rules/Branches.
 - Supabase/Cloudflare Production deploy không chạy tự động theo push trong cơ chế mới. Chỉ job `workflow_dispatch` với input `deploy_production=true`, đúng phạm vi và các gate PASS mới đủ điều kiện chạy. Lệnh hiện tại không kích hoạt Production deploy.
 
 ### 6.2. Quy tắc phân luồng hiện hành
@@ -132,6 +132,28 @@
 | Edge Function riêng | Deno check thư mục function bị thay đổi; `_shared` thì kiểm tra toàn bộ consumer |
 | Database migration hoặc database test | Chạy gate database; hiện vẫn bảo thủ ở mức Shared Database, chưa lọc theo từng bảng/RPC/policy |
 | Đường dẫn unknown hoặc diff không xác định | Fallback tất cả 20 module và các gate/app liên quan; không tự deploy Production |
+
+### 6.3. Ma trận dependency cùng ứng dụng đã xác minh
+
+Ma trận kiểm thử không chỉ chặn giao thoa TMS ↔ Super Admin mà còn xác nhận các màn hình hiện đang dùng chung module trong cùng ứng dụng:
+
+| Fixture đại diện | Module được chọn | Lý do |
+|---|---|---|
+| M01–M10 | Chỉ module tương ứng | Các fixture tenant độc lập |
+| SA01 | SA01 | Quản lý tenant/domain |
+| SA02 | SA01 + SA02 | Chung màn hình `SuperAdminTenants.tsx`; thay đổi file hiện chưa thể phân biệt theo dòng |
+| SA03 | SA03 + SA08 | Chung màn hình tài khoản/đăng nhập nền tảng |
+| SA04, SA05, SA07, SA08, SA09 | Chỉ module tương ứng | Fixture độc lập của từng module |
+| SA06 và SA10 | SA06 + SA10 | Chung `SuperAdminOverview.tsx` và `platform-health` |
+| Shared-auth E2E | M07 + SA03 + SA08 | Hợp đồng đăng nhập/phân quyền liên ứng dụng |
+
+Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là **dependency có khai báo**, không phải chạy nhầm. Nếu tách component hoặc function thành phần riêng trong tương lai, phải cập nhật manifest và matrix để thu hẹp lại.
+
+### 6.4. Quy tắc theo loại sự kiện
+
+- **Pull request:** chạy selective module/app matrix; job không liên quan được phép `skipped` theo điều kiện rõ ràng; `ci-gate` xác nhận các job được chọn.
+- **Push/merge vào main, release/tag và ứng viên Production:** vẫn chạy full pipeline theo `CLAUDE.md` mục 12; không dùng selective skip để rút ngắn cổng này.
+- **Production deploy:** chỉ qua workflow dispatch và input phê duyệt riêng; cơ chế phân loại không tự cấp quyền deploy.
 
 ### 6.3. Các khoảng trống còn phải đóng
 

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
+const autoRepair = readFileSync(".github/workflows/tms-ai-auto-repair.yml", "utf8");
 
 function jobBlock(name, nextJob) {
   const start = ci.indexOf("\n  " + name + ":");
@@ -80,4 +81,22 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
     const stepHeader = selfHeal.slice(at, at + 240);
     assert.match(stepHeader, /if: steps\.main_guard\.outputs\.current == 'true'/);
   }
+});
+
+test("auto-repair skips OIDC exchange and provider setup when retry budget disables repair", () => {
+  for (const name of [
+    "Exchange GitHub OIDC token with OpenCode",
+    "Configure OpenCode OIDC provider credential",
+  ]) {
+    const marker = `- name: ${name}`;
+    const at = autoRepair.indexOf(marker);
+    assert.notEqual(at, -1, `missing step ${name}`);
+    const stepHeader = autoRepair.slice(at, at + 240);
+    assert.match(stepHeader, /if: steps\\.target\\.outputs\\.repair == 'true'/);
+  }
+  assert.match(autoRepair, /if \\(\\( attempts >= 8 \\)\\); then[\\s\\S]*echo "repair=false" >> "\\$GITHUB_OUTPUT"/);
+  assert.ok(
+    autoRepair.indexOf("echo \"repair=false\"") < autoRepair.indexOf("- name: Exchange GitHub OIDC token with OpenCode"),
+    "retry budget must be decided before any OIDC exchange",
+  );
 });

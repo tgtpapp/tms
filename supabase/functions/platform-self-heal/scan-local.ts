@@ -66,8 +66,8 @@ async function main() {
     && selection.oversizedSourceFiles === 0 && failedReads === 0;
   const report: Record<string, unknown> = {
     scan_id: Deno.env.get("SELF_HEAL_RUN_ID") ?? null,
-    commit_sha: Deno.env.get("GITHUB_SHA") ?? null,
-    source_ref: Deno.env.get("GITHUB_REF_NAME") ?? null,
+    commit_sha: Deno.env.get("SELF_HEAL_SOURCE_SHA") ?? Deno.env.get("GITHUB_SHA") ?? null,
+    source_ref: Deno.env.get("SELF_HEAL_SOURCE_REF") ?? Deno.env.get("GITHUB_REF_NAME") ?? null,
     depth,
     scanned_at: new Date().toISOString(),
     complete,

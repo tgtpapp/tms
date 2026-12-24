@@ -36,7 +36,7 @@ CONFIG = re.compile(
 APPROVAL = re.compile(r"(approval required|waiting for approval|environment protection)", re.I)
 
 
-def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]]) -> dict[str, Any]:
+def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_text: str = "") -> dict[str, Any]:
     conclusion = (conclusion or "").lower()
     if conclusion == "success":
         category, action, reason = "success", "none", "CI đã thành công."
@@ -79,11 +79,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--jobs", required=True)
     parser.add_argument("--conclusion", required=True)
-    parser.add_argument("--run-attempt", type=int, default=1)
+    parser.add_argument("--run-attempt", type=int, default=1)\n    parser.add_argument("--log", default="")
     args = parser.parse_args()
     payload = json.load(open(args.jobs, encoding="utf-8"))
     jobs = payload.get("jobs", payload if isinstance(payload, list) else [])
-    print(json.dumps(classify(args.conclusion, args.run_attempt, jobs), ensure_ascii=False))
+    log_text = open(args.log, encoding="utf-8", errors="replace").read() if args.log else ""\n    print(json.dumps(classify(args.conclusion, args.run_attempt, jobs, log_text), ensure_ascii=False))
 
 
 if __name__ == "__main__":

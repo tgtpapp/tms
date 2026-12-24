@@ -111,5 +111,5 @@ for module in M01 M02 M03 M04 M05 M06 M07 M08 M09 M10; do
     module_list="${module_list:+$module_list,}$module"
   fi
 done
-printf 'admin=%s\ntms=%s\nsb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$db" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
+printf 'admin=%s\ntms=%s\nsb=%s\ndb=%s\ndeploy_sb=%s\ninfra=%s\ndoc_types=%s\nmodules=%s\nunmapped=%s\n' "$admin" "$tms" "$sb" "$db" "$deploy_sb" "$infra" "$doc_types" "$module_list" "$unmapped"
 for path in "${unmapped_paths[@]}"; do printf 'unmapped_path=%s\n' "$path"; done

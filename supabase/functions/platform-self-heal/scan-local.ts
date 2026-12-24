@@ -21,7 +21,7 @@ function argument(name: string): string | undefined {
   return item?.slice(prefix.length);
 }
 
-async function collectSourceFiles(directory: string, relative = ""): Promise<ScanTreeFile[]> {
+async function collectSourceFiles(directory: string, rules: OwnershipRule[], relative = ""): Promise<ScanTreeFile[]> {
   const files: ScanTreeFile[] = [];
   for await (const entry of Deno.readDir(directory)) {
     if (entry.isSymlink) continue;
@@ -29,8 +29,8 @@ async function collectSourceFiles(directory: string, relative = ""): Promise<Sca
     const fullPath = `${directory}/${entry.name}`;
     if (entry.isDirectory) {
       if (SKIP_DIRECTORIES.has(entry.name)) continue;
-      files.push(...await collectSourceFiles(fullPath, relativePath));
-    } else if (entry.isFile && isSupportedSourceFile(relativePath)) {
+      files.push(...await collectSourceFiles(fullPath, rules, relativePath));
+    } else if (entry.isFile && isSupportedSourceFile(relativePath) && !isExcludedM07Path(relativePath, rules)) {
       const stat = await Deno.stat(fullPath);
       files.push({ path: relativePath, sha: "", size: stat.size });
     }
@@ -49,7 +49,7 @@ async function main() {
     throw new Error("Không xác minh được quy tắc loại trừ M07; dừng quét fail-closed.");
   }
 
-  const treeFiles = await collectSourceFiles(ROOT);
+  const treeFiles = await collectSourceFiles(ROOT, ownership.rules);
   const maxFiles = scanFileLimit(depth);
   const selection = selectScanFiles(treeFiles, ownership.rules, maxFiles);
   const findings: ScanFinding[] = [];

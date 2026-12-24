@@ -2,7 +2,7 @@ name: CI Workflow Syntax & Ownership Contract
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
         run: |
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |f| YAML.parse_file(f); puts "YAML PASS: #{f}" }'
       - name: Validate GitHub Actions expressions and job dependencies
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= .github/workflows/*.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22

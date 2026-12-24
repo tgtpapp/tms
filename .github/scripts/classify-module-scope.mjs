@@ -45,8 +45,15 @@ export function classifyPaths(paths, manifest) {
   }
 
   if (unmatched.length) {
+    // Fail closed: unknown paths expand to all modules, apps and shared gates.
     scopes.add('unknown');
-    apps.add('unknown');
+    for (let i = 1; i <= 10; i += 1) {
+      const m = 'M' + String(i).padStart(2, '0');
+      const sa = 'SA' + String(i).padStart(2, '0');
+      scopes.add(m); scopes.add(sa); modules.add(m); modules.add(sa);
+    }
+    for (const scope of ['shared-core', 'shared-database', 'shared-edge', 'shared-ci']) scopes.add(scope);
+    for (const app of ['tms-tenant', 'super-admin', 'shared-database', 'shared-integration', 'shared-ci', 'unknown']) apps.add(app);
   }
 
   return {

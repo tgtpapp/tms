@@ -3,21 +3,12 @@
 // Triển khai: supabase functions deploy platform-health
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { PLATFORM_CORS, platformJson } from '../_shared/platform_http.ts';
+import { healthFromStats } from '../_shared/platform_health.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const CORS = PLATFORM_CORS;
 
-interface Health {
-  backend: 'ok' | 'degraded' | 'down' | 'unknown';
-  database: 'ok' | 'degraded' | 'down' | 'unknown';
-  storage: 'ok' | 'degraded' | 'down' | 'unknown';
-  auth: 'ok' | 'degraded' | 'down' | 'unknown';
-  ai: 'ok' | 'degraded' | 'down' | 'unknown';
-  backup: 'ok' | 'degraded' | 'down' | 'unknown';
-  hosting: 'ok' | 'degraded' | 'down' | 'unknown';
-  updated_at: string | null;
-}
 
 const json = (status: number, body: unknown): Response => platformJson(status, body, CORS);
 
@@ -30,34 +21,6 @@ async function callerContext(userClient: SupabaseClient): Promise<{ user_id: str
   return ctx;
 }
 
-function healthFromStats(
-  stats: Record<string, unknown>,
-  telemetryUpdatedAt: string | null,
-): Health {
-  const now = new Date();
-  const neon = stats['neon'] as { bytes?: number; ok?: boolean; configured?: boolean } | undefined;
-  const telemetryAgeMs = telemetryUpdatedAt ? now.getTime() - new Date(telemetryUpdatedAt).getTime() : Number.POSITIVE_INFINITY;
-  const telemetryFresh = Number.isFinite(telemetryAgeMs) && telemetryAgeMs >= 0 && telemetryAgeMs <= 30 * 60 * 60 * 1000;
-
-  let backup: Health['backup'] = 'unknown';
-  if (neon?.configured === false) backup = 'degraded';
-  else if (neon && neon.ok === false) backup = 'degraded';
-  else if (neon?.ok === true && telemetryFresh) backup = 'ok';
-  else if (neon) backup = 'degraded';
-
-  // The current telemetry writer only publishes Neon backup status.
-  // Do not infer Storage, AI or hosting health from unrelated database metrics.
-  return {
-    backend: 'unknown', // One health endpoint cannot prove every Edge Function / API is healthy.
-    database: 'ok', // Authenticated platform_health_stats RPC below succeeded.
-    storage: 'unknown',
-    auth: 'unknown', // A valid JWT does not prove the Supabase Auth service is currently healthy.
-    ai: 'unknown',
-    backup,
-    hosting: 'unknown',
-    updated_at: now.toISOString(),
-  };
-}
 
 async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return json(204, {});

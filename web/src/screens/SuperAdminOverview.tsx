@@ -1,11 +1,12 @@
 /** Tổng quan nền tảng (Platform Overview).
- *  Dữ liệu lấy từ hệ thống thực tế: RPC platform_tenants() (chỉ Super Admin) +
- *  Edge Function platform-health (service_role đọc app.platform_stats).
+ *  Dữ liệu lấy từ RPC platform_tenants() và Edge Function platform-health.
+ *  Edge Function xác minh JWT/role, rồi gọi RPC platform_health_stats bằng phiên Super Admin.
  *  Không dùng số liệu giả.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../lib/toast';
 import { listTenants, fetchPlatformHealth, type TenantRow, type PlatformHealth } from '../lib/superAdmin';
+import { formatPlatformError } from '../lib/platformLocale';
 
 function statCard(title: string, value: string, sub: string, ok: boolean) {
   return (
@@ -30,14 +31,14 @@ export function SuperAdminOverview() {
     try {
       const [tenantResult, healthResult] = await Promise.allSettled([listTenants(), fetchPlatformHealth()]);
       if (tenantResult.status === 'fulfilled') setTenants(tenantResult.value);
-      else toast('error', 'Không tải được danh sách nhà xe: ' + (tenantResult.reason instanceof Error ? tenantResult.reason.message : String(tenantResult.reason)));
+      else toast('error', 'Không tải được danh sách nhà xe: ' + (formatPlatformError(tenantResult.reason)));
       if (healthResult.status === 'fulfilled') setHealth(healthResult.value);
       else {
         setHealth(null);
-        toast('error', 'Không lấy được sức khỏe hệ thống: ' + (healthResult.reason instanceof Error ? healthResult.reason.message : String(healthResult.reason)));
+        toast('error', 'Không lấy được sức khỏe hệ thống: ' + (formatPlatformError(healthResult.reason)));
       }
     } catch (e) {
-      toast('error', 'Không tải được tổng quan nền tảng: ' + (e instanceof Error ? e.message : String(e)));
+      toast('error', 'Không tải được tổng quan nền tảng: ' + (formatPlatformError(e)));
     } finally {
       setBusy(false);
     }
@@ -81,9 +82,9 @@ export function SuperAdminOverview() {
           )}
         </div>
       )}
-      {health && !health.updated_at && <p className="muted small">Chưa có telemetry được ghi nhận cho các dịch vụ phụ trợ; hệ thống không tự đánh dấu các dịch vụ này là bình thường.</p>}
+      {health && !health.updated_at && <p className="muted small">Chưa có dữ liệu giám sát cho các dịch vụ phụ trợ; hệ thống không tự đánh dấu các dịch vụ này là bình thường.</p>}
       {!health && (
-        <p className="muted small">Chức năng sức khỏe hệ thống cần Edge Function `platform-health` được triển khai lên Supabase. Số liệu doanh nghiệp đã tải từ database.</p>
+        <p className="muted small">Cần triển khai hàm xử lý nền `platform-health` lên Supabase để xem sức khỏe hệ thống. Số liệu doanh nghiệp đã tải từ database.</p>
       )}
     </section>
   );

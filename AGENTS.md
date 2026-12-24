@@ -56,3 +56,12 @@ At the start of each task, state that `AGENTS.md` and the applicable `CLAUDE.md`
 - The scoped runner rejects an empty target and paths outside `web/e2e/*.spec.ts`; it invokes Playwright with `--no-deps`. Never replace a scoped request with bare `npx playwright test`, `npm run test:ui`, or `npm run check`.
 - Do not add Playwright project dependencies merely to sequence unrelated test projects. Shared setup belongs in fixtures/global setup, not by making one module's full suite a dependency of another.
 - Run the full suite only when the owner explicitly requests Full Test/full regression or when the required main/release CI gate runs. Shared build/typecheck steps may still be needed, but do not execute unrelated module test suites during a scoped run.
+
+## ALL JOB module isolation (mandatory)
+- Every task, agent run, repair loop, review, build, and test must stay within the assigned M01–M10 module and its directly required dependencies. Do not scan, modify, build, or test unrelated modules by default.
+- Select source files, unit tests, E2E specs, Edge Functions, and CI jobs from the changed paths and the module registry. Do not run all module tests because one module changed.
+- Shared components, package manifests/lockfiles, database migrations, shared RPC/contracts, and shared CI scripts are explicit cross-module dependencies. Expand only to the minimum affected consumers and record the dependency reason; never infer that every module is affected.
+- Super Admin and TMS tenant previews/builds remain independent. Admin-only changes must not trigger tenant Preview; tenant-only changes must not trigger Super Admin Preview. Shared UI/dependency changes may trigger both.
+- CI keeps its stable required workflow/job present. Scope filtering is performed inside the job; skipped steps are acceptable only when the classifier proves their paths are unrelated. Full regression remains mandatory on main/release/Production gates or when the owner explicitly requests Full Test.
+- AI repair workflows must use `.github/scripts/validate-changed-scope.sh` for changed web/extension files. Reuse installed dependencies while the lockfile fingerprint is unchanged; do not rerun `npm ci` or `npm run check` on every repair round. Full web checks remain mandatory for package manifest/lockfile changes and main/release gates.
+- If a cross-module dependency is technically required, state the exact shared path/contract and the minimum affected scope before expanding the work. Do not let unrelated module failures be attributed to the assigned module.

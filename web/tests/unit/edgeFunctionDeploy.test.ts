@@ -30,16 +30,18 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
-test('Shared DB/Edge build both apps through shared regression; app-only PR builds remain isolated', () => {
+test('Shared DB/Edge route to shared regression; app-only PR builds remain isolated', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
-    'tenant-build riêng chỉ chạy cho PR tenant độc lập, không nhân đôi Shared Core/CI/E2E');
-  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+    'tenant-build riêng chỉ chạy cho PR tenant độc lập; Shared Core/Database/Integration/CI dùng regression chung');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
     'admin-build riêng chỉ chạy cho PR Super Admin độc lập');
   assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Edge/Core/CI phải build/typecheck TMS tenant trong regression gate');
+    'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
   assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Edge/Core/CI phải build Super Admin trong regression gate');
+    'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
+  assert.ok(ci.includes("'shared-database|shared-integration'"),
+    'cả hai app phải được chọn khi thay đổi Shared Database/Integration');
 });
 
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {

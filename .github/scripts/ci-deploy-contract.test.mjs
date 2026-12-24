@@ -181,3 +181,16 @@ test("main self-heal binds retry fingerprint to the canonical failed CI log befo
   assert.match(selfHeal, /repair_id does not match the source CI failure fingerprint/);
   assert.match(selfHeal, /hashlib\.sha256\(raw\.encode\(\)\)\.hexdigest\(\)\[:20\]/);
 });
+
+test("Shared CI-only changes do not run unrelated app unit suites or Edge checks", () => {
+  const unitStep = ci.match(/- name: Unit tests toàn bộ cho Shared Core \/ Shared CI\s+if: ([^\n]+)/);
+  assert.ok(unitStep, "shared unit test step must remain explicit");
+  assert.match(unitStep[1], /shared_core == 'true'/);
+  assert.doesNotMatch(unitStep[1], /shared_ci/);
+  const denoSetup = ci.match(/- uses: denoland\/setup-deno@v2\s+if: steps\.chg\.outputs\.functions[^\n]+/);
+  assert.ok(denoSetup, "Shared Edge Deno setup condition must remain explicit");
+  assert.doesNotMatch(denoSetup[0], /shared_ci/);
+  const edgeCheck = ci.match(/- name: Kiểm tra kiểu Edge Function thuộc phạm vi thay đổi\s+if: ([^\n]+)/);
+  assert.ok(edgeCheck, "Edge typecheck condition must remain explicit");
+  assert.doesNotMatch(edgeCheck[1], /shared_ci/);
+});

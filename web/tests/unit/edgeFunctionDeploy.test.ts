@@ -57,7 +57,7 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
   assert.ok(!ci.includes("modules='[\"M01\",\"M02\",\"M03\",\"M04\",\"M05\",\"M06\",\"M07\",\"M08\",\"M09\",\"M10\",\"SA01\",\"SA02\",\"SA03\",\"SA04\",\"SA05\",\"SA06\",\"SA07\",\"SA08\",\"SA09\",\"SA10\"]'"),
     'main không được ép mọi thay đổi module thành full matrix');
   const sharedDependencyBuildCondition = "if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'";
-  assert.equal(ci.split(sharedDependencyBuildCondition).length - 1, 2,
+  assert.equal(ci.split('\n').filter((line) => line.trim() === sharedDependencyBuildCondition).length, 2,
     'Shared dependency regression chỉ build hai app khi Shared Core/Database/Integration bị ảnh hưởng; Shared CI-only không kéo app build trùng lặp');
   const adminSelector = ci.split('\n').find((line) => line.includes('then admin=true; else admin=false;')) ?? '';
   const tenantSelector = ci.split('\n').find((line) => line.includes('then tenant=true; else tenant=false;')) ?? '';

@@ -73,7 +73,7 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
     "Thu thập log và artifacts của CI thất bại",
     "Cài OpenCode CLI",
     "AI phân tích và tự sửa theo vòng lặp",
-    "Kiểm tra phạm vi, commit và đẩy bản tự sửa lên main",
+    "Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng",
   ]) {
     const marker = `- name: ${name}`;
     const at = selfHeal.indexOf(marker);
@@ -201,7 +201,13 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(selfHeal.includes('gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ci-source-baseline'), "main self-heal must re-fetch the exact source CI baseline artifact");
   assert.ok(selfHeal.includes('[[ "$artifact_base" == "$BASE_SHA" ]]'), "manual inputs must not override the source artifact baseline");
   assert.ok(selfHeal.includes('[tms-self-heal-base:$BASE_SHA]'), "repair commit must persist the original baseline");
-  assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch");
+  assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$repair_branch" -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch on the isolated repair branch");
+  assert.ok(selfHeal.includes('repair_branch="opencode/task-515-self-heal-${RUN_ID}"'), "repair candidate must use a dedicated OpenCode task branch");
+  assert.ok(selfHeal.includes('gh pr create --repo "$GITHUB_REPOSITORY" --draft'), "repair candidate must be published as a Draft PR");
+  assert.ok(selfHeal.includes("pull-requests: write"), "self-heal workflow needs only the PR permission to open its Draft PR");
+  assert.ok(!selfHeal.includes('push origin HEAD:refs/heads/main'), "self-heal must never push generated code directly to main");
+  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
+  assert.ok(intake.includes('RUN_ID: ${{ github.event.workflow_run.id }}'), "intake must pass the source CI run ID to the baseline download step");
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.ok(ci.includes("name: ci-source-baseline"), "every CI run must publish its exact event baseline");
   assert.ok(ci.includes("base_sha: ${{ steps.chg.outputs.base_sha }}"), "CI must expose the baseline output");

@@ -81,13 +81,16 @@ export function classifyPaths(paths, manifest) {
     }
   }
 
+  const e2eChanged = normalized.some((file) => file.startsWith('web/e2e/'));
   const e2eSpecs = normalized.filter((file) => file.startsWith('web/e2e/') && file.endsWith('.spec.ts'));
+  const selectedE2eSpecs = unknown || normalized.includes('web/playwright.config.ts') || (e2eChanged && e2eSpecs.length === 0) ? ['ALL'] : e2eSpecs;
   const packageChanged = normalized.some((file) =>
     ['web/package.json', 'web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts'].includes(file));
   const sharedCore = scopes.has('shared-core') || packageChanged;
   const sharedCi = scopes.has('shared-ci') || scopes.has('unknown');
   const sharedDatabase = databaseFiles.length > 0 || unknown;
-  const runE2E = e2eSpecs.length > 0 || normalized.includes('web/playwright.config.ts') || unknown;
+  const runE2E = e2eChanged || normalized.includes('web/playwright.config.ts') || unknown;
+  const sharedCoreTests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
 
@@ -115,6 +118,8 @@ export function classifyPaths(paths, manifest) {
     run_shared_database: sharedDatabase,
     run_edge_checks: edgeMatrix.length > 0,
     run_e2e: runE2E,
+    e2e_specs: selectedE2eSpecs,
+    shared_core_tests: sharedCoreTests,
     db_tests: dbTests,
     module_matrix: { include: moduleMatrix },
     app_matrix: { include: appMatrix },
@@ -138,6 +143,8 @@ function main() {
     result.run_shared_database = true;
     result.run_edge_checks = true;
     result.run_e2e = true;
+    result.e2e_specs = ['ALL'];
+    result.shared_core_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
     result.db_tests = ['ALL'];
     result.module_matrix = { include: ALL_MODULES.map((scope) => ({
       scope, tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),

@@ -14,6 +14,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Isolate invalid job YAML before full parse
+        run: |
+          ruby <<'RUBY'
+          require "yaml"
+          file = ".github/workflows/ci.yml"
+          lines = File.readlines(file)
+          starts = lines.each_index.select { |i| lines[i].match?(/^  [A-Za-z0-9_-]+:\s*$/) }
+          starts.each_with_index do |start, index|
+            finish = starts[index + 1] || lines.length
+            block = "jobs:\n" + lines[start...finish].join
+            begin
+              YAML.parse(block)
+            rescue Psych::SyntaxError => error
+              job = lines[start].strip.delete_suffix(":")
+              warn "Invalid job block #{job}: #{error.message}"
+              exit 1
+            end
+          end
+          puts "All CI job blocks parse independently"
+          RUBY
       - name: Parse every GitHub Actions workflow YAML
         run: |
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |f| YAML.parse_file(f); puts "YAML PASS: #{f}" }'

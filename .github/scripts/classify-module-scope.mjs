@@ -67,10 +67,10 @@ export function classifyPaths(paths, manifest) {
   const migrationChanged = normalized.some((file) => file.startsWith('supabase/migrations/') || file === 'supabase/config.toml' || file === 'supabase/seed.sql');
   const edgeFiles = normalized.filter((file) => file.startsWith('supabase/functions/'));
   const denoTests = unknown
-    ? [...new Set(manifest.rules.flatMap((rule) => rule.paths).filter((pattern) => pattern.startsWith('supabase/tests/unit/')))]
+    ? ['ALL']
     : normalized.filter((file) => file.startsWith('supabase/tests/unit/') && file.endsWith('.ts'));
   const concurrencyTests = normalized.filter((file) => file.startsWith('supabase/tests/concurrency/') && file.endsWith('.sh'));
-  const selectedConcurrencyTests = migrationChanged ? ['supabase/tests/concurrency/vexere_atomic_day_concurrency.sh'] : concurrencyTests;
+  const selectedConcurrencyTests = unknown || migrationChanged ? ['ALL'] : concurrencyTests;
   const sharedEdgeChanged = edgeFiles.some((file) => file.startsWith('supabase/functions/_shared/'));
   const edgeFunctions = new Set();
   for (const file of edgeFiles) {
@@ -165,9 +165,9 @@ function main() {
     result.edge_matrix = { include: [...new Set(manifest.rules.flatMap((rule) => rule.paths
       .map((pattern) => pattern.match(/^supabase\/functions\/([^/*]+)\/\*\*$/)?.[1]).filter(Boolean)))].sort().map((name) => ({ name })) };
     result.edge_count = result.edge_matrix.include.length;
-    result.deno_tests = [...new Set(manifest.rules.flatMap((rule) => rule.paths).filter((pattern) => pattern.startsWith('supabase/tests/unit/'))];
+    result.deno_tests = ['ALL'];
     result.deno_test_count = result.deno_tests.length;
-    result.concurrency_tests = ['supabase/tests/concurrency/vexere_atomic_day_concurrency.sh'];
+    result.concurrency_tests = ['ALL'];
     result.app_count = result.app_matrix.include.length;
     result.run_extension_tests = true;
   }

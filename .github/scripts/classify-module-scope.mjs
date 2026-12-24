@@ -98,7 +98,10 @@ export function classifyPaths(paths, manifest) {
   const sharedCi = scopes.has('shared-ci') || scopes.has('unknown');
   const sharedDatabase = databaseFiles.length > 0 || unknown;
   const runE2E = e2eChanged || normalized.includes('web/playwright.config.ts') || unknown;
-  const sharedCoreTests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
+  const sharedCoreRules = manifest.rules.filter((rule) => rule.scope === 'shared-core');
+  const sharedCoreTests = [...new Set(sharedCoreRules.flatMap((rule) => rule.tests ?? []))];
+  const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\\.tsx?$/.test(file)
+    && sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
 
@@ -107,7 +110,10 @@ export function classifyPaths(paths, manifest) {
     const moduleSourceChanged = normalized.some((file) =>
       (file.startsWith('web/src/') || file.startsWith('web/tests/unit/') || file.startsWith('extension/vexere-tab-reader/'))
       && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
-    return { scope, tests: moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [] };
+    const tests = moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [];
+    const sources = normalized.filter((file) => file.startsWith('web/src/') && /\\.tsx?$/.test(file)
+      && ownerRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
+    return { scope, tests, sources, has_tests: tests.length > 0, has_sources: sources.length > 0 };
   }).filter((entry) => entry.tests.length > 0);
   const appMatrix = selectedApps.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' }));
   const edgeMatrix = [...edgeFunctions].sort().map((name) => ({ name }));
@@ -126,6 +132,8 @@ export function classifyPaths(paths, manifest) {
     safe_to_skip_unmatched: false,
     run_full: false,
     run_shared_core: sharedCore,
+    shared_core_sources: sharedCoreSources,
+    shared_core_full_typecheck: packageChanged,
     run_shared_ci: sharedCi,
     run_shared_database: sharedDatabase,
     run_edge_checks: edgeMatrix.length > 0,
@@ -163,6 +171,8 @@ function main() {
     result.run_e2e = true;
     result.e2e_specs = ['ALL'];
     result.shared_core_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
+    result.shared_core_sources = ['ALL'];
+    result.shared_core_full_typecheck = true;
     result.db_tests = ['ALL'];
     result.module_matrix = { include: ALL_MODULES.map((scope) => ({
       scope, tests: [...new Set(manifest.rules.filter((rule) => rule.scope === scope).flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')),

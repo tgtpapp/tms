@@ -109,9 +109,1645 @@ jobs:
             admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
             shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only|^web/src/components/AdminMenu\.tsx$|^web/src/lib/adminMenu\.ts$" || true)"
             if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
-            e2e_specs="$(echo "$files" | grep -E '^web/e2e/.*\.spec\.ts$' | sed 's#^web/##' || true)"
-            if [ -n "$e2e_specs" ] || echo "$files" | grep -qE '^web/(playwright\.config\.ts|e2e/fixtures/)'; then e2e=true; else e2e=false; fi
-            if echo "$files" | grep -qE '^web/(playwright\.config\.ts|e2e/fixtures/)'; then e2e_files=ALL; else e2e_files="$(printf '%s\n' "$e2e_specs" | xargs)"; fi
+            e2e_specs="$(echo "$files" | grep -E '^web/e2e/.*\.spec\.ts
+            if echo "$files" | grep -qE '^\.github/(scripts|tests)/'; then python=true; else python=false; fi
+            if echo "$files" | grep -qE '^extension/|^web/scripts/build-extension|^web/src/lib/tabImport\.ts$|^web/\.env\.production$'; then extension=true; else extension=false; fi
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "e2e_files=$e2e_files" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          echo "CI scope: full=$full · frontend=$frontend · admin=$admin · Supabase=$sb · E2E=$e2e · files=$e2e_files · python=$python · extension=$extension"
+      - name: Không để lộ khóa bí mật
+        # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
+        # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
+        run: |
+          if git grep -nE 'sb_secret_[A-Za-z0-9_-]{10,}|postgres(ql)?://[^:/[:space:]]+:[^@[:space:]]+@|eyJhbGciOi[A-Za-z0-9_-]{20,}' -- . ':!.github/workflows/ci.yml' ; then
+            echo "Phát hiện khóa bí mật trong kho code" && exit 1
+          fi
+          echo "Không có khóa bí mật"
+      - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
+        if: steps.chg.outputs.extension == 'true'
+        run: node extension/vexere-tab-reader/test/date-regression.test.mjs
+      - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        if: steps.chg.outputs.python == 'true'
+        run: |
+          bash -n .github/scripts/khoi_phuc.sh
+          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
+      - name: Kiểm thử các script Python còn sử dụng
+        if: steps.chg.outputs.python == 'true'
+        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - uses: actions/setup-node@v4
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cài thư viện
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        working-directory: web
+        # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
+        # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
+        run: npm ci --no-audit --no-fund
+      - name: Dựng cổng Super Admin (npm run build:admin)
+        if: steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
+        working-directory: web
+        run: npm run build:admin
+      - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.full == 'true'
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Typecheck, build và unit test theo diff
+        env:
+          TMS_DIFF_BASE_SHA: ${{ steps.chg.outputs.base }}
+          TMS_FULL_CI: ${{ steps.chg.outputs.full }}
+        run: bash .github/scripts/validate-changed-scope.sh
+      - uses: supabase/setup-cli@v1
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - uses: denoland/setup-deno@v2
+        if: steps.chg.outputs.sb == 'true'
+        with:
+          deno-version: v2.x
+          cache: true
+      - name: Kiểm tra kiểu Edge Function
+        if: steps.chg.outputs.sb == 'true'
+        run: deno check supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts supabase/tests/e2e/admin_users.e2e.ts
+      - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
+        run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
+      - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
+        if: steps.chg.outputs.sb == 'true'
+        run: deno test supabase/tests/unit/
+      - name: Chọn cổng database riêng cho CI
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
+        run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+      - name: Miền migration không được trùng mốc thời gian
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
+          if [ -n "$trung" ]; then
+            for v in $trung; do
+              echo "::error::Trùng mốc migration $v — supabase_migrations.version là khóa chính, không ghi được hai file cùng mốc: $(ls supabase/migrations | grep "^${v}_")"
+            done
+            exit 1
+          fi
+      - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: In lỗi khởi động Supabase ra chú thích
+        if: failure()
+        run: |
+          if [ -f /tmp/sb-start.log ]; then
+            grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
+          fi
+      - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
+        if: steps.chg.outputs.sb == 'true'
+        # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
+        # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
+        if: steps.chg.outputs.sb == 'true'
+        # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
+        run: |
+          set +e
+          supabase test db 2>&1 | tee /tmp/pgtap.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            { grep -E "^(not ok|# )" /tmp/pgtap.log | head -n 8 || true
+              grep -nE "ERROR|FATAL|psql:.*(error|ERROR)|Dubious" /tmp/pgtap.log | head -n 6 || true
+              tail -n 12 /tmp/pgtap.log || true
+            } | while IFS= read -r line; do
+              echo "::error::$(echo "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
+      - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
+        if: github.event.pull_request.number != 489 && steps.chg.outputs.sb == 'true'
+        env:
+          DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+        run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
+      - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
+        if: steps.chg.outputs.sb == 'true'
+        run: supabase db reset
+      - name: Mô phỏng project thật (không tự cấp quyền service_role)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+      - name: Chạy Edge Function
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: |
+          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
+            [ "$code" = "200" ] && echo "Edge Function sẵn sàng" && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
+      - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          supabase status -o env > status.env
+          set -a; . ./status.env; set +a
+          deno run -A supabase/tests/e2e/admin_users.e2e.ts
+      - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          supabase db reset
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/auth/v1/health || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
+      - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
+        if: steps.chg.outputs.e2e == 'true'
+        # Bước này chỉ chạy khi E2E UI được chọn: Supabase local luôn được khởi động cho Playwright,
+        # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
+        # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
+        # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - name: Nhớ trình duyệt Playwright giữa các lần chạy
+        if: steps.chg.outputs.e2e == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
+      - name: Cài trình duyệt
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Build giao diện trỏ vào Supabase local
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        run: |
+          supabase status -o env > ../status.env
+          set -a; . ../status.env; set +a
+          export VITE_APP_NAME=TMS
+          export VITE_APP_ENV=local
+          export VITE_TENANT_CODE=thinh-phat
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
+          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
+          npx vite build --mode ci
+          npm run build:admin
+          # Vite giữ basename của HTML entry là admin.html (input key "index" không đổi basename).
+          # Kiểm tra đúng artifact thực tế rồi copy sang /admin.html cho E2E cùng origin.
+          test -s dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+          grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
+      - name: Chạy kiểm thử giao diện
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        env:
+          TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          TMS_E2E_FILES: ${{ steps.chg.outputs.e2e_files }}
+          TMS_E2E_FULL: ${{ steps.chg.outputs.full }}
+        run: |
+          if [ "$TMS_E2E_FULL" = "true" ] || [ "$TMS_E2E_FILES" = "ALL" ]; then
+            npx playwright test
+          else
+            npm run test:ui:scope -- $TMS_E2E_FILES
+          fi
+      - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
+        if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
+        working-directory: web
+        run: python3 ../.github/scripts/tom-tat-e2e-loi.py test-results/ket-qua.json
+      - name: Trace test thất bại (tệp nhỏ, tách khỏi báo cáo HTML)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-trace-that-bai
+          path: web/test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Ảnh chụp giao diện để soát bố cục
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-giao-dien
+          path: web/test-results/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Log Edge Function khi lỗi
+        if: failure()
+        run: cat functions.log || true
+      - name: Lưu báo cáo khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  deploy:
+    name: Đưa database + Edge Function lên Supabase (bản chạy thật)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # Mã project + vùng Supabase (công khai). Đổi máy chủ: sửa 2 dòng này.
+      SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
+      SUPABASE_REGION: ap-southeast-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: supabase --version
+      - name: Kiểm tra khóa bí mật đã khai báo
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Thiếu secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "Thiếu secret SUPABASE_DB_PASSWORD"; exit 1; }
+      - name: Kết nối project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Tìm cổng kết nối IPv4 (Session pooler) của vùng
+        run: |
+          PW=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          for host in "aws-1-${SUPABASE_REGION}.pooler.supabase.com" "aws-0-${SUPABASE_REGION}.pooler.supabase.com"; do
+            url="postgresql://postgres.${SUPABASE_PROJECT_REF}:${PW}@${host}:5432/postgres"
+            if psql "$url" -tAc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$url"
+              echo "SUPABASE_DB_URL=$url" >> "$GITHUB_ENV"
+              echo "Dùng cổng: $host"
+              exit 0
+            fi
+          done
+          echo "Không kết nối được database qua Session pooler"; exit 1
+      - name: Đưa migration mới lên (chỉ thêm, không xóa dữ liệu)
+        # In lỗi SQL và lịch sử migration vào log/check annotation để xác định đúng nguyên nhân, không chạy repair tự động.
+        run: |
+          set +e
+          supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes 2>&1 | tee /tmp/db-push.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            lines=$(grep -nE "ERROR|FATAL|error:|fail|not found|Remote migration|repair|does not exist|already exists" /tmp/db-push.log | head -n 8 || true)
+            [ -n "$lines" ] || lines=$(tail -n 12 /tmp/db-push.log || true)
+            migrated=$(supabase migration list --remote="$SUPABASE_DB_URL" 2>&1 | tail -n 20 || true)
+            printf '%s\n%s\n' "$lines" "$migrated" | while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              echo "::error::$(printf '%s' "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
+      - name: Địa chỉ Edge Function gửi thông báo cho lịch chạy mỗi phút (theo project đang triển khai)
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select app.set_push_url('https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/push')"
+      - name: Địa chỉ Edge Function Fanpage cho việc nền (theo project đang triển khai)
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select app.set_fanpage_url('https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/fanpage')"
+      - name: Khóa Fanpage Facebook (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          FANPAGE_APP_ID: ${{ secrets.FANPAGE_APP_ID }}
+          FANPAGE_APP_SECRET: ${{ secrets.FANPAGE_APP_SECRET }}
+          FANPAGE_VERIFY_TOKEN: ${{ secrets.FANPAGE_VERIFY_TOKEN }}
+        run: |
+          for k in FANPAGE_APP_ID FANPAGE_APP_SECRET FANPAGE_VERIFY_TOKEN; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then echo "Đã chép $k sang Supabase"
+              else echo "::warning::Không chép được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"; fi
+            else echo "GitHub không có secret $k (bỏ qua)"; fi
+          done
+      - name: Khóa AI đọc giấy tờ (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          AI_PROVIDERS: ${{ secrets.AI_PROVIDERS }}
+        run: |
+          if [ -n "$AI_PROVIDERS" ]; then
+            if supabase secrets set "AI_PROVIDERS=$AI_PROVIDERS" --yes >/dev/null 2>/tmp/err; then echo "Đã chép AI_PROVIDERS từ GitHub sang Supabase"
+            else echo "::warning::Không chép được AI_PROVIDERS sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 400)"; fi
+          else
+            echo "GitHub không có secret AI_PROVIDERS (bỏ qua)"
+          fi
+      - name: Khóa tìm kiếm YouTube (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [ -n "$YOUTUBE_API_KEY" ]; then
+            if supabase secrets set "YOUTUBE_API_KEY=$YOUTUBE_API_KEY" --yes >/dev/null 2>/tmp/err; then echo "Đã chép YOUTUBE_API_KEY sang Supabase"
+            else echo "::warning::Không chép được YOUTUBE_API_KEY sang Supabase"; fi
+          else
+            echo "GitHub không có secret YOUTUBE_API_KEY (bỏ qua)"
+          fi
+      - name: Khóa trợ lý Hỏi AI (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+        run: |
+          for k in GEMINI_API_KEY GEMINI_MODEL; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then echo "Đã chép $k sang Supabase"
+              else echo "::warning::Không chép được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"; fi
+            else echo "GitHub không có secret $k (bỏ qua)"; fi
+          done
+      - name: Đưa Edge Function lên
+        run: |
+          supabase functions deploy admin-users --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy doc-reader --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy zalo --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy drive --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy doc-writer --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-chat --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-studio --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy app-install --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy push --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy support --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy qr-login --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy lenh --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy tep --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy youtube --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy fanpage --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy banner-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy creative-image --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy company-photo-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy gemini-live-token --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy daily-ai-banner --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-task-worker --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-health --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+
+  preview:
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR, TMS tenant)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: thinhphat
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho PR."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cấu hình backend giả lập an toàn cho Preview nhà xe (không kết nối Production)
+        run: |
+          {
+            echo 'VITE_APP_NAME=TMS · Preview'
+            echo 'VITE_APP_ENV=staging'
+            echo 'VITE_SUPABASE_URL=https://preview-disabled.invalid'
+            echo 'VITE_SUPABASE_PUBLISHABLE_KEY=preview-disabled-key'
+            echo 'VITE_TENANT_CODE=preview-disabled'
+            echo 'VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid'
+          } >> "$GITHUB_ENV"
+      - name: Cài thư viện và dựng giao diện Preview
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:app
+      - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-preview:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-admin-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Dự án Cloudflare Pages RIÊNG, không trùng với project `thinhphat` của TMS nhà xe.
+      CF_PAGES_PROJECT: tmsadmin
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview cổng Super Admin
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin (tmsadmin)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cấu hình backend giả lập an toàn cho Preview (không kết nối Production)
+        run: |
+          {
+            echo 'VITE_APP_NAME=TMS AI · Preview'
+            echo 'VITE_APP_ENV=staging'
+            echo 'VITE_SUPABASE_URL=https://preview-disabled.invalid'
+            echo 'VITE_SUPABASE_PUBLISHABLE_KEY=preview-disabled-key'
+            echo 'VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid'
+          } >> "$GITHUB_ENV"
+      - name: Cài thư viện và dựng cổng Super Admin
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+          test -s dist-admin/admin.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/admin.html
+      - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận cổng Super Admin mở được tại domain Preview root
+        run: |
+          url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
+          for attempt in $(seq 1 12); do
+            status="$(curl -sS -L -o /tmp/admin-preview.html -w '%{http_code}' "$url" || true)"
+            if [ "$status" = "200" ] && grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/admin-preview.html; then
+              echo "Super Admin Preview root OK: $url"
+              exit 0
+            fi
+            if grep -Eqi 'cloudflareaccess\.com|Cloudflare Access|Zero Trust' /tmp/admin-preview.html 2>/dev/null; then
+              echo "::notice::Super Admin Preview được bảo vệ bởi Cloudflare Access; giữ nguyên bảo vệ, bỏ qua kiểm tra HTML công khai."
+              exit 0
+            fi
+            if [ "$status" = "200" ]; then
+              echo "::error::Preview trả HTML không phải Super Admin và không xác định là trang Cloudflare Access: $url"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được Super Admin Preview root sau 60 giây: $url"
+          exit 1
+
+  admin-deploy:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-admin
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: tmsadmin
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai cổng Super Admin (tmsadmin)."
+            exit 1
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-admin.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-admin.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          # CI là nguồn triển khai duy nhất cho tmsadmin: Production phải lấy mã main,
+          # không để Git integration tự build nhầm dist của ứng dụng nhà xe.
+          result = d['result']
+          source = result.get('source') or {}
+          if source:
+              config = source.get('config') or {}
+              config['production_deployments_enabled'] = False
+              import urllib.request
+              req = urllib.request.Request(
+                  'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT']),
+                  data=json.dumps({'production_branch': 'main', 'source': {'type': source.get('type'), 'config': config}}).encode(),
+                  method='PATCH', headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
+              patched = json.load(urllib.request.urlopen(req))
+              if not patched.get('success'):
+                  raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
+          with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
+              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
+          print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          # Cloudflare variables are optional overrides. The dedicated tracked
+          # web/.env.admin file is the source of truth for the Super Admin Vite build.
+          with open('web/.env.admin', encoding='utf-8') as cfg:
+              file_values = {}
+              for line in cfg:
+                  line = line.strip()
+                  if line and not line.startswith('#') and '=' in line:
+                      key, value = line.split('=', 1)
+                      file_values[key.strip()] = value.strip()
+          required = ('VITE_APP_NAME', 'VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          missing = [key for key in required if not ((envs.get(key) or {}).get('value') or file_values.get(key))]
+          if missing:
+              raise SystemExit('Thiếu cấu hình Super Admin trong web/.env.admin hoặc Cloudflare tmsadmin: ' + ', '.join(missing))
+          url = (envs.get('VITE_SUPABASE_URL') or {}).get('value') or file_values['VITE_SUPABASE_URL']
+          if url.strip() == 'same-origin':
+              raise SystemExit('VITE_SUPABASE_URL của Super Admin phải là URL Supabase thật, không dùng same-origin.')
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in envs.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare phải là plain_text; không đưa secret vào VITE_*.' % k)
+              # Bỏ qua override rỗng để không ghi đè giá trị hợp lệ trong web/.env.admin.
+              if not str(v['value']).strip():
+                  continue
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          print('Cấu hình Super Admin: web/.env.admin mặc định; Cloudflare tmsadmin overrides: ' + (', '.join(sorted(names)) or 'không có'))
+          PY
+      - name: Dựng cổng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+          test -s dist-admin/index.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/index.html
+      - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận domain Production trả đúng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          url="https://tmsadmin.pages.dev/"
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$url" -o /tmp/tmsadmin-production.html; then
+              if grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/tmsadmin-production.html; then
+                echo "Super Admin Production root OK: $url"
+                exit 0
+              fi
+              echo "::error::tmsadmin.pages.dev trả HTML nhưng không phải Super Admin; kiểm tra Pages project/domain và output dist-admin."
+              head -c 500 /tmp/tmsadmin-production.html
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được tmsadmin.pages.dev sau 60 giây."
+          exit 1
+
+  web:
+    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    name: Đưa giao diện lên Cloudflare Pages (sau database)
+    needs: [test, deploy, changes]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Tên project Cloudflare Pages (công khai). Đổi tên miền / project: sửa dòng này.
+      CF_PAGES_PROJECT: thinhphat
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('/tmp/p.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được project Cloudflare Pages "%s": %s' % (os.environ['CF_PAGES_PROJECT'], [e.get('message') for e in d.get('errors', [])]))
+          ev = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in ev.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          # cấu hình chính nằm ở web/.env.production; biến đặt trên Cloudflare (nếu có) được ưu tiên như khi Cloudflare tự dựng
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              raise SystemExit('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
+          PY
+      - name: Dựng giao diện
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Đưa lên Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
+          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
+          def call(method, body=None):
+              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
+                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(req))
+          src = (call('GET')['result'].get('source') or {})
+          if not src:
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
+          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
+          c = (r.get('result') or {}).get('source', {}).get('config', {})
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
+          PY
+
+  web-fast:
+    # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
+    name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Tên project Cloudflare Pages (công khai). Đổi tên miền / project: sửa dòng này.
+      CF_PAGES_PROJECT: thinhphat
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('/tmp/p.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được project Cloudflare Pages "%s": %s' % (os.environ['CF_PAGES_PROJECT'], [e.get('message') for e in d.get('errors', [])]))
+          ev = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in ev.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          # cấu hình chính nằm ở web/.env.production; biến đặt trên Cloudflare (nếu có) được ưu tiên như khi Cloudflare tự dựng
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              raise SystemExit('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
+          PY
+      - name: Dựng giao diện
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Đưa lên Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
+          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
+          def call(method, body=None):
+              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
+                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(req))
+          src = (call('GET')['result'].get('source') or {})
+          if not src:
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
+          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
+          c = (r.get('result') or {}).get('source', {}).get('config', {})
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
+          PY
+ | sed 's#^web/##' || true)"
+            e2e_support="$(echo "$files" | grep -E '^web/e2e/|^web/playwright\.config\.ts' | grep -vE '^web/e2e/.*\.spec\.ts
+            if echo "$files" | grep -qE '^\.github/(scripts|tests)/'; then python=true; else python=false; fi
+            if echo "$files" | grep -qE '^extension/|^web/scripts/build-extension|^web/src/lib/tabImport\.ts$|^web/\.env\.production$'; then extension=true; else extension=false; fi
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "e2e_files=$e2e_files" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          echo "CI scope: full=$full · frontend=$frontend · admin=$admin · Supabase=$sb · E2E=$e2e · files=$e2e_files · python=$python · extension=$extension"
+      - name: Không để lộ khóa bí mật
+        # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
+        # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
+        run: |
+          if git grep -nE 'sb_secret_[A-Za-z0-9_-]{10,}|postgres(ql)?://[^:/[:space:]]+:[^@[:space:]]+@|eyJhbGciOi[A-Za-z0-9_-]{20,}' -- . ':!.github/workflows/ci.yml' ; then
+            echo "Phát hiện khóa bí mật trong kho code" && exit 1
+          fi
+          echo "Không có khóa bí mật"
+      - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
+        if: steps.chg.outputs.extension == 'true'
+        run: node extension/vexere-tab-reader/test/date-regression.test.mjs
+      - name: Kiểm tra cú pháp script sao lưu và khôi phục
+        if: steps.chg.outputs.python == 'true'
+        run: |
+          bash -n .github/scripts/khoi_phuc.sh
+          python3 -m py_compile .github/scripts/sao_luu_dem.py .github/scripts/sao_luu_storage.py .github/scripts/khoi_phuc_storage.py
+      - name: Kiểm thử các script Python còn sử dụng
+        if: steps.chg.outputs.python == 'true'
+        run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
+      - uses: actions/setup-node@v4
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cài thư viện
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        working-directory: web
+        # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
+        # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
+        run: npm ci --no-audit --no-fund
+      - name: Dựng cổng Super Admin (npm run build:admin)
+        if: steps.chg.outputs.admin == 'true' || steps.chg.outputs.e2e == 'true' || steps.chg.outputs.full == 'true'
+        # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
+        working-directory: web
+        run: npm run build:admin
+      - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
+        if: steps.chg.outputs.frontend == 'true' || steps.chg.outputs.full == 'true'
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Typecheck, build và unit test theo diff
+        env:
+          TMS_DIFF_BASE_SHA: ${{ steps.chg.outputs.base }}
+          TMS_FULL_CI: ${{ steps.chg.outputs.full }}
+        run: bash .github/scripts/validate-changed-scope.sh
+      - uses: supabase/setup-cli@v1
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - uses: denoland/setup-deno@v2
+        if: steps.chg.outputs.sb == 'true'
+        with:
+          deno-version: v2.x
+          cache: true
+      - name: Kiểm tra kiểu Edge Function
+        if: steps.chg.outputs.sb == 'true'
+        run: deno check supabase/functions/platform-self-heal/index.ts supabase/functions/admin-users/index.ts supabase/functions/fanpage/index.ts supabase/functions/doc-reader/index.ts supabase/functions/zalo/index.ts supabase/functions/drive/index.ts supabase/functions/doc-writer/index.ts supabase/functions/ai-chat/index.ts supabase/functions/ai-studio/index.ts supabase/functions/ai-task-worker/index.ts supabase/functions/creative-image/index.ts supabase/functions/company-photo-ai/index.ts supabase/functions/gemini-live-token/index.ts supabase/functions/app-install/index.ts supabase/functions/push/index.ts supabase/functions/support/index.ts supabase/functions/lenh/index.ts supabase/functions/tep/index.ts supabase/functions/youtube/index.ts supabase/functions/qr-login/index.ts supabase/functions/daily-ai-banner/index.ts supabase/functions/platform-health/index.ts supabase/functions/platform-infrastructure/index.ts supabase/functions/platform-migration/index.ts supabase/functions/platform-auth/index.ts supabase/tests/e2e/admin_users.e2e.ts
+      - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
+        run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
+      - name: Kiểm thử AI đọc giấy tờ (fetch giả, không gọi AI thật)
+        if: steps.chg.outputs.sb == 'true'
+        run: deno test supabase/tests/unit/
+      - name: Chọn cổng database riêng cho CI
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
+        run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+      - name: Miền migration không được trùng mốc thời gian
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
+          if [ -n "$trung" ]; then
+            for v in $trung; do
+              echo "::error::Trùng mốc migration $v — supabase_migrations.version là khóa chính, không ghi được hai file cùng mốc: $(ls supabase/migrations | grep "^${v}_")"
+            done
+            exit 1
+          fi
+      - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: In lỗi khởi động Supabase ra chú thích
+        if: failure()
+        run: |
+          if [ -f /tmp/sb-start.log ]; then
+            grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
+          fi
+      - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
+        if: steps.chg.outputs.sb == 'true'
+        # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
+        # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
+        if: steps.chg.outputs.sb == 'true'
+        # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
+        run: |
+          set +e
+          supabase test db 2>&1 | tee /tmp/pgtap.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            { grep -E "^(not ok|# )" /tmp/pgtap.log | head -n 8 || true
+              grep -nE "ERROR|FATAL|psql:.*(error|ERROR)|Dubious" /tmp/pgtap.log | head -n 6 || true
+              tail -n 12 /tmp/pgtap.log || true
+            } | while IFS= read -r line; do
+              echo "::error::$(echo "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
+      - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
+        if: github.event.pull_request.number != 489 && steps.chg.outputs.sb == 'true'
+        env:
+          DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+        run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
+      - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
+        if: steps.chg.outputs.sb == 'true'
+        run: supabase db reset
+      - name: Mô phỏng project thật (không tự cấp quyền service_role)
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+      - name: Chạy Edge Function
+        if: steps.chg.outputs.sb == 'true' || steps.chg.outputs.e2e == 'true'
+        run: |
+          printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
+          nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/admin-users || true)
+            [ "$code" = "200" ] && echo "Edge Function sẵn sàng" && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
+      - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          supabase status -o env > status.env
+          set -a; . ./status.env; set +a
+          deno run -A supabase/tests/e2e/admin_users.e2e.ts
+      - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
+        if: steps.chg.outputs.sb == 'true'
+        run: |
+          supabase db reset
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
+          psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/auth/v1/health || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
+      - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
+        if: steps.chg.outputs.e2e == 'true'
+        # Bước này chỉ chạy khi E2E UI được chọn: Supabase local luôn được khởi động cho Playwright,
+        # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
+        # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
+        # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create or replace function public.ci_allow_first_platform_bootstrap_user()
+          returns trigger
+          language plpgsql
+          security definer
+          set search_path = ''
+          as $function$
+          begin
+            if not exists (select 1 from public.platform_admins)
+               and not exists (select 1 from public.platform_bootstrap_allowlist) then
+              insert into public.platform_bootstrap_allowlist(user_id)
+              values (new.id) on conflict do nothing;
+            end if;
+            return new;
+          end;
+          $function$;
+          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
+          create trigger ci_allow_first_platform_bootstrap_user
+            after insert on auth.users
+            for each row execute function public.ci_allow_first_platform_bootstrap_user();
+          SQL
+      - name: Nhớ trình duyệt Playwright giữa các lần chạy
+        if: steps.chg.outputs.e2e == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
+      - name: Cài trình duyệt
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Build giao diện trỏ vào Supabase local
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        run: |
+          supabase status -o env > ../status.env
+          set -a; . ../status.env; set +a
+          export VITE_APP_NAME=TMS
+          export VITE_APP_ENV=local
+          export VITE_TENANT_CODE=thinh-phat
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          # Build tenant app và Super Admin bằng cùng Supabase local để E2E kiểm tra
+          # đúng hai cổng trên cùng origin, cùng phiên Auth; asset admin có thư mục riêng.
+          npx vite build --mode ci
+          npm run build:admin
+          # Vite giữ basename của HTML entry là admin.html (input key "index" không đổi basename).
+          # Kiểm tra đúng artifact thực tế rồi copy sang /admin.html cho E2E cùng origin.
+          test -s dist-admin/admin.html
+          test -d dist-admin/admin-assets
+          cp dist-admin/admin.html dist/admin.html
+          cp -R dist-admin/admin-assets dist/admin-assets
+          grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
+      - name: Chạy kiểm thử giao diện
+        if: steps.chg.outputs.e2e == 'true'
+        working-directory: web
+        env:
+          TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+        env:
+          TMS_E2E_FILES: ${{ steps.chg.outputs.e2e_files }}
+          TMS_E2E_FULL: ${{ steps.chg.outputs.full }}
+        run: |
+          if [ "$TMS_E2E_FULL" = "true" ] || [ "$TMS_E2E_FILES" = "ALL" ]; then
+            npx playwright test
+          else
+            npm run test:ui:scope -- $TMS_E2E_FILES
+          fi
+      - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
+        if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
+        working-directory: web
+        run: python3 ../.github/scripts/tom-tat-e2e-loi.py test-results/ket-qua.json
+      - name: Trace test thất bại (tệp nhỏ, tách khỏi báo cáo HTML)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-trace-that-bai
+          path: web/test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Ảnh chụp giao diện để soát bố cục
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-giao-dien
+          path: web/test-results/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Log Edge Function khi lỗi
+        if: failure()
+        run: cat functions.log || true
+      - name: Lưu báo cáo khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  deploy:
+    name: Đưa database + Edge Function lên Supabase (bản chạy thật)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # Mã project + vùng Supabase (công khai). Đổi máy chủ: sửa 2 dòng này.
+      SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
+      SUPABASE_REGION: ap-southeast-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: supabase --version
+      - name: Kiểm tra khóa bí mật đã khai báo
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Thiếu secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "Thiếu secret SUPABASE_DB_PASSWORD"; exit 1; }
+      - name: Kết nối project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Tìm cổng kết nối IPv4 (Session pooler) của vùng
+        run: |
+          PW=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          for host in "aws-1-${SUPABASE_REGION}.pooler.supabase.com" "aws-0-${SUPABASE_REGION}.pooler.supabase.com"; do
+            url="postgresql://postgres.${SUPABASE_PROJECT_REF}:${PW}@${host}:5432/postgres"
+            if psql "$url" -tAc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$url"
+              echo "SUPABASE_DB_URL=$url" >> "$GITHUB_ENV"
+              echo "Dùng cổng: $host"
+              exit 0
+            fi
+          done
+          echo "Không kết nối được database qua Session pooler"; exit 1
+      - name: Đưa migration mới lên (chỉ thêm, không xóa dữ liệu)
+        # In lỗi SQL và lịch sử migration vào log/check annotation để xác định đúng nguyên nhân, không chạy repair tự động.
+        run: |
+          set +e
+          supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes 2>&1 | tee /tmp/db-push.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            lines=$(grep -nE "ERROR|FATAL|error:|fail|not found|Remote migration|repair|does not exist|already exists" /tmp/db-push.log | head -n 8 || true)
+            [ -n "$lines" ] || lines=$(tail -n 12 /tmp/db-push.log || true)
+            migrated=$(supabase migration list --remote="$SUPABASE_DB_URL" 2>&1 | tail -n 20 || true)
+            printf '%s\n%s\n' "$lines" "$migrated" | while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              echo "::error::$(printf '%s' "$line" | head -c 900)"
+            done
+          fi
+          exit "$code"
+      - name: Địa chỉ Edge Function gửi thông báo cho lịch chạy mỗi phút (theo project đang triển khai)
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select app.set_push_url('https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/push')"
+      - name: Địa chỉ Edge Function Fanpage cho việc nền (theo project đang triển khai)
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select app.set_fanpage_url('https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/fanpage')"
+      - name: Khóa Fanpage Facebook (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          FANPAGE_APP_ID: ${{ secrets.FANPAGE_APP_ID }}
+          FANPAGE_APP_SECRET: ${{ secrets.FANPAGE_APP_SECRET }}
+          FANPAGE_VERIFY_TOKEN: ${{ secrets.FANPAGE_VERIFY_TOKEN }}
+        run: |
+          for k in FANPAGE_APP_ID FANPAGE_APP_SECRET FANPAGE_VERIFY_TOKEN; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then echo "Đã chép $k sang Supabase"
+              else echo "::warning::Không chép được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"; fi
+            else echo "GitHub không có secret $k (bỏ qua)"; fi
+          done
+      - name: Khóa AI đọc giấy tờ (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          AI_PROVIDERS: ${{ secrets.AI_PROVIDERS }}
+        run: |
+          if [ -n "$AI_PROVIDERS" ]; then
+            if supabase secrets set "AI_PROVIDERS=$AI_PROVIDERS" --yes >/dev/null 2>/tmp/err; then echo "Đã chép AI_PROVIDERS từ GitHub sang Supabase"
+            else echo "::warning::Không chép được AI_PROVIDERS sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 400)"; fi
+          else
+            echo "GitHub không có secret AI_PROVIDERS (bỏ qua)"
+          fi
+      - name: Khóa tìm kiếm YouTube (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [ -n "$YOUTUBE_API_KEY" ]; then
+            if supabase secrets set "YOUTUBE_API_KEY=$YOUTUBE_API_KEY" --yes >/dev/null 2>/tmp/err; then echo "Đã chép YOUTUBE_API_KEY sang Supabase"
+            else echo "::warning::Không chép được YOUTUBE_API_KEY sang Supabase"; fi
+          else
+            echo "GitHub không có secret YOUTUBE_API_KEY (bỏ qua)"
+          fi
+      - name: Khóa trợ lý Hỏi AI (nếu khai báo ở GitHub thì chép sang Supabase)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+        run: |
+          for k in GEMINI_API_KEY GEMINI_MODEL; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              if supabase secrets set "$k=$v" --yes >/dev/null 2>/tmp/err; then echo "Đã chép $k sang Supabase"
+              else echo "::warning::Không chép được $k sang Supabase: $(grep -v "^Target:" /tmp/err | tr "\n" " " | head -c 300)"; fi
+            else echo "GitHub không có secret $k (bỏ qua)"; fi
+          done
+      - name: Đưa Edge Function lên
+        run: |
+          supabase functions deploy admin-users --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy doc-reader --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy zalo --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy drive --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy doc-writer --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-chat --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-studio --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy app-install --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy push --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy support --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy qr-login --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy lenh --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy tep --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy youtube --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy fanpage --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy banner-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy creative-image --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy company-photo-ai --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy gemini-live-token --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy daily-ai-banner --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy ai-task-worker --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-health --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+
+  preview:
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR, TMS tenant)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: thinhphat
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho PR."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cấu hình backend giả lập an toàn cho Preview nhà xe (không kết nối Production)
+        run: |
+          {
+            echo 'VITE_APP_NAME=TMS · Preview'
+            echo 'VITE_APP_ENV=staging'
+            echo 'VITE_SUPABASE_URL=https://preview-disabled.invalid'
+            echo 'VITE_SUPABASE_PUBLISHABLE_KEY=preview-disabled-key'
+            echo 'VITE_TENANT_CODE=preview-disabled'
+            echo 'VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid'
+          } >> "$GITHUB_ENV"
+      - name: Cài thư viện và dựng giao diện Preview
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build:app
+      - name: Triển khai Preview riêng cho PR
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+
+  admin-preview:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-admin-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Dự án Cloudflare Pages RIÊNG, không trùng với project `thinhphat` của TMS nhà xe.
+      CF_PAGES_PROJECT: tmsadmin
+      CF_PAGES_BRANCH: pr-${{ github.event.pull_request.number }}
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare cho Preview cổng Super Admin
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể tạo Preview cho cổng Super Admin (tmsadmin)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cấu hình backend giả lập an toàn cho Preview (không kết nối Production)
+        run: |
+          {
+            echo 'VITE_APP_NAME=TMS AI · Preview'
+            echo 'VITE_APP_ENV=staging'
+            echo 'VITE_SUPABASE_URL=https://preview-disabled.invalid'
+            echo 'VITE_SUPABASE_PUBLISHABLE_KEY=preview-disabled-key'
+            echo 'VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid'
+          } >> "$GITHUB_ENV"
+      - name: Cài thư viện và dựng cổng Super Admin
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+          test -s dist-admin/admin.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/admin.html
+      - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận cổng Super Admin mở được tại domain Preview root
+        run: |
+          url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
+          for attempt in $(seq 1 12); do
+            status="$(curl -sS -L -o /tmp/admin-preview.html -w '%{http_code}' "$url" || true)"
+            if [ "$status" = "200" ] && grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/admin-preview.html; then
+              echo "Super Admin Preview root OK: $url"
+              exit 0
+            fi
+            if grep -Eqi 'cloudflareaccess\.com|Cloudflare Access|Zero Trust' /tmp/admin-preview.html 2>/dev/null; then
+              echo "::notice::Super Admin Preview được bảo vệ bởi Cloudflare Access; giữ nguyên bảo vệ, bỏ qua kiểm tra HTML công khai."
+              exit 0
+            fi
+            if [ "$status" = "200" ]; then
+              echo "::error::Preview trả HTML không phải Super Admin và không xác định là trang Cloudflare Access: $url"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được Super Admin Preview root sau 60 giây: $url"
+          exit 1
+
+  admin-deploy:
+    name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-admin
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_PAGES_PROJECT: tmsadmin
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai cổng Super Admin (tmsadmin)."
+            exit 1
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Lấy cấu hình công khai của project tmsadmin từ Cloudflare Production
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT" \
+            -o /tmp/cloudflare-admin.json
+          python3 - <<'PY'
+          import json, os, re, secrets
+          d = json.load(open('/tmp/cloudflare-admin.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được cấu hình Cloudflare Pages tmsadmin: ' + str(d.get('errors', [])))
+          # CI là nguồn triển khai duy nhất cho tmsadmin: Production phải lấy mã main,
+          # không để Git integration tự build nhầm dist của ứng dụng nhà xe.
+          result = d['result']
+          source = result.get('source') or {}
+          if source:
+              config = source.get('config') or {}
+              config['production_deployments_enabled'] = False
+              import urllib.request
+              req = urllib.request.Request(
+                  'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT']),
+                  data=json.dumps({'production_branch': 'main', 'source': {'type': source.get('type'), 'config': config}}).encode(),
+                  method='PATCH', headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
+              patched = json.load(urllib.request.urlopen(req))
+              if not patched.get('success'):
+                  raise SystemExit('Không thể đặt tmsadmin Production branch=main và tắt Git auto-deploy: ' + str(patched.get('errors', [])))
+          with open(os.environ['GITHUB_ENV'], 'a') as branch_out:
+              branch_out.write('CF_PAGES_PRODUCTION_BRANCH=main\n')
+          print('Cloudflare tmsadmin Production branch: main; Git auto-deploy disabled (CI deploy only)')
+          envs = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          # Cloudflare variables are optional overrides. The dedicated tracked
+          # web/.env.admin file is the source of truth for the Super Admin Vite build.
+          with open('web/.env.admin', encoding='utf-8') as cfg:
+              file_values = {}
+              for line in cfg:
+                  line = line.strip()
+                  if line and not line.startswith('#') and '=' in line:
+                      key, value = line.split('=', 1)
+                      file_values[key.strip()] = value.strip()
+          required = ('VITE_APP_NAME', 'VITE_APP_ENV', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+          missing = [key for key in required if not ((envs.get(key) or {}).get('value') or file_values.get(key))]
+          if missing:
+              raise SystemExit('Thiếu cấu hình Super Admin trong web/.env.admin hoặc Cloudflare tmsadmin: ' + ', '.join(missing))
+          url = (envs.get('VITE_SUPABASE_URL') or {}).get('value') or file_values['VITE_SUPABASE_URL']
+          if url.strip() == 'same-origin':
+              raise SystemExit('VITE_SUPABASE_URL của Super Admin phải là URL Supabase thật, không dùng same-origin.')
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in envs.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare phải là plain_text; không đưa secret vào VITE_*.' % k)
+              # Bỏ qua override rỗng để không ghi đè giá trị hợp lệ trong web/.env.admin.
+              if not str(v['value']).strip():
+                  continue
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          print('Cấu hình Super Admin: web/.env.admin mặc định; Cloudflare tmsadmin overrides: ' + (', '.join(sorted(names)) or 'không có'))
+          PY
+      - name: Dựng cổng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+          test -s dist-admin/index.html
+          grep -Fq '<title>TMS AI – Trung tâm quản trị nền tảng</title>' dist-admin/index.html
+      - name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin)
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_PRODUCTION_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Xác nhận domain Production trả đúng Super Admin
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          url="https://tmsadmin.pages.dev/"
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$url" -o /tmp/tmsadmin-production.html; then
+              if grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/tmsadmin-production.html; then
+                echo "Super Admin Production root OK: $url"
+                exit 0
+              fi
+              echo "::error::tmsadmin.pages.dev trả HTML nhưng không phải Super Admin; kiểm tra Pages project/domain và output dist-admin."
+              head -c 500 /tmp/tmsadmin-production.html
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Không truy cập được tmsadmin.pages.dev sau 60 giây."
+          exit 1
+
+  web:
+    # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
+    name: Đưa giao diện lên Cloudflare Pages (sau database)
+    needs: [test, deploy, changes]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Tên project Cloudflare Pages (công khai). Đổi tên miền / project: sửa dòng này.
+      CF_PAGES_PROJECT: thinhphat
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('/tmp/p.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được project Cloudflare Pages "%s": %s' % (os.environ['CF_PAGES_PROJECT'], [e.get('message') for e in d.get('errors', [])]))
+          ev = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in ev.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          # cấu hình chính nằm ở web/.env.production; biến đặt trên Cloudflare (nếu có) được ưu tiên như khi Cloudflare tự dựng
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              raise SystemExit('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
+          PY
+      - name: Dựng giao diện
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Đưa lên Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
+          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
+          def call(method, body=None):
+              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
+                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(req))
+          src = (call('GET')['result'].get('source') or {})
+          if not src:
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
+          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
+          c = (r.get('result') or {}).get('source', {}).get('config', {})
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
+          PY
+
+  web-fast:
+    # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
+    name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
+    needs: [test, changes]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.sb == 'false' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Tên project Cloudflare Pages (công khai). Đổi tên miền / project: sửa dòng này.
+      CF_PAGES_PROJECT: thinhphat
+      # Mã tài khoản Cloudflare (công khai, thấy trên thanh địa chỉ dash.cloudflare.com/<mã>)
+      CLOUDFLARE_ACCOUNT_ID: 3651ecbe15f9368534fdb005f612d46a
+    steps:
+      - name: Kiểm tra khóa Cloudflare
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Lấy cấu hình project Cloudflare (biến VITE_* nếu có)
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          api "https://api.cloudflare.com/client/v4/accounts/$acc/pages/projects/$CF_PAGES_PROJECT" > /tmp/p.json
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('/tmp/p.json'))
+          if not d.get('success'):
+              raise SystemExit('Không đọc được project Cloudflare Pages "%s": %s' % (os.environ['CF_PAGES_PROJECT'], [e.get('message') for e in d.get('errors', [])]))
+          ev = ((d['result'].get('deployment_configs') or {}).get('production') or {}).get('env_vars') or {}
+          out = open(os.environ['GITHUB_ENV'], 'a')
+          names = []
+          for k, v in ev.items():
+              if not k.startswith('VITE_') and k != 'NODE_VERSION':
+                  continue
+              if (v or {}).get('type') != 'plain_text' or v.get('value') is None:
+                  raise SystemExit('Biến %s trên Cloudflare đang để dạng bí mật: biến VITE_* là công khai, đổi sang dạng chữ thường' % k)
+              out.write('%s<<__EOF__\n%s\n__EOF__\n' % (k, v['value']))
+              names.append(k)
+          # cấu hình chính nằm ở web/.env.production; biến đặt trên Cloudflare (nếu có) được ưu tiên như khi Cloudflare tự dựng
+          if 'VITE_SUPABASE_URL' not in names and 'VITE_SUPABASE_URL=' not in open('web/.env.production').read():
+              raise SystemExit('Thiếu VITE_SUPABASE_URL (web/.env.production hoặc biến trên Cloudflare)')
+          print('Biến lấy từ Cloudflare:', ', '.join(sorted(names)) or 'không có (dùng web/.env.production)')
+          PY
+      - name: Dựng giao diện
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Đưa lên Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: web
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Khôi phục Cloudflare Git auto-deploy mặc định
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acc, name, tok = os.environ['CLOUDFLARE_ACCOUNT_ID'], os.environ['CF_PAGES_PROJECT'], os.environ['CLOUDFLARE_API_TOKEN']
+          url = 'https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s' % (acc, name)
+          def call(method, body=None):
+              req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
+                                           headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(req))
+          src = (call('GET')['result'].get('source') or {})
+          if not src:
+              print('Project không nối GitHub: bỏ qua cấu hình Git auto-deploy'); raise SystemExit
+          cfg = src.get('config') or {}
+          cfg.update({'production_deployments_enabled': True, 'preview_deployment_setting': 'all'})
+          r = call('PATCH', {'source': {'type': src.get('type'), 'config': cfg}})
+          c = (r.get('result') or {}).get('source', {}).get('config', {})
+          if c.get('production_deployments_enabled') is not True:
+              raise SystemExit('Không khôi phục được Cloudflare Git production auto-deploy')
+          print('Cloudflare Git auto-deploy:', c.get('production_deployments_enabled'), '· Preview:', c.get('preview_deployment_setting'))
+          PY
+ || true)"
+            if [ -n "$e2e_specs" ] || [ -n "$e2e_support" ]; then e2e=true; else e2e=false; fi
+            if [ -n "$e2e_support" ]; then e2e_files=ALL; else e2e_files="$(printf '%s\n' "$e2e_specs" | xargs)"; fi
             if echo "$files" | grep -qE '^\.github/(scripts|tests)/'; then python=true; else python=false; fi
             if echo "$files" | grep -qE '^extension/|^web/scripts/build-extension|^web/src/lib/tabImport\.ts$|^web/\.env\.production$'; then extension=true; else extension=false; fi
           fi

@@ -467,13 +467,13 @@ jobs:
         if: steps.chg.outputs.db == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: needs.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
-        if: needs.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &

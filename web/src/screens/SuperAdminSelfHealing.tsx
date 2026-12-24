@@ -8,6 +8,9 @@ type Settings = {
   timezone: string; stop_requested: boolean;
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
+type BridgeDevice = { id:string; label:string; token_prefix:string; created_at:string; last_seen_at:string|null; revoked_at:string|null };
+type BridgeJob = { id:string; status:string; created_at:string; claimed_at:string|null; finished_at:string|null; result_summary:string|null; error_code:string|null };
+type BridgeStatus = { settings:{enabled:boolean;stop_requested:boolean;updated_at:string}|null; devices:BridgeDevice[]; jobs:BridgeJob[] };
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
@@ -19,6 +22,18 @@ export function SuperAdminSelfHealing() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
+  const [bridgeStatus,setBridgeStatus] = useState<BridgeStatus|null>(null);
+  const [bridgeLabel,setBridgeLabel] = useState('Máy TMS văn phòng');
+  const [bridgeToken,setBridgeToken] = useState('');
+  const [bridgePrompt,setBridgePrompt] = useState('');
+  const [bridgeBusy,setBridgeBusy] = useState(false);
+  const [bridgeMessage,setBridgeMessage] = useState('');
+  const loadBridge = useCallback(async () => {
+    const {data,error} = await supabase.functions.invoke('platform-local-agent',{body:{action:'status'}});
+    if(error) throw new Error(error.message);
+    if(data?.error) throw new Error(String(data.error));
+    setBridgeStatus(data as BridgeStatus);
+  },[]);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -32,7 +47,8 @@ export function SuperAdminSelfHealing() {
     }));
     const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
-  },[]);
+    await loadBridge().catch(e=>setBridgeMessage(e instanceof Error?e.message:String(e)));
+  },[loadBridge]);
   useEffect(()=>{ void load().catch(e=>setMessage(e instanceof Error?e.message:String(e))).finally(()=>setLoading(false)); },[load]);
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
@@ -75,6 +91,50 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(e instanceof Error?e.message:String(e));} finally{setBusy(false);}
   }
+  async function bridgeRequest(body:Record<string,unknown>) {
+    const {data,error}=await supabase.functions.invoke('platform-local-agent',{body});
+    if(error) throw new Error(error.message);
+    if(data?.error) throw new Error(String(data.error));
+    return data;
+  }
+  async function createBridgeDevice() {
+    setBridgeBusy(true);setBridgeMessage('');setBridgeToken('');
+    try {
+      const data=await bridgeRequest({action:'create_device',label:bridgeLabel});
+      setBridgeToken(String(data.token_once||''));
+      setBridgeMessage('Đã tạo thiết bị. Token chỉ hiển thị một lần; hãy lưu riêng tư trên máy Windows.');
+      await loadBridge();
+    } catch(e) { setBridgeMessage(e instanceof Error?e.message:String(e)); }
+    finally { setBridgeBusy(false); }
+  }
+  async function updateBridgeSettings(enabled:boolean) {
+    setBridgeBusy(true);setBridgeMessage('');
+    try {
+      const data=await bridgeRequest({action:'settings',enabled,stop_requested:!enabled});
+      setBridgeMessage(data?.stop_requested?'Đã bật Emergency Stop và hủy các công việc đang chạy/chờ.':'Đã bật nhận việc cho OpenCode local.');
+      await loadBridge();
+    } catch(e) { setBridgeMessage(e instanceof Error?e.message:String(e)); }
+    finally { setBridgeBusy(false); }
+  }
+  async function enqueueBridgeTask() {
+    setBridgeBusy(true);setBridgeMessage('');
+    try {
+      const data=await bridgeRequest({action:'enqueue',prompt:bridgePrompt});
+      setBridgePrompt('');
+      setBridgeMessage('Đã xếp công việc '+String(data?.job?.id||'')+' vào hàng đợi.');
+      await loadBridge();
+    } catch(e) { setBridgeMessage(e instanceof Error?e.message:String(e)); }
+    finally { setBridgeBusy(false); }
+  }
+  async function revokeBridgeDevice(id:string) {
+    setBridgeBusy(true);setBridgeMessage('');
+    try {
+      await bridgeRequest({action:'revoke_device',device_id:id});
+      setBridgeMessage('Đã thu hồi thiết bị và hủy công việc đang gắn với thiết bị đó.');
+      await loadBridge();
+    } catch(e) { setBridgeMessage(e instanceof Error?e.message:String(e)); }
+    finally { setBridgeBusy(false); }
+  }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
@@ -108,6 +168,53 @@ export function SuperAdminSelfHealing() {
         <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Chạy bảo trì ngay</button>
         <button className="btn danger" disabled={busy} onClick={()=>void stop()}>Dừng khẩn cấp</button>
       </div>
+    </div>
+    <div style={panel}>
+      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+        <div><b>OpenCode Local Agent – Máy tính văn phòng</b><p className="small muted" style={{margin:'4px 0 0'}}>Nhận tác vụ đã được Super Admin duyệt qua HTTPS outbound. Không mở cổng máy tính, không đọc dữ liệu nghiệp vụ nhà xe.</p></div>
+        <span style={{marginLeft:'auto',fontWeight:700,color:bridgeStatus?.settings?.stop_requested?'var(--danger)':bridgeStatus?.settings?.enabled?'var(--success)':'var(--muted)'}}>
+          {bridgeStatus?.settings?.stop_requested?'EMERGENCY STOP':bridgeStatus?.settings?.enabled?'ĐANG NHẬN VIỆC':'ĐANG TẮT'}
+        </span>
+      </div>
+      {!bridgeStatus ? <p className="small muted">Chưa lấy được trạng thái Bridge. Có thể Edge Function/migration chưa được triển khai. {bridgeMessage}</p> : <>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+          <button className="btn primary" disabled={bridgeBusy || !bridgeStatus.devices.some(d=>!d.revoked_at)} onClick={()=>void updateBridgeSettings(true)}>Bật nhận việc</button>
+          <button className="btn danger" disabled={bridgeBusy} onClick={()=>void updateBridgeSettings(false)}>Emergency Stop</button>
+          <button className="btn" disabled={bridgeBusy} onClick={()=>void loadBridge().catch(e=>setBridgeMessage(e instanceof Error?e.message:String(e)))}>Làm mới</button>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginTop:14}}>
+          <label>Tên máy Windows<input style={{...field,width:'100%',display:'block',marginTop:5}} maxLength={80} value={bridgeLabel} onChange={e=>setBridgeLabel(e.target.value)}/></label>
+          <div style={{display:'flex',alignItems:'end'}}><button className="btn" disabled={bridgeBusy || !bridgeLabel.trim()} onClick={()=>void createBridgeDevice()}>Đăng ký máy mới</button></div>
+        </div>
+        {bridgeToken ? <div style={{marginTop:12,padding:10,border:'1px solid var(--warning)',borderRadius:8}}>
+          <b>Token thiết bị – chỉ hiển thị lần này</b>
+          <code style={{display:'block',overflowWrap:'anywhere',margin:'8px 0'}}>{bridgeToken}</code>
+          <button className="btn small" onClick={()=>void navigator.clipboard?.writeText(bridgeToken)}>Sao chép token</button>
+          <p className="small muted">Không gửi token vào ChatGPT, GitHub issue hoặc nhật ký. Chỉ lưu trên máy đã đăng ký.</p>
+        </div>:null}
+        <div style={{marginTop:14}}>
+          <label>Giao việc cho OpenCode (tối đa 12.000 ký tự)
+            <textarea style={{...field,width:'100%',display:'block',marginTop:5,minHeight:100}} maxLength={12000} value={bridgePrompt} onChange={e=>setBridgePrompt(e.target.value)} placeholder="Mô tả lỗi cần phân tích/sửa trong mã nguồn TMS…"/>
+          </label>
+          <button className="btn primary" style={{marginTop:8}} disabled={bridgeBusy || !bridgeStatus.settings?.enabled || bridgeStatus.settings.stop_requested || !bridgePrompt.trim()} onClick={()=>void enqueueBridgeTask()}>Đưa vào hàng đợi</button>
+        </div>
+        <div style={{marginTop:16}}>
+          <b>Thiết bị đã đăng ký</b>
+          {bridgeStatus.devices.length===0?<p className="small muted">Chưa có thiết bị.</p>:<div style={{display:'grid',gap:8,marginTop:8}}>{bridgeStatus.devices.map(d=><div key={d.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+            <div style={{flex:1,minWidth:180}}><b>{d.label}</b><div className="small muted">Token …{d.token_prefix} · Lần cuối: {d.last_seen_at?new Date(d.last_seen_at).toLocaleString('vi-VN'):'Chưa kết nối'} · {d.revoked_at?'Đã thu hồi':'Đang hoạt động'}</div></div>
+            {!d.revoked_at?<button className="btn danger small" disabled={bridgeBusy} onClick={()=>void revokeBridgeDevice(d.id)}>Thu hồi</button>:null}
+          </div>)}</div>}
+        </div>
+        <div style={{marginTop:16}}>
+          <b>Hàng đợi gần đây</b>
+          {bridgeStatus.jobs.length===0?<p className="small muted">Chưa có công việc.</p>:<div style={{display:'grid',gap:8,marginTop:8}}>{bridgeStatus.jobs.map(j=><div key={j.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+            <b>{j.status==='queued'?'Đang chờ':j.status==='claimed'?'Đã nhận':j.status==='running'?'Đang chạy':j.status==='success'?'Hoàn tất':j.status==='failure'?'Thất bại':'Đã hủy'}</b>
+            <div className="small muted">{new Date(j.created_at).toLocaleString('vi-VN')} · {j.id}</div>
+            {j.result_summary?<pre className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:180,overflow:'auto'}}>{j.result_summary}</pre>:null}
+          </div>)}</div>}
+        </div>
+      </>}
+      {bridgeMessage?<p role="status" className="small">{bridgeMessage}</p>:null}
     </div>
     <div style={panel}>
       <b>Ranh giới bảo mật dữ liệu nhà xe</b>

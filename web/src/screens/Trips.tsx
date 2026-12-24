@@ -231,14 +231,18 @@ export function TripsScreen({ ctx: account, perms }: { ctx: AccountContext; perm
   const dayTripIdsRef = useRef<Set<string>>(new Set());
   dayTripIdsRef.current = new Set(trips.map((t) => t.id));
   useEffect(() => {
+    let active = true;
     const ch = supabase.channel(`dieu-hanh-${day}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, () => scheduleChuyen(1000))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `service_date=eq.${day}` }, () => {
+        if (active) scheduleChuyen(1000);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_crew' }, (payload) => {
         const tripId = (payload.new as { trip_id?: string }).trip_id ?? (payload.old as { trip_id?: string }).trip_id;
-        if (tripId && dayTripIdsRef.current.has(tripId)) scheduleChuyen(1000);
+        if (active && tripId && dayTripIdsRef.current.has(tripId)) scheduleChuyen(1000);
       })
-      .subscribe((status) => { liveRef.current = status === 'SUBSCRIBED'; });
+      .subscribe((status) => { if (active) liveRef.current = status === 'SUBSCRIBED'; });
     return () => {
+      active = false;
       liveRef.current = false;
       void supabase.removeChannel(ch);
     };

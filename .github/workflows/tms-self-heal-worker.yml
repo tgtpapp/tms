@@ -177,6 +177,16 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Baseline deep scan before AI repair
+        env:
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          deno check supabase/functions/platform-self-heal/scan-local.ts
+          deno run --allow-read=. --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+            supabase/functions/platform-self-heal/scan-local.ts \
+            --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
+
       - name: Recheck emergency stop before AI repair
         env:
           RUN_ID: ${{ inputs.run_id }}
@@ -301,6 +311,27 @@ jobs:
           echo "SELF_HEAL_ROUNDS=$round" >> "$GITHUB_ENV"
           echo "SELF_HEAL_ELAPSED=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
           echo "SELF_HEAL_TESTS=passed" >> "$GITHUB_ENV"
+
+      - name: Deep re-scan changed files and compare with baseline
+        env:
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/changed-files.txt"
+          if [[ ! -s "$RUNNER_TEMP/changed-files.txt" ]]; then
+            echo "::error::Không có tệp thay đổi để quét xác minh."
+            exit 1
+          fi
+          deno run --allow-read=. --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+            supabase/functions/platform-self-heal/scan-local.ts \
+            --depth=deep \
+            --baseline="$RUNNER_TEMP/baseline-scan.json" \
+            --changed-files="$RUNNER_TEMP/changed-files.txt" \
+            --output="$RUNNER_TEMP/post-repair-scan.json"
+          cat "$RUNNER_TEMP/post-repair-scan.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Recheck emergency stop before publishing repair PR
         env:

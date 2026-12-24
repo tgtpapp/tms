@@ -8,6 +8,11 @@ import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
 
+const expectedModules = [
+  ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
+];
+
 function has(result, scope) { assert.ok(result.scopes.includes(scope), `expected scope ${scope}, got ${result.scopes}`); }
 function lacks(result, scope) { assert.ok(!result.scopes.includes(scope), `unexpected scope ${scope}, got ${result.scopes}`); }
 
@@ -67,10 +72,7 @@ has(unknown, 'shared-edge');
 has(unknown, 'shared-ci');
 
 
-const expectedModules = [
-  ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
-  ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
-];
+
 for (const scope of expectedModules) {
   const rule = manifest.rules.find((item) => item.scope === scope);
   assert.ok(rule, `missing ownership rule for ${scope}`);
@@ -108,9 +110,6 @@ const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' 
 const trackedClassification = classifyPaths(trackedFiles, manifest);
 assert.equal(trackedClassification.unknown, false,
   `all tracked repository files must have an owner; missing: ${trackedClassification.unmatched.join(', ')}`);
-assert.equal(trackedClassification.files.length, trackedFiles.length,
-  'every tracked file must be considered by the classifier');
-
 assert.equal(trackedClassification.files.length, trackedFiles.length,
   'every tracked file must be considered by the classifier');
 

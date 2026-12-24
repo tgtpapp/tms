@@ -173,3 +173,11 @@ test("OpenCode read/edit permissions and patch validation block every manifest-o
     }
   }
 });
+
+test("main self-heal binds retry fingerprint to the canonical failed CI log before OIDC", () => {
+  const validation = selfHeal.indexOf("source-ci-failed.log");
+  const oidc = selfHeal.indexOf("Exchange GitHub OIDC token with OpenCode");
+  assert.ok(validation >= 0 && oidc > validation, "fingerprint validation must happen before OIDC");
+  assert.match(selfHeal, /repair_id does not match the source CI failure fingerprint/);
+  assert.match(selfHeal, /hashlib\.sha256\(raw\.encode\(\)\)\.hexdigest\(\)\[:20\]/);
+});

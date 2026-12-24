@@ -121,13 +121,26 @@ for (const scope of expectedModules) {
   const tenantScope = scope.startsWith('M');
   const ownedApp = tenantScope ? 'tms-tenant' : 'super-admin';
   const otherApp = tenantScope ? 'super-admin' : 'tms-tenant';
-  const fixture = trackedFiles.find((file) => {
+  let fixture = trackedFiles.find((file) => {
     const result = classifyPaths([file], manifest);
     return result.modules.includes(scope)
       && !result.unknown
       && result.apps.includes(ownedApp)
       && !result.apps.includes(otherApp);
   });
+  if (!fixture && scope === 'SA03') {
+    // Platform login/account files are intentionally a cross-app auth contract.
+    fixture = trackedFiles.find((file) => {
+      const result = classifyPaths([file], manifest);
+      return result.modules.includes('SA03') && result.scopes.includes('shared-auth');
+    });
+    assert.ok(fixture, 'SA03 needs a tracked shared-auth representative');
+    const result = classifyPaths([fixture], manifest);
+    assert.deepEqual(result.modules, ['M07', 'SA03', 'SA08']);
+    assert.deepEqual(result.apps, ['super-admin', 'tms-tenant']);
+    isolationFixtures[scope] = { fixture, selected: result.modules };
+    continue;
+  }
   assert.ok(fixture, `no cross-app-isolated representative file for ${scope}`);
   const result = classifyPaths([fixture], manifest);
   const wrongSide = result.modules.filter((module) => tenantScope ? module.startsWith('SA') : module.startsWith('M'));

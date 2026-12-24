@@ -133,7 +133,7 @@ begin
   update platform_agent.devices set last_seen_at=now() where id=p_device_id and revoked_at is null;
   return true;
 end;
-$;
+$$;
 revoke all on function platform_agent.agent_may_continue(uuid,uuid) from public, anon, authenticated;
 grant execute on function platform_agent.agent_may_continue(uuid,uuid) to service_role;
 

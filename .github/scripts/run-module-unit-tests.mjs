@@ -45,5 +45,6 @@ if (webTests.length) {
   run(process.execPath, ['--test', ...webTests.map((file) => file.slice('web/'.length))], path.join(root, 'web'));
 }
 if (denoTests.length) run('deno', ['test', ...denoTests]);
+if (moduleId === 'SA05') run('deno', ['check', 'supabase/functions/platform-self-heal/scan-local.ts']);
 if (extensionTests.length) run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);
 console.log(`[${moduleId}] PASS — ${selected.length} module-owned test file(s)`);

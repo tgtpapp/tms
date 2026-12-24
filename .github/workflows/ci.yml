@@ -438,6 +438,7 @@ jobs:
           export VITE_APP_NAME=TMS
           export VITE_APP_ENV=local
           export VITE_TENANT_CODE=thinh-phat
+          export VITE_LOGIN_EMAIL_DOMAIN=login.tms.invalid
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
           npx vite build --mode ci

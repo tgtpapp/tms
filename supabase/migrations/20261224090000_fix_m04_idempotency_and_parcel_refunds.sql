@@ -28,7 +28,7 @@ begin
 end;
 $$;
 
-do $
+do $q$
 declare v text;
 begin
   v := pg_get_functiondef('public.sync_offline_sale(uuid, text, uuid, uuid[], uuid, uuid, integer, text, text, text, timestamp with time zone)'::regprocedure);
@@ -39,7 +39,7 @@ begin
   if position('pg_advisory_xact_lock' in v) = 0 then raise exception 'Could not add offline-sale idempotency lock'; end if;
   execute v;
 end;
-$;
+$q$;
 
 do $q$
 declare v text;

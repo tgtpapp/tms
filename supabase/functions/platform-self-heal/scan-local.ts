@@ -11,7 +11,7 @@ import {
 } from "./scanner.ts";
 
 const ROOT = Deno.cwd();
-const SKIP_DIRECTORIES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".turbo"]);
+const SKIP_DIRECTORIES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".turbo", ".wrangler", ".vercel", ".cache", ".pytest_cache", ".venv", ".temp", "vendor"]);
 const SOURCE_FILE = /\\.(?:[cm]?[jt]sx?|json|ya?ml|toml|sql|sh|py|go|rs)$/i;
 
 function argument(name: string): string | undefined {

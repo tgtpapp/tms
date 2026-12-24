@@ -98,3 +98,16 @@ Báo cáo phải ghi: module/app, commit SHA, file/phạm vi, root cause, thay �
 CI phải phân loại theo hai tầng: (1) ứng dụng `admin` / `tms` / `shared database`; (2) module M01–M10. Mỗi test spec phải có ownership rõ ràng. Các file nguồn dùng chung phải được khai báo explicit dependency; file không có owner phải fail-closed. Không dùng một lệnh test tổng hợp làm bằng chứng rằng từng module đã được kiểm tra riêng.
 
 Việc triển khai classifier và tách các lệnh test là thay đổi hạ tầng CI xuyên module; chỉ kiểm tra bộ classifier/workflow liên quan trong PR hạ tầng này. Khi áp dụng cho một PR sửa module thông thường, CI chỉ kích hoạt test tương ứng module và shared dependency thực sự bị tác động.
+## 9. Trạng thái triển khai CI và khoảng trống đã biết
+
+- Classifier phát hiện app scope, module owner và từ chối UNMAPPED đối với screen/E2E mới chưa có ownership. Mapping là explicit allowlist; không tự gán screen mới vào module gần giống tên.
+- Các thay đổi ở screen đã được phân loại một số nhóm M01–M10; components/libs dùng chung hiện vẫn kích hoạt app-level checks vì chưa có dependency graph đủ tin cậy để gán riêng module. Không tuyên bố đã cô lập module cho các file shared đó.
+- Unit test module chạy qua `.github/scripts/run-module-unit-tests.sh`. Module chưa có test được báo lỗi `NO TESTS DEFINED` và chặn nghiệm thu thay vì coi là PASS.
+- E2E VeXeRe dùng spec riêng `web/e2e/vexere-date-dom.spec.ts`. Các luồng E2E khác hiện vẫn là app-level/shared smoke hoặc chưa có test module-specific; cảnh báo thiếu test không được ghi nhận thành PASS.
+- Supabase migration/schema là shared database contract. Khi migration thay đổi, kiểm tra database rộng là có chủ đích vì cần dựng schema từ đầu; không chạy full migration chỉ vì một thay đổi screen module đã được phân loại riêng.
+- Các test pgTAP hiện còn tập trung ở một suite chung. Chưa tuyên bố đã tách pgTAP theo module cho đến khi ownership của từng file SQL và lệnh chạy chọn lọc được xác minh.
+- `web/package.json` không được tham chiếu test file không tồn tại. Script CI phải xác minh các đường dẫn test trước khi chạy để lỗi thiếu file không bị hiểu nhầm thành lỗi nghiệp vụ.
+
+## 10. Điều kiện không được hiểu nhầm là hoàn tất
+
+CI xanh chỉ chứng minh các job thực sự được chạy đã PASS. Nó không chứng minh module hoàn chỉnh nếu còn `NO TESTS DEFINED`, E2E chưa có, shared source chưa có ownership, hoặc các tiêu chí UI/bảo mật/hiệu năng chưa được đo. Báo cáo nghiệm thu phải nêu rõ từng khoảng trống.

@@ -120,6 +120,12 @@ assert.deepEqual(sharedCiOnly.modules, [], 'Shared CI edits must not select unre
 assert.deepEqual(sharedCiOnly.apps, ['shared-ci']);
 assert.equal(sharedCiOnly.unknown, false);
 
+const ciContractTest = classifyPaths(['web/tests/unit/edgeFunctionDeploy.test.ts'], manifest);
+has(ciContractTest, 'shared-ci');
+assert.deepEqual(ciContractTest.modules, [], 'CI contract test must not select business modules');
+assert.deepEqual(ciContractTest.apps, ['shared-ci']);
+assert.equal(ciContractTest.unknown, false);
+
 const sharedDbOnly = classifyPaths(['supabase/migrations/20261224150000_shared_contract.sql'], manifest);
 has(sharedDbOnly, 'shared-database');
 assert.deepEqual(sharedDbOnly.modules, [], 'Shared Database edits must use DB regression, not every module matrix');

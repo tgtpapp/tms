@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
+      db: ${{ steps.chg.outputs.db }}
       admin: ${{ steps.chg.outputs.admin }}
       tms: ${{ steps.chg.outputs.tms }}
       deploy_sb: ${{ steps.chg.outputs.deploy_sb }}
@@ -154,7 +155,7 @@ jobs:
           npm run typecheck:tms
           bash ../.github/scripts/run-module-unit-tests.sh "$MODULES"
       - uses: supabase/setup-cli@v1
-        if: needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -172,11 +173,11 @@ jobs:
         if: needs.changes.outputs.sb == 'true'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
-        if: needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         run: |
           trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$trung" ]; then
@@ -186,16 +187,16 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
-        if: failure() && (needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
+        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
         run: |
           if [ -f /tmp/sb-start.log ]; then
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
           fi
       - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
         # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
         run: |
@@ -221,7 +222,7 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
         run: |
           set +e
@@ -237,21 +238,21 @@ jobs:
           fi
           exit "$code"
       - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
-        if: github.event.pull_request.number != 489 && needs.changes.outputs.sb == 'true'
+        if: github.event.pull_request.number != 489 && needs.changes.outputs.db == 'true' && (needs.changes.outputs.modules == '' || contains(needs.changes.outputs.modules, 'M10'))
         env:
           DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
       - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
-        if: needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
-        if: needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
+        if: needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '')
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -262,13 +263,13 @@ jobs:
           done
           cat functions.log; exit 1
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
           deno run -A supabase/tests/e2e/admin_users.e2e.ts
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
-        if: needs.changes.outputs.sb == 'true'
+        if: needs.changes.outputs.db == 'true'
         run: |
           supabase db reset
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
@@ -322,7 +323,7 @@ jobs:
         if: needs.changes.outputs.tms == 'true'
         working-directory: web
         env:
-          NEEDS_LOCAL_DB: ${{ needs.changes.outputs.sb == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '') }}
+          NEEDS_LOCAL_DB: ${{ needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == '') }}
         run: |
           if [ "$NEEDS_LOCAL_DB" = "true" ]; then
             supabase status -o env > ../status.env
@@ -389,7 +390,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Log Edge Function khi lỗi
-        if: failure() && (needs.changes.outputs.tms == 'true' || needs.changes.outputs.sb == 'true')
+        if: failure() && (needs.changes.outputs.db == 'true' || (needs.changes.outputs.tms == 'true' && needs.changes.outputs.modules == ''))
         run: cat functions.log || true
       - name: Lưu báo cáo khi lỗi
         if: failure() && needs.changes.outputs.tms == 'true'

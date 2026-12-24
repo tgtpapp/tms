@@ -83,25 +83,26 @@ jobs:
         with:
           fetch-depth: 0
       - name: Xác định phần có thay đổi
-        # So với lần CI thành công gần nhất trên main (không chỉ lần đẩy trước), để thay đổi database của lần bị lỗi / bị chặn không bị bỏ sót.
         id: chg
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          base=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            base="${{ inputs.base_sha }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            base=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" -q '.workflow_runs[0].head_sha' 2>/dev/null || true)
+            base="${{ github.event.before }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            base="${{ inputs.base_sha }}"
+          else
+            base=""
           fi
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$base" HEAD)
           else
             files=ALL
           fi
-          if [ "$files" = ALL ] || echo "$files" | grep -qE '^(supabase/|\.github/)'; then sb=true; else sb=false; fi
+          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; } || echo "$files" | grep -qE '^supabase/|^\.github/scripts/.*supabase.*$'; then sb=true; else sb=false; fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          echo "So với: ${base:-không có} · có sửa supabase/: $sb"
+          echo "So với: ${base:-không có} · cần database CI: $sb"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.

@@ -5,7 +5,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 TAXONOMY = ROOT / "docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md"
-WORKER = ROOT / ".github/workflows/tms-self-heal-worker.yml"
+WORKERS = [
+    ROOT / ".github/workflows/tms-main-self-heal.yml",
+    ROOT / ".github/workflows/tms-self-heal-worker.yml",
+]
 
 
 class SelfHealTaxonomyTests(unittest.TestCase):
@@ -23,13 +26,15 @@ class SelfHealTaxonomyTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, document)
 
-    def test_branch_worker_must_read_and_apply_taxonomy(self):
-        workflow = WORKER.read_text(encoding="utf-8").lower()
-        self.assertIn("docs/engineering/self-heal-error-taxonomy-100.md", workflow)
-        self.assertIn("unclassified", workflow)
-        self.assertIn("confidence", workflow)
-        self.assertIn("p0", workflow)
-        self.assertIn("p3", workflow)
+    def test_main_and_branch_workers_must_read_and_apply_taxonomy(self):
+        for worker in WORKERS:
+            with self.subTest(worker=worker.name):
+                workflow = worker.read_text(encoding="utf-8").lower()
+                self.assertIn("docs/engineering/self-heal-error-taxonomy-100.md", workflow)
+                self.assertIn("unclassified", workflow)
+                self.assertIn("confidence", workflow)
+                self.assertIn("p0", workflow)
+                self.assertIn("p3", workflow)
 
 
 if __name__ == "__main__":

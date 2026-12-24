@@ -29,6 +29,7 @@ Deno.test("file selection is deterministic, bounded, and excludes M07", () => {
   assertEquals(result.files.map(file => file.path), ["web/src/screens/GoldMinerWorkforce.tsx"]);
   assertEquals(result.totalEligible, 2);
   assertEquals(result.unownedSourceFiles, 0);
+  assertEquals(result.oversizedSourceFiles, 1);
   assertEquals(result.truncated, true);
 });
 

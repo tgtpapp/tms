@@ -5,7 +5,7 @@ test('Super Admin entrypoint renders its own login screen independently', async 
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/');
   await expect(page).toHaveTitle('TMS AI – Trung tâm quản trị nền tảng');
-  await expect(page.locator('input[type="email"]')).toBeVisible();
+  await expect(page.locator('input[autocomplete="email"]')).toBeVisible();
   await expect(page.locator('input[type="password"]')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
@@ -24,10 +24,6 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
     'preview-signature',
   ].join('.');
 
-  await page.route('**/functions/v1/platform-auth', (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({ session: { access_token: token, refresh_token: 'preview-refresh-token' } }),
-  }));
   await page.route('**/auth/v1/user', (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({
@@ -37,19 +33,27 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       created_at: new Date().toISOString(),
     }),
   }));
-  await page.route('**/rest/v1/rpc/my_account_context', (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({
-      user_id: userId, tenant_id: null, tenant_code: null, tenant_name: null,
-      full_name: 'Preview Admin', can_manage_users: true, is_platform_admin: true,
-    }),
-  }));
   await page.route('**/rest/v1/**', async (route) => {
-    if (route.request().url().includes('/rpc/my_account_context')) return route.fallback();
+    const url = route.request().url();
+    if (url.includes('/rpc/my_account_context')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: userId, tenant_id: null, tenant_code: null, tenant_name: null,
+          full_name: 'Preview Admin', can_manage_users: true, is_platform_admin: true,
+        }),
+      });
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
   await page.route('**/functions/v1/**', async (route) => {
-    if (route.request().url().includes('/platform-auth')) return route.fallback();
+    const url = route.request().url();
+    if (url.includes('/platform-auth')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ session: { access_token: token, refresh_token: 'preview-refresh-token' } }),
+      });
+    }
     await route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({ backend: 'ok', database: 'ok', storage: 'ok' }),

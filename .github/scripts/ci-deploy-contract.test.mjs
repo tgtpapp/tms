@@ -83,6 +83,16 @@ test("stale self-heal runs stop before OIDC, log collection, or OpenCode", () =>
   }
 });
 
+test("auto-repair checks out the immutable failed SHA rather than a moving branch", () => {
+  const marker = "- name: Checkout exact failed PR head";
+  const at = autoRepair.indexOf(marker);
+  assert.notEqual(at, -1, "missing exact failed-head checkout step");
+  const next = autoRepair.indexOf("\\n      - name:", at + marker.length);
+  const step = autoRepair.slice(at, next === -1 ? autoRepair.length : next);
+  assert.match(step, /ref: \\$\\{\\{ github\\.event\\.workflow_run\\.head_sha \\$\\}\\}/);
+  assert.doesNotMatch(step, /ref: \\$\\{\\{ github\\.event\\.workflow_run\\.head_branch \\$\\}\\}/);
+});
+
 test("auto-repair skips OIDC exchange and provider setup when retry budget disables repair", () => {
   for (const name of [
     "Exchange GitHub OIDC token with OpenCode",

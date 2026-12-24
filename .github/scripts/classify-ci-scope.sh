@@ -121,7 +121,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     supabase/tests/unit/*)
       sb=true; matched=false
       ;;
-    .github/*|scripts/*|web/scripts/*)
+    .github/*|scripts/*|web/scripts/*|web/tests/unit/edgeFunctionDeploy.test.ts)
       infra=true
       ;;
     web/src/screens/*|web/e2e/*)

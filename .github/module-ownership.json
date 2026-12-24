@@ -675,7 +675,6 @@
         ".github/workflows/**",
         ".github/scripts/**",
         ".github/tests/**",
-        "web/playwright.config.ts",
         ".github/module-ownership.json",
         "web/tests/unit/edgeFunctionDeploy.test.ts"
       ],
@@ -699,6 +698,13 @@
       "paths": [
         "web/admin.html",
         "web/src/admin.tsx"
+      ]
+    },
+    {
+      "scope": "shared-e2e",
+      "app": "shared-e2e",
+      "paths": [
+        "web/playwright.config.ts"
       ]
     }
   ]

@@ -106,7 +106,7 @@ assert.equal(unknown.run_e2e, true);
 assert.equal(unknown.safe_to_skip_unmatched, false);
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-const ownedRoots = /^(web\\/src\\/|web\\/public\\/|web\\/index\\.html$|web\\/admin\\.html$|web\\/tests\\/|web\\/e2e\\/|supabase\\/functions\\/|extension\\/vexere-tab-reader\\/)/;
+const ownedRoots = /^(web\/src\/|web\/public\/|web\/index\.html$|web\/admin\.html$|web\/tests\/|web\/e2e\/|supabase\/functions\/|extension\/vexere-tab-reader\/)/;
 const unowned = tracked.filter((file) => ownedRoots.test(file) && file !== 'supabase/functions/.gitkeep'
   && !manifest.rules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
 exact(unowned, [], 'all tracked app/module/test/edge/extension files must have explicit ownership');

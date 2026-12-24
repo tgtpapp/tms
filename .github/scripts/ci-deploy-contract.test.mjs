@@ -204,8 +204,10 @@ test("branch self-heal worker denies every current M07 path and rejects M07 patc
   const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
   assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
   for (const path of blocked) {
-    assert.ok(worker.includes(`"action": "read", "resource": "${path}", "effect": "deny"`), `worker missing M07 read deny: ${path}`);
-    assert.ok(worker.includes(`"action": "edit", "resource": "${path}", "effect": "deny"`), `worker missing M07 edit deny: ${path}`);
+    const escapedPath = path.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\    assert.ok(worker.includes(`"action": "read", "resource": "${path}", "effect": "deny"`), `worker missing M07 read deny: ${path}`);
+    assert.ok(worker.includes(`"action": "edit", "resource": "${path}", "effect": "deny"`), `worker missing M07 edit deny: ${path}`);");
+    assert.match(worker, new RegExp(`"action":\\\\s*"read",\\\\s*"resource":\\\\s*"${escapedPath}",\\\\s*"effect":\\\\s*"deny"`), `worker missing M07 read deny: ${path}`);
+    assert.match(worker, new RegExp(`"action":\\\\s*"edit",\\\\s*"resource":\\\\s*"${escapedPath}",\\\\s*"effect":\\\\s*"deny"`), `worker missing M07 edit deny: ${path}`);
   }
   assert.match(worker, /classify-module-scope\.mjs/);
   assert.match(worker, /index\("M07"\)/);

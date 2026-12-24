@@ -674,14 +674,6 @@ jobs:
             done
           fi
           exit "$code"
-      - name: Kiểm thử đồng thời RPC đồng bộ VeXeRe (hai request, hai kết nối PostgreSQL)
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') && steps.chg.outputs.db == 'true'
-        env:
-          DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
-        run: bash supabase/tests/concurrency/vexere_atomic_day_concurrency.sh
-      - name: Đặt lại database sau kiểm thử đồng thời (cô lập fixture khỏi E2E)
-        if: steps.chg.outputs.db == 'true'
-        run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |

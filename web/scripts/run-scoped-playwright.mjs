@@ -10,21 +10,21 @@ if (rawTargets.length === 0) {
   process.exit(2);
 }
 
-const targets = [...new Set(rawTargets.map((value) => value.replaceAll('\\\\', '/')))];
+const targets = [...new Set(rawTargets.map((value) => value.replaceAll('\\', '/')))];
 for (const target of targets) {
-  const normalized = target.replace(/^\\.\\//, '');
+  const normalized = target.replace(/^\.\//, '');
   const absolute = resolve(process.cwd(), normalized);
   const e2eRoot = resolve(process.cwd(), 'e2e') + sep;
   if (!normalized.startsWith('e2e/') || !normalized.endsWith('.spec.ts') ||
       !absolute.startsWith(e2eRoot) || !existsSync(absolute)) {
-    console.error(`File test không hợp lệ hoặc không tồn tại: ${target}`);
+    console.error(\`File test không hợp lệ hoặc không tồn tại: \${target}\`);
     console.error('Chỉ chấp nhận file .spec.ts cụ thể nằm trong web/e2e/.');
     process.exit(2);
   }
 }
 
-console.log(`Phạm vi E2E được chọn (${targets.length} file):`);
-for (const target of targets) console.log(`  - ${target}`);
+console.log(\`Phạm vi E2E được chọn (\${targets.length} file):\`);
+for (const target of targets) console.log(\`  - \${target}\`);
 console.log('Playwright chạy --no-deps: không tự chạy test của project/module phụ thuộc.');
 
 const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
@@ -39,7 +39,7 @@ child.on('error', (error) => {
 });
 child.on('exit', (code, signal) => {
   if (signal) {
-    console.error(`Playwright bị dừng bởi tín hiệu ${signal}`);
+    console.error(\`Playwright bị dừng bởi tín hiệu \${signal}\`);
     process.exitCode = 1;
   } else {
     process.exitCode = code ?? 1;

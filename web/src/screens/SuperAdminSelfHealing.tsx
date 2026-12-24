@@ -9,7 +9,7 @@ type Settings = {
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 type BridgeDevice = { id:string; label:string; token_prefix:string; created_at:string; last_seen_at:string|null; revoked_at:string|null };
-type BridgeJob = { id:string; status:string; created_at:string; claimed_at:string|null; finished_at:string|null; result_summary:string|null; error_code:string|null };
+type BridgeJob = { id:string; status:string; created_at:string; claimed_at:string|null; finished_at:string|null; attempt_count:number; max_attempts:number; result_summary:string|null; error_code:string|null };
 type BridgeStatus = { settings:{enabled:boolean;stop_requested:boolean;updated_at:string}|null; devices:BridgeDevice[]; jobs:BridgeJob[] };
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
@@ -209,7 +209,7 @@ export function SuperAdminSelfHealing() {
           <b>Hàng đợi gần đây</b>
           {bridgeStatus.jobs.length===0?<p className="small muted">Chưa có công việc.</p>:<div style={{display:'grid',gap:8,marginTop:8}}>{bridgeStatus.jobs.map(j=><div key={j.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
             <b>{j.status==='queued'?'Đang chờ':j.status==='claimed'?'Đã nhận':j.status==='running'?'Đang chạy':j.status==='success'?'Hoàn tất':j.status==='failure'?'Thất bại':'Đã hủy'}</b>
-            <div className="small muted">{new Date(j.created_at).toLocaleString('vi-VN')} · {j.id}</div>
+            <div className="small muted">{new Date(j.created_at).toLocaleString('vi-VN')} · {j.id} · Lần thử {j.attempt_count}/{j.max_attempts}</div>
             {j.result_summary?<pre className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:180,overflow:'auto'}}>{j.result_summary}</pre>:null}
           </div>)}</div>}
         </div>

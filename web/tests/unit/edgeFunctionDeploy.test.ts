@@ -44,6 +44,28 @@ test('Shared DB/Edge route to shared regression; app-only PR builds remain isola
     'cả hai app phải được chọn khi thay đổi Shared Database/Integration');
 });
 
+test('Shared DB/Edge route to shared regression; app-only PR builds remain isolated', () => {
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+    'tenant-build riêng chỉ chạy cho PR tenant độc lập; Shared Core/Database/Integration/CI dùng regression chung');
+  assert.ok(ci.includes("if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'"),
+    'admin-build riêng chỉ chạy cho PR Super Admin độc lập');
+  assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
+    'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
+  assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'"),
+    'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
+  assert.ok(ci.includes("'shared-database|shared-integration'"),
+    'cả hai app phải được chọn khi thay đổi Shared Database/Integration');
+});
+
+test('Shared gate aggregate references each independent gate without self-reference', () => {
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ci.includes("SHARED_CI_RESULT: ${{ needs.shared-ci-gate.result }}"),
+    'Shared gates aggregate must read the independent Shared CI gate result');
+  assert.ok(!ci.includes("SHARED_CI_RESULT: ${{ needs.shared-gates-gate.result }}"),
+    'Shared gates aggregate must not reference itself');
+});
+
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   assert.ok(ci.includes("if [ \"$files\" = ALL ] || [ \"${{ github.event_name }}\" = \"push\" ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),

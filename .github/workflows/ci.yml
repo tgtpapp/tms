@@ -40,6 +40,7 @@ jobs:
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
       backend: ${{ steps.chg.outputs.backend }}
+      unknown: ${{ steps.chg.outputs.unknown }}
       admin: ${{ steps.chg.outputs.admin }}
       tenant: ${{ steps.chg.outputs.tenant }}
       modules: ${{ steps.chg.outputs.modules }}
@@ -70,13 +71,14 @@ jobs:
           classification="$(node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt)"
           printf '%s\n' "$classification" > /tmp/module-scope.json
           unknown="$(jq -r '.unknown' /tmp/module-scope.json)"
+          echo "unknown=$unknown" >> "$GITHUB_OUTPUT"
           apps="$(jq -r '.apps[]' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           if [ "$unknown" != "true" ] && grep -qE '^supabase/(migrations/|functions/|config\.toml$|seed\.sql$)' /tmp/changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" = "true" ] || grep -q '^supabase/' /tmp/changed-files.txt; then backend=true; else backend=false; fi
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then admin=true; else admin=false; fi
-          if [ "$unknown" != "true" ] && { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then tenant=true; else tenant=false; fi
+          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then admin=true; else admin=false; fi
+          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
@@ -99,7 +101,7 @@ jobs:
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
-    if: needs.changes.outputs.modules != '[]'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true' && needs.changes.outputs.backend != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -538,7 +540,7 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:
@@ -781,7 +783,7 @@ jobs:
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-admin
     env:
@@ -900,7 +902,7 @@ jobs:
     # Khi có thay đổi backend, chỉ đưa giao diện lên sau khi test và deploy Supabase thành công.
     name: Đưa giao diện lên Cloudflare Pages (sau database)
     needs: [test, deploy, changes, ci-gate]
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.ci-gate.result == 'success' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success' && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:
@@ -984,7 +986,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

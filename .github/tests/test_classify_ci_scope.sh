@@ -70,3 +70,11 @@ printf 'PASS unknown screen fails closed\n'
 unknown_test="$(printf '%s\n' 'web/e2e/new-flow.spec.ts' | bash "$script")"
 grep -qx 'unmapped=true' <<<"$unknown_test"
 printf 'PASS unowned E2E fails closed\n'
+
+unknown_db="$(printf '%s\n' 'supabase/tests/database/999_new_unowned.test.sql' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_db"
+printf 'PASS unowned pgTAP test fails closed\n'
+
+unknown_unit="$(printf '%s\n' 'supabase/tests/unit/new_unowned.test.ts' | bash "$script")"
+grep -qx 'unmapped=true' <<<"$unknown_unit"
+printf 'PASS unowned Supabase unit test fails closed\n'

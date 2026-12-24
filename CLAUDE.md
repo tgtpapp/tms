@@ -484,3 +484,18 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
+## 19. SỬA GỌN THEO ĐÚNG MODULE – KHÔNG CHẠY LAN (ƯU TIÊN KHI SỬA LỖI NHỎ)
+
+**Mục tiêu:** sửa một lỗi trong module nào thì chỉ tác động và kiểm tra module đó; không biến lỗi nhỏ thành đợt kiểm thử toàn hệ thống. Quy tắc này cụ thể hóa và ưu tiên khi có vẻ mâu thuẫn với các hướng dẫn kiểm tra tổng quát ở mục 7, 12, 14, 15 và 18. Không làm yếu required checks hoặc kiểm thử bảo mật bắt buộc.
+
+1. **Khóa phạm vi ngay từ đầu:** xác định module được giao theo `docs/MODULE-REGISTRY.md`. Chỉ đọc/sửa file, component, hàm, API/RPC và dependency trực tiếp cần thiết để xử lý lỗi. Không rà soát hoặc sửa module khác theo thói quen. Không tự mở rộng sang Shared Core, CI, workflow, migration hay hạ tầng.
+2. **Sửa tối thiểu nhưng triệt để:** tái hiện lỗi bằng bằng chứng sẵn có, tìm root cause, lần theo caller/callee trực tiếp và sửa tại nguồn. Có thể sửa nhiều file nếu chúng cùng tạo thành một luồng của đúng module; không giới hạn máy móc một file. Không refactor, dọn dẹp hoặc thêm tính năng ngoài yêu cầu.
+3. **Kiểm tra nhỏ nhất đủ chứng minh:** ưu tiên test mục tiêu của hàm/luồng vừa sửa. Chỉ chạy typecheck hoặc build khi thay đổi có thể ảnh hưởng kiểu dữ liệu, import, biên dịch hoặc bundle liên quan. Chỉ chạy kiểm tra shared/dependency khi có bằng chứng file dùng chung đó thực sự bị thay đổi hoặc bị ảnh hưởng. Không chạy Full Test, test module khác, build ứng dụng khác hoặc toàn bộ CI bằng tay cho một lỗi cục bộ.
+4. **Không tạo quy trình phụ:** không thêm workflow, job, manifest, test harness, branch, PR, agent hoặc tài liệu mới chỉ để xử lý một lỗi nhỏ, trừ khi chính các thành phần đó là nguyên nhân gốc hoặc chủ đầu tư yêu cầu. Không biến việc bổ sung test thành lý do kéo test suite không liên quan vào lượt chạy.
+5. **Giữ nguyên kết quả PASS:** dùng lại kết quả PASS còn hợp lệ trên cùng commit/đầu vào. Khi một bước FAIL, chỉ sửa nguyên nhân tại bước đó và chạy lại bước lỗi cùng kiểm tra trực tiếp phụ thuộc; không khởi chạy lại từ đầu. Không chạy lại PASS nếu code, cấu hình, dữ liệu, dependency và môi trường của bước đó không đổi.
+6. **Tôn trọng cổng bắt buộc:** không tắt/bypass branch protection, required checks, ci-gate hoặc kiểm tra bảo mật. Nếu GitHub Actions tự kích hoạt required workflow, để workflow thực thi theo cấu hình ownership hiện có; không chủ động gọi thêm job/module không liên quan. Nếu required gate hiện tại buộc chạy ngoài phạm vi, báo rõ gate bắt buộc đó; không tự sửa workflow/branch protection để né gate.
+7. **Ngoại lệ có điều kiện:** chỉ mở rộng phạm vi khi chứng minh được dependency kỹ thuật trực tiếp, hoặc lỗi thuộc DB/schema, Auth/RBAC/RLS, tenant isolation, tiền/vé, secrets hay an toàn dữ liệu cần kiểm tra chuyên biệt. Trước khi mở rộng, nêu ngắn gọn nguyên nhân, file/dependency bị ảnh hưởng và kiểm tra bắt buộc. Không lấy lý do “phòng ngừa” hoặc “cho chắc” để chạy toàn hệ thống.
+8. **Báo cáo ngắn, đúng thực tế:** chỉ nêu lỗi gốc, file/phạm vi đã sửa, kiểm tra đúng module đã chạy và kết quả. Ghi rõ bước nào không chạy và lý do nếu cần. Phân biệt đã sửa, đã commit/push, đã deploy và đã xác minh thực tế; không tuyên bố PASS khi chưa có bằng chứng.
+
+**Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
+

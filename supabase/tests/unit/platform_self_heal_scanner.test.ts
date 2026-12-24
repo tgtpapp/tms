@@ -28,7 +28,19 @@ Deno.test("file selection is deterministic, bounded, and excludes M07", () => {
   ], ownership, 1);
   assertEquals(result.files.map(file => file.path), ["web/src/a.ts"]);
   assertEquals(result.totalEligible, 2);
+  assertEquals(result.unownedSourceFiles, 0);
   assertEquals(result.truncated, true);
+});
+
+
+Deno.test("scanner fails closed and reports source files without ownership", () => {
+  const result = selectScanFiles([
+    { path: "web/src/unregistered.ts", sha: "unknown", size: 10 },
+    { path: "web/src/screens/AdminUsers.tsx", sha: "m07", size: 10 },
+    { path: "web/src/screens/SuperAdminSelfHealing.tsx", sha: "sa05", size: 10 },
+  ], ownership, 10);
+  assertEquals(result.files.map(file => file.path), ["web/src/screens/SuperAdminSelfHealing.tsx"]);
+  assertEquals(result.unownedSourceFiles, 1);
 });
 
 Deno.test("quick scan detects and redacts high-confidence credential material", () => {

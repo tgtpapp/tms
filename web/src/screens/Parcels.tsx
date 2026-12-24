@@ -43,6 +43,8 @@ interface RouteStop { route_id: string; seq: number; stop_id: string }
 type Co = SlipData['company'];
 const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: '', receiver_name: '', receiver_phone: '', description: '',
   packages: '1', unit: '', weight: '', value: '', fee: '', payer: '' as '' | 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
+/** Form phiếu trắng cho đúng một chuyến: đổi chuyến hoặc lưu xong đều quay về form này — giữ chuyến, xóa mọi dữ liệu phiếu (kể cả điểm gửi/nhận). */
+export const emptyParcelForm = (tripId = '') => ({ ...EMPTY, trip_id: tripId });
 const ROUTE_KEY = 'gui_hang.tuyen';
 
 type ParcelCustomer = { phone: string; name: string | null };
@@ -63,6 +65,7 @@ function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNam
 
   useEffect(() => {
     const request = ++seq.current;
+    setMatches([]);   // xóa gợi ý của SĐT trước để không bấm nhầm hồ sơ cũ trong lúc tra cứu SĐT mới
     const normalized = phone.replace(/\D/g, '').replace(/^84/, '0');
     if (!tenantId || !/^0\d{9}$/.test(normalized)) {
       setMatches([]);
@@ -185,6 +188,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   useEffect(() => { if (shared?.focusId) setFocus(shared.focusId); }, [shared?.focusId]);
   const [busy, setBusy] = useState(false);
   const creatingRef = useRef(false);
+  const loadSeq = useRef(0);
   const [rfL, setRfL] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
   const rf = shared ? shared.rf : rfL;
   const setRf = shared ? shared.setRf : setRfL;
@@ -203,6 +207,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   const [xeCuaPhieu, setXeCuaPhieu] = useState<Record<string, TripInfo>>({});
 
   const load = useCallback(async () => {
+    const request = ++loadSeq.current;
     const [s, t, st, r, rs, v] = await Promise.all([
       supabase.from('shipments').select(SHIP_COLS).eq('service_date', day).order('created_at', { ascending: false }),
       supabase.from('trips').select('id, depart_at, route_id, direction, vehicle_id').eq('service_date', day).eq('status', 'mo').order('depart_at'),
@@ -211,6 +216,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       supabase.from('route_stops').select('route_id, seq, stop_id').order('seq'),
       supabase.from('vehicles').select('id, plate'),
     ]);
+    if (request !== loadSeq.current) return;   // lượt tải mới hơn (VD đổi ngày) đã thế chỗ — không ghi đè bằng dữ liệu cũ về muộn
     const err = s.error ?? t.error ?? st.error ?? r.error ?? rs.error ?? v.error;
     if (err) return toast('error', err.message);
     setList((s.data ?? []) as Shipment[]);
@@ -279,25 +285,16 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     const ids = ordered(rk, rd);
     return ids.length ? ids.map((id) => stops.find((s) => s.id === id)).filter((x): x is Stop => !!x) : stops;
   }, [rk, rd, ordered, stops]);
-  /** Chọn chuyến: điểm gửi / nhận mặc định đầu, cuối tuyến (giữ nếu đã chọn đúng tuyến) */
+  /** Chọn chuyến: giữ chuyến được chọn nhưng reset toàn bộ form phiếu (kể cả điểm gửi/nhận) về mặc định — tuyệt đối không mang dữ liệu của phiếu/chuyến trước sang */
   const pickTrip = (t: Trip | null) => {
     shared?.setTripId(t ? t.id : null);
-    if (!t) return setF((x) => ({ ...x, trip_id: '' }));
-    const ids = ordered(t.route_id, t.direction);
-    const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
-    const names = ids.map((id) => norm(stopName(id)));
-    setF((x) => {
-      const fi = names.indexOf(norm(x.from)), ti = names.indexOf(norm(x.to));
-      // Nơi gửi / nhận đang chọn ngược chiều chuyến mới → đặt lại theo đầu, cuối tuyến của chuyến
-      if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
-      return { ...x, trip_id: t.id, from: fi >= 0 ? x.from : nm(ids[0]) || x.from, to: ti >= 0 ? x.to : nm(ids[ids.length - 1]) || x.to };
-    });
-    if (!shared) setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    setF(emptyParcelForm(t ? t.id : ''));
+    if (t && !shared) setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Chuyến đang chọn bên Bán vé → điền vào form Gửi hàng (chỉ khi chuyến đã có trong danh sách của ngày)
   useEffect(() => {
     if (!shared) return;
-    if (!shared.tripId) { if (f.trip_id) setF((x) => ({ ...x, trip_id: '' })); return; }
+    if (!shared.tripId) { if (f.trip_id) setF(emptyParcelForm()); return; }
     if (f.trip_id === shared.tripId) return;
     const t = trips.find((x) => x.id === shared.tripId);
     if (t) pickTrip(t);
@@ -307,7 +304,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     setRf(key);
     const l = trips.filter((t) => !key || `${t.route_id}|${t.direction}` === key);
     const next = l.find((t) => new Date(t.depart_at).getTime() >= Date.now()) ?? l[l.length - 1];
-    if (key && next) pickTrip(next); else setF((x) => ({ ...x, trip_id: '' }));
+    if (key && next) pickTrip(next); else setF(emptyParcelForm());
   };
   // Phiếu theo tuyến đang chọn: phiếu đã gắn chuyến → theo chiều của chuyến; chưa gắn chuyến → theo thứ tự nơi gửi, nơi nhận trên tuyến
   const routeList = useMemo(() => {
@@ -409,7 +406,8 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       });
       toast('ok', `Đã nhận hàng, phiếu ${r.code}${selectedTripId ? ` · đã xếp chuyến ${tripName(selectedTripId)}` : ' · chờ xếp chuyến'}${f.payer === 'nguoi_gui' && parseVnd(f.fee) ? ` · thu cước ${money(parseVnd(f.fee))}` : ''}`);
       if (print) setPrinting([{ ...printDraft, code: r.code }]);
-      setF({ ...EMPTY, trip_id: selectedTripId || '', from: f.from, to: f.to });
+      // Lưu xong: reset toàn bộ phiếu về mặc định nhưng giữ chuyến. Nếu người dùng đã đổi chuyến trong lúc lưu, pickTrip đã reset form cho chuyến mới — không hoàn nguyên chuyến cũ
+      setF((x) => (x.trip_id === (selectedTripId || '') ? emptyParcelForm(selectedTripId || '') : x));
       setReq(crypto.randomUUID());
       await load();
     } catch (err) {
@@ -536,7 +534,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
               {routeOpts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>}
           <div className="vx-cal">
-            {calOpen ? <MiniCal day={day} onPick={(d) => { setDay(d); setF((x) => ({ ...x, trip_id: '' })); }} /> : <p className="vx-calday">{fmtDate(day)}</p>}
+            {calOpen ? <MiniCal day={day} onPick={(d) => { setDay(d); setF(emptyParcelForm()); }} /> : <p className="vx-calday">{fmtDate(day)}</p>}
             <button type="button" className="vx-fold" aria-label={calOpen ? 'Thu gọn lịch' : 'Mở lịch'} onClick={() => setCalOpen(!calOpen)}>{calOpen ? '︿' : '﹀'}</button>
           </div>
           {shown.length === 0 && <p className="muted small">{rfOk ? 'Tuyến này chưa có chuyến trong ngày.' : 'Không có chuyến đang mở trong ngày.'}</p>}

@@ -1447,16 +1447,26 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thẻ tuyến' }).click();
   await expect(page.getByRole('button', { name: /^HỐ NAI – VŨNG TÀU\s*\d+ chuyến/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Ô chọn' }).click();
-  expect(await page.getByLabel('Gửi tại').inputValue()).not.toBe('');
-  expect(await page.getByLabel('Nhận tại').inputValue()).not.toBe('');
+  // Đổi tuyến/chuyến: điểm gửi – nhận về mặc định rỗng, không tự điền đầu tuyến (BX HỐ NAI)
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await page.getByLabel('Gửi tại').fill('BX Hố Nai');
+  await page.getByLabel('Nhận tại').fill('BX Vũng Tàu');
   await page.getByLabel('SĐT người gửi', { exact: true }).fill('0911111111');
+  await page.getByLabel('Tên người gửi', { exact: true }).fill('Người Gửi Một');
   await page.getByLabel('SĐT người nhận', { exact: true }).fill('0922222222');
+  await page.getByLabel('Tên người nhận', { exact: true }).fill('Người Nhận Một');
   await page.getByLabel('Hàng gì').fill('1 thùng trái cây');
+  await page.getByLabel('Cân nặng (kg)').fill('2.5');
+  await page.getByLabel('Giá trị khai báo (đồng)').fill('500000');
+  await page.getByLabel('Thu hộ (COD, đồng)').fill('70000');
+  await page.getByLabel('Ghi chú', { exact: true }).fill('ghi chú phiếu một');
   await page.getByLabel('Đơn giá / kiện (đồng)').fill('30000');
   // Người trả cước không còn mặc định: cả hai thao tác phải bị chặn trước khi chọn.
   await expect(page.getByRole('button', { name: 'Nhận hàng', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Nhận hàng + In K80', exact: true })).toBeDisabled();
   await page.getByLabel('Người trả cước').selectOption('nguoi_gui');
+  await page.getByLabel('Thu cước bằng').selectOption('chuyen_khoan');
   await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('30.000');
   const pv = page.getByRole('complementary', { name: 'Xem trước phiếu K80' });
   await expect(pv).toContainText('PHIẾU GỬI HÀNG');
@@ -1512,6 +1522,58 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(Math.abs(boxes[0]![1] - (len * 72) / 25.4), `PDF cao ${boxes[0]![1]}pt, len ${len}mm = ${((len * 72) / 25.4).toFixed(1)}pt, boxes ${JSON.stringify(boxes)}`).toBeLessThan(2);
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(page.getByRole('button', { name: /^In phiếu / })).toHaveCount(1);
+  // Sau khi lưu phiếu 1: form sạch toàn bộ (điểm gửi/nhận, khách, hàng, tiền, người trả cước, COD, ghi chú) nhưng chuyến 23:55 còn nguyên
+  await expect(page.locator('.gh-cur')).toContainText('23:55');
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await expect(page.getByLabel('SĐT người gửi', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Tên người gửi', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('SĐT người nhận', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Tên người nhận', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Hàng gì')).toHaveValue('');
+  await expect(page.getByLabel('Số kiện')).toHaveValue('1');
+  await expect(page.getByLabel('Đơn giá / kiện (đồng)')).toHaveValue('');
+  await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('');
+  await expect(page.getByLabel('Cân nặng (kg)')).toHaveValue('');
+  await expect(page.getByLabel('Giá trị khai báo (đồng)')).toHaveValue('');
+  await expect(page.getByLabel('Người trả cước')).toHaveValue('');
+  await expect(page.getByLabel('Thu hộ (COD, đồng)')).toHaveValue('');
+  await expect(page.getByLabel('Ghi chú', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Nhận hàng', exact: true })).toBeDisabled();
+  // Lập phiếu thứ hai cùng chuyến trên khung tablet: phương thức thu về mặc định tiền mặt (phiếu 1 đã chọn chuyển khoản)
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.getByLabel('Gửi tại').fill('BX Hố Nai');
+  await page.getByLabel('Nhận tại').fill('Bà Rịa');
+  await page.getByLabel('SĐT người gửi', { exact: true }).fill('0933333333');
+  await page.getByLabel('SĐT người nhận', { exact: true }).fill('0944444444');
+  await page.getByLabel('Hàng gì').fill('hàng phiếu hai');
+  await page.getByLabel('Số kiện').fill('2');
+  await page.getByLabel('Đơn giá / kiện (đồng)').fill('10000');
+  await page.getByLabel('Người trả cước').selectOption('nguoi_gui');
+  await expect(page.getByLabel('Thu cước bằng')).toHaveValue('tien_mat');
+  await expect(page.getByLabel('Thành tiền (đồng)')).toHaveValue('20.000');
+  await page.getByRole('button', { name: 'Nhận hàng', exact: true }).click();
+  await expect(page.getByText(/^Đã nhận hàng, phiếu /)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^In phiếu / })).toHaveCount(2);
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Hàng gì')).toHaveValue('');
+  await expect(page.getByLabel('Số kiện')).toHaveValue('1');
+  await expect(page.locator('.gh-cur')).toContainText('23:55');
+  await page.setViewportSize(vp);
+  // Đổi tuyến: dữ liệu chưa lưu không mang sang; quay lại tuyến cũ thì chuyến 23:55 được chọn lại và form vẫn sạch
+  await page.getByLabel('SĐT người gửi', { exact: true }).fill('0955555555');
+  await page.getByLabel('Hàng gì').fill('hàng chưa lưu');
+  await page.getByLabel('Ghi chú', { exact: true }).fill('không mang sang tuyến khác');
+  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Vũng Tàu – Hố Nai' });
+  await expect(page.locator('.gh-cur')).toContainText('Chưa chọn chuyến');
+  await expect(page.getByLabel('SĐT người gửi', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Hàng gì')).toHaveValue('');
+  await expect(page.getByLabel('Ghi chú', { exact: true })).toHaveValue('');
+  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
+  await expect(page.locator('.gh-cur')).toContainText('23:55');
+  await expect(page.getByLabel('Gửi tại')).toHaveValue('');
+  await expect(page.getByLabel('Nhận tại')).toHaveValue('');
+  await expect(page.getByLabel('Hàng gì')).toHaveValue('');
 
   // 5n. Chuyển khoản QR, nhân viên xác nhận thủ công
   await mo(page, 'Cấu hình');

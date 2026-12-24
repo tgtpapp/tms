@@ -1456,6 +1456,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Thẻ tuyến' }).click();
   await expect(page.getByRole('button', { name: /^HỐ NAI – VŨNG TÀU\s*\d+ chuyến/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Ô chọn' }).click();
+  const selectedTripCard = page.locator('.vx-trip.tc.on');
+  await expect(selectedTripCard).toHaveCount(1);
+  await expect.poll(() => selectedTripCard.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe('rgb(191, 219, 254)');
   await expect(page.getByLabel('Gửi tại')).toHaveValue('');
   await expect(page.getByLabel('Nhận tại')).toHaveValue('');
   await page.getByLabel('Gửi tại').fill('HỐ NAI');

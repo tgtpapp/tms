@@ -81,6 +81,7 @@ jobs:
           persist-credentials: false
 
       - name: Exchange GitHub OIDC token with OpenCode
+        if: steps.target.outputs.repair == 'true'
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -133,6 +134,7 @@ jobs:
           echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
 
       - name: Configure OpenCode OIDC provider credential
+        if: steps.target.outputs.repair == 'true'
         shell: bash
         run: |
           set -euo pipefail

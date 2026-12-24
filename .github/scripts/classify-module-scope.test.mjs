@@ -109,23 +109,23 @@ assert.equal(playwrightConfig.run_shared_ci, false);
 exact(playwrightConfig.apps, [], 'Playwright config alone must not trigger app matrix builds');
 
 const supabaseDbTest = get(['supabase/tests/database/13_doi_huy_hoan.test.sql']);
-has(supabaseDbTest, 'M04');
-has(supabaseDbTest, 'shared-database');
+assert.ok(supabaseDbTest.modules.includes('M04'));
+assert.ok(supabaseDbTest.scopes.includes('shared-database'));
 exact(supabaseDbTest.db_tests, ['supabase/tests/database/13_doi_huy_hoan.test.sql'], 'only changed pgTAP test is selected');
 exact(supabaseDbTest.apps, [], 'database test must not build an app');
 exact(supabaseDbTest.module_matrix.include, [], 'database test must not run frontend unit tests');
 
 const supabaseUnitTest = get(['supabase/tests/unit/doc_reader.test.ts']);
-has(supabaseUnitTest, 'M06');
-has(supabaseUnitTest, 'M09');
-has(supabaseUnitTest, 'shared-edge');
+assert.ok(supabaseUnitTest.modules.includes('M06'));
+assert.ok(supabaseUnitTest.modules.includes('M09'));
+assert.ok(supabaseUnitTest.scopes.includes('shared-edge'));
 exact(supabaseUnitTest.deno_tests, ['supabase/tests/unit/doc_reader.test.ts'], 'only changed Deno unit test is selected');
 assert.equal(supabaseUnitTest.run_shared_database, false);
 
 const supabaseE2E = get(['supabase/tests/e2e/admin_users.e2e.ts']);
-has(supabaseE2E, 'shared-e2e');
-has(supabaseE2E, 'SA03');
-has(supabaseE2E, 'SA08');
+assert.ok(supabaseE2E.scopes.includes('shared-e2e'));
+assert.ok(supabaseE2E.modules.includes('SA03'));
+assert.ok(supabaseE2E.modules.includes('SA08'));
 assert.equal(supabaseE2E.run_e2e, true);
 assert.equal(supabaseE2E.run_playwright_e2e, false);
 exact(supabaseE2E.e2e_specs, [], 'Supabase E2E-only change must not run Playwright');

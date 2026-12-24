@@ -31,13 +31,13 @@ if [[ "$has_web" == true ]]; then
   fingerprint="$(sha256sum web/package.json web/package-lock.json | sha256sum | awk '{print $1}')"
   installed=""
   [[ -f "$stamp" ]] && installed="$(cat "$stamp")"
-  if [[ ! -d web/node_modules || "$installed" != "$fingerprint" ]]; then
-    echo "Cài dependencies vì node_modules chưa có hoặc manifest/lockfile đã đổi."
+  if [[ ! -d web/node_modules || ( -f "$stamp" && "$installed" != "$fingerprint" ) ]]; then
+    echo "Cài dependencies vì node_modules chưa có hoặc manifest/lockfile đổi sau lần cài trước."
     (cd web && npm ci --no-audit --no-fund)
-    printf '%s' "$fingerprint" > "$stamp"
   else
-    echo "Tái sử dụng node_modules; manifest/lockfile không đổi."
+    echo "Tái sử dụng node_modules đã được cài trong job này."
   fi
+  printf '%s' "$fingerprint" > "$stamp"
 
   if [[ "$force_full" == "true" ]]; then
     echo "Main/release gate: chạy full web check."

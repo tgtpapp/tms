@@ -76,11 +76,7 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     .github/*|scripts/*|web/scripts/*)
       infra=true
       ;;
-    web/e2e/*)
-      tms=true
-      ;;
-    web/src/screens/*)
-      # A new screen must be assigned explicitly before CI may accept it.
+    web/src/screens/*|web/e2e/*)
       matched=false
       ;;
     web/src/*)

@@ -35,6 +35,7 @@ class SelfHealTaxonomyTests(unittest.TestCase):
                 self.assertIn("confidence", workflow)
                 self.assertIn("p0", workflow)
                 self.assertIn("p3", workflow)
+                self.assertIn("m07", workflow)
 
 
 if __name__ == "__main__":

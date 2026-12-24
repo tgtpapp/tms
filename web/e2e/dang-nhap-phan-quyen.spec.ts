@@ -83,21 +83,30 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.goto('/admin.html');
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 
+  // SaaS Workspace (PR #528): khung nội dung là .sa-main > .sa-content.
+  const saMain = page.locator('.sa-main');
+  const saContent = page.locator('.sa-main > .sa-content');
+
   // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
   // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
   const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
   await expect(tenantTab).toBeVisible();
   await tenantTab.click();
-  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  // Tiêu đề trang H1 nằm trong .sa-main; tiêu đề nội dung là H2 trong .sa-content.
+  await expect(saMain.getByRole('heading', { level: 1, name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  await expect(saContent.getByRole('heading', { level: 2, name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   // Các màn quản trị cấp nền tảng phải truy cập được từ cổng độc lập.
   await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
-  await expect(page.locator('.super-admin-content')).toContainText('superadmin.ui@gmail.com');
+  await expect(saMain.getByRole('heading', { level: 1, name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
+  await expect(saContent.getByRole('heading', { level: 2, name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
+  await expect(saContent).toContainText('superadmin.ui@gmail.com');
   await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
+  await expect(saMain.getByRole('heading', { level: 1, name: 'Nhật ký kiểm toán', exact: true })).toBeVisible();
+  await expect(saContent.getByRole('heading', { level: 2, name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  await expect(saMain.getByRole('heading', { level: 1, name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
+  await expect(saContent.getByRole('heading', { level: 2, name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
 
   async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
     await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
@@ -106,11 +115,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
     await page.getByLabel('Tên nhà xe', { exact: true }).fill(name);
     await page.getByRole('button', { name: 'Tạo nhà xe', exact: true }).click();
 
-    const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
+    const tenant = saContent.locator('li.item').filter({ hasText: code });
     await expect(tenant).toBeVisible();
     await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
     // Form tạo chủ được render cạnh danh sách, không nằm lồng trong <li> nhà xe.
-    const ownerForm = page.locator('.super-admin-content form.form').last();
+    const ownerForm = saContent.locator('form.form').last();
     await expect(ownerForm.getByRole('heading', { name: 'Tạo Chủ nhà xe', exact: true })).toBeVisible();
     await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
     await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
@@ -121,11 +130,11 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // Tạo nhà xe Thịnh Phát và Chủ nhà xe.
   await createPlatformTenant('thinh-phat', 'Nhà xe Thịnh Phát', 'Chủ Thịnh Phát', '0901000001', 'chu123');
-  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(1);
+  await expect(saContent.locator('.list > li.item')).toHaveCount(1);
 
   // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
   await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
-  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
+  await expect(saContent.locator('.list > li.item')).toHaveCount(2);
 
   // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
   // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.

@@ -142,39 +142,37 @@ assert.equal(trackedClassification.unknown, false,
 assert.equal(trackedClassification.files.length, trackedFiles.length,
   'every tracked file must be considered by the classifier');
 
-// Cross-app isolation matrix: each module must have a real tracked representative.
-// A module may share a screen/file with another module in the same app, but a
-// tenant-only representative must never select Super Admin modules (and vice versa).
+// Isolation matrix: mỗi fixture phải chọn đúng owner và chỉ các consumer đã khai báo.
+// Các cặp SA01/SA02, SA03/SA08, SA06/SA10 dùng chung màn hình/code hiện tại;
+// shared-auth E2E được kiểm tra riêng ở trên (M07 + SA03 + SA08).
+const expectedSelection = {
+  SA02: ['SA01', 'SA02'],
+  SA03: ['SA03', 'SA08'],
+  SA06: ['SA06', 'SA10'],
+  SA10: ['SA06', 'SA10']
+};
 const isolationFixtures = {};
 for (const scope of expectedModules) {
   const tenantScope = scope.startsWith('M');
   const ownedApp = tenantScope ? 'tms-tenant' : 'super-admin';
   const otherApp = tenantScope ? 'super-admin' : 'tms-tenant';
-  let fixture = trackedFiles.find((file) => {
+  const expected = expectedSelection[scope] ?? [scope];
+  const fixture = trackedFiles.find((file) => {
     if (!/\.(?:tsx?|jsx?|mjs)$/.test(file) || /\.test\.|\.spec\./.test(file)) return false;
     const result = classifyPaths([file], manifest);
-    const shared = result.scopes.some((item) => ['shared-core', 'shared-database', 'shared-edge', 'shared-ci', 'app-shell', 'unknown'].includes(item));
-    return result.modules.includes(scope)
-      && !result.unknown
+    const shared = result.scopes.some((item) => [
+      'shared-core', 'shared-database', 'shared-edge', 'shared-ci',
+      'shared-auth', 'app-shell', 'unknown'
+    ].includes(item));
+    return !result.unknown
       && !shared
+      && JSON.stringify(result.modules) === JSON.stringify(expected)
       && result.apps.includes(ownedApp)
       && !result.apps.includes(otherApp);
   });
-  if (!fixture && scope === 'SA03') {
-    // Platform login/account files are intentionally a cross-app auth contract.
-    fixture = trackedFiles.find((file) => {
-      const result = classifyPaths([file], manifest);
-      return result.modules.includes('SA03') && result.scopes.includes('shared-auth');
-    });
-    assert.ok(fixture, 'SA03 needs a tracked shared-auth representative');
-    const result = classifyPaths([fixture], manifest);
-    assert.deepEqual(result.modules, ['M07', 'SA03', 'SA08']);
-    assert.deepEqual(result.apps, ['super-admin', 'tms-tenant']);
-    isolationFixtures[scope] = { fixture, selected: result.modules };
-    continue;
-  }
-  assert.ok(fixture, `no cross-app-isolated representative file for ${scope}`);
+  assert.ok(fixture, `no correctly isolated representative for ${scope}; expected modules ${expected.join(', ')}`);
   const result = classifyPaths([fixture], manifest);
+  assert.deepEqual(result.modules, expected, `${scope} selected an undeclared module via ${fixture}`);
   const wrongSide = result.modules.filter((module) => tenantScope ? module.startsWith('SA') : module.startsWith('M'));
   assert.deepEqual(wrongSide, [], `${scope} crossed application boundary via ${fixture}`);
   isolationFixtures[scope] = { fixture, selected: result.modules };

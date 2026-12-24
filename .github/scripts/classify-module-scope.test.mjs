@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyPaths } from './classify-module-scope.mjs';
+import { classifyPaths, globToRegExp } from './classify-module-scope.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.resolve(here, '../module-ownership.json'), 'utf8'));
@@ -75,9 +75,7 @@ for (const rule of manifest.rules) {
   assert.ok(rule.scope, 'every ownership rule needs a scope');
   assert.ok(Array.isArray(rule.paths) && rule.paths.length, `scope ${rule.scope} needs explicit paths`);
   for (const pattern of rule.paths) {
-    assert.doesNotThrow(() => new RegExp('^' + pattern.replaceAll('**', '.*').replaceAll('*', '[^/]*') + '
-),
-      `invalid glob pattern: ${pattern}`);
+    assert.doesNotThrow(() => globToRegExp(pattern), `invalid glob pattern: ${pattern}`);
   }
 }
 

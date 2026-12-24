@@ -107,6 +107,28 @@ assert.equal(playwrightConfig.run_e2e, true);
 assert.equal(playwrightConfig.run_shared_ci, false);
 exact(playwrightConfig.apps, [], 'Playwright config alone must not trigger app matrix builds');
 
+const supabaseDbTest = get(['supabase/tests/database/13_doi_huy_hoan.test.sql']);
+has(supabaseDbTest, 'M04');
+has(supabaseDbTest, 'shared-database');
+exact(supabaseDbTest.db_tests, ['supabase/tests/database/13_doi_huy_hoan.test.sql'], 'only changed pgTAP test is selected');
+exact(supabaseDbTest.apps, [], 'database test must not build an app');
+exact(supabaseDbTest.module_matrix.include, [], 'database test must not run frontend unit tests');
+
+const supabaseUnitTest = get(['supabase/tests/unit/doc_reader.test.ts']);
+has(supabaseUnitTest, 'M06');
+has(supabaseUnitTest, 'M09');
+has(supabaseUnitTest, 'shared-edge');
+exact(supabaseUnitTest.deno_tests, ['supabase/tests/unit/doc_reader.test.ts'], 'only changed Deno unit test is selected');
+assert.equal(supabaseUnitTest.run_shared_database, false);
+
+const supabaseE2E = get(['supabase/tests/e2e/admin_users.e2e.ts']);
+has(supabaseE2E, 'shared-e2e');
+assert.equal(supabaseE2E.run_e2e, true);
+assert.equal(supabaseE2E.run_playwright_e2e, false);
+exact(supabaseE2E.e2e_specs, [], 'Supabase E2E-only change must not run Playwright');
+exact(supabaseE2E.supabase_e2e_tests, ['supabase/tests/e2e/admin_users.e2e.ts'], 'only changed Supabase E2E script is selected');
+assert.equal(supabaseE2E.app_count, 0);
+
 const docs = get(['docs/MODULE-OWNERSHIP-MAP.md']);
 exact(docs.modules, [], 'documentation-only change must not trigger module tests');
 exact(docs.apps, [], 'documentation-only change must not trigger app builds');
@@ -129,11 +151,11 @@ exact(unknown.shared_ci_tests, ['web/tests/unit/edgeFunctionDeploy.test.ts']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-const ownedRoots = /^(web\/src\/|web\/public\/|web\/index\.html$|web\/admin\.html$|web\/tests\/|web\/e2e\/|supabase\/functions\/|extension\/vexere-tab-reader\/)/;
+const ownedRoots = /^(web\/src\/|web\/public\/|web\/index\.html$|web\/admin\.html$|web\/tests\/|web\/e2e\/|supabase\/functions\/|supabase\/tests\/(database|concurrency|unit|e2e)\/|extension\/vexere-tab-reader\/)/;
 const unowned = tracked.filter((file) => ownedRoots.test(file) && file !== 'supabase/functions/.gitkeep'
   && !manifest.rules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
 exact(unowned, [], 'all tracked app/module/test/edge/extension files must have explicit ownership');
 const missingTests = manifest.rules.flatMap((rule) => (rule.tests ?? []).filter((testPath) => !tracked.includes(testPath)).map((testPath) => rule.scope + ':' + testPath));
 exact(missingTests, [], 'every declared scoped test must exist in the repository');
 
-console.log('module isolation matrix: 20 scopes, tracked path coverage, 18 scenarios passed');
+console.log('module isolation matrix: 20 scopes, tracked path coverage, 21 scenarios passed');

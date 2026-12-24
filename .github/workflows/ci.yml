@@ -57,14 +57,22 @@ jobs:
           else
             files=ALL
           fi
-
-          # Main/release hoặc không xác định được diff: giữ đường kiểm tra rộng, không bỏ sót.
           if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; }; then
             sb=true; admin=true; web=true
           else
             if echo "$files" | grep -qE '^(supabase/|\.github/scripts/.*supabase.*$)'; then sb=true; else sb=false; fi
-
-            admin_only='^web/(admin\.html|src/admin\.tsx|src/components/AdminMenu\.tsx|src/lib/(adminMenu|platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)
+            admin_only='^web/(admin\.html|src/admin\.tsx|src/components/AdminMenu\.tsx|src/lib/(adminMenu|platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
+            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
+            admin_files="$(echo "$files" | grep -E "$admin_only" || true)"
+            shared_files="$(echo "$files" | grep -E "$admin_shared" | grep -vE "$admin_only" || true)"
+            tenant_files="$(echo "$files" | grep -E '^web/' | grep -vE "$admin_only" || true)"
+            if [ -n "$admin_files" ] || [ -n "$shared_files" ]; then admin=true; else admin=false; fi
+            if [ -n "$tenant_files" ] || [ -n "$shared_files" ]; then web=true; else web=false; fi
+          fi
+          echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "Phạm vi diff ${base:-ALL}: Supabase=$sb · Super Admin=$admin · TMS tenant=$web"
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest

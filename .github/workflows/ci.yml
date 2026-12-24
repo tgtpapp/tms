@@ -103,8 +103,8 @@ jobs:
             echo "$key=$value" >> "$GITHUB_OUTPUT"
           done
           admin=false; tenant=false; sb=false
-          if jq -e '.changed_apps | index("super-admin") != null' /tmp/classification.json >/dev/null; then admin=true; fi
-          if jq -e '.changed_apps | index("tms-tenant") != null' /tmp/classification.json >/dev/null; then tenant=true; fi
+          if jq -e '.changed_apps | any(. == "super-admin")' /tmp/classification.json >/dev/null; then admin=true; fi
+          if jq -e '.changed_apps | any(. == "tms-tenant")' /tmp/classification.json >/dev/null; then tenant=true; fi
           if grep -q '^supabase/' /tmp/changed-files.txt || grep -q '__CI_UNKNOWN_BASE__' /tmp/changed-files.txt; then sb=true; fi
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"

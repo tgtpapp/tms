@@ -157,7 +157,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -168,13 +168,53 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Build Super Admin, không build TMS tenant
         working-directory: web
+        env:
+          VITE_APP_NAME: TMS AI · Preview
+          VITE_APP_ENV: staging
+          VITE_SUPABASE_URL: https://preview-disabled.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: preview-disabled-key
+          VITE_LOGIN_EMAIL_DOMAIN: login.tms.invalid
         run: |
           npm ci --no-audit --no-fund
           npm run build:admin
+      - name: Lưu artifact Super Admin độc lập
+        uses: actions/upload-artifact@v4
+        with:
+          name: super-admin-dist
+          path: web/dist-admin
+          if-no-files-found: error
+          retention-days: 1
 
+  admin-e2e:
+    name: E2E riêng Super Admin (không khởi động TMS tenant)
+    needs: [changes, admin-build]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.e2e != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Tải artifact Super Admin đã build riêng
+        uses: actions/download-artifact@v4
+        with:
+          name: super-admin-dist
+          path: web/dist-admin
+      - name: Chuẩn bị entrypoint tĩnh cho Super Admin
+        run: cp web/dist-admin/admin.html web/dist-admin/index.html
+      - name: Cài dependencies và trình duyệt
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Chạy Super Admin smoke E2E độc lập
+        working-directory: web
+        run: npx playwright test --config=playwright.admin.config.ts
   ci-gate:
     name: Cổng nghiệm thu CI theo module và ứng dụng
-    needs: [changes, test, module-tests, tenant-build, admin-build]
+    needs: [changes, test, module-tests, tenant-build, admin-build, admin-e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -185,6 +225,7 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
           ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
+          ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}
           EVENT_NAME: ${{ github.event_name }}
           TENANT: ${{ needs.changes.outputs.tenant }}
           ADMIN: ${{ needs.changes.outputs.admin }}
@@ -201,11 +242,12 @@ jobs:
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$TENANT" = true ]; then
+          if [ "$EVENT_NAME" = pull_request ] && [ "$TENANT" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
             [ "$TENANT_BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $TENANT_BUILD_RESULT"
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$ADMIN" = true ]; then
+          if [ "$EVENT_NAME" = pull_request ] && [ "$ADMIN" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $ADMIN_BUILD_RESULT"
+            [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
           echo "CI GATE PASS — module/app scope đã được nghiệm thu đúng phạm vi."
   test:

@@ -150,7 +150,27 @@ Ma trận kiểm thử không chỉ chặn giao thoa TMS ↔ Super Admin mà cò
 
 Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là **dependency có khai báo**, không phải chạy nhầm. Nếu tách component hoặc function thành phần riêng trong tương lai, phải cập nhật manifest và matrix để thu hẹp lại.
 
-### 6.4. Quy tắc theo loại sự kiện
+### 6.4. Mức độ phủ unit test hiện tại
+
+Bộ runner đọc test theo owner trong manifest và không mượn test module khác. Kiểm kê hiện tại:
+
+| Module | Unit test riêng | Trạng thái |
+|---|---:|---|
+| M01 | 0 | NOT COVERED |
+| M02 | 1 | Có test riêng |
+| M03 | 1 | Có test riêng |
+| M04 | 0 | NOT COVERED |
+| M05 | 0 | NOT COVERED |
+| M06 | 2 | Có test riêng |
+| M07 | 4 | Có test riêng |
+| M08 | 9 | Có test riêng |
+| M09 | 21 | Có test riêng |
+| M10 | 13 | Có test riêng |
+| SA01–SA10 | 0 mỗi module | NOT COVERED |
+
+Job module không có test sẽ ghi cảnh báo `NOT COVERED`, không giả lập PASS nghiệp vụ và không chạy test của module khác. Vì vậy **đã chứng minh được cách ly lựa chọn job**, nhưng chưa thể tuyên bố đủ độ phủ kiểm thử nghiệp vụ cho tất cả 20 module. Việc bổ sung unit test riêng cho M01, M04, M05 và SA01–SA10 là phần còn thiếu.
+
+### 6.5. Quy tắc theo loại sự kiện
 
 - **Pull request:** chạy selective module/app matrix; job không liên quan được phép `skipped` theo điều kiện rõ ràng; `ci-gate` xác nhận các job được chọn.
 - **Push/merge vào main, release/tag và ứng viên Production:** vẫn chạy full pipeline theo `CLAUDE.md` mục 12; không dùng selective skip để rút ngắn cổng này.

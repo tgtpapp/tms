@@ -210,7 +210,8 @@ begin
  insert into public.audit_logs(tenant_id,actor_id,action,entity,entity_id,detail)
  values(null,p_actor,'revoke','platform_agent_device',p_device_id::text,'{"revoked":true}'::jsonb);
  return true;
-end $;
+end;
+$;
 revoke all on function public.platform_agent_revoke_device(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.platform_agent_revoke_device(uuid,uuid) to service_role;
 

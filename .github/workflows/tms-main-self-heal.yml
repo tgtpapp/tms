@@ -219,9 +219,9 @@ jobs:
               echo "AI không tạo thay đổi mới trong lượt $attempt."
               exit 1
             fi
-            if { git diff --name-only; git ls-files --others --exclude-standard; } | grep -q '^web/'; then
+            if { git diff --name-only; git ls-files --others --exclude-standard; } | grep -qE '^(web/|extension/)'; then
               set +e
-              (cd web && npm ci --no-audit --no-fund && npm run check) > "$RUNNER_TEMP/previous-attempt.log" 2>&1
+              bash .github/scripts/validate-changed-scope.sh > "$RUNNER_TEMP/previous-attempt.log" 2>&1
               check_status=$?
               set -e
               if [[ "$check_status" -eq 0 ]]; then

@@ -830,13 +830,6 @@
       ]
     },
     {
-      "scope": "SA06",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/70_don_log_cron.test.sql"
-      ]
-    },
-    {
       "scope": "SA08",
       "app": "super-admin",
       "paths": [
@@ -1093,17 +1086,6 @@
       ]
     },
     {
-      "scope": "docs-only",
-      "paths": [
-        "docs/**",
-        "*.md",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "README.md",
-        "supabase/README.md"
-      ]
-    },
-    {
       "scope": "M10",
       "app": "tms-tenant",
       "paths": [
@@ -1117,14 +1099,6 @@
       "paths": [
         "supabase/functions/qr-login/index.ts",
         "supabase/functions/support/index.ts"
-      ]
-    },
-    {
-      "scope": "shared-edge",
-      "app": "shared-integration",
-      "paths": [
-        "supabase/functions/push/index.ts",
-        "supabase/functions/.gitkeep"
       ]
     },
     {
@@ -1162,16 +1136,6 @@
       ]
     },
     {
-      "scope": "M02",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/08_ly_lich_hang_bang.test.sql",
-        "supabase/tests/database/36_anh_xe.test.sql",
-        "supabase/tests/database/37_hop_dong_thue_xe.test.sql",
-        "supabase/tests/database/57_loai_bien_so.test.sql"
-      ]
-    },
-    {
       "scope": "M03",
       "app": "tms-tenant",
       "paths": [
@@ -1191,15 +1155,6 @@
       ]
     },
     {
-      "scope": "M05",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/database/25_bao_cao.test.sql",
-        "supabase/tests/database/40_bao_su_co.test.sql",
-        "supabase/tests/database/41_su_co_tu_kiem_tra.test.sql"
-      ]
-    },
-    {
       "scope": "M06",
       "app": "tms-tenant",
       "paths": [
@@ -1212,20 +1167,6 @@
       "app": "super-admin",
       "paths": [
         "supabase/tests/database/42_super_admin.test.sql"
-      ]
-    },
-    {
-      "scope": "SA04",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/105_platform_ai_model_registry.test.sql"
-      ]
-    },
-    {
-      "scope": "SA06",
-      "app": "super-admin",
-      "paths": [
-        "supabase/tests/database/70_don_log_cron.test.sql"
       ]
     },
     {
@@ -1393,17 +1334,6 @@
       "app": "tms-tenant",
       "paths": [
         "supabase/tests/unit/vehicle_doc_plan.test.ts"
-      ]
-    },
-    {
-      "scope": "M10",
-      "app": "tms-tenant",
-      "paths": [
-        "supabase/tests/unit/app_install.test.ts",
-        "supabase/tests/unit/fanpage.test.ts",
-        "supabase/tests/unit/fanpage_ai.test.ts",
-        "supabase/tests/unit/zalo.test.ts",
-        "supabase/tests/unit/event_marketing.test.ts"
       ]
     },
     {

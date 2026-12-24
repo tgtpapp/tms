@@ -63,6 +63,14 @@ class SelfHealTaxonomyTests(unittest.TestCase):
                     with self.subTest(path=path):
                         self.assertIn(("read", path), denied)
                         self.assertIn(("edit", path), denied)
+                        for action in ("read", "edit"):
+                            matching = [
+                                item for item in config["permissions"]
+                                if item.get("action") == action and item.get("resource") in ("*", path)
+                            ]
+                            self.assertTrue(matching)
+                            self.assertEqual(matching[-1].get("resource"), path)
+                            self.assertEqual(matching[-1].get("effect"), "deny")
 
 
 if __name__ == "__main__":

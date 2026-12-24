@@ -131,7 +131,7 @@ jobs:
   tenant-module-tests:
     name: Kiểm thử TMS ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.tenant_modules != '[]'
+    if: needs.changes.outputs.tenant_modules != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +165,7 @@ jobs:
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.changes.outputs.admin_modules != '[]'
+    if: needs.changes.outputs.admin_modules != '[]'
     strategy:
       fail-fast: false
       matrix:

@@ -24,7 +24,7 @@ This branch now contains the database protocol, Edge Function gateway, and an in
 
 1. Verify platform_agent is not in Supabase exposed schemas and inspect all schema/table/function grants.
 2. Test device token creation, invalid token, revoked device, concurrent polling, and job ownership.
-3. Verify the 45-second job lease, heartbeat renewal, and stale-claim recovery under worker crash/restart.
+3. Verify the 120-second job lease, heartbeat renewal, and stale-claim recovery under worker crash/restart.
 4. Test Emergency Stop during an active OpenCode process and verify prompt termination.
 5. Add Super Admin UI with explicit confirmation, device revocation, status, and audit logging.
 6. Pin the Windows workspace, deny OpenCode shell/subagent/web access unless separately approved, and enforce bounded runtime.

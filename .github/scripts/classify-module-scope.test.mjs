@@ -25,10 +25,13 @@ exact(m01.changed_apps, ['tms-tenant'], 'M01 deploy ownership stays tenant-only'
 assert.equal(m01.unknown, false);
 assert.equal(m01.run_shared_database, false);
 assert.equal(m01.run_e2e, false);
+exact(m01.module_matrix.include.map((item) => item.scope), ['M01'], 'M01 source change gets only M01 compile check');
+exact(m01.module_matrix.include[0].sources, ['web/src/screens/Staff.tsx'], 'M01 typecheck is limited to changed source and imports');
 
 const m03 = get(['web/tests/unit/tripAssignment.test.ts']);
 exact(m03.modules, ['M03'], 'M03 unit test must not select another module');
 exact(m03.module_matrix.include.map((item) => item.scope), ['M03'], 'only M03 unit-test matrix entry is allowed');
+assert.equal(m03.module_matrix.include[0].has_tests, true);
 
 const m04 = get(['web/tests/unit/businessDraft.test.ts']);
 exact(m04.modules, ['M04'], 'M04 test must stay isolated from M01-M03 and M05-M10');
@@ -51,6 +54,8 @@ exact(packageChange.changed_apps, ['super-admin', 'tms-tenant'], 'shared package
 const sharedCore = get(['web/src/App.tsx']);
 exact(sharedCore.modules, [], 'Shared Core must not be mislabeled as a business module');
 exact(sharedCore.apps, ['super-admin', 'tms-tenant'], 'cross-app core explicitly selects both apps');
+exact(sharedCore.shared_core_sources, ['web/src/App.tsx'], 'Shared Core typecheck follows only changed source entry');
+assert.equal(sharedCore.shared_core_full_typecheck, false);
 assert.equal(sharedCore.run_shared_core, true);
 
 const db = get(['supabase/migrations/20261224090000_example.sql']);

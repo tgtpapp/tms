@@ -60,6 +60,10 @@ async function bamNutCuoiForm(nut: Locator) {
   }
 }
 
+// Kịch bản này kiểm tra xuyên hai cổng. CI chỉ chạy khi thay đổi chạm cả hai ứng dụng
+// hoặc shared layer; TMS-only dùng các E2E tenant riêng, không để lỗi Super Admin chặn TMS.
+test.skip(process.env.TMS_CI_ISOLATED === 'true', 'Bỏ qua kịch bản tích hợp Super Admin trong CI chỉ sửa TMS.');
+
 test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên → nhân viên đăng nhập đúng quyền', async ({ page }) => {
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];

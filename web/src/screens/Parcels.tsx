@@ -49,7 +49,7 @@ type ParcelCustomer = { phone: string; name: string | null };
 
 /** Tra cứu hồ sơ khách trong đúng tenant; chỉ tự điền tên nếu ô tên còn trống hoặc vẫn là tên do tra cứu trước đó điền. */
 function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNameChange }: {
-  tenantId: string; role: 'người gửi' | 'người nhận'; phone: string; name: string;
+  tenantId: string | null; role: 'người gửi' | 'người nhận'; phone: string; name: string;
   onPhoneChange: (value: string) => void; onNameChange: (value: string) => void;
 }) {
   const [matches, setMatches] = useState<ParcelCustomer[]>([]);
@@ -63,8 +63,8 @@ function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNam
 
   useEffect(() => {
     const request = ++seq.current;
-    const normalized = phone.replace(/\\D/g, '').replace(/^84/, '0');
-    if (!tenantId || !/^0\\d{9}$/.test(normalized)) {
+    const normalized = phone.replace(/\D/g, '').replace(/^84/, '0');
+    if (!tenantId || !/^0\d{9}$/.test(normalized)) {
       setMatches([]);
       const previous = autoName.current;
       autoName.current = '';
@@ -611,7 +611,7 @@ export function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id
 
 /** Một phiếu: dùng ở màn Gửi hàng và màn lái xe (manage = false: chỉ báo đến, giao hàng) */
 export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate, tenantId }: {
-  s: Shipment; tenantId: string; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
+  s: Shipment; tenantId: string | null; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
   reload: () => Promise<void>; manage: boolean; onPrint?: () => void; vehiclePlate?: string;
   hl?: boolean;
 }) {
